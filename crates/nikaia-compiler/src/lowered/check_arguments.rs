@@ -12,6 +12,12 @@ impl<'a> CheckArgument<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for CheckArgument<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.arm) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.found)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -29,26 +35,46 @@ pub(crate) fn check_arguments_var_name(ty: &Ty) -> Option<String> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_names_a_var(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Var { .. } => true,
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_names_a_var(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_names_a_var(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_names_a_var(inner) },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_names_a_var(item) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_holds_a_sequence(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Seq { .. } => true,
         Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { check_arguments_holds_a_sequence(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_arguments_holds_a_sequence(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); check_arguments_holds_a_sequence(inner) },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_holds_a_sequence(item) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -184,11 +210,21 @@ pub(crate) fn check_arguments_a_name_or_call(value: Option<&Expr>) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_a_place(value: Option<&Expr>) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: Option<&Expr> = '__nikaia_again: { return {
     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
     match given {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_arguments_a_place(Some(base)) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again Some(base) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -205,6 +241,11 @@ pub(crate) fn check_arguments_wrote_ref(value: Option<&Expr>) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_holds_text_inside(ty: &Ty, depth: i64) -> bool {
+    let mut ty = ty;
+    let mut depth = depth;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, i64) = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, view } => {
             let view = *view;
@@ -216,9 +257,16 @@ pub(crate) fn check_arguments_holds_text_inside(ty: &Ty, depth: i64) -> bool {
             for part in parts.iter() { if check_arguments_holds_text_inside(part, depth + 1) { return true; } }
             false
         },
-        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); check_arguments_holds_text_inside(item, depth + 1) },
-        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); check_arguments_holds_text_inside(held, depth + 1) },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again (item, depth + 1) },
+        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); break '__nikaia_again (held, depth + 1) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next.0;
+            depth = __nikaia_next.1;
+        }
     }
 }
 
@@ -418,6 +466,16 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let at: i64 = position;
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
         let found_here = (*unsafe { nikaia_std::proven::read(&found, (at) as usize) }).clone();
+        if at < given.len() as i64 && at < wanted.len() as i64 {
+            let (_, want) = unsafe { nikaia_std::proven::read(&wanted, (at) as usize) };
+            match want {
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+                    Ty::Named { name, view, .. } => { let view = *view; if name == "Vec" { state.facts.run_option_args.insert(node_key(unsafe { nikaia_std::proven::read(&given, (at) as usize) }), view); }; },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        }
         let known_want = at < wanted.len() as i64 && wholly_known(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1) && !check_arguments_a_var(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1);
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
@@ -534,6 +592,10 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         lent = lent || at == 0 && is_a_lookup(key) || check_arguments_a_print(key);
         let text_method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix("str::"), || "").to_string());
         lent = lent || text_method != "" && check_core_method_pattern_at(world, &text_method) == at;
+        if given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            lent = lent || state.facts.lent_bytes.contains(&(id_of(value) as i64));
+        }
         let kept = !lent;
         if own && lent && check_arguments_plain_option(&want) { want = nikaia_std::index::or(a_view_of_type(&want), || want.into()); }
         if (lent || want.is_a_view()) && given_here.is_some() {
@@ -545,6 +607,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             Some(given) => match given {
                 Expr::Field { .. } => !found_here.is_a_view(),
                 Expr::Index { .. } => !found_here.is_a_view(),
+                Expr::Variable(_, _) => !found_here.is_a_view() && check_core_places_a_local_lent(&state, world, given) && !state.a_lent_parameter(world, given) && !state.an_either_parameter(world, given),
                 _ => false,
             },
         };

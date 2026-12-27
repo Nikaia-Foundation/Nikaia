@@ -1196,7 +1196,8 @@ fn check_core_stmt_a_part_of_an_owned_parameter(
 /// `mut self`, of a `mut` parameter or of a `let mut` view, bound to one name
 /// without a type. 1 where the name is only read (a view), 2 where the body
 /// keeps it (a taking: `flow.kept_names`), 0 where it is no such `let`. Not
-/// inside a lambda, which is a function of its own.
+/// over a name a lambda around captures; a lambda's own `mut` parameter is a
+/// function's (#4697).
 fn check_core_stmt_over_a_changing_part(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -1214,12 +1215,10 @@ fn check_core_stmt_over_a_changing_part(
 		else => return 0,
 	}
 	let path = dotted_path(world, value) ?? return 0
-	for around in state.repeats {
-		if around.what == "lambda" {
-			return 0
-		}
-	}
 	let root = a_root_segment(path)
+	if state.captured_by_a_lambda(root) {
+		return 0
+	}
 	if root == "self" {
 		if !state.changing_self {
 			return 0
@@ -1697,6 +1696,7 @@ fn check_core_stmt_wraps_into_nullable[H: CheckHost](
 	span: ref Span,
 ) sync {
 	state.a_map_read_kept(world, found, want, value, span)
+	state.a_proved_list_lent(want, value)
 	let how = check_widened_slot(state, world, host, found, want, value, span)
 	if how != null {
 		let wrap = how ?? return
@@ -1830,10 +1830,14 @@ fn check_core_stmt_a_view_home(
 			CheckHome::Argument(path, method, at) => {
 				let on = check_core_stmt_path_type(state, world, path)
 				match on {
+					// A type parameter's method is its trait's (#5050).
 					Ty::Named { name: owner, .. } => {
-						let wanted = check_function_held_param(world, f"{owner}::{method}", at)
-						wanted != null
-							&& check_core_stmt_holds_view_of(wanted ?? Ty::Unknown, found)
+						let owners = state.type_parameters[owner]?.clone() ?? [owner.clone()]
+						owners.iter().any(fn(one) {
+							let wanted = check_function_held_param(world, f"{one}::{method}", at)
+							wanted != null
+								&& check_core_stmt_holds_view_of(wanted ?? Ty::Unknown, found)
+						})
 					},
 					else => false,
 				}
@@ -1953,7 +1957,7 @@ fn check_core_stmt_element_view(
 /// type with those parts as declared, or null where a part is not such a
 /// parameter: text built in the function stays its own, and `NK1103`'s.
 fn check_core_stmt_lent_parts_viewed(
-	state: ref CheckState,
+	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
 	found: ref Ty,
@@ -2032,6 +2036,14 @@ fn check_core_stmt_lent_parts_viewed(
 				}
 			}
 			return Ty::Named { name: name, args: out, view: view }
+		},
+		// **A choice of what the function was lent is the view it comes to**
+		// (#5213).
+		Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+			if !state.chosen_from_what_is_lent(world, value) {
+				return null
+			}
+			return state.lent_choice_viewed(world, value, found, want)
 		},
 		else => return null,
 	}
@@ -3225,6 +3237,12 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
+		// Its type is still open, but it settles to a whole number only (Part I
+		// 2.4), so a call's result is a number of the bounds walk here too:
+		// `let mut at = 0` and then `let after = at.saturating_add(3)`.
+		if check_core_stmt_a_call(value) || check_core_stmt_a_choice(value) {
+			state.facts.whole_fields.insert(id_of(value) as i64)
+		}
 	} else if ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
@@ -5080,6 +5098,18 @@ fn check_core_stmt_assign[H: CheckHost](
 	// D44, #3093): what it is given is copied, not kept.
 	let cut_write = op == null
 		&& check_core_stmt_cut_write(state, world, target, value, found, into, span)
+	// **A field that holds a view is lent the place it is assigned**
+	// (ADR-views-v5 D5, #5211), as under a struct literal.
+	let mut lent_to_field = false
+	if op == null {
+		match check_core_places_assigned_lent(state, world, target, value, found, into) {
+			null => {},
+			lent => {
+				found = lent
+				lent_to_field = true
+			},
+		}
+	}
 	if a_child_handle(found) {
 		state.a_child_handle_leaving_its_group(
 			span,
@@ -5103,6 +5133,7 @@ fn check_core_stmt_assign[H: CheckHost](
 			check_core_a_mut_parameter_given_away(state, world, host, value, span, "assigned")
 		}
 		check_core_a_kept_lambda(state, world, host, into, value, span)
+		check_core_code_fitted(state, world, found, into, value)
 	}
 	if op == null {
 		check_pos_assigned(state, world, target, value, span)
@@ -5187,7 +5218,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		return check_core_stmt_unit()
 	}
 	// **What is assigned is given to the place** (ADR-collections-v4 D39).
-	if op == null && !cut_write {
+	if op == null && !cut_write && !lent_to_field {
 		// **Into a name that holds a view, a read through a `ref` parameter
 		// is lent** (ADR-text-representation-v2 D13, #839).
 		let lent = check_core_stmt_a_name(target)
@@ -5198,7 +5229,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		} else if lent {
 			found = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
 		} else {
-			let to: String = if check_core_stmt_an_index(target) {
+			let to: String = if into.is_a_view() {
+				"lent to a name that holds a view"
+			} else if check_core_stmt_an_index(target) {
 				"written into a container"
 			} else {
 				"assigned to another name"
@@ -7428,18 +7461,26 @@ fn check_core_stmt[H: CheckHost](
 			// type** (ADR-152 D4, ADR-377 D3), as a `return` is.
 			let mut code: Ty? = null
 			if state.flow.tail_value == id_of(expr) as i64 {
-				state.flow.lambda_expected = check_simd_wanted(world, expr, state.expected)
+				let wanted: Ty = state.expected?.clone() ?? Ty::Unknown
+				state.flow.lambda_expected = if check_core_is_code(wanted)
+					&& check_core_stmt_expects_a_lambda(expr) {
+					wanted.clone()
+				} else {
+					check_simd_wanted(world, expr, state.expected)
+				}
 				// **Code it hands back is of that type and kept**, as a
-				// `return`'s is (#4910, #5056).
-				code = match state.expected {
-					want => if holds_kept_code(want) { want.clone() } else { null },
-					null => null,
+				// `return`'s is (Part I 5.3, #4910, #5056, #5427).
+				if holds_kept_code(wanted) {
+					code = wanted.clone()
 				}
 				check_core_code_wanted(state, world, expr, code ?? Ty::Never)
 			}
 			let found = check_core_expr(state, world, host, expr, span)
 			if code != null {
-				check_core_a_kept_lambda(state, world, host, code ?? Ty::Never, expr, span)
+				let wanted = code ?? Ty::Never
+				state.flow.lambda_expected = null
+				check_core_a_kept_lambda(state, world, host, wanted, expr, span)
+				check_core_code_fitted(state, world, found, wanted, expr)
 			}
 			found
 		},
@@ -13570,6 +13611,10 @@ fn check_core_returned_leaves(
 	candidates: ref collections::BTreeSet[String],
 	mut calls: Vec[(String, String)],
 ) sync {
+	// Without a candidate there is no name to look for.
+	if candidates.is_empty() {
+		return
+	}
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(expr, world.words, read)
 	for named in read {
@@ -13671,6 +13716,9 @@ fn check_core_returned_beside(
 	world: ref CheckWorld,
 	candidates: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
+	if candidates.is_empty() {
+		return collections::BTreeSet()
+	}
 	return match world.package {
 		null => check_core_returned_counted(
 			world,

@@ -13,6 +13,12 @@ pub enum ProveClaimRun {
     NotRun(String),
     Stopped(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveClaimRun {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotRun(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Stopped(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProveComptimes {
@@ -29,11 +35,23 @@ pub struct ProveComptimes {
     pub map_indices: collections::BTreeSet<i64>,
     pub failures: ProveFailures,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveComptimes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_name) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.whole_lets) + nikaia_std::__nikaia_deep_size!(self.method_callees) + nikaia_std::__nikaia_deep_size!(self.field_owners) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.zero_divisors) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.unfit_numbers) + nikaia_std::__nikaia_deep_size!(self.map_indices) + nikaia_std::__nikaia_deep_size!(self.failures)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProveFailures {
     pub leaves: collections::BTreeSet<i64>,
     pub loops: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveFailures {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.loops)
+    }
 }
 
 pub fn prove_failures(facts: &CheckFacts) -> ProveFailures {
@@ -46,6 +64,12 @@ pub struct ProveWalked {
     pub walk: ProverWalk,
     pub answers: ProverAnswers,
     pub summaries: collections::BTreeMap<String, Ensured>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.answers) + nikaia_std::__nikaia_deep_size!(self.summaries)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -118,7 +142,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Te
             let site = match walked.walk.state.call_sites.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let called = match walked.walk.state.call_args.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let (callee, args) = called;
-            let key = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
+            let key: (String, Vec<i64>) = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
             let came = match answered.get(&key) {
                 None => {
                     let fresh = run.as_ref().unwrap()(&site, &callee, &args);

@@ -231,7 +231,7 @@ test "a foreign or broken entry is no entry" {
 	let now = facts_test_reads("1", null)
 	let entry = facts_with("", facts_test_reads("1", null), "proved")
 	assert(facts_test_taken("", now) == "nothing")
-	assert(facts_test_taken("walk 2\ni 1\n", now) == "nothing")
+	assert(facts_test_taken("walk 5\ni 1\n", now) == "nothing")
 	assert(facts_test_taken(entry.replace(FACTS_FORM, "facts 0"), now) == "nothing")
 	assert(facts_test_taken(entry.strip_suffix("\nend") ?? "", now) == "nothing")
 	assert(facts_test_taken(entry.replace("answer 2 1", "answer 2 9"), now) == "nothing")

@@ -134,11 +134,21 @@ pub(crate) fn emit_flow_proven(op: &BinaryOp) -> String {
 pub(crate) fn emit_flow_never_returns(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, node: &Expr) -> bool { emit_never_returns(world, facts, node) }
 
 pub(crate) fn emit_flow_a_struct_written(node: &Expr) -> bool {
+    let mut node = node;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match node {
         Expr::StructLit { .. } => true,
         Expr::LitBool(_, _) => true,
-        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); emit_flow_a_struct_written(fallback) },
+        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); break '__nikaia_again fallback },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            node = __nikaia_next;
+        }
     }
 }
 
@@ -187,10 +197,20 @@ pub(crate) fn emit_flow_cloned_place<'r>(world: &EmitWorld<'_, '_, '_, '_, '_, '
 }
 
 pub(crate) fn emit_flow_a_place(node: &Expr) -> bool {
+    let mut node = node;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match node {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_flow_a_place(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            node = __nikaia_next;
+        }
     }
 }
 
@@ -523,7 +543,7 @@ impl EmitState {
         out
     }
     pub(crate) fn emit_flow_leads_with_a_match(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool {
-        let written = matches!(node, Expr::TryCatch { .. } | Expr::Match { .. } | Expr::If { .. });
+        let written = matches!(node, Expr::TryCatch { .. } | Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _));
         written || emit_flow_a_jumping_coalesce(world, &self.facts, node) || self.emit_expr_breaks_out(world, node, &flow)
     }
     pub(crate) fn emit_flow_runs_given_code(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr, scope: &EmitScope) -> bool {
@@ -926,6 +946,12 @@ impl EmitState {
                 self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
             }
             out.push(")");
+            return Ok(());
+        }
+        if self.facts.unmade_fallbacks.contains(&node_key(node)) {
+            out.push("match ");
+            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }");
             return Ok(());
         }
         if self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda {
@@ -1355,6 +1381,7 @@ impl EmitState {
                 out.push(")");
                 return Ok(());
             }
+            if self.emit_tail_left(world, walk, out, host, std::convert::identity(value), -1, depth, flow, scope)? { return Ok(()); }
             let is_null = matches!(held, Expr::LitNull(_));
             if !scope.either_rule { self.note_owned_either_arms(world, walk, held, &scope.function); }
             let either = (scope.either_rule || call_returns_either(world.words, world.items, &scope.function)) && !is_null && !self.facts.mixed_choices.contains(&node_key(held)) && !self.facts.mixed_leaves.contains_key(&node_key(held)) && !never_a_value(held) && !self.note_either_arms(world, walk, held, &scope.function);
@@ -1777,8 +1804,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple126968| {
-        let (name, spelled) = __nikaia_tuple126968;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple127513| {
+        let (name, spelled) = __nikaia_tuple127513;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

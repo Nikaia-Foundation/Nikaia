@@ -1,0 +1,18 @@
+// #5050, ADR-views-v5 D2: the trait of another package lends the view this
+// implementation keeps (`src/trait_view_beside.nika`): NK1264.
+use compiler_tests
+
+struct Bad { last: ref compiler_tests::TraitViewBesideItem }
+
+impl compiler_tests::TraitViewBesideLent for Bad {
+	fn see(mut self, e: ref compiler_tests::TraitViewBesideItem) {
+		self.last = e
+	}
+}
+
+fn main() throws {
+	let a = compiler_tests::TraitViewBesideItem { n: 1 }
+	let mut b = Bad { last: a }
+	b.see(a)
+	println(b.last.n)
+}

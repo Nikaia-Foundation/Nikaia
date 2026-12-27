@@ -6,11 +6,23 @@ pub struct NotAnEscape {
     pub written: String,
     pub why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NotAnEscape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum EscapeRead {
     Means { value: scalar, next: i64 },
     Nothing { refused: NotAnEscape },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EscapeRead {
+    fn heap(&self) -> usize {
+        match self { Self::Means { value, next } => nikaia_std::__nikaia_deep_size!(*value) + nikaia_std::__nikaia_deep_size!(*next), Self::Nothing { refused } => nikaia_std::__nikaia_deep_size!(*refused) }
+    }
 }
 
 pub(crate) const HEX: &str = "0123456789abcdef";

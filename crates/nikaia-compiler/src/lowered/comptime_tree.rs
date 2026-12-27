@@ -68,13 +68,19 @@ pub(crate) struct ComptimeTurn {
     pub(crate) local: String,
     pub(crate) value: Expr,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeTurn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.field) + nikaia_std::__nikaia_deep_size!(self.local) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
     let (func, args) = match value {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     match func {
@@ -456,6 +462,12 @@ pub struct ComptimePiece {
     pub through: String,
     pub sure: collections::BTreeSet<String>,
     pub called: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimePiece {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.import) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.sure) + nikaia_std::__nikaia_deep_size!(self.called)
+    }
 }
 
 pub fn comptime_methods_apart(items: &mut Vec<Spanned<Item>>) {
@@ -855,18 +867,28 @@ pub(crate) fn comptime_reach_grammar_surely(words: &winnow_grammar::InternerCont
 }
 
 pub(crate) fn comptime_rule_binds(words: &winnow_grammar::InternerContext, pattern: &Pattern, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { comptime_rule_binds(words, &part.node, out); } },
         Pattern::Choice(parts) => { for part in parts.iter() { comptime_rule_binds(words, &part.node, out); } },
         Pattern::Bind { name, pat } => {
             let pat = nikaia_std::boxed::open(pat); let name = *name;
             out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
-            comptime_rule_binds(words, &pat.node, out);
+            break '__nikaia_again &pat.node;
         },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); comptime_rule_binds(words, &pat.node, out); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); comptime_rule_binds(words, &inner.node, out); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); comptime_rule_binds(words, &pat.node, out); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -928,6 +950,10 @@ pub(crate) fn comptime_reach_maybe_expr(words: &winnow_grammar::InternerContext,
 pub(crate) fn comptime_reach_exprs(words: &winnow_grammar::InternerContext, exprs: &[Expr], out: &mut collections::BTreeSet<String>) { for expr in exprs.iter() { comptime_reach_expr(words, expr, out); } }
 
 pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr: &Expr, out: &mut collections::BTreeSet<String>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { .. } => { },
         Expr::LitStr { .. } => { },
@@ -949,14 +975,14 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             comptime_reach_expr(words, start, out);
-            comptime_reach_expr(words, end, out);
+            break '__nikaia_again end;
         },
         Expr::Tuple(parts, _) => { comptime_reach_exprs(words, parts, out); },
         Expr::ListLit { items, .. } => { comptime_reach_exprs(words, items, out); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             comptime_reach_expr(words, value, out);
-            comptime_reach_expr(words, count, out);
+            break '__nikaia_again count;
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -1044,8 +1070,8 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
             comptime_reach_exprs(words, args, out);
             comptime_reach_options(words, config, out);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); comptime_reach_expr(words, base, out); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); comptime_reach_expr(words, base, out); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             comptime_reach_symbol(words, name, out);
@@ -1057,19 +1083,19 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
             comptime_reach_inits(words, fields, out);
         },
         Expr::Closure { body, .. } => { comptime_reach_block(words, body, out); },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); comptime_reach_expr(words, expr, out); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             comptime_reach_expr(words, lhs, out);
-            comptime_reach_expr(words, rhs, out);
+            break '__nikaia_again rhs;
         },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); comptime_reach_expr(words, inner, out); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); comptime_reach_expr(words, inner, out); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); comptime_reach_maybe_expr(words, (value).as_ref(), out); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             comptime_reach_expr(words, base, out);
-            comptime_reach_expr(words, index, out);
+            break '__nikaia_again index;
         },
         Expr::TypeArgument(ty, _) => { comptime_reach_type(words, ty, out); },
         Expr::Cast { expr, ty, .. } => {
@@ -1080,7 +1106,7 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             comptime_reach_expr(words, value, out);
-            comptime_reach_expr(words, fallback, out);
+            break '__nikaia_again fallback;
         },
         Expr::Asm { bindings, .. } => { for binding in bindings.iter() { comptime_reach_symbol(words, binding.variable, out); } },
         Expr::TryCatch { expr, handler, .. } => {
@@ -1088,6 +1114,12 @@ pub(crate) fn comptime_reach_expr(words: &winnow_grammar::InternerContext, expr:
             comptime_reach_expr(words, expr, out);
             comptime_reach_block(words, handler, out);
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -1156,10 +1188,14 @@ pub(crate) fn comptime_reach_alternatives(words: &winnow_grammar::InternerContex
 }
 
 pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContext, pattern: &Pattern, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { comptime_reach_rule_pattern(words, &part.node, out); } },
         Pattern::Choice(parts) => { for part in parts.iter() { comptime_reach_rule_pattern(words, &part.node, out); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); comptime_reach_rule_pattern(words, &pat.node, out); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Literal(_) => { },
         Pattern::Ref { name, generics, args, .. } => {
             let name = *name;
@@ -1167,8 +1203,8 @@ pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContex
             for ty in generics.iter() { comptime_reach_type(words, ty, out); }
             for arg in args.iter() { comptime_reach_rule_pattern(words, &arg.node, out); }
         },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); comptime_reach_rule_pattern(words, &pat.node, out); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); comptime_reach_rule_pattern(words, &inner.node, out); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
         Pattern::Cut => { },
         Pattern::Fold(spec) => {
             comptime_reach_symbol(words, spec.rule, out);
@@ -1214,6 +1250,12 @@ pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContex
                 comptime_reach_symbol(words, field.value, out);
             }
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -1514,6 +1556,12 @@ pub enum ComptimeDriven {
     Uncrossed { ty: String, because: String },
     NoHandBack,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeDriven {
+    fn heap(&self) -> usize {
+        match self { Self::Program(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotLowered => 0, Self::Refused { message, at } => nikaia_std::__nikaia_deep_size!(*message) + nikaia_std::__nikaia_deep_size!(*at), Self::Uncrossed { ty, because } => nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*because), Self::NoHandBack => 0 }
+    }
+}
 
 pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
 
@@ -1596,6 +1644,12 @@ pub struct ComptimeLowered {
     pub rust: String,
     pub rows: Vec<(i64, i64, i64)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeLowered {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.rows)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ComptimeRefusal {
@@ -1603,12 +1657,24 @@ pub struct ComptimeRefusal {
     pub at: i64,
     pub unit: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComptimeDeclared {
     pub name: String,
     pub ty: Option<Type>,
     pub value: Expr,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub trait ComptimeComputeHost {

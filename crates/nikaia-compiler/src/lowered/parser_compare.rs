@@ -107,6 +107,12 @@ pub struct ParserCompareRust {
     pub comments: Vec<Span>,
     pub refusal: Option<Finding>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParserCompareRust {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.comments) + nikaia_std::__nikaia_deep_size!(self.refusal)
+    }
+}
 
 pub fn parser_compare_files(files: &[(String, String)], parse: &mut impl ::core::ops::FnMut(&str, &winnow_grammar::InternerContext) -> ParserCompareRust) -> Vec<String> {
     let mut lines: Vec<String> = vec![];

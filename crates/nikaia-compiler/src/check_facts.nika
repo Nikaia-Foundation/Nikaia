@@ -9,6 +9,27 @@
 
 use std::collections
 
+/// **Code that does less, put where the type allows more** (ADR-277 D7,
+/// #5427): a value that cannot fail where `throws` stands, one that never
+/// pauses where the type may. The value has the shape of its own type below,
+/// so the lowering puts a closure of the shape asked for around it.
+pub struct FactCodeFit {
+	/// How many parameters the function type has.
+	pub arity: i64,
+	/// The value's own type may pause: its call is awaited.
+	pub awaited: bool,
+	/// The type asked for may pause.
+	pub pauses: bool,
+	/// The type asked for says `throws` and the value cannot fail: what its
+	/// call hands back goes into an `Ok`.
+	pub in_ok: bool,
+	/// The value is a `(fn(..))?`, and what is in it is fitted.
+	pub optional: bool,
+	/// The value is kept code; `false` for a parameter that only runs its
+	/// code, or a lambda run in place.
+	pub kept: bool,
+}
+
 /// How a plain value is put into a nullable slot, a name or a number's slot
 /// (Part I 2.3, ADR-278, ADR-285 D32, ADR-319 D2).
 pub enum FactWrap {
@@ -465,6 +486,11 @@ pub struct CheckFacts {
 	/// (ADR-traits-order-v1 D2), by the receiver: which side is a view (bit 0 the receiver,
 	/// bit 1 the argument), so the emitter writes `std::cmp::Ord::cmp(&*a, &b)`.
 	pub standard_compares: collections::BTreeMap[i64, i64],
+	/// **Of those, the ones that run nothing of the program**, by the
+	/// receiver: the type is the language's or a library's, and so is all it
+	/// holds, so no `compare` or `eq` written here is meant. What asks whether
+	/// a function comes back to itself follows none (`recursion.nika`).
+	pub compares_outside: collections::BTreeSet[i64],
 	pub count_args: collections::BTreeSet[i64],
 	pub path_methods: collections::BTreeMap[i64, bool],
 	pub map_keys: collections::BTreeMap[(i64, bool), FactKeyForm],
@@ -737,6 +763,9 @@ pub struct CheckFacts {
 	/// slot declared before the statement, filled only on `null`; `true`
 	/// where the answer is a view of text.
 	pub slot_fallbacks: collections::BTreeMap[i64, bool],
+	/// Those of `slot_fallbacks` whose left side a test proved not `null`
+	/// (#4761): the fallback is never made, and has no slot.
+	pub unmade_fallbacks: collections::BTreeSet[i64],
 	/// **The `??`s of a chain that ends in a jump, whose left sides are text
 	/// of its own and views of text** (#5178, ADR-text-representation-v2
 	/// D14): each left side answers `&str`. True where it is made here and
@@ -925,6 +954,15 @@ pub struct CheckFacts {
 	/// of a turn-local function. The emitter opens the body with a
 	/// `block::Turn`, which goes back to the mark on every way out.
 	pub turn_loops: collections::BTreeSet[i64],
+	/// **The self calls that start their function's body again** (#4761), by
+	/// the function's key (`tail_calls.nika`).
+	pub tail_calls: collections::BTreeMap[String, Vec[TailCall]],
+	/// Those inside the value handed back, which fill a hole
+	/// (ADR-tail-calls-v1 D2, `tail_holes.nika`).
+	pub tail_holes: collections::BTreeMap[String, TailHoles],
+	/// The functions whose every self call something is added to, or is
+	/// multiplied (ADR-tail-calls-v1 D5, `tail_adds.nika`).
+	pub tail_adds: collections::BTreeMap[String, TailAdds],
 	/// **The arguments lent in a turn that are not dropped** (ADR-327 D18,
 	/// *Built whole in the turn*), by the argument's key: the result of a
 	/// call that builds it whole in the turn, of a type that holds nothing
@@ -1060,6 +1098,10 @@ pub struct CheckFacts {
 	/// receiver (#1388): the items are `&String` below, so they are made the
 	/// `&str` a list of text views holds (ADR-text-representation-v2 D1).
 	pub text_slot_collects: collections::BTreeSet[i64],
+	/// **A `collect` into a list of views of lists**, by the receiver (#5498):
+	/// an item may be a `&Vec<T>` below, so each is made the `&[T]` a
+	/// `Vec[ref Vec[T]]` holds.
+	pub run_collects: collections::BTreeSet[i64],
 	/// **A `collect` of tuples a walk lends**, by the receiver (#2601): the
 	/// items are `&(A, B)` below, which builds no list, set or map, so each
 	/// is copied out (`.cloned()`), as `Seq::cloned` does (ADR-collections-v4 D11).
@@ -1207,6 +1249,10 @@ pub struct CheckFacts {
 	/// its bytes are copied in one by one, since a `Bytes` below is no iterator
 	/// by itself. Into a list it is one of `slice_extends`.
 	pub byte_extends: collections::BTreeSet[i64],
+	/// **A whole `Bytes` that `extend` only reads** (#5584), into a list or a
+	/// set, by the argument: a place, or a choice between places. Its bytes are
+	/// copied out, so it is lent, and used again after the call.
+	pub lent_bytes: collections::BTreeSet[i64],
 	pub kept_lambdas: collections::BTreeMap[i64, (bool, bool)],
 	/// **A pausing kept lambda's integer result**, as Rust spells it (`i64`,
 	/// `Option<u8>`), by the lambda (#1029): the boxed future's cast names it,
@@ -1365,6 +1411,14 @@ pub struct CheckFacts {
 	/// count of its parameters. The lowering hands over a closure that wraps
 	/// its result in `Ok`.
 	pub infallible_fn_values: collections::BTreeMap[i64, i64],
+	/// **Code that does less, kept as code that may do more** (ADR-277 D7,
+	/// #5427), by the value: a field, a `let`, an assignment, a `return`, an
+	/// element, an argument the callee keeps.
+	pub fitted_code: collections::BTreeMap[i64, FactCodeFit],
+	/// `P { f }` over such a name, by the struct literal and the field.
+	pub fitted_code_fields: collections::BTreeMap[(i64, String), FactCodeFit],
+	/// **And handed to a parameter that only runs it**, by the argument.
+	pub fitted_run_code: collections::BTreeMap[i64, FactCodeFit],
 	/// A declared function whose result is `never`, named where a parameter
 	/// of a function type that asks for a result runs it (ADR-never-v1 D9):
 	/// the argument, the count of its parameters and whether it throws. The
@@ -1462,7 +1516,9 @@ pub struct CheckFacts {
 	/// (`x.as_ref().unwrap()`), bit 1 whether it is an operand, which no wrap
 	/// into an option stands directly around, bit 2 lent, bit 3 given up,
 	/// bit 4 written through, bit 5 a name that is a reference to the option
-	/// (a pattern binding through `ref`, #898).
+	/// (a pattern binding through `ref`, #898), bit 9 a list put back into a
+	/// `ref Vec[T]?` or a `ref Array[T]?`, the option of a view of its run
+	/// (#5498).
 	pub narrowed_reads: collections::BTreeMap[i64, i64],
 	/// **The positions of a tuple pattern that meet only set values**
 	/// (ADR-352 D1 per position, #879), by the arm's body: each is written
@@ -1629,6 +1685,11 @@ pub struct CheckFacts {
 	/// declares** (Part I 9.1, #4690), by the callee's node: brackets, not an
 	/// index, which the emitter tells for a function of its own file.
 	pub filled_beside: collections::BTreeSet[i64],
+	/// **A type in a call's brackets whose text an argument decides**
+	/// (ADR-type-kinds-v1 D9, #5305), by the callee's node and the type's
+	/// place: `_` where the text stands, since the argument holds a view of
+	/// text or text of its own (ADR-text-representation-v2 D1), and `String` is both.
+	pub bracket_texts: collections::BTreeMap[(i64, i64), Ty],
 	pub compared_numbers: collections::BTreeSet[(i64, String)],
 	/// **Text ordered against text** (#733), and a lambda's lent item
 	/// compared with text (#688), by the operator's span: both sides are
@@ -1859,6 +1920,14 @@ pub struct CheckFacts {
 	/// result** (#4201): the option of a view of the holder, written as the
 	/// option of a view of the run.
 	pub run_option_results: collections::BTreeSet[i64],
+	/// **An argument at a list that may be absent** (#5498), `ref Vec[T]?`
+	/// (`true`) or `Vec[T]?`, which is an `Option<&[T]>` where the callee only
+	/// reads it: what is handed there may be an `Option<&Vec<T>>` below.
+	pub run_option_args: collections::BTreeMap[i64, bool],
+	/// **A view of a list put into a value whose type is read off it** (#5498):
+	/// an item of a literal, a tuple's part, a type variable's slot. It is
+	/// written as the `&[T]` a declared `ref Vec[T]` is there.
+	pub list_views_slotted: collections::BTreeSet[i64],
 	pub view_fallbacks: collections::BTreeSet[i64],
 	/// **A map read that jumps where it finds nothing** (`m[k] ?? return`),
 	/// by the `??`: of a value that moves, the answer is a view of the map
@@ -2111,6 +2180,7 @@ impl CheckFacts {
 			bytes_splits: collections::BTreeSet(),
 			char_patterns: collections::BTreeMap(),
 			standard_compares: collections::BTreeMap(),
+			compares_outside: collections::BTreeSet(),
 			count_args: collections::BTreeSet(),
 			path_methods: collections::BTreeMap(),
 			map_keys: collections::BTreeMap(),
@@ -2191,6 +2261,7 @@ impl CheckFacts {
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
+			unmade_fallbacks: collections::BTreeSet(),
 			jump_lefts: collections::BTreeMap(),
 			map_gets: collections::BTreeSet(),
 			held_reads: collections::BTreeMap(),
@@ -2234,6 +2305,9 @@ impl CheckFacts {
 			placed_maps: collections::BTreeSet(),
 			rebuilt_sites: collections::BTreeMap(),
 			turn_loops: collections::BTreeSet(),
+			tail_calls: collections::BTreeMap(),
+			tail_holes: collections::BTreeMap(),
+			tail_adds: collections::BTreeMap(),
 			unwalked_in_turn: collections::BTreeSet(),
 			unwalked_in_block: collections::BTreeSet(),
 			unwalked_after: collections::BTreeMap(),
@@ -2271,6 +2345,7 @@ impl CheckFacts {
 			boxes_peeked_at: collections::BTreeSet(),
 			collected_into: collections::BTreeSet(),
 			text_slot_collects: collections::BTreeSet(),
+			run_collects: collections::BTreeSet(),
 			tuple_collects: collections::BTreeSet(),
 			summed: collections::BTreeMap(),
 			copied_walks: collections::BTreeSet(),
@@ -2310,6 +2385,7 @@ impl CheckFacts {
 			map_clones: collections::BTreeSet(),
 			text_extends: collections::BTreeSet(),
 			byte_extends: collections::BTreeSet(),
+			lent_bytes: collections::BTreeSet(),
 			kept_lambdas: collections::BTreeMap(),
 			kept_results: collections::BTreeMap(),
 			kept_hulls: collections::BTreeMap(),
@@ -2355,6 +2431,9 @@ impl CheckFacts {
 			boxed_fn_values: collections::BTreeMap(),
 			spreads: collections::BTreeMap(),
 			infallible_fn_values: collections::BTreeMap(),
+			fitted_code: collections::BTreeMap(),
+			fitted_code_fields: collections::BTreeMap(),
+			fitted_run_code: collections::BTreeMap(),
 			never_fn_values: collections::BTreeMap(),
 			named_fn_values: collections::BTreeMap(),
 			functions_as_values: collections::BTreeMap(),
@@ -2443,6 +2522,7 @@ impl CheckFacts {
 			copied_method_results: collections::BTreeSet(),
 			plain_bracket_calls: collections::BTreeSet(),
 			filled_beside: collections::BTreeSet(),
+			bracket_texts: collections::BTreeMap(),
 			compared_numbers: collections::BTreeSet(),
 			ordered_texts: collections::BTreeSet(),
 			text_equalities: collections::BTreeSet(),
@@ -2520,6 +2600,8 @@ impl CheckFacts {
 			lent_option_results: collections::BTreeSet(),
 			text_option_results: collections::BTreeSet(),
 			run_option_results: collections::BTreeSet(),
+			run_option_args: collections::BTreeMap(),
+			list_views_slotted: collections::BTreeSet(),
 			view_fallbacks: collections::BTreeSet(),
 			map_read_views: collections::BTreeSet(),
 			keep_plans: null,

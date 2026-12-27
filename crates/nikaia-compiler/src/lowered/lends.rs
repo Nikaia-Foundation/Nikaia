@@ -75,10 +75,20 @@ pub(crate) fn a_plain_variable(ty: &Ty) -> bool {
 pub(crate) fn a_function_value(ty: &Ty) -> bool { matches!(ty, Ty::Fn { .. }) }
 
 pub fn a_ledger_copies(ty: &Ty, copying: &[&Ledger]) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, view, .. } => { let view = *view; !view && described_as_copying(name, copying) },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_ledger_copies(inner, copying) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -93,12 +103,22 @@ pub(crate) fn described_as_copying(name: &str, copying: &[&Ledger]) -> bool {
 }
 
 pub fn moves(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; a_name_that_moves(name, args, view) },
         Ty::Fn { .. } => true,
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); moves(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => any_moves(parts),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -127,11 +147,23 @@ pub struct Passed {
     pub callee: String,
     pub at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Passed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parameter) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Uses {
     pub kept: collections::BTreeSet<String>,
     pub passed: Vec<Passed>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Uses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.passed)
+    }
 }
 
 pub(crate) fn kept_by(graph: &collections::BTreeMap<String, Uses>, own: &Ledger, library: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
