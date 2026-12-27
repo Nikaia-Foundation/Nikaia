@@ -1,0 +1,17 @@
+// A list whose rest an arm took and kept is no longer whole: NK2105 (#4875).
+
+struct Cell { value: i64, next: Cell? }
+fn list() -> Cell { return Cell { value: 1, next: Cell { value: 2, next: Cell { value: 3, next: null } } } }
+fn main() throws {
+	let mut c = list()
+	let mut kept: Vec[Cell] = []
+	match c {
+		Cell { next, .. } => {
+			match next {
+				null => {},
+				rest => { kept.push(rest) },
+			}
+		},
+	}
+	println(f"{c.value}")
+}

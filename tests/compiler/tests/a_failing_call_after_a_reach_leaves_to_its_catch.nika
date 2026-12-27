@@ -1,0 +1,121 @@
+// Part I 7.1: a failing call anywhere in what a `catch` guards leaves to its
+// handler, so one after a `?.` does too; where nothing is there, nothing is
+// called and nothing fails.
+
+struct Bad { code: i64 }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return f"bad {self.code}"
+	}
+}
+
+struct Worse { why: i64 }
+
+impl Error for Worse {
+	fn message(ref self) -> String {
+		return f"worse {self.why}"
+	}
+}
+
+struct Inner { v: i64 }
+
+impl Inner {
+	fn checked(ref self) -> i64 throws {
+		if self.v == 5 {
+			throw Bad { code: self.v }
+		}
+		return self.v
+	}
+	fn either(ref self, limit: i64) -> i64 throws {
+		if self.v == 5 {
+			throw Bad { code: limit }
+		}
+		if self.v > limit {
+			throw Worse { why: self.v }
+		}
+		return self.v
+	}
+	fn maybe(ref self) -> i64? throws {
+		if self.v == 5 {
+			throw Bad { code: 3 }
+		}
+		return if self.v > 2 { self.v } else { null }
+	}
+	fn tell(ref self) throws {
+		if self.v == 5 {
+			throw Bad { code: 4 }
+		}
+		println(f"told {self.v}")
+	}
+}
+
+fn found(q: i64) -> Inner? {
+	return if q > 0 { Inner { v: q } } else { null }
+}
+
+fn with_a_fallback(q: i64) -> i64 {
+	let i = found(q)
+	return (i?.checked() ?? 0) catch { 90 }
+}
+
+fn alone(q: i64) -> i64 {
+	let i = found(q)
+	let r = i?.checked() catch { 91 }
+	return r ?? 1
+}
+
+fn off_a_call(q: i64) -> i64 {
+	return (found(q)?.checked() ?? 0) catch { 92 }
+}
+
+fn off_a_literal(q: i64) -> i64 {
+	return (Holder { inner: Inner { v: q } }.inner?.checked() ?? 0) catch { 93 }
+}
+
+struct Holder { inner: Inner? }
+
+fn flattened(q: i64) -> i64 {
+	let i = found(q)
+	return (i?.maybe() ?? 2) catch { 94 }
+}
+
+fn in_a_block(q: i64) -> i64 {
+	let i = found(q)
+	return {
+		let one = i?.checked() ?? 0
+		one + 1
+	} catch { 95 }
+}
+
+fn named(q: i64) -> String {
+	let i = found(q)
+	let r = (i?.checked() ?? 0) catch { return f"{error.message()} {error.code}" }
+	return f"{r}"
+}
+
+fn one_of_two(q: i64) -> String {
+	let i = found(q)
+	let r = (i?.either(7) ?? 0) catch {
+		return match error {
+			Bad { code } => f"bad {code}",
+			Worse { why } => f"worse {why}",
+		}
+	}
+	return f"{r}"
+}
+
+fn in_the_fallback(q: i64) -> i64 {
+	let none = found(0)
+	let i = found(q)
+	return (none?.checked() ?? i?.checked() ?? 3) catch { 96 }
+}
+
+fn main() throws {
+	for q in [0, 4, 5, 9] {
+		println(f"{q}: {with_a_fallback(q)} {alone(q)} {off_a_call(q)} {off_a_literal(q)}")
+		println(f"{flattened(q)} {in_a_block(q)} {in_the_fallback(q)}")
+		println(f"{named(q)}, {one_of_two(q)}")
+		found(q)?.tell() catch { println(f"not told: {error.message()}") }
+	}
+}

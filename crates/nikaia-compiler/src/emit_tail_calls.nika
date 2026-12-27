@@ -542,6 +542,7 @@ impl EmitState {
 					args[i],
 					i,
 					[],
+					[],
 					"new",
 					[],
 					takes,

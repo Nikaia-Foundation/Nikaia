@@ -972,6 +972,31 @@ pub(crate) fn check_core_args_element(declared: Option<&Ty>) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_views_of(declared: Option<&Ty>) -> Option<Ty> {
+    let element = match check_core_args_element(declared) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let held = match element {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+        _ => element.is_a_view(),
+    };
+    if held { Some(element) } else { None }
+}
+
+pub(crate) fn check_core_args_made_here(item: &Expr) -> bool { matches!(item, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::StructLit { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_lent_item(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Expr, found: &Ty, want: &Ty) -> bool {
+    let opening = check_core_places_opening_at(&state, world, item, found, want);
+    if opening.is_empty() && (!want.is_a_view() || check_core_stmt_read_viewed(&state, world, found, want) != 1) { return false; }
+    if state.a_lent_parameter(world, item) || state.an_either_parameter(world, item) { return true; }
+    if !check_core_places_a_local_lent(&state, world, item) && !check_core_stmt_a_place(&state, item) { return false; }
+    state.facts.lent_fields.insert(node_key(item));
+    if !opening.is_empty() { state.facts.opened_fields.insert(node_key(item), opening); }
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_lent_elements(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: Option<&Ty>, items: &[Expr], walked: &mut Vec<Ty>) {
     let want = match check_core_args_element(declared) { Some(__nikaia_value) => __nikaia_value, None => return };
     let is_view = match want {
@@ -984,7 +1009,7 @@ pub(crate) fn check_core_args_lent_elements(state: &mut CheckState, world: &Chec
         if ((at) as usize) >= walked.len() { break; }
         let found = (*unsafe { nikaia_std::proven::read(&walked, (at) as usize) }).clone();
         let chosen = state.lent_choice_viewed(world, item, &found, &want);
-        if chosen.is_some() { { let __nikaia_stored = nikaia_std::index::or(chosen, || found.into()); unsafe { nikaia_std::proven::write(&mut *walked, (at) as usize, __nikaia_stored) }; } } else if want.is_a_view() && state.a_lent_parameter(world, item) && check_core_stmt_read_viewed(&state, world, &found, &want) == 1 { { let __nikaia_stored = want.clone(); unsafe { nikaia_std::proven::write(&mut *walked, (at) as usize, __nikaia_stored) }; } }
+        if chosen.is_some() { { let __nikaia_stored = nikaia_std::index::or(chosen, || found.into()); unsafe { nikaia_std::proven::write(&mut *walked, (at) as usize, __nikaia_stored) }; } }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
 }
@@ -1023,12 +1048,33 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     check_core_args_lent_elements(state, world, (declared).as_ref(), items, &mut walked);
     check_core_args_copied_elements(state, world, (declared).as_ref(), items, &mut walked);
-    for (item, found) in items.iter().zip(walked.iter()) {
-        let handed = check_core_stmt_lent_in(&state, world, item, found);
+    let mut at: i64 = 0;
+    let views_of = check_core_args_views_of((declared).as_ref());
+    for item in items.iter() {
+        let held: Ty = nikaia_std::index::or(match views_of.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || Ty::Unknown);
+        if check_core_places_held_view(&held, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.facts.held_views.insert(node_key(item)); }
+        if check_core_args_lent_item(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, &held) {
+            if check_arguments_nullable(&held) && !check_arguments_nullable(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.some_at_the_tails(item); }
+            { let __nikaia_stored = held; unsafe { nikaia_std::proven::write(&mut walked, (at) as usize, __nikaia_stored) }; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            continue;
+        }
+        if !said && check_core_args_made_here(item) && check_core_stmt_read_viewed(&state, world, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, &held) == 1 {
+            said = true;
+            state.a_made_value_among_views(&(*unsafe { nikaia_std::proven::read(&walked, (at) as usize) }).unseen(), span);
+            { let __nikaia_stored = held; unsafe { nikaia_std::proven::write(&mut walked, (at) as usize, __nikaia_stored) }; }
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            continue;
+        }
+        let handed = check_core_stmt_lent_in(&state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         state.hands_over(world, item, &handed, "put into a list", span);
-        check_core_places_store_handle(state, world, item, found);
-        check_core_places_store_run(state, item, found);
-        if check_core_places_a_handle(found) { state.a_handle_handed_on(world, item, found, span); }
+        check_core_places_store_handle(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+        check_core_places_store_run(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+        if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let mut a_null = false;
     for item in items.iter() {

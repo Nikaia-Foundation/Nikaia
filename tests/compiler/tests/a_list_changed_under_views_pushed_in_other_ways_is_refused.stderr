@@ -1,0 +1,60 @@
+error[NK2305]: `own` is changed here, but `views` may point into its data and is used later.
+   --> tests/a_list_changed_under_views_pushed_in_other_ways_is_refused.nika:14:2
+    |
+ 13 | 	views.push(q)
+    |  ----- `views` keeps a view into `q` here
+ 14 | 	own.push(P { n: "c" })
+    |  ^^^ `own` changes here
+ 15 | 	println(views[0].n)
+    |          ----- `views` is used here, after the change
+    |
+    = help: Use `views` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `own` is changed here, but `views` may point into its data and is used later.
+   --> tests/a_list_changed_under_views_pushed_in_other_ways_is_refused.nika:24:2
+    |
+ 21 | 	for q in own {
+    |  - `views` keeps a view into `own` here
+    ...
+ 24 | 	own.push(P { n: "c" })
+    |  ^^^ `own` changes here
+ 25 | 	println(views[0].n)
+    |          ----- `views` is used here, after the change
+    |
+    = help: Use `views` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `own` is changed here, but `views` may point into its data and is used later.
+   --> tests/a_list_changed_under_views_pushed_in_other_ways_is_refused.nika:35:2
+    |
+ 31 | 	for i in 0..<1 {
+    |  - `views` keeps a view into `own` here
+    ...
+ 35 | 	own.push(P { n: "c" })
+    |  ^^^ `own` changes here
+ 36 | 	println(views[0].n)
+    |          ----- `views` is used here, after the change
+    |
+    = help: Use `views` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `own` is changed here, but `views` may point into its data and is used later.
+   --> tests/a_list_changed_under_views_pushed_in_other_ways_is_refused.nika:43:2
+    |
+ 42 | 	views.push(first(own))
+    |  ----- `views` is made here by `first`
+ 43 | 	own.push(P { n: "c" })
+    |  ^^^ `own` changes here
+ 44 | 	println(views[0].n)
+    |          ----- `views` is used here, after the change
+    |
+    = note: `first` may hand back `xs`: `return xs`.
+    = help: Use `views` before this change, or take a copy of it with `views.clone()` before the change.
+error[NK2305]: `a` is changed here, but `parts` may point into its data and is used later.
+   --> tests/a_list_changed_under_views_pushed_in_other_ways_is_refused.nika:53:2
+    |
+ 50 | 	for part in a.split(".") {
+    |  - `parts` keeps a view into `a` here
+    ...
+ 53 | 	a.push_str("z")
+    |  ^ `a` changes here
+ 54 | 	println(parts[0])
+    |          ----- `parts` is used here, after the change
+    |
+    = help: Use `parts` before this change, or put a copy of the text into it with `.clone()`.
+5 changes to data a view still to be used may point into

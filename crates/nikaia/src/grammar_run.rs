@@ -274,6 +274,7 @@ fn manifest(key: &str, program: &str) -> String {
 /// `grammar_run_driver` (#125): what stays here is choosing the files it
 /// lowers, which are the program's syntax, and lowering them.
 fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
+    use nikaia_compiler::comptime_tree as tree;
     let without_main_and_constants = |unit: &Parsed| {
         unit.keeping(|item| match item {
             // **The program's `main` is not this program's** — the driver
@@ -311,14 +312,29 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
     // names one would name what this program does not declare.
     let constants = crate::comptime_run::constants_of(std::iter::once(parsed).chain(package));
     let _ = crate::comptime_run::without_readers(&mut all, constants);
+    let in_package = all.len();
+    all.extend(
+        ask.units
+            .iter()
+            .filter(|u| u.package.is_some() && u.package != parsed.package)
+            .map(|u| u.keeping(|_| true)),
+    );
+    // **And without what the grammar does not reach** (#5014): a function
+    // with a `comptime` of its own reads a value this program does not hold.
+    for unit in &mut all {
+        tree::comptime_methods_apart(&mut unit.program.items);
+    }
+    let pieces: Vec<_> = all
+        .iter()
+        .map(|unit| tree::comptime_pieces(&unit.program.items, &unit.interner))
+        .collect();
+    let kept = tree::comptime_reach_of_grammar(&pieces, ask.grammar.into());
+    for (unit, kept) in all.iter_mut().zip(&kept) {
+        tree::comptime_items_kept(&mut unit.program.items, kept);
+    }
+    let others = all.split_off(in_package);
     let beside = all.split_off(1);
     let items = all.pop().expect("the grammar's own file");
-    let others: Vec<&Parsed> = ask
-        .units
-        .iter()
-        .copied()
-        .filter(|u| u.package.is_some() && u.package != parsed.package)
-        .collect();
     let host = Driver {
         parsed,
         items,
@@ -350,7 +366,7 @@ struct Driver<'a> {
     /// **A dependency's files, for the actions that call them** (D13). The
     /// grammar's own package is the program here, and the program's own
     /// files are not visible from a dependency's grammar.
-    others: Vec<&'a Parsed>,
+    others: Vec<Parsed>,
     /// The package's ledger over the grammar's file and those beside it, and
     /// the dependencies' under their names, inferred when first asked for.
     ledger: std::cell::OnceCell<std::sync::Arc<crate::contracts::Ledger>>,
@@ -366,9 +382,14 @@ impl Driver<'_> {
             .collect()
     }
 
+    /// The dependencies' files.
+    fn others(&self) -> Vec<&Parsed> {
+        self.others.iter().collect()
+    }
+
     fn packages(&self) -> &std::collections::BTreeMap<String, crate::contracts::Ledger> {
         self.packages
-            .get_or_init(|| crate::comptime_run::by_package(&self.others))
+            .get_or_init(|| crate::comptime_run::by_package(&self.others()))
     }
 
     fn ledger(&self) -> &std::sync::Arc<crate::contracts::Ledger> {
@@ -433,7 +454,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
         let provenance =
             crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
         crate::comptime_run::dependency_modules(
-            &self.others,
+            &self.others(),
             self.packages(),
             crate::emit::Build::default(),
             provenance,

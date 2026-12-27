@@ -389,6 +389,7 @@ impl EmitState {
 					)
 			},
 			Expr::MethodCall { receiver, .. } => return self.method_can_fail(node_key(receiver)),
+			Expr::SafeMethod { receiver, .. } => return self.method_can_fail(node_key(receiver)),
 			else => return false,
 		}
 	}
@@ -415,10 +416,17 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A call after a `?.` is inside the option it is reached through**
+		// (#5063), so its failure leaves the `match` the reach is written as,
+		// where the guarded expression is that call itself too.
+		let reached = match guarded {
+			Expr::SafeMethod { .. } => !self.facts.plain_reaches.contains(node_key(guarded)),
+			else => false,
+		}
 		let top = node_key(guarded)
 		for each in visited_in_expr(guarded) {
 			let key = node_key(each)
-			if key != top && !apart.contains(key) && self.emit_call_fails(world, each) {
+			if (key != top || reached) && !apart.contains(key) && self.emit_call_fails(world, each) {
 				return true
 			}
 			// **A `for` whose step can fail leaves with it too** (#5147).

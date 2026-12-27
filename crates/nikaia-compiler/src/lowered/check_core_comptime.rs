@@ -67,7 +67,7 @@ pub(crate) fn check_core_comptime_arrives(want: &Ty) -> Ty {
     match want {
         Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Named { name: String::from("String"), args: vec![], view: true },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Named { name: String::from("str"), args: vec![], view: true })),
+            Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Named { name: String::from("str"), args: vec![], view: true })),
             _ => want.clone(),
         } },
         _ => want.clone(),
@@ -144,14 +144,14 @@ pub(crate) fn check_core_comptime_items(evaluated: Option<&BuildValue>) -> Vec<B
 
 pub(crate) fn check_core_comptime_viewed(declared: &Ty) -> Ty {
     match declared {
-        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
+        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
         Ty::Tuple(parts) => {
             let mut viewed: Vec<Ty> = vec![];
             viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }
             Ty::Tuple(viewed)
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell },
+            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell },
             _ => declared.clone(),
         } },
         _ => declared.clone(),
@@ -166,14 +166,14 @@ pub(crate) fn check_core_comptime_viewed__fill(declared: &Ty, __nikaia_hole: &mu
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Ty = '__nikaia_again: { let __nikaia_last: Ty = {
     { let __nikaia_last: Ty = match declared {
-        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
+        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
         Ty::Tuple(parts) => {
             let mut viewed: Vec<Ty> = vec![];
             viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }
             Ty::Tuple(viewed)
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put },
+            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put },
             _ => declared.clone(),
         } },
         _ => declared.clone(),

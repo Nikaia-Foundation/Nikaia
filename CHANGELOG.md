@@ -8,6 +8,18 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1851] — 2026-12-27
+
+**A struct literal lends and keeps as a call does; a Shared value has one count over a package's files**
+- A struct literal keeps the inner local it lends, as a call does (#5140, #5190); a field by its name alone and a `with` lend as the written-out literal does (#4862, #4864, #4865), and the shorthand is refused after a move as the written-out field is (#4940).
+- A `Shared` field has one count over the files of a package, through a keep, a task and a handle a call hands back (#5447, #5602).
+- Views: a whole list or array assigned to a view of a run is lent (#5061); a list literal under a declared list of views lends its elements (#4984), and a list of views filled by a method keeps what it views (#4982); a value may get another name or an empty value while a view of it is read (#4942, #4941).
+- What leaves a function: a text given to a `ref String` field, an optional local put into a ref field and a payload an arm binds travel with the returned value (#4871, #4872, #5198, #5200, #5292, #5294).
+- Moves and keeps: a text moves into a struct while its bytes are read (#4866), a struct lent into several values is no hand-over (#4863), a part of a part leaves its parameter kept and one that copies keeps none (#4867, #4868), the bytes of an optional text are kept on every way out (#4869), a match steps along a list of a recursive type (#4875).
+- Lambdas: a typed one that is only called runs in place (#4870); one bound by an untyped `let` and kept as a function value that may pause is called by its own name, NK2202 in a `sync` function (#5663).
+- A struct literal may be read at the head of a `match`, `if`, `while` or `for`, and a failing `?.` call reaches its `catch` (#5063); a `comptime` may run a grammar in any function, method or test (#5014); a variant without values in a boxed field needs no box (#4768).
+- `nikaia check --reuse` shows which functions reuse the memory of what they consume (#4762).
+
 ## [0.0.1850] — 2026-12-27
 
 **The compiler itself builds in minutes again; code read out of values, sets and trait methods fit where they were internal errors**

@@ -12,11 +12,12 @@ error[NK1103]: This value is a `Vec[Part]` whose items are their own, but the `l
     |                         ^^^^^^^^^^^^^^^^^^
     |
     = help: Make it a `Vec[Part]` whose items are views.
-error[NK1103]: This value is a `Vec[Part]` whose items are their own, but the `let` declares a `Vec[Part]` whose items are views.
-   --> tests/a_choice_that_makes_a_value_is_not_lent_into_a_list_of_views.nika:24:25
+error[NK1154]: This list is declared to hold views of `Part`, but one element is a `Part` made here, which nothing else holds.
+   --> tests/a_choice_that_makes_a_value_is_not_lent_into_a_list_of_views.nika:24:2
     |
  24 | 	let q: Vec[ref Part] = [if c { a } else { b }, made(3)]
-    |                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-    = help: Make it a `Vec[Part]` whose items are views.
+    = note: A view needs a value that lives on beside the list.
+    = help: Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`.
 3 type errors

@@ -835,8 +835,8 @@ pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let walks_fields = check_program_walks(files, &none);
     let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    item_contain_themselves(files, &mut boxed_members);
-    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, callees: check_package_callees(files) }
+    let constant_boxes = item_contain_themselves(files, &mut boxed_members);
+    CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, constant_boxes, callees: check_package_callees(files) }
 }
 
 pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, String> {
