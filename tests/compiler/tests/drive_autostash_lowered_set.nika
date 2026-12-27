@@ -1,0 +1,60 @@
+// scripts/drive.nika --merge-fetched: the uncommitted lowered files put back
+// after a merge conflict with what was merged. A lowered set is one with the
+// index that names it, so HEAD's copy is taken of the whole set, not of the
+// conflicted file alone; a `.nika` and a file outside the set stay as they were.
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn setup() -> String {
+	let mut s = String()
+	s.push_str("set -e\n")
+	s.push_str("export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t\n")
+	s.push_str("git init -q --bare -b develop origin\n")
+	s.push_str("git init -q -b develop work\n")
+	s.push_str("cd work\n")
+	s.push_str("git remote add origin ../origin\n")
+	s.push_str("d=crates/nikaia-compiler/src\n")
+	s.push_str("mkdir -p $d/lowered assets/badges\n")
+	s.push_str("echo base > assets/badges/self-hosted.svg\n")
+	s.push_str("echo base > $d/lowered.rs\n")
+	s.push_str("echo base > $d/lowered/a.rs\n")
+	s.push_str("echo base > $d/lowered/b.rs\n")
+	s.push_str("echo base > $d/a.nika\n")
+	s.push_str("echo base > notes.txt\n")
+	s.push_str("git add .\n")
+	s.push_str("git commit -q -m base\n")
+	s.push_str("git push -q origin develop\n")
+	s.push_str("echo theirs > $d/lowered/a.rs\n")
+	s.push_str("git commit -q -a -m theirs\n")
+	s.push_str("git push -q origin develop\n")
+	s.push_str("git reset -q --hard HEAD~1\n")
+	s.push_str("git fetch -q origin develop\n")
+	s.push_str("echo local > $d/lowered/a.rs\n")
+	s.push_str("echo local > $d/lowered/b.rs\n")
+	s.push_str("echo local > $d/lowered/new.rs\n")
+	s.push_str("echo local > $d/a.nika\n")
+	s.push_str("echo local > notes.txt\n")
+	s.push_str("git add $d/lowered/new.rs\n")
+	return s
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("sh", ["-c", setup()]).dir(at).run()
+	let work = f"{at}/work"
+	let drive = f"{root()}/scripts/drive.nika"
+	let nikaia = env::current_exe()?.display() ?? "nikaia"
+	let run = process::command(
+		nikaia,
+		["run", drive, "--", "--merge-fetched", "true", "true", "true"],
+	).dir(work).run()
+	println(f"exit ok: {run.ok}")
+	let shown = "cd crates/nikaia-compiler/src && ls lowered && cat lowered.rs lowered/a.rs lowered/b.rs a.nika ../../../notes.txt"
+	print(process::command("sh", ["-c", shown]).dir(work).run().stdout)
+}

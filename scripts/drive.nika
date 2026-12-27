@@ -3710,6 +3710,22 @@ fn drive_autostash_settle(cause: String) throws {
 	if sources.len() > 0 {
 		drive_escalate(f"{cause}, the merge is committed, but putting the uncommitted files back conflicted in {sources.join(" ")}: resolve them by hand, stash {stash} keeps the uncommitted side")
 	}
+	// A lowered set names its files in its index (`LOWERED_DIGEST`), so one
+	// conflict in it takes HEAD's copy of the whole set: the files the
+	// autostash put back beside HEAD's index would be a set no index names.
+	for dir in drive_lowered_dirs() {
+		let index = dir + ".rs"
+		let within = dir + "/"
+		if !generated.iter().any(fn(p) { p == index || p.starts_with(within) }) { continue }
+		let added = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=A", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		for path in added.split("\n") {
+			if path != "" { process::command("git", ["rm", "-q", "-f", "--", "./" + path]).run() }
+		}
+		let changed = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=MD", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		for path in changed.split("\n") {
+			if path != "" && !generated.iter().any(fn(p) { p == path }) { generated.push(path.clone()) }
+		}
+	}
 	let mut take: Vec[String] = ["checkout", "HEAD", "--"]
 	for p in generated { take.push("./" + p) }
 	let taken = process::command("git", take).run()
