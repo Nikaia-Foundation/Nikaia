@@ -1,0 +1,113 @@
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:39:10
+    |
+ 39 | 		return t.trim()
+    |          ^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:44:3
+    |
+ 44 | 		t
+    |   ^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:52:3
+    |
+ 52 | 		last
+    |   ^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:55:39
+    |
+ 55 | 	let chosen = fn(k: i64) { if k > 1 { text(k).trim() } else { "x" } }
+    |                                       ^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:57:28
+    |
+ 57 | 	let fallen = fn(k: i64) { text(k).strip_prefix("a") ?? "x" }
+    |                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:59:29
+    |
+ 59 | 	let element = fn(k: i64) { names(k).first() ?? "x" }
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:61:27
+    |
+ 61 | 	let field = fn(k: i64) { person(k).name.trim() }
+    |                           ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:63:28
+    |
+ 63 | 	let method = fn(k: i64) { person(k).label() }
+    |                            ^^^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:65:28
+    |
+ 65 | 	let handed = fn(k: i64) { cut(text(k)) }
+    |                            ^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:67:27
+    |
+ 67 | 	let pair = fn(k: i64) { (text(k).trim(), k) }
+    |                           ^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a `Vec[String]` whose items are views: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:69:27
+    |
+ 69 | 	let words = fn(k: i64) { text(k).split(" ").map(fn(w) { w.trim() }).collect() }
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Copy each item before it goes in: `.map(fn(item) { item.clone() })` before `.collect()`.
+error[NK1104]: This lambda returns a `String?` whose content is a view: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:71:44
+    |
+ 71 | 	for x in [1, 2].iter().filter_map(fn(k) { text(k).strip_prefix("a") }) {
+    |                                            ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `?.clone()`.
+error[NK1104]: This lambda returns a walk (`Seq`): it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:74:42
+    |
+ 74 | 	for x in [1, 2].iter().flat_map(fn(k) { nums(k).iter() }) {
+    |                                          ^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a list of its own with `.collect()`.
+error[NK1104]: This lambda returns a walk (`Seq`): it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_what_it_made_is_refused.nika:77:42
+    |
+ 77 | 	for x in [1, 2].iter().flat_map(fn(k) { names(k).iter() }) {
+    |                                          ^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a list of copies: `.map(fn(item) { item.clone() }).collect()`.
+14 type errors

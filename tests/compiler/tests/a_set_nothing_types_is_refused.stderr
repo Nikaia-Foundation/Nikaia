@@ -1,0 +1,89 @@
+error[NK1153]: `s` is a set, and nothing says what it holds.
+  --> tests/a_set_nothing_types_is_refused.nika:8:2
+   |
+ 8 | 	let s = collections::HashSet()
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+   = help: Write the type, `let s: collections::HashSet[i64] = collections::HashSet()`, or give it a first element.
+error[NK1153]: `s` is a set, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:13:2
+    |
+ 13 | 	let mut s = collections::BTreeSet()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+    = help: Write the type, `let s: collections::BTreeSet[i64] = collections::BTreeSet()`, or give it a first element.
+error[NK1153]: `s` holds a set, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:19:2
+    |
+ 19 | 	let s = Shared(collections::HashSet())
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+    = help: Write the type, `let s: Shared[collections::HashSet[i64]] = Shared(collections::HashSet())`, or give the set a first element.
+error[NK1153]: `p.0` is a set, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:24:2
+    |
+ 24 | 	let p = (collections::BTreeSet(), 1)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+    = help: Write the type of `p` on its `let`, with `collections::BTreeSet[i64]` (or the element type you mean) for `p.0`, or give the set a first element.
+error[NK1153]: `a` is a set, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:29:2
+    |
+ 29 | 	let (a, b) = (collections::HashSet(), 1)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+    = help: Give the set a first element, or bind the tuple to one name and write its type on that `let`, with `collections::HashSet[i64]` (or the element type you mean) for the set.
+error[NK1153]: `s` is a set, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:34:2
+    |
+ 34 | 	let s = collections::HashSet()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+    = help: Write the type, `let s: collections::HashSet[i64] = collections::HashSet()`, or give it a first element.
+error[NK1153]: `s` is a set, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:41:2
+    |
+ 41 | 	let s = collections::BTreeSet()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+    = help: Write the type, `let s: collections::BTreeSet[i64] = collections::BTreeSet()`, or give it a first element.
+error[NK1153]: `list` is an empty list, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:48:2
+    |
+ 48 | 	let list = []
+    |  ^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let list: Vec[i64] = []`, or give it a first element.
+error[NK1153]: `s` is a set, and nothing says what it holds.
+   --> tests/a_set_nothing_types_is_refused.nika:55:2
+    |
+ 55 | 	let s = collections::HashSet()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A set gets its element type from what is put into it or looked up in it, and nothing here says one.
+    = help: Write the type, `let s: collections::HashSet[i64] = collections::HashSet()`, or give it a first element.
+error[NK1102]: `collections::HashSet::contains` expects `String` here, but you're passing a number.
+   --> tests/a_set_nothing_types_is_refused.nika:63:21
+    |
+ 63 | 	println(s.contains(3))
+    |                     ^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String`, or give the number to a place that holds one.
+error[NK1200]: You're using the elements of `s` as `i64`s and here as `u8`s.
+   --> tests/a_set_nothing_types_is_refused.nika:72:2
+    |
+ 72 | 	println(s.contains(b))
+    |  ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A number takes its type from how it's used, and these uses want two different types.
+    = help: Declare its type, `let s: collections::HashSet[i64] = …`, and convert with `as` where the other one is needed.
+11 type errors

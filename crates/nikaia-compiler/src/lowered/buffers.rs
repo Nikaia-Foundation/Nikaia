@@ -4292,7 +4292,7 @@ pub(crate) fn held_receiver(at: &Expr, whole: i64, viewed: bool, ask: &BufferAsk
         },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, viewed); },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, viewed); },
-        _ => { if viewed && node_key(at) != whole && emit_read_a_call(at) { out.insert(node_key(at)); } },
+        _ => { if viewed && node_key(at) != whole && (emit_read_a_call(at) || makes_text_here(at)) { out.insert(node_key(at)); } },
     }
 } };
         #[allow(unused_assignments)]
@@ -4300,6 +4300,14 @@ pub(crate) fn held_receiver(at: &Expr, whole: i64, viewed: bool, ask: &BufferAsk
             at = __nikaia_next.0;
             viewed = __nikaia_next.1;
         }
+    }
+}
+
+pub(crate) fn makes_text_here(at: &Expr) -> bool {
+    match at {
+        Expr::LitInterpolated { .. } => true,
+        Expr::Binary { op, .. } => matches!(op, BinaryOp::Add),
+        _ => false,
     }
 }
 
@@ -5971,6 +5979,16 @@ pub(crate) fn untethered_variant(func: &Expr, asked: &UntetheredAsk, ask: &Buffe
     Some(nikaia_std::block::Text::from(variant.to_string()))
 }
 
+pub(crate) fn untethered_builds_a_variant(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let named = match func {
+        Expr::Path(segments, _) => joined_segments(segments, ask.names),
+        _ => return false,
+    };
+    let (owner, variant) = match named.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let declared = match *nikaia_std::index::get(&ask.own.types, owner) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, owner) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one.name)) == ::core::convert::AsRef::<str>::as_ref(&(variant)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn untethered_block(block: &Block, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut UntetheredWalk) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
@@ -6037,8 +6055,9 @@ pub(crate) fn untethered_let(name: String, value: &Expr, ty: Option<&Type>, span
         Expr::ListLit { .. } => true,
         Expr::ListRepeat { .. } => true,
         Expr::StructLit { .. } | Expr::With { .. } => true,
+        Expr::Tuple(..) => true,
         Expr::MethodCall { method, .. } => { let method = *method; ask.names.resolve(method) == "clone" },
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); untethered_made_by(func, ask) || untethered_variant(func, asked, ask).is_some() },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); untethered_made_by(func, ask) || untethered_builds_a_variant(func, ask) },
         _ => false,
     };
     if owned {
@@ -6215,8 +6234,12 @@ pub(crate) fn untethered_made_by(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_
     if !contract.views.is_empty() { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    match result {
-        Ty::Named { view, .. } => { let view = *view; !view && !a_struct_of_views(result, ask) },
+    let made: &Ty = match result {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if is_text_type(inner) { return false; } else { inner } },
+        _ => result,
+    };
+    match made {
+        Ty::Named { view, .. } => { let view = *view; !view && !a_struct_of_views(made, ask) },
         _ => false,
     }
 }
@@ -6315,9 +6338,17 @@ pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &Buffe
     out
 }
 
-#[inline(always)]
 pub(crate) fn untethered_lent(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk, out: &mut Vec<String>) {
-    for tail in untethered_tails(value) {
+    for tail in untethered_places(value, ask) {
+        match tail {
+            Expr::Coalesce { value: left, fallback, .. } => {
+                let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
+                untethered_lent(left, ask, walk, out);
+                untethered_lent(fallback, ask, walk, out);
+                continue;
+            },
+            _ => { },
+        }
         let root = match untethered_root(tail, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.owned.contains(nikaia_std::index::as_text(&root)) { out.push(root); }
     }
@@ -6335,6 +6366,33 @@ pub(crate) fn untethered_tails(value: &Expr) -> Vec<&Expr> {
         },
         Expr::Block(block, _) => { out.extend(untethered_block_tails(block)); },
         Expr::Match { arms, .. } => { for arm in arms.iter() { out.extend(untethered_tails(&arm.body)); } },
+        _ => { out.push(value); },
+    }
+    out
+}
+
+pub(crate) fn untethered_places<'r>(value: &'r Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<&'r Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return vec![value] };
+            for block in [then_branch, otherwise] {
+                let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                out.extend(untethered_places(tail, ask));
+            }
+        },
+        Expr::Block(block, _) => {
+            let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return out };
+            out.extend(untethered_places(tail, ask));
+        },
+        Expr::Match { value: over, arms, .. } => {
+            let over = nikaia_std::boxed::open(over);
+            for arm in arms.iter() {
+                let mut bound: Vec<String> = vec![];
+                frame_pattern_names(&arm.pattern, ask.names, &mut bound);
+                for tail in untethered_places(&arm.body, ask) { out.push(if nikaia_std::list::contains(&bound, &nikaia_std::index::or(root_of(ask.names, tail), || "".into())) { over } else { tail }); }
+            }
+        },
         _ => { out.push(value); },
     }
     out

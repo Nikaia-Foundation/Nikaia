@@ -61,13 +61,12 @@ fn project_batch_module(module: String, rust: String) -> String? {
 /// with the recursion limit its programs' grammars need (#2714), as a
 /// program alone has it. rustc's warnings stay on, as for a program alone: a
 /// program a warning cites is built alone, where the warning is said in its
-/// words (#3572, `project_tests_batches`). Off are only the warnings the
-/// batch itself makes: a glob re-export a program's item shadows, which a
-/// program alone allows too (`EMIT_PROGRAM_GLOB_SHADOWING`), as it does an
-/// `unsafe` block and brackets rustc calls unneeded, and a private type in the interface
-/// of a module, since each program is one.
+/// words (#3572, `project_tests_batches`). Off are only those a program alone
+/// has off too, by the same line (`EMIT_PROGRAM_GLOB_SHADOWING`): one the
+/// batch alone allowed was said or not by how a program was last built, and
+/// the settings disagreed (#5625).
 fn project_batch_header() -> String {
-	return "#![allow(hidden_glob_reexports, unused_unsafe, unused_parens, private_interfaces, private_bounds)]\n"
+	return EMIT_PROGRAM_GLOB_SHADOWING
 		+ EMIT_PROGRAM_RECURSION_LIMIT
 		+ "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n"
 }

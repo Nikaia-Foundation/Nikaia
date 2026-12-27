@@ -1,0 +1,62 @@
+error[NK2305]: `b` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_part_an_arm_binds_is_watched.nika:33:2
+    |
+ 26 | 	let h = Holds {
+    |      - `h` keeps a view into `b` here
+    ...
+ 33 | 	b.o = Own::Two(3)
+    |  ^ `b` changes here
+ 34 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `all` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_part_an_arm_binds_is_watched.nika:46:2
+    |
+ 39 | 	let h = Holds {
+    |      - `h` keeps a view into `all` here
+    ...
+ 46 | 	all.push(Own::Two(3))
+    |  ^^^ `all` changes here
+ 47 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `all` is changed here, but `p` may point into its data and is used later.
+   --> tests/a_part_an_arm_binds_is_watched.nika:56:2
+    |
+ 52 | 	let p: ref Part = match all[0] {
+    |      - `p` keeps a view into `all` here
+    ...
+ 56 | 	all.push(Own::Two(3))
+    |  ^^^ `all` changes here
+ 57 | 	return p.n.len()
+    |         - `p` is used here, after the change
+    |
+    = help: Use `p` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `all` is changed here, but `p` may point into its data and is used later.
+   --> tests/a_part_an_arm_binds_is_watched.nika:63:2
+    |
+ 62 | 	let p: ref Part? = if all.len() == 1 { all[0] } else { null }
+    |      - `p` keeps a view into `all` here
+ 63 | 	all.push(Part { n: [1] })
+    |  ^^^ `all` changes here
+ 64 | 	let q = p ?? return 0
+    |          - `p` is used here, after the change
+    |
+    = help: Use `p` before this change, or put a copy of the text into it with `.clone()`.
+error[NK1106]: `Holds.p` holds a view of a `Part`, but you're giving it a `Part` of its own.
+   --> tests/a_part_an_arm_binds_is_watched.nika:70:6
+    |
+ 70 | 		p: match Own::One(Part { n: [1, 2] }) {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK1106]: `Holds.p` holds a view of a `Part`, but you're giving it a `Part` of its own.
+   --> tests/a_part_an_arm_binds_is_watched.nika:81:6
+    |
+ 81 | 		p: if c {
+    |      ^^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+2 type errors, 4 changes to data a view still to be used may point into

@@ -151,6 +151,18 @@ pub struct CheckLambdaReturn {
 	pub value: Vec[Expr],
 }
 
+/// **Where an untyped `let` bound a lambda** (#5545): a use that keeps it later
+/// makes it a kept one there, so what it takes is taken there.
+pub struct CheckLambdaLet {
+	/// The binding the `let` made: every name bound before it is in scope there.
+	pub binding: i64,
+	pub span: Span,
+	/// How many loops and lambdas stand around the `let`.
+	pub repeats: i64,
+	/// The branch it stands in, as `CheckState.branch`.
+	pub branch: Vec[(i64, i64)],
+}
+
 /// **What the walk of a body keeps beside the scope**: see the Rust `Checker`'s
 /// history for each field's reason; the comments here say what it is.
 pub struct CheckFlow {
@@ -180,6 +192,10 @@ pub struct CheckFlow {
 	/// handed over says, code apart.
 	pub filled_bound: collections::BTreeMap[String, Ty],
 	pub filled_given: collections::BTreeMap[String, Ty],
+	/// The types a call's brackets give its parameters, in order, while its
+	/// arguments are measured (`check_core_call_bracket_wants`, #5568); empty
+	/// for a call without them.
+	pub bracket_wants: Vec[Ty],
 	/// **The type arguments a method call names**, `p.cast[U]()` (Part I 5,
 	/// #3610): set where the call is checked, taken by the contract's
 	/// binding of the method's own type parameters.
@@ -354,6 +370,22 @@ pub struct CheckFlow {
 	pub lambda_views: Vec[Ty],
 	/// The scope frame of each such lambda's parameters, beside `lambda_views`.
 	pub lambda_frames: Vec[i64],
+	/// **What the lambda being walked made** (#5489): the expressions, by node,
+	/// whose value is made in its body, and the names bound to one, by binding.
+	pub made_here: collections::BTreeSet[i64],
+	pub made_names: collections::BTreeSet[i64],
+	/// The views into such a value, by node with their types, and the names
+	/// bound to one.
+	pub made_views: collections::BTreeMap[i64, Ty],
+	pub made_view_names: collections::BTreeSet[i64],
+	/// The walks among them that only hold what they walk: their items are
+	/// from elsewhere (`map` over it to a captured value).
+	pub made_walks: collections::BTreeSet[i64],
+	/// The values refused for handing one back, by node.
+	pub made_refused: collections::BTreeSet[i64],
+	/// The described call checked last in a lambda, by node: whether its
+	/// result views an argument, and one that is made there.
+	pub call_points: (i64, bool, bool),
 	/// Set where a lambda's last value is lent as the view it was asked for
 	/// (#4365): its result is that view.
 	pub lambda_lent_tail: bool,
@@ -385,6 +417,9 @@ pub struct CheckFlow {
 	/// (#827), and while a call argument does: a list element past a jump is
 	/// bound as a view of it.
 	pub lending_let: bool,
+	/// The value a plain, untyped `let` of one name binds, by its id: a `??`
+	/// over part of a list's element is a view there (ADR-279 D5, #4627).
+	pub let_value: i64,
 	/// Every read of a map, by the expression's id (ADR-collections-v4 D26).
 	pub map_read_sites: collections::BTreeSet[i64],
 	/// **The boxed fields read off a value made where it is read** (ADR-327
@@ -491,6 +526,18 @@ pub struct CheckFlow {
 	/// Those of `empty_lists` that are an unannotated map (ADR-285 D43): a
 	/// map nothing writes into and nothing types is asked as a list is.
 	pub empty_maps: collections::BTreeSet[i64],
+	/// The collection of `std` each of `empty_lists` was made as, by its name:
+	/// `HashMap`, `BTreeMap`, `HashSet` or `BTreeSet`; none for a list
+	/// (ADR-285 D43).
+	pub empty_types: collections::BTreeMap[i64, String],
+	/// The type to write on the `let` of a set whose `contains` or `remove`
+	/// was given text (ADR-285 D43), where nothing else in the body uses the
+	/// set: an `insert` of a view makes it a set of views.
+	pub text_sets: collections::BTreeMap[i64, String],
+	/// **A set whose `contains` or `remove` was given an open number**
+	/// (ADR-285 D43), by its `let`, which is that number's entry in
+	/// `open_numbers`: the text around the number in the type of the `let`.
+	pub set_numbers: collections::BTreeMap[i64, (String, String)],
 	/// Those of `empty_lists` that are a `null` no use has typed yet
 	/// (ADR-278 D4, #5237): asked with `NK1342` where a list is with `NK1153`.
 	pub empty_nulls: collections::BTreeSet[i64],
@@ -504,6 +551,9 @@ pub struct CheckFlow {
 	/// (#3295): such a `let` can't have a type (`NK1136`), so the help says
 	/// where the type goes instead.
 	pub taken_apart: collections::BTreeSet[i64],
+	/// Where the name of such a part stands in a pattern of one level, and how
+	/// many names that has.
+	pub apart_places: collections::BTreeMap[i64, (i64, i64)],
 	/// **The element a `for` binds over an empty list** (ADR-135 D2, #3458):
 	/// the empty list's `let` byte, by the binding. A typed use of it (`let
 	/// y: i64 = x`, `take(x)`) says what the list holds, and the type is
@@ -685,6 +735,15 @@ pub struct CheckFlow {
 	pub walk_lent: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
+	/// **The values a choice a view keeps hands on out of a `match`** (#5214),
+	/// by the node of what the `match` is over: the value's node, and the
+	/// arm's body with the name it binds there.
+	pub part_matches: collections::BTreeMap[i64, Vec[(i64, i64, String)]],
+	/// Those values, by their nodes: each is a part of a place that stands
+	/// where the choice does.
+	pub place_parts: collections::BTreeSet[i64],
+	/// The names an arm binds for them, by the arm's body.
+	pub viewed_parts: collections::BTreeSet[(i64, String)],
 	/// **The function type a choice's place asks for** (#4910), by the choice;
 	/// `?` where the arms alone say it.
 	pub code_wanted: collections::BTreeMap[i64, Ty],
@@ -913,6 +972,8 @@ pub struct CheckFlow {
 	/// **The first binding from outside a lambda that its body changed**,
 	/// by the lambda's node, until a use keeps the lambda (#2047).
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
+	/// **Where an untyped `let` bound a lambda** (#5545), by the lambda.
+	pub lambda_lets: collections::BTreeMap[i64, CheckLambdaLet],
 	/// **The bindings from outside a task that its body names** (ADR-async-v7
 	/// D8, #3026), by the task's node: the name and the binding, each once.
 	/// The main line may not change one in the task's window.
@@ -1004,6 +1065,7 @@ impl CheckFlow {
 			call_written: "",
 			filled_bound: collections::BTreeMap(),
 			filled_given: collections::BTreeMap(),
+			bracket_wants: [],
 			method_types: [],
 			call_expected: [],
 			method_passed: collections::BTreeMap(),
@@ -1061,6 +1123,13 @@ impl CheckFlow {
 			views_wanted: null,
 			lambda_views: Vec(),
 			lambda_frames: Vec(),
+			made_here: collections::BTreeSet(),
+			made_names: collections::BTreeSet(),
+			made_views: collections::BTreeMap(),
+			made_view_names: collections::BTreeSet(),
+			made_walks: collections::BTreeSet(),
+			made_refused: collections::BTreeSet(),
+			call_points: (-1, false, false),
 			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),
@@ -1073,6 +1142,7 @@ impl CheckFlow {
 			writing_index: false,
 			read_a_map: false,
 			lending_let: false,
+			let_value: -1,
 			map_read_sites: collections::BTreeSet(),
 			boxed_made: collections::BTreeSet(),
 			map_views: collections::BTreeSet(),
@@ -1107,6 +1177,10 @@ impl CheckFlow {
 			handle_lets: collections::BTreeSet(),
 			empty_lists: collections::BTreeMap(),
 			empty_maps: collections::BTreeSet(),
+			empty_types: collections::BTreeMap(),
+			apart_places: collections::BTreeMap(),
+			text_sets: collections::BTreeMap(),
+			set_numbers: collections::BTreeMap(),
 			empty_nulls: collections::BTreeSet(),
 			matched_null: null,
 			empty_hulls: collections::BTreeMap(),
@@ -1163,6 +1237,9 @@ impl CheckFlow {
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
+			part_matches: collections::BTreeMap(),
+			place_parts: collections::BTreeSet(),
+			viewed_parts: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),
@@ -1234,6 +1311,7 @@ impl CheckFlow {
 			lanes_split: collections::BTreeMap(),
 			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
+			lambda_lets: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],
 			statement_changes: collections::BTreeMap(),

@@ -459,6 +459,11 @@ pub(crate) fn a_map_type(name: &str) -> bool {
     last == "HashMap" || last == "BTreeMap" || last == "Map"
 }
 
+pub(crate) fn a_set_type(name: &str) -> bool {
+    let last = type_last_segment(name);
+    last == "HashSet" || last == "BTreeSet"
+}
+
 pub(crate) fn is_a_literal_other_than(expr: &Expr, kind: &str) -> bool {
     match expr {
         Expr::LitBool(_, _) => kind != "bool",

@@ -1,0 +1,174 @@
+// The records of the JSON file named on the command line read with
+// `json::parse` into a `json::Value` and converted into a `Vec[Record]` by
+// hand, what a typed read costs without a grammar entry that takes the type,
+// and a summary of them printed (README, *The output*).
+use json
+use std::cli
+use std::fs
+
+struct Line {
+	sku: String,
+	count: i64,
+	price: f64,
+}
+
+struct Record {
+	id: i64,
+	name: String,
+	score: f64,
+	active: bool,
+	note: String?,
+	lines: Vec[Line],
+}
+
+struct Mismatch {
+	what: String,
+}
+
+impl Error for Mismatch {
+	fn message(ref self) -> String {
+		return self.what.clone()
+	}
+}
+
+fn text_of(v: json::Value) -> String throws {
+	return match v {
+		json::Value::Str(s) => s.clone()
+		else => throw Mismatch { what: "expected a string" }
+	}
+}
+
+fn bool_of(v: json::Value) -> bool throws {
+	return match v {
+		json::Value::Bool(b) => b
+		else => throw Mismatch { what: "expected true or false" }
+	}
+}
+
+fn note_of(v: json::Value) -> String? throws {
+	return match v {
+		json::Value::Null => null
+		else => text_of(v)
+	}
+}
+
+fn line_of(v: json::Value) -> Line throws {
+	let mut sku: String? = null
+	let mut count: i64? = null
+	let mut price: f64? = null
+	match v {
+		json::Value::Object(members) => {
+			for m in members {
+				match m.key {
+					"sku" => { sku = text_of(m.value) }
+					"count" => { count = json::as_i64(m.value) }
+					"price" => { price = json::as_f64(m.value) }
+					else => { }
+				}
+			}
+		}
+		else => throw Mismatch { what: "expected a line" }
+	}
+	return Line {
+		sku: sku ?? throw Mismatch { what: "a line without `sku`" },
+		count: count ?? throw Mismatch { what: "a line without `count`" },
+		price: price ?? throw Mismatch { what: "a line without `price`" },
+	}
+}
+
+fn lines_of(v: json::Value) -> Vec[Line] throws {
+	let mut out: Vec[Line] = []
+	match v {
+		json::Value::Array(items) => {
+			for item in items {
+				out.push(line_of(item))
+			}
+		}
+		else => throw Mismatch { what: "expected a list of lines" }
+	}
+	return out
+}
+
+fn record_of(v: json::Value) -> Record throws {
+	let mut id: i64? = null
+	let mut name: String? = null
+	let mut score: f64? = null
+	let mut active: bool? = null
+	let mut note: String? = null
+	let mut lines: Vec[Line]? = null
+	match v {
+		json::Value::Object(members) => {
+			for m in members {
+				match m.key {
+					"id" => { id = json::as_i64(m.value) }
+					"name" => { name = text_of(m.value) }
+					"score" => { score = json::as_f64(m.value) }
+					"active" => { active = bool_of(m.value) }
+					"note" => { note = note_of(m.value) }
+					"lines" => { lines = lines_of(m.value) }
+					else => { }
+				}
+			}
+		}
+		else => throw Mismatch { what: "expected a record" }
+	}
+	return Record {
+		id: id ?? throw Mismatch { what: "a record without `id`" },
+		name: name ?? throw Mismatch { what: "a record without `name`" },
+		score: score ?? throw Mismatch { what: "a record without `score`" },
+		active: active ?? throw Mismatch { what: "a record without `active`" },
+		note: note,
+		lines: lines ?? throw Mismatch { what: "a record without `lines`" },
+	}
+}
+
+fn records_of(v: json::Value) -> Vec[Record] throws {
+	let mut out: Vec[Record] = []
+	match v {
+		json::Value::Array(items) => {
+			for item in items {
+				out.push(record_of(item))
+			}
+		}
+		else => throw Mismatch { what: "expected a list of records" }
+	}
+	return out
+}
+
+fn main() throws {
+	let path = cli::args().nth(1) ?? ""
+	let input = fs::read_to_string(path, fs::Root::Anywhere)
+	let records = records_of(json::parse(input))
+	let mut ids = 0
+	let mut texts = 0
+	let mut score = 0.0
+	let mut active = 0
+	let mut notes = 0
+	let mut lines = 0
+	let mut counts = 0
+	let mut price = 0.0
+	for r in records {
+		ids += r.id
+		texts += r.name.bytes.len()
+		score += r.score
+		if r.active { active += 1 }
+		if r.note != null {
+			notes += 1
+			texts += r.note.bytes.len()
+		}
+		for l in r.lines {
+			lines += 1
+			texts += l.sku.bytes.len()
+			counts += l.count
+			price += l.price
+		}
+		if r.id % 1000 == 0 {
+			println(f"{r.id} {r.name} {r.score} {r.active} {r.note ?? "-"}")
+			for l in r.lines {
+				println(f"  {l.sku} {l.count} {l.price}")
+			}
+		}
+	}
+	println(f"{records.len()} records, ids {ids}, texts {texts}, score {score}, active {active}")
+	println(f"notes {notes}, lines {lines}, counts {counts}, price {price}")
+}

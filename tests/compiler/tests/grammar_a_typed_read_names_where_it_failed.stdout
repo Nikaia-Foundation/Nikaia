@@ -1,0 +1,112 @@
+expected `"`; found unexpected token `4` at line 1, column 10
+   1 | {"owner":4}
+                ^
+at $.owner
+in Value__String
+in Object__Book
+in Value__Book
+in read__Book
+
+the member `ownr` names no field at line 1, column 9
+   1 | {"ownr":"a"}
+               ^
+at $
+in Object__Book
+in Value__Book
+in read__Book
+
+expected `"`; found unexpected token `5` at line 1, column 22
+   1 | {"contacts":[{"name":5}]}
+                            ^
+at $.contacts[0].name
+in Value__String
+in Object__Contact
+in Value__Contact
+in Value__Vec_Contact_
+in Object__Book
+in Value__Book
+in read__Book
+
+expected `{`; found unexpected token `7` at line 1, column 37
+   1 | {"contacts":[{"name":"x","e-mail_1":7}]}
+                                           ^
+at $.contacts[0].e-mail_1
+in Object__Mail
+in Value__Mail
+in Object__Contact
+in Value__Contact
+in Value__Vec_Contact_
+in Object__Book
+in Value__Book
+in read__Book
+
+expected a digit; found unexpected token `z` at line 1, column 56
+   1 | {"contacts":[{"name":"x","e-mail_1":{"addr":"m","size":z}}]}
+                                                              ^
+at $.contacts[0].e-mail_1.size
+in Value__i64
+in Object__Mail
+in Value__Mail
+in Object__Contact
+in Value__Contact
+in Value__Vec_Contact_
+in Object__Book
+in Value__Book
+in read__Book
+
+the field `addr` is missing at line 1, column 46
+   1 | {"contacts":[{"name":"x","e-mail_1":{"size":1}}]}
+                                                    ^
+at $.contacts[0].e-mail_1
+in Object__Mail
+in Value__Mail
+in Object__Contact
+in Value__Contact
+in Value__Vec_Contact_
+in Object__Book
+in Value__Book
+in read__Book
+
+the field `e-mail_1` is missing at line 1, column 25
+   1 | {"contacts":[{"name":"x"
+                               ^
+at $.contacts[0]
+in Object__Contact
+in Value__Contact
+in Value__Vec_Contact_
+in Object__Book
+in Value__Book
+in read__Book
+
+expected a digit; found unexpected token `x` at line 1, column 7
+   1 | [[1,2,x]]
+             ^
+at $[0][2]
+in Value__i64
+in Value__Vec_i64_
+in Value__Vec_Vec_i64__
+in read__Vec_Vec_i64__
+
+expected `]`; found unexpected token `x` at line 1, column 9
+   1 | [[1,2],[x]]
+               ^
+at $[1]
+in Value__Vec_i64_
+in Value__Vec_Vec_i64__
+in read__Vec_Vec_i64__
+
+expected `[`; found unexpected token `x` at line 1, column 8
+   1 | [[1,2],x]
+              ^
+at $[1]
+in Value__Vec_i64_
+in Value__Vec_Vec_i64__
+in read__Vec_Vec_i64__
+
+2
+expected a digit; found unexpected token `x` at line 1, column 6
+   1 | [1,2,x]
+            ^
+in Num
+in item 2
+in sums

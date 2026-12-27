@@ -520,6 +520,16 @@ again (a `let`, a `for`, a pattern, a lambda's parameter): a division of a
 sum or product of such values by a positive literal is then written as the
 unsigned twin's, which gives the same quotient and remainder.
 
+*Widened (#5218):* a call inside a lambda is a call site like any other. The
+walk goes through the lambda's body where the lambda is made, with the facts
+that hold there: nobody else changes a name it reads while it lives (a number
+is copied, a list lent or taken, `NK2305`, `NK2101`). What the lambda itself
+changes is forgotten first, since an earlier run may have changed it. Its
+parameter over a list or a range carries what a `for` binding over the same
+carries; without that it has only its type. Nothing found inside it is known
+past it. A task and a `select` arm are not walked, and a call in one still
+proves nothing.
+
 Decided by the supervisor as obvious under the language principles
 (`docs/supervisor.md`, *Language decisions*).
 
@@ -549,6 +559,14 @@ paths end at the list whose element is reached, so `h.walks[i].at = -9` names
 nowhere there, so they are not taken as holding in the package; a write of one
 element of such a field's list ends only the rules over its elements. Only the
 type of the field written loses its rule, where that type can be told.
+
+**The frame of a function in another file** (amended 2026-12-26, #5217): each
+file derives the frames of its own functions once, for every other file of
+the package, without the other files or the checker's types. A call it cannot
+resolve there (a third file's function) writes everything it is handed. A
+method taken by its name (`push`, `sort`) counts as the list's only while no
+file and no ledger declares one of that name that changes more; else the
+function writes all it takes `mut`.
 
 ### D13 — A derived fact is kept, not searched again.
 

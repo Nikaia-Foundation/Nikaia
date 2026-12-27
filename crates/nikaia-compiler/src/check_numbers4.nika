@@ -932,7 +932,10 @@ fn number_list_element(ty: ref Ty) -> String? sync {
 			if (name == "Vec" || name == "Array") && args.len() > 0 {
 				return integer_named(args[0])
 			}
-			// A map's values (ADR-285 D43).
+			// A set's elements and a map's values (ADR-285 D43).
+			if a_set_type(name) && args.len() == 1 {
+				return integer_named(value_of_a_copy(args[0]))
+			}
 			if a_map_type(name) && args.len() == 2 {
 				return integer_named(value_of_a_copy(args[1]))
 			}

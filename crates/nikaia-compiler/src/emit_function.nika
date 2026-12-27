@@ -1409,7 +1409,10 @@ impl EmitState {
 							null => {},
 							arg => {
 								if at >= 0 && arg.ty.generics.is_empty() {
-									lent_views = !self.emit_fn_changes(key, emit_text(world, arg.name))
+									lent_views = !self.emit_fn_changes(
+										key,
+										emit_text(world, arg.name),
+									)
 										&& (arg.ty.is_view || self.emit_fn_lends(
 											world,
 											key,

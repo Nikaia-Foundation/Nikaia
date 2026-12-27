@@ -1,0 +1,36 @@
+// A `let` that keeps a view of an `f"…"` holds the text first, as it holds a
+// call's result or a `+` (ADR-tether-v1 D24): each was rustc's E0716,
+// "temporary value dropped while borrowed".
+fn first(n: i64) -> i64 {
+	let mut sum = 0
+	for i in 0..<n {
+		let word = f"{i}, {i + 1}".split(", ")
+		for w in word {
+			sum += w.bytes.len()
+		}
+	}
+	return sum
+}
+
+fn main() throws {
+	let n = 3
+	let s = f" z{n} ".trim()
+	println(s)
+	let (key, value) = f"k={n}".split_once("=") ?? return
+	println(value + key)
+	let end = f"a/b{n}".strip_prefix("a/") ?? "-"
+	println(end)
+	let upper = f"x{n} y".trim().split(" ").collect()
+	println(upper[1])
+	println(first(2))
+	let mut late = ""
+	if n > 2 {
+		late = f" late{n} ".trim()
+	}
+	println(late)
+	let mut joined = ""
+	if n > 2 {
+		joined = (end + " x ").trim()
+	}
+	println(joined)
+}

@@ -1,0 +1,34 @@
+/// A call inside a lambda is a call site like any other (ADR-prover-found-facts-v1 D11,
+/// #5218): what holds where the lambda is made holds of the names it reads
+/// when it runs, and its parameter over a range or a list carries what a
+/// `for` binding over the same carries. Each function's index is proved
+/// from the one call, which stands in a lambda.
+fn plain(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn counted(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn placed(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn kept(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn main() throws {
+	let held = [4, 5, 6]
+	let read = [0, 1].iter().map(fn(x) { plain(held, 1).wrapping_add(x) }).sum()
+	let ranged: Vec[i64] = (0..<3).map(fn(x) { counted(held, x) }).collect()
+	let mut places: Vec[i64] = []
+	for i in 0..<held.len() {
+		places.push(i)
+	}
+	let listed: Vec[i64] = places.iter().map(fn(x) { placed(held, x) }).collect()
+	let at = 2
+	let last: fn() -> i64 = fn() { kept(held, at) }
+	println(f"{read} {ranged.len()} {listed.len()} {last()}")
+}
