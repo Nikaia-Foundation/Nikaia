@@ -1130,11 +1130,11 @@ impl EmitState {
 			if values.len() > 0 {
 				let mut passed: Vec[String] = []
 				for arg in rule.args {
-					let one = emit_text(world, arg.name)
+					let one = emit_value_name(world, rule, arg.name)
 					passed.push(f"{one} = {one}")
 				}
 				for option in rule.config {
-					let one = emit_text(world, option.name)
+					let one = emit_value_name(world, rule, option.name)
 					passed.push(f"{one} = {one}")
 				}
 				taken = f"({values.join(", ")})"
@@ -1177,10 +1177,10 @@ impl EmitState {
 			} else if arg.ty.is_view {
 				written = f"&{written}"
 			}
-			values.push(f"{emit_text(world, arg.name)}: {written}")
+			values.push(f"{emit_value_name(world, rule, arg.name)}: {written}")
 		}
 		for option in rule.config {
-			values.push(f"{emit_text(world, option.name)}: {host.ty_named(walk, option.ty)}")
+			values.push(f"{emit_value_name(world, rule, option.name)}: {host.ty_named(walk, option.ty)}")
 		}
 		return values
 	}
@@ -1226,10 +1226,10 @@ impl EmitState {
 		// labels bind, which a scan cannot see.
 		let mut value_names: Vec[String] = []
 		for arg in taken.args {
-			value_names.push(emit_text(world, arg.name))
+			value_names.push(emit_value_name(world, rule, arg.name))
 		}
 		for option in rule.config {
-			value_names.push(emit_text(world, option.name))
+			value_names.push(emit_value_name(world, rule, option.name))
 		}
 		walk.grammar_value_names = value_names
 		walk.grammar_value_params = values.clone()
@@ -1525,11 +1525,11 @@ impl EmitState {
 		// does, and the fold hands each on by name.
 		let mut handed: Vec[String] = []
 		for arg in rule.args {
-			let name = emit_text(world, arg.name)
+			let name = emit_value_name(world, rule, arg.name)
 			handed.push(f"{name} = {name}")
 		}
 		for option in rule.config {
-			let name = emit_text(world, option.name)
+			let name = emit_value_name(world, rule, option.name)
 			handed.push(f"{name} = {name}")
 		}
 		let passed = if handed.is_empty() { "" } else { f"({handed.join(", ")})" }
@@ -2626,7 +2626,7 @@ impl EmitState {
 						ty = f"&{ty}"
 					}
 					let one = members_hold(held, f"{prefix}{at}", field, ty, value, arg.ty.is_view)
-					given.push(f"{emit_text(world, arg.name)} = {one}")
+					given.push(f"{emit_value_name(world, rule, arg.name)} = {one}")
 				}
 				for (at, option) in rule.config.iter().enumerate() {
 					let named = emit_text(world, option.name)
@@ -2647,12 +2647,12 @@ impl EmitState {
 								one,
 								false,
 							)
-							given.push(f"{named} = {param}")
+							given.push(f"{emit_value_name(world, rule, option.name)} = {param}")
 						},
 						null => {
 							let mut default = EmitOut::empty()
 							self.emit_grammar_value(world, walk, default, host, option.default)
-							given.push(f"{named} = {default.buf}")
+							given.push(f"{emit_value_name(world, rule, option.name)} = {default.buf}")
 						},
 					}
 				}
@@ -2880,6 +2880,19 @@ fn members_held_read(one: ref MembersHeld) -> String {
 		else => false,
 	}
 	return if copied { one.param.clone() } else { f"{one.param}.clone()" }
+}
+
+/// **The name a rule's value has in the output**: its own, or, for one this
+/// copy leaves unread while the rule as written reads it
+/// (`GrammarRule.unread`), one that says so to `rustc`, which would call it
+/// unused at a rule that uses it (#5404).
+fn emit_value_name(
+	world: ref EmitWorld,
+	rule: ref GrammarRule,
+	name: winnow_grammar::Symbol,
+) -> String {
+	let written = emit_text(world, name)
+	return if rule.unread.contains(name) { f"__wg_unread_{written}" } else { written }
 }
 
 /// The parameters of the members rules, `__wg_key0: &str`.
