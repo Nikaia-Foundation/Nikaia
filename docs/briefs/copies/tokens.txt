@@ -1,0 +1,4 @@
+/home/user/Nikaia/docs/briefs/copies/issue-4956.md 3358568 66 3074891 250669 32922
+/home/user/Nikaia/docs/briefs/copies/qa/qa-task.md 1160339 20 1088576 61875 9848
+/home/user/Nikaia/docs/briefs/copies/qa/qa-task.md 3492651 45 3347818 120370 24377
+/home/user/Nikaia/docs/briefs/copies/issue-5493.md 412545 4 404556 6560 1421

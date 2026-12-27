@@ -1,0 +1,136 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/copies/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+....................................test c_library::the_example_builds_and_its_c_program_runs has been running for over 60 seconds
+................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+...................................................................... 592/2828
+examples::no_example_is_neither_run_nor_declared --- FAILED
+....................................................................................... 680/2828
+....................................................................................... 767/2828
+..........iii.....................................................................ii... 854/2828
+...............................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+test grammar_at_build_time::a_grammar_runs_while_the_program_is_built_and_the_answer_is_a_const has been running for over 60 seconds
+test grammar_at_build_time::a_rule_that_hands_back_a_run_crosses_as_a_view has been running for over 60 seconds
+test grammar_at_build_time::an_action_that_reaches_c_is_refused_once has been running for over 60 seconds
+........................................................ 941/2828
+....................................................................................... 1028/2828
+....................................................................................... 1115/2828
+....................................................................................... 1202/2828
+....................................................................................... 1289/2828
+...........test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+.......................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+..................................................... 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+...................i................................................................... 1724/2828
+...............................................................test number_methods::low_bits_at_every_cpu_level has been running for over 60 seconds
+test project::a_cpu_level_reaches_rustc has been running for over 60 seconds
+test project::a_crates_io_dependency_never_reaches_the_wrapper has been running for over 60 seconds
+test project::a_described_call_that_can_fail_is_propagated has been running for over 60 seconds
+........................ 1811/2828
+....................................................................................... 1898/2828
+....................................................................................... 1985/2828
+..........................................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+............................. 2072/2828
+....................................................................................... 2159/2828
+....................................................................................... 2246/2828
+....................................................................................... 2333/2828
+....................................................................................... 2420/2828
+....................................................................................... 2507/2828
+....................................................................................... 2594/2828
+....................................................................................... 2681/2828
+....................................................................................... 2768/2828
+.test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+.........................................................test tools_below::the_users_cargo_home_is_read has been running for over 60 seconds
+..
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (6040) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 1062.38s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 2 more than the census in 447 files counted
+  tools/grammar_move/src/actions.nika NK1350: 2, the census says 0
+    tools/grammar_move/src/actions.nika:61  NK1350  `ident_at` hands back a copy of `ts`, and 4 of its 6 calls only read it.
+    tools/grammar_move/src/actions.nika:75  NK1350  `group_at` hands back a copy of `ts`, and 6 of its 19 calls only read it.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+7151720752 Merge develop into the copies lane; NK1350 deletes the copy in its new prove_kept.nika
+4bb90ca3a5 Merge the lane's range spelling and saturating counters into the queue's state
+cc5b19f954 The copies lane's twelve counters are saturating, so the compiler adds no unproved check
+5e17284b94 A copies test writes its three turns as `0..<3`, as the range-spelling guard asks
+e6e1f61466 A handed-back text field is lent beside a read of another; NK1350 deletes only what stays lent
+08133447b6 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into claude/optimistic-turing-atupy0
+9702aa3490 Merge develop into queue/copies: the sleep guard
+19f0643e6f Census of warnings lowered to what is left after the merge
+94656510b8 Merge develop (772897d022) into queue/copies: WALK_VERSION 62.0, one copy less
+7bea52ad12 Merge develop (ff929aec0b) into queue/copies: the parameters project_tests keeps say `keep`
+4b562195bd Lower the census of warnings to what is left
+158635ee87 Merge develop into the copies lane
+6d68c61624 A view proved not `null` compares with a text by `==` and `!=`
+24297e18d5 Merge develop into the copies lane
+e7e5c109f5 Merge develop into the copies lane
+6569b2c8e4 Merge the lane's own #4956 work into the rule for copies handed back
+2a8ddd30c5 Merge develop into the copies lane
+b14cbefdc0 The packages, scripts and tools drop the copies NK1350 names
+f0c8457bd3 NK1350 counts a change against the path it changes, and names a copied field beside it
+827e2b6921 NK1350 names a copy handed back that only some callers keep
+87d0e73e20 A text only looked up, a choice of views and a self-call keep no text
+1849640c9b Merge develop (124b1f83de) into the copies lane
+038f324710 Pin the lookup with a number of another type as a known defect
+7bfd1d6bfd Merge develop (e8f8e6cba8) into the copies lane
+4cf4942db9 Merge develop (480a7f4d8e) into the copies lane
+259c817599 Merge the finished rule for copies handed back into the copies lane
+b6987279ac Merge develop (1f00d7ac9e) into the copies lane
+7a6b25bb55 A copy handed back is found in loops, pieces and texts, and its repair drops the parameter's `ref`
+178238c965 Merge develop (e15abe282) into the copies lane
+265cf9cd5a Pin a text chosen in a branch and read again as a known defect
+69fdd51619 Merge develop (b95a8dd6f) into the copies lane
+45f8ff0627 Merge develop (ff9ffcec9) into the copies lane
+310c4d86dc Merge remote-tracking branch 'origin/develop' into copies-4979
+2d1e3f178c Merge remote-tracking branch 'origin/develop' into copies
+8600eab8f5 View changes: a view past `??`, out of a match arm or used in an inner block is watched
+1511bee808 View changes: a match arm's name out of a lent parameter is no owner
+22191a57c6 View changes: handing on a `ref` parameter hands on the reference, not the value
+6df2935f6c Known defect: a text read from a map with `??`, named and handed back
+c0438abbe0 View changes: a method's result is a view of what its subject views, and a change is seen by the method meant
+7b31b3a40f The census of warnings holds the compiler's real counts again: 4684 falls to 477
+7a87ad3319 Two copies the prover's helpers hand back are views, written by `nikaia fix`
+fb9535b856 A copy handed back is named beside a read of its argument and in a method that calls itself
+d43326a4aa A grammar in the package no longer hides a copy handed back
+5dd05ced04 A copy a method hands back, or one of a `ref` parameter, is named too
+9d713ac2a8 A copy a function hands back is named when every caller only reads it
+701e4056de An element got past a jump is handed back as a view, whatever it is
+02408d7526 Merge branch 'copies-4979' into claude/optimistic-turing-atupy0
+1171647fbb A function hands back its parameter, or a part of it, without `from`
+3d5cc8146b Known defect: a function that hands back a part of its parameter needs `from` (#4979)
+58efb839cf Known defect: a function that hands back a part of its parameter needs `from` (#4979)
+f4f249fda2 A local set that copies names it could view, as a known defect (#4972)
+5b2255911f The copies lane, and four defects that force a copy as known defects
+
+Briefs and reports of this batch (docs/briefs/copies/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/copies/issue-4956.md
+/home/user/Nikaia/docs/briefs/copies/issue-4956.md.report.md
+docs/briefs/copies/qa/qa-task.md
+docs/briefs/copies/qa/qa-task.md.report.md
