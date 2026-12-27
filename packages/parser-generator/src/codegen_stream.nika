@@ -279,7 +279,7 @@ impl Codegen {
 				let mut __run = |context: &mut ::winnow_grammar::ParseContext<__WgS>, #params|
 					-> ::core::result::Result<#ret, ::winnow_grammar::ParseError>
 				{
-					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, true>::whole(
+					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, true #plain_whole>::whole(
 						input, checked, context, #k,
 					);
 					let __value = #slice_body;
@@ -302,7 +302,7 @@ impl Codegen {
 			}
 
 			#str_entry
-		", [("whole_fn", whole_fn), ("state_bound", state_bound), ("params", joined(params, ",")), ("ret", ret), ("kind", kind), ("reach", reach), ("k", k), ("slice_body", slice_body.clone()), ("slice_finish", slice_finish.clone()), ("cloned", joined(cloned, ",")), ("doc", str_lit(doc)), ("vis", vis), ("slice_fn", slice_fn), ("names", joined(names, ",")), ("str_entry", str_entry)])
+		", [("whole_fn", whole_fn), ("state_bound", state_bound), ("params", joined(params, ",")), ("ret", ret), ("kind", kind), ("reach", reach), ("plain_whole", self.plain_whole()), ("k", k), ("slice_body", slice_body.clone()), ("slice_finish", slice_finish.clone()), ("cloned", joined(cloned, ",")), ("doc", str_lit(doc)), ("vis", vis), ("slice_fn", slice_fn), ("names", joined(names, ",")), ("str_entry", str_entry)])
 	}
 
 	// `parse_<rule>_str` / `parse_<rule>_str_each` in a text grammar: the
@@ -492,11 +492,34 @@ impl Codegen {
 		self.shelf_body = shelving
 		if shelving {
 			return (
-				q(", false, ::winnow_grammar::rt::Shelved #holes", [("holes", self.holes())]),
-				q(", ::winnow_grammar::rt::Shelved", []),
+				q(
+					", false, ::winnow_grammar::rt::Shelved #holes #places",
+					[("holes", self.holes()), ("places", self.places())],
+				),
+				q(", ::winnow_grammar::rt::Shelved #places", [("places", self.places())]),
 			)
 		}
-		return (self.plain_buffer(), [])
+		return (self.plain_buffer(), self.plain_whole())
+	}
+
+	// The buffer type of an entry over an input all in memory that does not
+	// shelve, as `plain_buffer`: nothing is dropped there.
+	fn plain_whole(ref self) -> Vec[Tok] {
+		let places = self.places()
+		if places.len() == 0 {
+			return places
+		}
+		return q(", ::winnow_grammar::rt::Buf #places", [("places", places)])
+	}
+
+	// The last type argument of a `Stream` whose steps make errors of their
+	// own, and need to know where they lie: that of a grammar in which a
+	// `recover(…)` makes a value of what failed. No other pays for it.
+	fn places(ref self) -> Vec[Tok] {
+		if makes_values(self.grammar_) {
+			return q(", true", [])
+		}
+		return []
 	}
 
 	// The buffer type of a reader entry that does not shelve, as the last type
@@ -504,10 +527,15 @@ impl Codegen {
 	// (`until(t; keep: n)`, ADR 31) - only then does the buffer keep a hole,
 	// and only then do its steps pay for it.
 	fn plain_buffer(ref self) -> Vec[Tok] {
-		if self.streams.drops {
-			return q(", false, ::winnow_grammar::rt::Buf<::winnow_grammar::rt::Drops>", [])
+		let holes = self.holes()
+		let places = self.places()
+		if holes.len() == 0 && places.len() == 0 {
+			return []
 		}
-		return []
+		return q(
+			", false, ::winnow_grammar::rt::Buf #holes #places",
+			[("holes", holes), ("places", places)],
+		)
 	}
 
 	// The type argument of a buffer that may keep a hole, where the grammar
@@ -566,7 +594,7 @@ impl Codegen {
 			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
 				let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
 				let mut __wg_spare = #spare_held;
-				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, false, ::winnow_grammar::rt::Pool>::new(
+				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, false, ::winnow_grammar::rt::Pool #places>::new(
 					reader, context, reading, #k,
 				);
 				__stream.context().emitting = true;
@@ -574,7 +602,7 @@ impl Codegen {
 				__stream.finish(#finish)?;
 				::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
 			}
-		", [("family_doc", str_lit(family_doc)), ("vis", vis), ("family", family), ("item", item), ("held_doc", str_lit(held_doc)), ("held_fn", held_fn), ("state_bound", state_bound), ("params", each_followed(params, ",")), ("ret", ret), ("spare_held", spare_held), ("kind", kind), ("reach", reach), ("k", k), ("body", body.clone()), ("finish", finish.clone())])
+		", [("family_doc", str_lit(family_doc)), ("vis", vis), ("family", family), ("item", item), ("held_doc", str_lit(held_doc)), ("held_fn", held_fn), ("state_bound", state_bound), ("params", each_followed(params, ",")), ("ret", ret), ("spare_held", spare_held), ("kind", kind), ("reach", reach), ("places", self.places()), ("k", k), ("body", body.clone()), ("finish", finish.clone())])
 	}
 
 	// The code of level `j` of the path, as a block whose value is the value
