@@ -1,0 +1,1 @@
+Fact: Core | After a driver merge logs "autostash conflicted in generated lowered.rs", `lowered_digest_names_its_set` is red in the working tree while HEAD is consistent, until `lower-std` runs again (2026-12-27, 2f912384).
