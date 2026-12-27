@@ -659,8 +659,17 @@ fn statement_blocks(
 	mut found: Walked,
 ) {
 	match stmt {
-		Stmt::For { body, .. } => block_names(body, names, unaliased, holes_of, root_at, found),
-		Stmt::While { body, .. } => block_names(body, names, unaliased, holes_of, root_at, found),
+		// **A loop's head holds blocks too**: the `if` of
+		// `while (if c { slow(i) } else { 0 }) < 9` pauses its function.
+		Stmt::For { iter, body, handler, .. } => {
+			expression_blocks(iter, names, unaliased, holes_of, root_at, found)
+			block_names(body, names, unaliased, holes_of, root_at, found)
+			block_names(handler ?? return, names, unaliased, holes_of, root_at, found)
+		},
+		Stmt::While { cond, body } => {
+			expression_blocks(cond, names, unaliased, holes_of, root_at, found)
+			block_names(body, names, unaliased, holes_of, root_at, found)
+		},
 		Stmt::Let { value, .. } => expression_blocks(
 			value,
 			names,
