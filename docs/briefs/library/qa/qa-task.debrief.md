@@ -1,0 +1,1 @@
+Fact: Scripts | A script that walks the tree must pass over links that lead out of the root or nowhere, because `fs::metadata` throws on them and ignored files such as `packages/parser-generator/oracle/crate` are walked too (2026-12-27, `9fad86364b`).
