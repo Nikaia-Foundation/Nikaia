@@ -1,0 +1,227 @@
+The short checks (drive.nika -- --merge-check, warnings) of be13ad238f51c317c6ba91c001898951a3117ec6, this lane's work merged with develop, are red: nikaia test of the changed tests, scripts and areas
+
+Step lines:
+Gate: red nikaia test of the changed tests, scripts and areas
+
+docs/briefs/sat-search/check.log (what failed in each failed job, then its last 200 lines):
+Gate: red nikaia test of the changed tests, scripts and areas
+  program "a_call_that_takes_a_name_mut_drops_its_operand_proof" (tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika) ... FAILED
+  error[NK1343]: Internal compiler error.
+error[NK1343]: Internal compiler error.
+test result: FAILED. 481 passed; 1 failed
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "for_element_struct_fields_have_lengths" (tests/for_element_struct_fields_have_lengths.nika) ... ok
+program "found_facts_through_a_nullable_result" (tests/found_facts_through_a_nullable_result.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "length_of_zero_size_elements" (tests/length_of_zero_size_elements.nika) ... ok
+program "list_clone_copies_each_item" (tests/list_clone_copies_each_item.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "many_lists_grown_together_keep_their_length_rules_through_a_recursive_method" (tests/many_lists_grown_together_keep_their_length_rules_through_a_recursive_method.nika) ... ok
+program "match_ref_map_key" (tests/match_ref_map_key.nika) ... ok
+program "mut_list_length_kept_across_call" (tests/mut_list_length_kept_across_call.nika) ... ok
+program "mut_list_length_kept_proved" (tests/mut_list_length_kept_proved.nika) ... ok
+program "narrowing_div_rem_proves_an_index_by_its_rest" (tests/narrowing_div_rem_proves_an_index_by_its_rest.nika) ... ok
+program "outside_data_an_i64_operation_the_ranges_prove_is_proved" (tests/outside_data_an_i64_operation_the_ranges_prove_is_proved.nika) ... ok
+program "outside_data_reaching_a_divisor_or_an_operation_is_marked" (tests/outside_data_reaching_a_divisor_or_an_operation_is_marked.nika) ... ok
+program "overlaps_lists_every_async_task" (tests/overlaps_lists_every_async_task.nika) ... ok
+program "overlaps_names_each_par_iter_execution" (tests/overlaps_names_each_par_iter_execution.nika) ... ok
+program "prove_a_builders_lengths" (tests/prove_a_builders_lengths.nika) ... ok
+program "prove_a_checked_read_bounds_its_position" (tests/prove_a_checked_read_bounds_its_position.nika) ... ok
+program "prove_a_checked_read_of_a_typed_list" (tests/prove_a_checked_read_of_a_typed_list.nika) ... ok
+program "prove_a_counter_bounded_through_a_second_counter" (tests/prove_a_counter_bounded_through_a_second_counter.nika) ... ok
+program "prove_a_field_list_of_lists_bounds_its_values" (tests/prove_a_field_list_of_lists_bounds_its_values.nika) ... ok
+program "prove_a_flag_a_search_loop_sets_bounds_the_stretch_after" (tests/prove_a_flag_a_search_loop_sets_bounds_the_stretch_after.nika) ... ok
+program "prove_a_flag_set_in_a_branch_keeps_what_held_there" (tests/prove_a_flag_set_in_a_branch_keeps_what_held_there.nika) ... ok
+program "prove_a_found_bound_is_a_length" (tests/prove_a_found_bound_is_a_length.nika) ... ok
+program "prove_a_found_result_bounds_a_read" (tests/prove_a_found_result_bounds_a_read.nika) ... ok
+program "prove_a_list_twice_as_long" (tests/prove_a_list_twice_as_long.nika) ... ok
+program "prove_a_match_arm_keeps_the_facts" (tests/prove_a_match_arm_keeps_the_facts.nika) ... ok
+program "prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read" (tests/prove_a_position_of_a_list_grown_in_a_loop_bounds_a_read.nika) ... ok
+program "prove_a_read_after_many_lists" (tests/prove_a_read_after_many_lists.nika) ... ok
+program "prove_a_remainder_set_each_turn" (tests/prove_a_remainder_set_each_turn.nika) ... ok
+program "prove_a_test_of_a_tuple_part_bounds_its_read" (tests/prove_a_test_of_a_tuple_part_bounds_its_read.nika) ... ok
+program "prove_a_text_loop_by_its_bytes" (tests/prove_a_text_loop_by_its_bytes.nika) ... ok
+program "prove_a_value_read_out_of_a_map" (tests/prove_a_value_read_out_of_a_map.nika) ... ok
+program "prove_a_value_scaled_in_a_counted_loop" (tests/prove_a_value_scaled_in_a_counted_loop.nika) ... ok
+program "prove_a_whole_number_a_for_binds_is_tested" (tests/prove_a_whole_number_a_for_binds_is_tested.nika) ... ok
+program "prove_an_early_return_on_a_comparison_bounds_what_follows" (tests/prove_an_early_return_on_a_comparison_bounds_what_follows.nika) ... ok
+program "prove_call_keeps_untouched_fields" (tests/prove_call_keeps_untouched_fields.nika) ... ok
+program "prove_check_after_loop" (tests/prove_check_after_loop.nika) ... ok
+program "prove_derived_precondition" (tests/prove_derived_precondition.nika) ... ok
+program "prove_derived_precondition_asserts" (tests/prove_derived_precondition_asserts.nika) ... ok
+program "prove_derived_precondition_beside" (tests/prove_derived_precondition_beside.nika) ... ok
+program "prove_derived_precondition_beside_stops" (tests/prove_derived_precondition_beside_stops.nika) ... ok
+program "prove_derived_precondition_call_sites" (tests/prove_derived_precondition_call_sites.nika) ... ok
+program "prove_derived_precondition_methods" (tests/prove_derived_precondition_methods.nika) ... ok
+program "prove_derived_precondition_methods_none" (tests/prove_derived_precondition_methods_none.nika) ... ok
+program "prove_derived_precondition_one_caller_over" (tests/prove_derived_precondition_one_caller_over.nika) ... ok
+program "prove_element_bound_end" (tests/prove_element_bound_end.nika) ... ok
+program "prove_element_bound_field" (tests/prove_element_bound_field.nika) ... ok
+program "prove_element_bound_field_over" (tests/prove_element_bound_field_over.nika) ... ok
+program "prove_element_bound_grows" (tests/prove_element_bound_grows.nika) ... ok
+program "prove_element_bound_one_caller_over" (tests/prove_element_bound_one_caller_over.nika) ... ok
+program "prove_element_bound_parameter" (tests/prove_element_bound_parameter.nika) ... ok
+program "prove_element_bound_popped" (tests/prove_element_bound_popped.nika) ... ok
+program "prove_element_bound_pub_field" (tests/prove_element_bound_pub_field.nika) ... ok
+program "prove_element_bound_pub_field_library" (tests/prove_element_bound_pub_field_library.nika) ... ok
+program "prove_for_counts_its_turns" (tests/prove_for_counts_its_turns.nika) ... ok
+program "prove_in_loop_assert_bounds" (tests/prove_in_loop_assert_bounds.nika) ... ok
+program "prove_loop_counter_bounds" (tests/prove_loop_counter_bounds.nika) ... ok
+program "prove_no_index_from_an_element_fact_of_an_empty_list" (tests/prove_no_index_from_an_element_fact_of_an_empty_list.nika) ... ok
+program "prove_outer_counter_over_inner_loop" (tests/prove_outer_counter_over_inner_loop.nika) ... ok
+program "prove_own_length_broken_by_a_write" (tests/prove_own_length_broken_by_a_write.nika) ... ok
+program "prove_own_length_union_find" (tests/prove_own_length_union_find.nika) ... ok
+program "prove_struct_rule_candidates" (tests/prove_struct_rule_candidates.nika) ... ok
+program "prove_struct_rule_parallel_and_arena" (tests/prove_struct_rule_parallel_and_arena.nika) ... ok
+program "prove_the_values_a_call_returns_bound_a_read" (tests/prove_the_values_a_call_returns_bound_a_read.nika) ... ok
+program "prove_while_counter_relative" (tests/prove_while_counter_relative.nika) ... ok
+program "prove_while_name_only_falls" (tests/prove_while_name_only_falls.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "reads_at_indexes_proved_equal_are_one_value" (tests/reads_at_indexes_proved_equal_are_one_value.nika) ... ok
+program "room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path" (tests/room_reserved_midway_lets_the_appends_after_it_lose_their_growth_path.nika) ... ok
+program "room_through_two_ifs_on_opposite_conditions" (tests/room_through_two_ifs_on_opposite_conditions.nika) ... ok
+program "room_through_two_ifs_on_the_same_condition_is_checked" (tests/room_through_two_ifs_on_the_same_condition_is_checked.nika) ... ok
+program "self_in_an_impl_parameter_is_the_impl_type" (tests/self_in_an_impl_parameter_is_the_impl_type.nika) ... ok
+program "simd_float_lanes" (tests/simd_float_lanes.nika) ... ok
+program "simd_float_lanes_refused" (tests/simd_float_lanes_refused.nika) ... ok
+program "simd_made_in_a_method_argument" (tests/simd_made_in_a_method_argument.nika) ... ok
+program "simd_made_where_it_stands" (tests/simd_made_where_it_stands.nika) ... ok
+program "simd_store" (tests/simd_store.nika) ... ok
+program "simd_store_past_the_end_stops" (tests/simd_store_past_the_end_stops.nika) ... ok
+program "simd_store_refused" (tests/simd_store_refused.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_judge_reports_a_wrong_model" (tests/solver_judge_reports_a_wrong_model.nika) ... ok
+program "solver_milestones_names_a_lost_file" (tests/solver_milestones_names_a_lost_file.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_split_keeps_a_family_together" (tests/solver_split_keeps_a_family_together.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+program "the_bounds_graph_fixes_a_place_another_package_publishes" (tests/the_bounds_graph_fixes_a_place_another_package_publishes.nika) ... ok
+program "the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another" (tests/the_bounds_graph_joins_a_field_written_in_one_file_and_read_in_another.nika) ... ok
+program "the_bounds_report_is_unchanged_by_the_query_key" (tests/the_bounds_report_is_unchanged_by_the_query_key.nika) ... ok
+program "the_bounds_report_takes_the_kept_proof" (tests/the_bounds_report_takes_the_kept_proof.nika) ... ok
+program "the_catch_of_a_loop_changes_what_the_walk_knows" (tests/the_catch_of_a_loop_changes_what_the_walk_knows.nika) ... ok
+program "the_proof_key_is_the_hash_of_the_normal_text" (tests/the_proof_key_is_the_hash_of_the_normal_text.nika) ... ok
+program "the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller" (tests/the_rules_of_a_method_its_derived_precondition_keeps_stand_in_its_caller.nika) ... ok
+program "two_lists_every_caller_hands_equally_long_bound_each_other" (tests/two_lists_every_caller_hands_equally_long_bound_each_other.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_keep_their_equal_length.nika) ... ok
+program "two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length" (tests/two_lists_pushed_together_in_an_inner_loop_with_a_break_keep_their_equal_length.nika) ... ok
+program "two_lists_that_hold_each_others_positions_are_a_found_rule" (tests/two_lists_that_hold_each_others_positions_are_a_found_rule.nika) ... ok
+program "two_types_that_hold_each_other_have_one_height" (tests/two_types_that_hold_each_other_have_one_height.nika) ... ok
+program "type_rules_asserts_broken" (tests/type_rules_asserts_broken.nika) ... ok
+program "type_rules_asserts_found" (tests/type_rules_asserts_found.nika) ... ok
+program "type_rules_found_field_handed" (tests/type_rules_found_field_handed.nika) ... ok
+program "what_a_call_ensures_holds_only_where_it_returned" (tests/what_a_call_ensures_holds_only_where_it_returned.nika) ... ok
+program "what_is_known_outside_a_match_holds_in_its_arms" (tests/what_is_known_outside_a_match_holds_in_its_arms.nika) ... ok
+program "wide_add_narrowed_keeps_the_range_of_its_sum" (tests/wide_add_narrowed_keeps_the_range_of_its_sum.nika) ... ok
+program "wide_narrow_gives_a_bounded_value" (tests/wide_narrow_gives_a_bounded_value.nika) ... ok
+program "wide_narrowed_past_its_range_stays_checked" (tests/wide_narrowed_past_its_range_stays_checked.nika) ... ok
+program "wide_of_narrowed_keeps_the_range_of_its_value" (tests/wide_of_narrowed_keeps_the_range_of_its_value.nika) ... ok
+program "wide_product_narrowed_keeps_its_interval" (tests/wide_product_narrowed_keeps_its_interval.nika) ... ok
+
+failures:
+
+--- program "a_call_that_takes_a_name_mut_drops_its_operand_proof" (tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika)
+standard output (- expected, + printed):
+- built
+the program does not compile (rustc failed, not a refusal):
+warning[NK1308]: `row` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika:25:2
+    |
+ 25 | \tprocess::command("echo", row).run()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `row` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `row` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `row` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika:37:2
+    |
+ 37 | \tprocess::command("echo", row).run()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `row` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `row` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `row` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika:49:2
+    |
+ 49 | \tprocess::command("echo", row).run()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `row` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `row` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `row` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika:59:2
+    |
+ 59 | \tprocess::command("echo", row).run()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `row` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `row` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `row` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika:70:2
+    |
+ 70 | \tprocess::command("echo", row).run()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `row` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `row` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `row` reaches the arguments of `process::command`, each of which the program may read as an option, and it comes from outside the program.
+   --> tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika:85:2
+    |
+ 85 | \tprocess::command("echo", row).run()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `row` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `row` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+error[NK1343]: Internal compiler error.
+   --> tests/a_call_that_takes_a_name_mut_drops_its_operand_proof.nika:68:2
+    |
+ 68 | \tprint(dir)
+    |  ^^^^^^^^^^
+    |
+    = note: Rustc output: `Result<(), IoError>` is not a future.
+    = note: The trait `Future` is not implemented for `Result<(), IoError>`.
+    = note: Result<(), IoError> must be a future or must implement `IntoFuture` to be awaited.
+    = note: Required for `Result<(), IoError>` to implement `IntoFuture`.
+    = note: Remove the `.await`.
+    = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
+
+test result: FAILED. 481 passed; 1 failed
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+7458f876e6 ledgers: regenerate for the tree under test
+d7fb79dd35 The bounds prover finds the rule of a list's elements where only a function the list is lent to indexes with them
+f1166322cb Known defect: a function a list is lent to does not find the rule of its elements
+a2f43ab99b The SAT core's conflict analysis keeps its lists from one conflict to the next
+d32dfc0d6c The SAT core's rate and its row on the sample, measured again
+c0f89b3402 prover_code_names iterates a let's names, no new unproved index
+1b85681eb1 agent.nika: the leftover loop is written with ..< (range_spelling)
+11941c7b10 A std or dependency call that only reads a `let mut` name keeps its operand proof
+58e3896415 A known defect: a std call that only reads a `let mut` name drops its operand proof
+6b58a89f8d drive.nika --stop DIR ends a lane's driver, its agent and what they started, and names what they left uncommitted
+a1eba9b881 agent.nika: claude runs in a session of its own, and what it leaves running ends with it (#5079)
+d714782d8f drive.nika: a step red while the kernel ended a process for lack of memory runs once more alone (#5079)
+
+Briefs and reports of this batch (docs/briefs/sat-search/unpushed.txt, untracked working files):
