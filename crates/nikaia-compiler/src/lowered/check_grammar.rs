@@ -301,7 +301,7 @@ impl CheckState {
             let inner = self.pattern_type(world, pat, rules);
             return match inner {
                 Ty::Nullable(_) => inner,
-                _ => Ty::Nullable(nikaia_std::block::Boxed::new(inner)),
+                _ => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(inner)),
             };
         }
         let called = bare_reference(pat, world);
@@ -468,6 +468,15 @@ pub(crate) fn grammar_positions_over_both(world: &CheckWorld<'_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn grammar_rule_as_written<'r>(world: &'r CheckWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, rule: &'r GrammarRule) -> nikaia_std::either_text::EitherText<'r> {
+    let name = world.words.resolve(rule.name);
+    if rule.copied_for.is_empty() { return nikaia_std::either_text::either(name); }
+    let cut = match nikaia_std::text::find_first(&name, &"__").as_ref().map(|__nikaia_it| __nikaia_it.start) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::either_text::either(name) };
+    nikaia_std::either_text::either({ let __nikaia_at = (cut).byte(); unsafe { nikaia_std::proven::text_cut(&name, 0, __nikaia_at) } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn grammar_member_calls(pattern: &Pattern) -> Vec<Pattern> {
     let mut out: Vec<Pattern> = vec![];
     match pattern {
@@ -509,7 +518,7 @@ pub(crate) fn grammar_member_turn(owner: &str, function: winnow_grammar::Symbol)
 // this was written - see `contracts::sync`.
 pub(crate) fn grammar_member_names_type() -> Ty {
     let text = Ty::Named { name: String::from("String"), args: vec![], view: false };
-    Ty::Named { name: String::from("Vec"), args: vec![Ty::Nullable(nikaia_std::block::Boxed::new(text))], view: false }
+    Ty::Named { name: String::from("Vec"), args: vec![Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(text))], view: false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -770,7 +779,14 @@ impl CheckState {
                     } else { String::from("Declare the rule, or use a built-in of Part II 10.8.") };
                     self.findings.push(check_refusal("NK1171", &pattern.span, format!("Grammar `{}` has no rule called `{}`.", grammar_name, called), vec![String::from("A name in a pattern is a rule of the grammar or a built-in of Part II 10.8.")], Some(help)));
                 }
-                if args.is_empty() && rules.contains(nikaia_std::index::as_text(&called)) { for rule in gram.rules.iter() { if rule.name == name && !rule.args.is_empty() { self.findings.push(check_refusal("NK1101", &pattern.span, format!("`{}` takes {} before the `;`, but none is given.", called, counted(rule.args.len() as i64, "value")), vec![String::from("A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12).")], Some(format!("Write `{}(…)` with a value for each.", called)))); } } }
+                if args.is_empty() && rules.contains(nikaia_std::index::as_text(&called)) {
+                    for rule in gram.rules.iter() {
+                        if rule.name == name && !rule.args.is_empty() {
+                            let shown = grammar_rule_as_written(world, rule);
+                            self.findings.push(check_refusal("NK1101", &pattern.span, format!("`{}` takes {} before the `;`, but none is given.", shown, counted(rule.args.len() as i64, "value")), vec![String::from("A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12).")], Some(format!("Write `{}(…)` with a value for each.", shown))));
+                        }
+                    }
+                }
                 return scope;
             },
             Pattern::Counted { pat, low, high, .. } => {
@@ -785,10 +801,15 @@ impl CheckState {
                 return scope;
             },
             Pattern::Choose { .. } => { return scope; },
-            Pattern::Members { key, sep, .. } => {
-                let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+            Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
+                let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
                 self.grammar_values(world, host, gram, key, rules, scope.copy_owned());
+                self.grammar_members_value(world, host, gram, value, fields, rules, &scope);
                 self.grammar_values(world, host, gram, sep, rules, scope.copy_owned());
+                for one in [on_null, on_unknown] {
+                    let rule = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    self.grammar_values(world, host, gram, rule, rules, scope.copy_owned());
+                }
                 self.grammar_member_names(world, host, pattern);
                 return scope;
             },
@@ -806,6 +827,27 @@ impl CheckState {
                 return scope;
             },
             _ => return scope,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
+    pub(crate) fn grammar_members_value<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, value: &Spanned<Pattern>, fields: &[GrammarMember], rules: &collections::BTreeSet<String>, scope: &[CheckLocal]) {
+        let mut checked: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for field in fields.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            let mut takes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            for rule in gram.rules.iter() {
+                if rule.name == field.value {
+                    takes.reserve_in(rule.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in rule.args.iter() { takes.push_in(host.type_of(&arg.ty).text(), nikaia_std::block::place::Block); }
+                    takes.reserve_in(rule.config.iter().size_hint().0, nikaia_std::block::place::Block); for option in rule.config.iter() { takes.push_in(host.type_of(&option.ty).text(), nikaia_std::block::place::Block); }
+                }
+            }
+            if checked.insert(nikaia_std::block::Text::from(takes.join(", "))) {
+                let called = members_value_as(value, field.value);
+                self.grammar_values(world, host, gram, &called, rules, scope.copy_owned());
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -880,7 +922,8 @@ impl CheckState {
         let grammar_name = nikaia_std::block::Text::from(world.words.resolve(gram.name).to_string());
         for rule in gram.rules.iter() {
             if rule.name != name { continue; }
-            if (args.len() as i64) != rule.args.len() as i64 { self.findings.push(check_refusal("NK1101", span, format!("`{}` takes {} before the `;`, but you passed {}.", called, counted(rule.args.len() as i64, "value"), args.len() as i64), vec![String::from("A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12).")], Some(String::from("Give one value for each, by position; an option goes after the `;` by name.")))); }
+            let shown = grammar_rule_as_written(world, rule);
+            if (args.len() as i64) != rule.args.len() as i64 { self.findings.push(check_refusal("NK1101", span, format!("`{}` takes {} before the `;`, but you passed {}.", shown, counted(rule.args.len() as i64, "value"), args.len() as i64), vec![String::from("A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12).")], Some(String::from("Give one value for each, by position; an option goes after the `;` by name.")))); }
             for i in 0..args.len() as i64 {
                 if ((i) as usize) < rule.args.len() {
                     let want = host.type_of(&unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty);
@@ -899,7 +942,7 @@ impl CheckState {
                         self.grammar_value(world, host, &given.value, host.type_of(&declared.ty), false, scope, span, &what);
                     }
                 }
-                if !found { self.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", called, option), vec![format!("It is a rule of grammar `{}`; its options are what it declares after its `;`.", grammar_name)], Some(String::from("Name an option the rule declares, or declare it.")))); }
+                if !found { self.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", shown, option), vec![format!("It is a rule of grammar `{}`; its options are what it declares after its `;`.", grammar_name)], Some(String::from("Name an option the rule declares, or declare it.")))); }
             }
             return;
         }

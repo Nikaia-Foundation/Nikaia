@@ -90,7 +90,7 @@ impl<'a> PackageFacts<'a> {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+pub(crate) struct CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     pub(crate) parsed: &'a Parsed,
     pub(crate) beside: &'a1 [&'a1 Parsed],
     pub(crate) own: &'a2 compiler::Ledger,
@@ -101,16 +101,17 @@ pub(crate) struct CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub(crate) harvesting: bool,
     pub(crate) computes: bool,
     pub(crate) package: Option<&'a7 PackageFacts<'a7>>,
+    pub(crate) copies: Option<&'a8 collections::BTreeMap<(String, String), collections::BTreeMap<String, compiler::BuildValue>>>,
     pub(crate) made_for: String,
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
 #[automatically_derived]
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> nikaia_std::block::DeepSize for CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> nikaia_std::block::DeepSize for CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.modules) + nikaia_std::__nikaia_deep_size!(self.newly) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.harvesting) + nikaia_std::__nikaia_deep_size!(self.computes) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.made_for)
+        nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.modules) + nikaia_std::__nikaia_deep_size!(self.newly) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.harvesting) + nikaia_std::__nikaia_deep_size!(self.computes) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.copies) + nikaia_std::__nikaia_deep_size!(self.made_for)
     }
 }
 
@@ -130,7 +131,7 @@ pub fn check_against(parsed: &Parsed, beside: &[&Parsed], own: &compiler::Ledger
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub fn check_against_in(parsed: &Parsed, beside: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, modules: &collections::BTreeSet<String>, newly: &Newly, reads: &assets::Reads, package: Option<&PackageFacts<'_>>) -> Checked {
-    let ask = CheckAsk { parsed, beside, own, library, modules, newly, reads, harvesting: false, computes: true, package, made_for: String::from("check") };
+    let ask = CheckAsk { parsed, beside, own, library, modules, newly, reads, harvesting: false, computes: true, package, copies: None, made_for: String::from("check") };
     let checked = finish(&ask, walked(&ask));
     if beside.is_empty() && modules.is_empty() { dump_accepted(parsed, &checked); }
     checked
@@ -141,14 +142,14 @@ pub fn check_against_in(parsed: &Parsed, beside: &[&Parsed], own: &compiler::Led
 pub fn check_for_the_ledger(parsed: &Parsed, beside: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, reads: &assets::Reads, package: Option<&PackageFacts<'_>>) -> Checked {
     let modules: collections::BTreeSet<String> = collections::BTreeSet::new();
     let newly = Newly::new();
-    walked(&CheckAsk { parsed, beside, own, library, modules: &modules, newly: &newly, reads, harvesting: false, computes: false, package, made_for: String::from("ledger") })
+    walked(&CheckAsk { parsed, beside, own, library, modules: &modules, newly: &newly, reads, harvesting: false, computes: false, package, copies: None, made_for: String::from("ledger") })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn instantiations_in(parsed: &Parsed, beside: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, modules: &collections::BTreeSet<String>, reads: &assets::Reads) -> compiler::CheckFacts {
+pub(crate) fn instantiations_in(parsed: &Parsed, beside: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, modules: &collections::BTreeSet<String>, copies: &collections::BTreeMap<(String, String), collections::BTreeMap<String, compiler::BuildValue>>, reads: &assets::Reads) -> compiler::CheckFacts {
     let newly = Newly::new();
-    walked(&CheckAsk { parsed, beside, own, library, modules, newly: &newly, reads, harvesting: true, computes: true, package: None, made_for: String::from("instantiations") }).facts
+    walked(&CheckAsk { parsed, beside, own, library, modules, newly: &newly, reads, harvesting: true, computes: true, package: None, copies: Some(copies), made_for: String::from("instantiations") }).facts
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -203,7 +204,7 @@ pub(crate) fn here_among(parsed: &Parsed, beside: &[&Parsed]) -> Option<i64> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walked(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> Checked {
+pub(crate) fn walked(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Checked {
     match ask.package {
         None => walked_with(ask, &compiler::method_index(ask.own)),
         Some(facts) => walked_in(ask, &CheckIndexes { own: &facts.own_methods, library: &facts.library_methods, fields: &facts.fields_by_base, files: &facts.files }, &vec![]),
@@ -212,7 +213,7 @@ pub(crate) fn walked(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> Checked 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walked_with(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, own_methods: &compiler::MethodIndex) -> Checked {
+pub(crate) fn walked_with(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, own_methods: &compiler::MethodIndex) -> Checked {
     let library_methods = compiler::method_index(ask.library);
     let fields = compiler::fields_by_base(ask.own, ask.library);
     let files: Vec<compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![];
@@ -239,14 +240,14 @@ impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for CheckIndexes<'a, 'a1, 'a
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, indexes: &CheckIndexes<'_, '_, '_, '_>, indexed: &[compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Checked {
+pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, indexes: &CheckIndexes<'_, '_, '_, '_>, indexed: &[compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Checked {
     let parsed = ask.parsed;
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ask.beside.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |other| { other.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let at = here_among(parsed, ask.beside);
     let here_at = nikaia_std::index::or(at, || -1);
     let here = parsed.view();
-    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple10504| {
-        let (callee, all) = __nikaia_tuple10504;
+    let world = compiler::CheckWorld { words: &parsed.interner, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, callees: compiler::check_callees(&here, indexed), here, parts_beside: compiler::check_parts_beside(&views, here_at), beside: views, here_at, fields_by_base: indexes.fields, package_files: indexes.files, newly_throws: ask.newly.thrown.copy_owned(), keepers: ask.newly.keepers.copy_owned(), newly_keeps: ask.newly.keeps.iter().map(|__nikaia_tuple10840| {
+        let (callee, all) = __nikaia_tuple10840;
         let moved = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match all.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |kept| { (nikaia_std::block::Text::from(kept.param.to_string()), kept.now, nikaia_std::block::Text::from(kept.ty.to_string())) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         (nikaia_std::block::Text::from(callee.to_string()), moved)
     }).collect(), package: ask.package.as_ref().map(|__nikaia_it| &__nikaia_it.check), raw_sinks_warn: build_state::raw_sinks_are_warn(), races: nikaia_std::block::List::from((build_state::program_races_table()).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>()) };
@@ -254,6 +255,10 @@ pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, indexes:
     let began = proofs::walk_begins();
     state.facts.walk.on = began.is_some();
     state.modules = ask.modules.copy_owned();
+    match ask.copies {
+        None => { },
+        Some(copies) => { state.facts.value_copy_built = copies.copy_owned(); },
+    }
     let keys = comptime_run::ProgramKeys::default();
     let host = Host { parsed, beside: ask.beside, here: at, reads: ask.reads, own: ask.own, library: ask.library, own_methods: indexes.own, library_methods: indexes.library, package: ask.package, keys: &keys };
     compiler::check_walked_walk(&mut state, &world, &host, &host, ask.harvesting, ask.computes);
@@ -315,8 +320,8 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => return not_run(String::from("It is not a call of a function by name.")),
         };
         let value = compiler::Expr::Call { func: nikaia_std::block::Boxed::new(named), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |value| { ast::int_literal(compiler::integer_of_count(value).magnitude, value < 0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), config: vec![], id: compiler::fresh_id() };
-        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple17319| {
-            let (name, value) = __nikaia_tuple17319; let value = nikaia_std::num::value(value);
+        let known: collections::BTreeMap<String, compiler::BuildValue> = comptimes.iter().map(|__nikaia_tuple17760| {
+            let (name, value) = __nikaia_tuple17760; let value = nikaia_std::num::value(value);
             (nikaia_std::block::Text::from(name.to_string()), compiler::BuildValue::Int(compiler::integer_of_count(value)))
         }).collect();
         match self.compute_comptime(&value, result, CLAIM_BOUND, &known, &collections::BTreeMap::new(), None, None) {
@@ -484,7 +489,7 @@ impl<'a> compiler::CheckHost for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     fn impl_parameters(&self, target: &compiler::Type) -> Vec<String> { compiler::impl_parameters(&self.parsed.interner, target, &compiler::types_this_file_declares(&self.parsed.program, &self.parsed.interner)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn instantiations_beside(&self, at: i64, modules: &collections::BTreeSet<String>) -> compiler::CheckFacts { instantiations_in(*(&self.beside[nikaia_std::index::at(at)]), self.beside, self.own, self.library, modules, self.reads) }
+    fn instantiations_beside(&self, at: i64, modules: &collections::BTreeSet<String>, copies: &collections::BTreeMap<(String, String), collections::BTreeMap<String, compiler::BuildValue>>) -> compiler::CheckFacts { instantiations_in(*(&self.beside[nikaia_std::index::at(at)]), self.beside, self.own, self.library, modules, copies, self.reads) }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -538,8 +543,8 @@ impl<'a> compiler::CheckWalkedPasses for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, entries: &collections::BTreeSet<i64>, read_copies: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, compiler::Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, compiler::HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<compiler::CheckFinding> {
-        let ask = compiler::VcAsk { names: &self.parsed.interner, aliases: &self.parsed.aliases, items: &self.parsed.program.items, own: self.own, library: self.library, own_methods: self.own_methods, library_methods: self.library_methods, lent, coalesced, refused: &self.parsed.refused_moves, viewed: &self.parsed.viewed_arms, mut_viewed, receiver_views, view_holders, entries, read_copies, walks, cut_gives, positions, lent_fields, callees, lent_args, read_ahead, handed_as, copied };
+    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, entries: &collections::BTreeSet<i64>, read_copies: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, compiler::Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, copied_views: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, compiler::HandedAs>, copied: &collections::BTreeSet<i64>, taking: &collections::BTreeSet<i64>) -> Vec<compiler::CheckFinding> {
+        let ask = compiler::VcAsk { names: &self.parsed.interner, aliases: &self.parsed.aliases, items: &self.parsed.program.items, own: self.own, library: self.library, own_methods: self.own_methods, library_methods: self.library_methods, lent, coalesced, refused: &self.parsed.refused_moves, viewed: &self.parsed.viewed_arms, mut_viewed, receiver_views, view_holders, entries, read_copies, walks, cut_gives, positions, lent_fields, callees, lent_args, read_ahead, copied_views, handed_as, copied, taking };
         findings_of(&mut compiler::vc_analyse(&ask, &mut |expr| { compiler::emit_holes_literal(self.parsed, &self.parsed.interner, expr) }).findings)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -599,7 +604,7 @@ pub fn propagation_against_in(parsed: &Parsed, beside: &[&Parsed], own: &compile
     let modules: collections::BTreeSet<String> = collections::BTreeSet::new();
     let newly = Newly::new();
     let library = propagation_library(described);
-    walked(&CheckAsk { parsed, beside, own, library: &library, modules: &modules, newly: &newly, reads, harvesting: false, computes: true, package, made_for: String::from("propagation") }).facts
+    walked(&CheckAsk { parsed, beside, own, library: &library, modules: &modules, newly: &newly, reads, harvesting: false, computes: true, package, copies: None, made_for: String::from("propagation") }).facts
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -608,7 +613,7 @@ pub fn propagation_against_indexed(parsed: &Parsed, beside: &[&Parsed], own: &co
     let modules: collections::BTreeSet<String> = collections::BTreeSet::new();
     let newly = Newly::new();
     let library = propagation_library(described);
-    walked_with(&CheckAsk { parsed, beside, own, library: &library, modules: &modules, newly: &newly, reads, harvesting: false, computes, package: None, made_for: String::from("propagation") }, own_methods).facts
+    walked_with(&CheckAsk { parsed, beside, own, library: &library, modules: &modules, newly: &newly, reads, harvesting: false, computes, package: None, copies: None, made_for: String::from("propagation") }, own_methods).facts
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -630,7 +635,7 @@ pub fn claims_report(parsed: &Parsed, source: &str, path: &str, beside: &[&Parse
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn finish(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, checked: Checked) -> Checked {
+pub(crate) fn finish(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, checked: Checked) -> Checked {
     let findings = match ask.package {
         None => finished(ask, &checked, &compiler::method_index(ask.own), &compiler::method_index(ask.library)),
         Some(facts) => finished(ask, &checked, &facts.own_methods, &facts.library_methods),
@@ -640,7 +645,7 @@ pub(crate) fn finish(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, checked: Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn finished(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, checked: &Checked, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<compiler::CheckFinding> {
+pub(crate) fn finished(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_>, checked: &Checked, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<compiler::CheckFinding> {
     let host = Finishing { parsed: ask.parsed, beside: ask.beside, own: ask.own, library: ask.library, package: ask.package, own_methods, library_methods, facts: &checked.facts, methods: &checked.methods };
     compiler::project_check_finished(&host, checked.findings.copy_owned(), &checked.facts.claims)
 }

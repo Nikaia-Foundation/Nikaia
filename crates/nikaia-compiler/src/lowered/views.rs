@@ -203,8 +203,9 @@ pub(crate) fn method_table(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>], u
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct Here {
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Here<'a> {
+    pub(crate) body: Option<&'a Block>,
     pub(crate) subject: Option<Type>,
     pub(crate) subject_fields: Vec<(String, Type)>,
     pub(crate) declared: Vec<(winnow_grammar::Symbol, Type)>,
@@ -220,10 +221,14 @@ pub(crate) struct Here {
     pub(crate) handed_from: Option<String>,
     pub(crate) found: Vec<(Span, Destination)>,
 }
+impl<'a> Here<'a> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
 #[automatically_derived]
-impl nikaia_std::block::DeepSize for Here {
+impl<'a> nikaia_std::block::DeepSize for Here<'a> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.subject) + nikaia_std::__nikaia_deep_size!(self.subject_fields) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.ours) + nikaia_std::__nikaia_deep_size!(self.carriers) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.ours_listed) + nikaia_std::__nikaia_deep_size!(self.backs) + nikaia_std::__nikaia_deep_size!(self.rebound) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.handed_from) + nikaia_std::__nikaia_deep_size!(self.found)
+        nikaia_std::__nikaia_deep_size!(self.body) + nikaia_std::__nikaia_deep_size!(self.subject) + nikaia_std::__nikaia_deep_size!(self.subject_fields) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.ours) + nikaia_std::__nikaia_deep_size!(self.carriers) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.ours_listed) + nikaia_std::__nikaia_deep_size!(self.backs) + nikaia_std::__nikaia_deep_size!(self.rebound) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.handed_from) + nikaia_std::__nikaia_deep_size!(self.found)
     }
 }
 
@@ -619,7 +624,7 @@ pub(crate) fn scan(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: Option<&T
                 let param_name = nikaia_std::block::Text::from(asked.names.resolve(param).to_string());
                 let mut carriers: collections::BTreeSet<String> = collections::BTreeSet::new();
                 carriers.insert(nikaia_std::block::Text::from(param_name.to_string()));
-                let mut here = Here { subject: match target {
+                let mut here = Here { body: Some(body), subject: match target {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
                 }, subject_fields: subject_fields.copy_owned(), declared: declared.copy_owned(), ours: if result_holds_view { text_of(asked, (ret_type).as_ref()) } else { None }, carriers, locals: collections::BTreeSet::new(), ours_listed: listed_struct(unit, asked, (ret_type).as_ref()), backs: collections::BTreeSet::new(), rebound: rebound.copy_owned(), places: if result_holds_view { collections::BTreeSet::new() } else { places.copy_owned() }, made: vec![], handed: vec![], handed_from: None, found: vec![] };
@@ -651,7 +656,7 @@ impl nikaia_std::block::DeepSize for Scanned {
 }
 
 #[inline(always)]
-pub(crate) fn one_answer(asked: &Asked<'_, '_, '_>, here: &Here, symbol: winnow_grammar::Symbol, signed: Scanned, out: &mut Vec<Stored>) {
+pub(crate) fn one_answer(asked: &Asked<'_, '_, '_>, here: &Here<'_>, symbol: winnow_grammar::Symbol, signed: Scanned, out: &mut Vec<Stored>) {
     let mut carriers: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut carrier: Option<winnow_grammar::Symbol> = None;
     for (_, into) in here.found.iter() {
@@ -768,7 +773,7 @@ pub(crate) fn fields_of_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty: Opt
     nikaia_std::index::or(view_unit_fields(unit, asked, asked.names.resolve(named.name)), || vec![].into())
 }
 
-pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Block, tail: bool, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Block, tail: bool, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     let count = block.stmts.len() as i64;
     let outside = here.made.len() as i64;
     for i in 0..count {
@@ -795,7 +800,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                 if handed == 0 { descend_items(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if handed > 0 && here.ours_listed.is_some() { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, None, block, i, names, value, here) { descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, (match here.ours.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }).as_deref(), block, i, names, value, here) { descend(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
+                }).as_deref(), block, i, names, value, here) { descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if a_choice_handed_back(unit, asked, names, value, here) { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
                 let part = a_part_bound(unit, asked, &here, value);
                 note_let(asked, names, shape, (ty).as_ref(), value, part, here);
             },
@@ -808,7 +813,16 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
             Stmt::Assign { target, value, .. } => {
                 if a_literal_set_into_a_place(asked, &here, target, value) {
                     stores(unit, asked, target, &span, &mut &mut *own_buffer, here);
-                    descend(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                    descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                } else if a_literal_set_into_a_local(unit, asked, target, value, here) {
+                    match target {
+                        Expr::Variable(name, _) => {
+                            let name = *name;
+                            here.carriers.insert(nikaia_std::block::Text::from(asked.names.resolve(name).to_string()));
+                        },
+                        _ => { },
+                    }
+                    descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here);
                 } else {
                     if mentions(unit, asked, &here, value) && !an_owned_answer(unit, asked, &here, value) {
                         match target {
@@ -857,7 +871,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn local_vec_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &mut Here, block: &Block, at: i64, tail: bool, names: &[winnow_grammar::Symbol], value: &Expr) -> i64 {
+pub(crate) fn local_vec_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &mut Here<'_>, block: &Block, at: i64, tail: bool, names: &[winnow_grammar::Symbol], value: &Expr) -> i64 {
     if !list_shaped(value) { return -1; }
     if names.len() != 1 { return -1; }
     let name = asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
@@ -942,21 +956,21 @@ pub(crate) fn a_reading_method(method: &str) -> bool { a_growing_method(method) 
 pub(crate) fn a_growing_method(method: &str) -> bool { method == "push" || method == "extend" }
 
 #[inline(always)]
-pub(crate) fn descend_items(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn descend_items(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     match value {
         Expr::ListLit { items, .. } => { for item in items.iter() { descend_held(unit, asked, item, span, &mut &mut *own_buffer, here); } },
         _ => { descend(unit, asked, value, span, &mut &mut *own_buffer, here); },
     }
 }
 
-pub(crate) fn descend_held(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn descend_held(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     match value {
         Expr::StructLit { fields, .. } => { for field in fields.iter() { descend_nested(unit, asked, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }, span, &mut &mut *own_buffer, here); } },
         _ => { descend(unit, asked, value, span, &mut &mut *own_buffer, here); },
     }
 }
 
-pub(crate) fn descend_nested(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, part: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn descend_nested(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, part: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     match part {
         Expr::StructLit { .. } => { descend_held(unit, asked, part, span, &mut &mut *own_buffer, here); },
         Expr::ListLit { items, .. } => { for item in items.iter() { descend_nested(unit, asked, item, span, &mut &mut *own_buffer, here); } },
@@ -966,20 +980,191 @@ pub(crate) fn descend_nested(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, part: &
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn views_a_local_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ours: Option<&str>, block: &Block, at: i64, names: &[winnow_grammar::Symbol], value: &Expr, here: &mut Here) -> bool {
+pub(crate) fn views_a_local_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ours: Option<&str>, block: &Block, at: i64, names: &[winnow_grammar::Symbol], value: &Expr, here: &mut Here<'_>) -> bool {
     let literal = match value {
         Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
         _ => return false,
     };
     if names.len() != 1 { return false; }
     let name = asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) });
-    let handed = struct_handed_back(asked.names, block, at, name, lent_to_methods(unit, asked, block, at, name, here), &literal, &unit.readonly, &unit.package.read_by_free);
+    let mut handed = struct_handed_back(asked.names, block, at, name, lent_to_methods(unit, asked, block, at, name, here), &literal, &unit.readonly, &unit.package.read_by_free);
+    if handed < 0 && mentions(unit, asked, &here, value) { handed = whole_handed_back(unit, asked, name, &literal, here); }
     if handed == 0 { return true; }
     let result = match ours { Some(__nikaia_value) => __nikaia_value, None => return false };
     handed > 0 && result == literal
 }
 
-pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], ty: Option<&Type>, value: &Expr, part: PartOf, here: &mut Here) {
+#[inline(always)]
+pub(crate) fn a_choice_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], value: &Expr, here: &mut Here<'_>) -> bool {
+    match value {
+        Expr::If { .. } => { },
+        Expr::Match { .. } => { },
+        Expr::Block(_, _) => { },
+        _ => { return false; },
+    }
+    let result = match match here.ours.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if names.len() != 1 || !mentions(unit, asked, &here, value) { return false; }
+    let mut literals = false;
+    for tail in untethered_tails(value) {
+        match tail {
+            Expr::StructLit { name, .. } => {
+                let name = *name;
+                if asked.names.resolve(name) != result { return false; }
+                literals = true;
+            },
+            _ => { },
+        }
+    }
+    literals && whole_handed_back(unit, asked, asked.names.resolve(match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false }), &result, here) >= 0
+}
+
+pub(crate) fn a_literal_set_into_a_local(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: &Expr, value: &Expr, here: &mut Here<'_>) -> bool {
+    let literal = match value {
+        Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(asked.names.resolve(name).to_string()) },
+        _ => return false,
+    };
+    let name = match target {
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(asked.names.resolve(n).to_string()) },
+        _ => return false,
+    };
+    if !mentions(unit, asked, &here, value) { return false; }
+    let handed = whole_handed_back(unit, asked, &name, &literal, here);
+    if handed == 0 { return true; }
+    let result = match match here.ours.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    handed > 0 && result == literal
+}
+
+pub(crate) fn whole_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, name: &str, owner: &str, here: &mut Here<'_>) -> i64 {
+    let body = match here.body { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let blocks = check_visit_blocks_within(body);
+    let visited = visited_in_block(body);
+    #[allow(unused_mut)] let mut backs = untethered_block_tails(body); #[allow(clippy::redundant_locals)] let visited = visited;
+    let mut others: Vec<&Expr> = vec![]; #[allow(clippy::redundant_locals)] let visited = visited; #[allow(unused_mut, clippy::redundant_locals)] let mut backs = backs;
+    for block in blocks.iter() {
+        let block = *block;
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Return(value) => { backs.extend(untethered_tails(match value { Some(__nikaia_value) => __nikaia_value, None => continue })); },
+                Stmt::Let { names, value, .. } => { if names.len() == 1 { others.extend(untethered_tails(value)); } },
+                Stmt::Assign { target, value, .. } => { match target {
+                    Expr::Variable(_, _) => {
+                        others.push(target);
+                        others.extend(untethered_tails(value));
+                    },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        }
+    }
+    for each in visited.iter() {
+        let each = *each;
+        match each {
+            Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); backs.extend(untethered_tails(match value { Some(__nikaia_value) => __nikaia_value, None => continue })); },
+            Expr::StructLit { name: built, fields, .. } => {
+                let built = *built;
+                if unit.borrowing.contains(nikaia_std::index::as_text(&(asked.names.resolve(built)))) { others.reserve(fields.iter().size_hint().0); for field in fields.iter() { others.push(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
+            },
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if a_push_into_a_place(asked, &here, receiver, method) { others.reserve(args.iter().size_hint().0); for arg in args.iter() { others.push(arg); } }
+            },
+            _ => { },
+        }
+    }
+    let mut names: Vec<String> = vec![nikaia_std::block::Text::from(name.to_string())];
+    let mut handed: i64 = 0;
+    let mut next: i64 = 0;
+    while next < names.len() as i64 {
+        let current = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (next) as usize) }).to_string());
+        next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
+        if !a_local_let(asked, &here, &blocks, &current) || returned_by_a_lambda(asked, &visited, &current) { return -1; }
+        let back = tails_named(asked, &backs, &current);
+        if back > 0 { handed = 1; }
+        let whole = used_whole(asked.names, body, 0, &current, lent_from(unit, asked, body, 0, &current, here), owner, &unit.readonly, &unit.package.read_by_free);
+        if (match whole.checked_sub(back) { Some(__nikaia_value) => __nikaia_value, None => return -1 }) != tails_named(asked, &others, &current) { return -1; }
+        names_given(asked, &blocks, &current, &mut names);
+    }
+    handed
+}
+
+pub(crate) fn names_given(asked: &Asked<'_, '_, '_>, blocks: &[&Block], name: &str, names: &mut Vec<String>) {
+    for block in blocks.iter() {
+        let block = *block;
+        for stmt in block.stmts.iter() {
+            let (value, into) = match &stmt.node {
+                Stmt::Let { names: bound, value, .. } => (value, match bound.first().copied() { Some(__nikaia_value) => __nikaia_value, None => continue }),
+                Stmt::Assign { target, value, .. } => match target {
+                    Expr::Variable(set, _) => { let set = *set; (value, set) },
+                    _ => continue,
+                },
+                _ => continue,
+            };
+            let given = asked.names.resolve(into);
+            if tails_named(asked, &untethered_tails(value), name) > 0 && !nikaia_std::list::contains(&names, &given) { names.push(nikaia_std::block::Text::from(given.to_string())); }
+        }
+    }
+}
+
+pub(crate) fn a_local_let(asked: &Asked<'_, '_, '_>, here: &Here<'_>, blocks: &[&Block], name: &str) -> bool {
+    for (declared, _) in here.declared.iter() {
+        let declared = *declared;
+        if asked.names.resolve(declared) == name { return false; }
+    }
+    for block in blocks.iter() {
+        let block = *block;
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { names, .. } => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { asked.names.resolve(*bound) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; } },
+                _ => { },
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn returned_by_a_lambda(asked: &Asked<'_, '_, '_>, visited: &[&Expr], name: &str) -> bool {
+    for each in visited.iter() {
+        let each = *each;
+        match each {
+            Expr::Closure { body, .. } => {
+                for block in check_visit_blocks_within(body) {
+                    for stmt in block.stmts.iter() {
+                        match &stmt.node {
+                            Stmt::Return(value) => {
+                                let back = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+                                if tails_named(asked, &untethered_tails(back), name) > 0 { return true; }
+                            },
+                            _ => { },
+                        }
+                    }
+                }
+                for inner in visited_in_block(body) {
+                    match inner {
+                        Expr::Return(value, _) => {
+                            let value = nikaia_std::boxed::open(value);
+                            let back = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            if tails_named(asked, &untethered_tails(back), name) > 0 { return true; }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn tails_named(asked: &Asked<'_, '_, '_>, tails: &[&Expr], name: &str) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tails.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&tail| { a_variable_named(asked.names, tail, name) }) as i64; } __nikaia_count } } }) }
+
+pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], ty: Option<&Type>, value: &Expr, part: PartOf, here: &mut Here<'_>) {
     let bound = match ty {
         None => type_made(asked, &here, value),
         Some(written) => type_written(asked, written),
@@ -987,10 +1172,10 @@ pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbo
     note_bound(asked, names, shape, bound, part, here);
 }
 
-pub(crate) fn note_loop(asked: &Asked<'_, '_, '_>, bindings: &[winnow_grammar::Symbol], shape: &[i64], iter: &Expr, part: PartOf, here: &mut Here) { note_bound(asked, bindings, shape, type_walked(&type_made(asked, &here, iter)), part, here); }
+pub(crate) fn note_loop(asked: &Asked<'_, '_, '_>, bindings: &[winnow_grammar::Symbol], shape: &[i64], iter: &Expr, part: PartOf, here: &mut Here<'_>) { note_bound(asked, bindings, shape, type_walked(&type_made(asked, &here, iter)), part, here); }
 
 #[inline(always)]
-pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], bound: Ty, part: PartOf, here: &mut Here) {
+pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], bound: Ty, part: PartOf, here: &mut Here<'_>) {
     if names.len() == 1 && shape.is_empty() {
         here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), bound, part));
         return;
@@ -1007,7 +1192,7 @@ pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Sym
     note_unknown(asked, names, here);
 }
 
-pub(crate) fn note_unknown(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], here: &mut Here) {
+pub(crate) fn note_unknown(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], here: &mut Here<'_>) {
     for name in names.iter() {
         let name = *name;
         here.made.push((nikaia_std::block::Text::from(asked.names.resolve(name).to_string()), Ty::Unknown, PartOf::Own));
@@ -1015,7 +1200,7 @@ pub(crate) fn note_unknown(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::S
 }
 
 #[inline(always)]
-pub(crate) fn note_lambda(asked: &Asked<'_, '_, '_>, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], here: &mut Here) {
+pub(crate) fn note_lambda(asked: &Asked<'_, '_, '_>, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], here: &mut Here<'_>) {
     let handed = here.handed.copy_owned();
     let from = match here.handed_from.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1035,7 +1220,7 @@ pub(crate) fn note_lambda(asked: &Asked<'_, '_, '_>, params: &[winnow_grammar::S
     }
 }
 
-pub(crate) fn a_part_walked(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, iter: &Expr) -> PartOf {
+pub(crate) fn a_part_walked(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, iter: &Expr) -> PartOf {
     let lent = a_named_place(iter) || match type_made(asked, here, iter) {
         Ty::Seq { ref item, .. } => { let item = nikaia_std::boxed::open(item); a_view_handed(item) },
         _ => false,
@@ -1047,7 +1232,7 @@ pub(crate) fn a_part_walked(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &H
     }
 }
 
-pub(crate) fn a_part_bound(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) -> PartOf {
+pub(crate) fn a_part_bound(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr) -> PartOf {
     if !a_named_place(value) || through_self(asked, value) { return PartOf::Own; }
     match root(unit, asked, here, value) {
         Root::SubjectField(field) => PartOf::Of(field),
@@ -1101,7 +1286,7 @@ pub(crate) fn through_self(asked: &Asked<'_, '_, '_>, place: &Expr) -> bool {
     }
 }
 
-pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, arg: &Expr, at: i64, here: &mut Here) {
+pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, arg: &Expr, at: i64, here: &mut Here<'_>) {
     match arg {
         Expr::Closure { .. } => { },
         _ => { return; },
@@ -1132,9 +1317,9 @@ pub(crate) fn method_of(asked: &Asked<'_, '_, '_>, on: &Ty, method: winnow_gramm
     Some(signature)
 }
 
-pub(crate) fn note_maybe(asked: &Asked<'_, '_, '_>, name: Option<winnow_grammar::Symbol>, here: &mut Here) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()), Ty::Unknown, PartOf::Own)); }
+pub(crate) fn note_maybe(asked: &Asked<'_, '_, '_>, name: Option<winnow_grammar::Symbol>, here: &mut Here<'_>) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()), Ty::Unknown, PartOf::Own)); }
 
-pub(crate) fn note_pattern(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, value: &Expr, here: &mut Here) {
+pub(crate) fn note_pattern(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, value: &Expr, here: &mut Here<'_>) {
     match pattern {
         MatchPattern::Path(segments) => {
             if segments.len() == 1 {
@@ -1155,11 +1340,16 @@ pub(crate) fn type_written(asked: &Asked<'_, '_, '_>, ty: &Type) -> Ty {
     written_ty(asked.names, &aliases, ty)
 }
 
-pub(crate) fn typed_frame() -> Here { Here { subject: None, subject_fields: vec![], declared: vec![], ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![], rebound: collections::BTreeSet::new() } }
+pub(crate) fn typed_frame() -> Here<'static> { Here { body: None, subject: None, subject_fields: vec![], declared: vec![], ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![], rebound: collections::BTreeSet::new() } }
 
-pub(crate) fn note_typed(here: &mut Here, name: String, ty: Ty) { here.made.push((name, ty, PartOf::Own)); }
+pub(crate) fn note_typed(here: &mut Here<'_>, name: String, ty: Ty) { here.made.push((name, ty, PartOf::Own)); }
 
-pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) -> Ty {
+pub(crate) fn noted_type(here: &Here<'_>, name: &str) -> Ty {
+    for (local, ty, _) in here.made.iter().rev() { if ::core::convert::AsRef::<str>::as_ref(&(local)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return ty.clone(); } }
+    Ty::Unknown
+}
+
+pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr) -> Ty {
     match value {
         Expr::Variable(n, _) => {
             let n = *n;
@@ -1260,9 +1450,9 @@ pub(crate) fn type_walked(ty: &Ty) -> Ty {
     }
 }
 
-#[inline(always)]
-pub(crate) fn lent_to_methods(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Block, at: i64, name: &str, here: &mut Here) -> i64 {
-    let from = match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
+pub(crate) fn lent_to_methods(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Block, at: i64, name: &str, here: &mut Here<'_>) -> i64 { lent_from(unit, asked, block, match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return 0 }, name, here) }
+
+pub(crate) fn lent_from(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Block, from: i64, name: &str, here: &mut Here<'_>) -> i64 {
     let mut handed = false;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
         let stmt = __nikaia_item; 
@@ -1285,7 +1475,7 @@ pub(crate) fn lent_to_methods(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block:
 
 pub(crate) fn an_argument_named(asked: &Asked<'_, '_, '_>, args: &[Expr], name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { a_variable_named(asked.names, arg, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
-pub(crate) fn lent_in_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Block, from: i64, name: &str, here: &mut Here) -> i64 {
+pub(crate) fn lent_in_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Block, from: i64, name: &str, here: &mut Here<'_>) -> i64 {
     let outside = here.made.len() as i64;
     let mut lent: i64 = 0;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
@@ -1297,9 +1487,9 @@ pub(crate) fn lent_in_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &
     lent
 }
 
-pub(crate) fn lent_in_maybe_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: Option<&Block>, name: &str, here: &mut Here) -> i64 { lent_in_block(unit, asked, match block { Some(__nikaia_value) => __nikaia_value, None => return 0 }, 0, name, here) }
+pub(crate) fn lent_in_maybe_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: Option<&Block>, name: &str, here: &mut Here<'_>) -> i64 { lent_in_block(unit, asked, match block { Some(__nikaia_value) => __nikaia_value, None => return 0 }, 0, name, here) }
 
-pub(crate) fn lent_in_stmt(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, stmt: &Stmt, name: &str, here: &mut Here) -> i64 {
+pub(crate) fn lent_in_stmt(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, stmt: &Stmt, name: &str, here: &mut Here<'_>) -> i64 {
     match stmt {
         Stmt::Let { names, shape, ty, value, .. } => {
             let lent = lent_in_expr(unit, asked, value, name, here);
@@ -1336,7 +1526,7 @@ pub(crate) fn lent_in_stmt(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, stmt: &St
     }
 }
 
-pub(crate) fn lent_in_expr(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, name: &str, here: &mut Here) -> i64 {
+pub(crate) fn lent_in_expr(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, name: &str, here: &mut Here<'_>) -> i64 {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -1412,7 +1602,7 @@ pub(crate) fn lent_in_expr(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Ex
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn lent_by_a_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], name: &str, here: &mut Here) -> i64 {
+pub(crate) fn lent_by_a_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], name: &str, here: &mut Here<'_>) -> i64 {
     let mut lent = lent_in_expr(unit, asked, receiver, name, here);
     for i in 0..args.len() as i64 {
         if a_variable_named(asked.names, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, name) { if read_by_the_method(unit, asked, &here, receiver, method, i) { lent = nikaia_std::index::or(lent.checked_add(1), || lent); } } else {
@@ -1431,7 +1621,7 @@ pub(crate) fn read_by_a_path_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, fu
     }
 }
 
-pub(crate) fn read_by_the_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol, at: i64) -> bool {
+pub(crate) fn read_by_the_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol, at: i64) -> bool {
     let called = asked.names.resolve(method);
     let owner = made_name(&type_made(asked, here, receiver));
     if owner != "" {
@@ -1447,7 +1637,7 @@ pub(crate) fn read_by_the_known(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, call
     Some(lent_only(asked, contract, at, followed))
 }
 
-pub(crate) fn method_named(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol) -> String {
+pub(crate) fn method_named(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> String {
     match receiver {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1465,14 +1655,20 @@ pub(crate) fn local_struct_handed_back(names: &winnow_grammar::InternerContext, 
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block: &Block, at: i64, name: &str, lent: i64, owner: &str, readonly: &collections::BTreeSet<String>, read_by_free: &collections::BTreeSet<String>) -> i64 {
+    let from = match at.checked_add(1) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, move |&stmt| { returns_named(names, &stmt.node, name) }) as i64; } __nikaia_count } } });
+    if used_whole(names, block, from, name, lent, owner, readonly, read_by_free) != handed { return -1; }
+    handed
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn used_whole(names: &winnow_grammar::InternerContext, block: &Block, from: i64, name: &str, lent: i64, owner: &str, readonly: &collections::BTreeSet<String>, read_by_free: &collections::BTreeSet<String>) -> i64 {
     let mut uses: i64 = 0;
     let mut through = lent;
-    let mut handed: i64 = 0;
-    for j in at + 1..block.stmts.len() as i64 {
-        if returns_named(names, &unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.node, name) { handed = unsafe { nikaia_std::proven::add::<i64>(handed, 1) }; }
-        for each in visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (j) as usize) }.node) {
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(from); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
+        let stmt = __nikaia_item; 
+        for each in visited_in_stmt(&stmt.node) {
             match each {
                 Expr::Variable(n, _) => {
                     let n = *n;
@@ -1498,9 +1694,8 @@ pub(crate) fn struct_handed_back(names: &winnow_grammar::InternerContext, block:
                 _ => { },
             }
         }
-    }
-    if uses != through + handed { return -1; }
-    handed
+    } } } }
+    uses - through
 }
 
 #[inline(always)]
@@ -1569,16 +1764,16 @@ pub(crate) fn a_variable_named(names: &winnow_grammar::InternerContext, expr: &E
     }
 }
 
-pub(crate) fn handed_back_maybe(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: Option<&Expr>, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn handed_back_maybe(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: Option<&Expr>, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     let handed = match value { Some(__nikaia_value) => __nikaia_value, None => return };
     handed_back(unit, asked, handed, span, &mut &mut *own_buffer, here);
 }
 
-pub(crate) fn handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     match value {
         Expr::StructLit { name, .. } => {
             let name = *name;
-            if ours_is(asked, (here.ours).as_deref(), name) { descend(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
+            if ours_is(asked, (here.ours).as_deref(), name) { descend_held(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
         },
         Expr::ListLit { .. } => { if here.ours_listed.is_some() { listed_back(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); } },
         Expr::If { cond, then_branch, else_branch, .. } => {
@@ -1609,7 +1804,7 @@ pub(crate) fn ours_is(asked: &Asked<'_, '_, '_>, ours: Option<&str>, name: winno
     named == asked.names.resolve(name)
 }
 
-pub(crate) fn assigned(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: &Expr, span: &Span, here: &mut Here) {
+pub(crate) fn assigned(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: &Expr, span: &Span, here: &mut Here<'_>) {
     match root(unit, asked, &here, target) {
         Root::SubjectField(ref field) => { field_of_subject(unit, asked, field, span, here); },
         Root::Subject => { subject_destination(unit, asked, span, here); },
@@ -1619,7 +1814,7 @@ pub(crate) fn assigned(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: &Expr
     }
 }
 
-pub(crate) fn a_struct_parameter(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, name: winnow_grammar::Symbol) -> Option<String> {
+pub(crate) fn a_struct_parameter(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: winnow_grammar::Symbol) -> Option<String> {
     let wanted = asked.names.resolve(name);
     for (declared, ty) in here.declared.iter() {
         let declared = *declared;
@@ -1633,7 +1828,7 @@ pub(crate) fn a_struct_parameter(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
 }
 
 #[inline(always)]
-pub(crate) fn field_of_param(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, param: winnow_grammar::Symbol, field: &str, span: &Span, here: &mut Here) {
+pub(crate) fn field_of_param(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, param: winnow_grammar::Symbol, field: &str, span: &Span, here: &mut Here<'_>) {
     let owner = match a_struct_parameter(unit, asked, &here, param) { Some(__nikaia_value) => __nikaia_value, None => return };
     let declared = nikaia_std::index::or(view_unit_fields(unit, asked, &owner), || vec![].into());
     for (name, ty) in declared.iter() {
@@ -1653,7 +1848,7 @@ pub(crate) fn joined_path(asked: &Asked<'_, '_, '_>, parts: &[winnow_grammar::Sy
     nikaia_std::block::Text::from(written.join("::"))
 }
 
-pub(crate) fn type_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr) -> Option<Type> {
+pub(crate) fn type_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr) -> Option<Type> {
     match receiver {
         Expr::Variable(name, _) => { let name = *name; variable_type(asked, here, asked.names.resolve(name)) },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; field_type(unit, asked, here, base, asked.names.resolve(name)) },
@@ -1662,7 +1857,7 @@ pub(crate) fn type_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, r
     }
 }
 
-pub(crate) fn element_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, base: &Expr, index: &Expr) -> Option<Type> {
+pub(crate) fn element_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, base: &Expr, index: &Expr) -> Option<Type> {
     match index {
         Expr::Range { .. } => { return None; },
         _ => { },
@@ -1672,7 +1867,7 @@ pub(crate) fn element_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &He
     Some((*unsafe { nikaia_std::proven::read(&outer.generics, (0) as usize) }).clone())
 }
 
-pub(crate) fn variable_type(asked: &Asked<'_, '_, '_>, here: &Here, name: &str) -> Option<Type> {
+pub(crate) fn variable_type(asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: &str) -> Option<Type> {
     if name == "self" {
         return match here.subject.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1686,13 +1881,13 @@ pub(crate) fn variable_type(asked: &Asked<'_, '_, '_>, here: &Here, name: &str) 
     None
 }
 
-pub(crate) fn field_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, base: &Expr, name: &str) -> Option<Type> {
+pub(crate) fn field_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, base: &Expr, name: &str) -> Option<Type> {
     let fields = match fields_reached(unit, asked, here, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for (field, ty) in fields.iter() { if field == name { return Some(ty.clone()); } }
     None
 }
 
-pub(crate) fn fields_reached(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, base: &Expr) -> Option<Vec<(String, Type)>> {
+pub(crate) fn fields_reached(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, base: &Expr) -> Option<Vec<(String, Type)>> {
     if is_self(asked, base) { return Some(here.subject_fields.copy_owned()); }
     let ty = match type_of(unit, asked, here, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
     view_unit_fields(unit, asked, asked.names.resolve(ty.name))
@@ -1705,7 +1900,7 @@ pub(crate) fn is_self(asked: &Asked<'_, '_, '_>, expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     match expr {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1720,7 +1915,7 @@ pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, sp
             if a_push_into_a_place(asked, &here, receiver, method) {
                 for arg in args.iter() {
                     match arg {
-                        Expr::StructLit { .. } => { descend(unit, asked, arg, span, &mut &mut *own_buffer, here); },
+                        Expr::StructLit { .. } => { descend_held(unit, asked, arg, span, &mut &mut *own_buffer, here); },
                         _ => { stores(unit, asked, arg, span, &mut &mut *own_buffer, here); },
                     }
                 }
@@ -1752,7 +1947,7 @@ pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, sp
     }
 }
 
-pub(crate) fn a_push_into_a_local(asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+pub(crate) fn a_push_into_a_local(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
     if !a_growing_method(asked.names.resolve(method)) { return false; }
     match receiver {
         Expr::Variable(n, _) => { let n = *n; here.locals.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
@@ -1760,7 +1955,7 @@ pub(crate) fn a_push_into_a_local(asked: &Asked<'_, '_, '_>, here: &Here, receiv
     }
 }
 
-pub(crate) fn a_push_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+pub(crate) fn a_push_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
     let name = asked.names.resolve(method);
     if name != "push" && name != "push_back" && name != "push_front" && name != "insert" { return false; }
     match receiver {
@@ -1769,7 +1964,7 @@ pub(crate) fn a_push_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here, receiv
     }
 }
 
-pub(crate) fn a_literal_set_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here, target: &Expr, value: &Expr) -> bool {
+pub(crate) fn a_literal_set_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here<'_>, target: &Expr, value: &Expr) -> bool {
     match value {
         Expr::StructLit { .. } => { },
         _ => { return false; },
@@ -1783,7 +1978,7 @@ pub(crate) fn a_literal_set_into_a_place(asked: &Asked<'_, '_, '_>, here: &Here,
     }
 }
 
-pub(crate) fn a_push_into_a_back(asked: &Asked<'_, '_, '_>, here: &Here, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
+pub(crate) fn a_push_into_a_back(asked: &Asked<'_, '_, '_>, here: &Here<'_>, receiver: &Expr, method: winnow_grammar::Symbol) -> bool {
     if !a_growing_method(asked.names.resolve(method)) { return false; }
     match receiver {
         Expr::Variable(n, _) => { let n = *n; here.backs.contains(nikaia_std::index::as_text(&(asked.names.resolve(n)))) },
@@ -1791,19 +1986,19 @@ pub(crate) fn a_push_into_a_back(asked: &Asked<'_, '_, '_>, here: &Here, receive
     }
 }
 
-pub(crate) fn listed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn listed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     match value {
         Expr::ListLit { items, .. } => { for item in items.iter() { listed_back(unit, asked, item, span, &mut &mut *own_buffer, here); } },
         Expr::StructLit { name, .. } => {
             let name = *name;
-            if ours_is(asked, (here.ours_listed).as_deref(), name) { descend(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
+            if ours_is(asked, (here.ours_listed).as_deref(), name) { descend_held(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
         },
         _ => { stores(unit, asked, value, span, &mut &mut *own_buffer, here); },
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn handed_to(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span, here: &mut Here) {
+pub(crate) fn handed_to(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], span: &Span, here: &mut Here<'_>) {
     let way = root(unit, asked, &here, receiver);
     let mut callee = String::from("");
     let mut named = false;
@@ -1915,7 +2110,7 @@ pub(crate) fn names_the_var(ty: &Ty, wanted: &str) -> bool {
 }
 
 #[inline(always)]
-pub(crate) fn handed_beside_a_part(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, func: &Expr, args: &[Expr], span: &Span, here: &mut Here) {
+pub(crate) fn handed_beside_a_part(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, func: &Expr, args: &[Expr], span: &Span, here: &mut Here<'_>) {
     let key = match func {
         Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(asked.names.resolve(n).to_string()) },
         Expr::Path(parts, _) => joined_path(asked, parts),
@@ -1953,7 +2148,7 @@ pub(crate) fn changed_by_callee(asked: &Asked<'_, '_, '_>, callee: &str, at: i64
 }
 
 #[inline(always)]
-pub(crate) fn a_field_built(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, owner: &str, declared: &[(String, Type)], init: &FieldInit, span: &Span, here: &mut Here) {
+pub(crate) fn a_field_built(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, owner: &str, declared: &[(String, Type)], init: &FieldInit, span: &Span, here: &mut Here<'_>) {
     let field = nikaia_std::block::Text::from(asked.names.resolve(init.name).to_string());
     let mentioned = value_mentions(unit, asked, &here, (init.value).as_ref(), &field);
     if !mentioned { return; }
@@ -1965,13 +2160,13 @@ pub(crate) fn a_field_built(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, owner: &
     }
 }
 
-pub(crate) fn value_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, value: Option<&Expr>, field: &str) -> bool {
+pub(crate) fn value_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: Option<&Expr>, field: &str) -> bool {
     let written = match value { Some(__nikaia_value) => __nikaia_value, None => return here.carriers.contains(nikaia_std::index::as_text(&field)) };
     mentions(unit, asked, here, written)
 }
 
 #[inline(always)]
-pub(crate) fn subject_destination(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, span: &Span, here: &mut Here) {
+pub(crate) fn subject_destination(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, span: &Span, here: &mut Here<'_>) {
     let owner = match text_of(asked, (here.subject).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return };
     let known = has_fields(unit, asked, &owner);
     let mut can_hold = false;
@@ -1988,7 +2183,7 @@ pub(crate) fn declared_elsewhere_with_a_view(asked: &Asked<'_, '_, '_>, owner: &
     false
 }
 
-pub(crate) fn field_of_subject(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, field: &str, span: &Span, here: &mut Here) {
+pub(crate) fn field_of_subject(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, field: &str, span: &Span, here: &mut Here<'_>) {
     let mut written: Option<String> = None;
     for (name, ty) in here.subject_fields.iter() {
         if written.is_none() && name == field && brings_buffer(unit, asked, ty) { written = Some(written_type(asked.names, ty)); }
@@ -1999,7 +2194,7 @@ pub(crate) fn field_of_subject(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, field
     here.found.push((span.clone(), Destination::Field { owner, field: nikaia_std::block::Text::from(field.to_string()), ty }));
 }
 
-pub(crate) fn root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, expr: &Expr) -> Root {
+pub(crate) fn root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, expr: &Expr) -> Root {
     let mut expr = expr;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2028,7 +2223,7 @@ pub(crate) fn root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, expr
     }
 }
 
-pub(crate) fn a_variable_root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, name: winnow_grammar::Symbol) -> Root {
+pub(crate) fn a_variable_root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: winnow_grammar::Symbol) -> Root {
     if asked.names.resolve(name) == "self" { return Root::Subject; }
     match a_part(here, asked.names.resolve(name)) {
         PartOf::Of(field) => { return Root::SubjectField(field); },
@@ -2040,12 +2235,12 @@ pub(crate) fn a_variable_root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: 
 }
 
 #[inline(always)]
-pub(crate) fn a_part(here: &Here, name: &str) -> PartOf {
+pub(crate) fn a_part(here: &Here<'_>, name: &str) -> PartOf {
     for (local, _, part) in here.made.iter().rev() { if ::core::convert::AsRef::<str>::as_ref(&(local)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return part.clone(); } }
     PartOf::Own
 }
 
-pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, node: &Expr) -> bool {
+pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, node: &Expr) -> bool {
     let mut node = node;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2103,7 +2298,7 @@ pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, 
     }
 }
 
-pub(crate) fn a_call_captures(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, node: &Expr) -> bool {
+pub(crate) fn a_call_captures(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, node: &Expr) -> bool {
     let mut holes: collections::BTreeSet<i64> = collections::BTreeSet::new();
     for each in visited_in_expr(node) {
         match each {
@@ -2168,7 +2363,7 @@ pub(crate) fn owns_its_parts(asked: &Asked<'_, '_, '_>, ty: &Ty, seen: &mut coll
 }
 
 #[inline(always)]
-pub(crate) fn call_args_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, func: &Expr, args: &[Expr]) -> bool {
+pub(crate) fn call_args_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, func: &Expr, args: &[Expr]) -> bool {
     let mut key: String = String::from("");
     match func {
         Expr::Variable(name, _) => {
@@ -2191,7 +2386,7 @@ pub(crate) fn call_args_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here
     false
 }
 
-pub(crate) fn an_owned_answer(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) -> bool {
+pub(crate) fn an_owned_answer(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr) -> bool {
     let mut value = value;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2227,43 +2422,43 @@ pub(crate) fn an_owned_answer(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: 
     }
 }
 
-pub(crate) fn any_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, exprs: &[Expr]) -> bool {
+pub(crate) fn any_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, exprs: &[Expr]) -> bool {
     for expr in exprs.iter() { if mentions(unit, asked, here, expr) { return true; } }
     false
 }
 
-pub(crate) fn config_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, config: &[ConfigArg]) -> bool {
+pub(crate) fn config_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, config: &[ConfigArg]) -> bool {
     for setting in config.iter() { if mentions(unit, asked, here, &setting.value) { return true; } }
     false
 }
 
-pub(crate) fn fields_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, fields: &[FieldInit]) -> bool {
+pub(crate) fn fields_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, fields: &[FieldInit]) -> bool {
     for field in fields.iter() { if maybe_mentions(unit, asked, here, (field.value).as_ref()) { return true; } }
     false
 }
 
 #[inline(always)]
-pub(crate) fn arms_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, arms: &[MatchArm]) -> bool {
+pub(crate) fn arms_mention(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, arms: &[MatchArm]) -> bool {
     for arm in arms.iter() { if mentions(unit, asked, here, &arm.body) { return true; } }
     false
 }
 
 #[inline(always)]
-pub(crate) fn select_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, arms: &[SelectArm]) -> bool {
+pub(crate) fn select_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, arms: &[SelectArm]) -> bool {
     for arm in arms.iter() { if mentions(unit, asked, here, &arm.value) || block_mentions(unit, asked, here, &arm.body) { return true; } }
     false
 }
 
-pub(crate) fn maybe_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, expr: Option<&Expr>) -> bool { mentions(unit, asked, here, match expr { Some(__nikaia_value) => __nikaia_value, None => return false }) }
+pub(crate) fn maybe_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, expr: Option<&Expr>) -> bool { mentions(unit, asked, here, match expr { Some(__nikaia_value) => __nikaia_value, None => return false }) }
 
-pub(crate) fn maybe_block_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, block: Option<&Block>) -> bool { block_mentions(unit, asked, here, match block { Some(__nikaia_value) => __nikaia_value, None => return false }) }
+pub(crate) fn maybe_block_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, block: Option<&Block>) -> bool { block_mentions(unit, asked, here, match block { Some(__nikaia_value) => __nikaia_value, None => return false }) }
 
-pub(crate) fn block_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, block: &Block) -> bool {
+pub(crate) fn block_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, block: &Block) -> bool {
     for stmt in block.stmts.iter() { if statement_mentions(unit, asked, here, &stmt.node) { return true; } }
     false
 }
 
-pub(crate) fn statement_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, stmt: &Stmt) -> bool {
+pub(crate) fn statement_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, stmt: &Stmt) -> bool {
     match stmt {
         Stmt::Let { value, .. } => mentions(unit, asked, here, value),
         Stmt::Comptime { value, .. } => mentions(unit, asked, here, value),
@@ -2278,7 +2473,7 @@ pub(crate) fn statement_mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
     }
 }
 
-pub(crate) fn descend(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, node: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn descend(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, node: &Expr, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     match node {
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -2405,7 +2600,7 @@ pub(crate) fn descend(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, node: &Expr, s
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn stores_lent(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) {
+pub(crate) fn stores_lent(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) {
     for i in 0..args.len() as i64 {
         let literal = matches!(*unsafe { nikaia_std::proven::read(&args, (i) as usize) }, Expr::StructLit { .. });
         if literal && read_by_the_method(unit, asked, &here, receiver, method, i) { descend(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here); } else {
@@ -2422,15 +2617,15 @@ pub(crate) fn stores_lent(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: 
     }
 }
 
-pub(crate) fn stores_all(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, exprs: &[Expr], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) { for expr in exprs.iter() { stores(unit, asked, expr, span, &mut &mut *own_buffer, here); } }
+pub(crate) fn stores_all(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, exprs: &[Expr], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) { for expr in exprs.iter() { stores(unit, asked, expr, span, &mut &mut *own_buffer, here); } }
 
-pub(crate) fn stores_config(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, config: &[ConfigArg], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) { for setting in config.iter() { stores(unit, asked, &setting.value, span, &mut &mut *own_buffer, here); } }
+pub(crate) fn stores_config(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, config: &[ConfigArg], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) { for setting in config.iter() { stores(unit, asked, &setting.value, span, &mut &mut *own_buffer, here); } }
 
-pub(crate) fn stores_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, fields: &[FieldInit], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) { for field in fields.iter() { stores_maybe(unit, asked, (field.value).as_ref(), span, &mut &mut *own_buffer, here); } }
+pub(crate) fn stores_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, fields: &[FieldInit], span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) { for field in fields.iter() { stores_maybe(unit, asked, (field.value).as_ref(), span, &mut &mut *own_buffer, here); } }
 
-pub(crate) fn stores_maybe(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: Option<&Expr>, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) { stores(unit, asked, match expr { Some(__nikaia_value) => __nikaia_value, None => return }, span, &mut &mut *own_buffer, here); }
+pub(crate) fn stores_maybe(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: Option<&Expr>, span: &Span, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) { stores(unit, asked, match expr { Some(__nikaia_value) => __nikaia_value, None => return }, span, &mut &mut *own_buffer, here); }
 
-pub(crate) fn walk_maybe_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: Option<&Block>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here) { walk_block(unit, asked, match block { Some(__nikaia_value) => __nikaia_value, None => return }, false, &mut &mut *own_buffer, here); }
+pub(crate) fn walk_maybe_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: Option<&Block>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, here: &mut Here<'_>) { walk_block(unit, asked, match block { Some(__nikaia_value) => __nikaia_value, None => return }, false, &mut &mut *own_buffer, here); }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FieldsHeld {
@@ -2647,7 +2842,7 @@ pub(crate) fn rsrc_flow(at: &Span) -> ResultSrcFlow {
     ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), matched: collections::BTreeMap::new(), built: collections::BTreeMap::new(), library: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none(), bounds: collections::BTreeMap::new(), lent: rsrc_none(), locks: rsrc_none(), through: collections::BTreeMap::new() }
 }
 
-pub(crate) fn rsrc_shadow(asked: &Asked<'_, '_, '_>, here: &Here, name: &str, flow: &mut ResultSrcFlow) {
+pub(crate) fn rsrc_shadow(asked: &Asked<'_, '_, '_>, here: &Here<'_>, name: &str, flow: &mut ResultSrcFlow) {
     flow.through.remove(nikaia_std::index::as_text(&name));
     if variable_type(asked, here, name).is_some() { flow.shadow.insert(nikaia_std::block::Text::from(name.to_string())); }
 }
@@ -2672,7 +2867,7 @@ pub(crate) fn rsrc_root_name(asked: &Asked<'_, '_, '_>, place: &Expr) -> Option<
     }
 }
 
-pub(crate) fn rsrc_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, place: &Expr) -> Option<Type> {
+pub(crate) fn rsrc_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, flow: &ResultSrcFlow, place: &Expr) -> Option<Type> {
     let root = rsrc_root_name(asked, place);
     if root.is_some() {
         let named = nikaia_std::index::or(root, || "".into());
@@ -2700,7 +2895,7 @@ pub(crate) fn rsrc_bind_symbol(asked: &Asked<'_, '_, '_>, binding: Option<winnow
     rsrc_bind(flow, asked.names.resolve(name), reach);
 }
 
-pub(crate) fn rsrc_bind_root(asked: &Asked<'_, '_, '_>, here: &Here, target: &Expr, reach: &collections::BTreeSet<String>, flow: &mut ResultSrcFlow) {
+pub(crate) fn rsrc_bind_root(asked: &Asked<'_, '_, '_>, here: &Here<'_>, target: &Expr, reach: &collections::BTreeSet<String>, flow: &mut ResultSrcFlow) {
     let mut target = target;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2818,7 +3013,7 @@ pub(crate) fn rsrc_any_ty_holds_view(asked: &Asked<'_, '_, '_>, types: &[Ty]) ->
     false
 }
 
-pub(crate) fn rsrc_eval(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, node: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_eval(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, node: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let reach = rsrc_eval_node(unit, asked, here, known, &mut &mut *own_buffer, node, flow);
     if rsrc_passes_whole(node) { return reach; }
     rsrc_derived(&reach, rsrc_a_field(node))
@@ -2863,7 +3058,7 @@ pub(crate) fn rsrc_unheld_all(entries: &collections::BTreeSet<String>) -> collec
     out
 }
 
-pub(crate) fn rsrc_eval_node(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, node: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_eval_node(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, node: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     match node {
         Expr::Variable(name, _) => { let name = *name; rsrc_of_name(&flow, asked.names.resolve(name)) },
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; rsrc_field(unit, asked, here, known, &mut &mut *own_buffer, base, asked.names.resolve(name), flow) },
@@ -2911,20 +3106,20 @@ pub(crate) fn rsrc_eval_node(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &
     }
 }
 
-pub(crate) fn rsrc_nothing(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, node: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_nothing(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, node: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let walked = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, node, flow);
     rsrc_none()
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_nothing_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, first: &Expr, second: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_nothing_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, first: &Expr, second: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let walked = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, first, flow);
     let other = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, second, flow);
     rsrc_none()
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_both(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, first: &Expr, second: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_both(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, first: &Expr, second: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut out = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, first, flow);
     let more = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, second, flow);
     rsrc_join(&mut out, &more);
@@ -2932,14 +3127,14 @@ pub(crate) fn rsrc_both(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_both_blocks(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, first: &Expr, handler: &Block, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_both_blocks(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, first: &Expr, handler: &Block, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut out = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, first, flow);
     let more = rsrc_block(unit, asked, here, known, &mut &mut *own_buffer, handler, flow);
     rsrc_join(&mut out, &more);
     out
 }
 
-pub(crate) fn rsrc_all(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, exprs: &[Expr], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_all(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, exprs: &[Expr], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
     for expr in exprs.iter() {
         let more = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, expr, flow);
@@ -2948,7 +3143,7 @@ pub(crate) fn rsrc_all(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, 
     out
 }
 
-pub(crate) fn rsrc_parts(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, parts: &[Expr], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_parts(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, parts: &[Expr], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
     for part in parts.iter() {
         let more = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, part, flow);
@@ -2967,13 +3162,13 @@ pub(crate) fn rsrc_textless_list(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty:
     rsrc_textless(unit, asked, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, &vec![]) || rsrc_textless_list(unit, asked, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) })
 }
 
-pub(crate) fn rsrc_maybe(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, expr: Option<&Expr>, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_maybe(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, expr: Option<&Expr>, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let written = match expr { Some(__nikaia_value) => __nikaia_value, None => return rsrc_none() };
     rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, written, flow)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_field(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, base: &Expr, name: &str, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_field(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, base: &Expr, name: &str, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let inner = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, base, flow);
     if rsrc_library_position(unit, asked, here, &flow, base, name) { return rsrc_none(); }
     let hidden = rsrc_type(unit, asked, here, &flow, base);
@@ -3016,7 +3211,7 @@ pub fn store_source(written: &str) -> (String, bool) {
     (nikaia_std::block::Text::from(through.to_string()), true)
 }
 
-pub(crate) fn rsrc_library_position(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, base: &Expr, name: &str) -> bool {
+pub(crate) fn rsrc_library_position(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, flow: &ResultSrcFlow, base: &Expr, name: &str) -> bool {
     let mut named: Option<String> = match base {
         Expr::Variable(local, _) => { let local = *local; match *nikaia_std::index::get(&flow.library, asked.names.resolve(local)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -3053,14 +3248,14 @@ pub(crate) fn rsrc_held_param(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, b
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_index(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, base: &Expr, index: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_index(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, base: &Expr, index: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let inner = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, base, flow);
     let read = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, index, flow);
     inner
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_struct_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_struct_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let declared = match view_unit_fields(unit, asked, owner) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_ledger_fields(unit, asked, here, known, &mut &mut *own_buffer, owner, fields, flow) };
     let mut out = rsrc_none(); #[allow(clippy::redundant_locals)] let declared = declared;
     for field in fields.iter() {
@@ -3109,7 +3304,7 @@ pub(crate) fn rsrc_bare_variable(value: Option<&Expr>) -> bool {
     matches!(given, Expr::Variable(_, _))
 }
 
-pub(crate) fn rsrc_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
     for field in fields.iter() {
         let mut more = rsrc_none();
@@ -3120,7 +3315,7 @@ pub(crate) fn rsrc_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_ledger_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_ledger_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, owner: &str, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let entry = match asked.own.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return rsrc_fields(unit, asked, here, known, &mut &mut *own_buffer, fields, flow) };
     let mut out = rsrc_none();
     for field in fields.iter() {
@@ -3134,7 +3329,7 @@ pub(crate) fn rsrc_ledger_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_with(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, base: &Expr, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_with(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, base: &Expr, fields: &[FieldInit], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut out = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, base, flow);
     let mut owner: Option<String> = None;
     match base {
@@ -3155,7 +3350,7 @@ pub(crate) fn rsrc_with(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
     out
 }
 
-pub(crate) fn rsrc_return(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, value: Option<&Expr>, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_return(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, value: Option<&Expr>, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let reach = rsrc_maybe(unit, asked, here, known, &mut &mut *own_buffer, value, flow);
     rsrc_record(&reach, flow);
     rsrc_none()
@@ -3170,7 +3365,7 @@ pub(crate) fn rsrc_record(reach: &collections::BTreeSet<String>, flow: &mut Resu
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_if(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_if(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, cond: &Expr, then_branch: &Block, else_branch: Option<&Block>, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let tested = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, cond, flow);
     let mut out = rsrc_block(unit, asked, here, known, &mut &mut *own_buffer, then_branch, flow);
     let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return out };
@@ -3213,7 +3408,7 @@ pub(crate) fn rsrc_pattern_names(asked: &Asked<'_, '_, '_>, pattern: &MatchPatte
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_match(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, value: &Expr, arms: &[MatchArm], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_match(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, value: &Expr, arms: &[MatchArm], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let matched = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, value, flow);
     let subject = nikaia_std::index::or_maybe(rsrc_type(unit, asked, here, &flow, value), || rsrc_annotated_type(asked, &flow, value));
     let mut out = rsrc_none();
@@ -3233,7 +3428,7 @@ pub(crate) fn rsrc_match(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here
     out
 }
 
-pub(crate) fn rsrc_closure(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, body: &Block, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_closure(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, body: &Block, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let saved = flow.inner.copy_owned();
     flow.inner = rsrc_none();
     flow.depth += 1;
@@ -3244,7 +3439,7 @@ pub(crate) fn rsrc_closure(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &He
     out
 }
 
-pub(crate) fn rsrc_task(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, body: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_task(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, body: &Expr, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let saved = flow.inner.copy_owned();
     flow.depth += 1;
     let walked = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, body, flow);
@@ -3253,7 +3448,7 @@ pub(crate) fn rsrc_task(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
     rsrc_none()
 }
 
-pub(crate) fn rsrc_select(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, arms: &[SelectArm], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_select(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, arms: &[SelectArm], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut out = rsrc_none();
     for arm in arms.iter() {
         let raced = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, &arm.value, flow);
@@ -3264,7 +3459,7 @@ pub(crate) fn rsrc_select(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
     out
 }
 
-pub(crate) fn rsrc_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, block: &Block, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, block: &Block, flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let count = block.stmts.len() as i64;
     let mut tail = rsrc_none();
     for i in 0..count {
@@ -3379,7 +3574,7 @@ pub(crate) fn rsrc_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here
     tail
 }
 
-pub(crate) fn rsrc_copy(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, receiver: &Expr, on: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_copy(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, flow: &ResultSrcFlow, receiver: &Expr, on: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let ty = match rsrc_type(unit, asked, here, flow, receiver) { Some(__nikaia_value) => __nikaia_value, None => match rsrc_matched_type(asked, flow, receiver) { Some(__nikaia_value) => __nikaia_value, None => match rsrc_annotated_type(asked, flow, receiver) { Some(__nikaia_value) => __nikaia_value, None => return on.copy_owned() } } };
     if names_borrowing(asked.names, &ty, &unit.borrowing) { return on.copy_owned(); }
     for inner in ty.generics.iter() { if holds_view(inner) { return on.copy_owned(); } }
@@ -3414,7 +3609,7 @@ pub(crate) fn rsrc_may_hold(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, flow: &R
     brings_buffer(unit, asked, &written) || rsrc_unknown_named(unit, asked, &written)
 }
 
-pub(crate) fn rsrc_root_local(asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, place: &Expr) -> Option<String> {
+pub(crate) fn rsrc_root_local(asked: &Asked<'_, '_, '_>, here: &Here<'_>, flow: &ResultSrcFlow, place: &Expr) -> Option<String> {
     let mut place = place;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -3439,7 +3634,7 @@ pub(crate) fn rsrc_root_local(asked: &Asked<'_, '_, '_>, here: &Here, flow: &Res
     }
 }
 
-pub(crate) fn rsrc_changed_whole(asked: &Asked<'_, '_, '_>, here: &Here, place: &Expr, flow: &mut ResultSrcFlow) {
+pub(crate) fn rsrc_changed_whole(asked: &Asked<'_, '_, '_>, here: &Here<'_>, place: &Expr, flow: &mut ResultSrcFlow) {
     match place {
         Expr::Variable(_, _) => { },
         _ => { return; },
@@ -3483,7 +3678,7 @@ pub(crate) fn rsrc_step_element(asked: &Asked<'_, '_, '_>, arg: &Expr) -> String
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let locked = rsrc_lock_content(unit, asked, here, &flow, receiver);
     let reached = rsrc_eval(unit, asked, here, known, &mut &mut *own_buffer, receiver, flow);
     let on = if locked.is_none() { reached } else { rsrc_past_lent(&flow, &reached) };
@@ -3618,7 +3813,7 @@ pub(crate) fn rsrc_lock_kept(asked: &Asked<'_, '_, '_>, subject: &Type, name: &s
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_method_stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, key: &str, name: &str, args: &[Expr], positional: &[collections::BTreeSet<String>], flow: &mut ResultSrcFlow) {
+pub(crate) fn rsrc_method_stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, key: &str, name: &str, args: &[Expr], positional: &[collections::BTreeSet<String>], flow: &mut ResultSrcFlow) {
     if args.len() < 2 || asked.library.functions.contains_key(nikaia_std::index::as_text(&key)) { return; }
     if asked.own.functions.contains_key(nikaia_std::index::as_text(&key)) {
         rsrc_method_stores_of(unit, asked, here, key, args, positional, flow);
@@ -3628,7 +3823,7 @@ pub(crate) fn rsrc_method_stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
 }
 
 #[inline(always)]
-pub(crate) fn rsrc_method_stores_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, key: &str, args: &[Expr], positional: &[collections::BTreeSet<String>], flow: &mut ResultSrcFlow) {
+pub(crate) fn rsrc_method_stores_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, key: &str, args: &[Expr], positional: &[collections::BTreeSet<String>], flow: &mut ResultSrcFlow) {
     let contract = match *nikaia_std::index::get(&asked.own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
     for entry in contract.stores.iter() {
@@ -3716,7 +3911,7 @@ pub(crate) fn rsrc_holds_lock(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty: &T
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { rsrc_holds_lock(unit, asked, &field.1, only, &deeper) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
-pub(crate) fn rsrc_way_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, place: &Expr) -> Option<Type> {
+pub(crate) fn rsrc_way_type(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, flow: &ResultSrcFlow, place: &Expr) -> Option<Type> {
     match place {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -3762,7 +3957,7 @@ pub(crate) fn rsrc_walked_element(asked: &Asked<'_, '_, '_>, ty: &Type) -> Optio
     }
 }
 
-pub(crate) fn rsrc_lock_way(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, value: &Expr) -> Option<ResultSrcLockWay> {
+pub(crate) fn rsrc_lock_way(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, flow: &ResultSrcFlow, value: &Expr) -> Option<ResultSrcLockWay> {
     let root = match rsrc_lock_root(asked, flow, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let ty = match rsrc_way_type(unit, asked, here, flow, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !rsrc_holds_lock(unit, asked, &ty, false, &vec![]) { return None; }
@@ -3797,7 +3992,7 @@ pub(crate) fn rsrc_lock_root(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, pl
     Some(root)
 }
 
-pub(crate) fn rsrc_lock_content(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, flow: &ResultSrcFlow, place: &Expr) -> Option<ResultSrcLockWay> {
+pub(crate) fn rsrc_lock_content(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, flow: &ResultSrcFlow, place: &Expr) -> Option<ResultSrcLockWay> {
     let root = match rsrc_lock_root(asked, flow, place) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let ty = match rsrc_way_type(unit, asked, here, flow, place) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let of = rsrc_past_handle(asked, &ty);
@@ -3889,7 +4084,7 @@ pub(crate) fn rsrc_method_stores_through(asked: &Asked<'_, '_, '_>, ty: Option<&
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rsrc_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, func: &Expr, args: &[Expr], config: &[ConfigArg], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
+pub(crate) fn rsrc_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<'_>, known: &collections::BTreeMap<String, ResultSrcKnown>, own_buffer: &mut dyn ::core::ops::FnMut(&Expr) -> bool, func: &Expr, args: &[Expr], config: &[ConfigArg], flow: &mut ResultSrcFlow) -> collections::BTreeSet<String> {
     let mut key: String = String::from("");
     let mut named = false;
     let mut everything = rsrc_none();
@@ -4189,7 +4384,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
             }
             let mut declared_views: Vec<String> = vec![];
             for arg in args.iter() { if (*arg.ty.code).is_none() && brings_buffer(unit, asked, &arg.ty) { declared_views.push(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); } }
-            let walked_here = Here { subject: match subject {
+            let walked_here = Here { body: Some(body), subject: match subject {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), rebound: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![] };
@@ -4663,7 +4858,7 @@ pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
             let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];
             declared.reserve(args.iter().size_hint().0); for arg in args.iter() { declared.push((arg.name, arg.ty.clone())); }
             declared.reserve(config.iter().size_hint().0); for option in config.iter() { declared.push((option.name, option.ty.clone())); }
-            let here = Here { subject: match subject {
+            let here = Here { body: Some(body), subject: match subject {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), rebound: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![] };

@@ -118,10 +118,10 @@ impl CheckState {
     pub(crate) fn a_failing_lambda_where_the_type_does_not_fail(&mut self, place: &Ty, span: &Span) {
         let shown = place.shown();
         let wanted: String = match place {
-            Ty::Fn { params, result, is_sync, .. } => { let result = nikaia_std::boxed::open(result); let is_sync = *is_sync; Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(match result {
+            Ty::Fn { params, result, is_sync, .. } => { let result = nikaia_std::boxed::open(result); let is_sync = *is_sync; (Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(match result {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
-            }), is_sync, can_throw: true, spelled: CodeNames::none() }.shown() },
+            }), is_sync, can_throw: true, spelled: CodeNames::none() }).shown() },
             _ => format!("{} throws", shown),
         };
         self.findings.push(check_refusal("NK1102", span, format!("This lambda can fail, but `{}` says the code it names never fails.", shown), vec![String::from("A function type without `throws` cannot fail, so a lambda that can is not of that type.")], Some(format!("Write `{}` as the type, or handle the failure inside the lambda with `… catch {{ … }}`.", wanted))));
@@ -219,13 +219,17 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_part_of_a_loan_handed_over(&mut self, path: &str, root: &str, ty: &Ty, to: &str, span: &Span) {
-        let copy = a_copy_said(path, ty);
+    pub(crate) fn a_part_of_a_loan_handed_over(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, root: &str, ty: &Ty, to: &str, span: &Span) {
+        let mut otherwise: String = format!("Where `{}` is a parameter, take it as `keep {}`, which makes it yours to give away; where a `for` binds it, walk what the list's `drain()` hands out.", root, root);
+        if root == "self" { otherwise = String::from("Take `keep self` if the method is meant to use up its value."); }
+        let help = self.a_copy_or(world, "Hand over a copy", path, ty, &otherwise);
+        let mut never: String = String::from("Nikaia never makes a copy behind your back.");
+        if self.never_copies(world, ty) { never = nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()); }
         if root == "self" && self.changing_self {
-            self.findings.push(check_refusal("NK2106", span, format!("`{}` is {}, but this method takes `mut self`: it changes `self` in place and doesn't own it.", path, to), vec![String::from("`self` belongs to the caller. A part handed to something that keeps it is taken out and given back by assigning it, but not inside a lambda, and not where its type has no empty value or stand-in."), String::from("Nikaia never makes a copy behind your back.")], Some(format!("Hand over a copy: `{}`.", copy))));
+            self.findings.push(check_refusal("NK2106", span, format!("`{}` is {}, but this method takes `mut self`: it changes `self` in place and doesn't own it.", path, to), vec![String::from("`self` belongs to the caller. A part handed to something that keeps it is taken out and given back by assigning it, but not inside a lambda, and not where its type has no empty value or stand-in."), never], Some(help)));
             return;
         }
-        self.findings.push(check_refusal("NK2106", span, format!("`{}` is {}, but `{}` is only borrowed here.", path, to, root), vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.", root), String::from("Nikaia never makes a copy behind your back.")], Some(format!("Hand over a copy: `{}`.", copy))));
+        self.findings.push(check_refusal("NK2106", span, format!("`{}` is {}, but `{}` is only borrowed here.", path, to, root), vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.", root), never], Some(help)));
     }
 }
 

@@ -34,6 +34,10 @@ pub struct KeepsBody {
 	pub fields: collections::BTreeMap[String, collections::BTreeMap[String, Ty]],
 	/// The result is a view, so a `return` keeps nothing by returning.
 	pub returns_a_view: bool,
+	/// The result as it is declared: a list or a tuple written out where the
+	/// body hands one back holds views where its parts are declared views
+	/// (`keeps_lent_into_result`, #4984).
+	pub result: ref Type?,
 	/// The body's last expression is its value and leaves the call.
 	pub hands_back_its_last: bool,
 	/// A method call of this body went to an entry no ledger has, so the
@@ -75,6 +79,8 @@ pub struct KeepsBody {
 	/// parameter along the struct, as a view field's (#1225), and keeps it
 	/// only where the struct leaves. The ledger's walk keeps it at the
 	/// literal: there the column also says the Rust takes the value whole.
+	/// A parameter that is a reference already is lent by both walks
+	/// (`keeps_a_lent_item`): the Rust takes no value of it.
 	pub literals_lend: bool,
 	/// **The declared type of each `mut` parameter**, its arguments with it:
 	/// what a list or a map of views is given is viewed there, not kept
@@ -113,6 +119,9 @@ struct KeepsWalk {
 	/// The locals a `let` declares a `Vec` of views (`keeps_a_list_of_views`):
 	/// a parameter pushed into one is lent there, not kept (#3283).
 	view_lists: collections::BTreeSet[String],
+	/// The locals a `let` declares a view of a run (`keeps_a_view_of_a_run`):
+	/// a parameter assigned to one is lent there, not kept (#5061).
+	run_views: collections::BTreeSet[String],
 	/// The `for`s over a name at its last use (`check_last_walks`).
 	last_walks: collections::BTreeMap[i64, CheckLastWalk],
 	/// **The struct a local was bound to a literal of** (#3822): `let l = L
@@ -149,12 +158,22 @@ pub fn uses_in(
 		grown: grown,
 		declared_views: collections::BTreeSet(),
 		view_lists: collections::BTreeSet(),
+		run_views: collections::BTreeSet(),
 		last_walks: check_last_walks(interner, body),
 		literals: collections::BTreeMap(),
 		bytes_of: collections::BTreeMap(),
 		held: collections::BTreeMap(),
 		parts: collections::BTreeMap(),
 	}
+	keeps_lent_into_last(
+		body,
+		interner,
+		context,
+		own,
+		library,
+		walk.parts,
+		walk.declared_views,
+	)
 	keeps_block_from(
 		body,
 		0,
@@ -252,6 +271,7 @@ fn keeps_without(context: ref KeepsBody, hidden: collections::BTreeSet[String]) 
 			(each.0.clone(), each.1.clone())
 		}).collect(),
 		returns_a_view: context.returns_a_view,
+		result: context.result,
 		hands_back_its_last: context.hands_back_its_last,
 		unresolved: context.unresolved,
 		types: context.types.iter().filter(fn(each) { !hidden.contains(each.0) }).map(fn(each) {
@@ -400,6 +420,17 @@ fn keeps_statement(
 		// **A cut written into copies what it is given** (ADR-collections-v4
 		// D44, #3093): `out[a..<b] = src` reads `src` and keeps nothing of it.
 		Stmt::Assign { target: Expr::Index { index: Expr::Range { .. }, .. }, .. } => {}
+		// **A name declared a view of a run looks at what it is assigned**
+		// (ADR-views-v5 D11, #5061), as the `let` does: what happens to the
+		// name decides.
+		Stmt::Assign { target: Expr::Variable(bound, _), op: null, value }
+		if walk.run_views.contains(interner.resolve(bound)) => {
+			let name: String = interner.resolve(bound).clone()
+			let reached = reached_of(value, interner, context, own, library, walk, true)
+			alias(name.clone(), reached, walk.aliases)
+			let viewed = keeps_viewed_of(value, interner, context, own, library, walk)
+			alias(name, viewed, walk.views)
+		}
 		Stmt::Assign { value, .. } => {
 			hand_over(value, interner, holes_of, context, own, library, walk)
 			walk.uses.kept.extend(keeps_viewed_of(value, interner, context, own, library, walk))
@@ -483,6 +514,11 @@ fn keeps_statement(
 				} else {
 					walk.view_lists.remove(interner.resolve(bound))
 				}
+				if names.len() == 1 && keeps_a_view_of_a_run(ty, interner) {
+					walk.run_views.insert(interner.resolve(bound).clone())
+				} else {
+					walk.run_views.remove(interner.resolve(bound))
+				}
 			}
 			// **A list declared to hold views holds them, changed or not**
 			// (ADR-views-v5 D4, #4968): `let mut all: Vec[ref String] = [a]`
@@ -503,8 +539,8 @@ fn keeps_statement(
 			// one is owned: a view cannot be changed (D40). A lent one stays
 			// the reference the author wrote. A call's result that points into
 			// a parameter is a value of its own, and changing it changes no
-			// parameter.
-			if mutable {
+			// parameter. Nor does a `let mut` declared a view of a run (#5061).
+			if mutable && !keeps_a_view_of_a_run(ty, interner) {
 				for name in reached_of(value, interner, context, own, library, walk, false) {
 					if !context.lent.contains(name) {
 						walk.uses.kept.insert(name.clone())
@@ -530,6 +566,26 @@ fn keeps_statement(
 			if reached.len() > 0 {
 				for bound in names {
 					alias(interner.resolve(bound).clone(), reached, walk.aliases)
+				}
+			}
+			// **A lambda bound to a name takes along what it names** (#4870):
+			// handed on, returned or put into a field, it outlives the call as
+			// a lambda written there does; only called, it lends.
+			if names.len() == 1 {
+				let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+				for one in keeps_named_by_a_lambda(
+					value,
+					interner,
+					holes_of,
+					context,
+					own,
+					library,
+					walk,
+				) {
+					named.insert(one)
+				}
+				if named.len() > 0 {
+					alias(interner.resolve(names[0]).clone(), named, walk.aliases)
 				}
 			}
 			// **`let x = p ?? e` over an option binds a view of `p`** (ADR-views-v5 D2, #1254): `p` is lent, and
@@ -709,13 +765,13 @@ fn keeps_a_lent_item(name: String, context: ref KeepsBody) -> bool {
 		&& !context.cloned_keeps.contains(name)
 }
 
-/// A parameter a tuple or a list literal lends while it stays in the function,
-/// where the `keep` marks are judged (`literals_lend`): one handed over
-/// (`keeps_held_by_a_literal`, #3935), or one that is a reference already
-/// (#4497).
+/// A parameter a tuple or a list literal lends while it stays in the function:
+/// one handed over, where the `keep` marks are judged
+/// (`keeps_held_by_a_literal`, #3935), or, in the ledger's walk too, one that
+/// is a reference already (#4497).
 fn keeps_held_item(name: String, context: ref KeepsBody) -> bool {
 	return keeps_held_by_a_literal(name, context)
-		|| (context.literals_lend && keeps_a_lent_item(name, context))
+		|| keeps_a_lent_item(name, context)
 }
 
 // Every expression of the statement, each classified where it stands, then
@@ -773,6 +829,15 @@ fn keeps_statement_parts(
 		// a `let` of one.
 		Stmt::Return(value) => {
 			let returned = value ?? return
+			keeps_lent_into_result(
+				returned,
+				interner,
+				context,
+				own,
+				library,
+				walk.parts,
+				walk.declared_views,
+			)
 			if context.returns_a_view && a_read_option(returned, interner, context) {
 				keeps_read_option(returned, interner, holes_of, context, own, library, walk)
 			} else {
@@ -863,7 +928,8 @@ fn keeps_lent_into_declared(
 	parts: ref collections::BTreeMap[String, Ty],
 	mut marked: collections::BTreeSet[i64],
 ) {
-	if ty.is_nullable {
+	// A `T` put where a `ref T?` is declared is lent inside its option.
+	if ty.is_nullable && !ty.is_view {
 		return
 	}
 	if keeps_branches(expr) {
@@ -935,6 +1001,53 @@ fn keeps_lent_into_declared(
 	}
 }
 
+// **The same where a list or a tuple written out is what the body hands
+// back** (ADR-views-v5 D12, D16, #4984): `return [a, b]` under `-> Vec[ref P]`
+// holds the views the parameters are, as a struct literal's `ref` field and a
+// `push` into a list of views do. Through each way the value can come out.
+fn keeps_lent_into_result(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
+	mut marked: collections::BTreeSet[i64],
+) {
+	if !context.returns_a_view {
+		return
+	}
+	let result = context.result ?? return
+	keeps_lent_into_declared(expr, result, interner, context, own, library, parts, marked)
+}
+
+// The value `block` ends in, where it is what the body hands back.
+fn keeps_lent_into_last(
+	block: ref Block,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
+	mut marked: collections::BTreeSet[i64],
+) {
+	if block.stmts.len() == 0 {
+		return
+	}
+	match block.stmts[block.stmts.len() - 1].node {
+		Stmt::Expr(value) => keeps_lent_into_result(
+			value,
+			interner,
+			context,
+			own,
+			library,
+			parts,
+			marked,
+		),
+		else => {},
+	}
+}
+
 // **A `let` that declares a list of views** (ADR-views-v5 D4, #3283):
 // `let mut v: Vec[ref String] = []` holds views, so what is pushed into it
 // is viewed there, not moved in.
@@ -947,6 +1060,15 @@ fn keeps_a_list_of_views(ty: ref Type?, interner: ref winnow_grammar::InternerCo
 		&& declared.generics[0].is_view
 		&& !declared.generics[0].is_nullable
 		&& interner.resolve(declared.name) == "Vec"
+}
+
+// **A `let` that declares a view of a run**, `ref Array[T]` or its `?`
+// (ADR-views-v5 D11, #5061).
+fn keeps_a_view_of_a_run(ty: ref Type?, interner: ref winnow_grammar::InternerContext) -> bool {
+	let declared = ty ?? return false
+	return declared.is_view
+		&& declared.generics.len() == 1
+		&& interner.resolve(declared.name) == ARRAY
 }
 
 // **What a list or a map of views is given is lent there**
@@ -1146,6 +1268,11 @@ fn hand_back(
 		hand_over(expr, interner, holes_of, context, own, library, walk)
 		return
 	}
+	// The ledger asks what the Rust takes, and a result that views a parameter
+	// (`Vec[ref(n) String]`) borrows it in the list too: nothing is taken.
+	if !context.literals_lend {
+		return
+	}
 	for held in keeps_held_of(expr, interner, context, own, library, walk) {
 		if context.lent.contains(held) {
 			walk.uses.kept.insert(held)
@@ -1166,7 +1293,11 @@ fn hand_over(
 	mut walk: KeepsWalk,
 ) {
 	walk.uses.kept.extend(reached_of(expr, interner, context, own, library, walk, true))
-	walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, library, walk))
+	// The ledger counts what a literal takes where the literal stands; a lent
+	// parameter in it is viewed by what is handed out (`Vec[ref(n) String]`).
+	if context.literals_lend {
+		walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, library, walk))
+	}
 	keep_lambda(expr, interner, holes_of, context, own, library, walk)
 }
 
@@ -1184,9 +1315,6 @@ fn keeps_held_of(
 	walk: ref KeepsWalk,
 ) -> collections::BTreeSet[String] {
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
-	if !context.literals_lend {
-		return found
-	}
 	if keeps_branches(expr) {
 		for (each, hides) in keeps_ways_out(expr, interner, context, own, library, walk.parts) {
 			if hides.len() == 0 {
@@ -1260,9 +1388,6 @@ fn keeps_held_in(
 	walk: ref KeepsWalk,
 ) -> collections::BTreeSet[String] {
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
-	if !context.literals_lend {
-		return found
-	}
 	for (each, hides) in keeps_ways_out(part, interner, context, own, library, walk.parts) {
 		match parameter_named(each, interner, context) {
 			held => if !hides.contains(held) && keeps_held_by_a_literal(held, context) {
@@ -1317,9 +1442,6 @@ fn held_items(
 	walk: ref KeepsWalk,
 	mut found: collections::BTreeSet[String],
 ) {
-	if !context.literals_lend {
-		return
-	}
 	for item in items {
 		found.extend(keeps_held_in(item, interner, context, own, library, walk))
 		// A reference already is held as the reference it is (#4497).
@@ -1604,24 +1726,28 @@ fn reached_of(
 			// field is not the parameter's field of the same name.
 			let of_a_part = walk.parts.contains_key(field_root(base, interner) ?? "")
 			let copied = of_a_part
-				&& keeps_a_copied_scalar(
+				&& keeps_a_copied_value(
 					keeps_place_type(expr, interner, context, own, library, walk.parts),
+					own,
+					library,
 				)
 			for one in aliased {
 				let copies = if of_a_part { copied } else {
-					a_field_that_copies(one, interner.resolve(name), context)
+					a_field_that_copies(one, interner.resolve(name), context, own, library)
 				}
 				if one != "self" && !copies {
 					found.insert(one.clone())
 				}
 			}
-			// **A part reached through a second `?.` is a part of what the
-			// first reached** (#4788): `c?.next?.next` handed back keeps `c`,
-			// unless it is a scalar, which copies out.
+			// **A part of a part is a part of the parameter the chain starts
+			// at** (#4788, #4867): `o.i.xs` handed back keeps `o` and
+			// `c?.next?.next` keeps `c`, unless it is a value that copies out.
 			match base {
-				Expr::SafeField { .. } => {
-					if !keeps_a_copied_scalar(
+				Expr::Field { .. } | Expr::SafeField { .. } => {
+					if !keeps_a_copied_value(
 						keeps_place_type(expr, interner, context, own, library, walk.parts),
+						own,
+						library,
 					) {
 						found.extend(
 							reached_of(base, interner, context, own, library, walk, false),
@@ -1632,7 +1758,7 @@ fn reached_of(
 			}
 			let parameter = parameter_named(base, interner, context) ?? return found
 			if parameter != "self"
-				&& !a_field_that_copies(parameter, interner.resolve(name), context) {
+				&& !a_field_that_copies(parameter, interner.resolve(name), context, own, library) {
 				found.insert(parameter)
 			}
 		}
@@ -1716,8 +1842,7 @@ fn keeps_viewed_of(
 		Expr::Field { base, .. } | Expr::SafeField { base, .. } => {
 			// **A number read off a literal's local is a copy** (#3919): `r.pos`
 			// of `let r = R { t: v, pos: 0 }` takes nothing of `v`.
-			if context.literals_lend
-				&& keeps_a_copied_scalar(keeps_literal_type(expr, interner, own, library, walk)) {
+			if keeps_a_copied_scalar(keeps_literal_type(expr, interner, own, library, walk)) {
 				return found
 			}
 			return keeps_viewed_of(base, interner, context, own, library, walk)
@@ -2122,6 +2247,17 @@ fn keeps_expression(
 				back => hand_back(back, interner, holes_of, context, own, library, walk),
 				null => {},
 			}
+			if value != null {
+				keeps_lent_into_result(
+					value ?? return,
+					interner,
+					context,
+					own,
+					library,
+					walk.parts,
+					walk.declared_views,
+				)
+			}
 			keeps_maybe(value, interner, holes_of, context, own, library, walk)
 		}
 		Expr::Select(arms, _, _, _, _, _) => {
@@ -2459,13 +2595,7 @@ fn classify(
 					if !context.lent.contains(parameter) {
 						let mut whole: collections::BTreeSet[String] = collections::BTreeSet()
 						whole.insert(parameter)
-						for arm in arms {
-							let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-							names_a_pattern_binds(arm.pattern, interner, bound)
-							for one in bound {
-								alias(one.clone(), whole, walk.aliases)
-							}
-						}
+						keeps_alias_arms(value, arms, whole, interner, context, own, library, walk)
 					}
 				}
 				// **A name an outer arm bound is a part of the parameter that
@@ -2526,13 +2656,7 @@ fn classify(
 			let mut whole: collections::BTreeSet[String] = collections::BTreeSet()
 			whole.insert(name)
 			keeps_note_arms(value, arms, interner, context, own, library, walk)
-			for arm in arms {
-				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-				names_a_pattern_binds(arm.pattern, interner, bound)
-				for one in bound {
-					alias(one.clone(), whole, walk.aliases)
-				}
-			}
+			keeps_alias_arms(value, arms, whole, interner, context, own, library, walk)
 		}
 		// **A task keeps everything it names** (ADR-312 D1).
 		Expr::Spawn { body, .. } => keep_what_a_task_names(body, interner, holes_of, context, walk),
@@ -2891,6 +3015,7 @@ fn keep_receiver(
 				names.push(interner.resolve(ident).clone())
 			} else {
 				literal = walk.literals[interner.resolve(ident)]?.clone()
+				keep_a_part_taken_whole(receiver, method, interner, context, own, library, walk)
 			}
 			for one in keeps_viewed_of(receiver, interner, context, own, library, walk) {
 				viewed.push(one)
@@ -2951,6 +3076,35 @@ fn keep_receiver(
 	let taken = if a_literal { ours.whole } else { ours.hit || theirs.hit }
 	if fails_closed || taken {
 		walk.uses.kept.extend(viewed)
+	}
+}
+
+/// **What an arm bound of a parameter is a part of it** (ADR-views-v5 D1): a
+/// method that takes the part whole (`Tree::List(items) => items.drain()`)
+/// takes the parameter apart, as `b.xs.drain()` does for a field. Only where
+/// the part's type is known and an entry of that type takes it.
+fn keep_a_part_taken_whole(
+	receiver: ref Expr,
+	method: String,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let root = field_root(receiver, interner) ?? return
+	let aliased = walk.aliases[root]?.clone() ?? return
+	let owner = keeps_field_owner(receiver, method, interner, context, own, library, walk)
+		?? return
+	let ours = receiver_taken_in(own, context.own_methods, method, owner)
+	let theirs = receiver_taken_in(library, context.library_methods, method, owner)
+	if !ours.whole && !theirs.whole {
+		return
+	}
+	for one in aliased {
+		if one != "self" && !context.lent.contains(one) {
+			walk.uses.kept.insert(one.clone())
+		}
 	}
 }
 
@@ -3602,6 +3756,11 @@ fn keeps_a_view_field(
 		if each.name == field {
 			return match each.ty {
 				Ty::Named { view, .. } => view,
+				// `(ref T)?` holds a view too, where it holds anything.
+				Ty::Nullable(inner) => match inner {
+					Ty::Named { view, .. } => view,
+					else => false,
+				},
 				else => false,
 			}
 		}
@@ -4216,7 +4375,7 @@ fn part_of_a_parameter(
 				return not_self(deeper)
 			}
 			let parameter = parameter_named(base, interner, context) ?? return null
-			if a_field_that_copies(parameter, interner.resolve(name), context) {
+			if a_field_that_copies(parameter, interner.resolve(name), context, own, library) {
 				return null
 			}
 			return not_self(parameter)
@@ -4332,10 +4491,18 @@ fn keeps_code_field(
 	}
 }
 
-fn a_field_that_copies(parameter: String, field: String, context: ref KeepsBody) -> bool {
+// Whether reading the parameter's field takes nothing of it: a scalar, or a
+// declared type that copies, as an enum whose variants hold nothing does (#4868).
+fn a_field_that_copies(
+	parameter: String,
+	field: String,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> bool {
 	let fields = context.fields[parameter] ?? return false
 	let ty = fields[field] ?? return false
-	return !moves(ty)
+	return !moves(ty) || keeps_a_declared_copy(ty, own, library)
 }
 
 // The ledger key a plain call's callee resolves to, where a ledger names it.
@@ -4419,6 +4586,36 @@ fn keeps_note_arms(
 	}
 }
 
+/// **What the arms bind is a part of `whole`** (ADR-views-v5 D1, #2417),
+/// unless it is a value that copies: a number an arm binds is a copy, so what
+/// it goes into keeps nothing of the caller's (D2, #4981). The type is the
+/// arm's own (`keeps_bound_types`), not the name's in `KeepsWalk.parts`: a
+/// `let` of the same name outside the arm stays the part it is.
+fn keeps_alias_arms(
+	subject: ref Expr,
+	arms: ref Vec[MatchArm],
+	whole: ref collections::BTreeSet[String],
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let ty = keeps_place_type(subject, interner, context, own, library, walk.parts)
+	for arm in arms {
+		let mut types: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		keeps_bound_types(arm.pattern, ty, interner, own, library, types)
+		let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+		names_a_pattern_binds(arm.pattern, interner, bound)
+		for one in bound {
+			let ty_of_it = types[one]?.clone() ?? Ty::Unknown
+			if !keeps_a_copied_value(ty_of_it, own, library) {
+				alias(one.clone(), whole, walk.aliases)
+			}
+		}
+	}
+}
+
 /// A name bound at `ty`: a second binding of another type leaves none, since
 /// the walk's names are the body's and not a scope's.
 fn keeps_note_part(name: String, ty: Ty, mut into: collections::BTreeMap[String, Ty]) {
@@ -4471,6 +4668,9 @@ fn keeps_field_type(ty: ref Ty, field: String, own: ref Ledger, library: ref Led
 			let contract = own.types[name] ?? library.types[name] ?? return Ty::Unknown
 			for one in contract.fields {
 				if one.name == field {
+					if !ours && a_ledger_copies(one.ty, [library]) {
+						return one.ty.clone()
+					}
 					return keeps_part_type(one.ty, ours)
 				}
 			}
@@ -4909,6 +5109,25 @@ fn keeps_a_copied_scalar(ty: ref Ty) -> bool {
 			&& args.is_empty()
 			&& KEEPS_SCALARS.iter().any(fn(one) { one == name }),
 		Ty::Nullable(inner) => keeps_a_copied_scalar(inner),
+		else => false,
+	}
+}
+
+/// **A copied scalar, or a value of a declared type that copies** (#4868).
+fn keeps_a_copied_value(ty: ref Ty, own: ref Ledger, library: ref Ledger) -> bool {
+	return keeps_a_copied_scalar(ty) || keeps_a_declared_copy(ty, own, library)
+}
+
+/// Whether the ledger that declares `ty` says its values are copies: this
+/// package's own, where both declare the name.
+fn keeps_a_declared_copy(ty: ref Ty, own: ref Ledger, library: ref Ledger) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => if own.types.contains_key(name) {
+			a_ledger_copies(ty, [own])
+		} else {
+			a_ledger_copies(ty, [library])
+		},
+		Ty::Nullable(inner) => keeps_a_declared_copy(inner, own, library),
 		else => false,
 	}
 }
@@ -6619,6 +6838,7 @@ fn keeps_uses_walked(
 				lent: lent,
 				fields: fields,
 				returns_a_view: returns_a_view,
+				result: ret_type,
 				hands_back_its_last: ret_type != null && !returns_a_view,
 				unresolved: unresolved,
 				types: types,

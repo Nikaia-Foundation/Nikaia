@@ -67,7 +67,7 @@ pub(crate) fn check_core_comptime_arrives(want: &Ty) -> Ty {
     match want {
         Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Named { name: String::from("String"), args: vec![], view: true },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Named { name: String::from("str"), args: vec![], view: true })),
+            Ty::Named { name, args, view } if { let view = *view; name == "String" && args.is_empty() && !view } => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Named { name: String::from("str"), args: vec![], view: true })),
             _ => want.clone(),
         } },
         _ => want.clone(),
@@ -144,14 +144,14 @@ pub(crate) fn check_core_comptime_items(evaluated: Option<&BuildValue>) -> Vec<B
 
 pub(crate) fn check_core_comptime_viewed(declared: &Ty) -> Ty {
     match declared {
-        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
+        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
         Ty::Tuple(parts) => {
             let mut viewed: Vec<Ty> = vec![];
             viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }
             Ty::Tuple(viewed)
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell },
+            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_comptime_viewed__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell },
             _ => declared.clone(),
         } },
         _ => declared.clone(),
@@ -166,14 +166,14 @@ pub(crate) fn check_core_comptime_viewed__fill(declared: &Ty, __nikaia_hole: &mu
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Ty = '__nikaia_again: { let __nikaia_last: Ty = {
     { let __nikaia_last: Ty = match declared {
-        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
+        Ty::Named { name, args, view } => { let view = *view; if view { declared.clone() } else if name == TEXT && args.is_empty() { Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true } } else if name == ARRAY && args.len() == 1 { { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = unsafe { nikaia_std::proven::read(&args, (0) as usize) }; Ty::Unknown }), slice: true, mutable: false })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } } else if (name == ARRAY || name == "Fixed") && args.len() == 2 { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (0) as usize) }), check_core_comptime_viewed(unsafe { nikaia_std::proven::read(&args, (1) as usize) })], view: false } } else { declared.clone() } },
         Ty::Tuple(parts) => {
             let mut viewed: Vec<Ty> = vec![];
             viewed.reserve(parts.iter().size_hint().0); for part in parts.iter() { viewed.push(check_core_comptime_viewed(part)); }
             Ty::Tuple(viewed)
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put },
+            Ty::Named { name, args, view } if { let view = *view; name == ARRAY && !view } => { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put },
             _ => declared.clone(),
         } },
         _ => declared.clone(),
@@ -337,8 +337,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_15984 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_15984);
+                let __keep_15998 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_15998);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -857,20 +857,16 @@ pub(crate) fn check_core_comptime_nullable(ty: &Ty) -> bool { matches!(ty, Ty::N
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, func: &Expr, args: &[Expr], span: &Span, receiver: Option<&Expr>) {
-    let slots: Vec<i64> = nikaia_std::index::or(match state.comptime_params.get(nikaia_std::index::as_text(&name)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || vec![].into());
-    let params: Vec<FnArg> = check_core_comptime_fn_args(world, name);
+pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, taken: &CheckComptimeTaken, func: &Expr, args: &[Expr], span: &Span, receiver: Option<&Expr>) {
+    let params = &taken.params;
     #[allow(unused_mut)] let mut values: Vec<(String, String, String)> = vec![];
     let mut built: collections::BTreeMap<String, BuildValue> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
     let mut whole = true;
     if receiver.is_some() {
         let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
-        if check_core_receiver_maybe(world, name) && check_core_known_by_rule(&state, world, on) { check_core_receiver_value(state, world, host, on, span, &mut values, &mut built); }
+        if taken.receiver && check_core_known_by_rule(&state, world, on) { check_core_receiver_value(state, world, host, on, span, &mut values, &mut built); }
     }
-    values.reserve(slots.iter().size_hint().0); for slot in slots.iter() {
+    values.reserve(taken.slots.iter().size_hint().0); for slot in taken.slots.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let slot = *slot;
         if slot >= args.len() as i64 || slot >= params.len() as i64 {
             whole = false;
@@ -953,21 +949,15 @@ pub(crate) fn check_core_value_copies<H: CheckHost>(state: &mut CheckState, worl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_record_copy(state: &mut CheckState, name: &str, at: i64, values: Vec<(String, String, String)>, built: collections::BTreeMap<String, BuildValue>) {
-    let mut count: i64 = 0;
-    let mut found: Option<String> = None;
-    for ((function, suffix), made) in state.facts.value_copies.iter() {
-        if function == name {
-            if *made == values {
-                found = Some(nikaia_std::block::Text::from(suffix.to_string()));
-                break;
-            }
-            count = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
-        }
-    }
-    let mut suffix = format!("__comptime_{}", count);
-    if found.is_some() { suffix = nikaia_std::index::or(found, || "".into()); } else {
-        state.facts.value_copies.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string())), values);
-        state.facts.value_copy_built.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string())), built);
+    let mut said = String::new();
+    for (parameter, below, written) in values.iter() { { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("{}: {} = {}\n", parameter, below, written)); }; }
+    let digest = hash::sha256_hex(said.as_bytes());
+    let short: String = digest.chars().take(12).collect();
+    let suffix = format!("__comptime_{}", short);
+    let key = (nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string()));
+    if !state.facts.value_copies.contains_key(&key) {
+        state.facts.value_copies.insert(key.clone(), values);
+        state.facts.value_copy_built.insert(key, built);
     }
     let caller: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1010,6 +1000,109 @@ pub(crate) fn check_core_receiver_value<H: CheckHost>(state: &mut CheckState, wo
     let (below, written) = match value { Some(__nikaia_value) => __nikaia_value, None => return };
     values.push((String::from("self"), below, written));
     if came_to.is_some() { built.insert(String::from("self"), match came_to { Some(__nikaia_value) => __nikaia_value, None => return }); }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CheckComptimeTaken {
+    pub(crate) params: Vec<FnArg>,
+    pub(crate) slots: Vec<i64>,
+    pub(crate) receiver: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckComptimeTaken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.receiver)
+    }
+}
+
+pub(crate) fn check_core_comptime_slots(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) -> Vec<i64> {
+    let mut slots: Vec<i64> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, each) = __nikaia_item; 
+        let marked = each.is_comptime || each.maybe_comptime;
+        if marked && file.text(each.ty.name) != "meta::Field" { slots.push(at as i64); }
+    } } } }
+    slots
+}
+
+pub(crate) fn check_core_comptime_params_in(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> collections::BTreeMap<String, Vec<i64>> {
+    let mut found: collections::BTreeMap<String, Vec<i64>> = collections::BTreeMap::new();
+    for item in file.items.iter() {
+        match &item.node {
+            Item::Fn { name, args, .. } => {
+                let name = *name;
+                let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let slots = check_core_comptime_slots(file, args);
+                if !slots.is_empty() { found.insert(file.text(called), slots); }
+            },
+            Item::Impl { target, methods, trait_name: None, .. } => {
+                let owner = file.text(target.name);
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name: written, args, receiver, .. } => {
+                            let written = *written;
+                            let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let slots = check_core_comptime_slots(file, args);
+                            if !slots.is_empty() || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.maybe_comptime), || false) { found.insert(format!("{}::{}", owner, file.text(called)), slots); }
+                        },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    found
+}
+
+pub(crate) fn check_core_comptime_taken(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<CheckComptimeTaken> {
+    let here = state.comptime_params.get(nikaia_std::index::as_text(&key));
+    if here.is_some() {
+        return Some(CheckComptimeTaken { params: check_core_comptime_fn_args(world, key), slots: nikaia_std::index::or(match here {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        }, || vec![].into()), receiver: check_core_receiver_maybe(world, key) });
+    }
+    match world.callees.get(nikaia_std::index::as_text(&key)) {
+        None => {
+            let package = match world.package { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let callee = match package.callees.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            check_core_comptime_taken_in(world, world.package_files, callee)
+        },
+        Some(callee) => check_core_comptime_taken_in(world, &world.beside, &callee),
+    }
+}
+
+pub(crate) fn check_core_comptime_taken_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], callee: &CheckCallee) -> Option<CheckComptimeTaken> {
+    if callee.file < 0 { return None; }
+    let file = match files.get::<usize>(nikaia_std::count::of(callee.file)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if file.package != world.here.package { return None; }
+    let item = match file.items.get::<usize>(nikaia_std::count::of(callee.item)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match &item.node {
+        Item::Fn { args, .. } => check_core_comptime_taken_of(world, file, args, false),
+        Item::Impl { methods, trait_name: None, .. } => {
+            let method = match methods.get::<usize>(nikaia_std::count::of(callee.method)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            match &method.node {
+                Item::Fn { args, receiver, .. } => check_core_comptime_taken_of(world, file, args, nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.maybe_comptime), || false)),
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn check_core_comptime_taken_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], receiver: bool) -> Option<CheckComptimeTaken> {
+    let slots = check_core_comptime_slots(file, args);
+    if slots.is_empty() && !receiver { return None; }
+    let mut params: Vec<FnArg> = vec![];
+    params.reserve(args.iter().size_hint().0); for each in args.iter() {
+        let mut param = each.clone();
+        param.name = world.words.intern_string(&file.text(each.name));
+        let ty = written_ty(file.words, file.aliases, &each.ty);
+        param.ty = match check_fn_written_type(world.words, &ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        params.push(param);
+    }
+    Some(CheckComptimeTaken { params, slots, receiver })
 }
 
 pub(crate) fn check_core_receiver_maybe(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool {

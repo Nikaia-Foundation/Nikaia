@@ -1,0 +1,25 @@
+// #5434: a value computed while the program is built may not reach a `dsl`
+// block over a grammar: the block's parser is a program of its own, and one
+// isn't built inside another. The refusal says that, and not that a block
+// "can pause", nor that nobody declares its grammar.
+grammar Inner {
+	entry rule n -> i64 = d:dec[i64](digit+) -> { d + 1 }
+}
+
+fn seven() -> i64 throws {
+	return dsl Inner { 7 } eod
+}
+
+fn calls_seven() -> i64 throws {
+	return seven() + 1
+}
+
+fn doubled(n: i64) -> i64 {
+	return n * 2
+}
+
+fn main() throws {
+	comptime reached: i64 = calls_seven() catch { 0 }
+	comptime beside: i64 = doubled(4)
+	println(f"{reached} {beside}")
+}

@@ -197,7 +197,7 @@ function rig(given, draw) {
     look(x, y, shut, happy = 0) {
       // Now and then the eyes close for a moment.
       const t = (clock % 3.9) / .16;
-      now[E] = x; now[E + 1] = y; now[E + 2] = shut || (t < 1 ? sin(t * Math.PI) : 0); now[E + 3] = happy;
+      now[E] = x + (self.gaze?.x || 0); now[E + 1] = y + (self.gaze?.y || 0); now[E + 2] = shut || (t < 1 ? sin(t * Math.PI) : 0); now[E + 3] = happy;
     },
     gape(k) { self.size("mouth", max(.001, k)); self.size("smile", max(.01, 1 - k)); },
     /** Bends two bones on the body so that the end comes to x, y, z; the joint points to px, py, pz. */
@@ -274,7 +274,7 @@ function stand(figure, meshes, more) {
     mesh.geometry.boundingSphere.radius *= 1.8;
     group.add(mesh);
   }
-  return { group, pose: figure.pose, ...more };
+  return { group, pose: figure.pose, rig: figure, ...more };
 }
 
 // The crab.
@@ -297,6 +297,16 @@ function claw(f, sides, x, y, z, rx, rz, open) {
 }
 function crabs(f, name, t, time) {
   const breath = wave(2.6), go = name === "scuttle";
+  if (name === "act") {
+    const c = f.act, j = max(0, c.laugh) * c.shake;
+    f.move("body", 0, breath * .004 + j * .008, -.04 * c.away);
+    f.turn("body", (c.nod + 3 * j) * .012 - .1 * c.away - .05 * c.laugh, c.yaw * .3, -c.lean * .13);
+    f.pair("stalk", -.22 * c.away, 0, wave(5.2) * .03 - .06 * c.wide);
+    f.turn("stalkl", c.pitch * -.15, 0, -c.yaw * .22 + j * .04); f.turn("stalkr", c.pitch * -.15, 0, -c.yaw * .22 - j * .04);
+    f.gape(c.mouth); f.look(c.yaw * .7, c.pitch * .8, c.shut, c.happy);
+    f.turn("nipl", 0, 0, c.openl); f.turn("nipr", 0, 0, -c.openr);
+    return legs(f, time, 0);
+  }
   if (go) {
     const beat = wave(STRIDE / 2), sway = wave(STRIDE);
     f.move("body", 0, .035 + beat * .014, 0);
@@ -370,7 +380,7 @@ function dragon() {
   const SKIN = 0x35a99c, SOFT = 0x6cc7b0, HORN = 0xfff0cf, CREST = 0xffc45c, INK = 0x123f42;
   const heat = { time: { value: 0 }, force: { value: 0 } };
   const f = rig({
-    body: [0,.06,0], head: [0, .68, .02, "body"], smile: [0, .81, .42, "head"], mouth: [0, .79, .42, "head"], "wing*": [.17, .6, -.2, "body"], "arm*": [.26, .52, .12, "body"],
+    body: [0,.06,0], head: [0, .68, .02, "body"], smile: [0, .81, .42, "head"], mouth: [0, .79, .42, "head"], "wing*": [.17, .6, -.2, "body"], "arm*": [.25, .53, .12, "body"], "fore*": [.35, .38, .17, "arm*"], "hand*": [.285, .37, .345, "fore*"],
     "foot*": [.24,.05,.2], tail0: [.1,.16,-.26], tail1: [.42, .11, -.42, "tail0"], tail2: [.7, .13, -.2, "tail1"],
   }, (f, name, t, time) => {
     const breath = wave(name === "sleep" ? 4.4 : 3);
@@ -379,6 +389,18 @@ function dragon() {
     f.size("body", 1 + breath * .012, 1 + breath * .012, 1 + breath * .014);
     const wag = (every, k) => { f.turn("tail1", 0, wave(every) * .12 * k); f.turn("tail2", 0, wave(every, -.2) * .2 * k); };
     wag(3.6, 1);
+    if (name === "act") {
+      const c = f.act, j = max(0, c.laugh) * c.shake;
+      f.size("body", 1 + breath * .004, 1 + breath * .005, 1 + breath * .005);
+      f.turn("body", c.nod * .004 - .07 * c.away - .05 * c.laugh, 0, -c.lean * .13);
+      f.turn("head", c.nod * .0175 - c.pitch * .45 + j * .05 - .06 * c.laugh, c.yaw * .6, c.yaw * -.06);
+      f.gape(c.mouth); f.look(c.yaw * .4, c.pitch * .4, c.shut, c.happy);
+      f.pair("wing", 0, c.wings * -.004, breath * .03 + c.wings * .02 + j * .05);
+      heat.force.value = c.fire * 1.35;
+      // It goes out in front, however far the head has nodded.
+      f.fire.matrix.makeRotationY(c.yaw * .8);
+      return;
+    }
     if (name === "sleep") {
       f.size("body", 1.08 + breath * .014, .74 + breath * .022, 1.06);
       f.move("head", 0, -.36, .2);
@@ -421,12 +443,16 @@ function dragon() {
   ], .031, [[0xff9d94, [.27,.86,.26], [.1,.07,.14], .8]]);
   a.clay([
     ball("body", SKIN, [0,.36,0], [.34,.34,.3]), ball("body", SKIN, [0,.62,.02], [.21,.2,.19], .14), ball("body", 0xd6f0c4, [0,.35,.09], [.25,.28,.235], .05),
-    rod("arm*", SKIN, [.25,.53,.12], [.3,.41,.28], .07, .062), ball("arm*", SOFT, [.285,.395,.315], [.066,.056,.06], .03),
+    
     ball("foot*", SKIN, [.25,.14,.12], [.15,.135,.17], .06), ball("foot*", SOFT, [.26,.07,.29], [.105,.07,.11], .05),
     ...[-.055,0,.055].map((x) => ball("foot*", HORN, [.26 + x, .045, .395 - abs(x) * .3], [.022,.026,.035], .012)),
     rod("tail0", SKIN, [.02,.2,-.2], [.42,.12,-.42], .17, .105, .1), rod("tail1", SKIN, [.42,.12,-.42], [.7,.1,-.2], .105, .065), rod("tail2", SKIN, [.7,.1,-.2], [.74,.2,.02], .065, .04),
     ball("tail2", CREST, [.74,.27,.05], [.075,.1,.045], .03), crest("body", .62, -.2, .075), crest("body", .45, -.31, .085), crest("tail0", .31, -.33, .075, .14),
   ], .031);
+  a.clay([
+    ball("body*", SKIN, [.22,.55,.1], [.09,.08,.08], .05), rod("arm*", SKIN, [.25,.53,.12], [.35,.38,.17], .072, .062), rod("fore*", SKIN, [.35,.38,.17], [.285,.37,.345], .062, .052),
+    ball("hand*", SOFT, [.28,.37,.365], [.062,.056,.06], .03), ...[-.034,0,.034].map((x) => ball("hand*", HORN, [.28 + x,.375,.422 - abs(x) * .3], [.013,.014,.02], .01)),
+  ], .024);
   a.eye("head*", 0x4dbba9, [.178,1,.232], .146);
   a.sheet("head*", INK, 10, 3, (u, v) => onto(face, [.07 + sin(u * TAU) * .012 * v, .955 + cos(u * TAU) * .017 * v, .46], .004 - v * .003), undefined, true);
   // A wing: a skin between four fingers, hollowed between them.
@@ -440,21 +466,26 @@ function dragon() {
   puffs.instanceCount = 34;
   const fire = new T.Mesh(puffs, new T.ShaderMaterial({
     uniforms: heat, transparent: true, depthWrite: false,
-    vertexShader: `uniform float time,force; varying vec2 vP; varying float vL,vA;
+    vertexShader: `uniform float time,force; varying vec2 vP; varying float vL,vA,vS;
       void main(){float i=float(gl_InstanceID),l=fract(time*.95+i/34.),r=fract(sin(i*12.99)*437.5),q=fract(sin(i*78.2)*437.5),wide=.03+.36*l;
-      vP=position.xy;vL=l+.18*(r-.5);vA=force*smoothstep(0.,.07,l)*smoothstep(1.,.6,l);
+      vP=position.xy;vS=i;vL=l+.18*(r-.5);vA=force*smoothstep(0.,.07,l)*smoothstep(1.,.6,l);
       vec4 v=modelViewMatrix*vec4((r-.5)*wide,.81+(q-.5)*wide+.13*l*l-.05*l,.5+l*(.35+.75*force),1.);
       v.xy+=position.xy*(.045+.17*sqrt(l))*(.75+.5*q)*force*length(modelMatrix[0].xyz);gl_Position=projectionMatrix*v;}`,
-    fragmentShader: `varying vec2 vP; varying float vL,vA;
-      void main(){float r=length(vP),a=smoothstep(1.,.25,r)*vA; if(a<.01)discard;
+    fragmentShader: `uniform float time; varying vec2 vP; varying float vL,vA,vS;
+      float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+      float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+      void main(){vec2 q=vP*2.1+vec2(vS*7.3,vS*3.1-time*5.);float w=n(q)*.65+n(q*2.3)*.35,r=length(vP)*(.55+1.1*w),a=smoothstep(1.,.25,r)*vA; if(a<.01)discard;
       vec3 c=mix(mix(vec3(1.,.93,.55),vec3(1.,.5,.1),smoothstep(.05,.5,vL+.3*r)),vec3(.93,.2,.08),smoothstep(.45,.95,vL+.25*r));
-      gl_FragColor=vec4(c,a*.85);
+      gl_FragColor=vec4(c*(1.1+.5*smoothstep(.6,.1,r)),a*.9);
       #include <colorspace_fragment>
       }`,
   }));
   fire.frustumCulled = false;
   fire.renderOrder = 4;
   const all = stand(f, [body]);
+  // The fire comes out of the mouth, wherever the head looks.
+  fire.matrixAutoUpdate = false;
+  f.fire = fire;
   all.group.add(fire);
   return all;
 }

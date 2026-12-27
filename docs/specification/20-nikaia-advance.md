@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1850 (Draft)
+**Version:** 0.0.1854 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -375,7 +375,14 @@ parameter bound by `Fn` is a function - a lambda or a named one passed as a
 value - and `F::params` is its parameters in order, a list known while the
 program is built, walked as `T::fields` is. A reflected parameter answers
 `.name`, `.ty`, `.default` and `.attribute(X)` / `.attributes(X)`, as a field
-does, and `F::result` is the result type.
+does, and `F::result` is the result type, asked as any type is
+(`F::result::name`, `match F::result::kind`). Where it is a struct,
+`F::result::fields` is walked as `T::fields` is; a function that returns
+anything else is refused there (`NK1171`), except inside a `Struct(…)` arm of a
+`match` on `F::result::kind`. A field's type is asked the same way: inside a
+`Struct(…)` arm of a `match` on `p.ty::kind`, whether the arm names the type or
+not (`Struct(_)`), `p.ty::fields` is walked, and a field of another type, which
+never takes the arm, is not refused there.
 
 **A struct answers its functions** ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D2). Under
 `[S: Struct]`, `S::functions` is a list known while the program is built, walked
@@ -782,7 +789,9 @@ pub grammar Json {
 **`members[S]` builds a struct, and the compiler owns it** ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D3-D5).
 `members[S](key, value, sep; name:, null:, unknown:)` reads members `key value`
 separated by `sep`, in any order, and yields an `S`. `value` is a rule with
-`_` for its type, applied with each field's type. `name:` is a build-time
+`_` for its type, applied with each field's type. A rule named here that takes
+values is called with them, `Value[_](lax)`, `unknown: Skip(lax)`, so a choice
+made at the entry reaches the structs inside. `name:` is a build-time
 function over a reflected field giving its name in the input, or `null` for a
 field the input never names; the format reads its own attributes there
 (`f.attribute(Name)`). Left out, `name:` is the field's own name, `null:`

@@ -656,7 +656,7 @@ pub(crate) fn landed_moving(state: &CheckState, stmt: &Stmt, start: i64, tail: b
     let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
     match stmt {
         Stmt::Let { value, .. } => { if !state.facts.lent_lets.contains(&start) { let added = out.insert(id_of(value) as i64); } },
-        Stmt::Assign { value, .. } => { let added = out.insert(id_of(value) as i64); },
+        Stmt::Assign { value, .. } => { if !state.facts.lent_reads.contains(&node_key(value)) { let added = out.insert(id_of(value) as i64); } },
         Stmt::Return(value) => { if value.is_some() { let added = out.insert(id_of(match value { Some(__nikaia_value) => __nikaia_value, None => return out }) as i64); } },
         Stmt::Emit(value) => { let added = out.insert(id_of(value) as i64); },
         Stmt::Expr(value) => { if tail { let added = out.insert(id_of(value) as i64); } },

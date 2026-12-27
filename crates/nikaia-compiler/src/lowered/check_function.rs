@@ -490,6 +490,16 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
                     }
                 }
             },
+            Expr::With { base, fields, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                leaving.push(base);
+                for field in fields.iter() {
+                    match &field.value {
+                        None => { out.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); },
+                        Some(given) => { leaving.push(given); },
+                    }
+                }
+            },
             Expr::ListLit { items, .. } => { leaving.reserve(items.iter().size_hint().0); for item in items.iter() { leaving.push(item); } },
             Expr::Tuple(parts, _) => { leaving.reserve(parts.iter().size_hint().0); for part in parts.iter() { leaving.push(part); } },
             Expr::Coalesce { value, fallback, .. } => {
@@ -1395,6 +1405,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                     state.narrowed_reads_given_back(value);
                     if !expected.is_a_view() { state.a_proved_base_given_back(world, value, &shown); }
                 }
+                if !tail_view && !expected.is_a_view() { for leaf in state.value_leaves(world, value) { state.a_text_bytes_kept(world, leaf); } }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
                 if result.is_none() { result = state.array_literal(world, &shown, expected, value, span); }
                 if result.is_none() { result = state.tuple_literal(world, &shown, expected, value); }
@@ -1719,7 +1730,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.concatenated_names_read_again();
     state.handles_read_again();
     state.needless_place_clones_said();
-    state.data_handed_over_is_used_again();
+    state.data_handed_over_is_used_again(world);
     state.replaces_at_last_use_said();
     state.rebuilding_calls_said(world.here.words, body);
     check_function_shrunk_leaves(state, world.here.words, body);
@@ -1727,6 +1738,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.last_walks = outer_walks;
     state.needless_clones_said();
     state.reads_on_paths.clear();
+    state.flow.keepers.clear();
+    state.flow.code_calls.clear();
     state.flow.parts_given_out.clear();
     state.flow.parts_assigned.clear();
     state.flow.part_within.clear();
@@ -1740,7 +1753,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.landed_ends.clear();
     state.lent_lets.clear();
     state.got_past_a_jump.clear();
-    state.a_task_took_what_is_used_again();
+    state.a_task_took_what_is_used_again(world);
     state.expected = outer;
     state.flow.expected_either = outer_either;
     state.flow.throwing = outer_throwing;

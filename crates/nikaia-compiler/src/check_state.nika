@@ -358,6 +358,22 @@ pub struct CheckPendingConcat {
 	pub taken: CheckTaken,
 }
 
+/// **A name that keeps a lambda for later** (Part I 6.6, #5724): one a `let`
+/// bound to a lambda, or to a sequence whose steps run lambdas. Each use of the
+/// name is a read of what the lambdas borrow.
+pub struct CheckKeeper {
+	pub name: String,
+	pub binding: i64,
+	/// The `let` that bound it, and the branch it stands in.
+	pub span: Span,
+	pub choices: Vec[(i64, i64)],
+	/// Each lambda, by its node, with the bytes its body starts and ends at.
+	pub lambdas: Vec[(i64, i64, i64)],
+	/// The other such names it goes on from, by their bindings: `r` in
+	/// `let s = r.filter(…)`.
+	pub others: Vec[i64],
+}
+
 /// **A handle on a shared value handed on by value** (ADR-312 D2, #1502):
 /// duplicated where its name is read again afterwards, moved at its last
 /// use. Decided at the end of the body, as data is (`handles_read_again`).
@@ -861,6 +877,9 @@ pub struct CheckPackage {
 	/// The members a type holds itself through, boxed
 	/// (`item_contain_themselves`, ADR-246 D1).
 	pub boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// Those of them whose box takes a variant without values as a constant
+	/// (ADR-246 D6).
+	pub constant_boxes: ConstantBoxes,
 	/// Where each callee the files declare stands (`check_package_callees`,
 	/// #4452): a check asks its own file's `callees` first.
 	pub callees: collections::BTreeMap[String, CheckCallee],

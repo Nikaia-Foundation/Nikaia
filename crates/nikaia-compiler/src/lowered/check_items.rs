@@ -624,12 +624,13 @@ impl nikaia_std::block::DeepSize for ItemMember {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ItemInline {
     pub(crate) member: String,
+    pub(crate) plain: String,
     pub(crate) inline: collections::BTreeSet<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ItemInline {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.member) + nikaia_std::__nikaia_deep_size!(self.inline)
+        nikaia_std::__nikaia_deep_size!(self.member) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.inline)
     }
 }
 
@@ -718,7 +719,46 @@ pub(crate) fn item_declared_type_name(file: &ParsedView<'_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+pub(crate) fn item_leafed_enums(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+    let mut leafed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut others: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for file in files.iter() {
+        for item in file.items.iter() {
+            match &item.node {
+                Item::Enum { name, variants, .. } => {
+                    let name = *name;
+                    if item_has_a_leaf(variants) { leafed.insert(file.text(name)); } else { others.insert(file.text(name)); }
+                },
+                Item::Struct { name, .. } => {
+                    let name = *name;
+                    others.insert(file.text(name));
+                },
+                Item::Impl { trait_name, target, .. } => {
+                    let trait_name = *trait_name;
+                    let written = match trait_name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let named = file.text(written);
+                    if named == "Drop" || named == "Cleanup" { others.insert(file.text(target.name)); }
+                },
+                _ => { },
+            }
+        }
+    }
+    for name in others.iter() { leafed.remove(nikaia_std::index::as_text(&name)); }
+    leafed
+}
+
+#[inline(always)]
+pub(crate) fn item_has_a_leaf(variants: &[EnumVariant]) -> bool {
+    for v in variants.iter() {
+        match &v.fields {
+            VariantFields::Unit => { return true; },
+            _ => { },
+        }
+    }
+    false
+}
+
+pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
     let mut generics: collections::BTreeMap<String, ItemGeneric<'_>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -745,15 +785,18 @@ pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_
             for held in item_members_of(file, &item.node) {
                 let mut inline: collections::BTreeSet<String> = collections::BTreeSet::new();
                 item_held_inline(file, &held.ty, &generics, &mut inline);
-                entry.push(ItemInline { member: nikaia_std::block::Text::from(held.member.to_string()), inline });
+                let plain = if rebuild_plain_written(&held.ty) { file.text(held.ty.name) } else { String::from("") };
+                entry.push(ItemInline { member: nikaia_std::block::Text::from(held.member.to_string()), plain, inline });
             }
             members.insert(nikaia_std::block::Text::from(name.to_string()), entry);
         }
     }
-    item_box_what_reaches(&members, boxed);
+    item_box_what_reaches(&members, &item_leafed_enums(files), boxed)
 }
 
-pub(crate) fn item_box_what_reaches(members: &collections::BTreeMap<String, Vec<ItemInline>>, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+#[inline(always)]
+pub(crate) fn item_box_what_reaches(members: &collections::BTreeMap<String, Vec<ItemInline>>, leafed: &collections::BTreeSet<String>, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
+    let mut constant = ConstantBoxes { members: collections::BTreeMap::new(), types: collections::BTreeSet::new() };
     let mut holds: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for (name, fields) in members.iter() {
         let mut all: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -768,25 +811,39 @@ pub(crate) fn item_box_what_reaches(members: &collections::BTreeMap<String, Vec<
                 let mut set = item_boxed_set(&boxed, name);
                 set.insert(nikaia_std::block::Text::from(f.member.to_string()));
                 boxed.insert(nikaia_std::block::Text::from(name.to_string()), set);
+                if leafed.contains(nikaia_std::index::as_text(&f.plain)) {
+                    let mut leaves = item_boxed_set(&constant.members, name);
+                    leaves.insert(nikaia_std::block::Text::from(f.member.to_string()));
+                    constant.members.insert(nikaia_std::block::Text::from(name.to_string()), leaves);
+                    constant.types.insert(nikaia_std::block::Text::from(f.plain.to_string()));
+                }
             }
         }
     }
+    constant
 }
 
-pub fn item_boxed_of(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
-    let mut elsewhere: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    item_contain_themselves_elsewhere(library, &mut elsewhere);
-    item_contain_themselves_elsewhere(own, &mut elsewhere);
-    let mut boxed: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    for (path, members) in elsewhere.iter() {
-        let name = match path.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if !own.types.contains_key(nikaia_std::index::as_text(&name)) { boxed.insert(nikaia_std::block::Text::from(name.to_string()), members.copy_owned()); }
+pub fn item_boxed_of(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
+    let mut constant = item_contain_themselves(files, boxed);
+    for ledger in [own, library] {
+        let mut elsewhere: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+        let there = item_contain_themselves_elsewhere(ledger, &mut elsewhere);
+        for (path, members) in elsewhere.iter() {
+            let name = match path.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if own.types.contains_key(nikaia_std::index::as_text(&name)) || boxed.contains_key(nikaia_std::index::as_text(&name)) { continue; }
+            boxed.insert(nikaia_std::block::Text::from(name.to_string()), members.copy_owned());
+            let leaves = match there.members.get(nikaia_std::index::as_text(&path)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            constant.members.insert(nikaia_std::block::Text::from(name.to_string()), leaves.copy_owned());
+        }
+        for path in there.types.iter() {
+            let name = match path.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if !own.types.contains_key(nikaia_std::index::as_text(&name)) { constant.types.insert(nikaia_std::block::Text::from(name.to_string())); }
+        }
     }
-    item_contain_themselves(files, &mut boxed);
-    boxed
+    constant
 }
 
-pub(crate) fn item_contain_themselves_elsewhere(ledger: &Ledger, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+pub(crate) fn item_contain_themselves_elsewhere(ledger: &Ledger, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) -> ConstantBoxes {
     let mut members: collections::BTreeMap<String, Vec<ItemInline>> = collections::BTreeMap::new();
     for (name, contract) in ledger.types.iter() {
         if !name.contains("::") { continue; }
@@ -801,13 +858,28 @@ pub(crate) fn item_contain_themselves_elsewhere(ledger: &Ledger, boxed: &mut col
         }
         members.insert(nikaia_std::block::Text::from(name.to_string()), entry);
     }
-    item_box_what_reaches(&members, boxed);
+    item_box_what_reaches(&members, &item_leafed_elsewhere(ledger), boxed)
+}
+
+#[inline(always)]
+pub(crate) fn item_leafed_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
+    let mut leafed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (name, contract) in ledger.types.iter() { if name.contains("::") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |variant| { variant.holds.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { leafed.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for teardown in ["Drop", "Cleanup"] {
+        let ended = match ledger.implementations.get(nikaia_std::index::as_text(&teardown)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for name in ended.iter() { leafed.remove(nikaia_std::index::as_text(&name)); }
+    }
+    leafed
 }
 
 pub(crate) fn item_inline_elsewhere(ledger: &Ledger, member: String, ty: &Ty) -> ItemInline {
     let mut inline: collections::BTreeSet<String> = collections::BTreeSet::new();
     item_held_elsewhere(ledger, ty, &mut inline);
-    ItemInline { member, inline }
+    let plain = match ty {
+        Ty::Named { name, args, view } if { let view = *view; !view && args.is_empty() } => nikaia_std::block::Text::from(name.to_string()),
+        _ => String::from(""),
+    };
+    ItemInline { member, plain, inline }
 }
 
 pub(crate) fn item_held_elsewhere(ledger: &Ledger, ty: &Ty, out: &mut collections::BTreeSet<String>) {
@@ -866,7 +938,7 @@ impl CheckState {
             None => {
                 let mut files: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![world.here.clone()];
                 files.reserve(world.beside.iter().size_hint().0); for other in world.beside.iter() { files.push(other.clone()); }
-                self.facts.boxed_members = item_boxed_of(&files, world.own, world.library);
+                self.facts.constant_boxes = item_boxed_of(&files, world.own, world.library, &mut self.facts.boxed_members);
             },
             Some(given) => {
                 for (name, members) in given.boxed_members.iter() {
@@ -874,6 +946,7 @@ impl CheckState {
                     set.extend(members.iter().cloned());
                     self.facts.boxed_members.insert(nikaia_std::block::Text::from(name.to_string()), set);
                 }
+                self.facts.constant_boxes = given.constant_boxes.clone();
             },
         }
     }

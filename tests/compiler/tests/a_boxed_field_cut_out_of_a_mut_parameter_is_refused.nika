@@ -1,0 +1,15 @@
+// A boxed field taken out of a `mut` parameter leaves it without a value: NK2108 (#4875).
+
+struct Cell { value: i64, next: Cell? }
+
+fn cut(mut head: Cell) -> Cell? {
+	match head.next {
+		null => { return null },
+		rest => { return rest },
+	}
+}
+fn main() throws {
+	let mut b = Cell { value: 1, next: Cell { value: 2, next: null } }
+	let r = cut(b)
+	println(f"{b.value} {r?.value ?? 0}")
+}

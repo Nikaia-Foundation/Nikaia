@@ -1,0 +1,72 @@
+// Each view below lends `text`, and the value `text` moves into holds the
+// bytes the view still reads (ADR-views-v5 D5, D9, #4866).
+
+struct Named { text: String }
+
+struct Grown { text: String }
+
+enum Held { Of(String) }
+
+fn returned(i: i64) -> Named throws {
+	let text = f"ab{i}"
+	let v = text.bytes
+	let n = Named { text: text }
+	println(v.len())
+	return n
+}
+
+fn collected() throws {
+	let text = f"ab{2}"
+	let v = text.split("b").collect()
+	let n = Named { text: text }
+	println(v[0])
+	println(n.text)
+}
+
+fn listed() throws {
+	let text = f"ab{3}"
+	let v = text.bytes
+	let n = [text]
+	println(v.len())
+	println(n[0])
+}
+
+fn paired() throws {
+	let text = f"ab{4}"
+	let v = text.scalars
+	let n = (text, 1)
+	println(v.count())
+	println(n.0)
+}
+
+fn wrapped() throws {
+	let text = f"ab{5}"
+	let v = text.bytes
+	let n = Held::Of(text)
+	println(v.len())
+	match n {
+		Held::Of(t) => println(t),
+	}
+}
+
+// A number read off the bytes is no view: the field may change.
+fn number() throws {
+	let text = f"ab{6}"
+	let v = text.bytes
+	let first = v[0]
+	let second = text.bytes.iter().skip(1).next() ?? 0
+	let mut n = Grown { text: text }
+	n.text.push_str("c")
+	println(first)
+	println(second)
+	println(n.text)
+}
+
+fn main() throws {
+	println(returned(1).text)
+	collected()
+	listed()
+	paired()
+	wrapped()
+	number()
+}

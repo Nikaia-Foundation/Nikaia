@@ -1787,6 +1787,21 @@ fn stream_label_used(world: ref EmitWorld, pattern: ref Pattern, label: String) 
 			null => false,
 		},
 		Pattern::Guard { cond, .. } => emit_mentions(world, cond, label),
+		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => stream_label_used(
+			world,
+			key.node,
+			label,
+		)
+			|| stream_label_used(world, value.node, label)
+			|| stream_label_used(world, sep.node, label)
+			|| match on_null {
+			one => stream_label_used(world, one.node, label),
+			null => false,
+		}
+			|| match on_unknown {
+			one => stream_label_used(world, one.node, label),
+			null => false,
+		},
 		else => false,
 	}
 }
@@ -2308,7 +2323,7 @@ impl EmitState {
 		pattern: ref Spanned[Pattern],
 	) sync throws {
 		match pattern.node {
-			Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
+			Pattern::Members { ty, on_name, fields, .. } => {
 				let rule = f"__nikaia_members_{at}"
 				let built = host.ty_named(walk, ty)
 				let owner = emit_text(world, ty.name)
@@ -2344,14 +2359,14 @@ impl EmitState {
 				}
 				slot_of.push(f"{fields.len()}")
 				let piece = emit_members_tuple(slots)
-				// **The key's and the separator's values come in from the
+				// **The values its rules are called with come in from the
 				// call** (#2602): `members[T](SubKey(toml_path(h)), ..)`
 				// reads `h`, a label of the alternative the call stands in,
 				// so each rule below takes the values as parameters.
-				let mut held = self.members_held(world, walk, host, key, "__wg_key")
-				held.extend(self.members_held(world, walk, host, sep, "__wg_sep"))
-				let params = members_held_params(held)
-				let passed = members_held_passed(held)
+				let calls = self.members_calls(world, walk, host, pattern)
+				let passed_all = members_held_passed(calls.held)
+				let params = members_in_brackets(members_held_params(calls.held))
+				let passed = members_in_brackets(passed_all)
 				// **A refusal is the error** (#2624): what a value's or the
 				// list's last try recorded further on does not compete with
 				// it, as `external`'s would (winnow-grammar ADR 15).
@@ -2400,7 +2415,7 @@ impl EmitState {
 						},
 					}
 					if self.is_boxed_field(owner, field) {
-						given = f"nikaia_std::block::Boxed::new({given})"
+						given = f"nikaia_std::block::Boxed::new{self.boxed_field_end(owner, field)}({given})"
 					}
 					built_fields.push(f"{escaped_name(field)}: {given}")
 				}
@@ -2414,19 +2429,18 @@ impl EmitState {
 				out.push("        | \"\"\n")
 				out.push("            -> { Vec::new() }\n")
 				out.push(f"\n        rule {rule}_more{params} -> {placed} =\n")
-				out.push("          ")
-				self.emit_members_part(world, walk, out, host, sep, "__wg_sep")
-				out.push(f" p:{rule}_one{passed}\n")
+				out.push(f"          {calls.sep} p:{rule}_one{passed}\n")
 				out.push("            -> { p }\n")
 				// One member: the key, then the value its field takes.
 				out.push(f"\n        rule {rule}_one{params} -> {placed} =\n")
-				out.push("          k:")
-				self.emit_members_part(world, walk, out, host, key, "__wg_key")
+				out.push(f"          k:{calls.key}")
 				let mut index = f"::nikaia_std::grammar::member_index(&k, &[{read.join(", ")}])"
 				if read.len() != fields.len() {
 					index = f"[{slot_of.join("usize, ")}usize][{index}]"
 				}
-				out.push(f" @ __wg_at => p:{rule}_value(i = {index})\n")
+				let mut chosen: Vec[String] = [f"i = {index}"]
+				chosen.extend(passed_all.iter().skip(calls.ahead).cloned())
+				out.push(f" @ __wg_at => p:{rule}_value({chosen.join(", ")})\n")
 				out.push(f"            -> {{ match p {{ Some(p) => (__wg_at.start, p), None => {fail}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n")
 				// **The field's guard says nothing of the document** (#5379): a
 				// failed `if(..)` names its condition as expected, what fails
@@ -2434,40 +2448,47 @@ impl EmitState {
 				// the error of its alternation from being recorded where the
 				// parse backs out of it; the cut above (`=>`) lets none back
 				// out, so keep the two together.
+				let mut takes: Vec[String] = ["i: usize"]
+				takes.extend(members_held_params(calls.held).iter().skip(calls.ahead).cloned())
+				out.push(f"\n        rule {rule}_value({takes.join(", ")}) -> {self.rust_option()}<{piece}> =\n")
 				// **Each field's value is read by a marker rule** (#2495):
-				// its name on a failure's stack is the step to the member.
+				// its name on a failure's stack is the step to the member. It
+				// takes the values its rule is called with (#2602).
+				let marker_takes = members_in_brackets(takes.iter().skip(1).cloned().collect())
+				let marker_given = members_in_brackets(
+					passed_all.iter().skip(calls.ahead).cloned().collect(),
+				)
 				let mut markers: Vec[(String, String, String)] = []
-				out.push(f"\n        rule {rule}_value(i: usize) -> {self.rust_option()}<{piece}> =\n")
 				let mut separator = "  "
 				for i in 0..<fields.len() {
-					match on_null {
-						named => {
+					match calls.on_null {
+						called => {
 							let mut one = nothing.clone()
 							one[i] = "Some(None)"
-							out.push(f"        {separator}not(if(i != {i})) {emit_text(world, named)}\n")
+							out.push(f"        {separator}not(if(i != {i})) {called}\n")
 							out.push(f"            -> {{ Some({emit_members_tuple(one)}) }}\n")
 							separator = "| "
 						},
 						null => {},
 					}
 					let mut one = nothing.clone()
+					let mut read_by = calls.values.get(i)?.clone() ?? ""
 					let from_either = walk.grammar_rule_types.get(emit_text(
 						world,
 						fields[i].value,
 					))?.contains("EitherText")
 						?? false
 					one[i] = f"Some(Some({self.member_into(world, walk, host, fields[i].ty, "v", from_either)}))"
-					let value = emit_text(world, fields[i].value)
-					let mut read_by = value.clone()
-					match walk.grammar_rule_types.get(value)?.clone() {
+					match walk.grammar_rule_types.get(emit_text(world, fields[i].value))?.clone() {
 						ty => {
 							let mut member: String = emit_text(world, fields[i].name)
 							match wires {
 								given => { member = given.get(i)?.clone() ?? member },
 								null => {},
 							}
-							read_by = emit_field_marker(at, member)
-							markers.push((read_by.clone(), emit_grammar_input_lifetime(ty), value))
+							let marker = emit_field_marker(at, member)
+							markers.push((marker.clone(), emit_grammar_input_lifetime(ty), read_by))
+							read_by = f"{marker}{marker_given}"
 						},
 						null => {},
 					}
@@ -2475,9 +2496,9 @@ impl EmitState {
 					out.push(f"            -> {{ Some({emit_members_tuple(one)}) }}\n")
 					separator = "| "
 				}
-				match on_unknown {
-					named => {
-						out.push(f"        {separator}not(if(i != {fields.len()})) {emit_text(world, named)}\n")
+				match calls.on_unknown {
+					called => {
+						out.push(f"        {separator}not(if(i != {fields.len()})) {called}\n")
 						out.push(f"            -> {{ Some({emit_members_tuple(nothing)}) }}\n")
 					},
 					null => {
@@ -2486,7 +2507,7 @@ impl EmitState {
 					},
 				}
 				for (marker, ty, value) in markers {
-					out.push(f"\n        rule {marker} -> {ty} =\n")
+					out.push(f"\n        rule {marker}{marker_takes} -> {ty} =\n")
 					out.push(f"          v:{value}\n")
 					out.push("            -> { v }\n")
 				}
@@ -2495,117 +2516,162 @@ impl EmitState {
 		}
 	}
 
-	/// A pattern a `members[S]` is given, in brackets unless it is a rule.
-	fn emit_members_part[H: EmitHost](
+	/// **What the rules of a `members[S]` call** (`emit_members_rules`), each
+	/// as it is written there, and the values the call hands in for them.
+	fn members_calls[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
-		mut out: EmitOut,
 		host: ref H,
-		part: ref Spanned[Pattern],
-		prefix: String,
-	) sync throws {
-		let held = self.members_held(world, walk, host, part, prefix)
-		if held.len() > 0 {
-			// The call reads the parameters its members rule took.
-			let mut given: Vec[String] = []
-			for one in held {
-				given.push(f"{one.arg} = {one.param}")
-			}
-			out.push(f"{held[0].callee}({given.join(", ")}{held[0].options})")
-			return
+		pattern: ref Spanned[Pattern],
+	) -> MembersCalls sync throws {
+		let mut calls = MembersCalls {
+			key: "",
+			sep: "",
+			values: [],
+			on_null: null,
+			on_unknown: null,
+			held: [],
+			ahead: 0,
 		}
-		match part.node {
-			Pattern::Ref { args, .. } => {
-				if args.len() == 0 {
-					self.emit_pattern(world, walk, out, host, part)
-					return
+		match pattern.node {
+			Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
+				calls.key = self.members_call(world, walk, host, key, "__wg_key", 0, calls.held)
+				calls.sep = self.members_call(world, walk, host, sep, "__wg_sep", 0, calls.held)
+				calls.ahead = calls.held.len()
+				for i in 0..<fields.len() {
+					let one = members_value_as(value, fields[i].value)
+					let called = self.members_call(
+						world,
+						walk,
+						host,
+						one,
+						"__wg_val",
+						i,
+						calls.held,
+					)
+					calls.values.push(called)
 				}
-			},
-			// A call is one item as a rule is: `k:(Key(..))` would leave
-			// `k` unbound in the engine (#2602).
-			Pattern::Call { .. } => {
-				self.emit_pattern(world, walk, out, host, part)
-				return
+				match on_null {
+					one => calls.on_null = self.members_call(
+						world,
+						walk,
+						host,
+						one,
+						"__wg_null",
+						0,
+						calls.held,
+					),
+					null => {},
+				}
+				match on_unknown {
+					one => calls.on_unknown = self.members_call(
+						world,
+						walk,
+						host,
+						one,
+						"__wg_unknown",
+						0,
+						calls.held,
+					),
+					null => {},
+				}
 			},
 			else => {},
 		}
-		out.push("(")
-		self.emit_pattern(world, walk, out, host, part)
-		out.push(")")
+		return calls
 	}
 
-	/// **The values a `members` key or separator is called with**
-	/// (#2602): for `SubKey(toml_path(h))`, one per value, the parameter
-	/// the members rules take it as (`__wg_key0: &str`), the callee's
-	/// parameter it fills, and the value as written at the call. Any other
-	/// pattern holds none.
-	fn members_held[H: EmitHost](
+	/// **One pattern a `members[S]` is given, as its rules write it**: in
+	/// brackets unless it is a rule. For a rule called with values,
+	/// `SubKey(toml_path(h))` (#2602), each value and each option given is a
+	/// parameter of the members rules (`__wg_key0: &str`), added to `held`;
+	/// an option left out is its default. The copies of the value rule the
+	/// fields call take the same values, so they share a parameter where
+	/// its type is the same, and `field` tells apart the others.
+	fn members_call[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
 		host: ref H,
 		part: ref Spanned[Pattern],
 		prefix: String,
-	) -> Vec[MembersHeld] sync throws {
-		let mut held: Vec[MembersHeld] = []
+		field: i64,
+		mut held: Vec[MembersHeld],
+	) -> String sync throws {
+		let mut written = EmitOut::empty()
 		match part.node {
 			Pattern::Call { name, args, config, .. } => {
 				let callee = emit_text(world, name)
+				if walk.grammar_rules.contains(callee)
+					&& !walk.grammar_values.contains_key(callee) {
+					return callee
+				}
 				let found: GrammarRule? = walk.grammar_values.get(callee.clone())?.clone()
 				let rule = found
 					?? throw EmitRefused {
 						message: f"There's no rule called `{callee}` in this grammar.",
 						at: null,
 					}
-				if args.len() == 0 {
-					return held
+				let mut given: Vec[String] = []
+				for (at, (arg, value)) in rule.args.iter().zip(args.iter()).enumerate() {
+					let mut owned = arg.ty.clone()
+					owned.is_view = false
+					let mut ty = host.ty_named(walk, owned)
+					if arg.ty.is_view && ty == "String" {
+						ty = "&str"
+					} else if arg.ty.is_view && emit_grammar_plain_bytes(world, arg.ty) {
+						ty = "&[u8]"
+					} else if arg.ty.is_view {
+						ty = f"&{ty}"
+					}
+					let one = members_hold(held, f"{prefix}{at}", field, ty, value, arg.ty.is_view)
+					given.push(f"{emit_text(world, arg.name)} = {one}")
 				}
-				let mut options = ""
-				for option in rule.config {
+				for (at, option) in rule.config.iter().enumerate() {
 					let named = emit_text(world, option.name)
-					let mut value = option.default.clone()
+					let mut value: Expr? = null
 					for c in config {
-						if emit_text(world, c.name) == named {
+						if value == null && emit_text(world, c.name) == named {
 							value = c.value.clone()
 						}
 					}
-					let mut written = EmitOut::empty()
-					self.emit_grammar_value(world, walk, written, host, value)
-					options = f"{options}, {named} = {written.buf}"
-				}
-				for i in 0..<rule.args.len() {
-					if i < args.len() {
-						let arg = rule.args[i]
-						let mut owned = arg.ty.clone()
-						owned.is_view = false
-						let mut ty = host.ty_named(walk, owned)
-						if arg.ty.is_view && ty == "String" {
-							ty = "&str"
-						} else if arg.ty.is_view && emit_grammar_plain_bytes(world, arg.ty) {
-							ty = "&[u8]"
-						} else if arg.ty.is_view {
-							ty = f"&{ty}"
-						}
-						held.push(MembersHeld {
-							callee: callee.clone(),
-							options: options.clone(),
-							param: f"{prefix}{i}",
-							ty: ty,
-							arg: emit_text(world, arg.name),
-							value: args[i].clone(),
-							view: arg.ty.is_view,
-						})
+					match value {
+						one => {
+							let ty = host.ty_named(walk, option.ty)
+							let param = members_hold(
+								held,
+								f"{prefix}_option{at}",
+								field,
+								ty,
+								one,
+								false,
+							)
+							given.push(f"{named} = {param}")
+						},
+						null => {
+							let mut default = EmitOut::empty()
+							self.emit_grammar_value(world, walk, default, host, option.default)
+							given.push(f"{named} = {default.buf}")
+						},
 					}
+				}
+				return f"{callee}({given.join(", ")})"
+			},
+			Pattern::Ref { args, .. } => {
+				if args.len() == 0 {
+					self.emit_pattern(world, walk, written, host, part)
+					return written.buf
 				}
 			},
 			else => {},
 		}
-		return held
+		self.emit_pattern(world, walk, written, host, part)
+		return f"({written.buf})"
 	}
 
 	/// What a `members` call hands its rules (`emit_members_rules`): each
-	/// value of its key and its separator, as the call of the callee would.
+	/// value they are called with, as a call of the rule itself would.
 	fn emit_members_handed[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -2614,38 +2680,32 @@ impl EmitState {
 		host: ref H,
 		pattern: ref Spanned[Pattern],
 	) sync throws {
-		match pattern.node {
-			Pattern::Members { key, sep, .. } => {
-				let mut held = self.members_held(world, walk, host, key, "__wg_key")
-				held.extend(self.members_held(world, walk, host, sep, "__wg_sep"))
-				if held.len() == 0 {
-					return
-				}
-				out.push("(")
-				let mut first = true
-				for one in held {
-					if !first {
-						out.push(", ")
-					}
-					first = false
-					out.push(f"{one.param} = ")
-					if one.view && one.ty == "&str" {
-						// A text goes in as `&str`, owned or lent (#3115).
-						out.push("&*(")
-						self.emit_grammar_value(world, walk, out, host, one.value)
-						out.push(")")
-					} else if one.view {
-						out.push("&(")
-						self.emit_grammar_value(world, walk, out, host, one.value)
-						out.push(")")
-					} else {
-						self.emit_grammar_value(world, walk, out, host, one.value)
-					}
-				}
-				out.push(")")
-			},
-			else => {},
+		let calls = self.members_calls(world, walk, host, pattern)
+		if calls.held.len() == 0 {
+			return
 		}
+		out.push("(")
+		let mut first = true
+		for one in calls.held {
+			if !first {
+				out.push(", ")
+			}
+			first = false
+			out.push(f"{one.param} = ")
+			if one.view && one.ty == "&str" {
+				// A text goes in as `&str`, owned or lent (#3115).
+				out.push("&*(")
+				self.emit_grammar_value(world, walk, out, host, one.value)
+				out.push(")")
+			} else if one.view {
+				out.push("&(")
+				self.emit_grammar_value(world, walk, out, host, one.value)
+				out.push(")")
+			} else {
+				self.emit_grammar_value(world, walk, out, host, one.value)
+			}
+		}
+		out.push(")")
 	}
 
 	/// **An action that ends early with `return`** (Part II 10.1, #1040): its
@@ -2762,38 +2822,80 @@ fn member_text_inside(world: ref EmitWorld, ty: ref Type) -> bool {
 	return member_lists_text(world, ty)
 }
 
-/// One value a `members` key or separator is called with, taken by the
-/// members rules as a parameter (`EmitState::members_held`, #2602).
+/// What the rules of a `members[S]` call (`EmitState::members_calls`): the
+/// key, the separator, each field's value rule, the rules of `null:` and
+/// `unknown:`, and the values all of them are handed, of which the first
+/// `ahead` are the key's and the separator's: a field's rule reads none.
+struct MembersCalls {
+	key: String,
+	sep: String,
+	values: Vec[String],
+	on_null: String?,
+	on_unknown: String?,
+	held: Vec[MembersHeld],
+	ahead: i64,
+}
+
+/// One value a rule of a `members[S]` is called with, taken by the members
+/// rules as a parameter (`EmitState::members_call`, #2602).
 struct MembersHeld {
-	callee: String,
-	options: String,
 	param: String,
 	ty: String,
-	arg: String,
 	value: Expr,
 	view: bool,
 }
 
-/// The parameters of the members rules, `(__wg_key0: &str)`, or nothing.
-fn members_held_params(held: ref Vec[MembersHeld]) -> String {
-	if held.len() == 0 {
-		return ""
-	}
-	let mut all: Vec[String] = []
+/// The parameter `param` of the members rules for `value`, as a call reads
+/// it: the one already held where its type is the same, else one more.
+fn members_hold(
+	mut held: Vec[MembersHeld],
+	param: String,
+	field: i64,
+	ty: String,
+	value: ref Expr,
+	view: bool,
+) -> String {
+	let mut named = param.clone()
 	for one in held {
-		all.push(f"{one.param}: {one.ty}")
+		if one.param == param {
+			if one.ty == ty {
+				return members_held_read(one)
+			}
+			named = f"{param}_{field}"
+		}
 	}
-	return f"({all.join(", ")})"
+	let one = MembersHeld { param: named, ty: ty, value: value.clone(), view: view }
+	let read = members_held_read(one)
+	held.push(one)
+	return read
 }
 
-/// The parameters handed on between the members rules, `(__wg_key0 = __wg_key0)`.
-fn members_held_passed(held: ref Vec[MembersHeld]) -> String {
-	if held.len() == 0 {
-		return ""
+/// A parameter as one members rule hands it on: the engine writes a call in
+/// a closure it may run again, so a value the rules own is handed as a copy.
+fn members_held_read(one: ref MembersHeld) -> String {
+	let copied = one.ty.starts_with("&") || match one.ty {
+		"bool" | "char" | "u8" | "f32" | "f64" => true,
+		"i8" | "i16" | "i32" | "i64" | "isize" => true,
+		"u16" | "u32" | "u64" | "usize" => true,
+		else => false,
 	}
-	let mut all: Vec[String] = []
-	for one in held {
-		all.push(f"{one.param} = {one.param}")
+	return if copied { one.param.clone() } else { f"{one.param}.clone()" }
+}
+
+/// The parameters of the members rules, `__wg_key0: &str`.
+fn members_held_params(held: ref Vec[MembersHeld]) -> Vec[String] {
+	return held.iter().map(fn(one) { f"{one.param}: {one.ty}" }).collect()
+}
+
+/// The parameters handed on between the members rules, `__wg_key0 = __wg_key0`.
+fn members_held_passed(held: ref Vec[MembersHeld]) -> Vec[String] {
+	return held.iter().map(fn(one) { f"{one.param} = {members_held_read(one)}" }).collect()
+}
+
+/// A list of parameters or of values in brackets, or nothing for none.
+fn members_in_brackets(all: ref Vec[String]) -> String {
+	if all.len() == 0 {
+		return ""
 	}
 	return f"({all.join(", ")})"
 }

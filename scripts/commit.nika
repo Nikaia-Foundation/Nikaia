@@ -1,7 +1,7 @@
 // A commit of exactly the named files.
 //
-//     nikaia run scripts/commit.nika -- [--dry-run] [--push] [--partial FILE] MESSAGE FILE...
-//     nikaia run scripts/commit.nika -- [--dry-run] [--push] REPORT
+//     nikaia run scripts/commit.nika -- [--dry-run] [--partial FILE] MESSAGE FILE...
+//     nikaia run scripts/commit.nika -- [--dry-run] REPORT
 //
 // **The message form** (owner, 2026-12-27: a builder writes no report fields)
 // is what a builder uses: MESSAGE is the whole commit message (subject, then
@@ -24,10 +24,9 @@
 // and leaves the commit local: it writes `Pushed: local <sha>` into the report
 // and prints `committed <sha8> local` (owner, 2026-10-31: the driver runs the
 // whole suite on builders' commits and pushes them when it is green).
-// `--push` also pushes `origin develop` fast-forward only (no rebase), writes
-// `Pushed: <sha>` (or `rejected`) and prints `committed <sha8> pushed|rejected`;
-// a rejected push prints `PUSH REJECTED <sha>` first. `--dry-run` prints the
-// message only.
+// It never pushes: only a checked package reaches `develop`. An option it does
+// not know, `--push` too, is refused before anything is committed.
+// `--dry-run` prints the message only.
 //
 // **Only the listed files** (#1792): the commit is made through a private
 // index read from HEAD (`GIT_INDEX_FILE`), so a file another agent staged is
@@ -444,18 +443,18 @@ fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
     let mut dry = false
-    let mut push = false
     let mut parts: Vec[String] = []
     let mut words: Vec[String] = []
     let mut i = 1
     while i < args.len() {
         if args[i] == "--dry-run" {
             dry = true
-        } else if args[i] == "--push" {
-            push = true
         } else if args[i] == "--partial" && i + 1 < args.len() {
             parts.push(args[i + 1].clone())
             i += 1
+        } else if args[i].starts_with("--") {
+            println(f"REFUSED: no option {args[i]}; this script commits locally and never pushes (a package goes to its queue branch, docs/supervisor.md)")
+            process::exit(2)
         } else {
             words.push(args[i].clone())
         }
@@ -464,8 +463,8 @@ fn main() throws {
     // A message and at least one file, else one REPORT.
     let direct = words.len() > 1 || (words.len() == 1 && parts.len() > 0)
     if words.len() == 0 {
-        println("usage: nikaia run scripts/commit.nika -- [--dry-run] [--push] [--partial FILE] MESSAGE FILE...")
-        println("       nikaia run scripts/commit.nika -- [--dry-run] [--push] REPORT")
+        println("usage: nikaia run scripts/commit.nika -- [--dry-run] [--partial FILE] MESSAGE FILE...")
+        println("       nikaia run scripts/commit.nika -- [--dry-run] REPORT")
         println(commit_where_reports())
         process::exit(2)
     }
@@ -606,13 +605,6 @@ fn main() throws {
     let sha = commit_git(["rev-parse", "HEAD"])
     let short = commit_git(["rev-parse", "--short=8", "HEAD"])
     commit_record(sha)
-    if !push {
-        if !direct { commit_put_pushed(place, path, report, f"local {sha}") }
-        println(f"committed {short} local")
-        return
-    }
-    let pushed = process::command("git", ["push", "origin", "HEAD:develop"]).run().ok
-    if !direct { commit_put_pushed(place, path, report, if pushed { sha.clone() } else { "rejected" }) }
-    if !pushed { println(f"PUSH REJECTED {sha}") }
-    println(f"committed {short} {if pushed { "pushed" } else { "rejected" }}")
+    if !direct { commit_put_pushed(place, path, report, f"local {sha}") }
+    println(f"committed {short} local")
 }

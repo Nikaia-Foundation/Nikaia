@@ -1,0 +1,90 @@
+exit 0
+applet/index.html
+assets/css/nikaia.css
+base85n/index.html
+index.html
+index/ap/applet.toml
+index/ba/base85n.toml
+the index file as it was: true
+index.html:
+<main class="container-lg markdown-body"><h1>Packages</h1>
+		<div class="search">
+		<pagefind-searchbox placeholder="Search the packages"></pagefind-searchbox>
+		<pagefind-filter-dropdown filter="licence" label="Licence"></pagefind-filter-dropdown>
+		</div>
+		<table>
+		<thead><tr><th>Package</th><th>Newest version</th><th>Description</th></tr></thead>
+		<tbody>
+		<tr><td><a href="/applet/">applet</a></td><td>1.0.0</td><td>Shows &lt;script&gt;alert(1)&lt;/script&gt; &amp; more</td></tr>
+		<tr><td><a href="/base85n/">base85n</a></td><td>0.2.0</td><td>Base85 text for bytes</td></tr>
+		</tbody>
+		</table></main></div>
+</body>
+</html>
+
+applet/index.html:
+<main class="container-lg markdown-body"><div data-pagefind-body>
+		<h1>applet</h1>
+		<p>Shows &lt;script&gt;alert(1)&lt;/script&gt; &amp; more</p>
+		<table>
+		<tbody>
+		<tr><th>Newest version</th><td>1.0.0</td></tr>
+		<tr><th>Licence</th><td data-pagefind-filter="licence">MIT</td></tr>
+		<tr><th>Repository</th><td>javascript:alert(1)</td></tr>
+		<tr><th>Owners</th><td>eve</td></tr>
+		</tbody>
+		</table>
+		<h2>Dependencies</h2>
+		<table>
+		<thead><tr><th>Package</th><th>Range</th><th>Public</th></tr></thead>
+		<tbody>
+		<tr><td><a href="/base85n/">base85n</a></td><td>^0.2</td><td>yes</td></tr>
+		<tr><td>gone</td><td>1</td><td>no</td></tr>
+		</tbody>
+		</table>
+		<h2>Versions</h2>
+		<table data-pagefind-ignore>
+		<thead><tr><th>Version</th><th>Nikaia</th><th>State</th></tr></thead>
+		<tbody>
+		<tr><td>1.0.0</td><td>0.0.1800</td><td>offered</td></tr>
+		</tbody>
+		</table>
+		</div>
+		<p>From the <a href="/index/ap/applet.toml">package's file in the index</a>.</p></main></div>
+</body>
+</html>
+
+base85n/index.html:
+<main class="container-lg markdown-body"><div data-pagefind-body>
+		<h1>base85n</h1>
+		<p>Base85 text for bytes</p>
+		<table>
+		<tbody>
+		<tr><th>Newest version</th><td>0.2.0</td></tr>
+		<tr><th>Licence</th><td data-pagefind-filter="licence">Apache-2.0</td></tr>
+		<tr><th>Repository</th><td><a href="https://github.com/ada/base85n" rel="nofollow noopener">https://github.com/ada/base85n</a></td></tr>
+		<tr><th>Owners</th><td>ada, grace</td></tr>
+		</tbody>
+		</table>
+		<h2>Dependencies</h2>
+		<table>
+		<thead><tr><th>Package</th><th>Range</th><th>Public</th></tr></thead>
+		<tbody>
+		<tr><td>none</td><td></td><td></td></tr>
+		</tbody>
+		</table>
+		<h2>Versions</h2>
+		<table data-pagefind-ignore>
+		<thead><tr><th>Version</th><th>Nikaia</th><th>State</th></tr></thead>
+		<tbody>
+		<tr><td>0.3.0</td><td>0.0.1800</td><td>yanked: reads &lt;past&gt; the end</td></tr>
+		<tr><td>0.2.0</td><td>0.0.1800</td><td>offered</td></tr>
+		</tbody>
+		</table>
+		</div>
+		<p>From the <a href="/index/ba/base85n.toml">package's file in the index</a>.</p></main></div>
+</body>
+</html>
+
+ap/apple.toml: the file is of the package applet
+exit 1

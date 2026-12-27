@@ -163,6 +163,24 @@ pub struct CheckLambdaLet {
 	pub branch: Vec[(i64, i64)],
 }
 
+/// A `match` over a name an enclosing arm bound (#4875): where it stands.
+pub struct CheckPartMatch {
+	/// The body of the arm that bound the name.
+	pub arm: i64,
+	/// The name.
+	pub name: String,
+	/// The subject, as the expression read.
+	pub value: i64,
+	/// How many arms the `match` has.
+	pub arms: i64,
+	/// How many bodies that may run again it stands in.
+	pub repeats: i64,
+	/// How many changes were noted before its arms.
+	pub changed: i64,
+	/// The names bound between that arm's pattern and the `match`.
+	pub inside: collections::BTreeSet[String],
+}
+
 /// **What the walk of a body keeps beside the scope**: see the Rust `Checker`'s
 /// history for each field's reason; the comments here say what it is.
 pub struct CheckFlow {
@@ -395,6 +413,12 @@ pub struct CheckFlow {
 	/// how many branches (#1140). A `match`, and an `if` with an `else`; an
 	/// `if` without one is not here, its other way is to go past it.
 	pub choice_arms: collections::BTreeMap[i64, i64],
+	/// **The `match`es over a name an enclosing arm bound** (#4875), for the
+	/// arm that has to know whether every arm in there takes the part.
+	pub part_matches: Vec[CheckPartMatch],
+	/// The arms of such a `match` that take its subject: the subject's id, the
+	/// arm's body, and the names of the parts taken.
+	pub part_takers: Vec[(i64, i64, collections::BTreeSet[String])],
 	/// Which read an expression is, by the expression's id (ADR-collections-v4 D12).
 	pub read_index: collections::BTreeMap[(i64, i64), i64],
 	/// `??`s that may lend their left side (ADR-279 D5).
@@ -403,6 +427,15 @@ pub struct CheckFlow {
 	pub pending_concatenations: Vec[CheckPendingConcat],
 	/// Handles handed on by value, duplicated if read again (#1502).
 	pub pending_handles: Vec[CheckPendingHandle],
+	/// The names of this body that keep a lambda for later (#5724).
+	pub keepers: Vec[CheckKeeper],
+	/// The calls of a local that is code, `f` in `f(1)`, which are no reads of
+	/// the name in `reads_on_paths` (#5724).
+	pub code_calls: Vec[CheckRead],
+	/// The `NK2105`s of a value handed over while such a name is still used,
+	/// with the bytes the taking starts and ends at: said where no `NK2305`
+	/// refuses the same hand-over (#5724).
+	pub kept_moves: Vec[(i64, i64, CheckFinding)],
 	/// Whether the function starts an `async` task: one borrows the handles
 	/// it is handed until its group ends, so none is moved there (#1502).
 	pub starts_async: bool,
@@ -738,7 +771,7 @@ pub struct CheckFlow {
 	/// **The values a choice a view keeps hands on out of a `match`** (#5214),
 	/// by the node of what the `match` is over: the value's node, and the
 	/// arm's body with the name it binds there.
-	pub part_matches: collections::BTreeMap[i64, Vec[(i64, i64, String)]],
+	pub arm_parts: collections::BTreeMap[i64, Vec[(i64, i64, String)]],
 	/// Those values, by their nodes: each is a part of a place that stands
 	/// where the choice does.
 	pub place_parts: collections::BTreeSet[i64],
@@ -974,6 +1007,10 @@ pub struct CheckFlow {
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
 	/// **Where an untyped `let` bound a lambda** (#5545), by the lambda.
 	pub lambda_lets: collections::BTreeMap[i64, CheckLambdaLet],
+	/// **Where a lambda an untyped `let` bound was handed to a parameter that
+	/// only runs it** (#5663), by the lambda's node: the arguments, each with
+	/// the closure between that it needs once a later use keeps the lambda.
+	pub lambda_runs: collections::BTreeMap[i64, Vec[(i64, FactKeptRun?)]],
 	/// **The bindings from outside a task that its body names** (ADR-async-v7
 	/// D8, #3026), by the task's node: the name and the binding, each once.
 	/// The main line may not change one in the task's window.
@@ -1133,10 +1170,15 @@ impl CheckFlow {
 			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),
+			part_matches: Vec(),
+			part_takers: Vec(),
 			read_index: collections::BTreeMap(),
 			pending_coalesces: Vec(),
 			pending_concatenations: Vec(),
 			pending_handles: Vec(),
+			keepers: Vec(),
+			code_calls: Vec(),
+			kept_moves: Vec(),
 			starts_async: false,
 			declared_options: collections::BTreeSet(),
 			writing_index: false,
@@ -1237,7 +1279,7 @@ impl CheckFlow {
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
-			part_matches: collections::BTreeMap(),
+			arm_parts: collections::BTreeMap(),
 			place_parts: collections::BTreeSet(),
 			viewed_parts: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
@@ -1312,6 +1354,7 @@ impl CheckFlow {
 			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
 			lambda_lets: collections::BTreeMap(),
+			lambda_runs: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],
 			statement_changes: collections::BTreeMap(),

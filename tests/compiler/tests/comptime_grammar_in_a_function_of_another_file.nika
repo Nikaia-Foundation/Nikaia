@@ -1,0 +1,49 @@
+// Known defect: A `comptime` over a grammar inside a function other than `main` is refused (#5014)
+//
+// The same in a program of several files and packages: the `comptime` stands
+// in a function of the file beside the grammar's, or of a dependency.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"fn more(n: i64) -> i64 { return n + 100 }\n\npub grammar Num {\n\tentry rule n -> i64 = d:dec[i64](digit+) -> { more(d) }\n}\n\npub fn seven() -> i64 {\n\tcomptime S: i64 = Num::n(\"7\")\n\treturn S\n}\n\npub fn twice(n: i64) -> i64 sync { return n * 2 }\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/size.nika",
+		tmp,
+		"use lib\n\ngrammar Size {\n\tentry rule size -> i64 = n:dec[i64](digit+) -> { lib::twice(plus(n)) }\n}\n",
+	)
+	fs::write(
+		"app/src/beside.nika",
+		tmp,
+		"fn plus(n: i64) -> i64 { return n + 1 }\n\nfn beside() -> i64 {\n\tcomptime B: i64 = Size::size(\"4\")\n\treturn B\n}\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tprintln(f\"{beside()} {lib::seven()}\")\n}\n",
+	)
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}

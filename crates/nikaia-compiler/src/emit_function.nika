@@ -47,6 +47,15 @@ struct EmitTyParts {
 	variants: bool,
 }
 
+fn emit_no_parts() -> EmitTyParts {
+	return EmitTyParts {
+		held: collections::BTreeSet(),
+		viewed: collections::BTreeSet(),
+		known: true,
+		variants: false,
+	}
+}
+
 /// What `emit_how` reads about the signature being written; owned, so it can
 /// be passed on.
 pub struct EmitSig {
@@ -726,12 +735,7 @@ impl EmitState {
 			return false
 		}
 		let of = emit_text(world, source.ty.name)
-		let mut held = EmitTyParts {
-			held: collections::BTreeSet(),
-			viewed: collections::BTreeSet(),
-			known: true,
-			variants: false,
-		}
+		let mut held = emit_no_parts()
 		self.emit_ty_parts(world, Ty::Named { name: of.clone(), args: [], view: false }, held)
 		// Whether the signature alone tells the place's type from the source's.
 		let mut apart = written
@@ -740,12 +744,7 @@ impl EmitState {
 			if pair.second != name {
 				continue
 			}
-			let mut kept = EmitTyParts {
-				held: collections::BTreeSet(),
-				viewed: collections::BTreeSet(),
-				known: true,
-				variants: false,
-			}
+			let mut kept = emit_no_parts()
 			if pair.first == "self" {
 				self.emit_ty_parts(
 					world,
@@ -945,10 +944,48 @@ impl EmitState {
 				}
 			},
 			Ty::Count(_) => {},
+			// A run of a list or of an array.
+			Ty::Pointed { slice, .. } => {
+				if slice {
+					out.viewed.insert("Vec")
+					out.viewed.insert("Array")
+				} else {
+					out.known = false
+				}
+			},
 			else => {
 				out.known = false
 			},
 		}
+	}
+
+	/// **Whether a result reads only what the parameter's views view** (#5499):
+	/// `g(p: ref Pair, q: ref Vec[i64]) -> Pair` handing back `p.b` and `q`,
+	/// `Pair` a struct that holds nothing of a type the result views. The loan
+	/// of the parameter is then the call's, `p: &Pair<'r, 'r>`.
+	fn emit_result_reads_through(
+		ref self,
+		world: ref EmitWorld,
+		param: ref Type,
+		ret_type: ref Type?,
+	) -> bool {
+		let result = ret_type ?? return false
+		if !self.carries_a_view(world, param)
+			|| !self.borrows(world, param.name)
+			|| param.is_nullable
+			|| !param.generics.is_empty() {
+			return false
+		}
+		let mut held = emit_no_parts()
+		let of = Ty::Named { name: emit_text(world, param.name), args: [], view: false }
+		self.emit_ty_parts(world, of, held)
+		let mut kept = emit_no_parts()
+		self.emit_ty_parts(world, written_ty(world.words, world.aliases, result), kept)
+		return held.known
+			&& kept.known
+			&& !held.held.contains("String")
+			&& !held.held.contains("Bytes")
+			&& !kept.viewed.iter().any(fn(viewed) { held.held.contains(viewed) })
 	}
 
 	/// A function or a method, with its signature and body.
@@ -1757,7 +1794,16 @@ impl EmitState {
 						// hands it unwrapped, `Some(view)`, not `EitherText`.
 						ty.either = false
 					}
-					let lifted = is_source && shared && !source_nested && !elements_at.contains(k)
+					let through = is_source
+						&& !changes
+						&& ((source_kept && kept_lt.params() == "'k")
+								|| (shared && several_at.contains(k)))
+						&& self.emit_result_reads_through(world, each.ty, ret_type)
+					let lifted = is_source
+						&& shared
+						&& !source_nested
+						&& !through
+						&& !elements_at.contains(k)
 					let nested = emit_store_source(stores, pname) && self.emit_store_nested(
 						world,
 						args,
@@ -1785,7 +1831,7 @@ impl EmitState {
 							reference = "&'a "
 						} else if lifted {
 							reference = "&'r "
-						} else if is_source && source_kept {
+						} else if is_source && source_kept && !through {
 							reference = "&'k "
 						} else {
 							reference = "&"
@@ -1806,6 +1852,9 @@ impl EmitState {
 					let mut how = self.emit_how(sig, each.name, pname, viewed, read_only)
 					if source_kept && several_at.contains(k) {
 						how = kept_lt
+					}
+					if through && source_kept {
+						how = EmitLifetimes::WithinKept
 					}
 					if nested && (ty.is_view || reference == "&") {
 						how = EmitLifetimes::Inner
@@ -1878,7 +1927,7 @@ impl EmitState {
 						walk.in_parameter = true
 						let mut position = how
 						if is_source && shared {
-							if source_nested {
+							if source_nested || through {
 								position = EmitLifetimes::Within
 							} else if lifted_whole {
 								position = EmitLifetimes::SharedIn

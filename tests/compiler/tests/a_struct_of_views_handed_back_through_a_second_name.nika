@@ -1,0 +1,102 @@
+// Known defect: A struct of views handed back through a second name is refused as kept (#5500)
+//
+// ADR-views-v5 D8: a result points into the parameters that reach it, however
+// many names, branches or fields of another struct the literal went through.
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+
+struct Outer {
+	p: Pair,
+}
+
+fn renamed(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	let last = out
+	return last
+}
+
+fn renamed_twice(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	let next = out
+	let last = next
+	last
+}
+
+fn as_the_tail(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	out
+}
+
+fn in_a_branch(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	if x.len() < 5 {
+		let last = out
+		return last
+	}
+	return Pair { a: y, b: x }
+}
+
+fn chosen(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	return if x.len() > 5 { Pair { a: y, b: x } } else { out }
+}
+
+fn made_in_a_branch(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = if x.len() > 5 { Pair { a: y, b: x } } else { Pair { a: x, b: y } }
+	let last = out
+	return last
+}
+
+fn assigned(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let mut last = Pair { a: x, b: x }
+	if x.len() < 5 {
+		last = Pair { a: x, b: y }
+	}
+	return last
+}
+
+fn assigned_by_name(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	let mut last = Pair { a: x, b: x }
+	if x.len() < 5 {
+		last = out
+	}
+	return last
+}
+
+fn out_of_a_field(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Outer { p: Pair { a: x, b: y } }
+	return Pair { a: out.p.a, b: out.p.b }
+}
+
+fn through_a_field(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let out = Pair { a: x, b: y }
+	let held = Outer { p: out }
+	let again = held
+	return again.p
+}
+
+fn into_a_field(x: ref Vec[i64], y: ref Vec[i64]) -> Outer {
+	let out = Pair { a: x, b: y }
+	let last = out
+	return Outer { p: last }
+}
+
+fn main() throws {
+	let one = [1]
+	let two = [2, 3]
+	println(renamed(one, two).b.len())
+	println(renamed_twice(one, two).b.len())
+	println(as_the_tail(one, two).b.len())
+	println(in_a_branch(one, two).b.len())
+	println(chosen(one, two).b.len())
+	println(made_in_a_branch(one, two).b.len())
+	println(assigned(one, two).b.len())
+	println(assigned_by_name(one, two).b.len())
+	println(out_of_a_field(one, two).b.len())
+	println(through_a_field(one, two).b.len())
+	println(into_a_field(one, two).p.b.len())
+	println(renamed([1], [2, 3]).b.len())
+}

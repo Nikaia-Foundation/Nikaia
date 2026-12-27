@@ -147,7 +147,8 @@ impl CheckComparable {
 	/// **Whether its values copy (`Clone`)** (Part I 4.7, #1245): what
 	/// `.clone()` on the type does today. A task's handle and a lock do not;
 	/// a container, a tuple, an option and a declared type copy where their
-	/// parts do; a type parameter where it is bound by `Clone`.
+	/// parts do, and a part that is a view always does, whatever it points
+	/// at (#5447); a type parameter where it is bound by `Clone`.
 	pub fn clones(
 		ref self,
 		ty: ref Ty,

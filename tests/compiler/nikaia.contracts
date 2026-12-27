@@ -102,6 +102,12 @@ signature = "(ref self) -> String"
 pub = true
 signature = "(ref self) -> String"
 
+[fn."SharedCountApart::text"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
 [fn."Store::count"]
 pub = true
 sync = true
@@ -392,6 +398,14 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["x: borrowed", "f: borrowed"]
 signature = "(x: ref LentItem, f: fn(ref LentItem) -> i64 sync) -> i64"
 
+[fn."lent_list_lengths"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+views = ["first: borrowed", "second: borrowed"]
+signature = "(first: ref LentWords, second: ref LentWords) -> Vec[i64]"
+
 [fn."limits_beside"]
 pub = true
 sync = "inferred"
@@ -602,6 +616,68 @@ panics = false
 touches = []
 views = ["x: borrowed", "<result>: borrowed"]
 signature = "[T](x: ref T) -> T from x"
+
+[fn."shared_count_apart"]
+sync = "inferred"
+locks = "?"
+panics = false
+touches = []
+signature = "() -> SharedCountApart"
+
+[fn."shared_count_bump"]
+sync = "inferred"
+locks = true
+panics = true
+touches = ["lock write"]
+views = ["all: borrowed"]
+signature = "(all: ref SharedCountHits)"
+
+[fn."shared_count_bumped"]
+pub = true
+sync = "inferred"
+locks = true
+panics = true
+touches = ["lock read", "lock write"]
+signature = "() -> i64"
+
+[fn."shared_count_by_a_method"]
+pub = true
+sync = "inferred"
+locks = "?"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."shared_count_in_a_keep"]
+pub = true
+sync = "inferred"
+locks = "?"
+panics = false
+touches = []
+signature = "() -> String"
+
+[fn."shared_count_in_a_task"]
+pub = true
+throws = ["?"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "() -> String"
+
+[fn."shared_count_made"]
+sync = "inferred"
+locks = "?"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> SharedCountTree"
+
+[fn."shared_count_read"]
+pub = true
+sync = "inferred"
+locks = "?"
+panics = false
+touches = []
+signature = "() -> String"
 
 [fn."shelved"]
 pub = true
@@ -920,6 +996,13 @@ compares = true
 equates = true
 hashes = true
 
+[type."LentWords"]
+pub = true
+fields = ["pub words: Vec[String]"]
+compares = true
+equates = true
+hashes = true
+
 [type."LimitsBeside"]
 pub = true
 fields = ["pub depth: i64", "pub bytes: i64"]
@@ -1039,6 +1122,29 @@ compares = true
 equates = true
 hashes = true
 tethered = ["Str"]
+
+[type."SharedCountApart"]
+fields = ["n: Shared[i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SharedCountHits"]
+fields = ["hits: SharedMut[i64]"]
+
+[type."SharedCountTree"]
+fields = ["name: String", "n: Shared[i64]"]
+compares = true
+equates = true
+hashes = true
+
+[type."SharedCountView"]
+fields = ["of: ref SharedCountTree"]
+compares = true
+equates = true
+hashes = true
+copies = true
+tethered = ["of"]
 
 [type."Shelf"]
 pub = true

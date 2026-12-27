@@ -1128,6 +1128,13 @@ fn check_core_call_unresolved[H: CheckHost](
 				if paused {
 					state.facts.run_lambda_calls.insert(id_of(func) as i64)
 				}
+				// **And the function around it pauses with that call** (#5663),
+				// as it does with one of a kept value: the type a use gave the
+				// lambda says so, not a word of its body.
+				if paused && state.current != null && state.facts.let_lambdas.contains_key(id) {
+					check_core_args_code_said(state, state.current?.clone() ?? "", true, false)
+					state.a_pausing_method_in_a_sync_body(name, FnContract::empty(), span)
+				}
 				// **A parameter of code fails with what its callers hand
 				// it** (ADR-351 D1, D4).
 				let current: String = state.current?.clone() ?? ""
@@ -2274,8 +2281,12 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A `comptime` parameter is handed a build-time value** (ADR-333 D3):
 	// the call goes to the copy made for it.
-	if !key.contains("::") && state.comptime_params.contains_key(key) {
-		check_core_value_copies(state, world, host, key, func, args, span, null)
+	if !key.contains("::") {
+		let taken = check_core_comptime_taken(state, world, key)
+		if taken != null {
+			let into = taken ?? return Ty::Unknown
+			check_core_value_copies(state, world, host, key, into, func, args, span, null)
+		}
 	}
 	// **A library's `comptime` parameter** (ADR-333 D3): `regex::compile`'s
 	// pattern (ADR-regex-v2 D3, D4).
@@ -2701,6 +2712,7 @@ fn check_core_free_call[H: CheckHost](
 	state.declared_callee(world, func, name)
 	if check_core_call_is_variable(func) {
 		state.a_code_alias_read(name, id_of(func) as i64)
+		state.a_code_called(name, span)
 	}
 	// **A kept function value called by name.**
 	if check_core_call_is_variable(func) && !state.run_code.contains(name) {

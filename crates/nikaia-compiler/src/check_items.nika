@@ -1064,6 +1064,9 @@ struct ItemMember {
 /// What a member holds inline, once the type it is in is read.
 struct ItemInline {
 	member: String,
+	/// The type's name where it is written plainly (`rebuild_plain_written`),
+	/// `""` else.
+	plain: String,
 	inline: collections::BTreeSet[String],
 }
 
@@ -1214,14 +1217,61 @@ fn item_declared_type_name(file: ref ParsedView, node: ref Item) -> String? {
 	}
 }
 
+/// **The enums a box takes a constant of** (ADR-246 D6): those with a variant
+/// without values. One with a teardown of its own is none, since every value
+/// of it ends with its teardown, and a name declared twice is none unless
+/// both are.
+fn item_leafed_enums(files: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	let mut leafed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut others: collections::BTreeSet[String] = collections::BTreeSet()
+	for file in files {
+		for item in file.items {
+			match item.node {
+				Item::Enum { name, variants, .. } => {
+					if item_has_a_leaf(variants) {
+						leafed.insert(file.text(name))
+					} else {
+						others.insert(file.text(name))
+					}
+				},
+				Item::Struct { name, .. } => { others.insert(file.text(name)) },
+				Item::Impl { trait_name, target, .. } => {
+					let written = trait_name ?? continue
+					let named = file.text(written)
+					if named == "Drop" || named == "Cleanup" {
+						others.insert(file.text(target.name))
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for name in others {
+		leafed.remove(name)
+	}
+	return leafed
+}
+
+/// Whether one of `variants` is written without values.
+fn item_has_a_leaf(variants: ref Vec[EnumVariant]) -> bool {
+	for v in variants {
+		match v.fields {
+			VariantFields::Unit => { return true },
+			else => {},
+		}
+	}
+	return false
+}
+
 /// **A type that holds itself holds itself through a box the compiler
 /// writes** (ADR-246 D1): a field is boxed where what it holds inline
 /// reaches back to the type that declares it. Recorded into `boxed` for
-/// every type of `files`.
+/// every type of `files`; handed back are those of them whose box takes a
+/// variant without values as a constant (ADR-246 D6).
 fn item_contain_themselves(
 	files: ref Vec[ParsedView],
 	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
-) {
+) -> ConstantBoxes {
 	// A declared generic type is seen through (ADR-294).
 	let mut generics: collections::BTreeMap[String, ItemGeneric] = collections::BTreeMap()
 	for file in files {
@@ -1256,20 +1306,24 @@ fn item_contain_themselves(
 			for held in item_members_of(file, item.node) {
 				let mut inline: collections::BTreeSet[String] = collections::BTreeSet()
 				item_held_inline(file, held.ty, generics, inline)
-				entry.push(ItemInline { member: held.member.clone(), inline: inline })
+				let plain = if rebuild_plain_written(held.ty) { file.text(held.ty.name) } else { "" }
+				entry.push(ItemInline { member: held.member.clone(), plain: plain, inline: inline })
 			}
 			members.insert(name.clone(), entry)
 		}
 	}
-	item_box_what_reaches(members, boxed)
+	return item_box_what_reaches(members, item_leafed_enums(files), boxed)
 }
 
 /// Records into `boxed` each member of `members` whose type reaches back to
-/// the type that declares it.
+/// the type that declares it; handed back are those of them that hold one of
+/// `leafed` plainly, whose box takes a constant (ADR-246 D6).
 fn item_box_what_reaches(
 	members: ref collections::BTreeMap[String, Vec[ItemInline]],
+	leafed: ref collections::BTreeSet[String],
 	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
-) {
+) -> ConstantBoxes {
+	let mut constant = ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() }
 	let mut holds: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (name, fields) in members {
 		let mut all: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1290,30 +1344,49 @@ fn item_box_what_reaches(
 				let mut set = item_boxed_set(boxed, name)
 				set.insert(f.member.clone())
 				boxed.insert(name.clone(), set)
+				if leafed.contains(f.plain) {
+					let mut leaves = item_boxed_set(constant.members, name)
+					leaves.insert(f.member.clone())
+					constant.members.insert(name.clone(), leaves)
+					constant.types.insert(f.plain.clone())
+				}
 			}
 		}
 	}
+	return constant
 }
 
-/// **Every type's boxed members, by its name**: those of the types `files`
-/// declare, and of another package's where `own` has none of the name.
+/// **Every type's boxed members, by its name**, recorded into `boxed`: those
+/// of the types `files` declare, and of another package's where `own` has
+/// none of the name. Handed back are those whose box takes a constant
+/// (`item_contain_themselves`).
 pub fn item_boxed_of(
 	files: ref Vec[ParsedView],
 	own: ref Ledger,
 	library: ref Ledger,
-) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
-	let mut elsewhere: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-	item_contain_themselves_elsewhere(library, elsewhere)
-	item_contain_themselves_elsewhere(own, elsewhere)
-	let mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-	for (path, members) in elsewhere {
-		let name = path.rsplit("::").next() ?? continue
-		if !own.types.contains_key(name) {
+	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> ConstantBoxes {
+	let mut constant = item_contain_themselves(files, boxed)
+	for ledger in [own, library] {
+		let mut elsewhere: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+		let there = item_contain_themselves_elsewhere(ledger, elsewhere)
+		for (path, members) in elsewhere {
+			let name = path.rsplit("::").next() ?? continue
+			if own.types.contains_key(name) || boxed.contains_key(name) {
+				continue
+			}
 			boxed.insert(name.clone(), members.clone())
+			let leaves = there.members.get(path) ?? continue
+			constant.members.insert(name.clone(), leaves.clone())
+		}
+		for path in there.types {
+			let name = path.rsplit("::").next() ?? continue
+			if !own.types.contains_key(name) {
+				constant.types.insert(name.clone())
+			}
 		}
 	}
-	item_contain_themselves(files, boxed)
-	return boxed
+	return constant
 }
 
 /// **The same of another package's types** (#4183), read from what its ledger
@@ -1323,7 +1396,7 @@ pub fn item_boxed_of(
 fn item_contain_themselves_elsewhere(
 	ledger: ref Ledger,
 	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
-) {
+) -> ConstantBoxes {
 	let mut members: collections::BTreeMap[String, Vec[ItemInline]] = collections::BTreeMap()
 	for (name, contract) in ledger.types {
 		if !name.contains("::") {
@@ -1346,13 +1419,34 @@ fn item_contain_themselves_elsewhere(
 		}
 		members.insert(name.clone(), entry)
 	}
-	item_box_what_reaches(members, boxed)
+	return item_box_what_reaches(members, item_leafed_elsewhere(ledger), boxed)
+}
+
+/// `item_leafed_enums` of the types a ledger writes.
+fn item_leafed_elsewhere(ledger: ref Ledger) -> collections::BTreeSet[String] {
+	let mut leafed: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, contract) in ledger.types {
+		if name.contains("::") && contract.variants.iter().any(fn(variant) { variant.holds.is_empty() }) {
+			leafed.insert(name.clone())
+		}
+	}
+	for teardown in ["Drop", "Cleanup"] {
+		let ended = ledger.implementations.get(teardown) ?? continue
+		for name in ended {
+			leafed.remove(name)
+		}
+	}
+	return leafed
 }
 
 fn item_inline_elsewhere(ledger: ref Ledger, member: String, ty: ref Ty) -> ItemInline {
 	let mut inline: collections::BTreeSet[String] = collections::BTreeSet()
 	item_held_elsewhere(ledger, ty, inline)
-	return ItemInline { member: member, inline: inline }
+	let plain = match ty {
+		Ty::Named { name, args, view } if !view && args.is_empty() => name.clone(),
+		else => "",
+	}
+	return ItemInline { member: member, plain: plain, inline: inline }
 }
 
 /// `item_held_inline` of a type a ledger writes.
@@ -1410,7 +1504,7 @@ impl CheckState {
 				for other in world.beside {
 					files.push(other.clone())
 				}
-				self.facts.boxed_members = item_boxed_of(files, world.own, world.library)
+				self.facts.constant_boxes = item_boxed_of(files, world.own, world.library, self.facts.boxed_members)
 			},
 			given => {
 				for (name, members) in given.boxed_members {
@@ -1418,6 +1512,7 @@ impl CheckState {
 					set.extend(members.clone())
 					self.facts.boxed_members.insert(name.clone(), set)
 				}
+				self.facts.constant_boxes = given.constant_boxes.clone()
 			},
 		}
 	}

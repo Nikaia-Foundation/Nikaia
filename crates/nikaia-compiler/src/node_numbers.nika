@@ -588,14 +588,25 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 		},
 		Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
 			let key2 = numbers_spanned_pattern(key, st)
+			let value2 = numbers_spanned_pattern(value, st)
 			let sep2 = numbers_spanned_pattern(sep, st)
+			let mut on_null2: Spanned[Pattern]? = null
+			match on_null {
+				one => on_null2 = numbers_spanned_pattern(one, st),
+				null => {},
+			}
+			let mut on_unknown2: Spanned[Pattern]? = null
+			match on_unknown {
+				one => on_unknown2 = numbers_spanned_pattern(one, st),
+				null => {},
+			}
 			return Pattern::Members {
 				ty: ty,
 				key: key2,
-				value: value,
+				value: value2,
 				sep: sep2,
-				on_null: on_null,
-				on_unknown: on_unknown,
+				on_null: on_null2,
+				on_unknown: on_unknown2,
 				on_name: on_name,
 				fields: fields,
 			}

@@ -1,0 +1,10 @@
+error[NK1179]: `Cursor.run` only views a list something else keeps, but this is a `Vec[i64]` this body owns.
+  --> tests/a_run_this_body_owns_assigned_to_a_field.nika:8:2
+   |
+ 8 | 	at.run = v
+   |  ^^^^^^^^^^
+   |
+   = note: A view points at values something else keeps, and a value built on this line is gone when the line ends.
+   = note: Passing a list to a parameter lends it automatically; a field doesn't.
+   = help: Declare `run` as `Vec[i64]` if the program builds it while it runs, or fill it from a `comptime`, whose values are built into the program.
+1 type error

@@ -122,6 +122,10 @@ impl EmitHost for Emitter<'_> {
         self.give_ups.rebound.get(&at).copied()
     }
 
+    fn given_up_renamed(&self, at: i64) -> Option<i64> {
+        self.give_ups.renamed.get(&at).copied()
+    }
+
     fn order_of(&self, block: &Block) -> Vec<i64> {
         nikaia_compiler::emit_order::emit_order(block, &self.order_proofs, &self.parsed.interner)
     }

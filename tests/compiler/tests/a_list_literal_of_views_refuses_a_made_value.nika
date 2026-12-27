@@ -1,0 +1,22 @@
+// A value made inside a list of views is held by nothing (#4984); a list
+// declared to own its items still refuses an element of another one.
+struct P { n: String }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn word(n: i64) -> String {
+	return f"w{n}"
+}
+
+fn main() throws {
+	let own = [mk("a"), mk("b")]
+	let views: Vec[ref P] = [own[0], mk("x")]
+	println(views[1].n)
+	let a = word(1)
+	let texts: Vec[ref String] = [a, word(2)]
+	println(texts[1])
+	let kept: Vec[P] = [own[0]]
+	println(kept[0].n)
+}

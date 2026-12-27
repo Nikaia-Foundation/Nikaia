@@ -137,11 +137,14 @@ pub trait CheckHost {
 	/// **What the walk of the file `at` of `beside` says of the copies it
 	/// calls** (ADR-304 D6), and of the package's grammars it enters (#4977),
 	/// keyed in `unrolled` by (grammar, `Bytes` or `String`): a walk that stops
-	/// once the calls are typed.
+	/// once the calls are typed. `copies` are copies of that file's functions
+	/// with a `comptime` parameter (ADR-333 D3) other files ask for, keyed as
+	/// `value_copy_built`: what they call with their values is said too.
 	fn instantiations_beside(
 		ref self,
 		at: i64,
 		modules: ref collections::BTreeSet[String],
+		copies: ref collections::BTreeMap[(String, String), collections::BTreeMap[String, BuildValue]],
 	) -> CheckFacts sync
 }
 

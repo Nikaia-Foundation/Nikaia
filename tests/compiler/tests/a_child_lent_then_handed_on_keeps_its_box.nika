@@ -1,8 +1,8 @@
 // #4763 (ADR-246 D2, D3): a child lent to a call (`leaf(l)`) and then moved
 // into the rebuilt node or handed on stays shut: the lend reads through its
 // box (`boxed::peek`), only the call that takes it opens it. Inserting 1
-// under 3 under 5 asks for the two boxes of the new leaf and one for each
-// node rebuilt on the spine; the weighted sum shows each child in its place.
+// under 3 under 5 asks for one box for each node rebuilt on the spine, none
+// for the leaves without values (ADR-246 D6); the weighted sum shows each child in its place.
 use std::mem
 
 enum Tree { Leaf, Node(Tree, i64, Tree) }

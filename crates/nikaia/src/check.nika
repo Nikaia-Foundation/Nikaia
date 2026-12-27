@@ -109,6 +109,8 @@ struct CheckAsk {
 	harvesting: bool,
 	computes: bool,
 	package: (ref PackageFacts)?,
+	/// The copies of `parsed`'s functions other files ask for (#4987).
+	copies: (ref collections::BTreeMap[(String, String), collections::BTreeMap[String, compiler::BuildValue]])?,
 	made_for: String,
 }
 
@@ -166,6 +168,7 @@ pub fn check_against_in(
 		harvesting: false,
 		computes: true,
 		package: package,
+		copies: null,
 		made_for: "check",
 	}
 	let checked = finish(ask, walked(ask))
@@ -198,6 +201,7 @@ pub fn check_for_the_ledger(
 		harvesting: false,
 		computes: false,
 		package: package,
+		copies: null,
 		made_for: "ledger",
 	})
 }
@@ -210,6 +214,7 @@ fn instantiations_in(
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
 	modules: ref collections::BTreeSet[String],
+	copies: ref collections::BTreeMap[(String, String), collections::BTreeMap[String, compiler::BuildValue]],
 	reads: ref assets::Reads,
 ) -> compiler::CheckFacts sync {
 	let newly = Newly()
@@ -224,6 +229,7 @@ fn instantiations_in(
 		harvesting: true,
 		computes: true,
 		package: null,
+		copies: copies,
 		made_for: "instantiations",
 	}).facts
 }
@@ -354,6 +360,12 @@ fn walked_in(
 	let began = proofs::walk_begins()
 	state.facts.walk.on = began != null
 	state.modules = ask.modules.clone()
+	match ask.copies {
+		null => {},
+		copies => {
+			state.facts.value_copy_built = copies.clone()
+		},
+	}
 	let keys = comptime_run::ProgramKeys::default()
 	let host = Host {
 		parsed: parsed,
@@ -785,6 +797,7 @@ impl compiler::CheckHost for Host {
 		ref self,
 		at: i64,
 		modules: ref collections::BTreeSet[String],
+		copies: ref collections::BTreeMap[(String, String), collections::BTreeMap[String, compiler::BuildValue]],
 	) -> compiler::CheckFacts sync {
 		return instantiations_in(
 			self.beside[at],
@@ -792,6 +805,7 @@ impl compiler::CheckHost for Host {
 			self.own,
 			self.library,
 			modules,
+			copies,
 			self.reads,
 		)
 	}
@@ -938,8 +952,10 @@ impl compiler::CheckWalkedPasses for Host {
 		callees: ref collections::BTreeMap[i64, String],
 		lent_args: ref collections::BTreeSet[i64],
 		read_ahead: ref collections::BTreeSet[i64],
+		copied_views: ref collections::BTreeSet[i64],
 		handed_as: ref collections::BTreeMap[i64, compiler::HandedAs],
 		copied: ref collections::BTreeSet[i64],
+		taking: ref collections::BTreeSet[i64],
 	) -> Vec[compiler::CheckFinding] sync {
 		let ask = compiler::VcAsk {
 			names: self.parsed.interner,
@@ -965,8 +981,10 @@ impl compiler::CheckWalkedPasses for Host {
 			callees: callees,
 			lent_args: lent_args,
 			read_ahead: read_ahead,
+			copied_views: copied_views,
 			handed_as: handed_as,
 			copied: copied,
+			taking: taking,
 		}
 		return findings_of(compiler::vc_analyse(ask, fn(expr) {
 			compiler::emit_holes_literal(self.parsed, self.parsed.interner, expr)
@@ -1089,6 +1107,7 @@ pub fn propagation_against_in(
 		harvesting: false,
 		computes: true,
 		package: package,
+		copies: null,
 		made_for: "propagation",
 	}).facts
 }
@@ -1118,6 +1137,7 @@ pub fn propagation_against_indexed(
 		harvesting: false,
 		computes: computes,
 		package: null,
+		copies: null,
 		made_for: "propagation",
 	}, own_methods).facts
 }

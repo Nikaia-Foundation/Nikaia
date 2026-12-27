@@ -58,6 +58,8 @@ pub enum EmitLifetimes {
 	Each,
 	/// `&` and `'r`: a loan of its own over a buffer named `'r`.
 	Within,
+	/// `&` and `'k`: a loan of its own over what lives as long as the keep.
+	WithinKept,
 	/// `&'static ` and `'a`.
 	StaticIn,
 	/// `&'r ` and `'a`.
@@ -103,6 +105,7 @@ impl EmitLifetimes {
 			EmitLifetimes::Long => "&'long ",
 			EmitLifetimes::Each => "&'e ",
 			EmitLifetimes::Within => "&",
+			EmitLifetimes::WithinKept => "&",
 			EmitLifetimes::StaticIn => "&'static ",
 			EmitLifetimes::SharedIn => "&'r ",
 			EmitLifetimes::KeptIn => "&'k ",
@@ -127,6 +130,7 @@ impl EmitLifetimes {
 			EmitLifetimes::Long => "'long",
 			EmitLifetimes::Each => "'e",
 			EmitLifetimes::Within => "'r",
+			EmitLifetimes::WithinKept => "'k",
 			EmitLifetimes::StaticIn => "'a",
 			EmitLifetimes::SharedIn => "'a",
 			EmitLifetimes::KeptIn => "'a",
@@ -300,6 +304,9 @@ pub struct EmitFlow {
 	/// the body is a closure of its own, so a `return` there hands its value
 	/// out as `Ok(Some(value))`, and the `for` returns it after the parse.
 	pub returns_out: bool,
+	/// **A pattern that only looks, over a boxed field the arm opens itself**
+	/// (#4875): what it would move out of the box it binds by `ref`.
+	pub looks: bool,
 	/// **A `return` gives the value of a block** (ADR-function-reflection-v1
 	/// D3): the lambda of `f.call(service) fn(p) { … }` is written where it
 	/// stands, so its `return` leaves the labelled block of this node, not
@@ -325,6 +332,7 @@ impl EmitFlow {
 			breaks_to: -1,
 			subject_copies: false,
 			returns_out: false,
+			looks: false,
 			value_to: -1,
 		}
 	}
