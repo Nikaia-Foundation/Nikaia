@@ -23172,7 +23172,6 @@ s3{3skN{gJpVl{X`TA%NX}+@0}+@(WBzN=m2%`Mh proved R(h2,h45,c1:1:0:1)
 s4N!.kWgA2USWB63j30u`4h!/hSmrd)B59a~J/=n proved R(h23,h25,c1:1:0:1)
 s4P3`(VPEIREr$`PK8Wj*CoWCar]vNsJ#D`W)C:. proved R(h1,h6,h17,h21,h29,c2:1:0:1,c3:1:1:1,c6:1:4:1,c5:1:7:1)
 s4](!h~IMiabQk+:1(~G1JQ)zt#1kSeO=v/[I(ud proved R(h11,h12,c1:1:0:1)
-trace s53%s7kBG/lUA!RzRdj8Ii}-QV}!AY^3@=L3jRZS
 s6#HJ8h2.fHt]wC*)]0ju~uj~N%-C8^WCZv2+3X@ refuted d4611686018427387905,0,0,0,0,0
 s6TYo~d8e-~6kJor9!prs#d8s)1s?H1#7uQqrR/Z refuted nquot#12=-1,quot#17=-1,v0=0,v1=0,v2=1,v3=0,v4=-16,v5=-1
 trace s6o{38OaI(@~n%*Oq9SmBdIqknZk=[=nJA[+RmhP
@@ -24302,6 +24301,7 @@ vkXmKtq4Lw))Sw%5tHdBx*Jwc{hu*7k$Gr:VA%n$ proved R(h5,h10,h28,h32,h35,h38,c0:1:1:
 vke]qBEszTf)CZ(Wnpk)ohzkq![UI@fBbi~E}`+r proved R(h5,h6,c0:1:1:1)
 vl$]*(zCSXBj]-HV`C:23MsHSa5J-3+BC^74x9fs proved R(h7,h11,c1:1:0:1)
 vl8~TvgkKD~`rMWB6gBya.0MZKPrKGYMYui[#`82 proved R(h4,h28,c1:1:0:1)
+trace vl9EgO:@.%S{UE-tQmM#.c4FBQ6`S^XVghyX8ZXb
 trace vlc3vXv%]VJYHnu3^/Nz`kb@rCM!/KLh`k88~QpC
 vloe{:mj8CCZp##y@rS9jMTWU7b?)!5zP0xx$G4U proved R(h4,h6,c0:1:1:1)
 trace vmEO!O/io%1C{MMns5vbrAlh!Dc7%96nD}Qe}yqE
@@ -25015,7 +25015,6 @@ xyNBU3sVJ([D!0N1}NNvIMKP2Qj6~9=TpSdHt:`h proved R(h5,h6,h30,c0:1:2:1,c1:1:3:1)
 xyOdiWS2lPDqxTtdb=JZM+5.O-w?L$n+Rq/oRYUC invariant tail_adds.nika:TailEffects/rules/proven/eed908e013035bc9add04e1d09f8b9809135a8f16f3740802a0e0bb76aac955d -
 xyX?64(6?k9D}{ViDvVN5u)Bp:gnpJVCeGi=@Z17 refuted d1,0,0,0,0,0,0,-1
 trace xy[6+(9~ecK=`p*C#H-B(Q}x8lCtb(jZ5G6-^!C]
-xy[8lBUWZ)J:pN7N3RLU/LpRMF^kM:~lOB1UM#x= proved S1[R(h9)|R(h4,h10,c1:1:0:1)]
 xy`!ywO].%9-I6S~@C@G81`nVeTrI=h=)w7qPj{8 proved S0[R(h20)|R(h19,h21,c1:1:0:1)]
 xygl5q7]vZs[vmNDzJd%~Low}F${(+iK2=F7yBuJ unknown fourier-motzkin-3+sv-1
 xz)/Q98X~(Bw.1}m93A{L:fedB6G061N[q7RKlET proved S25[R(h7,h93,c1:1:0:1)|R(h6,h94,c0:1:1:1)]

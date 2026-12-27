@@ -743,7 +743,7 @@ fn item_types(
 			}
 		}
 		Item::Comptime { ty, value, .. } => {
-			maybe_written(names, ty, known, span, out)
+			comptime_written(names, ty, known, span, out)
 			widths_written_maybe(names, ty, false, span, out)
 			value_types(names, value, known, views, plain, span, out)
 		}
@@ -1288,6 +1288,19 @@ fn widths_written_maybe(
 	widths_written(names, ty ?? return, at_c, span, out)
 }
 
+// The type of a `comptime`: a run in it is a view of what the build fixed,
+// wherever it stands in the type, so it needs no length (ADR-views-v5 D11,
+// D15).
+fn comptime_written(
+	names: ref winnow_grammar::InternerContext,
+	ty: ref Type?,
+	known: ref collections::BTreeSet[String],
+	span: ref Span,
+	mut out: Vec[Finding],
+) {
+	written_at_the_boundary(names, ty ?? return, known, false, false, true, span, out)
+}
+
 fn maybe_written(
 	names: ref winnow_grammar::InternerContext,
 	ty: ref Type?,
@@ -1382,7 +1395,7 @@ fn block_types(
 				}
 			}
 			Stmt::Comptime { ty, .. } => {
-				maybe_written(names, ty, known, stmt.span, out)
+				comptime_written(names, ty, known, stmt.span, out)
 				widths_written_maybe(names, ty, false, stmt.span, out)
 			}
 			Stmt::For { body, handler, .. } => {
@@ -1457,7 +1470,7 @@ fn written_foreign(
 		written_at(names, ty.generics[0], known, false, span, out)
 		return
 	}
-	written_at_the_boundary(names, ty, known, a_parameter, true, span, out)
+	written_at_the_boundary(names, ty, known, a_parameter, true, false, span, out)
 }
 
 // One written type, and the types inside it. A parameter is the one place an
@@ -1470,17 +1483,19 @@ fn written_at(
 	span: ref Span,
 	mut out: Vec[Finding],
 ) {
-	written_at_the_boundary(names, ty, known, a_parameter, false, span, out)
+	written_at_the_boundary(names, ty, known, a_parameter, false, false, span, out)
 }
 
 // The same, where `at_c` says the type stands at the C boundary: a `ref mut`
 // there is the boundary's own, and checked as the type it points at.
+// `a_comptime` says it stands in the type of a `comptime`.
 fn written_at_the_boundary(
 	names: ref winnow_grammar::InternerContext,
 	ty: ref Type,
 	known: ref collections::BTreeSet[String],
 	a_parameter: bool,
 	at_c: bool,
+	a_comptime: bool,
 	span: ref Span,
 	mut out: Vec[Finding],
 ) {
@@ -1525,6 +1540,7 @@ fn written_at_the_boundary(
 	// **A vector's lane type and count** (ADR-377 D1, D2, `NK1297`).
 	simd_written(names, name, ty, span, out)
 	if !a_parameter
+		&& !a_comptime
 		&& !ty.is_view
 		&& !ty.is_slice
 		&& ty.count == null
@@ -1545,7 +1561,7 @@ fn written_at_the_boundary(
 	}
 	if ty.is_slice {
 		for argument in ty.generics {
-			written_at(names, argument, known, false, span, out)
+			written_at_the_boundary(names, argument, known, false, false, a_comptime, span, out)
 		}
 		return
 	}
@@ -1564,7 +1580,7 @@ fn written_at_the_boundary(
 		}
 	}
 	for argument in ty.generics {
-		written_at(names, argument, known, false, span, out)
+		written_at_the_boundary(names, argument, known, false, false, a_comptime, span, out)
 	}
 	result_written(names, ty.code?.result, known, span, out)
 }

@@ -1,0 +1,12 @@
+// Regression: a `comptime` in a function takes `Array[T]` without a length, as one in the file does (#5494)
+//
+// A run in the type of a `comptime` is a view of data the build fixed,
+// wherever it stands in the type (ADR-views-v5 D11, D15).
+fn main() throws {
+	comptime NS: Array[i64] = [1, 2, 3]
+	comptime MAYBE: Array[String]? = ["a", "bc"]
+	comptime NAMED: (String, Array[i64]) = ("n", [4, 5])
+	println(f"{NS.len()} {NS[1]}")
+	println(f"{(MAYBE ?? return).len()}")
+	println(f"{NAMED.0} {NAMED.1.len()}")
+}
