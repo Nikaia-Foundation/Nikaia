@@ -1,5 +1,4 @@
-// Known defect: A view looked up in a map and given to a `ref String?` field is an internal compiler error (NK1343) (#5200)
-
+// A view looked up in a map is given to an optional `ref` field.
 use std::collections
 
 struct Lent { s: ref String? }

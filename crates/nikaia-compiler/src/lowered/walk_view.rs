@@ -119,7 +119,10 @@ pub fn walk_index(files: &[&BoundsBeside]) -> WalkIndex {
         for name in one.lost.iter() { wv_put(&mut out.fields, nikaia_std::block::Text::from(name.to_string()), file, WalkPart::Lost, nikaia_std::block::Text::from(name.to_string())); }
         for name in one.changed.iter() {
             let root = nikaia_std::index::or(name.split('.').next(), || "");
-            if (name.split('.').count() as i64) == 2 && !root.ends_with("()") { wv_put(&mut out.owned, nikaia_std::block::Text::from(root.to_string()), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string())); } else { wv_put(&mut out.fields, wv_field(name), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string())); }
+            if (name.split('.').count() as i64) == 2 && !root.ends_with("()") {
+                wv_put(&mut out.owned, nikaia_std::block::Text::from(root.to_string()), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string()));
+                wv_put(&mut out.fields, wv_field(name), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string()));
+            } else { wv_put(&mut out.fields, wv_field(name), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string())); }
         }
         for name in one.handed.iter() { wv_put(&mut out.fields, wv_field(name), file, WalkPart::Handed, nikaia_std::block::Text::from(name.to_string())); }
         for (name, _) in one.returns.iter() { wv_put(&mut out.named, wv_last(name), file, WalkPart::Returns, nikaia_std::block::Text::from(name.to_string())); }
@@ -418,11 +421,22 @@ pub fn walk_view_ledger(view: &WalkView, at: i64, ledger: &Ledger) -> Ledger {
     out
 }
 
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut one = wv_beside(false);
+    one.changed.insert(String::from("Other.at"));
+    let files = nikaia_std::block::List::from_array_in([one], nikaia_std::block::place::Block);
+    let index = walk_index(&::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+    if !(index.owned.contains_key("Other")) { nikaia_std::abort::assertion_failed("assert(index.owned.contains_key(\"Other\"))", None, &[]) };
+    if !(index.fields.contains_key("at")) { nikaia_std::abort::assertion_failed("assert(index.fields.contains_key(\"at\"))", None, &[]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn walk_view_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("walk_view::the_last_name_of_a_path_ends_either_kind", __nikaia_test_0),
         ("walk_view::a_written_path_s_field_stands_without_what_is_taken_of_it", __nikaia_test_1),
+        ("walk_view::a_field_of_another_type_is_told_by_its_name_too", __nikaia_test_2),
     ]
 }

@@ -1,0 +1,37 @@
+// A `catch`, an `if` or a `match` left of an operator starts what a function
+// returns: it is the operator's left side, not a statement (#5286).
+enum Refused { Large }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return "too large" }
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 5 {
+		throw Refused::Large
+	}
+	return n
+}
+
+fn caught(n: i64) -> i64 { return (small(n) catch { 2 }) + 1 }
+
+fn chosen(a: bool) -> i64 { return (if a { 1 } else { 2 }) + 2 }
+
+fn matched(a: i64) -> i64 {
+	return (match a {
+		1 => 1,
+		else => 3,
+	}) * 2 + 1
+}
+
+fn compared(a: bool) -> bool { return (if a { 1 } else { 2 }) == 2 }
+
+fn converted(a: bool) -> f64 { return (if a { 1 } else { 2 }) as f64 }
+
+fn main() throws {
+	println(caught(9))
+	println(chosen(true))
+	println(matched(2))
+	println(compared(false))
+	println(converted(true))
+}

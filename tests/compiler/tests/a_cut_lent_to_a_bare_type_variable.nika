@@ -1,0 +1,8 @@
+// Known defect: a cut lent to a bare type variable draws NK1343 (#5288)
+
+fn keep[T](x: T) -> i64 { return 1 }
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	println(keep(ref xs[0..<2]))
+}

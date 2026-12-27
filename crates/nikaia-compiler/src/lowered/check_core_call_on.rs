@@ -1019,10 +1019,10 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
     if !a_place || check_core_call_on_a_lent_run(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { state.facts.lent_runs.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
     let walked: Ty = unviewed_type(&element_walked(unsafe { nikaia_std::proven::read(&found, (0) as usize) }, 1));
     let have: Ty = if walked.text() == "str" { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { walked };
-    let numbers = match have {
+    let numbers = (match have {
         Ty::Named { ref name, .. } => a_number_name(name),
         _ => false,
-    } && match want {
+    }) && match want {
         Ty::Named { ref name, .. } => a_number_name(name),
         _ => false,
     };

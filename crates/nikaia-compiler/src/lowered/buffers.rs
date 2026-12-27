@@ -2312,7 +2312,7 @@ pub(crate) fn note_moved_to(named: &str, args: &[Expr], ask: &BufferAsk<'_, '_, 
 pub(crate) fn note_moved_arguments(contract: &FnContract, receiver: i64, args: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut BufferWalk) {
     if contract.keeps.is_empty() { return; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-    for ((name, _), arg) in signature.params.iter().skip(nikaia_std::count::of(receiver)).zip(args.iter()) { if nikaia_std::list::contains(&contract.keeps, &name) { note_moved(arg, ask, walk); } }
+    for ((name, ty), arg) in signature.params.iter().skip(nikaia_std::count::of(receiver)).zip(args.iter()) { if nikaia_std::list::contains(&contract.keeps, &name) && !ty.is_a_view() { note_moved(arg, ask, walk); } }
 }
 
 pub(crate) const OF_WHOLE: i64 = 0;
@@ -5081,7 +5081,22 @@ pub(crate) fn makes_a_source(arg: &Expr) -> bool {
     }
 }
 
-pub(crate) fn made_in_the_call(arg: &Expr) -> bool { !matches!(arg, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. } | Expr::Path(_, _) | Expr::LitStr { .. } | Expr::LitInt { .. } | Expr::LitFloat { .. } | Expr::LitBool(_, _) | Expr::LitNull(_)) }
+pub(crate) fn made_in_the_call(arg: &Expr) -> bool {
+    match arg {
+        Expr::Variable(_, _) => false,
+        Expr::Field { .. } => false,
+        Expr::SafeField { .. } => false,
+        Expr::Index { .. } => false,
+        Expr::Path(_, _) => false,
+        Expr::LitStr { .. } => false,
+        Expr::LitInt { .. } => false,
+        Expr::LitFloat { .. } => false,
+        Expr::LitBool(_, _) => false,
+        Expr::LitNull(_) => false,
+        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); *op != UnaryOp::Ref || made_in_the_call(expr) },
+        _ => true,
+    }
+}
 
 pub(crate) fn parameter_index(contract: &FnContract, position: &str) -> i64 {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return -1 };

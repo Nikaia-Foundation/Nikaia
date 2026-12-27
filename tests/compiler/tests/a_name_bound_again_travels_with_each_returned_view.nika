@@ -1,5 +1,4 @@
-// Known defect: A local lent into a returned value is an internal compiler error when an inner block binds its name again (NK1343) (#5190)
-
+// A name bound again in an inner block travels with each returned view.
 struct Tree { n: i64 }
 struct V { t: ref Tree }
 

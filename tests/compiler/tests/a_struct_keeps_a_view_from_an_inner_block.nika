@@ -1,0 +1,13 @@
+// A method keeps a view of a value from an inner block in a struct that lives longer.
+struct E { n: i64 }
+struct Last { last: ref E }
+impl Last { fn put(mut self, keep e: ref E) { self.last = e } }
+fn main() throws {
+	let a = E { n: 1 }
+	let mut l = Last { last: a }
+	if a.n == 1 {
+		let b = E { n: 2 }
+		l.put(b)
+	}
+	println(l.last.n)
+}

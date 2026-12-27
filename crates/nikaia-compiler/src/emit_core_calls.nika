@@ -1418,7 +1418,8 @@ impl EmitState {
 			out.push(self.dependency_sum_opened(world, key))
 		}
 		if leaves {
-			self.emit_expr_break_close(out, flow)
+			let held = walk.async_pausing && host.overlaps_user_code() && self.fails_in_the_box(world, key)
+			self.emit_expr_break_close(out, flow, held)
 		} else if fails && flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
 			out.push("?")
@@ -2555,7 +2556,14 @@ impl EmitState {
 		// hands back a boxed future, so it is awaited - and it is never *boxed*
 		// here: a parameter is not a name the recursion graph knows, and what it
 		// holds is already behind a pointer.
-		let awaits_a_parameter = self.emit_call_awaits_a_parameter(func, scope)
+		let awaits_a_parameter = self.emit_call_awaits_a_parameter(func)
+		if awaits_a_parameter && flow.in_lambda {
+			let callee = self.called_name(world.words, func)
+			throw EmitRefused {
+				message: f"This lambda calls `{callee}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{callee}` outside the lambda and pass in the value.",
+				at: flow.refused_at(),
+			}
+		}
 		// **A call of a `sync(f)` function** (ADR-288 D31): awaited where the
 		// caller can pause, and driven once where it cannot - the checker has
 		// then proved the lambda handed to it does not pause, so neither does the
@@ -2586,6 +2594,7 @@ impl EmitState {
 			result_close = close
 		}
 		out.push(result_open)
+		let opened = out.mark()
 		if settled {
 			out.push("nikaia_std::rt::exec::settled(")
 		}
@@ -2630,7 +2639,15 @@ impl EmitState {
 			out.push(")")
 		}
 		if sends {
-			out.push(f") as {emit_boxed_future_in(true)}<'_, _>)")
+			let sent = self.emit_call_sent_result(world, walk, host, node_key(func), call_can_fail(
+				world.words,
+				world.aliases,
+				self.own_contracts,
+				world.library,
+				self.described,
+				func,
+			))
+			out.push(f") as {emit_boxed_future_in(true)}<'_, {sent}>)")
 		}
 		// **ADR-055 D2: the `.await` goes before the `?`**, and the order is not a
 		// choice: the future is what can fail, so it has to be driven before
@@ -2686,7 +2703,7 @@ impl EmitState {
 				}
 				// **A failure of a plain call waits too** (D21, #3440).
 				out.push(emit_async_settle(walk))
-				out.push("?")
+				self.emit_call_leaves(walk, out, host, scope, opened, 1, false)
 			}
 		out.push(result_close)
 	}
@@ -2725,19 +2742,97 @@ impl EmitState {
 			return false
 		}
 		for arg in args {
-			if self.facts.kept_args_run_async.contains_key(node_key(arg)) {
+			let pauses = self.facts.kept_runs[node_key(arg)]?.pauses ?? false
+			if pauses {
 				return true
 			}
 		}
 		return false
 	}
 
-	fn emit_call_awaits_a_parameter(ref self, func: ref Expr, scope: ref EmitScope) -> bool {
-		return match func {
-			Expr::Variable(name, _) => scope.awaited.contains(name)
-				|| self.facts.run_lambda_calls.contains(node_key(func)),
-			else => false,
+	/// What such a call's future comes to, as its box writes it: a `Result`
+	/// whose value the `?` after the box could not tell rustc (#4910), and `_`
+	/// where nothing fails.
+	fn emit_call_sent_result[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		callee: i64,
+		fails: bool,
+	) -> String {
+		if !fails {
+			return "_"
 		}
+		let sent = self.facts.sent_results.get(callee) ?? return "_"
+		let into = type_of_ty(world.words, sent) ?? return "_"
+		let written = self.emit_core_ty(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			into,
+			EmitLifetimes::Elided,
+		)
+		return f"{self.rust_result()}<{written}, _>"
+	}
+
+	/// **A failure leaves at the call, and nothing of it stays behind**
+	/// (#5286): the `?` of what was written since `opened`, `layers` of them.
+	/// Rust keeps what a `?` opens to the end of the statement, so where the
+	/// failure is the box, `f(1).await? + f(2).await?` held a box that is not
+	/// `Send` across the second pause. An arm of a `match` is where it ends
+	/// instead, while the temporaries the call lent its arguments from live on
+	/// to the end of the statement, for a result that is a view of them.
+	/// `headed` says a struct literal stands at the head of the call, which
+	/// Rust wants in brackets there (`emit_flow_struct_headed`).
+	fn emit_call_leaves[H: EmitHost](
+		ref self,
+		walk: ref EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		scope: ref EmitScope,
+		opened: i64,
+		layers: i64,
+		headed: bool,
+	) {
+		let leaves = "?".repeat(layers)
+		if scope.channel == "std::boxed::Box<dyn std::error::Error>"
+			&& walk.async_pausing
+			&& host.overlaps_user_code() {
+			out.insert_at(opened, if headed { "(match (" } else { "(match " })
+			if headed {
+				out.push(")")
+			}
+			out.push(f" {{ __nikaia_result => __nikaia_result{leaves} }})")
+		} else {
+			out.push(leaves)
+		}
+	}
+
+	/// **Whether what the call `node` fails with is a box a later pause of
+	/// its statement must not hold** (#5286): code handed in, a function whose
+	/// own channel is the box, in a function whose future goes to the pool.
+	fn emit_call_holds_a_box[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		host: ref H,
+		node: ref Expr,
+	) -> bool {
+		if !walk.async_pausing || !host.overlaps_user_code() {
+			return false
+		}
+		if self.emit_catch_is_a_field_call(node) || self.emit_catch_calls_given_code(world, node) {
+			return true
+		}
+		let callee = self.caught_callee(world, node) ?? return false
+		return self.fails_in_the_box(world, callee)
+	}
+
+	/// Whether a call runs code in place that may pause (`run_lambda_calls`).
+	fn emit_call_awaits_a_parameter(ref self, func: ref Expr) -> bool {
+		return self.facts.run_lambda_calls.contains(node_key(func))
 	}
 
 	/// A kept function value called by name. `true` where it has been written.
@@ -2762,6 +2857,17 @@ impl EmitState {
 				let kept = self.facts.kept_calls.get(key) ?? return false
 				let pauses = kept.0
 				let fails = kept.1
+				// **Inside a lambda, as a pausing function is** (#5289): the
+				// closure around it is synchronous.
+				if pauses && flow.in_lambda {
+					let named = emit_text(world, name)
+					throw EmitRefused {
+						message: f"This lambda calls `{named}`, which can pause, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Call `{named}` outside the lambda and pass in the value.",
+						at: flow.refused_at(),
+					}
+				}
+				let opened = out.mark()
+				let called = self.emit_expr_read_name(world, name, func)
 				// **Optional code proved not `null` is unwrapped where it is
 				// called** (#1117, ADR-382).
 				let how = self.facts.narrowed_reads.get(key) ?? -1
@@ -2769,7 +2875,7 @@ impl EmitState {
 					self.emit_expr_narrowed(
 						out,
 						EmitOut {
-							buf: escaped_name(emit_text(world, name)),
+							buf: called,
 							entries: [],
 							unsafe_depth: 0,
 							checks: [],
@@ -2780,7 +2886,7 @@ impl EmitState {
 					)
 					out.push("(")
 				} else {
-					out.push(f"{escaped_name(emit_text(world, name))}(")
+					out.push(f"{called}(")
 				}
 				self.emit_code_args(world, walk, out, host, args, depth, flow, scope)
 				out.push(")")
@@ -2790,7 +2896,7 @@ impl EmitState {
 				if fails && flow.can_throw && !flow.caught {
 					out.push(self.box_into_channel(world, scope))
 					out.push(emit_async_settle(walk))
-					out.push("?")
+					self.emit_call_leaves(walk, out, host, scope, opened, 1, false)
 				}
 				return true
 			},
@@ -4010,6 +4116,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		let opened = out.mark()
 		let name = emit_text(world, method)
 		// **The `push` that ends an owned version's walk** is what it pushes
 		// (ADR-views-v5 D36).
@@ -5691,7 +5798,14 @@ impl EmitState {
 			out.push(")")
 		}
 		if sends {
-			out.push(f") as {emit_boxed_future_in(true)}<'_, _>)")
+			let sent = self.emit_call_sent_result(
+				world,
+				walk,
+				host,
+				on_node,
+				self.facts.fallible_methods.contains(on_node),
+			)
+			out.push(f") as {emit_boxed_future_in(true)}<'_, {sent}>)")
 		}
 		// **A walk of a pausing sequence that has no pausing form** (ADR-172 D5,
 		// ADR-234). Every walk `Seq` has today has one; an entry added without one
@@ -5778,7 +5892,15 @@ impl EmitState {
 				out.push(self.box_into_channel(world, scope))
 			}
 			out.push(emit_async_settle(walk))
-			out.push("?")
+			self.emit_call_leaves(
+				walk,
+				out,
+				host,
+				scope,
+				opened,
+				1,
+				emit_flow_struct_headed_on(receiver),
+			)
 		}
 		// **A length that can fail is already an `i64`** (`fs::File::len`, #546):
 		// it is the system's answer, read by `std` and converted there, and a cast
@@ -5815,6 +5937,7 @@ impl EmitState {
 		if (name != "map" && name != "for_each") || args.len() != 1 {
 			return false
 		}
+		let opened = out.mark()
 		let on = receiver ?? return false
 		let (walked, options) = match on {
 			Expr::MethodCall { receiver: walked, config, .. } => (walked.clone(), config.clone()),
@@ -5884,12 +6007,20 @@ impl EmitState {
 		if breaks {
 			let mut closed = 1
 			while closed < layers {
-				self.emit_expr_break_close(out, flow)
+				self.emit_expr_break_close(out, flow, false)
 				closed += 1
 			}
 		} else if !flow.caught && flow.can_throw {
 			out.push(emit_async_settle(walk))
-			out.push("?".repeat(layers))
+			self.emit_call_leaves(
+				walk,
+				out,
+				host,
+				scope,
+				opened,
+				layers,
+				emit_flow_struct_headed(walked),
+			)
 		}
 		return true
 	}
@@ -5921,6 +6052,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) -> bool sync throws {
+		let opened = out.mark()
 		let walks = [
 			"count",
 			"collect",
@@ -6293,7 +6425,15 @@ impl EmitState {
 		out.push(emit_async_pause(walk))
 		if !plain && flow.can_throw && !flow.caught && self.method_can_fail(on_node) {
 			out.push(emit_async_settle(walk))
-			out.push("?")
+			self.emit_call_leaves(
+				walk,
+				out,
+				host,
+				scope,
+				opened,
+				1,
+				emit_flow_struct_headed_on(receiver),
+			)
 		}
 		return true
 	}
@@ -7221,6 +7361,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) -> bool sync throws {
+		let opened = out.mark()
 		let failing = self.method_can_fail(on_node)
 		if !["count", "join", "fold", "any", "all", "sum", "find", "max", "min"].contains(name)
 			|| !self.method_pauses(on_node)
@@ -7418,7 +7559,15 @@ impl EmitState {
 		out.push(emit_async_pause(walk))
 		if flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
-			out.push("?")
+			self.emit_call_leaves(
+				walk,
+				out,
+				host,
+				scope,
+				opened,
+				1,
+				emit_flow_struct_headed(on),
+			)
 		}
 		return true
 	}

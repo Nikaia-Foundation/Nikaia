@@ -4017,7 +4017,8 @@ fn note_moved_to(named: String, args: ref Vec[Expr], ask: ref BufferAsk, mut wal
 
 // The arguments a call hands over: every one of a variant built, and those
 // whose parameter the contract keeps (`receiver` 1 for a method, whose first
-// parameter is its own).
+// parameter is its own). A parameter that is a view keeps the view, and the
+// value stays the caller's.
 fn note_moved_arguments(
 	contract: ref FnContract,
 	receiver: i64,
@@ -4029,8 +4030,8 @@ fn note_moved_arguments(
 		return
 	}
 	let signature = contract.signature ?? return
-	for ((name, _), arg) in signature.params.iter().skip(receiver).zip(args.iter()) {
-		if contract.keeps.contains(name) {
+	for ((name, ty), arg) in signature.params.iter().skip(receiver).zip(args.iter()) {
+		if contract.keeps.contains(name) && !ty.is_a_view() {
 			note_moved(arg, ask, walk)
 		}
 	}
@@ -8371,6 +8372,8 @@ fn made_in_the_call(arg: ref Expr) -> bool {
 		Expr::LitFloat { .. } => false,
 		Expr::LitBool(_, _) => false,
 		Expr::LitNull(_) => false,
+		// `ref xs[0..<2]` views the place it names (#5288).
+		Expr::Unary { op, expr, .. } => op != UnaryOp::Ref || made_in_the_call(expr),
 		else => true,
 	}
 }

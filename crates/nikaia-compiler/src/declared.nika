@@ -144,6 +144,103 @@ pub fn written_ty(
 	}
 }
 
+/// **A type as its declaration would write it**, `written_ty` read backwards
+/// (#4910): what the lowering writes where the program writes none. `null`
+/// where a part is not known, or is one no declaration names.
+pub fn type_of_ty(names: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
+	return match ty {
+		Ty::Never => type_named(names, "never", []),
+		Ty::Named { name, args, view } => {
+			let mut out = type_named(
+				names,
+				if name == TEXT_VIEW { TEXT } else { name },
+				types_of(names, args) ?? return null,
+			)
+			out.is_view = view
+			out
+		},
+		Ty::Tuple(parts) => {
+			let mut out = type_named(names, "", types_of(names, parts) ?? return null)
+			out.is_tuple = true
+			out
+		},
+		Ty::Count(n) => {
+			let mut out = type_named(names, "", [])
+			out.count = n
+			out
+		},
+		Ty::Pointed { item, slice, mutable } => {
+			let held = type_of_ty(names, item) ?? return null
+			if slice {
+				let mut out = type_named(names, ARRAY, [held])
+				out.is_view = true
+				out.is_mut = mutable
+				return out
+			}
+			if !mutable || held.is_view || held.is_slice {
+				return null
+			}
+			let mut out = held
+			out.is_mut = true
+			out
+		},
+		Ty::Nullable(inner) => {
+			let held = type_of_ty(names, inner) ?? return null
+			if held.is_nullable || held.is_mut || held.is_slice {
+				return null
+			}
+			let mut out = held
+			out.is_nullable = true
+			out
+		},
+		Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			let mut out = type_named(names, "", types_of(names, params) ?? return null)
+			let mut back: Type? = null
+			if result != null {
+				back = type_of_ty(names, result ?? Ty::Unknown) ?? return null
+			}
+			out.code = Code {
+				result: back,
+				is_sync: is_sync,
+				can_throw: can_throw,
+				param_names: params.iter().map(fn(_) { null }).collect(),
+				result_from: [],
+				param_keeps: params.iter().map(fn(p) { !p.is_a_view() }).collect(),
+			}
+			out
+		},
+		else => null,
+	}
+}
+
+fn types_of(names: ref winnow_grammar::InternerContext, parts: ref Vec[Ty]) -> Vec[Type]? {
+	let mut out: Vec[Type] = []
+	for part in parts {
+		out.push(type_of_ty(names, part) ?? return null)
+	}
+	return out
+}
+
+fn type_named(
+	names: ref winnow_grammar::InternerContext,
+	name: String,
+	generics: Vec[Type],
+) -> Type {
+	return Type {
+		name: names.intern_string(name),
+		generics: generics,
+		is_view: false,
+		is_tuple: false,
+		is_nullable: false,
+		code: null,
+		count: null,
+		is_mut: false,
+		is_slice: false,
+		either: false,
+		lasting: false,
+	}
+}
+
 // What a C-boundary type lends: its element, or - `&mut T` - the name itself.
 fn lent_item(
 	names: ref winnow_grammar::InternerContext,

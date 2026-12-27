@@ -59,6 +59,68 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     Ty::Named { name, args: written_all(names, aliases, &ty.generics), view: ty.is_view }
 }
 
+pub fn type_of_ty(names: &winnow_grammar::InternerContext, ty: &Ty) -> Option<Type> {
+    match ty {
+        Ty::Never => Some(type_named(names, "never", vec![])),
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            let mut out = type_named(names, if name == TEXT_VIEW { TEXT } else { name }, match types_of(names, args) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            out.is_view = view;
+            Some(out)
+        },
+        Ty::Tuple(parts) => {
+            let mut out = type_named(names, "", match types_of(names, parts) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            out.is_tuple = true;
+            Some(out)
+        },
+        Ty::Count(n) => {
+            let n = *n;
+            let mut out = type_named(names, "", vec![]);
+            out.count = Some(n);
+            Some(out)
+        },
+        Ty::Pointed { item, slice, mutable } => {
+            let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice;
+            let held = match type_of_ty(names, item) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if slice {
+                let mut out = type_named(names, ARRAY, vec![held]);
+                out.is_view = true;
+                out.is_mut = mutable;
+                return Some(out);
+            }
+            if !mutable || held.is_view || held.is_slice { return None; }
+            let mut out = held;
+            out.is_mut = true;
+            Some(out)
+        },
+        Ty::Nullable(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            let held = match type_of_ty(names, inner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if held.is_nullable || held.is_mut || held.is_slice { return None; }
+            let mut out = held;
+            out.is_nullable = true;
+            Some(out)
+        },
+        Ty::Fn { params, result, is_sync, can_throw, .. } => {
+            let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
+            let mut out = type_named(names, "", match types_of(names, params) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            let mut back: Option<Type> = None;
+            if result.is_some() { back = Some(match type_of_ty(names, nikaia_std::index::or(result, || &Ty::Unknown)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+            (*out.code) = Some(Code { result: nikaia_std::block::Boxed::new(back), is_sync, can_throw, param_names: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { None }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), result_from: vec![], param_keeps: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| { !p.is_a_view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) });
+            Some(out)
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn types_of(names: &winnow_grammar::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
+    let mut out: Vec<Type> = vec![];
+    out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(match type_of_ty(names, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    Some(out)
+}
+
+pub(crate) fn type_named(names: &winnow_grammar::InternerContext, name: &str, generics: Vec<Type>) -> Type { Type { name: names.intern_string(name), generics, is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
+
 pub(crate) fn lent_item(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
     if !ty.generics.is_empty() { return written_ty(names, aliases, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }); }
     Ty::Named { name: unaliased_in(aliases, names.resolve(ty.name)), args: vec![], view: false }

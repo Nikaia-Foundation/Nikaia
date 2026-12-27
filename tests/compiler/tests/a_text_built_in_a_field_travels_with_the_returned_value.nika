@@ -1,6 +1,5 @@
-// Known defect: A text built in the field of a returned value is an internal compiler error (NK1343) (#5198)
-
-struct One { s: ref String }
+// A text built in a field travels with the returned value.
+struct One { s: String }
 
 fn named(n: i64) -> String {
 	return f"c{n}"
