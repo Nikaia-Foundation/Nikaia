@@ -83,7 +83,10 @@ git -c gpg.ssh.allowedSignersFile=signers verify-commit HEAD
 
 `check.yml` builds and tests what a pull request proposes, without secrets.
 `merge.yml` checks all the rest again, reads the reviews, merges and signs.
-Both, and a `reviewers.toml` to start from, are written in the
+`pages.yml` writes the pages of
+[packages.nikaia-lang.org](https://packages.nikaia-lang.org/) and deploys them as
+`wrangler.jsonc` in the root says, after each merge.
+All of them, and a `reviewers.toml` to start from, are written in the
 [Nikaia repository](https://github.com/Nikaia-Foundation/Nikaia/tree/main/tools/registry/workflows)
 and copied here, so a change to the workflows starts there. The names in
 `reviewers.toml` are this repository's own.

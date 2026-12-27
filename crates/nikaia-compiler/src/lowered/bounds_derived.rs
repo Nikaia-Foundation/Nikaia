@@ -2406,10 +2406,15 @@ pub(crate) fn derived_pattern(pattern: &Pattern, words: &winnow_grammar::Interne
                 derived_alts(&arm.alts, words, scan);
             }
         },
-        Pattern::Members { key, sep, .. } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+        Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
             derived_pattern(&key.node, words, scan);
-            break '__nikaia_again &sep.node;
+            derived_pattern(&value.node, words, scan);
+            derived_pattern(&sep.node, words, scan);
+            for one in [on_null, on_unknown] {
+                let rule = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+                derived_pattern(&rule.node, words, scan);
+            }
         },
     }
 } };

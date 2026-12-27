@@ -358,6 +358,7 @@ fn check_walked_written(value: ref Expr, words: ref winnow_grammar::InternerCont
 /// functions its `extern` blocks declare.
 fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 	state.flow.copied_from = world.here.copied_from?.clone() ?? ""
+	state.comptime_params = check_core_comptime_params_in(world.here)
 	for item in world.here.items {
 		match item.node {
 			Item::Grammar(def) => {
@@ -368,56 +369,6 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 					}
 				}
 				state.grammars.insert(world.here.text(def.name), entries)
-			}
-			Item::Fn { name, args, .. } => {
-				// **A `comptime` value parameter** (ADR-333 D3); a reflected
-				// field is `comptime` by its type and has copies of its own
-				// (Part II 10.3).
-				let called = name ?? continue
-				let mut slots: Vec[i64] = []
-				let mut at: i64 = 0
-				for each in args {
-					// `comptime?` too (ADR-specialization-1 D1): a call with a
-					// build-time value goes to its copy.
-					let marked = each.is_comptime || each.maybe_comptime
-					if marked && world.here.text(each.ty.name) != "meta::Field" {
-						slots.push(at)
-					}
-					at += 1
-				}
-				if slots.len() > 0 {
-					state.comptime_params.insert(world.here.text(called), slots)
-				}
-			}
-			Item::Impl { target, methods, trait_name: null, .. } => {
-				// **A method's `comptime` and `comptime?` parameters**
-				// (ADR-333 D3, ADR-specialization-1 D1, #4115): copies keyed
-				// `Type::method`, as a function's are keyed by its name.
-				let owner = world.here.text(target.name)
-				for method in methods {
-					match method.node {
-						Item::Fn { name: written, args, receiver, .. } => {
-							let called = written ?? continue
-							let mut slots: Vec[i64] = []
-							let mut at: i64 = 0
-							for each in args {
-								let marked = each.is_comptime || each.maybe_comptime
-								if marked && world.here.text(each.ty.name) != "meta::Field" {
-									slots.push(at)
-								}
-								at += 1
-							}
-							// A `comptime? self` alone marks it too, with no slot.
-							if slots.len() > 0 || (receiver?.maybe_comptime ?? false) {
-								state.comptime_params.insert(
-									f"{owner}::{world.here.text(called)}",
-									slots,
-								)
-							}
-						}
-						else => {}
-					}
-				}
 			}
 			Item::Import { path, .. } => {
 				if path.len() == 2 && world.here.text(path[0]) == "std" {
@@ -670,6 +621,7 @@ pub trait CheckWalkedPasses {
 		copied_views: ref collections::BTreeSet[i64],
 		handed_as: ref collections::BTreeMap[i64, HandedAs],
 		copied: ref collections::BTreeSet[i64],
+		taking: ref collections::BTreeSet[i64],
 	) -> Vec[CheckFinding] sync
 	/// The buffer plans, kept for the emitter where they are made against
 	/// `std` alone, as it makes them (#727), and the tether's refusals
@@ -819,7 +771,8 @@ fn check_walked_views[P: CheckWalkedPasses](
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let lent_args = vc_lent_args(state.facts)
 	let lent_fields = vc_lent_fields(state.facts, world.here.viewed_arms)
-	state.findings.extend(passes.view_change_findings(
+	let taking = vc_taking_lambdas(state.facts)
+	let changes = passes.view_change_findings(
 		state.facts.lent_lets,
 		coalesced,
 		mut_viewed,
@@ -837,7 +790,21 @@ fn check_walked_views[P: CheckWalkedPasses](
 		state.facts.copied_views,
 		state.facts.handed_as,
 		state.facts.copied_apart,
-	))
+		taking,
+	)
+	// **A value handed over while a kept lambda still reads it** (`NK2105`,
+	// #5724), once: a hand-over to a callee is `NK2305` above (Part I 6.6).
+	for (from, end, finding) in state.flow.kept_moves {
+		let said = changes.iter().any(fn(one) {
+			one.code == "NK2305"
+				&& (one.span.start as i64) < end
+				&& (one.span.end as i64) > from
+		})
+		if !said {
+			state.findings.push(finding.clone())
+		}
+	}
+	state.findings.extend(changes)
 	// A view handed back that points into a buffer the body owns (`NK2303`).
 	let (plans, refused) = passes.tethered()
 	if plans != null {
@@ -872,6 +839,8 @@ pub fn check_walked_walk[H: CheckHost, P: CheckWalkedPasses](
 	// different question at a cost the asking unit has already paid for
 	// itself (ADR-304 D6).
 	if harvesting {
+		// What a copy calls with its values is a call too (#4987).
+		check_program_value_copies(state, world, host)
 		check_program_slot_calls_said(state, world)
 		return
 	}
