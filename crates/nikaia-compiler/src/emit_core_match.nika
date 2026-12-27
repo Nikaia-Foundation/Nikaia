@@ -2604,7 +2604,8 @@ impl EmitState {
 			let allow = if wrapped { "" } else { "#[allow(irrefutable_let_patterns)] " }
 			let mut open = ""
 			if self.boxed_bindings(world, arm.pattern).contains(name) {
-				open = f"let {name} = nikaia_std::boxed::open({name}); "
+				let own = escaped_name(name)
+				open = f"let {own} = nikaia_std::boxed::open({own}); "
 			}
 			out = f"{allow}let {taken} = {place.buf} else {{ unreachable!(\"the pattern matched it\") }}; {open}"
 		}
@@ -2653,7 +2654,7 @@ fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: ref St
 					MatchPattern::Rest => "..",
 					MatchPattern::RestNamed(_) => "..",
 					MatchPattern::Path(p) => if p.len() == 1 && emit_match_path(world, p) == name {
-						name.clone()
+						escaped_name(name)
 					} else {
 						"_"
 					},
@@ -2671,9 +2672,9 @@ fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: ref St
 				}
 				if bound {
 					let part = if emit_match_shorthand(world, field) {
-						name.clone()
+						escaped_name(name)
 					} else {
-						f"{emit_text(world, field.name)}: {name}"
+						f"{escaped_name(emit_text(world, field.name))}: {escaped_name(name)}"
 					}
 					out = f"{emit_match_path(world, path)} {{ {part}, .. }}"
 				}

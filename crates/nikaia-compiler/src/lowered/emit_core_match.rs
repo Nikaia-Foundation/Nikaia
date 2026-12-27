@@ -1243,7 +1243,10 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             self.emit_core_opened_place(world, walk, &mut place, host, value, depth, flow, scope)?;
             let allow = if wrapped { "" } else { "#[allow(irrefutable_let_patterns)] " };
             let mut open = String::from("");
-            if nikaia_std::list::contains(&self.boxed_bindings(world, &arm.pattern), &name) { open = format!("let {} = nikaia_std::boxed::open({}); ", name, name); }
+            if nikaia_std::list::contains(&self.boxed_bindings(world, &arm.pattern), &name) {
+                let own = escaped_name(name);
+                open = format!("let {} = nikaia_std::boxed::open({}); ", own, own);
+            }
             out = format!("{}let {} = {} else {{ unreachable!(\"the pattern matched it\") }}; {}", allow, taken, place.buf, open);
         }
         Ok(out)
@@ -1277,7 +1280,7 @@ pub(crate) fn emit_match_only(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
                 let one: String = match part {
                     MatchPattern::Rest => String::from(".."),
                     MatchPattern::RestNamed(_) => String::from(".."),
-                    MatchPattern::Path(p) => if p.len() == 1 && emit_match_path(world, p) == name { nikaia_std::block::Text::from(name.to_string()) } else { String::from("_") },
+                    MatchPattern::Path(p) => if p.len() == 1 && emit_match_path(world, p) == name { escaped_name(name) } else { String::from("_") },
                     _ => String::from("_"),
                 };
                 each.push_in(one, nikaia_std::block::place::Block);
@@ -1291,7 +1294,7 @@ pub(crate) fn emit_match_only(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
                     _ => false,
                 };
                 if bound {
-                    let part = if emit_match_shorthand(world, field) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", emit_text(world, field.name), name) };
+                    let part = if emit_match_shorthand(world, field) { escaped_name(name) } else { format!("{}: {}", escaped_name(&emit_text(world, field.name)), escaped_name(name)) };
                     out = format!("{} {{ {}, .. }}", emit_match_path(world, path), part);
                 }
             }

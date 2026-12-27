@@ -559,12 +559,12 @@ impl EmitState {
     pub(crate) fn emit_core_guard_reopening<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, guard: &Expr) -> String {
         let boxed = self.boxed_bindings(world, pattern);
         let mut read: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let boxed = boxed;
-        for each in self.emit_holes_names_read(world, host, guard) {
-            let name = escaped_name(&each);
-            if boxed.contains(&name) && !read.contains(&name) { read.push_in(name, nikaia_std::block::place::Block); }
-        }
+        for each in self.emit_holes_names_read(world, host, guard) { if nikaia_std::list::contains(&boxed, &each) && !nikaia_std::list::contains(&read, &each) { read.push_in(each, nikaia_std::block::place::Block); } }
         let mut out: String = String::from("");
-        for name in read.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("let {} = nikaia_std::boxed::peek(&{}); ", name, name)); }; }
+        for each in read.iter() {
+            let name = escaped_name(each);
+            { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("let {} = nikaia_std::boxed::peek(&{}); ", name, name)); };
+        }
         out
     }
 }

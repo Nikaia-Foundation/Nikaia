@@ -448,7 +448,7 @@ impl EmitState {
         if one.is_empty() { return vec![]; }
         let name = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string());
         if name == "_" { return vec![]; }
-        vec![escaped_name(&name)]
+        vec![name]
     }
     pub(crate) fn boxed_owner(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> (String, String) {
         if path.is_empty() { return (String::from(""), String::from("")); }
