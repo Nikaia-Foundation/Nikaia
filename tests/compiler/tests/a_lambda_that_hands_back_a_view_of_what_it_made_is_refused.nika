@@ -1,0 +1,80 @@
+// #5489: a lambda's result may not point into a value the lambda made: a call's
+// text, a local, a part of either, through `??`, an `if`, a tuple, a list or a
+// lazy walk. Each is NK1104 at the value, never a rustc error (Part I 6.6).
+
+struct Person {
+	name: String,
+	age: i64,
+}
+
+impl Person {
+	fn label(self) -> String {
+		return self.name
+	}
+}
+
+fn text(n: i64) -> String {
+	return f"a b{n}"
+}
+
+fn names(n: i64) -> Vec[String] {
+	return [text(n), text(n + 1)]
+}
+
+fn nums(n: i64) -> Vec[i64] {
+	return [n, n + 1]
+}
+
+fn person(n: i64) -> Person {
+	return Person { name: text(n), age: n }
+}
+
+fn cut(s: String) -> String {
+	return s.trim()
+}
+
+fn main() throws {
+	let local = fn(k: i64) {
+		let t = text(k)
+		return t.trim()
+	}
+	println(local(2))
+	let viewed = fn(k: i64) {
+		let t = text(k).trim()
+		t
+	}
+	println(viewed(2))
+	let assigned = fn(k: i64) {
+		let mut last = ""
+		for word in text(k).split(" ") {
+			last = word
+		}
+		last
+	}
+	println(assigned(2))
+	let chosen = fn(k: i64) { if k > 1 { text(k).trim() } else { "x" } }
+	println(chosen(2))
+	let fallen = fn(k: i64) { text(k).strip_prefix("a") ?? "x" }
+	println(fallen(2))
+	let element = fn(k: i64) { names(k).first() ?? "x" }
+	println(element(2))
+	let field = fn(k: i64) { person(k).name.trim() }
+	println(field(2))
+	let method = fn(k: i64) { person(k).label() }
+	println(method(2))
+	let handed = fn(k: i64) { cut(text(k)) }
+	println(handed(2))
+	let pair = fn(k: i64) { (text(k).trim(), k) }
+	println(pair(2).0)
+	let words = fn(k: i64) { text(k).split(" ").map(fn(w) { w.trim() }).collect() }
+	println(words(2).len())
+	for x in [1, 2].iter().filter_map(fn(k) { text(k).strip_prefix("a") }) {
+		println(x)
+	}
+	for x in [1, 2].iter().flat_map(fn(k) { nums(k).iter() }) {
+		println(x)
+	}
+	for x in [1, 2].iter().flat_map(fn(k) { names(k).iter() }) {
+		println(x)
+	}
+}
