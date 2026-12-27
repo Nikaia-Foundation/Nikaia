@@ -1696,8 +1696,11 @@ core for part of it.
   more on hardware-verification (238 to 188).
 * **The two prover fixes of 2026-12-26 lift no check in the loop** (#5520,
   #5521). `--bounds` still names the index by an entry's literal as checked,
-  as it does the reads of the clause and of its literals' values. Why the new
-  rules do not reach the watch lists is not traced. The loop's figures are at
+  as it does the reads of the clause and of its literals' values. Small
+  programs show two forms the new rules do not cover, and the loop has both:
+  a list lent `mut` to the function that reads it, and a function that writes
+  the list's own elements back into it. A third form is a list whose field no
+  method of its owner uses as an index itself. The loop's figures are at
   most 1 lower than in the table above, the whole runs within 0.3 %.
 
 The sample of §7 (128 files, 60 s, three at once), ours only; the rows of
@@ -1727,6 +1730,43 @@ kissat and CaDiCaL are those of 2026-12-19, not run again:
   450,000.
 
 The record is `target/research/issue-4432-step6.rec`, not committed.
+
+**Analysis without its own allocations** (2026-12-27). The lists of an
+analysis keep their room from one conflict to the next instead of being
+allocated again. The hints of removed literals are put into trail order by one
+bit per trail place, not by a sort. Shrinking a level starts at the last of
+its literals on the trail, not at the level's end. Undoing the trail takes one
+pass. The search is the same on all three files, so the runs to 30,000
+conflicts compare. Analysis here holds learning, the backjump and the proof
+checker, so it is wider than in the tables above and has no row for kissat:
+
+| file | whole run before | whole run after | analysis per conflict before | after |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 10,766 M | 9,751 M | 200k | 170k |
+| hardware-verification | 14,848 M | 13,959 M | 145k | 119k |
+| termination-analysis | 5,273 M | 4,932 M | 73k | 62k |
+
+Propagations per second of user time, measured as above, two runs each in
+turn, the mean:
+
+| file | ours, seconds | ours, per second | kissat, seconds | kissat, per second | ours to kissat |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 31.8, 32.3 | 4.89 M | 15.4, 14.9 | 3.69 M | 1.33 |
+| hardware-verification | 17.3, 17.0 | 11.95 M | 26.5, 25.6 | 15.0 M | 0.79 |
+| termination-analysis | 15.1, 15.2 | 4.50 M | 1.09, 1.07 | 6.33 M | 0.71 |
+
+* **Ours takes less time on every file, and the ratios did not rise**: kissat,
+  unchanged, was also faster in this round (12.9 to 15.0 M on
+  hardware-verification). Only runs of one round compare.
+* **Over the same number of conflicts, termination-analysis is level**:
+  stopped after kissat's 34,100 conflicts, ours makes 5.83 M propagations in
+  0.89 s, 6.56 M per second, 1.04 times kissat's rate. Its rate falls later in
+  the run.
+* **hardware-verification holds the gap that is left.** Of 44,673 M Ir over
+  150,000 conflicts the propagation loop takes 33 %, learning 17 % and the
+  literals it shows redundant 6 %, the proof checker 9 %, variable elimination
+  7 %, the backjump 5 %, and picking variables with its heap 9 %. The loop
+  needs 238 Ir per propagation to kissat's 188.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
