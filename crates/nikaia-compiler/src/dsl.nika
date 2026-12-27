@@ -95,6 +95,21 @@ pub fn is_deferred(target: String, body: String) -> bool sync {
 	return target != TEMPLATE && parameters(body).len() > 0
 }
 
+/// **Whether `expr` is a `dsl` block worked out while the program is built**
+/// (ADR-grammar-build-time-v1): one over a grammar, which leaves its value in
+/// the program and calls nothing when it runs. A template and a statement with
+/// `:name` holes are code; a block over a language nobody declares is refused
+/// where it is lowered.
+pub fn dsl_is_a_value(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Dsl { target, context, content, .. } => {
+			let named = words.resolve(target)
+			context == null && named != TEMPLATE && !is_deferred(named, content)
+		},
+		else => false,
+	}
+}
+
 /// The Rust name of the shadow type for a parameter list. Derived from the
 /// names themselves, so the call site can write the struct literal knowing
 /// only what it passes - a struct literal names its fields, so the order a

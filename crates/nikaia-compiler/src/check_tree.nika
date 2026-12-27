@@ -1833,18 +1833,23 @@ fn check_tree_grammar(
 				up,
 				role,
 				"Members",
-				walk.text(value),
 				null,
-				check_tree_more([
-					check_tree_word(walk, "on_null", on_null),
-					check_tree_word(walk, "on_unknown", on_unknown),
-					check_tree_word(walk, "on_name", on_name),
-				]),
+				null,
+				check_tree_more([check_tree_word(walk, "on_name", on_name)]),
 				span,
 			)
 			check_tree_type(walk, here, "ty", ty)
 			check_tree_grammar(walk, here, "key", book, rule, key)
+			check_tree_grammar(walk, here, "value", book, rule, value)
 			check_tree_grammar(walk, here, "sep", book, rule, sep)
+			match on_null {
+				one => check_tree_grammar(walk, here, "on_null", book, rule, one),
+				null => {},
+			}
+			match on_unknown {
+				one => check_tree_grammar(walk, here, "on_unknown", book, rule, one),
+				null => {},
+			}
 		},
 	}
 }

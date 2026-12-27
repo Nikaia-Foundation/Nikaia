@@ -8,6 +8,28 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1853] — 2026-12-27
+
+**A change of what a kept lambda still reads is refused, and a grammar's file may run its own grammar**
+- A list changed, or a value handed over, while a lambda kept for later still reads it is refused by Nikaia, with NK2305 for the change and NK2105 for the hand-over; both were an internal compiler error, NK1343 (#5626, #5724).
+- In a `mut self` method, a lazy step's lambda may read `self` (#5626).
+- A list literal of lambdas can be handed to a parameter `ref Array[fn(i64) -> i64 sync]`, to an array of code, and inside tuples and options, and a loop over a lent array of code is accepted (#5661).
+- A lambda or a function's name can be written in a tuple handed to a call, as in `pairs.push((add, 100))` (#5738).
+- The help of a value handed over offers `.clone()` only where the value has a copy, and names the bound `[T: Clone]` for a type parameter (#5709).
+- A function or method with a `comptime` or `comptime?` parameter can be called from another file of its package (#4987).
+- The rules `members` names in a grammar take values, `unknown: Skip(lax)`, and a missing, surplus or mistyped value is refused at the call (#5678).
+- A `dsl` block may stand in the file that declares its grammar, and so may a local `comptime` that calls the grammar's rule (#5434, #5432).
+- A `dsl html` hole takes owned text: a field, a list's element, a local.
+- `tools/registry` writes the package index as web pages with a search box (`pages`), and searches a checkout of it (`search`) (#4613).
+
+## [0.0.1852] — 2026-12-27
+
+**A struct of views handed back through a second name, a branch or a field points into the parameters it views**
+- A struct of views may be handed back through a second name, a branch or a field of another struct, or put into a caller's list by its name; it was refused with NK2302 (#5500).
+- A view of an owned field of a struct that also holds a view may be handed back, as may what a call reads out of a struct of views made in its argument; both ended in an internal error, NK1343 (part of #5499).
+- An impl is held against the trait its own file declares, where another file of the package declares one of the same name.
+- The lane driver settles a merge conflict in a package's `nikaia.unproved` itself: it counts the merged tree against the lower of both sides' totals and stops only where a count is above them (#5671).
+
 ## [0.0.1851] — 2026-12-27
 
 **A struct literal lends and keeps as a call does; a Shared value has one count over a package's files**

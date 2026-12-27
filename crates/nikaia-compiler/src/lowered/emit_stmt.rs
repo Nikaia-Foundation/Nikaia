@@ -358,9 +358,11 @@ impl EmitState {
     pub(crate) fn emit_stmt_block_plain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, block: &Block, depth: i64, flow: EmitFlow, scope: &EmitScope, tail: &EmitTail, opening: Option<String>) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let kept = walk.kept_names.copy_owned();
         let lent = walk.lent_names.copy_owned();
+        let parts = walk.part_names.copy_owned();
         self.emit_stmt_block_written(world, walk, out, host, block, depth, flow, scope, &tail, opening)?;
         walk.kept_names = kept;
         walk.lent_names = lent;
+        walk.part_names = parts;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -930,6 +932,13 @@ impl EmitState {
                 walk.hulled_lets.insert(at);
                 written = format!("{} let {}{} = ({}{};", written, mut_word, local, local, emit_stmt_put_inside(&put));
             } else { written = format!("{} let {}{} = {}{});", written, mut_word, local, put, local); }
+        }
+        for part in plan.part_puts.iter() {
+            if part.after == statement {
+                let moved = ::core::convert::identity(match part.place.split('.').map(|name| { escaped_name(name) }) { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &"."; for __nikaia_item in __nikaia_cursor { if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } });
+                written = format!("{} let {} = {}{});", written, part.name, emit_stmt_put_call(&KeepAt::Param, true), moved);
+                walk.part_names.insert(nikaia_std::block::Text::from(part.place.to_string()), nikaia_std::block::Text::from(part.name.to_string()));
+            }
         }
         written
     }

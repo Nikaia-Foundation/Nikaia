@@ -123,6 +123,17 @@ own as ADR-398 judges the log. A value built out of sight is one part. The
 walk follows the value through every call whose body it reads, and a
 private function's sink on a parameter is asked at the call (ADR-prover-refusals-v1 D6).
 
+**What an escape returned is proved** (added December 27, 2026,
+[#5658](https://github.com/Nikaia-Foundation/Nikaia/issues/5658)). At
+`html::Raw`, the value a call of `html::escape` returned is a proved part, with
+no check at run time: D1 item 5 names the call as the form that cannot be
+steered, and `html::is_plain` would refuse the `&amp;` it wrote. It counts
+written at the sink, through a `let` that is not changed, and returned at every
+exit of a function whose body the compiler reads, as the proof of
+`process::is_operand` is handed back (D18 item 2). It proves nothing at another
+sink, and it is no `html::is_plain`: a function that asks for that still
+refuses it.
+
 ### D3 — Unproved and not allowed is refused, `NK1308`.
 
 An outside part that no case of D2 covers, at a sink whose key the manifest

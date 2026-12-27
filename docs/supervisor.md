@@ -638,7 +638,8 @@ What the owner expects from such a round:
   escalation: an `OWNER` line, `ESCALATE` of `agent.nika`, a stop line,
   `--max` reached, a push rejected whose merge of `origin/develop` conflicted
   (a conflict only in the generated `lowered/*.rs` the driver resolves itself
-  by re-lowering, #1430), short checks or a check for the mark still red after two
+  by re-lowering, #1430, and one in a `nikaia.unproved` by counting again,
+  #5671), short checks or a check for the mark still red after two
   QA rounds.
 * **Starting the driver, detached** (owner, 2026-12-16, #3965). A driver under `run_in_background`
   ends with the session's turn and cannot be stopped (`kill` is denied), so
@@ -733,6 +734,13 @@ What the owner expects from such a round:
     it above both, to `<max x + 1>.0`, and log `MERGE walk version <ours>,
     <theirs>: <new>`. One more conflict, in that file or another source, stops
     the merge as before, and nothing is settled.
+  * **Both sides lowered a package's count of unproved checks** (its ledger
+    `nikaia.unproved`, #5671): the driver's merge of `develop` settles the
+    conflict at the lower of both totals of each kind, counts the merged tree
+    with `scripts/unproved.nika -- --refresh --package DIR` and its own
+    compiler, and logs `MERGE re-counted DIR: <counts>`. A count above that
+    lower total stops the merge (`WAKE MERGE`, the kind, both counts and the
+    files that grew): guard the new check, the ledger is never raised.
   * **Red short checks start QA** on `DIR/qa/qa-task.md` (the lane's own copy of
     `docs/qa-task.md`, so its report and run files land in `DIR/qa/`; input
     `DIR/qa-input.txt`, log `DIR/suite.log`), at most two rounds, then

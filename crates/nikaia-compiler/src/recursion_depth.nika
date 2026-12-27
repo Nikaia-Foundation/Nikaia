@@ -654,13 +654,17 @@ fn depth_pattern(
 				}
 			}
 		},
-		Pattern::Members { key, value, sep, fields, .. } => {
-			named.insert(words.resolve(value).clone())
+		Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
 			for field in fields {
 				named.insert(words.resolve(field.value).clone())
 			}
 			depth_pattern(words, key.node, named, exprs)
+			depth_pattern(words, value.node, named, exprs)
 			depth_pattern(words, sep.node, named, exprs)
+			for one in [on_null, on_unknown] {
+				let rule = one ?? continue
+				depth_pattern(words, rule.node, named, exprs)
+			}
 		},
 		else => {},
 	}
