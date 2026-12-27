@@ -801,7 +801,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
-            if fit.is_some() { put = format!("{{ let __nikaia_kept = {}; {} }}", put, emit_fitted_kept(fit.as_ref().unwrap(), fit.as_ref().unwrap().optional, host.overlaps_user_code())); }
+            if fit.is_some() { put = format!("{{ let __nikaia_kept = {}; {} }}", put, emit_fitted_kept(fit.as_ref().unwrap(), fit.as_ref().unwrap().optional, host.overlaps_user_code(), None)); }
             out.push(&format!(": {}{}{}", before, put, after));
         }
         Ok(())

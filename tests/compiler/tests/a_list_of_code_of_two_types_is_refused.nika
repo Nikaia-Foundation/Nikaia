@@ -1,0 +1,13 @@
+// Code that differs in more than pausing and failing has no common type
+// (ADR-135 D1, #4931).
+use std::time
+
+fn slow(x: i64) -> i64 {
+	time::sleep(0.millis())
+	x
+}
+
+fn main() throws {
+	let a = [fn(x: i64) { x + 1 }, slow, fn(s: String) { s.bytes.len() }]
+	println(a.len())
+}

@@ -775,7 +775,7 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
-        let deref_left = self.facts.compared_views.contains(&(site, String::from("lhs")));
+        let deref_left = self.facts.compared_views.contains(&(site, String::from("lhs"))) || self.emit_stmt_a_kept_whole(world, &walk, &scope.function, lhs);
         if deref_left { out.push("*"); }
         let cast_before_a_shift = op == BinaryOp::Shl && self.ends_in_a_cast(world, lhs) && !emit_flow_is_binary_below(lhs, here) || !deref_left && self.emit_flow_leads_with_a_match(world, lhs, &flow);
         if cast_before_a_shift { out.push("("); }
@@ -786,7 +786,7 @@ impl EmitState {
         walk.compared_receiver = around;
         if cast_before_a_shift { out.push(")"); }
         out.push(&format!(" {} ", symbol));
-        let deref_right = self.facts.compared_views.contains(&(site, String::from("rhs")));
+        let deref_right = self.facts.compared_views.contains(&(site, String::from("rhs"))) || self.emit_stmt_a_kept_whole(world, &walk, &scope.function, rhs);
         if deref_right { out.push("*"); }
         if equality && !deref_right { walk.compared_receiver = emit_flow_called_on(rhs); }
         self.emit_core_nested(world, walk, out, host, rhs, unsafe { nikaia_std::proven::add::<i64>(here, 1) }, depth, wide, scope)?;
@@ -1882,8 +1882,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple133940| {
-        let (name, spelled) = __nikaia_tuple133940;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple134230| {
+        let (name, spelled) = __nikaia_tuple134230;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

@@ -2368,6 +2368,17 @@ mod foreign_lowered {
 pub use foreign_lowered::*;
 
 #[allow(unsafe_code)]
+mod given_up_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/given_up.rs");
+}
+#[allow(unused_imports)]
+pub use given_up_lowered::*;
+
+#[allow(unsafe_code)]
 mod grammar_decode_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3978,7 +3989,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4250,6 +4261,7 @@ pub mod foreign {
     #[allow(unused_imports)]
     pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_own_refused};
 }
+pub mod given_up {}
 pub mod grammar_decode {
     #[allow(unused_imports)]
     pub use super::{GrDecoded, gr_decode, gr_manifest};
@@ -4797,4 +4809,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "e7b80a0bad3721ece19741f451ab8672cbde1dcff4ca56ccf6b3c29020d4ad63";
+pub const LOWERED_DIGEST: &str = "184c1da2a2cfad5d39ebfc2f1e906701c6039c8805c6d8fa1d1f3024f214fba0";

@@ -18,10 +18,7 @@ pub(crate) fn emit_field_marker(at: i64, name: &str) -> String {
     written
 }
 
-pub(crate) fn emit_members_tuple(parts: &[String]) -> String {
-    if parts.is_empty() { return String::from("()"); }
-    format!("({},)", nikaia_std::block::Text::from(parts.join(", ")))
-}
+pub(crate) fn emit_members_tuple(parts: &[String]) -> String { format!("({},)", nikaia_std::block::Text::from(parts.join(", "))) }
 
 pub(crate) fn emit_writes_a_list(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>) -> bool {
     let mut pattern = pattern;
@@ -572,10 +569,11 @@ impl EmitState {
             out.push("            -> { ::nikaia_std::text::Span::of(at).start }\n");
         }
         walk.grammar_lexical = false;
+        let mut member_types = String::new();
         let mut at: i64 = 0;
         while at < walk.grammar_members.len() as i64 {
             let members = (*unsafe { nikaia_std::proven::read(&walk.grammar_members, (at) as usize) }).clone();
-            self.emit_members_rules(world, walk, out, host, at, &members)?;
+            member_types.push_str(&self.emit_members_rules(world, walk, out, host, at, name, &members)?);
             at += 1;
         }
         walk.grammar_members = vec![];
@@ -600,6 +598,7 @@ impl EmitState {
         }
         out.push("    }\n");
         if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push("} }\n"); } else { out.push("}\n"); }
+        out.push(&member_types);
         if lines { out.push(&emit_same_line_function(name, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match def.rules.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |rule| { rule.stream && rule.is_entry }) { __nikaia_found = true; break; } } __nikaia_found } } }))); }
         for i in 0..walk.grammar_scan_conds.len() as i64 { out.push(&emit_scan_function(name, i, (&walk.grammar_scan_params[(i) as usize]), (&walk.grammar_scan_names[(i) as usize]), unsafe { nikaia_std::proven::read(&walk.grammar_scan_conds, (i) as usize) })); }
         walk.grammar_scan_params = vec![];
@@ -1257,7 +1256,8 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_members_rules<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, pattern: &Spanned<Pattern>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_members_rules<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, name: &str, pattern: &Spanned<Pattern>) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
         match &pattern.node {
             Pattern::Members { ty, on_name, fields, .. } => {
                 let on_name = *on_name;
@@ -1275,9 +1275,16 @@ impl EmitState {
                 #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots;
                 #[allow(unused_mut)] let mut read: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 #[allow(unused_mut)] let mut slot_of: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read;
-                #[allow(unused_mut)] let mut nothing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of;
+                #[allow(unused_mut)] let mut kinds: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of;
+                #[allow(unused_mut)] let mut variants: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of; #[allow(unused_mut, clippy::redundant_locals)] let mut kinds = kinds;
+                #[allow(unused_mut)] let mut held_types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of; #[allow(unused_mut, clippy::redundant_locals)] let mut kinds = kinds; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants;
+                let mut nothing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut slots = slots; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut read = read; #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of; #[allow(unused_mut, clippy::redundant_locals)] let mut kinds = kinds; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut held_types = held_types;
                 for i in 0..fields.len() as i64 {
-                    slots.push(format!("{}<{}<{}>>", self.rust_option(), self.rust_option(), host.ty_named(walk, &unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty)?));
+                    let held_type = host.ty_named(walk, &unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty)?;
+                    slots.push(format!("{}<{}<{}>>", self.rust_option(), self.rust_option(), held_type));
+                    held_types.push_in(held_type, nikaia_std::block::place::Block);
+                    kinds.push_in(format!("T{}", i), nikaia_std::block::place::Block);
+                    variants.push_in(format!("F{}({}<T{}>)", i, self.rust_option(), i), nikaia_std::block::place::Block);
                     let mut wire: Option<String> = Some(emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name));
                     match wires {
                         Some(ref given) => { if (given.len() as i64) == fields.len() as i64 {
@@ -1299,20 +1306,23 @@ impl EmitState {
                     nothing.push(String::from("None"));
                 }
                 slot_of.push_in(format!("{}", fields.len() as i64), nikaia_std::block::place::Block);
-                let piece = emit_members_tuple(&slots);
+                slots.push(format!("{}<(usize, &'static str)>", self.rust_option()));
+                nothing.push(String::from("None"));
+                let filled = emit_members_tuple(&slots);
+                let member = format!("__NikaiaMember_{}_{}", name, at); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants; #[allow(unused_mut, clippy::redundant_locals)] let mut held_types = held_types;
+                variants.push_in(String::from("Other"), nikaia_std::block::place::Block);
+                let taken = if !kinds.is_empty() { format!("<{}>", nikaia_std::block::Text::from(kinds.join(", "))) } else { String::from("") }; #[allow(unused_mut, clippy::redundant_locals)] let mut variants = variants;
+                let declared = format!("#[doc(hidden)]\n#[allow(non_camel_case_types, dead_code)]\nenum {}{} {{ {} }}\n", member, taken, nikaia_std::block::Text::from(variants.join(", ")));
+                let piece = if !held_types.is_empty() { format!("{}<{}>", member, nikaia_std::block::Text::from(held_types.join(", "))) } else { nikaia_std::block::Text::from(member.to_string()) };
                 let calls = self.members_calls(world, walk, host, pattern)?;
                 let passed_all = members_held_passed(&calls.held);
                 let params = members_in_brackets(&members_held_params(&calls.held));
                 let passed = members_in_brackets(&passed_all);
                 let fail = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, "; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 out.push(&format!("\n        rule {}{} -> {} =\n", rule, params, built));
-                out.push(&format!("          pieces:{}_all{}\n", rule, passed));
-                out.push("            -> { ");
-                for i in 0..fields.len() as i64 { out.push(&format!("let mut f{}: {} = None; ", i, *unsafe { nikaia_std::proven::read(&slots, (i) as usize) })); }
-                out.push("for (__wg_at, piece) in pieces { ");
-                let twice = "return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error("; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
-                for i in 0..fields.len() as i64 { out.push(&format!("if let Some(v) = piece.{} {{ if f{}.is_some() {{ {}{}, \"is given twice\").to_string()).decided(); e.offset = __wg_at; e.found = None; e }}))); }} f{} = Some(v); }}; ", i, i, twice, *(&names[(i) as usize]), i)); }
-                out.push("} ");
+                out.push(&format!("          slots:{}_all{}\n", rule, passed));
+                out.push(&format!("            -> {{ if let Some((__wg_at, name)) = slots.{} {{ ", fields.len() as i64));
+                out.push("return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::from_parse_error({ let mut e = ::winnow_grammar::error::ParseError::from_stream(input).with_message(::nikaia_std::grammar::member_error(name, \"is given twice\").to_string()).decided(); e.offset = __wg_at; e.found = None; e }))); } ");
                 let defaults = self.field_defaults(world, &owner); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
                 let mut built_fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(clippy::redundant_locals)] let defaults = defaults;
                 for i in 0..fields.len() as i64 {
@@ -1322,49 +1332,51 @@ impl EmitState {
                     let missing = format!("{}::nikaia_std::grammar::member_error({}, \"is missing\"))))", fail, *(&names[(i) as usize]));
                     let refused = format!("{}::nikaia_std::grammar::member_error({}, \"takes no null\"))))", fail, *unsafe { nikaia_std::proven::read(&names, (i) as usize) });
                     let mut given = match default {
-                        Some(ref d) => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match f{} {{ Some(Some(v)) => v, Some(None) => None, None => {} }}", i, d) } else { format!("match f{} {{ Some(Some(v)) => v, _ => {} }}", i, d) },
-                        None => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match f{} {{ Some(Some(v)) => v, _ => None }}", i) } else { format!("match f{} {{ Some(Some(v)) => v, Some(None) => {}, None => {} }}", i, refused, missing) },
+                        Some(ref d) => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match slots.{} {{ Some(Some(v)) => v, Some(None) => None, None => {} }}", i, d) } else { format!("match slots.{} {{ Some(Some(v)) => v, _ => {} }}", i, d) },
+                        None => if unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { format!("match slots.{} {{ Some(Some(v)) => v, _ => None }}", i) } else { format!("match slots.{} {{ Some(Some(v)) => v, Some(None) => {}, None => {} }}", i, refused, missing) },
                     };
                     if self.is_boxed_field(&owner, &field) { given = format!("nikaia_std::block::Boxed::new{}({})", self.boxed_field_end(&owner, &field), given); }
                     built_fields.push_in(format!("{}: {}", escaped_name(&field), given), nikaia_std::block::place::Block);
                 }
                 out.push(&format!("{} {{ {} }} }}\n", escaped_name(&owner), nikaia_std::block::Text::from(built_fields.join(", "))));
-                let placed = format!("(usize, {})", piece);
-                out.push(&format!("\n        rule {}_all{} -> Vec<{}> =\n", rule, params, placed));
-                out.push(&format!("          first:{}_one{} rest:{}_more{}*\n", rule, passed, rule, passed));
-                out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n");
+                out.push(&format!("\n        rule {}_all{} -> {} =\n", rule, params, filled));
+                out.push(&format!("          all:fold({}_one{}, || {{ let none: {} = {}; none }}, ", rule, passed, filled, emit_members_tuple(&nothing)));
+                if fields.is_empty() { out.push("|_: &mut _, _: (usize, _)| ()"); } else {
+                    out.push("|slots: &mut _, (at, member): (usize, _)| match member { ");
+                    for i in 0..fields.len() as i64 { out.push(&format!("{}::F{}(v) => if slots.{}.is_none() {{ slots.{} = Some(v); }} else if slots.{}.is_none() {{ slots.{} = Some((at, {})); }}, ", member, i, i, i, fields.len() as i64, fields.len() as i64, *(&names[(i) as usize]))); }
+                    out.push(&format!("{}::Other => {{}} }}", member));
+                }
+                out.push(&format!(", sep = {}_sep{}, min = 1)\n", rule, passed));
+                out.push("            -> { all }\n");
                 out.push("        | \"\"\n");
-                out.push(&nikaia_std::block::Text::from("            -> { Vec::new() }\n"));
-                out.push(&format!("\n        rule {}_more{} -> {} =\n", rule, params, placed));
-                out.push(&format!("          {} p:{}_one{}\n", calls.sep, rule, passed));
-                out.push("            -> { p }\n");
-                out.push(&format!("\n        rule {}_one{} -> {} =\n", rule, params, placed));
+                out.push(&format!("            -> {{ {} }}\n", emit_members_tuple(&nothing)));
+                out.push(&format!("\n        rule {}_sep{} -> () =\n", rule, params));
+                out.push(&format!("          {}\n", calls.sep));
+                out.push("            -> { }\n");
+                out.push(&format!("\n        rule {}_one{} -> (usize, {}) =\n", rule, params, piece));
                 out.push(&format!("          k:{}", calls.key));
                 let mut index = format!("::nikaia_std::grammar::member_index(&k, &[{}])", nikaia_std::block::Text::from(read.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut slot_of = slot_of;
                 if (read.len() as i64) != fields.len() as i64 { index = format!("[{}usize][{}]", nikaia_std::block::Text::from(slot_of.join("usize, ")), index); }
                 let mut chosen: Vec<String> = nikaia_std::block::List::from_array_in([format!("i = {}", index)], nikaia_std::block::place::Block);
                 chosen.extend_in(passed_all.iter().skip(nikaia_std::count::of(calls.ahead)).cloned(), nikaia_std::block::place::Block);
                 out.push(&format!(" @ __wg_at => p:{}_value({})\n", rule, nikaia_std::block::Text::from(chosen.join(", "))));
-                out.push(&format!("            -> {{ match p {{ Some(p) => (__wg_at.start, p), None => {}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n", fail));
+                if calls.on_unknown.is_some() { out.push("            -> { (__wg_at.start, p) }\n"); } else { out.push(&format!("            -> {{ if matches!(p, {}::Other) {{ {}::nikaia_std::grammar::member_unknown(&k)))); }} (__wg_at.start, p) }}\n", member, fail)); }
                 let mut takes: Vec<String> = nikaia_std::block::List::from_array_in([String::from("i: usize")], nikaia_std::block::place::Block);
                 takes.extend_in(members_held_params(&calls.held).iter().skip(nikaia_std::count::of(calls.ahead)).cloned(), nikaia_std::block::place::Block);
-                out.push(&format!("\n        rule {}_value({}) -> {}<{}> =\n", rule, nikaia_std::block::Text::from(takes.join(", ")), self.rust_option(), piece));
+                out.push(&format!("\n        rule {}_value({}) -> {} =\n", rule, nikaia_std::block::Text::from(takes.join(", ")), piece));
                 let marker_takes = members_in_brackets(&takes.iter().skip(1).cloned().collect::<Vec<_>>());
-                let marker_given = members_in_brackets(&passed_all.iter().skip(nikaia_std::count::of(calls.ahead)).cloned().collect::<Vec<_>>()); #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing;
-                #[allow(unused_mut)] let mut markers: Vec<(String, String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing;
-                let mut separator = "  "; #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing; #[allow(unused_mut, clippy::redundant_locals)] let mut markers = markers;
+                let marker_given = members_in_brackets(&passed_all.iter().skip(nikaia_std::count::of(calls.ahead)).cloned().collect::<Vec<_>>());
+                #[allow(unused_mut)] let mut markers: Vec<(String, String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                let mut separator = "  "; #[allow(unused_mut, clippy::redundant_locals)] let mut markers = markers;
                 for i in 0..fields.len() as i64 {
                     match calls.on_null {
                         Some(ref called) => {
-                            let mut one = nothing.copy_owned();
-                            { let __nikaia_stored = String::from("Some(None)"); unsafe { nikaia_std::proven::write(&mut one, (i) as usize, __nikaia_stored) }; }
                             out.push(&format!("        {}not(if(i != {})) {}\n", separator, i, called));
-                            out.push(&format!("            -> {{ Some({}) }}\n", emit_members_tuple(&one)));
+                            out.push(&format!("            -> {{ {}::F{}(None) }}\n", member, i));
                             separator = "| ";
                         },
                         None => { },
                     }
-                    let mut one = nothing.copy_owned();
                     let mut read_by = nikaia_std::index::or(match calls.values.get::<usize>(nikaia_std::count::of(i)) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
@@ -1373,7 +1385,7 @@ impl EmitState {
                         Some(__nikaia_it) => Some(__nikaia_it.contains("EitherText")),
                         None => None,
                     }, || false);
-                    { let __nikaia_stored = format!("Some(Some({}))", self.member_into(world, walk, host, &unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty, "v", from_either)?); unsafe { nikaia_std::proven::write(&mut one, (i) as usize, __nikaia_stored) }; }
+                    let given = self.member_into(world, walk, host, &unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty, "v", from_either)?;
                     match match walk.grammar_rule_types.get(nikaia_std::index::as_text(&(emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.value)))) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
@@ -1396,17 +1408,17 @@ impl EmitState {
                         None => { },
                     }
                     out.push(&format!("        {}not(if(i != {})) v:{}\n", separator, i, read_by));
-                    out.push(&format!("            -> {{ Some({}) }}\n", emit_members_tuple(&one)));
+                    out.push(&format!("            -> {{ {}::F{}(Some({})) }}\n", member, i, given));
                     separator = "| ";
                 }
                 match calls.on_unknown {
                     Some(ref called) => {
                         out.push(&format!("        {}not(if(i != {})) {}\n", separator, fields.len() as i64, called));
-                        out.push(&format!("            -> {{ Some({}) }}\n", emit_members_tuple(&nothing)));
+                        out.push(&format!("            -> {{ {}::Other }}\n", member));
                     },
                     None => {
                         out.push(&format!("        {}not(if(i != {})) \"\"\n", separator, fields.len() as i64));
-                        out.push("            -> { None }\n");
+                        out.push(&format!("            -> {{ {}::Other }}\n", member));
                     },
                 }
                 for (marker, ty, value) in markers.iter() {
@@ -1414,10 +1426,10 @@ impl EmitState {
                     out.push(&format!("          v:{}\n", value));
                     out.push("            -> { v }\n");
                 }
+                return Ok(declared);
             },
-            _ => { },
+            _ => return Ok(String::from("")),
         }
-        Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

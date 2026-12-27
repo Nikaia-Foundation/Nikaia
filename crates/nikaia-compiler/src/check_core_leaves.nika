@@ -1227,6 +1227,88 @@ fn check_core_code_either(a: ref Ty, b: ref Ty) -> Ty? sync {
 	}
 }
 
+/// **The elements of a list, their code widened to what any of it may do**
+/// (ADR-135 D1, #4931): where one may pause, all of it may, and where one may
+/// fail, all of it may, whichever stands first. An element of another kind,
+/// and code the list can no longer fit, stay what they were found as.
+fn check_core_code_widened(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	items: ref Vec[Expr],
+	walked: ref Vec[Ty],
+) -> Vec[Ty] sync {
+	let mut met: Ty = Ty::Unknown
+	for (item, found) in items.iter().zip(walked.iter()) {
+		if check_core_code_fittable(item, found) {
+			met = check_core_code_allowing(
+				met,
+				check_core_code_as_kept(state, world, item, found.clone()),
+			)
+		}
+	}
+	let mut widened: Vec[Ty] = []
+	for (item, found) in items.iter().zip(walked.iter()) {
+		widened.push(if check_core_code_fittable(item, found) {
+			check_core_code_allowing(
+				check_core_code_as_kept(state, world, item, found.clone()),
+				met,
+			)
+		} else { found.clone() })
+	}
+	return widened
+}
+
+/// Whether the code in `value` can still be fitted to a type that allows more:
+/// code itself, and a tuple or a list written out of such. One bound before is
+/// made already.
+fn check_core_code_fittable(value: ref Expr, ty: ref Ty) -> bool sync {
+	return match (value, ty) {
+		(_, Ty::Fn { .. }) => true,
+		(_, Ty::Nullable(inner)) => check_core_is_code(inner),
+		(Expr::Tuple(parts, _), Ty::Tuple(held)) => holds_kept_code(ty)
+			&& parts.iter().zip(held.iter()).all(fn(row) {
+				!holds_kept_code(row.1) || check_core_code_fittable(row.0, row.1)
+			}),
+		(Expr::ListLit { items, .. }, Ty::Named { args, .. }) => {
+			let held = args.get(0) ?? return false
+			holds_kept_code(ty)
+				&& items.iter().all(fn(item) { check_core_code_fittable(item, held) })
+		},
+		else => false,
+	}
+}
+
+/// `found`, its code allowing what the code at the same place of `other` does
+/// too, where the two differ in nothing else. A part not known yet is the
+/// other's.
+fn check_core_code_allowing(found: ref Ty, other: ref Ty) -> Ty sync {
+	return match (found, other) {
+		(Ty::Unknown, _) => if holds_kept_code(other) { other.clone() } else { found.clone() },
+		(Ty::Fn { .. }, Ty::Fn { .. }) => check_core_code_either(found, other) ?? found.clone(),
+		(Ty::Nullable(held), Ty::Nullable(inner)) => Ty::Nullable(
+			check_core_code_allowing(held, inner),
+		),
+		(Ty::Nullable(held), _) => Ty::Nullable(check_core_code_allowing(held, other)),
+		(_, Ty::Nullable(inner)) => check_core_code_allowing(found, inner),
+		(Ty::Tuple(parts), Ty::Tuple(others)) => if parts.len() == others.len() {
+			Ty::Tuple(parts.iter().zip(others.iter()).map(fn(row) {
+				check_core_code_allowing(row.0, row.1)
+			}).collect())
+		} else { found.clone() },
+		(Ty::Named { name, args, view }, Ty::Named { args: others, .. }) => if holds_kept_code(found)
+			&& holds_kept_code(other) {
+			Ty::Named {
+				name: name.clone(),
+				args: args.iter().zip(others.iter()).map(fn(row) {
+					check_core_code_allowing(row.0, row.1)
+				}).collect(),
+				view: view,
+			}
+		} else { found.clone() },
+		else => found.clone(),
+	}
+}
+
 /// **How code of type `found` is fitted to a place of type `want`** (ADR-277
 /// D7, #5427); null where the two have one shape below, or one is no code.
 /// `lambda` says what a lambda an untyped `let` bound was lowered as, which
@@ -1551,8 +1633,8 @@ fn check_core_code_fitted(
 
 impl CheckState {
 	/// **Code kept where nothing below names its type** (#4236): each lambda
-	/// and each function named in `value` is written as the function type
-	/// `want` has for it. A lambda a `let` bound says it at the `let`.
+	/// and each function named in `value`, and the closure that fits any other
+	/// code to `want`, is written as the function type `want` has for it. A lambda a `let` bound says it at the `let`.
 	fn code_is_kept_as(ref mut self, want: ref Ty, value: ref Expr) sync {
 		if check_core_code_a_choice(value) {
 			for tail in check_core_code_arms(value) {
@@ -1591,7 +1673,8 @@ impl CheckState {
 			Ty::Fn { .. } => {
 				let id = id_of(value) as i64
 				if self.facts.kept_lambdas.contains_key(id)
-					|| self.facts.kept_functions.contains_key(id) {
+					|| self.facts.kept_functions.contains_key(id)
+					|| self.facts.fitted_code.contains_key(id) {
 					self.facts.kept_code_types.insert(id, want.clone())
 				}
 			}

@@ -476,7 +476,7 @@ fn stream_bindings_of(p: ref ModelPattern, mut out: Vec[Bound]) {
 		ModelPattern::Lit(b, _) => b?.clone()
 		ModelPattern::RuleCall(b, _, _, _) => b?.clone()
 		ModelPattern::Group(b, _) => b?.clone()
-		ModelPattern::Recover(b, _, _) => b?.clone()
+		ModelPattern::Recover(b, _, _, _) => b?.clone()
 		ModelPattern::Until(b, _, _) => b?.clone()
 		ModelPattern::Count(b, _) => b?.clone()
 		ModelPattern::Fold(f) => f.binding?.clone()
@@ -719,9 +719,13 @@ pub fn idents_of_pattern(p: ref ModelPattern, mut out: collections::HashSet[Stri
 		ModelPattern::SpacedScope(q) => idents_of_pattern(q, out)
 		ModelPattern::Until(_, q, _) => idents_of_pattern(q, out)
 		ModelPattern::Count(_, q) => idents_of_pattern(q, out)
-		ModelPattern::Recover(_, body, sync_) => {
+		ModelPattern::Recover(_, body, sync_, make) => {
 			idents_of_pattern(body, out)
 			idents_of_pattern(sync_, out)
+			match make {
+				m => idents_of_tokens(m, out)
+				null => {}
+			}
 		}
 		ModelPattern::Cut => {}
 		ModelPattern::Lit(_, _) => {}

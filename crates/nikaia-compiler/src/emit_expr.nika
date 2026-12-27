@@ -85,7 +85,14 @@ impl EmitState {
 			let optional = fit.optional
 				|| self.facts.wrapped.contains_key(at)
 				|| self.facts.some_tails.contains(at)
-			out.push(f"; {emit_fitted_kept(fit, optional, host.overlaps_user_code())} }}")
+			let fails = match self.facts.kept_code_types.get(at) {
+				null => false,
+				Ty::Fn { can_throw, .. } => can_throw,
+				else => false,
+			}
+			let named = self.emit_kept_code_type(host, at, fit.pauses, fails, false, [])
+			let made = emit_fitted_kept(fit, optional, host.overlaps_user_code(), named)
+			out.push(f"; {made} }}")
 			return
 		}
 		// **A weighed condition** (ADR-370 D3): `c`, with the side it is

@@ -1,0 +1,16 @@
+// Known defect: A list given a new value inside an `if` while a view of its old value is read, and then changed in place, is an internal compiler error (NK1343) (#5877)
+
+fn full(k: i64) -> Vec[i64] {
+	return [k, 5, 6]
+}
+
+fn main() throws {
+	let xs = full(1)
+	let mut held = full(4)
+	let read = held[0..]
+	if xs.len() > 1 {
+		held = [1]
+		held.push(2)
+	}
+	println(f"{read.len()} {held.len()}")
+}

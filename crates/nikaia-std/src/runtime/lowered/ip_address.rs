@@ -47,7 +47,7 @@ grammar! {
             -> { [a, b, c, d] }
 
         rule Octet -> u8 =
-            t:text(digit{1,3}) if(an_octet(t))
+            t:text(digit{1,3}) if(an_octet(t), "`an_octet(t)`")
             -> { u8::try_from(decimal_of(t)).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")) }
 
         rule Pieces -> Vec<Piece> =
@@ -94,7 +94,7 @@ grammar! {
             -> { [a, b, c, d] }
 
         rule Octet -> u8 =
-            t:text(digit{1,3}) if(an_octet(t))
+            t:text(digit{1,3}) if(an_octet(t), "`an_octet(t)`")
             -> { u8::try_from(decimal_of(t)).unwrap_or_else(|_| panic!("the value does not fit in an `u8`")) }
 
         rule Pieces -> Vec<Piece> =
