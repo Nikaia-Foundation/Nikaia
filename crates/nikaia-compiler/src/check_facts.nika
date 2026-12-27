@@ -1200,7 +1200,8 @@ pub struct CheckFacts {
 	pub lent_lambda_params: collections::BTreeMap[i64, Vec[bool]],
 	/// **The function type of code kept where nothing below names one**, by
 	/// the lambda or the function named: such a `let`'s lambda, and what a
-	/// list literal without a declared type holds (#4236). Each lambda is a
+	/// list literal without a declared type holds (#4236), a value fitted to
+	/// its element type (`fitted_code`) included. Each lambda is a
 	/// type of its own below, and the list holds one.
 	pub kept_code_types: collections::BTreeMap[i64, Ty],
 	/// **Which text a position or a match a `let` holds belongs to**

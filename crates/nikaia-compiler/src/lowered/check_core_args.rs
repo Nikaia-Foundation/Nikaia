@@ -900,13 +900,15 @@ pub(crate) fn check_core_args_code_made_as(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_args_list_keeps<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, items: &[Expr], agreed: &Ty, declared: Option<&Ty>, span: &Span) {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_args_list_keeps<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, items: &[Expr], given: &[Ty], agreed: &Ty, declared: Option<&Ty>, span: &Span) {
     if !holds_kept_code(agreed) { return; }
     let said: Option<Ty> = check_core_args_code_element(declared);
     let undeclared = said.is_none();
     let kept: Ty = nikaia_std::index::or(said, || agreed.clone().into());
-    for item in items.iter() {
+    for (item, own) in items.iter().zip(given.iter()) {
         check_core_a_kept_lambda(state, world, host, &kept, item, span);
+        check_core_code_fitted(state, world, own, &kept, item);
         if undeclared { state.code_is_kept_as(&kept, item); }
     }
 }
@@ -1085,6 +1087,8 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
+    let given = walked.copy_owned();
+    walked = check_core_code_widened(&state, world, items, &walked);
     let mut a_null = false;
     for item in items.iter() {
         match item {
@@ -1098,7 +1102,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         let met = state.arms_meet_at_null(world, &arms);
         if met.is_some() {
             let element_ty: Ty = nikaia_std::index::or(met, || Ty::Unknown);
-            check_core_args_list_keeps(state, world, host, items, &element_ty, (declared).as_ref(), span);
+            check_core_args_list_keeps(state, world, host, items, &given, &element_ty, (declared).as_ref(), span);
             return Ty::Named { name: String::from("Vec"), args: vec![element_ty], view: false };
         }
     }
@@ -1233,13 +1237,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             }
         }
     }
-    check_core_args_list_keeps(state, world, host, items, &agreed, (declared).as_ref(), span);
-    let mut a_fn = false;
-    match agreed {
-        Ty::Fn { .. } => { a_fn = true; },
-        _ => { },
-    }
-    if a_fn { for (item, given) in items.iter().zip(walked.iter()) { check_core_code_fitted(state, world, given, &agreed, item); } }
+    check_core_args_list_keeps(state, world, host, items, &given, &agreed, (declared).as_ref(), span);
     if said { return Ty::Unknown; }
     if agreed.is_unknown() && open_integers { agreed = Ty::OpenInteger; }
     Ty::Named { name: String::from("Vec"), args: vec![agreed], view: false }

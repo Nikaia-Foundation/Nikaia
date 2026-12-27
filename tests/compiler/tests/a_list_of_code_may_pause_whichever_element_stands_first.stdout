@@ -2,9 +2,13 @@ pausing first 3
 pausing first 4
 pausing last 4
 pausing last 3
-by index 4 3 5
+pausing between 4
+pausing between 3
+pausing between 5
 named 4
 named 3
+view [ ab ]
+view [ab]
 text 3
 text 4
 choice 4
@@ -15,6 +19,8 @@ kept 4
 kept 3
 named 4
 named 3
+view [ ab ]
+view [ab]
 text 3
 text 4
 choice 3
@@ -32,8 +38,8 @@ nested 4
 option 4
 option 3
 option 4
-option 3
 option 4
+option 3
 typed option 4
 typed option 3
 tuple option 1 4

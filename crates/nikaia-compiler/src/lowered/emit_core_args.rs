@@ -22,11 +22,15 @@ pub(crate) fn emit_fitted_names(fit: &FactCodeFit) -> String {
     nikaia_std::block::Text::from(names.join(", "))
 }
 
-pub(crate) fn emit_fitted_kept(fit: &FactCodeFit, optional: bool, overlaps: bool) -> String {
+pub(crate) fn emit_fitted_kept(fit: &FactCodeFit, optional: bool, overlaps: bool, named: Option<&str>) -> String {
     let args = emit_fitted_names(fit);
     let call = emit_fitted_call(fit, "(*__nikaia_kept)", &args);
     let body = if fit.pauses { format!("{{ let __nikaia_kept = __nikaia_kept.clone(); std::boxed::Box::pin(async move {{ {} }}) as {}<'_, _> }}", call, emit_boxed_future_in(overlaps)) } else { call };
-    let made = format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| {}))", args, body);
+    let code = format!("std::sync::Arc::new(move |{}| {})", args, body);
+    let made = match named {
+        None => format!("nikaia_std::func::Kept({})", code),
+        Some(ty) => format!("nikaia_std::func::Kept({{ let __nikaia_code: {} = {}; __nikaia_code }})", ty, code),
+    };
     if optional { return format!("match __nikaia_kept {{ Some(__nikaia_kept) => Some({}), None => None }}", made); }
     made
 }

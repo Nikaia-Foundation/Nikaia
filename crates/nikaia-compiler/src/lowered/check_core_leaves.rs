@@ -652,6 +652,46 @@ pub(crate) fn check_core_code_either(a: &Ty, b: &Ty) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_code_widened(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], walked: &[Ty]) -> Vec<Ty> {
+    let mut met: Ty = Ty::Unknown;
+    for (item, found) in items.iter().zip(walked.iter()) { if check_core_code_fittable(item, found) { met = check_core_code_allowing(&met, &check_core_code_as_kept(state, world, item, found.clone())); } }
+    let mut widened: Vec<Ty> = vec![];
+    for (item, found) in items.iter().zip(walked.iter()) { widened.push(if check_core_code_fittable(item, found) { check_core_code_allowing(&check_core_code_as_kept(state, world, item, found.clone()), &met) } else { found.clone() }); }
+    widened
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_code_fittable(value: &Expr, ty: &Ty) -> bool {
+    match (value, ty) {
+        (_, Ty::Fn { .. }) => true,
+        (_, Ty::Nullable(inner)) => { let inner = nikaia_std::boxed::open(inner); check_core_is_code(inner) },
+        (Expr::Tuple(parts, _), Ty::Tuple(held)) => holds_kept_code(ty) && parts.iter().zip(held.iter()).all(|row| { !holds_kept_code(row.1) || check_core_code_fittable(row.0, row.1) }),
+        (Expr::ListLit { items, .. }, Ty::Named { args, .. }) => {
+            let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            holds_kept_code(ty) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { check_core_code_fittable(item, &held) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_code_allowing(found: &Ty, other: &Ty) -> Ty {
+    match (found, other) {
+        (Ty::Unknown, _) => if holds_kept_code(other) { other.clone() } else { found.clone() },
+        (Ty::Fn { .. }, Ty::Fn { .. }) => nikaia_std::index::or(check_core_code_either(found, other), || found.clone().into()),
+        (Ty::Nullable(held), Ty::Nullable(inner)) => { let held = nikaia_std::boxed::open(held); let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_code_allowing(held, inner))) },
+        (Ty::Nullable(held), _) => { let held = nikaia_std::boxed::open(held); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_code_allowing(held, other))) },
+        (_, Ty::Nullable(inner)) => { let inner = nikaia_std::boxed::open(inner); check_core_code_allowing(found, inner) },
+        (Ty::Tuple(parts), Ty::Tuple(others)) => if (parts.len() as i64) == others.len() as i64 { Ty::Tuple(parts.iter().zip(others.iter()).map(|row| { check_core_code_allowing(row.0, row.1) }).collect::<Vec<_>>()) } else { found.clone() },
+        (Ty::Named { name, args, view }, Ty::Named { args: others, .. }) => { let view = *view; if holds_kept_code(found) && holds_kept_code(other) { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.iter().zip(others.iter()).map(|row| { check_core_code_allowing(row.0, row.1) }).collect::<Vec<_>>(), view } } else { found.clone() } },
+        _ => found.clone(),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_code_fit(found: &Ty, want: &Ty, lambda: Option<(bool, bool)>, kept: bool) -> Option<FactCodeFit> {
     let mut want = want;
     loop {
@@ -949,7 +989,7 @@ impl CheckState {
             },
             Ty::Fn { .. } => {
                 let id = id_of(value) as i64;
-                if self.facts.kept_lambdas.contains_key(&id) || self.facts.kept_functions.contains_key(&id) { self.facts.kept_code_types.insert(id, want.clone()); }
+                if self.facts.kept_lambdas.contains_key(&id) || self.facts.kept_functions.contains_key(&id) || self.facts.fitted_code.contains_key(&id) { self.facts.kept_code_types.insert(id, want.clone()); }
             },
             _ => { },
         }

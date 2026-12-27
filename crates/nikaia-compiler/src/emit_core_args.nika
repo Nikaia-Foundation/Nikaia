@@ -44,8 +44,14 @@ fn emit_fitted_names(fit: ref FactCodeFit) -> String {
 }
 
 /// **The kept closure of the shape a place asks for, around kept code that
-/// does less** (ADR-277 D7, D11, #5427), which stands in `__nikaia_kept`.
-fn emit_fitted_kept(fit: ref FactCodeFit, optional: bool, overlaps: bool) -> String {
+/// does less** (ADR-277 D7, D11, #5427), which stands in `__nikaia_kept`. It is
+/// bound as `named` where nothing around it says its type (#4931).
+fn emit_fitted_kept(
+	fit: ref FactCodeFit,
+	optional: bool,
+	overlaps: bool,
+	named: String?,
+) -> String {
 	let args = emit_fitted_names(fit)
 	let call = emit_fitted_call(fit, "(*__nikaia_kept)", args)
 	let body = if fit.pauses {
@@ -53,7 +59,11 @@ fn emit_fitted_kept(fit: ref FactCodeFit, optional: bool, overlaps: bool) -> Str
 	} else {
 		call
 	}
-	let made = f"nikaia_std::func::Kept(std::sync::Arc::new(move |{args}| {body}))"
+	let code = f"std::sync::Arc::new(move |{args}| {body})"
+	let made = match named {
+		null => f"nikaia_std::func::Kept({code})",
+		ty => f"nikaia_std::func::Kept({{ let __nikaia_code: {ty} = {code}; __nikaia_code }})",
+	}
 	if optional {
 		return f"match __nikaia_kept {{ Some(__nikaia_kept) => Some({made}), None => None }}"
 	}
