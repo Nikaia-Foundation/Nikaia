@@ -11,8 +11,8 @@ issues, at most three (#2002). A new trap goes into the section of its topic,
 in one line, with the run that paid for it; a new section gets a `Paths:` line.
 A *topic section* (CI and caches, Ledger and bounds proofs) holds what a work
 area's next builder needs first: its files, its measure command and its latest
-figures, each with date and commit or run. A builder adds to it through its
-debrief (`Fact: <topic> | ...`); the supervisor, reviewing, replaces a figure a
+figures, each with date and commit or run. A builder adds to it by its
+answer after the run (a `Fact: <topic> | ...` line); the supervisor, reviewing, replaces a figure a
 newer one superseded and deletes what no longer holds.
 
 ## Traps already met
@@ -29,6 +29,7 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
 
+* **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; for `nikaia`, `-p nikaia --test it -- units::<module>::`. A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
 * **A test that breaks a list's type rule to reach the run time check changes the list with `insert`**: `push`, `pop`, `clear`, `resize` and `truncate` are followed by the checker, so it is refused with NK1207 before it runs. (qa http)
 * After rewording a diagnostic, grep the `.stdout` tests that print the compiler's own help: pre-push's expectations step does not cover them. (qa http)
 * A `.nika` fix changes nothing until `lower-std` ran, so a fails-before run needs the old lowered set too. (qa http)
@@ -284,6 +285,7 @@ Paths: `check_`, `checker`, `text_tiers`, `tiers.nika`, `view_changes`, `keeps.n
 
 Paths: `lowered/`, `lowered.rs`, `lower-std`, `sysroot`, `lower_mine`
 
+* **What a cycle costs**: `lower-std` unchanged 1.3 G instructions, after a changed body or comment 60 G, cold 181 G (about 40 s); a build after one changed file about 20 s with the `fast` profile, 70 s with `release`. So try a matrix of probes on the binary you have before the first cycle, and look at `git status` of `lowered/` before a long test run.
 * `LOWERED_DIGEST` covers the whole source set: independent `.nika` fixes need one `lower-std` per commit, so commit each before starting the next. (issue-4654)
 * nikaia-std is `#![deny(unsafe_code)]`: a raw-pointer buffer goes in a new `crates/unsafe/<crate>` with its README, the four checks (miri among them) and a row in ADR-218 D4. (issue-3838)
 * **Check lowered tools code with `cargo check --profile fast -p
@@ -649,7 +651,7 @@ Paths: `sv_`, `logic_`, `prover`, `prove.rs`, `bounds_`, `--bounds`, `--asserts`
 * **A generic `T` handed to a std method whose Rust impl has a bound** (`Sender::send` DeepSize, `HashSet::insert` Hash + Eq) fails rustc, because ledger signatures carry no bound (ADR-024 D9); decided in #1559 (implied DeepSize, `[T: Eq]` lowers to `Eq + Hash`). (issue-1544)
 * **A channel probe needs `use std::channel`**; `rx.recv() ?? x` inline gives NK1342: bind first, `let v: T? = rx.recv()`. (issue-1544)
 * **`lower-std` runs the bounds walk**, so a slower walk slows every `lower-std` (one ran past 20 minutes and was killed): while you change the walk, lower with the binary before your change and measure with yours once. (issue-1470)
-* **After a change to any `bounds_*.nika`, each `lower-std` re-proves std with the new walk: 10-13 minutes, not the 40 s of `builder.md`.** Plan one such cycle per hour; iterate with `check --bounds` on a probe reduced from the real site, and find a slowdown with a few `gdb` stack samples (a minute), not callgrind (an hour). (issue-1470)
+* **After a change to any `bounds_*.nika`, each `lower-std` re-proves std with the new walk: 10-13 minutes, not the usual 40 s.** Plan one such cycle per hour; iterate with `check --bounds` on a probe reduced from the real site, and find a slowdown with a few `gdb` stack samples (a minute), not callgrind (an hour). (issue-1470)
 * **The checker passing a new expression shape does not mean rustc takes its lowering**: before a re-proving cycle, put each new shape (with the same types: a map read joined in a `match` arm, an `??` fallback) in a scratch program and `nikaia run` it with the old binary; it reaches rustc in a second, where `check` and the cycle's first `lower-std` pass it. `match lit { true => 3, else => m.get(k) }` over a `BTreeMap[String, i64]` checks clean and is rustc NK1343 (`Option<&i64>`, #2170): #2161's run lost two 10-minute cycles to that and to `m[k]`. (#2171)
 * **Another agent's uncommitted `bounds_*.nika` makes your cycle re-prove std too** (`lower-std` reads the working tree): run `git status --short crates/nikaia-compiler/src/bounds_*.nika` before the first cycle; with one modified there, plan 10 minutes per `lower-std`, run it in the background, and need fewer cycles; do not touch their file. (issue-1731, #1745)
 * **A change to the bounds walk that asks new questions makes committed `nikaia.proofs` stale** (the examples', a package's): `build --locked` then fails with "N questions were searched", but only on a clean target, since a warm cache hides it. The driver refreshes them before each push and after merging `origin/develop` (`drive_ledgers`), and CI fails a stale one; by hand, `nikaia run scripts/ledgers.nika -- --check` finds them and `-- --refresh` rewrites them, so commit the added entries with the change. (qa, 3c055bf5; #1591)
@@ -665,9 +667,9 @@ Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
 
 * **A merge can start in the shared checkout while QA runs**: wait until `.git/MERGE_HEAD` is gone and commit nothing meanwhile. (qa http)
 * **An uncommitted edit of yours gone from the tree mid-cycle is in the driver's merge** (`git merge --no-commit --autostash`, by design, #1333): `.git/MERGE_HEAD` exists and `git stash list` shows the autostash. Never type the edit again (the autostash pop then conflicts); wait in one call for the merge to end (Monitor until `.git/MERGE_HEAD` is gone), check the edit is back, then run the cycle again (#1830). Meanwhile `commit.nika` refuses (`a merge is in progress`, #1901). An edit still missing after the merge ended is in an autostash git could not put back: `git stash list`, then `git stash show -p stash@{N}` (#1901). Where the merge also changed a lowered file of yours, the driver gives that file HEAD's copy and prints `MERGE autostash conflicted in ...`: run `lower-std` again; a conflict in a source escalates, and the stash keeps your side (#1862).
-* A build that shows none of your edits may have run during a driver rebase: check `git status` and your file, then rebuild; name others' `UU` files under `Needs:` (BT, b1043).
-* **A file another agent also edits** goes under the report's `Partial:`,
-  not `Files:`: stage only your hunks (`git apply --cached`), and
+* A build that shows none of your edits may have run during a driver rebase: check `git status` and your file, then rebuild; name others' `UU` files at the end (BT, b1043).
+* **A file another agent also edits** is named as `--partial FILE`:
+  stage only your hunks (`git apply --cached`), and
   `commit.nika` commits what is staged of it without `git add` (#1704).
   When their edit is in the same compiler `.nika` as yours, its lowered
   `.rs` mixes both and cannot be split by hunks (the `__nikaia_tupleN`
@@ -678,14 +680,14 @@ Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
   `NIKAIA_LOWER_CACHE_SALT=$RANDOM target/fast/nikaia lower-std --sysroot
   $S/head/crates`; for the `.nika`, its `lowered/*.rs` and `lowered.rs`:
   `git update-index --cacheinfo 100644,$(git hash-object -w
-  $S/head/PATH),PATH`, list them under `Partial:` (issue-1839, #1858).
+  $S/head/PATH),PATH`, name them as `--partial` (issue-1839, #1858).
 * **Your change is a sweep** (it rewrites many files other lanes edit, e.g.
   a visibility pass over every compiler `.nika`): make it your run's last
   step and commit it in one go (edit, `lower-std`, build, commit), never left
   uncommitted across probes or test runs; every other run meanwhile has to
   stage its own files hunk by hunk around it (#1808, #1850).
 * **A defect fix and a step in the same file are two commits**, but
-  `commit.nika` stages whole `Files:` (or list it under `Partial:` with only
+  `commit.nika` stages whole files (or name it as `--partial` with only
   the fix hunks staged): commit the fix (the `.nika` and its
   lowered `.rs`) before starting the step in that file. Met late, put HEAD's
   version plus the fix hunks in place, commit, then restore the step
@@ -695,7 +697,7 @@ Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
   staged, so the tree's `lowered.rs` still differs for the second); a
   lowered `.rs` both fixes move is staged for the first from `lower_mine.nika
   -- FIRST.nika` (`git update-index --cacheinfo` of its blob in
-  `target/lower-mine`, under `Partial:`, as for a file another agent also
+  `target/lower-mine`, named as `--partial`, as for a file another agent also
   edits, above) (#1883).
 * **Never `pkill -f "nikaia lower-std"`** (or any `pkill -f nikaia`): it matches every session's run on the shared machine. Stop only your own background task, by its pid. Wait for your own background cycle with `tail --pid=PID -f /dev/null` in one foreground call, not with repeated polls. (issue-3324, issue-3323)
 * `git merge --no-commit --autostash` keeps the other agents' changes stashed until the merge is committed, so regenerate inside the uncommitted merge, never after it. (issue-1333)
@@ -705,6 +707,8 @@ Paths: `Partial:`, `autostash`, `MERGE_HEAD`, `sweep`, `two commits`
 
 Paths: `callgrind`, `measure`, `instructions`, `cost`, `bench`, `valgrind`
 
+* **A native build** is `scripts/native_build.nika [-- CPU [PROFILE]]`, into `target/cpu-<name>`; delete it after use. Under valgrind an AVX-512 build stops with SIGILL: use `x86-64-v3`. The gain is small: `nikaia check crates/nikaia-compiler/src/libraries.nika`, release, callgrind with `--branch-sim=yes`: x86-64 102,166,612 Ir and 879,786 mispredicts, v3 101,447,105 and 902,430 (0.7 %).
+* **Where an issue sets a figure below which the work stops**, measure the smallest change first (#1473).
 * **`target/bins/<sha>/nikaia` is a fast-profile build**: its callgrind counts are not comparable with the gate's figures, which come from a release build; compare two of the same kind. Loading std's ledger is about 30 M instructions of any `check`. (qa http)
 * **A Nikaia program that reads standard input hangs under callgrind, silently, unless it runs with `io-method = "blocking"`** (#1874's `io_uring_enter` wait, `docs/measuring.md`): a game-bench binary counted by hand, outside `benches/game/game.nika`, runs as `NIKAIA_RUNTIME_CONFIG=target/game-bench/io-blocking.toml valgrind --tool=callgrind BIN < target/game-bench/out/NAME.input` (the file `game.nika`'s `nikaia_env` writes; elsewhere a file holding that one line), and with `timeout -s KILL`, since a plain `timeout` does not end the hang. (#2072, #2361)
 * A whole `lower-std` under callgrind takes hours; an A/B of it is user time with the bash `time` keyword, two interleaved rounds, twin binaries built from the same source. Uncached: set `NIKAIA_LOWER_CACHE_SALT` and pass `--sysroot` a copy laid out as `X/crates` with `X/packages` beside it. To profile one phase, run it with `NIKAIA_LOWER_TIMES=1`: each phase and ledger pass prints a `lower-std~ NAME ended` line the moment it ends, so `callgrind_control -d` then dumps the phase so far (`--dump-after=` misses them, the phase functions are inlined). A criterion in instructions over a whole `lower-std` (ADR-prover-loops-v1 D15) is counted on its parts as `docs/measuring.md` says. (issue-1473, #1979, #1980)
@@ -736,6 +740,7 @@ A topic section: the files, the measure and the latest figures of the work
 area, each figure with its date and commit or run; a newer figure replaces the
 older one.
 
+* **Free the tests' cache only when the disk is short**: `d=target/nikaia-project-tests; [ $(df -m --output=avail / | tail -1) -lt 3072 ] && rm -rf $d`.
 * Files: `.github/workflows/nikaia.yml` (the entry, calls `suite.yml` once per architecture), `.github/workflows/suite.yml` (build once, test in shards, sweep; the shard list and its comments carry the measured figures). (#2082, #2403)
 * A package landed from `ci/integrator` has no run on `develop`: whoever asks for the CI state of `develop`'s head also accepts the push run of `ci/integrator` on the same commit. (owner, 2026-12-24)
 * The build cache is keyed per commit (`cargo-incr-<Cargo.lock hash>-<sha>`) and restored from the newest prefix; the sources unchanged since the cached commit are dated to 2000-01-01 first, or the checkout's fresh mtimes rebuild every workspace crate. (#2403)
@@ -828,6 +833,7 @@ A topic section as above: files, measure, latest figures with date and commit.
 
 Paths: `wip/`, `draft`
 
+* **A draft is checked whole before it is built on**: `nikaia fmt`, `nikaia check`, its tests.
 * A wip branch whose single commit sits on an ancestor of HEAD is applied with `git diff HEAD...wip/X | git apply`, after `git diff --stat BASE HEAD` shows HEAD has not touched its files; after `lower-std`, an empty `git diff --stat wip/X -- crates/nikaia-compiler/src/lowered` shows its lowered files are current. (issue-1470)
 * The fixpoint check after applying a wip is `git diff --stat wip/X -- crates/nikaia-compiler/src/lowered` after `lower-std`: empty means the lowered files committed on the wip are current. (issue-1470)
 * When a wip draft was built before your run, `target/fast/nikaia` already holds it; build the before binary by checking out HEAD's version of only your own files, building, then `git apply` your saved patch. (issue-1473)
