@@ -1960,15 +1960,20 @@ impl EmitState {
 					caught_boxed: [],
 					caught_slot: 0,
 				}
+				// **Opened in its envelope** (ADR-280 D10, #5912): where it was
+				// raised and what joined it stay with it.
+				let opened = if own {
+					f"let (error, __nikaia_site) = nikaia_std::error::reopened::<{bare}>"
+				} else {
+					f"let error = nikaia_std::error::opened::<{bare}>"
+				}
+				let split = if own { ".split()" } else { "" }
 				if slotted {
 					let next = if m == 0 { "" } else { " else " }
-					out.push(f"{next}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{bare}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ let error = nikaia_std::error::opened::<{bare}>(__nikaia_caught); ")
+					out.push(f"{next}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{bare}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ {opened}(__nikaia_caught){split}; ")
 				} else {
 					let ask = if m == 0 { "if" } else { " else if" }
-					out.push(f"{ask} nikaia_std::error::holds::<{bare}>(&*error) {{ let error = nikaia_std::error::opened::<{bare}>(error); ")
-				}
-				if own {
-					out.push("let (error, __nikaia_site) = nikaia_std::error::Thrown::from(error).split(); ")
+					out.push(f"{ask} nikaia_std::error::holds::<{bare}>(&*error) {{ {opened}(error){split}; ")
 				}
 				out.push("match error {\n")
 			} else if slotted {
