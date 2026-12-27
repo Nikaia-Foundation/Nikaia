@@ -377,6 +377,12 @@ impl EmitState {
             out.push(&if opened { emit_run_opening() } else { emit_run_whole() });
             return Ok(());
         }
+        if self.facts.lent_text_parts.contains(&node_key(node)) {
+            out.push("::core::convert::AsRef::<str>::as_ref(&*");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")");
+            return Ok(());
+        }
         if self.facts.list_views_slotted.contains(&node_key(node)) {
             out.take_lend();
             out.push("&(");
@@ -574,7 +580,7 @@ impl EmitState {
                     out.push("nikaia_std::index::shrunk(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)?;
                     out.push(")");
-                } else if self.facts.boxes_opened_at.contains(&at) {
+                } else if self.facts.tree_opens.contains_key(&at) { out.push(nikaia_std::index::or(self.facts.tree_opens.get(&at), || "")); } else if self.facts.boxes_opened_at.contains(&at) {
                     out.push("nikaia_std::boxed::open(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)?;
                     out.push(")");
@@ -838,6 +844,10 @@ impl EmitState {
     pub(crate) fn emit_expr_variable<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         let text = emit_text(world, name);
+        if choice_arms_of(&text).is_some() {
+            out.push(&format!("(*{})", text));
+            return Ok(());
+        }
         if self.emit_stmt_lent_here(&walk, &text, at) {
             out.push(&format!("(*{})", self.emit_expr_read_name(world, name, node)));
             return Ok(());
@@ -922,7 +932,7 @@ impl EmitState {
                 },
                 _ => { },
             }; },
-        }
+        } ::core::mem::drop(place);
         let text = self.emit_code_name(world, name, node);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)

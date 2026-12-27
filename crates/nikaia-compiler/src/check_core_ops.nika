@@ -579,11 +579,13 @@ fn check_core_ops_written_texts(side: ref Expr) -> bool sync {
 
 /// **The type of a side with what a container's read hands back as the view it
 /// is** (#4990): `all.get(0)` is typed `T?` and is the option of a reference
-/// below, alone or written in a list or a tuple.
+/// below, alone or written in a list or a tuple. A read that is copied out is
+/// the value, and a choice whose arms are all reads is a read (#5256).
 fn check_core_ops_read_type(state: ref CheckState, side: ref Expr, ty: ref Ty) -> Ty sync {
 	match ty {
 		Ty::Nullable(_) => {
-			if check_core_stmt_a_kept_read(state, side) {
+			if (check_core_stmt_a_kept_read(state, side) && !state.a_read_copied_out(side))
+				|| check_core_stmt_arms_all_reads(state, side) {
 				return a_view_of_type(ty) ?? ty.clone()
 			}
 		}
@@ -663,6 +665,60 @@ fn check_core_ops_compared_parts(
 	}
 	if apart {
 		state.facts.compared_parts.insert(at.start as i64, parts)
+	}
+}
+
+/// **A list asked for a value held another way than its elements** (#5105):
+/// `[v].contains(made())` with `v` out of `all.get(0) ?? return` is a list of
+/// references asked for a value, and Rust's `contains` takes only what the
+/// list holds. Text in an element is read as `str` whichever way it is held;
+/// a list of text itself is `text_in_lists`'.
+fn check_core_ops_contained_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	value: ref Expr,
+	found: ref Ty,
+) sync {
+	let held = check_core_ops_read_type(state, receiver, on)
+	let item = check_overflow_list_item(held) ?? return
+	if is_text_type(item) || item.is_open() {
+		return
+	}
+	// Text asked of a list of paths is made a path where it is asked (ADR-319 D9).
+	if check_core_stmt_a_path(item) && is_text_type(found) {
+		return
+	}
+	let put = check_core_stmt_put_in(state, world, value, found)
+	let asked = check_core_ops_read_type(state, value, put)
+	let read = held != on || asked != put
+	let whole = match item.unseen() {
+		Ty::Nullable(inner) => match asked.unseen() {
+			Ty::Nullable(_) => null,
+			// A number nothing typed yet is a plain value (#5107).
+			else => if asked.is_unknown() { null } else { inner.clone() },
+		},
+		else => null,
+	}
+	let parts = if whole != null {
+		FactCompared::Present(check_core_ops_parts(whole ?? return, asked, true, read))
+	} else {
+		check_core_ops_parts(item, asked, true, read)
+	}
+	let apart = match parts {
+		// A view asked for among views is lent once more.
+		FactCompared::Same => item.is_a_view() && !copies_as_a_view(item),
+		// A name of a view is handed on as the reference it is.
+		FactCompared::Right => match value {
+			Expr::Variable(_, _) => false,
+			else => true,
+		},
+		else => true,
+	}
+	if apart {
+		let how = if check_core_ops_alike(parts) { FactCompared::Left } else { parts }
+		state.facts.contained_parts.insert(id_of(receiver) as i64, how)
 	}
 }
 
@@ -1169,6 +1225,9 @@ fn check_core_ops_from_a_map(
 	return match value {
 		Expr::Index { .. } => read_now,
 		Expr::MethodCall { .. } => read_now,
+		// **A read reached through `?.`** (#4604): `x?.get(0) ?? "-"` is a view
+		// as `x.get(0) ?? "-"` is.
+		Expr::SafeMethod { .. } => state.flow.map_read_sites.contains(id_of(value) as i64),
 		Expr::Variable(name, _) => check_core_ops_a_map_view(state, world.words.resolve(name)),
 		else => false,
 	}
@@ -1860,8 +1919,10 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// the number and not a view of it, as under a `let`, also as an index or
 	// an argument. **So is one read off a name a `let` bound to a map's read**
 	// (`let kind = m[k]`, then `kind ?? continue`), which holds a view of it.
+	// **So is each read of a chain that ends in a jump** (#4630), `a[k] ??
+	// b[k] ?? return`, as a `let` of it reads them (#694).
 	if nullable
-		&& leaves
+		&& (leaves || check_core_stmt_a_read_that_leaves(state, world, fallback))
 		&& check_core_ops_a_word(inner)
 		&& (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
 		state.facts.copied_jump_reads.insert(id_of(expr) as i64)
@@ -2328,7 +2389,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 			let held = check_core_ops_held(inner)
 			// **A fallback that reads a map past a jump is a view too** (#694):
 			// `a[k] ?? b[k] ?? return …` gives a view of what one of them keeps.
-			if !check_core_ops_a_map_read_past_a_jump(state, world, fallback) {
+			// **`null` is no value beside it** (Part I 3.5, #4604).
+			if !check_core_ops_null(fallback)
+				&& !check_core_ops_a_map_read_past_a_jump(state, world, fallback) {
 				state.a_fallback_beside_what_a_map_holds(world, value, held, other, span)
 			}
 			if held == check_core_ops_named(TEXT) {
@@ -2487,8 +2550,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		}
 		// **Beside `null` it is the left side's type** (#1340): a `ref T?`
 		// stays a view, so a `??` over the name lent as an argument
-		// borrows nothing more.
-		if !from_a_map && check_core_ops_inside(other).is_unknown() {
+		// borrows nothing more. So is a map's or a list's read (#4604).
+		if check_core_ops_inside(other).is_unknown() {
 			return left
 		}
 		return other

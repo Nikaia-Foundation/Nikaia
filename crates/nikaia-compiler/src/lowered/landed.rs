@@ -416,7 +416,7 @@ pub(crate) fn landed_pair(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_,
             let receiver = nikaia_std::boxed::open(receiver);
             if world.words.resolve(method) == "push" && args.len() == 1 && config.is_empty() && copy_run_variable(world.words, receiver) != "" { return if bound { None } else { Some((receiver.clone(), (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone())) }; }
             let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return landed_arguments(&match landed_contract(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None }, args, bound);
+            return landed_arguments(&match landed_contract(world, key) { Some(__nikaia_value) => __nikaia_value, None => return None }, args, bound);
         },
         Expr::Call { ref func, ref args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -459,7 +459,7 @@ pub(crate) fn landed_reads_decided(state: &mut CheckState, world: &CheckWorld<'_
             let of = *of;
             if of == one.binding { state.flow.clone_loans.push((nikaia_std::block::Text::from(viewer.to_string()), one.onto)); }
         }
-    }
+    } ::core::mem::drop(loans);
     let blocks = check_visit_blocks_within(body);
     let mut reads: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
     for (key, index) in state.flow.read_index.iter() {
@@ -872,7 +872,7 @@ pub(crate) fn landed_changes(state: &CheckState, world: &CheckWorld<'_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn landed_receiver_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
     let key = match state.facts.method_callees.get(&(id_of(receiver) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let contract = match landed_contract(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match landed_contract(world, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match match contract.signature.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

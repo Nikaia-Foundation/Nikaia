@@ -443,9 +443,9 @@ pub(crate) fn derived_candidate(derived: &mut Derived, item: &Item, position: i6
                 if (claims.len() as i64) >= unsafe { nikaia_std::proven::add::<i64>(most_claims(), most_widened()) } { break; }
                 let written = derived_written(claim);
                 if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(claim.clone()); }
-            }
+            } ::core::mem::drop(reads);
             if claims.is_empty() {
-                derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), derived_unread());
+                ::core::mem::drop(across); ::core::mem::drop(counted); ::core::mem::drop(claims); derived.gates.insert(nikaia_std::block::Text::from(text.to_string()), derived_unread());
                 return;
             }
             let key = match derived_key(args, body) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1902,7 +1902,7 @@ pub(crate) fn derived_settle(around: &mut Around, first: bool) -> Vec<(i64, i64)
             if everywhere { held.push((*unsafe { nikaia_std::proven::read(&function.claims, (k) as usize) }).clone()); }
         }
         let mut same = (held.len() as i64) == had.len() as i64;
-        for claim in held.iter() { same = same && standing.contains(nikaia_std::index::as_text(&(derived_written(claim)))); }
+        for claim in held.iter() { same = same && standing.contains(nikaia_std::index::as_text(&(derived_written(claim)))); } ::core::mem::drop(had);
         if !same {
             if held.is_empty() { around.derived.entry.remove(&function.key); } else { around.derived.entry.insert(function.key, held); }
             changed.push((function.key, function.position));

@@ -10,7 +10,10 @@ impl CheckState {
     pub(crate) fn a_maybe_compared_with_a_value(&mut self, left: &Ty, right: &Ty, span: &Span) {
         let first = a_known_maybe(left) && a_known_value(right);
         let second = a_known_maybe(right) && a_known_value(left);
-        if !first && !second { return; }
+        if !first && !second {
+            self.a_maybe_inside_compared_with_a_value(left, right, span);
+            return;
+        }
         let mut maybe = left.clone();
         let mut value = right.clone();
         if !first {
@@ -18,6 +21,12 @@ impl CheckState {
             value = left.clone();
         }
         self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("This compares `{}` with `{}`.", maybe.text(), value.text()), &maybe, Some(&value)), vec![String::from("A `T?` is a type of its own (Part I 2.3): it is read with `??` or `?.`, and compared with nothing but `null` or another `T?`.")], Some(String::from("Say what an absent value compares as, `(x ?? fallback) == y`, or ask `x != null` first."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_maybe_inside_compared_with_a_value(&mut self, left: &Ty, right: &Ty, span: &Span) {
+        if !check_overflow_widens_inside(left, right) && !check_overflow_widens_inside(right, left) { return; }
+        self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("This compares `{}` with `{}`.", left.text(), right.text()), left, Some(right)), vec![String::from("A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.")], Some(String::from("Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -122,7 +131,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
-        fields.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for field in declared.iter() { fields.push_in(format!("{}: …", field.name), nikaia_std::block::place::Block); }
+        fields.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for field in declared.iter() { fields.push_in(format!("{}: …", field.name), nikaia_std::block::place::Block); } ::core::mem::drop(declared);
         self.findings.push(check_refusal("NK1190", span, format!("You can't call `{}(…)`: it has no constructor.", name), vec![format!("A type is called through a constructor, `impl {} {{ pub fn(…) … }}`, and `{}` doesn't declare one.", name, name)], Some(format!("Build it with a literal: `{} {{ {} }}`.", name, nikaia_std::block::Text::from(fields.join(", "))))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

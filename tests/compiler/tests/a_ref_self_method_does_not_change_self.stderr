@@ -1,0 +1,17 @@
+error[NK1138]: You're changing `self`, but this method takes it without `mut`.
+   --> tests/a_ref_self_method_does_not_change_self.nika:14:10
+    |
+ 14 | 		return self.bump()
+    |          ^^^^ changed here, by `bump`
+    |
+    = note: A method declared with `mut self` changes its subject in place, so the caller sees the change too.
+    = help: Write `mut self` in the parameter list.
+error[NK1138]: You're changing `self`, but this method takes it without `mut`.
+   --> tests/a_ref_self_method_does_not_change_self.nika:18:3
+    |
+ 18 | 		self.n += 1
+    |   ^^^^ one of its parts is changed here
+    |
+    = note: A method declared with `mut self` changes its subject in place, so the caller sees the change too.
+    = help: Write `mut self` in the parameter list.
+2 type errors

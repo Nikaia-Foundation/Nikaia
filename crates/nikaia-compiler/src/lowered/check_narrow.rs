@@ -332,7 +332,7 @@ pub(crate) fn check_narrow_read_as_proved(state: &mut CheckState, expr: &Expr, n
         CheckProved::Yes(ref inner) => {
             let local: CheckLocal = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return check_narrow_as_proved(state, node, ty, inner, false, 0) };
             let mut held: i64 = 0;
-            if local.lent || state.narrowing.option_refs.contains(&local.id) { held = 2; } else if check_narrow_a_parameter(&local) { held = 1; }
+            if local.lent || state.narrowing.option_refs.contains(&local.id) { held = 2; } else if check_narrow_a_parameter(&local) || state.flow.map_views.contains(&local.id) { held = 1; }
             return check_narrow_as_proved(state, node, ty, inner, local.lent, held);
         },
         CheckProved::Lost(lost) => {
@@ -357,9 +357,9 @@ pub(crate) fn check_narrow_as_proved(state: &mut CheckState, node: i64, ty: &Ty,
     let written = inner.text();
     let text = written == "String" || written == "ref String";
     let lent = !copied && !text;
-    let a_view = lent && inner.is_a_view() && held == 1;
+    let a_view = lent && inner.is_a_view() && !lent_binding && held < 2;
     let viewed = lent && held == 2;
-    if lent && (inner.is_a_view() || lent_binding) && !a_view && !viewed { return ty.clone(); }
+    if lent && lent_binding && !viewed { return ty.clone(); }
     let operand = state.narrowing.operand_reads.contains(&node);
     let mut bits: i64 = 0;
     if copied || a_view { bits = unsafe { nikaia_std::proven::add::<i64>(bits, 1) }; }

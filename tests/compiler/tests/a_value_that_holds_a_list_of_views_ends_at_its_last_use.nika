@@ -1,0 +1,294 @@
+// Known defect: a value that takes a list of views by move is not ended at its last use, so the text the list views cannot change after it (#5717)
+use std::collections
+
+struct Holder {
+	items: Vec[String],
+}
+
+struct Pair {
+	left: Holder,
+	right: i64,
+}
+
+enum Got {
+	Many(Vec[String]),
+	None,
+}
+
+// Its end can be seen, so it stands where the scope ends.
+struct Loud {
+	n: i64,
+}
+
+impl Drop for Loud {
+	fn drop(ref mut self) {
+		println("gone") catch {}
+	}
+}
+
+enum Said {
+	Many(Vec[String], Loud),
+	None,
+}
+
+fn held(items: Vec[String]) -> Holder {
+	return Holder { items: items }
+}
+
+fn same(items: Vec[String]) -> Vec[String] {
+	let h = Holder { items: items }
+	return h.items
+}
+
+fn cut(s: String) -> Holder {
+	return Holder { items: s.split("-").collect() }
+}
+
+fn made() -> String {
+	let mut src = String()
+	src.push_str("x-y")
+	return src
+}
+
+// The value a struct, a call, a tuple and a list make of the list.
+fn in_a_struct() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let h = Holder { items: row }
+	println(h.items.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn from_a_call() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let h = held(row)
+	println(h.items.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn from_the_text() throws {
+	let mut src = made()
+	let h = cut(src)
+	println(h.items.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn in_a_tuple() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let t = (row, 1)
+	println(t.1)
+	src.push_str("!")
+	println(src)
+}
+
+fn in_a_tuple_taken_apart() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let (a, b) = (row, 1)
+	println(a.len() as i64 + b)
+	src.push_str("!")
+	println(src)
+}
+
+fn in_a_list() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let t = [row]
+	println(t.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn in_an_enum() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let g = Got::Many(row)
+	match g {
+		Got::Many(xs) => println(xs.len()),
+		Got::None => println("none"),
+	}
+	src.push_str("!")
+	println(src)
+}
+
+// Put into a value that was there before.
+fn assigned() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let mut o = "z".split("-").collect()
+	println(o.len())
+	o = row
+	println(o.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn assigned_to_a_field() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let mut h = Holder { items: ["q"] }
+	println(h.items.len())
+	h.items = row
+	println(h.items.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn pushed() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let mut all = []
+	all.push(row)
+	println(all.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn put_into_a_map() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let mut m = collections::BTreeMap()
+	m.insert("a", row)
+	println(m.len())
+	src.push_str("!")
+	println(src)
+}
+
+// The last holder is ended, the ones it was moved out of are not.
+fn moved_on() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let h = Holder { items: row }
+	let p = Pair { left: h, right: 3 }
+	let q = p
+	println(q.left.items.len() as i64 + q.right)
+	src.push_str("!")
+	println(src)
+}
+
+// What is lent out of the value ends before it.
+fn lent_on() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let h = Holder { items: row }
+	let g = h.items
+	let first = g[0]
+	println(g.len())
+	println(first)
+	src.push_str("!")
+	println(src)
+}
+
+// The path through a branch that changes the text.
+fn on_a_path() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let h = Holder { items: row }
+	if h.items.len() > 1 {
+		src.push_str("?")
+	}
+	src.push_str("!")
+	println(src)
+}
+
+// Moved on one path, and ended on the other.
+fn moved_on_a_path(n: i64) throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let h = Holder { items: row }
+	if n == 0 {
+		let all = [h]
+		println(all.len())
+	} else {
+		println(h.items.len())
+	}
+	src.push_str("!")
+	println(src)
+}
+
+// A list given a value again after a move keeps it for what reads it next, and a
+// part a `match` binds out of the value is read after it.
+fn given_back(n: i64) throws {
+	let mut src = made()
+	let mut row = src.split("-").collect()
+	if n == 0 {
+		row = same(row)
+		println(src)
+		println(row.len())
+	}
+	println(src)
+}
+
+fn out_of_a_match() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let all = [Got::Many(row)]
+	let xs = match all[0] {
+		Got::Many(xs) => xs,
+		Got::None => return,
+	}
+	println(xs.len())
+	src.push_str("!")
+	println(src)
+}
+
+fn a_part_named_nothing() throws {
+	let mut src = made()
+	let (n, _) = (1, src.split("-").collect())
+	println(n)
+	src.push_str("!")
+	println(src)
+}
+
+fn read_in_a_lambda() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let h = Holder { items: row }
+	let k = ["a", "b"].iter().filter(fn(x) { h.items.len() == 2 }).count()
+	println(k)
+	src.push_str("!")
+	println(src)
+}
+
+// A value with a `Drop` in it is not ended early.
+fn with_an_end_of_its_own() throws {
+	let mut src = made()
+	src.push_str("!")
+	let row = src.split("-").collect()
+	let g = Said::Many(row, Loud { n: 1 })
+	match g {
+		Said::Many(xs, l) => println(xs.len() as i64 + l.n),
+		Said::None => println("none"),
+	}
+	println(src)
+}
+
+fn main() throws {
+	in_a_struct()
+	from_a_call()
+	from_the_text()
+	in_a_tuple()
+	in_a_tuple_taken_apart()
+	in_a_list()
+	in_an_enum()
+	assigned()
+	assigned_to_a_field()
+	pushed()
+	put_into_a_map()
+	moved_on()
+	lent_on()
+	on_a_path()
+	moved_on_a_path(0)
+	moved_on_a_path(1)
+	given_back(0)
+	given_back(1)
+	out_of_a_match()
+	a_part_named_nothing()
+	read_in_a_lambda()
+	with_an_end_of_its_own()
+}

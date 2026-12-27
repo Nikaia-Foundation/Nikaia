@@ -62,6 +62,12 @@
 // so the comparison is left with the crates; a git-ignored lock is never copied in, so it is neither checked nor
 // refreshed. A directory without a lock gets one from its first build, which
 // `--refresh` copies back.
+// Before the first build `--check` compares the locks with each other
+// (ledgers_pins_apart, #4966): a crate at two versions within one release line
+// is refused, with the directories of each and the `nikaia update` calls that
+// repair it, since the check compiles `std` again for each set of versions.
+// Only the locks of this repository are held together; what a user's project
+// resolves to stays ADR-021 §5's.
 // `--refresh --unbuilt` writes the same files without compiling the programs:
 // each build stops before Cargo's (`NIKAIA_UNBUILT`, project_drive.nika), so
 // what only `rustc` refuses is not found here but by the next `--check`. A
@@ -80,6 +86,7 @@
 // (`env::current_exe`, ADR-program-path-1 D3).
 
 use std::cli
+use std::collections
 use std::env
 use std::fs
 use std::path
@@ -306,9 +313,103 @@ fn ledgers_head(body: String, n: i64) -> String {
 	return out.join("\n")
 }
 
+// OUT, the output of a refused build, from the line that refuses it on: the
+// first that is an error or names `--locked`. The warnings before it fill
+// more lines than are printed. Cargo's own error stands above the note that
+// names `--locked`, so the earlier of the two counts. All of OUT where no line
+// is either.
+fn ledgers_refusal(out: String) -> String {
+	let mut rest: Vec[String] = []
+	for line in out.split("\n") {
+		if !rest.is_empty() || line.starts_with("error") || line.contains("--locked") {
+			rest.push(line)
+		}
+	}
+	if rest.is_empty() { return out }
+	return rest.join("\n")
+}
+
+// The release line of VERSION, within which Cargo takes one version for
+// another: up to the first number that is not zero (`1`, `0.3`, `0.0.7`).
+fn ledgers_release_line(version: String) -> String {
+	let mut line: Vec[String] = []
+	for number in version.split(".") {
+		line.push(number.clone())
+		if number != "0" { break }
+	}
+	return line.join(".")
+}
+
+// Where the locks disagree, LOCKS being each directory with the text of its
+// `nikaia.lock`: a line `CRATE VERSION: DIR DIR ...` for each version of a
+// crate that stands at two within one release line, and the directories those
+// lines name. Cargo reuses a compiled crate only at the same version, so each
+// further set of versions compiles `std` again in the tree the builds share.
+// An entry without a `source` is a crate of this checkout, whose version no
+// lock chooses.
+fn ledgers_pins_apart(locks: ref Vec[(String, String)]) -> (Vec[String], Vec[String]) {
+	// `CRATE LINE` -> each version of it -> the directories that hold it.
+	let mut held: collections::BTreeMap[String, collections::BTreeMap[String, Vec[String]]] = collections::BTreeMap()
+	for (dir, lock) in locks {
+		for entry in lock.split("[[dependencies]]\n").skip(1) {
+			let mut name: String = ""
+			let mut version: String = ""
+			let mut chosen = false
+			for line in entry.lines() {
+				let (key, value) = line.split_once(" = ") ?? continue
+				if key == "name" { name = value.replace("\"", "") }
+				if key == "version" { version = value.replace("\"", "") }
+				if key == "source" { chosen = true }
+			}
+			if !chosen { continue }
+			let release = f"{name} {ledgers_release_line(version)}"
+			let mut versions = held.remove(release) ?? collections::BTreeMap()
+			let mut dirs = versions.remove(version) ?? Vec()
+			dirs.push(dir.clone())
+			versions.insert(version, dirs)
+			held.insert(release, versions)
+		}
+	}
+	let mut lines: Vec[String] = []
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	for (release, versions) in held {
+		if versions.len() < 2 { continue }
+		let (name, _) = release.split_once(" ") ?? continue
+		for (version, dirs) in versions {
+			lines.push(f"{name} {version}: {dirs.join(" ")}")
+			for dir in dirs { named.insert(dir.clone()) }
+		}
+	}
+	let mut repair: Vec[String] = []
+	for dir in named { repair.push(dir.clone()) }
+	return (lines, repair)
+}
+
+// Whether the locks of DIRS in COPY pin one set of versions; says where they
+// do not, and what repairs it.
+fn ledgers_pins_agree(copy: ref fs::Root, dirs: ref Vec[String]) -> bool throws {
+	let mut locks: Vec[(String, String)] = []
+	for dir in dirs {
+		if !fs::exists(f"{dir}/nikaia.lock", copy) { continue }
+		locks.push((dir.clone(), fs::read_to_string(f"{dir}/nikaia.lock", copy)))
+	}
+	let (lines, repair) = ledgers_pins_apart(locks)
+	if lines.is_empty() { return true }
+	println("refused: the nikaia.lock files pin two versions of one crate, so std is compiled again for each set")
+	for line in lines { println(f"  {line}") }
+	println("bring them onto one set, then check again:")
+	for dir in repair {
+		let mut line = f"nikaia update --project {dir}"
+		for flag in ledgers_flags(dir) { line = line + f" {flag}" }
+		println(f"  {line}")
+	}
+	return false
+}
+
 fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
 	let mut green = true
 	let dirs = ledgers_dirs(copy.path().to_text())
+	if !ledgers_pins_agree(copy, dirs) { return false }
 	for dir in dirs { ledgers_keep_lock(copy, dir) }
 	for built in ledgers_build_all(nikaia, copy, dirs, true, false) {
 		let (dir, out, ok) = (built.dir, built.out, built.ok)
@@ -328,7 +429,7 @@ fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
 		} else {
 			println(f"{dir}: build failed")
 		}
-		println(ledgers_head(out, 40))
+		println(ledgers_head(ledgers_refusal(out), 40))
 	}
 	return green
 }
@@ -342,7 +443,7 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root, unbuilt: bool) -> bool th
 		if built.ok { continue }
 		green = false
 		println(f"failed {built.dir}")
-		println(ledgers_head(built.out, 40))
+		println(ledgers_head(ledgers_refusal(built.out), 40))
 	}
 	for dir in dirs {
 		for name in ledgers_names() {

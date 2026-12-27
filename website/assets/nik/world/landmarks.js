@@ -142,6 +142,13 @@ class Shape {
     }
     return this;
   }
+  // A square bar from one point to another.
+  beam(a, b, thick, tone) {
+    const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d), y = d.map((v) => v / l), q = Math.abs(y[1]) > 0.98 ? [1, 0, 0] : [0, 1, 0];
+    const cross = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const z = cross(q, y), m = Math.hypot(...z), Z = z.map((v) => v / m), X = cross(y, Z);
+    return this.turned({ elements: [...X, 0, ...y, 0, ...Z, 0, ...a.map((v, i) => (v + b[i]) / 2), 1] }, (s) => s.box(0, 0, 0, thick, l, thick, tone));
+  }
   // What `build` adds is turned and moved: `turn` is a matrix.
   turned(turn, build) {
     const from = this.at.length;

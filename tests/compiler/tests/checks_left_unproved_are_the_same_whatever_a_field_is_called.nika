@@ -1,0 +1,32 @@
+// A field changed in one type costs no proof of another type's method of the
+// same name (#5369): the program is checked as it is and with the field
+// renamed, and as many checks are left unproved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn left(tmp: ref fs::Root, main: String) -> i64 throws {
+	fs::write("p.nika", tmp, main)
+	let out = process::command(toolchain(), ["check", "p.nika", "--unproved-checks=error"]).dir(
+		tmp.path().to_text(),
+	).run()
+	let mut n = 0
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("NK1313") { n += 1 }
+	}
+	return n
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let main = "struct L { c: Vec[scalar], at: i64 }\nimpl L {\n\tfn run(ref mut self) {\n\t\twhile self.at < self.c.len() {\n\t\t\tself.scan()\n\t\t}\n\t}\n\tfn ahead(ref self, k: i64) -> scalar {\n\t\tif self.at + k < self.c.len() { return self.c[self.at + k] }\n\t\treturn ' '\n\t}\n\tfn scan(ref mut self) {\n\t\tlet c = self.c[self.at]\n\t\tlet d = self.ahead(1)\n\t\tif c == '\"' {\n\t\t\tself.at += 1\n\t\t\treturn\n\t\t}\n\t\tif c == 'f' && d == '\"' {\n\t\t\tself.at += 2\n\t\t\treturn\n\t\t}\n\t\tself.at += 1\n\t}\n}\nstruct S { ahead: Vec[i64] }\nfn put(mut s: S) { s.ahead.push(1) }\nfn main() throws {\n\tlet mut l = L { c: ['a', 'f', '\"'], at: 0 }\n\tl.run()\n\tlet mut s = S { ahead: [] }\n\tput(s)\n\tprintln(f\"{l.at} {s.ahead.len()}\")\n}\n"
+	let same = left(tmp, main)
+	let other = left(tmp, main.replace("S { ahead", "S { before").replace("s.ahead", "s.before"))
+	println(f"{same} {other}")
+}

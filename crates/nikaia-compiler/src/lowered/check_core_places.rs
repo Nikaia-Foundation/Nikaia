@@ -285,7 +285,7 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
         let named = members_named(&members);
         state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1107"), message: format!("This is an error, one of {}, and an error has no field `{}`.", named, field), notes: vec![String::from("A field belongs to one of them, and which one it is is said by a `match`.")], help: Some(format!("Take it apart first: `match error {{ … }}`, and read `{}` in the arm of the type that has it.", field)), labels: vec![], edit: None });
         return Ty::Unknown;
-    }
+    } ::core::mem::drop(members);
     match on {
         Ty::Tuple(ref parts) => {
             let part = check_core_places_tuple_part(state, parts, &field, span);
@@ -602,6 +602,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     if value.is_some() {
         let read: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
         state.a_map_read_kept(world, &found, &want, read, span);
+        state.a_jump_read_kept(world, &want, read, span);
     }
     state.a_proved_list_lent(&want, value);
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);
@@ -671,7 +672,7 @@ pub(crate) fn check_core_places_lent_to(state: &mut CheckState, world: &CheckWor
 pub(crate) fn check_core_places_assigned_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, given: &Ty, want: &Ty) -> Option<Ty> {
     if !check_core_places_a_view_kept_here(&state, world, target, want) { return None; }
     let chosen = state.lent_choice_viewed(world, value, given, want);
-    if chosen.is_some() { return std::convert::identity(chosen); }
+    if chosen.is_some() { return std::convert::identity(chosen); } ::core::mem::drop(chosen);
     let already = match given {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
         _ => given.is_a_view(),
@@ -911,9 +912,9 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
         return check_core_places_named(o);
     }
     let parameters = state.parameters_of(world, &name);
-    if parameters.is_empty() { return check_core_places_named(&name); }
+    if parameters.is_empty() { ::core::mem::drop(parameters); return check_core_places_named(&name); }
     let mut args: Vec<Ty> = vec![];
-    args.reserve(parameters.iter().size_hint().0); for p in parameters.iter() { args.push(check_core_places_bound(&bound, p)); }
+    args.reserve(parameters.iter().size_hint().0); for p in parameters.iter() { args.push(check_core_places_bound(&bound, p)); } ::core::mem::drop(parameters);
     Ty::Named { name, args, view: false }
 }
 
@@ -1257,7 +1258,7 @@ pub(crate) fn check_pos_text_named(state: &CheckState, world: &CheckWorld<'_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn check_pos_text_placed(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, text: &Expr) -> Option<CheckPosText> {
     let named: Option<CheckPosText> = check_pos_text_named(state, world, text);
-    if named.is_some() { return std::convert::identity(named); }
+    if named.is_some() { return std::convert::identity(named); } ::core::mem::drop(named);
     let receiver: &Expr = match text {
         Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
         _ => return None,
@@ -1304,7 +1305,7 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
             if key == "text::Pos::forward" || key == "text::Pos::back" { return break '__nikaia_again receiver; }
             if key == "text::Cursor::at" {
                 let made: Option<CheckPosText> = check_pos_text_of(state, world, receiver);
-                if made.is_some() { return std::convert::identity(made); }
+                if made.is_some() { return std::convert::identity(made); } ::core::mem::drop(made);
                 let held: CheckPosText = match check_pos_text_named(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return Some(CheckPosText { key: nikaia_std::block::Text::from(held.key.to_string()), text: held.text.clone(), chosen: false, cursor: true, inline: false });
             }
@@ -1328,8 +1329,8 @@ pub(crate) fn check_pos_text_of(state: &CheckState, world: &CheckWorld<'_, '_, '
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if !check_pos_carrying(&result) { return None; }
-            let at = check_pos_result_param(&signature);
+            if !check_pos_carrying(&result) { return None; } ::core::mem::drop(result);
+            let at = check_pos_result_param(&signature); ::core::mem::drop(signature);
             if at < 0 || at >= args.len() as i64 { return None; }
             return check_pos_text_named(state, world, unsafe { nikaia_std::proven::read(&args, (at) as usize) });
         },
@@ -1684,7 +1685,7 @@ pub(crate) fn check_pos_parameters(state: &mut CheckState, world: &CheckWorld<'_
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !check_pos_carrying(&result) { return None; }
-    let at = check_pos_result_param(&signature);
+    let at = check_pos_result_param(&signature); ::core::mem::drop(signature);
     if at < 0 { return None; }
     Some(check_pos_parameter_text(world, frame, args, at))
 }
@@ -1758,7 +1759,7 @@ pub(crate) fn check_pos_handed(state: &mut CheckState, world: &CheckWorld<'_, '_
             let cursor: bool = nikaia_std::index::or(held.as_ref().map(|__nikaia_it| __nikaia_it.cursor), || false);
             let known = held.is_some();
             if !known || chosen || cursor || own.is_none() || held_key != own_key {
-                let which = if !known { String::from("whose text is not known here") } else if chosen { String::from("of a text chosen at run time") } else { format!("of `{}`", written_expression(world.words, &match held { Some(__nikaia_value) => __nikaia_value, None => return }.text)) };
+                ::core::mem::drop(own); let which = if !known { String::from("whose text is not known here") } else if chosen { String::from("of a text chosen at run time") } else { format!("of `{}`", written_expression(world.words, &match held { Some(__nikaia_value) => __nikaia_value, None => return }.text)) };
                 state.findings.push(check_refusal("NK1214", span, format!("`{}` is handed `{}` for `{}`, a position {}, but its positions belong to the text handed for `{}`, `{}`.", callee, given, param.0, which, named, shown), notes.copy_owned(), Some(help)));
             }
         }
@@ -1844,7 +1845,7 @@ pub(crate) fn check_pos_scalars(state: &mut CheckState, world: &CheckWorld<'_, '
     let help: String = String::from("Take the position from the text it counts in: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; or read `.bytes()`, which needs no text."); #[allow(clippy::redundant_locals)] let notes = notes;
     match held {
         None => {
-            if state.inside_an_action.is_some() {
+            ::core::mem::drop(held); if state.inside_an_action.is_some() {
                 state.facts.pos_input_scalars.insert(id_of(expr) as i64);
                 return;
             }
@@ -1852,11 +1853,11 @@ pub(crate) fn check_pos_scalars(state: &mut CheckState, world: &CheckWorld<'_, '
         },
         Some(ref text) => {
             if text.chosen {
-                state.findings.push(check_refusal("NK1214", span, format!("`{}.scalars()` counts in the text `{}` belongs to, and that is chosen at run time.", shown, shown), notes, Some(help)));
+                ::core::mem::drop(held); state.findings.push(check_refusal("NK1214", span, format!("`{}.scalars()` counts in the text `{}` belongs to, and that is chosen at run time.", shown, shown), notes, Some(help)));
                 return;
             }
             state.facts.pos_moves.insert(id_of(expr) as i64, text.text.clone());
-            if text.cursor { state.facts.pos_cursor_moves.insert(id_of(expr) as i64); }
+            if text.cursor { ::core::mem::drop(held); state.facts.pos_cursor_moves.insert(id_of(expr) as i64); }
         },
     }
 }
@@ -1898,9 +1899,9 @@ pub(crate) fn check_pos_move(state: &mut CheckState, world: &CheckWorld<'_, '_, 
         None => None,
     }, || "".into()); #[allow(clippy::redundant_locals)] let notes = notes;
     if again != text.key {
-        state.findings.push(check_refusal("NK1214", span, format!("`{}` moves {}, but `{}`, the text it belongs to, is another text here.", shown, way, written_expression(world.words, &text.text)), notes, Some(help)));
+        ::core::mem::drop(now); state.findings.push(check_refusal("NK1214", span, format!("`{}` moves {}, but `{}`, the text it belongs to, is another text here.", shown, way, written_expression(world.words, &text.text)), notes, Some(help)));
         return;
-    }
+    } ::core::mem::drop(now);
     state.facts.pos_moves.insert(id_of(expr) as i64, text.text.clone());
     if text.cursor { state.facts.pos_cursor_moves.insert(id_of(expr) as i64); }
 }
@@ -1915,14 +1916,14 @@ pub(crate) fn check_pos_in_text(state: &mut CheckState, world: &CheckWorld<'_, '
     let notes: Vec<String> = vec![String::from("A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).")];
     let help: String = format!("Take the position from `{}` itself: `{}.start()`, `{}.end()`, or a match of `{}.find(…)`.", shown, shown, shown, shown); #[allow(clippy::redundant_locals)] let notes = notes;
     if held.chosen {
-        state.findings.push(check_refusal("NK1214", span, format!("`{}` is {} at `{}`, a position of a text chosen at run time.", shown, doing, at), notes, Some(help)));
+        ::core::mem::drop(held); state.findings.push(check_refusal("NK1214", span, format!("`{}` is {} at `{}`, a position of a text chosen at run time.", shown, doing, at), notes, Some(help)));
         return false;
     }
     let own: CheckPosText = match check_pos_text_placed(&state, world, text) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if own.key == held.key { return !own.inline; }
+    if own.key == held.key { return !own.inline; } ::core::mem::drop(own);
     let of = written_expression(world.words, &held.text); #[allow(clippy::redundant_locals)] let notes = notes;
     if of == shown {
-        let renewed: Vec<String> = vec![String::from("A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v3 D5, D9).")];
+        ::core::mem::drop(held); let renewed: Vec<String> = vec![String::from("A text given a new value is another text: the old one lives on while its positions are used, and they stay its positions (ADR-text-positions-v3 D5, D9).")];
         state.findings.push(check_refusal("NK1214", span, format!("`{}` is {} at `{}`, a position of the text `{}` held before it was given a new value.", shown, doing, at, shown), renewed, Some(format!("Take the position again from the new `{}`: `{}.start()`, `{}.end()`, or a match of `{}.find(…)`.", shown, shown, shown, shown))));
         return false;
     }
@@ -2169,6 +2170,10 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
                     return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(held.clone()));
                 },
                 _ => { },
+            }
+            if value.is_unknown() && state.open_element_of(world, expr).is_some() && state.open_number_typed(world, expr) {
+                state.facts.copied_reads.insert(id_of(expr) as i64);
+                return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::OpenInteger));
             }
         }
         return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(value));

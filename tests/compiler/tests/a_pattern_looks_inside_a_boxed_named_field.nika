@@ -1,0 +1,17 @@
+// A pattern looks inside a boxed part of a variant with named fields, as in
+// one with a tuple of them (ADR-246 D5, #1109).
+enum E { Num(i64), Call { func: E, n: i64 }, Pair(E, i64) }
+
+fn eval(e: E) -> i64 {
+	match e {
+		E::Call { func: E::Num(k), n } if n > 0 => k + n,
+		E::Pair(E::Num(k), n) if n > 0 => k * n,
+		else => 0,
+	}
+}
+
+fn main() throws {
+	println(eval(E::Call { func: E::Num(2), n: 3 }))
+	println(eval(E::Call { func: E::Num(2), n: 0 }))
+	println(eval(E::Pair(E::Num(2), 3)))
+}

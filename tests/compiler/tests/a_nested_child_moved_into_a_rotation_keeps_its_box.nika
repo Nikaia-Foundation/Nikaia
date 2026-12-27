@@ -1,7 +1,7 @@
 // #4763 (ADR-246 D2, D3): the children bound out of an inner node's boxed
 // part (`a`, `b` of the left child) move into the rotated nodes in their
-// boxes; only the inner node's own box is opened (its reuse is #577). The
-// rotation asks for one box, the new right node; the order shows each child
+// boxes; only the inner node's own box is opened, and the new right node
+// goes into it (#4983). The rotation asks for no box; the order shows each child
 // in its place.
 use std::mem
 

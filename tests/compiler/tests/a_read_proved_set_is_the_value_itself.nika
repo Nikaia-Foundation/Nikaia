@@ -1,0 +1,37 @@
+// After a test against `null` a local bound to a read is a `T`: an element
+// pushed or put into a list of views (#5598), a map's value handed to a
+// parameter or read by its field (#5850).
+use std::collections
+
+struct P { name: String, k: i64 }
+
+fn pushed(all: ref Vec[P]) -> Vec[ref P] {
+	let v = all.get(0)
+	if v == null { return [] }
+	let mut o: Vec[ref P] = []
+	o.push(v)
+	return o
+}
+
+fn listed(all: ref Vec[P]) -> Vec[ref P] {
+	let v = all.get(0)
+	if v == null { return [] }
+	return [v]
+}
+
+fn n(a: ref P) -> i64 { a.k }
+
+fn main() throws {
+	let l = [P { name: f"a{1}", k: 4 }]
+	println(f"{pushed(l).len()} {listed(l)[0].name}")
+	let mut m: collections::BTreeMap[i64, P] = collections::BTreeMap()
+	m.insert(1, P { name: "m", k: 9 })
+	let got = m.get(1)
+	if got != null {
+		println(f"{n(got)} {got.k}")
+	}
+	let read = m[1]
+	if read != null {
+		println(f"{n(read)} {read.k}")
+	}
+}

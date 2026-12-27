@@ -1,0 +1,15 @@
+// A loop over a walk of a field lends the field, so its body does not hand the
+// parameter on for a change, as in a loop over the field itself (#4955).
+struct Walk { rules: Vec[String], lost: Vec[i64] }
+fn make() -> String { let mut g = String(); g.push_str("hi"); return g }
+fn lose(mut walk: Walk, at: i64) { walk.lost.push(at) }
+fn run(mut walk: Walk) {
+	for (at, rule) in walk.rules.iter().enumerate() {
+		if rule == "hi" { lose(walk, at) }
+	}
+}
+fn main() throws {
+	let mut walk = Walk { rules: [make(), make()], lost: [] }
+	run(walk)
+	println(f"{walk.lost.len()}")
+}

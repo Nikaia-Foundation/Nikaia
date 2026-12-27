@@ -8,6 +8,37 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1858] — 2026-12-27
+
+**What a list hands out is typed as the view it is, and an element taken out of a list in a `mut` place is not read before it is given back**
+- An element of a list in a `mut` place that was handed to something that keeps it and is read before it is given back is refused with NK2105, a field read by the assignment that gives it back too; the program read an empty value without a word (#5552).
+- A list of what `get` hands back, bound by `let l = [all.get(0)]`, compares and answers `contains`, and `if x != null` proves an option of a view; they were NK1343 and NK1125 (#5256).
+- Text or an element read past a jump, as in `let v = all.get(0) ?? return []`, is a view, also in a list, a tuple or the arms of an `if`; it was a false NK1104 or the internal error NK1343 (#5108, #5109).
+- `contains` on a list of views finds a value and the other way round, and takes a number written out for a list of `T?`; both were the internal error NK1343 (#5105, #5107).
+- An element of a lent list given away in a list, tuple or struct literal, as in `[all[0]]`, is refused with NK1131, whose help writes the `.clone()`; it was the internal error NK1343 (#5106).
+- A list, tuple or type argument of `T?` compared with one of `T` is refused with NK1102, as `a == 1` is; it was the internal error NK1343 (#5107).
+- NK1154 says which of two elements written alike is the view (#5110).
+- An `assert` is proved by what a function of another file of the package is found to return (#4985).
+- A function that rebuilds a node of its tree and puts one child back as it is works in the old node's memory: 200,000 inserts into a red-black tree take 11 % fewer instructions. A boxed part of a pattern may be named with a word Rust reserves (#4983).
+- A whole list of plain values handed to `extend` is copied in one run.
+- `nikaia update` renews the crates a library pins for its tests, and a value removed from a map is no view of the key it was removed by (#4966).
+- The entry points of `parser_generator` promise `sync` (#4104).
+- The registry publishes one list of its packages, `index/packages.toml`, and `search WORD --list FILE` searches it (#5881).
+
+## [0.0.1857] — 2026-12-27
+
+**A value that holds a list of views ends at its last use, and a choice between lambdas takes the type of its first use**
+- A struct, tuple, enum, map or list that a list of views was moved into ends after its last use where a later statement changes what it views; it held the borrow to the end of its scope (#5717).
+- A list handed on deep inside a statement (`print(process::command("echo", row).run().stdout)`, a field, a hole of an `f"…"`, a branch) compiles, and a list of views handed on on one path only is ended on the others; it was the internal error NK1343 (#5592).
+- An `if`, a `match` or a block that chooses between lambdas may be bound by a `let` without a type: it takes the function type of its first use, and so does a lambda bound by `let mut` and assigned again. One that no use types is refused with NK1245 (#5262).
+- A choice between lambdas handed to a function that only runs its code, as in `v.iter().map(if ..)`, is lent as one lambda, and a call that pauses may stand in a block in a loop head; both were internal compiler errors (#5263).
+- A part of a recursive type that an arm takes out of a `mut` parameter and assigns again is given back; it was refused with NK2108 (#5316).
+- A name bound to `first()` or `last()` of a list or a sorted set is a view of what it holds, as one bound to `get` is, and one kept as a value of its own is refused with NK1103 or NK1106; it was the internal error NK1343 (#4604).
+- What `get`, `first`, `last`, `pop`, `remove` or an index hands back from a list or a map of untyped numbers is that number, also behind `?? return`, and `f(xs.last() ?? return)` compiles; both were the internal error NK1343 (#4630).
+- A text literal handed to the maker of an iterator leaves the field it goes into a view; the `next` of the iterator was refused with NK1104 or NK1105 (#3954).
+- `nikaia check --stack` finds a measure for a recursion that keeps the names it has seen in a set, a list or a map: it is class D and no longer E (#5582).
+- The specification says that a new value for a `mut` parameter is a change of it and not a give-up (#4894).
+
 ## [0.0.1856] — 2026-12-27
 
 **A TOML document may be read for the keys a struct names, and `--locked` refuses a `nikaia.lock` that is out of date**

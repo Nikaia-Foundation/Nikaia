@@ -24,7 +24,9 @@ use std::node_id
 use std::winnow_grammar
 
 /// What the checker found of one spread: how many values it passes, and how
-/// many names writing its call out binds.
+/// many names writing its call out binds. Beside them stands each choice
+/// between lambdas that is written as one lambda (`written_choice.nika`): its
+/// `width` is the number of its arms, counted below zero.
 pub struct SpreadWidth {
 	pub width: i64,
 	pub names: i64,
@@ -40,6 +42,11 @@ pub struct SpreadPlan {
 	pub parts: Vec[winnow_grammar::Symbol],
 	/// `__spread0`, `__spread1`, …
 	pub names: Vec[winnow_grammar::Symbol],
+	/// The names of each choice between lambdas that is written as one
+	/// (`written_choice.nika`), by the byte it stands at.
+	pub choices: collections::BTreeMap[i64, ChoiceNames],
+	/// The steps of a chain that run nothing until it is walked.
+	pub lazy: Vec[winnow_grammar::Symbol],
 }
 
 /// **A call that was written with a spread**, beside its node: the arguments
@@ -58,7 +65,12 @@ pub fn spread_plan(
 ) -> SpreadPlan {
 	let mut wide = 0
 	let mut named = 0
-	for (_, found) in widths {
+	let mut choices: collections::BTreeMap[i64, ChoiceNames] = collections::BTreeMap()
+	for (at, found) in widths {
+		if found.width < 0 {
+			choices.insert(at, choice_names(intern, at, found.width, found.names))
+			continue
+		}
 		wide = wide.max(found.width)
 		named = named.max(found.names)
 	}
@@ -71,7 +83,18 @@ pub fn spread_plan(
 	for i in 0..<named {
 		names.push(intern(f"__spread{i}"))
 	}
-	return SpreadPlan { word: word, widths: widths, parts: parts, names: names }
+	let mut lazy: Vec[winnow_grammar::Symbol] = []
+	for step in LAZY_STEPS {
+		lazy.push(intern(step))
+	}
+	return SpreadPlan {
+		word: word,
+		widths: widths,
+		parts: parts,
+		names: names,
+		choices: choices,
+		lazy: lazy,
+	}
 }
 
 /// The value of the spread `expr` is, or `null` for any other expression.

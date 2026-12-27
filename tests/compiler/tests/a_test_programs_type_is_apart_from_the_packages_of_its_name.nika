@@ -1,0 +1,35 @@
+// A test program declares a type the package's `main.nika` declares too: the
+// test's holds no view, so it is written without the lifetime of the
+// package's (#4727).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/src", f"{at}/tests"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"named\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"pub struct Place {\n\ta: String?,\n}\n\npub fn place(s: String) -> Place {\n\treturn Place { a: s.strip_prefix(\"l\") }\n}\n\nfn main() {}\n",
+	)
+	fs::write(
+		"tests/x.nika",
+		tmp,
+		"struct Place {\n\tat: i64,\n}\n\nfn main() throws {\n\tlet p = Place { at: 1 }\n\tprintln(f\"{p.at}\")\n}\n",
+	)
+	fs::write("tests/x.stdout", tmp, "1\n")
+	let out = process::command(toolchain(), ["test"]).dir(at).run()
+	println(f"exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.starts_with("program ") { println(line) }
+	}
+}

@@ -1604,7 +1604,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
                 }
             }
         }
-    }
+    } ::core::mem::drop(keeps);
     state.scope.push(frame);
     for (named, ty, span) in kept_args.iter() {
         let span = *span;
@@ -2082,7 +2082,7 @@ pub(crate) fn check_function_methods_through(file: &ParsedView<'_, '_, '_, '_, '
                                     at += 1;
                                 }
                                 slots.push_in(slot, nikaia_std::block::place::Block);
-                            }
+                            } ::core::mem::drop(taken);
                             walks.insert(format!("$slot {}", key), nikaia_std::block::Text::from(slots.join(", ")));
                             let method_name = format!("$method {}", file.text(called));
                             let mut beside = check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&method_name)) {
@@ -2153,7 +2153,7 @@ pub(crate) fn check_function_handed_to_a_walk(file: &ParsedView<'_, '_, '_, '_, 
                     }, || "".into()) },
                     _ => String::from(""),
                 };
-                for callee in check_walk_names(&called) {
+                for callee in check_walk_names(called) {
                     if holder == "" || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(holder)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) {
                         check_function_handed_by(file, given, &callee, typed, held, walks, &mut through);
                         check_function_handed_by_receiver(file, receiver, &callee, held, walks, &mut through);

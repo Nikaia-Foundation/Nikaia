@@ -80,12 +80,12 @@ impl CheckState {
         let depth = self.scope.len() as i64;
         let pending = self.cleanups_pending.copy_owned();
         let mut kept: Vec<CheckPendingCleanup> = vec![];
-        for held in pending.iter() { if held.depth != depth { kept.push(held.clone()); } else if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
+        for held in pending.iter() { if held.depth != depth { kept.push(held.clone()); } else if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } } ::core::mem::drop(pending);
         self.cleanups_pending = kept;
     }
     pub(crate) fn failing_cleanups_said(&mut self) {
         let pending = self.cleanups_pending.copy_owned();
-        for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
+        for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } } ::core::mem::drop(pending);
         self.cleanups_pending = vec![];
     }
     #[inline(always)]
@@ -188,7 +188,7 @@ impl CheckState {
             return self.a_stand_in(world, ty);
         }
         let local = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !local.changing && !self.a_changing_view(&root) { return None; }
+        if !local.changing && !self.a_changing_view(&root) { return None; } ::core::mem::drop(local);
         self.a_stand_in(world, ty)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -265,12 +265,18 @@ impl CheckState {
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); dotted_path(world, base).is_none() },
             _ => false,
         };
-        if to.starts_with("put into a tuple") && (deep || a_name_or_a_field(value)) {
+        if to.starts_with("put into a tuple") && (deep || a_name_or_a_field(value) || self.an_element_of_a_loan(world, value)) {
             self.flow.element_parts_in_tuples.push((node_key(value), refusal));
             return false;
         }
         self.findings.push(refusal);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_element_of_a_loan(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let root = match self.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        root == "self" || self.lent_here(&root)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -296,13 +302,17 @@ impl CheckState {
         let mut element = value;
         let mut fields: String = String::from("");
         let to_a_fallback = to == "moved by `??`";
+        let into_a_literal = to.starts_with("stored in") || to.starts_with("put into a tuple") || to.starts_with("put into a list");
+        let kept = into_a_literal || to.starts_with("passed to") || to.starts_with("put into a variant");
         let mut peeling = !to.starts_with("given to `??`");
+        let mut peeled = 0;
         while peeling {
             match element {
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
                     fields = format!(".{}{}", world.words.resolve(name), fields);
                     element = base;
+                    peeled += 1;
                 },
                 _ => { peeling = false; },
             }
@@ -311,19 +321,20 @@ impl CheckState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.list_indices.contains(&node_key(base)) || self.facts.bytes_cuts.contains(&node_key(element)) { return None; }
-                inside = dotted_path(world, base).is_none();
-                list = nikaia_std::index::or(dotted_path(world, base), || written_expression(world.words, base).into());
-                at = match index {
-                    Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
-                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
-                    _ => String::from("…"),
-                };
+                match dotted_path(world, base) {
+                    None => {
+                        list = nikaia_std::index::or(an_element_place(world, base), || written_expression(world.words, base).into());
+                        inside = true;
+                    },
+                    Some(ref path) => { list = nikaia_std::block::Text::from(path.to_string()); },
+                }
+                at = an_index_written(world, index);
             },
             _ => { return None; },
         }
         if !inside && !takes_a_made_list(element) {
             let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if !to_a_fallback && self.ended_binding_read(element).is_none() && (root == "self" || self.lent_here(&root)) { return None; }
+            if !to_a_fallback && !into_a_literal && self.an_element_of_a_loan(world, element) && self.ended_binding_read(element).is_none() && (!kept || root != "self" && peeled < 2) { return None; }
         }
         let element_read = format!("{}[{}]", list, at);
         let read = format!("{}{}", element_read, fields);
@@ -416,7 +427,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_view_described(&self, name: &str) -> String {
         let local = match self.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a view of a place") };
-        if local.view_of != "" { return format!("the element of `{}`", local.view_of); }
+        if local.view_of != "" { return format!("the element of `{}`", local.view_of); } ::core::mem::drop(local);
         let place = match self.view_places.get(&(nikaia_std::block::Text::from(name.to_string()), self.frame_of(name))) { Some(__nikaia_value) => __nikaia_value, None => return String::from("a view of a place") };
         format!("the view of `{}`", place)
     }
@@ -1127,7 +1138,7 @@ impl CheckState {
             }
             found.push_in(finding, nikaia_std::block::place::Block);
         }
-        for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); }
+        for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); } ::core::mem::drop(unread);
         self.handed = vec![];
         self.gives = vec![];
         self.flow.turns = vec![];
@@ -1218,7 +1229,7 @@ impl CheckState {
                 help = format!("Use `{}` before {} takes it, or only inside.", name, who);
             }
             found.push_in(check_refusal("NK2101", &Span { start: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("You're using `{}` after {} took it.", name, who), notes, Some(help)), nikaia_std::block::place::Block);
-        }
+        } ::core::mem::drop(moved); ::core::mem::drop(read); ::core::mem::drop(written);
         for one in found.iter() { self.findings.push(one.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1393,6 +1404,35 @@ pub(crate) fn a_copy_said(path: &str, ty: &Ty) -> String {
     format!("{}.clone()", path)
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn an_element_place(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    match place {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let held = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}.{}", held, world.words.resolve(name)))
+        },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let held = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}[{}]", held, an_index_written(world, index)))
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn an_index_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, index: &Expr) -> String {
+    match index {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { format!("-{}", value) } else { format!("{}", value) } },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        _ => String::from("…"),
+    }
+}
+
 pub(crate) const NO_COPY_NOTE: &str = "A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.";
 
 impl CheckState {
@@ -1525,7 +1565,7 @@ impl CheckState {
                 continue;
             }
             self.a_pending_coalesce_is_taken(world, one);
-        }
+        } ::core::mem::drop(pending);
         self.flow.pending_coalesces = waiting;
     }
 }
@@ -1571,7 +1611,7 @@ impl CheckState {
             _ => return,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if local.without_mut.is_none() { return; }
+        if local.without_mut.is_none() { return; } ::core::mem::drop(local);
         let node = id_of(value) as i64;
         self.flow.clones.retain(|held| { held.node != node });
     }
@@ -1734,7 +1774,7 @@ impl CheckState {
                 for item in items.iter() {
                     let id: Option<i64> = Some(item.id);
                     if taken.binding == id { return; }
-                }
+                } ::core::mem::drop(taken);
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         }
@@ -1761,7 +1801,7 @@ impl CheckState {
             for item in items.iter() {
                 let id: Option<i64> = Some(item.id);
                 if taken.binding == id && self.takes_away(world, &item.ty) { return true; }
-            }
+            } ::core::mem::drop(taken);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         false

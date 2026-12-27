@@ -367,7 +367,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
         }
     }
     let unplaced: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { !out.contains(&at) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    out.extend(unplaced);
+    out.extend_from_slice(&unplaced);
     out
 }
 
@@ -640,7 +640,7 @@ pub async fn project_members_foreign_of<M: ProjectMembersHost, H: ProjectMembers
         for function in functions.iter() {
             let contract = match ledger.functions.get_mut(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             contract.described = true;
-        }
+        } ::core::mem::drop(functions);
         let differing = project_members_sources_that_moved(root, name, &ledger, host).await;
         if !differing.is_empty() { moved.insert(nikaia_std::block::Text::from(name.to_string()), differing); }
         absorb_into(&mut descriptions, None, &none, &ledger);
@@ -773,7 +773,7 @@ pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root:
             None => { },
             Some(head) => { if head != function { own.heads.insert(nikaia_std::block::Text::from(head.to_string())); } },
         }
-    }
+    } ::core::mem::drop(functions);
     for (name, _) in ledger.types.iter() { own.described.insert(nikaia_std::block::Text::from(name.to_string())); }
     for (name, _) in ledger.traits.iter() { own.described.insert(nikaia_std::block::Text::from(name.to_string())); }
     let from = nikaia_std::index::or(nikaia_std::fs::path::parent(&(hand)), || nikaia_std::fs::path::clone(&(root)).into());
@@ -790,7 +790,7 @@ pub(crate) async fn project_members_own_rust<H: ProjectMembersForeignHost>(root:
         if hash::sha256_hex(&read) != *recorded { own.moved.push(nikaia_std::block::Text::from(file.to_string())); }
     }
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-    absorb_into(descriptions, None, &none, &ledger);
+    absorb_into(descriptions, None, &none, &ledger); ::core::mem::drop(ledger);
     own
 }
 

@@ -1,0 +1,33 @@
+// A value is not changed, nor read, while a part of it is held for a change or
+// lent: another element of the field a `for` walks (#4260), and the map whose
+// entry the same statement uses (#5064).
+use std::collections
+
+struct S { v: Vec[Vec[i64]] }
+
+impl S {
+	fn moveit(ref mut self, a: i64, b: i64) {
+		for x in self.v[a] {
+			self.v[b].push(x)
+		}
+	}
+}
+
+fn counted_into_its_entry(mut m: collections::HashMap[i64, Vec[i64]]) {
+	m.entry(3).or_default().push(m.len())
+}
+
+fn counted_by_a_lambda(mut m: collections::HashMap[i64, i64]) {
+	m.entry(3).or_insert_with fn() { m.len() }
+}
+
+fn main() throws {
+	let mut s = S { v: [[1, 2], []] }
+	s.moveit(0, 1)
+	println(f"{s.v[1].len()}")
+	let mut lists: collections::HashMap[i64, Vec[i64]] = collections::HashMap()
+	counted_into_its_entry(lists)
+	let mut counts: collections::HashMap[i64, i64] = collections::HashMap()
+	counted_by_a_lambda(counts)
+	println(f"{lists.len()} {counts.len()}")
+}

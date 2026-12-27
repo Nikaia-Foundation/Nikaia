@@ -676,14 +676,22 @@ impl EmitState {
 	) sync {
 		let within = walk.here_block && built != "new"
 		let reused = if boxed && walk.owned_tree {
-			self.facts.tree_slots.get(walk.tail.holes.hole) ?? -1
+			(self.facts.tree_boxes.get(walk.tail.holes.hole) ?? "").clone()
 		} else {
-			-1
+			""
 		}
-		if reused >= 0 {
+		if reused != "" {
 			out.push("{ let __nikaia_fresh = ")
 			out.append(walk.tail.holes.placed.clone())
-			out.push(f"; *__nikaia_part{reused} = __nikaia_fresh; __nikaia_part{reused} }}")
+			out.push("; ")
+			// A constant has no memory, and what is placed here may stay one.
+			if end != "" {
+				out.push(f"if {reused}.is_constant() {{ {emit_box_refilled(reused, built)} }} else {{ ")
+			}
+			out.push(f"*{reused} = __nikaia_fresh; {reused} }}")
+			if end != "" {
+				out.push(" }")
+			}
 			return
 		}
 		if boxed {
