@@ -1,0 +1,1 @@
+Fact: Core | A step that fails with no output after its own "failed:" line may have been killed for lack of memory, so check `dmesg` for `oom-kill` before reading it as a defect (2026-12-27, 6b08f51e1a).
