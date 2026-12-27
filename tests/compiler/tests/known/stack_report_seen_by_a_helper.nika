@@ -1,0 +1,300 @@
+// Known defect: A recursion whose names a helper or its caller looks for has no measure (#5918)
+// `--stack` (ADR-termination-v1 D2): a recursion that keeps the names it has
+// seen, where the caller looks before it calls, or a function of the program
+// looks for both. Beside each shape stand those that look for something else.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "
+use std::collections
+
+struct Rule { name: String, uses: Vec[String] }
+struct Way { names: Vec[String], next: Vec[Vec[String]] }
+enum Shape { Text(String), Call(String), Group(Vec[Shape]) }
+struct Told { name: String, shapes: Vec[Shape] }
+
+impl Way {
+	fn of(ref self, name: String) -> Vec[String]? {
+		let mut i = 0
+		while i < self.names.len() && i < self.next.len() {
+			if self.names[i] == name {
+				return self.next[i].clone()
+			}
+			i += 1
+		}
+		return null
+	}
+}
+
+fn has(names: ref Vec[String], name: String) -> bool {
+	for n in names {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// The caller asks and the callee puts it in.
+fn cycles(u: String, way: ref Way, mut seen: collections::HashSet[String], mut path: Vec[String]) {
+	seen.insert(u.clone())
+	path.push(u.clone())
+	let next = way.of(u) ?? []
+	for v in next {
+		if has(path, v) {
+			continue
+		} else if !seen.contains(v) {
+			cycles(v, way, seen, path)
+		}
+	}
+	path.pop()
+}
+
+// One of two callers does not ask.
+fn cycles_half(u: String, way: ref Way, mut seen: collections::HashSet[String]) {
+	seen.insert(u.clone())
+	for v in way.of(u) ?? [] {
+		if !seen.contains(v) {
+			cycles_half(v, way, seen)
+		} else if way.names.len() > 100 {
+			cycles_half(v, way, seen)
+		}
+	}
+}
+
+// Another name is put in after it was asked.
+fn cycles_between(u: String, way: ref Way, mut seen: collections::HashSet[String]) {
+	seen.insert(u.clone())
+	for v in way.of(u) ?? [] {
+		if !seen.contains(v) {
+			seen.insert(f\"{v}x\")
+			cycles_between(v, way, seen)
+		}
+	}
+}
+
+// Where nothing is found, a name nobody wrote down.
+fn cycles_made(u: String, way: ref Way, mut seen: collections::HashSet[String]) {
+	seen.insert(u.clone())
+	for v in way.of(u) ?? [f\"{u}x\"] {
+		if !seen.contains(v) {
+			cycles_made(v, way, seen)
+		}
+	}
+}
+
+// A function that looks, and one that finds what was not seen.
+fn called(name: String, told: ref Vec[Told], seen: ref Vec[String]) -> Told? {
+	if name == \"end\" || has(seen, name) {
+		return null
+	}
+	for t in told {
+		if t.name == name {
+			return t.clone()
+		}
+	}
+	return null
+}
+
+fn depth(shape: ref Shape, told: ref Vec[Told], mut seen: Vec[String]) -> i64 {
+	return match shape {
+		Shape::Text(text) => text.bytes.len()
+		Shape::Group(all) => depth_all(all, told, seen)
+		Shape::Call(name) => {
+			let found = called(name, told, seen) ?? return 0
+			seen.push(found.name.clone())
+			let most = depth_all(found.shapes, told, seen)
+			seen.pop()
+			most + 1
+		}
+	}
+}
+
+fn depth_all(shapes: ref Vec[Shape], told: ref Vec[Told], mut seen: Vec[String]) -> i64 {
+	let mut most = 0
+	for s in shapes {
+		most = most.max(depth(s, told, seen))
+	}
+	return most
+}
+
+// It hands back one that was not looked for.
+fn called_first(name: String, told: ref Vec[Told], seen: ref Vec[String]) -> Told? {
+	if has(seen, name) {
+		return null
+	}
+	return told.first()?.clone()
+}
+
+fn depth_first(name: String, told: ref Vec[Told], mut seen: Vec[String]) -> i64 {
+	let found = called_first(name, told, seen) ?? return 0
+	seen.push(found.name.clone())
+	let mut most = 0
+	for s in found.shapes {
+		match s {
+			Shape::Call(next) => most = most.max(depth_first(next, told, seen))
+			else => {}
+		}
+	}
+	seen.pop()
+	return most + 1
+}
+
+// Found by the end of a `match`, and taken by one.
+fn picked(name: String, rules: ref Vec[Rule], seen: ref collections::HashSet[String]) -> Rule? {
+	if seen.contains(name) {
+		return null
+	}
+	for r in rules {
+		if r.name != name {
+			continue
+		}
+		return match r.uses.len() {
+			0 => null
+			else => if r.name == \"end\" { null } else { r.clone() }
+		}
+	}
+	return null
+}
+
+fn picks(name: String, rules: ref Vec[Rule], mut seen: collections::HashSet[String]) -> i64 {
+	match picked(name, rules, seen) {
+		rule => {
+			let own = rule.name.clone()
+			seen.insert(own)
+			let mut sum = 1
+			for u in rule.uses {
+				sum += picks(u, rules, seen)
+			}
+			return sum
+		}
+		null => return 0
+	}
+}
+
+// `true` where it is missing.
+fn lacks(names: ref Vec[String], name: String) -> bool {
+	return !has(names, name)
+}
+
+fn lacking(name: String, rules: ref Vec[Rule], mut seen: Vec[String]) -> i64 {
+	let mut sum = 1
+	if lacks(seen, name) {
+		seen.push(name.clone())
+		for r in rules {
+			if r.name == name {
+				for u in r.uses {
+					sum += lacking(u, rules, seen)
+				}
+			}
+		}
+	}
+	return sum
+}
+
+// Taken the wrong way round.
+fn lacking_not(name: String, rules: ref Vec[Rule], mut seen: Vec[String]) -> i64 {
+	let mut sum = 1
+	if !lacks(seen, name) {
+		seen.push(name.clone())
+		for r in rules {
+			for u in r.uses {
+				sum += lacking_not(u, rules, seen)
+			}
+		}
+	}
+	return sum
+}
+
+// A list that is long is not looked through.
+fn has_short(names: ref Vec[String], name: String) -> bool {
+	if names.len() > 100 {
+		return false
+	}
+	return has(names, name)
+}
+
+fn short(name: String, rules: ref Vec[Rule], mut seen: Vec[String]) -> i64 {
+	if has_short(seen, name) {
+		return 0
+	}
+	seen.push(name.clone())
+	let mut sum = 1
+	for r in rules {
+		for u in r.uses {
+			sum += short(u, rules, seen)
+		}
+	}
+	return sum
+}
+
+// Another list is looked through.
+fn beside(name: String, rules: ref Vec[Rule], other: ref Vec[String], mut seen: Vec[String]) -> i64 {
+	if has(other, name) {
+		return 0
+	}
+	seen.push(name.clone())
+	let mut sum = 1
+	for r in rules {
+		for u in r.uses {
+			sum += beside(u, rules, other, seen)
+		}
+	}
+	return sum
+}
+
+// Its own calls ask first, a call from outside does not.
+fn inner(name: String, way: ref Way, seen: ref collections::HashSet[String]) -> bool {
+	for v in way.of(name) ?? [] {
+		if !seen.contains(v) && way.names.len() > 100 && !inner(v, way, seen) {
+			return false
+		}
+	}
+	return true
+}
+
+fn outer(name: String, way: ref Way, mut seen: collections::HashSet[String]) {
+	if inner(name, way, seen) {
+		seen.insert(name.clone())
+		for v in way.of(name) ?? [] {
+			outer(v, way, seen)
+		}
+	}
+}
+
+fn main() throws {
+	let way = Way { names: [\"a\", \"b\"], next: [[\"b\"], [\"a\"]] }
+	let mut seen: collections::HashSet[String] = collections::HashSet()
+	let mut path: Vec[String] = []
+	cycles(\"a\", way, seen, path)
+	println(path.len())
+	let told = [Told { name: \"a\", shapes: [Shape::Text(\"abc\"), Shape::Call(\"a\")] }]
+	println(depth(Shape::Group([Shape::Call(\"a\")]), told, path))
+	let rules = [Rule { name: \"a\", uses: [\"b\"] }, Rule { name: \"b\", uses: [\"a\"] }]
+	let mut met: collections::HashSet[String] = collections::HashSet()
+	println(picks(\"a\", rules, met))
+	println(lacking(\"a\", rules, path))
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}
