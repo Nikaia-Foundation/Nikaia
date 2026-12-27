@@ -8088,11 +8088,13 @@ pub(crate) fn prover_assigns_inside(walk: &mut ProverWalk, block: &Block, name: 
 pub(crate) fn prover_value_readers(program: &Program, words: &winnow_grammar::InternerContext, readers: &collections::BTreeSet<String>, own: &Ledger, library: &Ledger) -> collections::BTreeSet<String> {
     let mut all = readers.copy_owned();
     let mut methods: collections::BTreeMap<&str, bool> = collections::BTreeMap::new();
+    let called = called_in(program, words);
     for ledger in [library, own] {
         for (key, contract) in ledger.functions.iter() {
-            if prover_reads_only(contract) { all.insert(nikaia_std::block::Text::from(key.to_string())); }
-            let name = match key.split("::").last() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if name == key { continue; }
+            if called.contains(nikaia_std::index::as_text(&key)) && prover_reads_only(contract) { all.insert(nikaia_std::block::Text::from(key.to_string())); }
+            let cut = match nikaia_std::text::rfind(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let name = { let __nikaia_at = (cut.end).byte(); unsafe { nikaia_std::proven::text_from(&key, __nikaia_at) } };
+            if !called.contains(nikaia_std::index::as_text(&name)) { continue; }
             let reads = match &contract.signature {
                 None => false,
                 Some(sig) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sig.mutable.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { ::core::convert::AsRef::<str>::as_ref(&(arg)) == ::core::convert::AsRef::<str>::as_ref(&("self")) }) { __nikaia_found = false; break; } } __nikaia_found } } }),

@@ -412,20 +412,24 @@ pub fn project_lower_check[H: ProjectLowerHost](host: ref H) -> String throws {
 /// (ADR-100 D5: the dependencies first, the program's own package last).
 /// What it said, warnings or refusal, is said again for each program.
 ///
-/// **Alone, the files are checked ahead** (#1949), on every core
-/// (`check_ahead`): the dependencies' and the package's own (#3112); each
-/// still says what it found in its place in the program's order.
+/// **The files are checked ahead** (#1949), on every core (`check_ahead`):
+/// the package's own, and alone the dependencies' too (#3112), which a batch
+/// checks once for all its programs; each still says what it found in its
+/// place in the program's order.
 fn project_lower_check_units[H: ProjectLowerHost](
 	host: ref H,
 	units: ref Vec[CheckUnit],
 ) -> String throws {
 	let mut digest = String()
 	let batch = host.in_a_batch()
-	if !batch {
-		let ats: Vec[i64] = (0..<units.len()).collect()
-		if ats.len() > 1 {
-			host.check_ahead(ats)
+	let mut ahead: Vec[i64] = []
+	for (at, unit) in units.iter().enumerate() {
+		if !batch || !unit.dependency {
+			ahead.push(at as i64)
 		}
+	}
+	if ahead.len() > 1 {
+		host.check_ahead(ahead)
 	}
 	if batch {
 		let mut all = ""

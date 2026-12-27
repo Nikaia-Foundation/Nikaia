@@ -279,14 +279,17 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
         }
     }
     let mut prefixes: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for (key, _) in world.library.functions.iter() { check_walked_prefix_into(key, &mut prefixes); }
-    for (key, _) in world.library.types.iter() { check_walked_prefix_into(key, &mut prefixes); }
+    let mut last = "";
+    for (key, _) in world.library.functions.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
+    for (key, _) in world.library.types.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
     for prefix in prefixes.iter() { if !world.library.types.contains_key(nikaia_std::index::as_text(&prefix)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", prefix)))) && prefix != "scalar" && !check_numeric(prefix) { state.std_modules.insert(nikaia_std::block::Text::from(prefix.to_string())); } }
 }
 
-pub(crate) fn check_walked_prefix_into(key: &str, prefixes: &mut collections::BTreeSet<String>) {
-    let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-    prefixes.insert(nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string()));
+pub(crate) fn check_walked_prefix_into<'r>(key: &'r str, last: &'r str, prefixes: &mut collections::BTreeSet<String>) -> &'r str {
+    let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return last };
+    let prefix = { let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } };
+    if prefix != last { prefixes.insert(nikaia_std::block::Text::from(prefix.to_string())); }
+    prefix
 }
 
 pub(crate) fn check_walked_payload_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
