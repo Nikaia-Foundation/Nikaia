@@ -301,7 +301,7 @@ impl CheckState {
             },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                if open_numbers_a_slice(index) { return None; }
+                if open_numbers_a_slice(index) { return self.open_list_of(world, base); }
                 let outer = match self.open_list_of(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if outer.1 < 2 { return None; }
                 return Some((outer.0, unsafe { nikaia_std::proven::sub::<i64>(outer.1, 1) }));
@@ -1025,16 +1025,68 @@ pub(crate) fn open_walk_made(ty: &Ty) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn open_walk_hands_back(ty: &Ty, name: &str) -> bool {
-    let result: Ty = match ty {
-        Ty::Fn { result, .. } => { let result = nikaia_std::boxed::open(result); nikaia_std::index::or(match result {
-            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+pub(crate) fn open_walk_holds(ty: &Ty) -> Option<String> {
+    match ty {
+        Ty::Fn { result, .. } => {
+            let result = nikaia_std::boxed::open(result);
+            let handed: Ty = match match result {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return None };
+            open_walk_named(&number_option_inside(&handed))
+        },
+        _ => if open_walk_a_view(ty) { None } else { open_walk_named(ty) },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn open_walk_receivers(signature: &Signature, name: &str) -> bool { signature.takes_a_receiver() && !signature.params.is_empty() && open_walk_names(&unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, name) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn open_walk_names(ty: &Ty, name: &str) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Var { name: one, .. } => one == name,
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { open_walk_names(arg, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { open_walk_names(part, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
+        Ty::Pointed { item, .. } => { let item = nikaia_std::boxed::open(item); break '__nikaia_again item },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn open_part_type(ty: &Ty, i: i64, width: i64) -> Ty {
+    if width == 1 { return ty.clone(); }
+    match ty.unseen() {
+        Ty::Tuple(ref parts) => nikaia_std::index::or(match parts.get::<usize>(nikaia_std::count::of(i)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || Ty::Unknown) },
+        }, || Ty::Unknown),
         _ => Ty::Unknown,
-    };
-    let handed: String = nikaia_std::index::or(open_walk_named(&result), || "".into());
-    handed == name
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn open_walk_param_names(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, lambda: &Expr) -> Vec<String> {
+    match lambda {
+        Expr::Closure { params, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |p| { nikaia_std::block::Text::from(world.words.resolve(*p).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }),
+        _ => vec![],
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1105,11 +1157,16 @@ impl CheckState {
         match receiver {
             Expr::Variable(name, _) => { let name = *name; self.open_items_named(world, name) },
             Expr::MethodCall { .. } => self.open_collected(world, receiver),
+            Expr::Index { .. } | Expr::Field { .. } => {
+                let list = match self.open_list_of(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if list.1 == 1 { Some(self.open_root(list.0)) } else { None }
+            },
             _ => None,
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
     pub(crate) fn open_literal_receiver(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, span: &Span) {
         let node = id_of(receiver) as i64;
         if self.flow.open_walks.contains_key(&node) || self.flow.open_pair_walks.contains_key(&node) { return; }
@@ -1234,41 +1291,179 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_walk_result(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, args: &[Expr], items: Option<i64>, pairs: &[i64]) {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn open_walk_result(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, on: &Ty, args: &[Expr], found: &[Ty], items: Option<i64>, pairs: &[i64], span: &Span) {
         self.flow.walk_open = None;
         self.flow.walk_view = false;
-        self.flow.walk_item = None;
+        self.flow.walk_answer = vec![];
         self.flow.walk_slices = None;
         self.flow.walk_pair = vec![];
-        self.open_pair_result(world, contract, args, items, pairs);
-        if !self.flow.walk_pair.is_empty() || self.flow.walk_open.is_some() { return; }
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        let item_held = nikaia_std::index::or(open_walk_variable(signature), || "".into());
+        let handed: Vec<i64> = if items.is_none() { pairs.copy_owned() } else { vec![nikaia_std::index::or(items, || -1)] };
+        self.open_walks_met(world, signature, &item_held, on, args, found, &handed, span);
+        self.open_pair_result(world, contract, args, items, pairs, span);
+        if !self.flow.walk_pair.is_empty() || self.flow.walk_open.is_some() { return; }
         let result: Ty = match match signature.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
+        let one = nikaia_std::index::or(open_walk_holds(&number_option_inside(&result)), || "".into());
+        if one != "" && one == item_held {
+            self.flow.walk_answer = self.open_part_roots(&handed);
+            return;
+        }
+        if one != "" {
+            if open_walk_receivers(signature, &one) { return; }
+            self.flow.walk_answer = self.open_held_by_arguments(world, signature, &one, args, found, span);
+            return;
+        }
         if items.is_none() {
             self.open_walk_of_a_value(world, signature, &result, args);
             return;
         }
         let number: i64 = match items { Some(__nikaia_value) => __nikaia_value, None => return };
-        let item_held = nikaia_std::index::or(open_walk_variable(signature), || "".into());
-        if open_walk_the_item(&result, &item_held) {
-            self.flow.walk_item = Some(self.open_root(number));
-            return;
-        }
         let made: Ty = match open_walk_made(&result) { Some(__nikaia_value) => __nikaia_value, None => return };
         if open_walk_a_slice(&made, &item_held) {
             self.flow.walk_slices = Some(self.open_root(number));
             return;
         }
         let name = match open_walk_named(&made) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let held = match open_walk_variable(signature) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if held == name {
+        if item_held == name {
             self.open_walk_found(number, open_walk_a_view(&made));
             return;
         }
         self.open_walk_of_a_value(world, signature, &result, args);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_argument_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, span: &Span) -> Vec<i64> {
+        match arg {
+            Expr::Closure { .. } => {
+                let value = self.open_lambda_value(world, arg);
+                return if value.is_none() { self.open_lambda_parts(world, arg) } else { vec![nikaia_std::index::or(value, || -1)] };
+            },
+            Expr::Tuple(parts, _) => {
+                self.a_block_comes_to(world, arg);
+                let out: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |part| { nikaia_std::index::or(self.open_tail_value(world, part, span), || -1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                return if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |part| { an_open_part(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out } else { vec![] };
+            },
+            _ => { },
+        }
+        self.a_block_comes_to(world, arg);
+        let number = self.open_tail_value(world, arg, span);
+        if number.is_none() { self.open_tuple_of(world, arg) } else { vec![nikaia_std::index::or(number, || -1)] }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_held_by_arguments(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, signature: &Signature, name: &str, args: &[Expr], found: &[Ty], span: &Span) -> Vec<i64> {
+        let arguments = call_arguments(signature);
+        let mut held: Vec<i64> = vec![];
+        let mut held_ty = Ty::Unknown;
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+            let pattern = &match arguments.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if nikaia_std::index::or(open_walk_holds(&pattern.1), || "".into()) != name { continue; }
+            let ty: Ty = match arg {
+                Expr::Closure { .. } => nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.lambda_tails, &(id_of(arg) as i64)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || Ty::Unknown),
+                _ => nikaia_std::index::or(match found.get::<usize>(nikaia_std::count::of(at)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || Ty::Unknown),
+            };
+            let given = self.open_argument_parts(world, arg, span);
+            held = self.open_parts_met(&held, &held_ty, &given, &ty, span);
+            if held_ty.is_open() { held_ty = ty; }
+        } } } }
+        self.open_part_roots(&held)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_parts_met(&mut self, left: &[i64], left_ty: &Ty, right: &[i64], right_ty: &Ty, at: &Span) -> Vec<i64> {
+        let width = (left.len() as i64).max(right.len() as i64);
+        if !left.is_empty() && !right.is_empty() && (left.len() as i64) != right.len() as i64 { return left.copy_owned(); }
+        let mut out: Vec<i64> = vec![];
+        for i in 0..width {
+            let one: i64 = nikaia_std::index::or(left.get::<usize>(nikaia_std::count::of(i)).copied(), || -1);
+            let other: i64 = nikaia_std::index::or(right.get::<usize>(nikaia_std::count::of(i)).copied(), || -1);
+            if an_open_part(one) && an_open_part(other) { self.open_numbers_joined(&vec![one, other]); } else if an_open_part(one) { self.open_part_asked(one, &open_part_type(right_ty, i, width), at); } else if an_open_part(other) { self.open_part_asked(other, &open_part_type(left_ty, i, width), at); }
+            out.push(if an_open_part(one) { one } else { other });
+        }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_part_asked(&mut self, number: i64, ty: &Ty, at: &Span) {
+        let inside = number_option_inside(&ty.unseen());
+        let asked = match integer_named(&value_of_a_copy(&inside)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        self.add_ask(self.open_root(number), asked, at, true);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_item_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &Expr, span: &Span) -> Vec<i64> {
+        match walk {
+            Expr::Range { .. } => { self.open_literal_receiver(world, walk, span); },
+            _ => { },
+        }
+        let number = self.open_items_of(world, walk);
+        if number.is_none() { self.open_pairs_of(world, walk) } else { vec![nikaia_std::index::or(number, || -1)] }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn open_walks_met(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, signature: &Signature, item_held: &str, on: &Ty, args: &[Expr], found: &[Ty], handed: &[i64], span: &Span) {
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call_arguments(signature).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, pattern) = __nikaia_item; 
+            if item_held == "" || nikaia_std::index::or(open_walk_seq_of(&pattern.1), || "".into()) != item_held { continue; }
+            let arg = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let ty = match found.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let other = self.open_item_parts(world, &arg, span);
+            self.open_parts_met(handed, &element_walked(&on.unseen(), 1), &other, &element_walked(&ty.unseen(), 1), span);
+        } } } }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_items_put(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, held: &[i64], on: &Ty, arg: &Expr, found: &Ty, span: &Span) {
+        let kept: Ty = match on.unseen() {
+            Ty::Named { ref args, .. } => if args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { Ty::Tuple(args.copy_owned()) },
+            _ => return,
+        };
+        match arg {
+            Expr::ListLit { .. } => {
+                if held.is_empty() { return; }
+                self.open_literal_receiver(world, arg, span);
+            },
+            _ => { },
+        }
+        let given = self.open_item_parts(world, arg, span);
+        self.open_parts_met(held, &kept, &given, &element_walked(&found.unseen(), 1), span);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_argument_params(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: Option<&FnContract>, patterns: &[Ty], args: &[Expr], at: i64, span: &Span) {
+        let signature = match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let lambda = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let pattern = match patterns.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let types: Vec<Ty> = match pattern {
+            Ty::Fn { params, .. } => params.copy_owned(),
+            _ => return,
+        };
+        for earlier in 0..at {
+            let held = match open_walk_holds(match patterns.get::<usize>(nikaia_std::count::of(earlier)) { Some(__nikaia_value) => __nikaia_value, None => continue }) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if open_walk_receivers(signature, &held) || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |ty| { open_walk_the_item(ty, &held) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            let arg = match args.get::<usize>(nikaia_std::count::of(earlier)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let parts = self.open_argument_parts(world, &arg, span);
+            if parts.is_empty() { continue; }
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match open_walk_param_names(world, &lambda).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (index, name) = __nikaia_item; 
+                let ty = match types.get::<usize>(nikaia_std::count::of(index)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if !open_walk_the_item(&ty, &held) || self.flow.open_params.contains_key(nikaia_std::index::as_text(&name)) || self.flow.open_pair_params.contains_key(nikaia_std::index::as_text(&name)) { continue; }
+                if parts.len() == 1 { self.flow.open_params.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(parts.first().copied(), || -1)); } else { self.flow.open_pair_params.insert(nikaia_std::block::Text::from(name.to_string()), parts.copy_owned()); }
+            } } } }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1279,7 +1474,7 @@ impl CheckState {
         let arguments = call_arguments(signature);
         let mut at: i64 = 0;
         for arg in args.iter() {
-            if at < arguments.len() as i64 && open_walk_hands_back(&unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1, &name) {
+            if at < arguments.len() as i64 && nikaia_std::index::or(open_walk_holds(&unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1), || "".into()) == name {
                 let value = self.open_lambda_value(world, arg);
                 if value.is_some() {
                     self.open_walk_found(nikaia_std::index::or(value, || 0), view);
@@ -1296,7 +1491,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_pair_result(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, args: &[Expr], items: Option<i64>, pairs: &[i64]) {
+    pub(crate) fn open_pair_result(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, args: &[Expr], items: Option<i64>, pairs: &[i64], span: &Span) {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let result: Ty = match match signature.result.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1315,7 +1510,10 @@ impl CheckState {
                     if name == held && !open_walk_a_view(part) { number = nikaia_std::index::or(items, || -1); } else if name != "" {
                         let mut at: i64 = 0;
                         for arg in args.iter() {
-                            if at < arguments.len() as i64 && nikaia_std::index::or(open_walk_seq_of(&unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1), || "".into()) == name { number = nikaia_std::index::or(self.open_items_of(world, arg), || -1); }
+                            if at < arguments.len() as i64 && nikaia_std::index::or(open_walk_seq_of(&unsafe { nikaia_std::proven::read(&arguments, (at) as usize) }.1), || "".into()) == name {
+                                let given = self.open_item_parts(world, arg, span);
+                                number = if given.len() == 1 { nikaia_std::index::or(given.first().copied(), || -1) } else { -1 };
+                            }
                             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                         }
                     }

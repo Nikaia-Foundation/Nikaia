@@ -679,7 +679,8 @@ pub struct CheckFlow {
 	pub open_wides: collections::BTreeMap[i64, i64],
 	/// **A method of an open number that hands back the number's type inside a
 	/// `T?` or a tuple** (#4986), by the receiver: the entry of `open_numbers`
-	/// each part is, `-1` for a part that is none; one entry for a `T?`.
+	/// each part is, `-1` for a part that is none; one entry for a `T?`. So
+	/// is what a walk or a list hands back of its items (#5164).
 	pub open_answers: collections::BTreeMap[i64, Vec[i64]],
 	/// **The types an open number put in a parameter of a method of one does
 	/// not take from the signature** (#4986): the one the call is checked as,
@@ -733,9 +734,10 @@ pub struct CheckFlow {
 	/// number, and whether as views of it.
 	pub walk_open: i64?,
 	pub walk_view: bool,
-	/// What it hands back is one of the walk's items itself, of this open
-	/// number (#931).
-	pub walk_item: i64?,
+	/// What it hands back is one of the walk's items itself, or what a lambda
+	/// or an argument gave it (#931, #5165), also inside a `T?` (#5164): the
+	/// open number it is, or one for each part of a tuple; `[]` for none.
+	pub walk_answer: Vec[i64],
 	/// **A walk whose items are lent** (#626), by the call that makes it: a
 	/// walk of views of a list's elements, and one that hands those on.
 	pub lent_walks: collections::BTreeSet[i64],
@@ -1268,7 +1270,7 @@ impl CheckFlow {
 			walk_slices: null,
 			walk_open: null,
 			walk_view: false,
-			walk_item: null,
+			walk_answer: [],
 			lent_walks: collections::BTreeSet(),
 			walk_lent_tuples: collections::BTreeSet(),
 			lent_elements: collections::BTreeSet(),

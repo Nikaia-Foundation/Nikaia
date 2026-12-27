@@ -1299,6 +1299,7 @@ fn check_core_arguments_bound[H: CheckHost](
 			// A type, read by the call itself (ADR-type-kinds-v1 D1).
 			out.push(Ty::Unknown)
 		} else if check_core_args_is_lambda(arg, expected, at) {
+			state.open_argument_params(world, callee, patterns, args, at, span)
 			out.push(check_core_args_lambda(
 				state,
 				world,

@@ -1049,7 +1049,7 @@ pub(crate) fn check_core_stmt_a_view_copies(state: &CheckState, world: &CheckWor
 pub(crate) fn check_core_stmt_unknown_list_levels(ty: &Ty) -> i64 {
     match ty {
         Ty::Named { name, args, .. } => {
-            if name != "Vec" || args.len() != 1 { return 0; }
+            if name != "Vec" && name != ARRAY || args.len() != 1 { return 0; }
             if (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open() { return 1; }
             let inner = check_core_stmt_unknown_list_levels(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
             if inner > 0 { return inner + 1; }

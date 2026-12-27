@@ -1241,6 +1241,13 @@ fn check_core_call_on_an_extend(key: String) -> bool {
 		|| key == "collections::BTreeSet::extend"
 }
 
+/// The calls that put every item of a walk into a list, a set or a map.
+fn check_core_call_on_puts_items(key: String) -> bool {
+	return check_core_call_on_an_extend(key)
+		|| key == "collections::HashMap::extend"
+		|| key == "collections::BTreeMap::extend"
+}
+
 /// Whether an argument is a place, read whole: a name, a field or an element,
 /// not a cut.
 fn check_core_call_on_a_whole_place(arg: ref Expr) -> bool sync {
@@ -3288,7 +3295,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.open_list_params = outer_list_params
 	state.flow.open_pair_params = outer_pair_params
 	state.flow.lent_params = outer_lent
-	state.open_walk_result(world, contract, args, items, pairs)
+	state.open_walk_result(world, contract, on, args, found, items, pairs, span)
 	state.flow.walk_lent = state.a_walk_that_lends(world, contract, receiver)
 	state.in_parallel = outer_parallel
 	state.pausing_walk = outer_pausing
@@ -3303,6 +3310,14 @@ fn check_core_call_on_described[H: CheckHost](
 	// D2), as a `push` of one item does.
 	if key == "Vec::extend" && found.len() == 1 {
 		state.number_asked(world, receiver, found[0], span, true)
+	}
+	if args.len() == 1 && found.len() == 1 && check_core_call_on_puts_items(key) {
+		let held: Vec[i64] = if key.ends_with("Map::extend") {
+			check_core_call_on_open_map_parts(state, world, receiver)
+		} else {
+			state.open_item_parts(world, receiver, span)
+		}
+		state.open_items_put(world, held, on, args[0], found[0], span)
 	}
 	check_core_call_on_listed_texts(state, world, receiver, entry, found)
 	check_core_call_on_sent(state, world, receiver, key, args, found)

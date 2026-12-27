@@ -1467,7 +1467,8 @@ fn check_core_stmt_a_view_copies(
 fn check_core_stmt_unknown_list_levels(ty: ref Ty) -> i64 sync {
 	return match ty {
 		Ty::Named { name, args, .. } => {
-			if name != "Vec" || args.len() != 1 {
+			// A run, `Array[T]` of no length, is a cut of a list (#5509).
+			if (name != "Vec" && name != ARRAY) || args.len() != 1 {
 				return 0
 			}
 			if args[0].is_open() {

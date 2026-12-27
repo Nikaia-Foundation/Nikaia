@@ -620,7 +620,10 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), declared_here, callee, at, false, span)); } else {
+        if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, &expected, at) {
+            state.open_argument_params(world, callee, patterns, args, at, span);
+            out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), declared_here, callee, at, false, span));
+        } else {
             if ((at) as usize) < expected.len() { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
             if declared_here && ((at) as usize) < expected.len() { check_core_args_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
             if ((at) as usize) < expected.len() { check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }

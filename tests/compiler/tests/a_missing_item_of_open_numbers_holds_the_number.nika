@@ -1,0 +1,18 @@
+//! The `T?` a list or a walk written in numbers hands back holds the list's
+//! open number: a fallback asks it, and a test proves it (ADR-285 D24, D34,
+//! ADR-382, #5389).
+fn main() throws {
+	let xs = [1, 2]
+	let y: i64 = 4
+	println(xs.first() ?? y)
+	println(xs.iter().max() ?? y)
+	let c = xs.iter().max()
+	if c != null {
+		let z: i64 = c
+		println(z)
+	}
+	let bytes = [7, 8]
+	let d = bytes.get(5) ?? bytes.last() ?? return
+	let e: u8 = d
+	println(e)
+}

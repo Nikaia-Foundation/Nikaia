@@ -779,6 +779,8 @@ pub(crate) fn check_core_call_on_bytes_into(on: &Ty, given: &Ty) -> bool {
 
 pub(crate) fn check_core_call_on_an_extend(key: &str) -> bool { key == "Vec::extend" || key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" }
 
+pub(crate) fn check_core_call_on_puts_items(key: &str) -> bool { check_core_call_on_an_extend(key) || key == "collections::HashMap::extend" || key == "collections::BTreeMap::extend" }
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_whole_place(arg: &Expr) -> bool { check_arm_is_a_place(arg) && !check_core_call_on_a_cut(arg) }
@@ -1955,7 +1957,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     state.flow.open_list_params = outer_list_params;
     state.flow.open_pair_params = outer_pair_params;
     state.flow.lent_params = outer_lent;
-    state.open_walk_result(world, contract, args, items, &pairs);
+    state.open_walk_result(world, contract, on, args, &found, items, &pairs, span);
     state.flow.walk_lent = state.a_walk_that_lends(world, contract, receiver);
     state.in_parallel = outer_parallel;
     state.pausing_walk = outer_pausing;
@@ -1963,6 +1965,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     check_core_call_on_pushed(state, world, receiver, entry, args, &found, span);
     check_core_call_on_set_asked(state, world, receiver, &key, args, &found, span);
     if key == "Vec::extend" && found.len() == 1 { state.number_asked(world, receiver, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span, true); }
+    if args.len() == 1 && found.len() == 1 && check_core_call_on_puts_items(&key) {
+        let held: Vec<i64> = if key.ends_with("Map::extend") { check_core_call_on_open_map_parts(&state, world, receiver) } else { state.open_item_parts(world, receiver, span) };
+        state.open_items_put(world, &held, on, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span);
+    }
     check_core_call_on_listed_texts(state, world, receiver, entry, &found);
     check_core_call_on_sent(state, world, receiver, &key, args, &found);
     expected = check_core_call_on_now_expected(&state, world, receiver, entry, expected);
@@ -2341,8 +2347,8 @@ pub(crate) fn check_core_call_on_open_answer__fill(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, entry)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple130588| {
-        let (_, contract) = __nikaia_tuple130588;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple131195| {
+        let (_, contract) = __nikaia_tuple131195;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
