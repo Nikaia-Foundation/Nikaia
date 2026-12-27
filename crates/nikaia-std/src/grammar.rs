@@ -33,6 +33,7 @@ pub fn failed(said: String, mut error: winnow_grammar::ParseError) -> ParseError
         also: texts(std::mem::take(&mut error.also)),
         found: error.found.take().map(Text::from),
         message: error.message.take().map(Text::from),
+        stack: texts(std::mem::take(&mut error.rule_stack)),
         not_text,
     })
 }

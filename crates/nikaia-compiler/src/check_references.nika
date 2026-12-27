@@ -121,6 +121,12 @@ impl CheckState {
 		}
 		let pending = self.flow.pending_coalesces.remove(found)
 		self.facts.lent_coalesces.insert(pending.key, check_reference_opened(pending.opened))
+		if pending.made != null {
+			self.facts.slot_fallbacks.insert(pending.key, pending.made ?? false)
+			self.flow.in_a_slot.insert(pending.key)
+		}
+		// **A `??` that falls back to another is lent with it** (#4627): over
+		// part of a list's element, `a ?? b ?? c` is one view of one of them.
 		self.a_pending_coalesce_opened(fallback)
 		return true
 	}

@@ -1,0 +1,147 @@
+// The records of the JSON file named on the command line read into a
+// `Vec[Record]` through a grammar entry that takes the type
+// (ADR-grammar-typed-read-v2), and a summary of them printed (README, *The
+// output*). The grammar is all of JSON (RFC 8259) for the kinds `Record` has;
+// a string without escapes is a view of the input (D5). JSON is text
+// throughout, so the grammar is `@text`: the input is checked as UTF-8 once.
+use std::cli
+use std::fs
+
+struct Line {
+	sku: String,
+	count: i64,
+	price: f64,
+}
+
+struct Record {
+	id: i64,
+	name: String,
+	score: f64,
+	active: bool,
+	note: String?,
+	lines: Vec[Line],
+}
+
+// The text of `\uXXXX`: `hi` alone, or with the low surrogate `lo` behind it.
+fn pair(hi: i64, lo: i64) -> String {
+	let mut out = String()
+	out.push(scalar::from(0x10000 + (hi - 0xD800) * 1024 + (lo - 0xDC00)))
+	return out
+}
+
+fn one(code: i64) -> String {
+	let mut out = String()
+	out.push(scalar::from(code))
+	return out
+}
+
+// The value of one hexadecimal digit.
+fn hex(c: scalar) -> i64 {
+	if c <= '9' { return c as i64 - 48 }
+	if c <= 'F' { return c as i64 - 55 }
+	return c as i64 - 87
+}
+
+// Whether a run holds no control character, which JSON writes as an escape.
+fn plain(s: String) -> bool {
+	for b in s.bytes {
+		if b < ' ' { return false }
+	}
+	return true
+}
+
+@text
+grammar Json {
+	rule WS = multispace0 -> { }
+
+	entry rule read[T] -> T = v:value[T] eof -> { v }
+
+	rule value[T] -> T = match T::kind {
+		I64 => n:Int -> { n }
+		F64 => x:Float -> { x }
+		Bool => "true" -> { true } | "false" -> { false }
+		Text => s:Str -> { s }
+		Maybe(A) => v:value[A] -> { v }
+		List(A) => "[" => xs:list(value[A], ",") "]" -> { xs }
+		Struct(_) => "{" => m:members[T](key, value[_], ","; null: Null, unknown: skip) "}" -> { m }
+	}
+
+	rule key -> String = s:Str ":" -> { s }
+	rule Null = "null" -> { }
+
+	rule Digits = "0" -> { } | digit+ -> { }
+	rule Int -> i64 = n:dec[i64]("-"? Digits) -> { n }
+	rule Float -> f64 = x:dec[f64]("-"? Digits ("." digit+)? (("e" | "E") ("+" | "-")? digit+)?) if(x - x == 0.0, "a number an f64 holds") -> {
+		x
+	}
+
+	// A string without escapes is one run of the input; with escapes it is
+	// put together from its runs. A run is one search for `"` and `\`, then
+	// one look for a control character.
+	rule Str -> String = "\"" s:text((not("\"") not("\\") any)*) if(plain(s)) "\"" -> { s }
+		| "\"" ps:Part* "\"" -> { ps.join("") }
+	rule Part -> String = s:text((not("\"") not("\\") any)+) if(plain(s)) -> { s }
+		| "\\n" -> { "\n" }
+		| "\\\"" -> { "\"" }
+		| "\\\\" -> { "\\" }
+		| "\\/" -> { "/" }
+		| "\\t" -> { "\t" }
+		| "\\r" -> { "\r" }
+		| "\\b" -> { "\u{8}" }
+		| "\\f" -> { "\u{c}" }
+		| "\\u" hi:Hex4 if(hi >= 0xD800 && hi <= 0xDBFF) "\\u" lo:Hex4 if(lo >= 0xDC00 && lo <= 0xDFFF) -> {
+			pair(hi, lo)
+		}
+		| "\\u" c:Hex4 if(c >= 0 && c <= 0xFFFF && (c < 0xD800 || c > 0xDFFF)) -> { one(c) }
+	rule Hex -> i64 = c:hex_digit -> { hex(c) }
+	rule Hex2 -> i64 = a:Hex b:Hex -> { a * 16 + b }
+	rule Hex4 -> i64 = a:Hex2 b:Hex2 -> { a * 256 + b }
+
+	// A member the struct has no field for: read and dropped.
+	rule skip = Str -> { }
+		| Float -> { }
+		| "true" -> { }
+		| "false" -> { }
+		| "null" -> { }
+		| "[" => list(skip, ",") "]" -> { }
+		| "{" => list(pair_skipped, ",") "}" -> { }
+	rule pair_skipped = key skip -> { }
+}
+
+fn main() throws {
+	let path = cli::args().nth(1) ?? ""
+	let input = fs::read(path, fs::Root::Anywhere)
+	let records = Json::read[Vec[Record]](input)
+	let mut ids = 0
+	let mut texts = 0
+	let mut score = 0.0
+	let mut active = 0
+	let mut notes = 0
+	let mut lines = 0
+	let mut counts = 0
+	let mut price = 0.0
+	for r in records {
+		ids += r.id
+		texts += r.name.bytes.len()
+		score += r.score
+		if r.active { active += 1 }
+		if r.note != null {
+			notes += 1
+			texts += r.note.bytes.len()
+		}
+		for l in r.lines {
+			lines += 1
+			texts += l.sku.bytes.len()
+			counts += l.count
+			price += l.price
+		}
+		if r.id % 1000 == 0 {
+			println(f"{r.id} {r.name} {r.score} {r.active} {r.note ?? "-"}")
+			for l in r.lines {
+				println(f"  {l.sku} {l.count} {l.price}")
+			}
+		}
+	}
+	println(f"{records.len()} records, ids {ids}, texts {texts}, score {score}, active {active}")
+	println(f"notes {notes}, lines {lines}, counts {counts}, price {price}")
+}

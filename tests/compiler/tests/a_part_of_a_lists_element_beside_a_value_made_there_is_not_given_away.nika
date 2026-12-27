@@ -1,0 +1,46 @@
+// `list[i].field ?? made()` is not moved out of the list where the answer is
+// kept (NK1131, ADR-279 D5, #4627), whether the call may fail or not. It was an
+// internal compiler error (NK1343), and a silent copy past a call that fails.
+struct Row {
+	cells: Vec[i64]?,
+	name: String?,
+}
+
+enum LoadError {
+	Nothing,
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return "nothing there"
+	}
+}
+
+fn spare() -> Vec[i64] {
+	return [2, 3]
+}
+
+fn load(n: i64) -> Vec[i64] throws {
+	if n == 0 {
+		throw LoadError::Nothing
+	}
+	return [n]
+}
+
+fn first(rows: ref Vec[Row]) -> Vec[i64] {
+	return rows[0].cells ?? spare()
+}
+
+fn main() throws {
+	let rows = [Row { cells: [1], name: "a" }]
+	let mut all: Vec[Vec[i64]] = []
+	all.push(rows[0].cells ?? spare())
+	all.push(rows[0].cells ?? load(rows.len()))
+	all.push(rows[0].cells ?? rows[0].cells ?? spare())
+	let typed: Vec[i64] = rows[0].cells ?? spare()
+	let mut changed = rows[0].cells ?? spare()
+	changed.push(4)
+	let row = Row { cells: rows[0].cells ?? spare(), name: null }
+	println(all.len() + typed.len() + changed.len() + first(rows).len())
+	println(row.name ?? "none")
+}

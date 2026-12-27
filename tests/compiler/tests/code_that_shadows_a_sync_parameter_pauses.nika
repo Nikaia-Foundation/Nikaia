@@ -1,0 +1,18 @@
+// A binding that shadows a `sync` code parameter is called as what its own type
+// says: the function pauses with it (ADR-277 D6, #5660).
+use std::time
+
+fn all(n: i64, f: fn(i64) -> i64 sync, fs: Vec[fn(i64) -> i64]) -> i64 {
+	let mut sum = f(n)
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn main() throws {
+	let mut fs: Vec[fn(i64) -> i64] = []
+	fs.push(fn(x) {
+		time::sleep(1.millis())
+		x + 1
+	})
+	println(all(1, fn(x) { x * 10 }, fs))
+}
