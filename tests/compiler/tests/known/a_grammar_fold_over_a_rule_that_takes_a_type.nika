@@ -1,0 +1,33 @@
+// Known defect: a fold over a rule that takes a type is refused (#5940)
+// `fold` calls its rule as any rule is called, so a rule that takes a type is
+// given it in brackets, `fold(Item[T](lax), 0, step)` (Part II 10.7, 10.8,
+// ADR-grammar-typed-read-v2 D1): one copy per type. The start and the step
+// may name the type too.
+grammar Counts {
+	rule WS = " "* -> { }
+
+	rule Item[T](lax: bool) -> i64 = match T::kind {
+		I64 => "x" -> { if lax { 1 } else { 2 } }
+		Bool => "y" -> { 10 }
+	}
+
+	rule Number[T] -> T = v:dec[T](digit+) -> { v }
+
+	entry rule total[T](lax: bool) -> i64 = n:fold(Item[T](lax), 0, fn(n, e) { n + e }) eof -> { n }
+
+	entry rule named -> i64 = n:fold(Number[i64], 0, fn(n, e) { n + e }) eof -> { n }
+
+	entry rule widened[T] -> f64 = n:fold(Number[T], 0.0, fn(n, e) {
+		let one: T = e
+		n + one as f64
+	}) eof -> { n }
+}
+
+fn main() throws {
+	println(Counts::total[i64]("x x x", true) catch { return })
+	println(Counts::total[i64]("x x x", false) catch { return })
+	println(Counts::total[bool]("y y", true) catch { return })
+	println(Counts::named("1 2 39") catch { return })
+	println(Counts::widened[i32]("1 2 3") catch { return })
+	println(Counts::widened[f64]("5 6") catch { return })
+}
