@@ -1,0 +1,151 @@
+// Known defect: a list without a written type may mix code that pauses and code that does not only in one order (#4931)
+//
+// The list holds code that may pause, and may fail, where one element may
+// (ADR-135 D1, ADR-277 D7), whichever stands first.
+use std::time
+
+struct Odd {}
+
+impl Error for Odd {
+	fn message(ref self) -> String { "odd" }
+}
+
+fn slow(x: i64) -> i64 {
+	time::sleep(0.millis())
+	x
+}
+
+fn quick(x: i64) -> i64 { x + 1 }
+
+fn size(s: String) -> i64 { s.bytes.len() }
+
+fn slow_size(s: String) -> i64 {
+	time::sleep(0.millis())
+	s.bytes.len() + 1
+}
+
+fn lambdas() throws {
+	let first = [
+		fn(x: i64) {
+			time::sleep(0.millis())
+			x
+		},
+		fn(x: i64) { x + 1 },
+	]
+	for f in first {
+		println(f"pausing first {f(3)}")
+	}
+	let last = [
+		fn(x: i64) { x + 1 },
+		fn(x: i64) {
+			time::sleep(0.millis())
+			x
+		},
+	]
+	for f in last {
+		println(f"pausing last {f(3)}")
+	}
+	let between = [
+		fn(x: i64) { x + 1 },
+		fn(x: i64) {
+			time::sleep(0.millis())
+			x
+		},
+		fn(x: i64) { x + 2 },
+	]
+	println(f"by index {between[0](3)} {between[1](3)} {between[2](3)}")
+}
+
+/// Functions named, a choice of them, and lambdas a `let` bound.
+fn named(b: bool) throws {
+	for f in [quick, slow] {
+		println(f"named {f(3)}")
+	}
+	for f in [size, slow_size] {
+		println(f"text {f("abc")}")
+	}
+	for f in [if b { quick } else { fn(x: i64) { x } }, slow] {
+		println(f"choice {f(3)}")
+	}
+	let p = fn(x: i64) {
+		time::sleep(0.millis())
+		x
+	}
+	let q = fn(x: i64) { x + 1 }
+	for f in [q, p] {
+		println(f"let {f(3)}")
+	}
+	let kept: fn(i64) -> i64 sync = fn(x) { x + 1 }
+	for f in [kept, slow] {
+		println(f"kept {f(3)}")
+	}
+}
+
+/// Code in a tuple and in a list of the list.
+fn held() throws {
+	let q = fn(x: i64) { x + 1 }
+	for (n, f) in [(1, q), (2, slow), (3, quick)] {
+		println(f"tuple {n} {f(3)}")
+	}
+	for fs in [[quick], [slow, quick]] {
+		for f in fs {
+			println(f"nested {f(3)}")
+		}
+	}
+}
+
+/// Beside a `null`.
+fn options() throws {
+	let q = fn(x: i64) { x + 1 }
+	for f in [q, null, slow, quick] {
+		if f != null {
+			println(f"option {f(3)}")
+		}
+	}
+	for f in [slow, null, fn(x: i64) { x + 1 }] {
+		if f != null {
+			println(f"option {f(3)}")
+		}
+	}
+	let typed: Vec[(fn(i64) -> i64)?] = [quick, null, slow]
+	for f in typed {
+		if f != null {
+			println(f"typed option {f(3)}")
+		}
+	}
+	for (n, f) in [(1, quick), (2, null), (3, slow)] {
+		if f != null {
+			println(f"tuple option {n} {f(3)}")
+		}
+	}
+}
+
+/// Code that fails beside code that does not, and beside code that pauses.
+fn failing() throws {
+	let strict = fn(x: i64) {
+		if x > 2 {
+			throw Odd {}
+		}
+		x
+	}
+	for f in [quick, strict] {
+		println(f"strict {f(3)}") catch { println(error.message()) }
+	}
+	for f in [slow, fn(x: i64) {
+		if x > 2 {
+			throw Odd {}
+		}
+		x
+	}, quick] {
+		println(f"both {f(3)}") catch { println(error.message()) }
+	}
+}
+
+fn main() throws {
+	lambdas()
+	named(true)
+	named(false)
+	held()
+	options()
+	failing()
+}
