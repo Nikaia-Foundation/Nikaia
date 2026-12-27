@@ -200,15 +200,13 @@ reports under *Briefs and reports*.
   the integrator only brings the next one up to `develop` and pushes it to
   `ci/integrator`. Each has one command, which pushes only after every step
   ended green on exactly the commit it pushes (a step that did not finish is
-  red), never by force, and refuses to start while another runs. Both take up
-  to hours: start them in the background, output in a log. `--no-push` does
+  red), never by force, and refuses to start while another runs. Start them in
+  the background, output in a log. `--no-push` does
   all but the push. Exit 0 done, 1 red, 2 refused, 3 call it again later.
   * **The helper**: `nikaia run scripts/drive.nika -- --package NAME LANE...`
     (`LANE@checked` for a marked state; none: HEAD alone, a repair) merges
-    `develop` and the lanes into HEAD, regenerates, runs the whole package
-    check whatever files changed (every test program goes through
-    `nikaia check`, every program the `it` tests accept through `rustc`, what
-    they print is CI's), and pushes `queue/NAME` with its
+    `develop` and the lanes into HEAD, regenerates, runs the package's
+    check (below) and pushes `queue/NAME` with its
     mark of the kind `package`. A `develop` that moved during the check does
     not hold it back: the mark names the one it was tested on. A source
     conflict stops it: merge by hand, call it again.
@@ -217,8 +215,16 @@ reports under *Briefs and reports*.
     (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
     green (a priority package also while it is red: it may be the repair) and
     no run is there. The version alone gets the short check, a
-    repair or a moved `develop` the whole one. Exit 4: `ci/integrator` stands
+    repair or a moved `develop` the package's. Exit 4: `ci/integrator` stands
     on another package's commit; the integrator decides.
+  * **The package's check** follows from what HEAD changed since `develop`
+    (owner, 2026-12-27). Helper scripts, their tests, `.md` files of `docs/`
+    and `scripts/` and badges alone: the tests of the changed scripts and
+    changed tests, the gate, the ADR citations and, for `guide/` or
+    `website/`, the page examples; minutes. One other path, a deleted one
+    too: the whole check, where every test program goes through `nikaia
+    check` and every program the `it` tests accept through `rustc`; what they
+    print is CI's.
   * **Names by date**: `queue/<day.month>` of the day the building starts,
     `queue/24.12`, then `queue/24.12-2`; or with the hour, 0 to 23,
     `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package holds at most
