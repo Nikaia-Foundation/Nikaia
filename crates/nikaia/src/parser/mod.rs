@@ -842,6 +842,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         spreads.clone(),
     );
     let numbered = nikaia_compiler::node_numbers::node_numbers_items(
+        input,
         program.items,
         0,
         weight_words,

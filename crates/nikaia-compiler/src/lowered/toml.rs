@@ -15,7 +15,7 @@ grammar! {
             -> { }
 
         rule COMMENT =
-            "#" ((x:any if(x != '\n')) __nikaia_scan_0)*
+            "#" ((x:any if(x != '\n', "`x != '\\n'`")) __nikaia_scan_0)*
             -> { }
 
         rule GAP =
@@ -31,15 +31,15 @@ grammar! {
             -> { }
 
         rule BareCh -> i64 =
-            x:any if(x >= 'a' && x <= 'z' || x >= 'A' && x <= 'Z' || x >= '0' && x <= '9' || x == '_' || x == '-')
+            x:any if(x >= 'a' && x <= 'z' || x >= 'A' && x <= 'Z' || x >= '0' && x <= '9' || x == '_' || x == '-', "`(x >= 'a' && x <= 'z') || (x >= 'A' && x <= 'Z') || (x >= '0' && x <= '9') || x == '_' || x == '-'`")
             -> { 1 }
 
         rule StrCh -> i64 =
-            x:any if(x != '"' && x != '\\' && x != '\n')
+            x:any if(x != '"' && x != '\\' && x != '\n', "`x != '\"' && x != '\\\\' && x != '\\n'`")
             -> { 1 }
 
         rule LitCh -> i64 =
-            x:any if(x != '\'' && x != '\n')
+            x:any if(x != '\'' && x != '\n', "`x != '\\'' && x != '\\n'`")
             -> { 1 }
 
         rule KeyName -> &'a str =
@@ -74,17 +74,17 @@ grammar! {
             -> { k }
 
         rule SubKey(open: &str) -> nikaia_std::either_text::EitherText<'a> =
-            SP h:peek(Header) if(toml_parent(&h) == open)
+            SP h:peek(Header) if(toml_parent(&h) == open, "`toml_parent(h) == open`")
             -> { let __wg_either = { nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) })])).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
-          | SP h:peek(Header) if(h.len() >= 2 && toml_grand(&h) == open) "["
+          | SP h:peek(Header) if(h.len() >= 2 && toml_grand(&h) == open, "`h.len() >= 2 && toml_grand(h) == open`") "["
             -> { let __wg_either = { nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 2) })])).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
-          | SP h:peek(Tables) if(toml_parent(&h) == open)
+          | SP h:peek(Tables) if(toml_parent(&h) == open, "`toml_parent(h) == open`")
             -> { let __wg_either = { nikaia_std::block::Text::from((*(&h[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(h.len() as i64, 1) })])).to_string()) }; ::nikaia_std::either_text::either(__wg_either) }
           | k:LineKey
             -> { let __wg_either = { k }; ::nikaia_std::either_text::either(__wg_either) }
 
         rule ElementKey(open: &str) -> nikaia_std::either_text::EitherText<'a> =
-            SP h:Tables if(toml_parent(&h) == open) =>
+            SP h:Tables if(toml_parent(&h) == open, "`toml_parent(h) == open`") =>
             -> { let __nikaia_acted: ::core::result::Result<_, ::std::boxed::Box<dyn ::std::error::Error>> = (|| { return Err(nikaia_std::error::raise(TomlTablesNested { path: toml_dotted(&h) }, &"")) })(); match __nikaia_acted { Ok(done) => done, Err(failed) => return Err(::winnow_grammar::winnow::error::ErrMode::Cut(<__WgEr as ::winnow_grammar::error::Diagnostics>::refusal(input, failed))) } }
           | k:SubKey(open = &*(open))
             -> { let __wg_either = { k }; ::nikaia_std::either_text::either(__wg_either) }
@@ -413,7 +413,7 @@ grammar! {
             -> { v }
 
         rule TableItem__TomlLockPackage(at: &str) -> TomlLockPackage =
-            SP h:Tables if(toml_path(&h) == at) END m:__nikaia_members_9(__wg_key0 = &*(at))
+            SP h:Tables if(toml_path(&h) == at, "`toml_path(h) == at`") END m:__nikaia_members_9(__wg_key0 = &*(at))
             -> { m }
 
         rule Item__ProjectPinsCrate -> ProjectPinsCrate =
@@ -421,7 +421,7 @@ grammar! {
             -> { v }
 
         rule TableItem__ProjectPinsCrate(at: &str) -> ProjectPinsCrate =
-            SP h:Tables if(toml_path(&h) == at) END m:__nikaia_members_10(__wg_key0 = &*(at))
+            SP h:Tables if(toml_path(&h) == at, "`toml_path(h) == at`") END m:__nikaia_members_10(__wg_key0 = &*(at))
             -> { m }
 
         rule Item__String -> &'a str =
