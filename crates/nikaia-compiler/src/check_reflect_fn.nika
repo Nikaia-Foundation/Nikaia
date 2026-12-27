@@ -852,6 +852,93 @@ fn check_fn_asked(
 	return null
 }
 
+/// **`F::result::fields`, the fields of the struct a function hands back**
+/// (ADR-function-reflection-v1 D1, #4712), walked as `T::fields` is. In a copy
+/// the function is known, and its result has to be a struct, but not in an arm
+/// `Struct(…)` of a `match` on `F::result::kind`, which only a copy whose
+/// result is one takes.
+fn check_fn_result_fields(mut state: CheckState, ty: String, span: ref Span) -> Ty? sync {
+	let owner = ty.strip_suffix("::result") ?? return null
+	let bounds: Vec[String] = state.type_parameters.get(owner)?.clone() ?? []
+	if !bounds.contains("Fn") {
+		state.a_function_type_lists_no_fields(ty, span)
+		return Ty::Unknown
+	}
+	let held: String? = state.flow.fn_copy?.clone()
+	if held != null && !state.walks_fields.contains_key(f"$struct {ty}") {
+		let current: String = state.current?.clone() ?? ""
+		let walked: String = state.walks_fields.get(current)?.clone() ?? ""
+		let on = check_walk_part(walked, held ?? "", owner)
+		let result = check_fn_result_of(state, on)
+		if result != "" && (state.facts.type_kinds.get(result)?.clone() ?? "") != "Struct" {
+			state.a_result_without_fields(ty, on, result, span)
+			return Ty::Unknown
+		}
+	}
+	return Ty::Named {
+		name: "Vec",
+		args: [Ty::Named { name: "meta::Field", args: [], view: false }],
+		view: false,
+	}
+}
+
+/// The type the function of the key `on` hands back, as `F::result::name` says
+/// it; `""` where nothing recorded one.
+fn check_fn_result_of(state: ref CheckState, on: String) -> String {
+	let parts: Vec[String] = state.facts.type_parts.get(f"{on}::result")?.clone() ?? []
+	return parts.first()?.clone() ?? ""
+}
+
+/// **The turns over the fields of `walker::result`** for the function `on`
+/// (#4712): one per field of the struct it hands back, where the body of
+/// `item` walks them, itself or in an arm of a `match` on the result's kind.
+fn check_fn_result_turns(
+	state: ref CheckState,
+	words: ref winnow_grammar::InternerContext,
+	item: ref Item,
+	walker: String,
+	on: String,
+) -> Vec[CheckUnrolling] {
+	let mut out: Vec[CheckUnrolling] = []
+	let body = match item {
+		Item::Fn { body, .. } => body,
+		else => return out,
+	}
+	let walks = visited_in_block(body).iter().any(fn(expr) {
+		check_fn_asks_result(words, expr, walker)
+	})
+	let result = check_fn_result_of(state, on)
+	if !walks || (state.facts.type_kinds.get(result)?.clone() ?? "") != "Struct" {
+		return out
+	}
+	for field in state.facts.type_fields.get(result)?.clone() ?? [] {
+		out.push(CheckUnrolling {
+			walks: f"{walker}::result",
+			on: result.clone(),
+			field: field.clone(),
+			inner: null,
+		})
+	}
+	return out
+}
+
+/// Whether `expr` is `walker::result::fields` or `walker::result::kind`.
+fn check_fn_asks_result(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	walker: String,
+) -> bool {
+	return match expr {
+		Expr::Path(segments, _) if segments.len() == 3 => {
+			let member = words.resolve(segments[2])
+			words.resolve(segments[0]) == walker
+				&& words.resolve(segments[1]) == "result"
+				&& (member == "fields" || member == "kind")
+		},
+		else => false,
+	}
+}
+
 /// Whether what `ty` stands for is decided per copy: a type parameter, or the
 /// result of one.
 fn check_fn_open_type(state: ref CheckState, ty: String) -> bool {
@@ -967,6 +1054,41 @@ impl CheckState {
 			f"`{key}` needs a `Fn` here, but `{arith_shown(written_expression(world.words, arg))}` isn't one.",
 			[f"`[{parameter}: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly."],
 			"Pass a lambda, or a function by its name.",
+		))
+	}
+
+	/// **`NK1171`: `F::result::fields` where the function hands back no
+	/// struct** (ADR-function-reflection-v1 D1, #4712): the function handed in
+	/// and its result type are named.
+	fn a_result_without_fields(
+		ref mut self,
+		ty: String,
+		on: String,
+		result: String,
+		span: ref Span,
+	) sync {
+		let named: String = check_fn_read(on)?.name?.clone() ?? ""
+		let function = if named == "" { check_fn_shown_text(on) } else { named }
+		let back = if result == "()" { "nothing" } else { f"`{result}`" }
+		self.findings.push(check_refusal(
+			"NK1171",
+			span,
+			f"`{ty}::fields` needs a function that returns a struct, but `{function}` returns {back}.",
+			["A type has `::fields` only where it is a struct."],
+			f"Pass a function that returns a struct, or ask first: `match {ty}::kind {{ Struct(s) => …, else => … }}`.",
+		))
+	}
+
+	/// **`NK1171`: `g::result::fields` in an arm `Fn(g)`** (#4712): the arm is
+	/// handed a function type alone, and nothing says that its result is a
+	/// struct.
+	fn a_function_type_lists_no_fields(ref mut self, ty: String, span: ref Span) sync {
+		self.findings.push(check_refusal(
+			"NK1171",
+			span,
+			f"You can't reach `{ty}::fields` here: nothing says that `{ty}` is a struct.",
+			["A `Fn(…)` arm is handed any function type, and only a struct has fields."],
+			f"Ask first: `match {ty}::kind {{ Struct(s) => …, else => … }}`, and use `s::fields` inside it.",
 		))
 	}
 

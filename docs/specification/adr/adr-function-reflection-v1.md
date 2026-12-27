@@ -70,7 +70,7 @@ pub fn get[F: Fn](self, comptime path: String, handler: F) {
 | `p.ty` | its type ([ADR-type-kinds-v1](adr-type-kinds-v1.md)) |
 | `p.default` | its default as a build-time value, or `null` |
 | `p.attribute(X)`, `p.attributes(X)` | its attributes ([ADR-331](adr-331.md)) |
-| `F::result` | the result type |
+| `F::result` | the result type; `F::result::fields` is its fields where it is a struct, walked as `T::fields` is ([ADR-304](adr-304.md)) |
 
 `T::kind` of a function type is `Fn(F)`, which changes
 [ADR-type-kinds-v1](adr-type-kinds-v1.md) D3; `NK1232` is retired.

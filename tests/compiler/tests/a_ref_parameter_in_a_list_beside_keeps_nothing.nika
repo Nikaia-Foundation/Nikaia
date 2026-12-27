@@ -1,0 +1,37 @@
+use compiler_tests
+
+// #4497: a `ref` parameter put into a list that stays in the function is not
+// kept, also where the function is declared in another file of the package
+// (`src/lent_list_beside.nika`) and the caller reads it from the ledger. The
+// row of `lent_list_lengths` in this package's `nikaia.contracts` says so: it
+// has no `keeps`. The trait method below lends `words` and passes it on.
+trait Notes {
+	fn note(mut self, words: ref compiler_tests::LentWords)
+}
+
+struct Beside { own: compiler_tests::LentWords, last: Vec[i64] }
+
+impl Beside {
+	fn lengths(ref self, words: ref compiler_tests::LentWords) -> Vec[i64] {
+		return compiler_tests::lent_list_lengths(self.own, words)
+	}
+
+	fn stored(mut self, lengths: Vec[i64]) {
+		self.last = lengths
+	}
+}
+
+impl Notes for Beside {
+	fn note(mut self, words: ref compiler_tests::LentWords) {
+		let mut got = self.lengths(words)
+		let doubled: Vec[i64] = got.drain().map(fn(n) { n * 2 }).collect()
+		self.stored(doubled)
+	}
+}
+
+fn main() throws {
+	let mut beside = Beside { own: compiler_tests::LentWords { words: ["a", "b"] }, last: [] }
+	let words = compiler_tests::LentWords { words: ["c"] }
+	beside.note(words)
+	println(f"{beside.last.iter().sum()} {words.words.len()}")
+}

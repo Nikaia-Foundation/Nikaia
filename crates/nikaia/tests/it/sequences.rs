@@ -371,7 +371,7 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
             }
         }
     }
-    let newly = nikaia::testing::check::Newly::default();
+    let newly = nikaia::testing::check::Newly::new();
     let reads = nikaia::testing::assets::Reads::none();
     files += loose.len();
     unanswered += summed_on_every_core(loose.len(), |at| {
@@ -487,7 +487,7 @@ fn unanswered_of_a_package(
     library: &Ledger,
     packages: &BTreeSet<String>,
 ) -> usize {
-    let newly = nikaia::testing::check::Newly::default();
+    let newly = nikaia::testing::check::Newly::new();
     let reads = nikaia::testing::assets::Reads::none();
     let facts = nikaia::testing::check::PackageFacts::of(units, own, library);
     summed_on_every_core(units.len(), |at| {

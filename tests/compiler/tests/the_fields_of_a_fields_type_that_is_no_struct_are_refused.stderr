@@ -1,0 +1,28 @@
+error[NK1180]: A field's `.ty` has no `::fields`.
+   --> tests/the_fields_of_a_fields_type_that_is_no_struct_are_refused.nika:18:5
+    |
+ 18 | 				for q in p.ty::fields {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.
+    = note: This happened while going through `T::fields` for `Out`, at the field `x`.
+    = help: Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.
+error[NK1180]: A field's `.ty` has no `::fields`.
+   --> tests/the_fields_of_a_fields_type_that_is_no_struct_are_refused.nika:32:3
+    |
+ 32 | 		for q in p.ty::fields {
+    |   ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.
+    = note: This happened while going through `T::fields` for `Out`, at the field `x`.
+    = help: Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.
+error[NK1180]: A field's `.ty` has no `::fields`.
+   --> tests/the_fields_of_a_fields_type_that_is_no_struct_are_refused.nika:43:6
+    |
+ 43 | 					for q in p.ty::fields {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.
+    = note: This happened while going through `T::fields` for `Out`, at the field `x`.
+    = help: Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.
+3 type errors

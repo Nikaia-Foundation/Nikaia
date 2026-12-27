@@ -482,9 +482,9 @@ packages/logic/tests/pseudo_boolean_cuts_through_clauses.nika NK1350 2
 packages/logic/tests/pseudo_boolean_rows_are_encoded_as_cover_clauses.nika NK1350 4
 packages/yaml/tests/bounds.nika NK1350 1
 packages/yaml/tests/facade.nika NK1350 1
-scripts/drive.nika NK1308 4
+scripts/agent.nika NK1308 3
+scripts/drive.nika NK1308 7
 scripts/gate.nika NK1308 1
-scripts/gate.nika NK1350 16
 scripts/pre-push.nika NK1308 1
 tests/build-time/src/build_time.nika NK1261 2
 tests/build-time/src/grammar_at_build_time.nika NK1261 3

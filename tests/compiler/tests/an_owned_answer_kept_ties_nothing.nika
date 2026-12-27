@@ -1,0 +1,49 @@
+//! A value a method answers and owns, kept in the subject, ties no parameter (#4183).
+
+struct Book {
+	words: Vec[String],
+}
+
+struct Host {
+	names: ref Vec[String],
+	kept: Locked[Vec[String]],
+}
+
+trait Checks {
+	fn check(ref self, book: ref Book) sync
+	fn counted(ref self, book: ref Book) sync
+}
+
+impl Host {
+	fn told(ref self, book: ref Book) -> Vec[String] sync {
+		return self.names.iter().map(fn(name) { f"{name}{book.words.len()}" }).collect()
+	}
+
+	fn keep(ref self, mut more: Vec[String]) sync {
+		self.kept.update(fn(mut kept) { kept.extend(more.drain()) })
+	}
+}
+
+impl Checks for Host {
+	fn check(ref self, book: ref Book) sync {
+		let mut said = self.told(book)
+		self.keep(said)
+	}
+
+	fn counted(ref self, book: ref Book) sync {
+		let mut said = self.told(book)
+		said = self.told(book)
+		self.keep(said)
+	}
+}
+
+fn main() throws {
+	let names = ["a", "bc"]
+	let host = Host { names: names, kept: Locked([]) }
+	{
+		let book = Book { words: ["x", "y"] }
+		host.check(book)
+		host.counted(book)
+	}
+	println(host.kept.get().iter().join(", "))
+}

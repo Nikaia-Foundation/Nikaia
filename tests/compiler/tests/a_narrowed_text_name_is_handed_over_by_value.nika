@@ -1,0 +1,63 @@
+// A `String?` name a test has narrowed is handed over as the text it holds
+// (#4183): into a struct field, a list and a variant, as `let x = w` does.
+struct S { why: String }
+enum Run { Not(String), Ran }
+fn why(n: i64) -> String? sync {
+	if n > 3 { return f"{n} is too many" }
+	return null
+}
+fn a(n: i64) -> S? sync {
+	let w = why(n)
+	if w != null { return S { why: w } }
+	return null
+}
+fn b(n: i64, mut out: Vec[String]) sync {
+	let w = why(n)
+	if w != null { out.push(w) }
+}
+fn c(n: i64) -> Run sync {
+	let w = why(n)
+	if w != null { return Run::Not(w) }
+	return Run::Ran
+}
+fn d(n: i64) -> String sync {
+	let w = why(n) ?? return ""
+	return w
+}
+fn e(n: i64) -> String sync {
+	let w = why(n)
+	if w != null {
+		let x = w
+		return x
+	}
+	return "none"
+}
+fn slot(n: i64) -> String? sync {
+	let w = why(n)
+	let mut kept: String? = null
+	if w != null {
+		kept = w
+	}
+	return kept
+}
+fn looped() -> Vec[String] sync {
+	let mut out: Vec[String] = []
+	for n in 3..<6 {
+		let w = why(n)
+		if w != null {
+			out.push(w)
+		}
+	}
+	return out
+}
+fn main() throws {
+	let mut out: Vec[String] = []
+	b(5, out)
+	let s = a(6)?.why ?? "no"
+	println(f"{s} {out[0]} {d(7)} {e(8)}")
+	println(f"{slot(11) ?? "no"} {slot(1) ?? "no"} {looped()[1]}")
+	match c(9) {
+		Run::Not(t) => println(t),
+		Run::Ran => println("ran"),
+	}
+}

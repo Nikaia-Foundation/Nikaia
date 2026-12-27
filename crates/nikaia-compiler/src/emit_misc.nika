@@ -647,6 +647,9 @@ impl EmitState {
 			Expr::Path(segments, _) if segments.len() == 2
 				&& world.words.resolve(segments[1])
 				== "functions" => f"{walk.specialised_for(world.words.resolve(segments[0])) ?? on.clone()}::functions",
+			// **`F::result::fields`** (ADR-function-reflection-v1 D1).
+			Expr::Path(segments, _) if segments.len()
+				== 3 => self.type_asked(world, walk, segments),
 			Expr::Path(segments, _) if segments.len() > 0 => walk.type_names
 				.get(world.words.resolve(segments[0]))
 				?.clone()
@@ -692,6 +695,14 @@ impl EmitState {
 				return self.facts.type_fields.get(ty)?.clone()
 			},
 			Expr::Path(segments, _) => {
+				// **`F::result::fields`, the fields of the struct a function
+				// hands back** (ADR-function-reflection-v1 D1).
+				if segments.len() == 3
+					&& world.words.resolve(segments[1]) == "result"
+					&& world.words.resolve(segments[2]) == "fields" {
+					let ty = self.type_asked(world, walk, segments)
+					return self.facts.type_fields.get(ty)?.clone()
+				}
 				if segments.len() != 2 {
 					return null
 				}

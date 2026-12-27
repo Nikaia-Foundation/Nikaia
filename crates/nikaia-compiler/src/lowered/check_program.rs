@@ -369,17 +369,18 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         check_program_findings_since(state, before, &format!("This happened in the copy of `{}` made for `{}`.", name, on));
     }
     let mut turns: Vec<CheckUnrolling> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let listing = check_functions_listed(&state, name);
+    let listing = check_functions_listed(&state, name); #[allow(clippy::redundant_locals)] let handed = handed;
     let beside = check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$beside {}", name)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || "".into())); #[allow(clippy::redundant_locals)] let listing = listing;
+    }, || "".into())); #[allow(clippy::redundant_locals)] let handed = handed; #[allow(clippy::redundant_locals)] let listing = listing;
     for (walker, one_type, own) in parts.iter() {
         turns.reserve_in(own.iter().size_hint().0, nikaia_std::block::place::Block); for field in own.iter() {
             if nikaia_std::list::contains(&listing, &walker) && !nikaia_std::list::contains(&beside, &walker) { break; }
             turns.push_in(CheckUnrolling { walks: nikaia_std::block::Text::from(walker.to_string()), on: nikaia_std::block::Text::from(one_type.to_string()), field: field.clone(), inner: None }, nikaia_std::block::place::Block);
         }
         if nikaia_std::list::contains(&listing, &walker) { turns.extend_in(check_functions_turns(&state, walker, one_type), nikaia_std::block::place::Block); }
+        if nikaia_std::list::contains(&handed, &walker) { turns.extend_in(check_fn_result_turns(&state, world.words, &item, walker, one_type), nikaia_std::block::place::Block); }
     }
     for turn in turns.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -900,11 +901,11 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger) -> CheckPackage {
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let walks_fields = check_program_walks(files, &none);
     let mut boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    let constant_boxes = item_contain_themselves(files, &mut boxed_members);
+    let constant_boxes = item_boxed_of(files, own, library, &mut boxed_members);
     CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members, constant_boxes, callees: check_package_callees(files) }
 }
 

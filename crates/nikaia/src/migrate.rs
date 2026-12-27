@@ -12,9 +12,10 @@ use anyhow::{Context, Result};
 use orchestrator::cache::Layout;
 
 use crate::ast::Expr;
-use crate::contracts::{Ledger, std_ledger};
+use crate::build_state::std_ledger;
 use crate::parser::{Parsed, parse_to_ast, parse_unrefined};
 use crate::project::EXTENSION;
+use nikaia_compiler::ty::Ledger;
 
 /// `nikaia migrate views-3 PATH...`: the exit code. Each file named, and each
 /// `.nika` and `.md` file under a directory named, is rewritten in place where
