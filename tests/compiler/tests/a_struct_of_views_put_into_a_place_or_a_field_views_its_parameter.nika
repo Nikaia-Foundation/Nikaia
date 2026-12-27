@@ -1,0 +1,88 @@
+// A struct that holds views is put into a `mut` parameter's list by its name
+// or inside another literal, or is handed back inside another literal: its
+// views point into the caller's arguments (ADR-tether-v1 D27, ADR-views-v5
+// D8), as a view pushed or handed back there by itself does (#5500).
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+
+struct Outer {
+	p: Pair,
+}
+
+struct Many {
+	pairs: Vec[Pair],
+}
+
+struct Name {
+	text: String,
+}
+
+fn by_name(x: ref Vec[i64], y: ref Vec[i64], mut to: Vec[Pair]) {
+	let out = Pair { a: x, b: y }
+	to.push(out)
+}
+
+fn by_a_second_name(x: ref Vec[i64], y: ref Vec[i64], mut to: Vec[Pair]) {
+	let out = Pair { a: x, b: y }
+	let last = out
+	to.push(last)
+}
+
+fn nested(x: ref Vec[i64], y: ref Vec[i64], mut to: Vec[Outer]) {
+	to.push(Outer { p: Pair { a: x, b: y } })
+}
+
+fn set(x: ref Vec[i64], y: ref Vec[i64], mut to: Vec[Outer]) {
+	to[0] = Outer { p: Pair { a: x, b: y } }
+}
+
+fn text(s: String, mut to: Vec[Name]) {
+	let name = Name { text: s.trim() }
+	to.push(name)
+}
+
+fn handed_back(x: ref Vec[i64], y: ref Vec[i64]) -> Outer {
+	return Outer { p: Pair { a: x, b: y } }
+}
+
+fn named_and_handed_back(x: ref Vec[i64], y: ref Vec[i64]) -> Outer {
+	let out = Outer { p: Pair { a: x, b: y } }
+	return out
+}
+
+fn listed(x: ref Vec[i64], y: ref Vec[i64]) -> Vec[Outer] {
+	return [Outer { p: Pair { a: x, b: y } }]
+}
+
+fn a_list_inside(x: ref Vec[i64], y: ref Vec[i64]) -> Many {
+	return Many { pairs: [Pair { a: x, b: y }, Pair { a: y, b: x }] }
+}
+
+fn main() throws {
+	let one = [1]
+	let two = [2, 3]
+	let mut pairs: Vec[Pair] = []
+	by_name(one, two, pairs)
+	by_a_second_name(one, two, pairs)
+	by_name([4], [5, 6, 7], pairs)
+	for pair in pairs {
+		println(f"{pair.a.len()} {pair.b.len()}")
+	}
+	let mut outers: Vec[Outer] = []
+	nested(one, two, outers)
+	set(two, one, outers)
+	nested([8], [9, 9], outers)
+	for outer in outers {
+		println(f"{outer.p.a.len()} {outer.p.b.len()}")
+	}
+	let mut names: Vec[Name] = []
+	text(f" a{1} ", names)
+	println(names[0].text)
+	println(handed_back(one, two).p.b.len())
+	println(handed_back([1], [2, 3]).p.b.len())
+	println(named_and_handed_back(one, two).p.b.len())
+	println(listed(one, two)[0].p.b.len())
+	println(a_list_inside(one, two).pairs[1].a.len())
+}
