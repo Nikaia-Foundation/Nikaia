@@ -6,6 +6,12 @@ pub struct SpreadWidth {
     pub width: i64,
     pub names: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadWidth {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SpreadPlan {
@@ -14,12 +20,24 @@ pub struct SpreadPlan {
     pub parts: Vec<winnow_grammar::Symbol>,
     pub names: Vec<winnow_grammar::Symbol>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpreadCall {
     pub at: i64,
     pub width: i64,
     pub value: Expr,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, widths: collections::BTreeMap<i64, SpreadWidth>) -> SpreadPlan {
@@ -51,11 +69,21 @@ pub fn spread_value(word: winnow_grammar::Symbol, expr: &Expr) -> Option<&Expr> 
 }
 
 pub fn spread_place(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(_, _) => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); spread_place(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); spread_place(base) && spread_still(index) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -67,6 +95,10 @@ pub(crate) fn spread_in_place(value: &Expr) -> bool {
 }
 
 pub(crate) fn spread_still(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitInt { .. } => true,
         Expr::LitFloat(_, _) => true,
@@ -78,11 +110,11 @@ pub(crate) fn spread_still(expr: &Expr) -> bool {
         Expr::Path(_, _) => true,
         Expr::TypeArgument(_, _) => true,
         Expr::Closure { .. } => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); spread_still(base) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); spread_still(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); spread_still(base) && spread_still(index) },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); spread_still(inner) },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); spread_still(inner) },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); spread_still(lhs) && spread_still(rhs) },
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); spread_still(value) && spread_still(fallback) },
         Expr::Range { start, end, .. } => { let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); spread_still(start) && spread_still(end) },
@@ -90,6 +122,12 @@ pub(crate) fn spread_still(expr: &Expr) -> bool {
         Expr::Tuple(items, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { spread_still(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         Expr::ListLit { items, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { spread_still(item) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -157,6 +195,12 @@ pub struct SpreadWritten {
     pub receiver: Expr,
     pub args: Vec<Expr>,
     pub value: Expr,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadWritten {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub fn spread_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, at: i64, width: i64) -> SpreadWritten {

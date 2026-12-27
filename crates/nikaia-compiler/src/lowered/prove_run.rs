@@ -13,6 +13,12 @@ pub enum ProveClaimRun {
     NotRun(String),
     Stopped(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveClaimRun {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotRun(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Stopped(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProveComptimes {
@@ -29,11 +35,23 @@ pub struct ProveComptimes {
     pub map_indices: collections::BTreeSet<i64>,
     pub failures: ProveFailures,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveComptimes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_name) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.whole_lets) + nikaia_std::__nikaia_deep_size!(self.method_callees) + nikaia_std::__nikaia_deep_size!(self.field_owners) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.zero_divisors) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.divisions) + nikaia_std::__nikaia_deep_size!(self.unfit_numbers) + nikaia_std::__nikaia_deep_size!(self.map_indices) + nikaia_std::__nikaia_deep_size!(self.failures)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProveFailures {
     pub leaves: collections::BTreeSet<i64>,
     pub loops: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveFailures {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.loops)
+    }
 }
 
 pub fn prove_failures(facts: &CheckFacts) -> ProveFailures {
@@ -46,6 +64,12 @@ pub struct ProveWalked {
     pub walk: ProverWalk,
     pub answers: ProverAnswers,
     pub summaries: collections::BTreeMap<String, Ensured>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.answers) + nikaia_std::__nikaia_deep_size!(self.summaries)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -118,7 +142,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Te
             let site = match walked.walk.state.call_sites.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let called = match walked.walk.state.call_args.get(nikaia_std::index::as_text(&call)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let (callee, args) = called;
-            let key = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
+            let key: (String, Vec<i64>) = (nikaia_std::block::Text::from(callee.to_string()), args.copy_owned());
             let came = match answered.get(&key) {
                 None => {
                     let fresh = run.as_ref().unwrap()(&site, &callee, &args);
@@ -161,7 +185,7 @@ pub(crate) fn prove_state(pinned: &collections::BTreeMap<String, i64>, comptimes
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, state: ProverState, related: &collections::BTreeMap<String, BoundsReturns>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProveWalked {
-    let mut walk = ProverWalk { state, arena: logic::TermArena::empty(), held: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), findings: vec![], claims: claims.copy_owned(), std_claims: collections::BTreeMap::new(), outside: collections::BTreeMap::new(), raw_paths: collections::BTreeMap::new(), raw_sites: vec![], raw_calls: vec![], raw_relays: vec![], leaving: ProverLeaving::of(program, own, words), free_functions: prove_free_functions(program, words), rule_loops: collections::BTreeMap::new(), reshaped: collections::BTreeSet::new(), past_exit: collections::BTreeSet::new(), related: collections::BTreeMap::new() };
+    let mut walk = ProverWalk { state, arena: logic::TermArena::empty(), held: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), findings: vec![], claims: claims.copy_owned(), std_claims: collections::BTreeMap::new(), outside: collections::BTreeMap::new(), raw_paths: collections::BTreeMap::new(), raw_sites: vec![], raw_calls: vec![], raw_relays: vec![], leaving: ProverLeaving::of(program, own, words), free_functions: prove_free_functions(program, words), rule_loops: collections::BTreeMap::new(), reshaped: collections::BTreeSet::new(), ordered: collections::BTreeMap::new(), changed_inside: vec![], choosing: -1, choosing_at: 0, chosen: vec![], past_exit: collections::BTreeSet::new(), related: collections::BTreeMap::new() };
     prove_related(&mut walk, related, program, words);
     prover_pin_cases(&mut walk.state.pinned, program, words);
     let answers = prover_passes(&mut walk, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
@@ -169,8 +193,8 @@ pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerCo
 }
 
 pub(crate) fn prove_left_open(walk: &ProverWalk) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple15892| {
-        let (_, how) = __nikaia_tuple15892;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple15998| {
+        let (_, how) = __nikaia_tuple15998;
         matches!(how, ClaimHeld::AtRunTime(_))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

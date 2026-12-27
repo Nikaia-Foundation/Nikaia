@@ -1,0 +1,214 @@
+// `--stack` (ADR-termination-v1 D2, #5534): a recursion into a part of a
+// value where the part comes out of a function, stands in a list or a tuple
+// written out, is a field walked at compile time or a map's value, and one
+// that counts up or down to a constant. Beside each shape stands the one that
+// looks like it and has no measure.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "use std::collections
+
+comptime DEEPEST = 512
+
+enum Term { Leaf(i64), Many(Term), All(Vec[Term]) }
+
+struct Node { tag: i64, next: Node? }
+struct Tree { kids: Vec[Tree] }
+struct Holder { node: Node }
+struct Table { named: collections::BTreeMap[String, Table], tag: i64 }
+
+impl Holder {
+	fn get(self) -> Node {
+		return Node { tag: 1, next: self.node.next?.clone() }
+	}
+}
+
+// What a function hands back lies in what it was handed.
+fn inner(term: Term) -> Term? {
+	return match term {
+		Term::Many(one) => one.clone(),
+		else => null,
+	}
+}
+
+fn unwrapped(term: Term) -> i64 {
+	let part = inner(term) ?? return 0
+	return 1 + unwrapped(part) % 100
+}
+
+// One way hands back a new value.
+fn inner_or_new(term: Term) -> Term {
+	return match term {
+		Term::Many(one) => one.clone(),
+		else => Term::Many(Term::Leaf(1)),
+	}
+}
+
+fn unwrapped_or_new(term: Term) -> i64 {
+	return 1 + unwrapped_or_new(inner_or_new(term)) % 100
+}
+
+// The method `get` of this program is no list's.
+fn got(holder: Holder) -> i64 {
+	return 1 + got(Holder { node: holder.get() }) % 100
+}
+
+fn got_node(node: Node) -> i64 {
+	let holder = Holder { node: node.clone() }
+	return 1 + got_node(holder.get()) % 100
+}
+
+// The payload of a variant in a list written out.
+fn listed(terms: Vec[Term]) -> i64 {
+	let mut sum = 0
+	for term in terms {
+		sum = (sum + match term {
+			Term::Leaf(n) => n % 100,
+			Term::Many(one) => listed([one.clone()]),
+			Term::All(more) => listed(more),
+		}) % 100
+	}
+	return sum
+}
+
+// An element of the list itself: `[x]` is as large as `x`.
+fn relisted(terms: Vec[Term]) -> i64 {
+	let mut sum = 0
+	for term in terms {
+		sum = (sum + 1 + relisted([term.clone()])) % 100
+	}
+	return sum
+}
+
+// Beside the part stands a value from outside.
+fn listed_beside(terms: Vec[Term]) -> i64 {
+	let mut sum = 0
+	for term in terms {
+		sum = (sum + match term {
+			Term::Many(one) => listed_beside([one.clone(), Term::Many(Term::Leaf(1))]),
+			else => 1,
+		}) % 100
+	}
+	return sum
+}
+
+fn paired(pair: (Node, i64)) -> i64 {
+	let next = pair.0.next ?? return pair.1 % 100
+	return 1 + paired((next, 1)) % 100
+}
+
+// A name that is `mut` holds what was put there.
+fn refilled(tree: Tree) -> i64 {
+	let mut more = tree.kids.clone()
+	more.push(Tree { kids: [] })
+	let mut sum = 0
+	for one in more {
+		sum = (sum + 1 + refilled(one)) % 100
+	}
+	return sum
+}
+
+// `null` handed on is `null` again.
+fn onward(node: Node?) -> i64 {
+	return 1 + onward(node?.next) % 100
+}
+
+// The values of a map.
+fn tables(table: Table) -> i64 {
+	let mut sum = table.tag % 100
+	for (_, one) in table.named {
+		sum = (sum + tables(one)) % 100
+	}
+	return sum
+}
+
+// The fields of a type, an option's value, a list's elements.
+fn counted[T](T, value: T) -> i64 {
+	return match T::kind {
+		Struct(s) => {
+			let mut sum = 0
+			for f in s::fields {
+				sum = (sum + counted(f.ty, f.of(value))) % 100
+			}
+			sum
+		},
+		Maybe(A) => match value {
+			null => 0,
+			given => counted(A, given),
+		},
+		List(A) => {
+			let mut sum = 0
+			for each in value {
+				sum = (sum + counted(A, each)) % 100
+			}
+			sum
+		},
+		else => 1,
+	}
+}
+
+struct Plain { tag: i64, some: Vec[i64?] }
+
+// Up to a constant, from a start that is known.
+fn upward(n: i64) -> i64 {
+	if n > DEEPEST { return 0 }
+	return 1 + upward(n + 1) % 100
+}
+
+// From one that is not.
+fn upward_from(n: i64) -> i64 {
+	if n >= 64 { return 0 }
+	return 1 + upward_from(n + 1) % 100
+}
+
+// Down to one below zero, through two functions.
+fn downward(n: i64) -> i64 {
+	if n < -8 { return 0 }
+	return 1 + downward_too(n) % 100
+}
+
+fn downward_too(n: i64) -> i64 {
+	if n < -8 { return 0 }
+	return 1 + downward(n - 1) % 100
+}
+
+// Past the constant it goes on.
+fn upward_past(n: i64) -> i64 {
+	if n == 64 { return 0 }
+	return 1 + upward_past(n + 1) % 100
+}
+
+fn main() throws {
+	let term = Term::All([Term::Many(Term::Leaf(1))])
+	let node = Node { tag: 1, next: null }
+	let table = Table { named: collections::BTreeMap(), tag: 1 }
+	println(unwrapped(term) + unwrapped_or_new(term) + got(Holder { node: node.clone() }))
+	println(got_node(node) + listed([term]) + relisted([]) + listed_beside([]))
+	println(paired((node.clone(), 1)) + refilled(Tree { kids: [] }) + onward(node) + tables(table))
+	println(counted(Plain, Plain { tag: 1, some: [1, null] }))
+	let from = [1, 2].len()
+	println(upward(0) + upward_from(from) + downward(3) + upward_past(1))
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}

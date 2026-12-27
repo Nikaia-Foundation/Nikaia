@@ -6,6 +6,12 @@ pub enum ProjectWriteRefusal {
     Refused(String),
     Failed(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectWriteRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl ProjectWriteRefusal {
     pub fn message(&self) -> String {

@@ -9,6 +9,12 @@ pub enum CheckDeclared {
     Type(String),
     Variant(String, String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckDeclared {
+    fn heap(&self) -> usize {
+        match self { Self::Binding(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Function(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Field(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Type(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Variant(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

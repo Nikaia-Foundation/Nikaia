@@ -1,0 +1,93 @@
+// Known defect: An `if` as the item of a list declared to hold views is refused (#5213)
+//
+// ADR-views-v5 D5: a list declared `Vec[ref Part]` takes a choice of what the
+// function was lent as it takes the name of one, lent arm by arm.
+
+struct Part { n: Vec[i64] }
+
+struct Two { p: Part, ps: Vec[Part] }
+
+enum Which { First, Second, Neither }
+
+fn made(k: i64) -> Part {
+	return Part { n: [k, k + 1] }
+}
+
+fn chosen(c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[ref Part] = [if c { a } else { b }]
+	return q[0].n[0]
+}
+
+// Beside a name, and in an array.
+fn beside(c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[ref Part] = [a, if c { a } else { b }, b]
+	let r: Array[ref Part, 2] = [if c { a } else { b }, a]
+	return q[1].n[0] * 10 + r[0].n[0]
+}
+
+// The list only looks, so the names go into a second one.
+fn twice(c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[ref Part] = [a, if c { a } else { b }]
+	let r: Vec[ref Part] = [if c { b } else { a }, a]
+	return q[1].n[0] * 10 + r[0].n[0]
+}
+
+fn matched(w: Which, c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[ref Part] = [match w {
+		Which::First => a,
+		Which::Second => if c { a } else { b },
+		Which::Neither => return -1,
+	}]
+	return q[0].n[0]
+}
+
+// A field and an element of what was lent, and a field of `self`.
+fn of_parts(c: bool, x: ref Two, a: ref Part) -> i64 {
+	let q: Vec[ref Part] = [if c { x.p } else { x.ps[0] }, if c { a } else { x.p }]
+	return q[0].n[0] * 10 + q[1].n[0]
+}
+
+impl Two {
+	fn first(ref self, c: bool) -> i64 {
+		let q: Vec[ref Part] = [if c { self.p } else { self.ps[0] }]
+		return q[0].n[0]
+	}
+}
+
+fn in_a_tuple(c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[(i64, ref Part)] = [(1, if c { a } else { b })]
+	return q[0].1.n[0]
+}
+
+fn a_tuple(c: bool, a: Part, b: Part) -> i64 {
+	let t: (i64, ref Part) = (1, if c { a } else { b })
+	return t.1.n[0]
+}
+
+fn in_a_list(c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[Vec[ref Part]] = [[if c { a } else { b }]]
+	return q[0][0].n[0]
+}
+
+// The list may leave: it looks at what the caller lent.
+fn handed_back(c: bool, a: Part, b: Part) -> Vec[ref Part] {
+	let q: Vec[ref Part] = [if c { a } else { b }]
+	return q
+}
+
+fn main() throws {
+	let a = made(1)
+	let b = made(2)
+	println(f"{chosen(true, a, b)} {chosen(false, a, b)}")
+	println(f"{beside(true, a, b)} {beside(false, a, b)}")
+	println(f"{twice(true, a, b)} {twice(false, a, b)}")
+	println(f"{matched(Which::First, true, a, b)} {matched(Which::Second, false, a, b)}")
+	println(matched(Which::Neither, true, a, b))
+	let x = Two { p: made(3), ps: [made(4)] }
+	println(f"{of_parts(true, x, a)} {of_parts(false, x, a)}")
+	println(f"{x.first(true)} {x.first(false)}")
+	println(f"{in_a_tuple(true, a, b)} {a_tuple(false, a, b)}")
+	println(f"{in_a_list(true, a, b)} {in_a_list(false, a, b)}")
+	println(handed_back(false, a, b)[0].n[0])
+	println(f"{a.n[0]} {b.n[0]} {x.p.n[0]}")
+}

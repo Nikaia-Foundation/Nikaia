@@ -1,0 +1,19 @@
+both orders: /p.nika:3: the program stopped: attempt to add with overflow
+both, the call first: /p.nika:3: the program stopped: attempt to add with overflow
+from the front only: 9223372036854775807
+from the front only, the call first: 9223372036854775807
+from the back only: 9223372036854775807
+a product, both: /p.nika:3: the program stopped: attempt to multiply with overflow
+a product, the front only: 0
+a product, the back only: 0
+a narrower type, both: /p.nika:3: the program stopped: attempt to add with overflow
+a narrower type, the front only: 2147483647
+the same on every path, both: /p.nika:3: the program stopped: attempt to add with overflow
+the same on every path, the front only: 9223372036854775807
+the same on every path, the back only: 9223372036854775807
+the end of the list, no overflow: /p.nika:2: the program stopped: index out of bounds: the len is 2 but the index is 2
+the end of the list after one: /p.nika:2: the program stopped: index out of bounds: the len is 3 but the index is 3
+while building, both: true
+while building, the front only: 9223372036854775807false
+while building, the back only: 9223372036854775807false
+while building, no end: refused true, by its steps true

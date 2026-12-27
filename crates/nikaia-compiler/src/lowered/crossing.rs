@@ -149,7 +149,7 @@ pub(crate) fn promise_lines(promises: &[String]) -> Vec<String> {
     out
 }
 
-pub(crate) fn thread_lines(name: &str, bound: &[String], way: Option<&Vec<String>>) -> Vec<String> {
+pub(crate) fn thread_lines(name: &str, bound: &[String], way: Option<&[String]>) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     if !bound.is_empty() {
         let listed = a_list(bound, "the parameter", "the parameters");

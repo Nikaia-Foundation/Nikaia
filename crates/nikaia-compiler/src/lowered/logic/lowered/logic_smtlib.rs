@@ -34,6 +34,10 @@ pub fn lg_smtlib_write(arena: &TermArena, facts: &[i64], goal: i64) -> String {
 }
 
 pub(crate) fn lg_lists(arena: &TermArena, id: i64, lists: &mut collections::BTreeSet<String>, seen: &mut collections::BTreeSet<i64>) {
+    let mut id = id;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: i64 = '__nikaia_again: { return {
     if seen.contains(&id) { return; }
     seen.insert(id);
     match arena.at(id) {
@@ -42,11 +46,11 @@ pub(crate) fn lg_lists(arena: &TermArena, id: i64, lists: &mut collections::BTre
                 SolverTerm::Var(ref name) => { if !lists.contains(nikaia_std::index::as_text(&name)) { lists.insert(nikaia_std::block::Text::from(name.to_string())); } },
                 _ => { },
             }
-            lg_lists(arena, i, lists, seen);
+            break '__nikaia_again i;
         },
-        SolverTerm::Neg(a) => { lg_lists(arena, a, lists, seen); },
-        SolverTerm::Not(a) => { lg_lists(arena, a, lists, seen); },
-        SolverTerm::Quot(a, _) => { lg_lists(arena, a, lists, seen); },
+        SolverTerm::Neg(a) => { break '__nikaia_again a; },
+        SolverTerm::Not(a) => { break '__nikaia_again a; },
+        SolverTerm::Quot(a, _) => { break '__nikaia_again a; },
         SolverTerm::Add(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
         SolverTerm::Sub(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
         SolverTerm::Mul(a, b) => { lg_lists_both(arena, a, b, lists, seen); },
@@ -69,6 +73,12 @@ pub(crate) fn lg_lists(arena: &TermArena, id: i64, lists: &mut collections::BTre
             }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next;
+        }
     }
 }
 
@@ -144,6 +154,12 @@ pub struct LgScript {
     pub arena: TermArena,
     pub assertions: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgScript {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.assertions)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum LgReadError {
@@ -151,17 +167,35 @@ pub enum LgReadError {
     Unsupported(String),
     Undeclared(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgReadError {
+    fn heap(&self) -> usize {
+        match self { Self::Syntax(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unsupported(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Undeclared(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub enum LgRead {
     Script(LgScript),
     Failed(LgReadError),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgRead {
+    fn heap(&self) -> usize {
+        match self { Self::Script(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum LgSexp {
     Atom(String),
     List(Vec<LgSexp>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgSexp {
+    fn heap(&self) -> usize {
+        match self { Self::Atom(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::List(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn lg_show(sexp: &LgSexp) -> String {
@@ -187,6 +221,12 @@ pub(crate) fn lg_unquoted(name: &str) -> String {
 pub(crate) enum LgParsedSexps {
     Done(Vec<LgSexp>),
     Failed(LgReadError),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgParsedSexps {
+    fn heap(&self) -> usize {
+        match self { Self::Done(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn lg_parse(source: &str) -> LgParsedSexps {
@@ -266,11 +306,23 @@ pub(crate) enum LgTermRead {
     Term(i64),
     Failed(LgReadError),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgTermRead {
+    fn heap(&self) -> usize {
+        match self { Self::Term(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub(crate) struct LgReader {
     pub(crate) arena: TermArena,
     pub(crate) declared: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgReader {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.declared)
+    }
 }
 
 impl LgReader {

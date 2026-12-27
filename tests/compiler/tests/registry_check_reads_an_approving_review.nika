@@ -1,0 +1,311 @@
+// #5525: `tools/registry -- check --reviews FILE --head COMMIT` reads who
+// approved the change on GitHub (ADR-registry-1 D5): an account that the
+// index's `reviewers.toml` lists at `--base`, not the author's, for exactly
+// that commit, and no listed one asks for changes. A new package and a change
+// of owner then wait out their 72 hours, a version taken back does not, and
+// what is refused stays refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the packages it uses.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tool/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika"] {
+		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// `program` run in `at` of the scratch directory, with a Git configuration
+/// of its own: the machine's names no key and no name here.
+fn ran(dir: String, at: String, program: String, args: Vec[String]) -> process::Output throws {
+	return process::command(program, args)
+		.dir(f"{dir}/{at}")
+		.env("GIT_CONFIG_GLOBAL", f"{dir}/gitconfig")
+		.env("GIT_CONFIG_NOSYSTEM", "1")
+		.run()
+}
+
+fn git(dir: String, at: String, args: Vec[String]) -> String throws {
+	let out = ran(dir, at, "git", args)
+	if !out.ok {
+		eprintln(f"git: {out.stderr}")
+		process::exit(2)
+	}
+	return out.stdout.trim().clone()
+}
+
+/// The package `hello` in `work`, whose manifest names the bare repository
+/// `hello.git`, and a checkout of the index in `index`, whose `main` holds
+/// `known` as its one file.
+fn repositories(dir: String, tmp: ref fs::Root, known: String) throws {
+	fs::write(
+		"gitconfig",
+		tmp,
+		f"[user]\n\tname = Ada\n\temail = ada@example.org\n\tsigningkey = {dir}/key.pub\n[gpg]\n\tformat = ssh\n[init]\n\tdefaultBranch = main\n[advice]\n\tdetachedHead = false\n",
+	)
+	key(dir, "key")
+	for bare in ["hello.git", "fork.git"] {
+		git(dir, ".", ["init", "--quiet", "--bare", bare.clone()])
+	}
+	git(dir, ".", ["init", "--quiet", "work"])
+	git(dir, "work", ["remote", "add", "origin", f"file://{dir}/hello.git"])
+	fs::create_dir("work/src", tmp; recursive: true)
+	fs::write(
+		"work/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"hello\"\nversion = \"0.1.0\"\ndescription = \"Says hello\"\nlicense = \"MIT\"\nrepository = \"file://{dir}/hello.git\"\nnikaia = \"0.0.1800\"\nowners = [\"ada\"]\n",
+	)
+	fs::write("work/src/main.nika", tmp, "fn main() throws {\n\tprintln(\"hello\")\n}\n")
+	fs::write("work/.gitignore", tmp, "target/\n")
+	git(dir, ".", ["init", "--quiet", "index"])
+	git(dir, "index", ["remote", "add", "origin", f"file://{dir}/fork.git"])
+	fs::create_dir("index/ha", tmp)
+	fs::write(f"index/{known}", tmp, "")
+	git(dir, "index", ["add", "--all"])
+	git(dir, "index", ["commit", "--quiet", "--message=index"])
+}
+
+/// An SSH key made in the file `name`, the public one beside it in `name.pub`.
+fn key(dir: String, name: String) throws {
+	ran(
+		dir,
+		".",
+		"ssh-keygen",
+		["-q", "-t", "ed25519", "-N", "", "-C", "ada", "-f", f"{dir}/{name}"],
+	)
+}
+
+/// The package as it stands, committed, pushed and published by the tool's own
+/// `publish`; the index is then at the commit of its pull request.
+fn publish(dir: String, nikaia: String, version: String) throws {
+	let built = ran(dir, "work", nikaia, ["build"])
+	if !built.ok {
+		eprintln(built.stderr)
+		process::exit(2)
+	}
+	git(dir, "work", ["add", "--all"])
+	git(dir, "work", ["commit", "--quiet", f"--message={version}"])
+	git(dir, "work", ["push", "--quiet", "origin", "HEAD"])
+	let out = ran(
+		dir,
+		"tool",
+		nikaia,
+		["run", "--", "publish", f"{dir}/work", "--index", f"{dir}/index"],
+	)
+	if !out.ok {
+		eprintln(out.stderr)
+		process::exit(2)
+	}
+	git(dir, "index", ["checkout", "--quiet", f"hello-{version}"])
+}
+
+/// The package's file in the index with `from` replaced by `to`, committed on
+/// the pull request.
+fn edited(dir: String, tmp: ref fs::Root, from: String, to: String) throws {
+	let text = fs::read_to_string("index/he/hello.toml", tmp)
+	fs::write("index/he/hello.toml", tmp, text.replace(from, to))
+	git(dir, "index", ["commit", "--quiet", "--all", "--message=edited"])
+}
+
+/// The fingerprint of the key in `name.pub`, empty where there is none.
+fn fingerprint(dir: String, name: String) -> String throws {
+	let said = ran(dir, ".", "ssh-keygen", ["-l", "-f", f"{dir}/{name}.pub"]).stdout
+	return (said.split(" ").nth(1) ?? "").clone()
+}
+
+/// `check` run on the index's commit against `main`: the verdict, without the
+/// compiler's notes and without what differs from run to run.
+fn check(
+	dir: String,
+	nikaia: String,
+	author: String,
+	keys: String,
+	more: Vec[String],
+) -> String throws {
+	let base = git(dir, "index", ["rev-parse", "main"])
+	if !process::is_operand(base) {
+		process::exit(2)
+	}
+	let mut args: Vec[String] = [
+		"run",
+		"--",
+		"check",
+		"--index",
+		f"{dir}/index",
+		"--base",
+		base,
+		"--package",
+		"hello",
+		"--author",
+		author.clone(),
+		"--keys",
+		f"{dir}/{keys}",
+	]
+	args.extend(more)
+	let out = ran(dir, "tool", nikaia, args)
+	if !out.stdout.starts_with("verdict: ") {
+		eprintln(out.stderr)
+	}
+	return f"{plain(dir, out.stdout)}exit {out.code}\n"
+}
+
+/// `text` without what differs from run to run.
+fn plain(dir: String, text: String) -> String throws {
+	let commit = git(dir, "work", ["rev-parse", "HEAD"])
+	let mut out = text.replace(dir, "TMP").replace(commit, "COMMIT")
+	for name in ["key", "other"] {
+		let print = fingerprint(dir, name)
+		if !print.is_empty() {
+			out = out.replace(print, f"FINGERPRINT({name})")
+		}
+	}
+	return out
+}
+
+/// `check` with the reviews given, under a heading: of each who gave it, what it
+/// says and the commit it is of, the oldest first. `HEAD` is the pull request's
+/// own commit, which is the one asked about. Three days are over since the
+/// pull request was opened, or nothing of them where it `waits`.
+fn reviewed(
+	dir: String,
+	nikaia: String,
+	tmp: ref fs::Root,
+	what: String,
+	waits: bool,
+	given: Vec[(String, String, String)],
+) throws {
+	let head = git(dir, "index", ["rev-parse", "HEAD"])
+	let mut each: Vec[String] = []
+	for (login, state, commit) in given {
+		each.push(f"{{\"id\": 80, \"user\": {{\"login\": \"{login}\", \"id\": 1}}, \"body\": \"\", \"state\": \"{state}\", \"commit_id\": \"{commit}\"}}")
+	}
+	fs::write("reviews.json", tmp, f"[{each.join(", ")}]".replace("HEAD", head))
+	let since = if waits { "4102444800" } else { "1000" }
+	let said = check(
+		dir,
+		nikaia,
+		"ada",
+		"key.pub",
+		["--static", "--since", since, "--reviews", f"{dir}/reviews.json", "--head", head.clone()],
+	)
+	println(f"{what}:")
+	print(said.replace(head, "HEAD"))
+}
+
+/// Everything in the index committed on the pull request, or on `main`.
+fn committed(dir: String) throws {
+	git(dir, "index", ["add", "--all"])
+	git(dir, "index", ["commit", "--quiet", "--message=changed"])
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().display()
+	let older = "1".repeat(40)
+	copy_tool(repo, tmp)
+	repositories(dir, tmp, "README.md")
+	publish(dir, nikaia, "0.1.0")
+	reviewed(dir, nikaia, tmp, "no reviewers.toml", false, [("grace", "APPROVED", "HEAD")])
+
+	git(dir, "index", ["checkout", "--quiet", "main"])
+	fs::write("index/reviewers.toml", tmp, "reviewers = [\"Grace\", \"linus\", \"ada\"]\n")
+	committed(dir)
+	git(dir, "index", ["checkout", "--quiet", "hello-0.1.0"])
+	git(dir, "index", ["rebase", "--quiet", "main"])
+	reviewed(dir, nikaia, tmp, "accepted and waited out", false, [("grace", "APPROVED", "HEAD")])
+	reviewed(dir, nikaia, tmp, "accepted, still waiting", true, [("grace", "APPROVED", "HEAD")])
+	reviewed(dir, nikaia, tmp, "no review", false, [])
+	reviewed(dir, nikaia, tmp, "an older commit approved", false, [("grace", "APPROVED", older)])
+	reviewed(dir, nikaia, tmp, "an account not listed", false, [("mallory", "APPROVED", "HEAD")])
+	reviewed(dir, nikaia, tmp, "the author's own approval", false, [("Ada", "APPROVED", "HEAD")])
+	reviewed(
+		dir,
+		nikaia,
+		tmp,
+		"an approval withdrawn",
+		false,
+		[("grace", "APPROVED", "HEAD"), ("grace", "DISMISSED", "HEAD")],
+	)
+	reviewed(
+		dir,
+		nikaia,
+		tmp,
+		"a comment after the approval",
+		false,
+		[("grace", "APPROVED", "HEAD"), ("grace", "COMMENTED", "HEAD")],
+	)
+	reviewed(
+		dir,
+		nikaia,
+		tmp,
+		"changes asked for by a second reviewer",
+		false,
+		[("linus", "CHANGES_REQUESTED", "HEAD"), ("grace", "APPROVED", "HEAD")],
+	)
+	reviewed(
+		dir,
+		nikaia,
+		tmp,
+		"the second reviewer content since",
+		false,
+		[
+			("linus", "CHANGES_REQUESTED", "HEAD"),
+			("grace", "APPROVED", "HEAD"),
+			("linus", "APPROVED", "HEAD"),
+		],
+	)
+
+	// The list is no package's file, so the change is refused as a whole.
+	fs::write("index/reviewers.toml", tmp, "reviewers = [\"mallory\"]\n")
+	committed(dir)
+	reviewed(
+		dir,
+		nikaia,
+		tmp,
+		"a list the change extends",
+		false,
+		[("mallory", "APPROVED", "HEAD")],
+	)
+	git(dir, "index", ["reset", "--quiet", "--hard", "HEAD^"])
+
+	git(dir, "index", ["branch", "--force", "main", "HEAD"])
+	git(dir, "index", ["checkout", "--quiet", "--detach"])
+	edited(dir, tmp, "[\"ada\"]", "[\"ada\", \"grace\"]")
+	reviewed(
+		dir,
+		nikaia,
+		tmp,
+		"another owner, still waiting",
+		true,
+		[("grace", "APPROVED", "HEAD")],
+	)
+	reviewed(dir, nikaia, tmp, "another owner, waited out", false, [("grace", "APPROVED", "HEAD")])
+
+	edited(dir, tmp, "[\"ada\", \"grace\"]", "[\"ada\"]")
+	let text = fs::read_to_string("index/he/hello.toml", tmp)
+	fs::write("index/he/hello.toml", tmp, f"{text}state = {{ yanked = \"does not greet\" }}\n")
+	committed(dir)
+	reviewed(dir, nikaia, tmp, "a version yanked", true, [("grace", "APPROVED", "HEAD")])
+
+	fs::write("index/he/hello.toml", tmp, text.replace("Says hello", "Says more"))
+	committed(dir)
+	reviewed(dir, nikaia, tmp, "a version rewritten", false, [("grace", "APPROVED", "HEAD")])
+}

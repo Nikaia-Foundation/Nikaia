@@ -6,6 +6,12 @@ pub(crate) struct LgProof {
     pub(crate) text: String,
     pub(crate) count: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgProof {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.count)
+    }
+}
 
 impl LgProof {
     pub(crate) fn assume(&mut self, term: &str) -> String {
@@ -70,11 +76,23 @@ pub(crate) enum LgShaped {
     And(Vec<LgShown>),
     Or(Vec<LgShown>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgShaped {
+    fn heap(&self) -> usize {
+        match self { Self::True => 0, Self::False => 0, Self::Le(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::And(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Or(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgShown {
     pub(crate) term: String,
     pub(crate) shaped: LgShaped,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgShown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.shaped)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -82,17 +100,35 @@ pub(crate) struct LgLemma {
     pub(crate) shown: LgShown,
     pub(crate) step: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgLemma {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.shown) + nikaia_std::__nikaia_deep_size!(self.step)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgExporting {
     pub(crate) proof: LgProof,
     pub(crate) refused: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgExporting {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.proof) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgHolding {
     pub(crate) step: String,
     pub(crate) lits: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgHolding {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.lits)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -103,11 +139,23 @@ pub(crate) struct LgWalked {
     pub(crate) or_term: Vec<String>,
     pub(crate) or_parts: Vec<Vec<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.indexed) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.or_held) + nikaia_std::__nikaia_deep_size!(self.or_term) + nikaia_std::__nikaia_deep_size!(self.or_parts)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LgProved {
     pub(crate) step: String,
     pub(crate) lits: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgProved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.lits)
+    }
 }
 
 pub(crate) fn lg_refuse(ex: &mut LgExporting, why: &str) { if ex.refused == "" { ex.refused = nikaia_std::block::Text::from(why.to_string()); } }
@@ -115,6 +163,11 @@ pub(crate) fn lg_refuse(ex: &mut LgExporting, why: &str) { if ex.refused == "" {
 pub(crate) fn lg_clause(lits: &[String]) -> String { format!("(cl{})", lg_spaced(lits)) }
 
 pub(crate) fn lg_shown(arena: &TermArena, id: i64, holds: bool, ex: &mut LgExporting) -> Option<LgLemma> {
+    let mut id = id;
+    let mut holds = holds;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, bool) = '__nikaia_again: { return {
     let written = lg_term(arena, id);
     let mut standing = nikaia_std::block::Text::from(written.to_string());
     if !holds { standing = format!("(not {})", written); }
@@ -132,7 +185,7 @@ pub(crate) fn lg_shown(arena: &TermArena, id: i64, holds: bool, ex: &mut LgExpor
             let step = ex.proof.step(&format!("(cl {} {}) :rule weakening :premises ({})", negated, atom, base));
             return Some(LgLemma { shown: LgShown { term: atom, shaped: LgShaped::False }, step });
         },
-        SolverTerm::Not(a) => { return lg_shown(arena, a, !holds, ex); },
+        SolverTerm::Not(a) => { return break '__nikaia_again (a, !holds); },
         SolverTerm::And(ref parts) => { return lg_junction_shown(arena, parts, true, holds, &negated, ex); },
         SolverTerm::Or(ref parts) => { return lg_junction_shown(arena, parts, false, holds, &negated, ex); },
         SolverTerm::Le(a, b) => { return lg_comparison_shown(arena, a, b, 1, holds, &negated, ex); },
@@ -145,6 +198,13 @@ pub(crate) fn lg_shown(arena: &TermArena, id: i64, holds: bool, ex: &mut LgExpor
     }
     lg_refuse(ex, "a term outside the theory");
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next.0;
+            holds = __nikaia_next.1;
+        }
+    }
 }
 
 pub(crate) fn lg_junction_shown(arena: &TermArena, parts: &[i64], is_and: bool, holds: bool, negated: &str, ex: &mut LgExporting) -> Option<LgLemma> {
@@ -276,6 +336,12 @@ pub(crate) struct LgFlat {
     pub(crate) step: String,
     pub(crate) literal: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgFlat {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.literal)
+    }
+}
 
 pub(crate) fn lg_flat(arena: &TermArena, id: i64, ex: &mut LgExporting) -> LgFlat {
     if !lg_opaque(arena, id) { return LgFlat { step: String::from(""), literal: String::from("") }; }
@@ -287,12 +353,22 @@ pub(crate) fn lg_flat(arena: &TermArena, id: i64, ex: &mut LgExporting) -> LgFla
 }
 
 pub(crate) fn lg_opaque(arena: &TermArena, id: i64) -> bool {
+    let mut id = id;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: i64 = '__nikaia_again: { return {
     match arena.at(id) {
         SolverTerm::Add(a, b) => lg_opaque(arena, a) || lg_opaque(arena, b),
         SolverTerm::Sub(a, b) => lg_opaque(arena, a) || lg_opaque(arena, b),
-        SolverTerm::Neg(a) => lg_opaque(arena, a),
-        SolverTerm::Mul(a, b) => { if lg_numeral(arena, a) { lg_opaque(arena, b) } else if lg_numeral(arena, b) { lg_opaque(arena, a) } else { true } },
+        SolverTerm::Neg(a) => break '__nikaia_again a,
+        SolverTerm::Mul(a, b) => { if lg_numeral(arena, a) { break '__nikaia_again b } else if lg_numeral(arena, b) { break '__nikaia_again a } else { true } },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            id = __nikaia_next;
+        }
     }
 }
 
@@ -340,6 +416,10 @@ pub(crate) fn lg_walk_atom(w: &mut LgWalked, lin: &LgLin, held: &LgHolding) -> V
 }
 
 pub(crate) fn lg_walk(shown: &LgShown, held: &LgHolding, w: &mut LgWalked, ex: &mut LgExporting) -> Vec<LgItem> {
+    let mut shown = shown;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &LgShown = '__nikaia_again: { return {
     match &shown.shaped {
         LgShaped::True => {
             let none: Vec<LgItem> = vec![];
@@ -348,7 +428,7 @@ pub(crate) fn lg_walk(shown: &LgShown, held: &LgHolding, w: &mut LgWalked, ex: &
         LgShaped::False => return lg_walk_atom(w, &lg_constant(1), held),
         LgShaped::Le(lin) => return lg_walk_atom(w, lin, held),
         LgShaped::And(parts) => {
-            if parts.len() == 1 { return lg_walk(unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, held, w, ex); }
+            if parts.len() == 1 { return break '__nikaia_again unsafe { nikaia_std::proven::read(&parts, (0) as usize) }; }
             let mut out: Vec<LgItem> = vec![];
             let mut i = 0;
             for part in parts.iter() {
@@ -365,6 +445,12 @@ pub(crate) fn lg_walk(shown: &LgShown, held: &LgHolding, w: &mut LgWalked, ex: &
             return out;
         },
         LgShaped::Or(parts) => return lg_walk_or(shown, parts, held, w, ex),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            shown = __nikaia_next;
+        }
     }
 }
 

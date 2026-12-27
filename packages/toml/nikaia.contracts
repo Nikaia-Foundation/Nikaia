@@ -63,6 +63,7 @@ signature = "(ks: ref Vec[String]) -> String"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T) -> Vec[String]"
 
@@ -78,6 +79,7 @@ signature = "(ks: ref Vec[String]) -> String"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T) -> String"
 
@@ -116,6 +118,7 @@ pub = true
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T: Struct](value: T) -> String"
 
@@ -123,6 +126,7 @@ signature = "[T: Struct](value: T) -> String"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
@@ -131,6 +135,7 @@ signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "[T](: T, name: String, value: T, tables: bool, mut out: String)"
@@ -139,6 +144,7 @@ signature = "[T](: T, name: String, value: T, tables: bool, mut out: String)"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T, tables: bool, mut out: String)"
 
