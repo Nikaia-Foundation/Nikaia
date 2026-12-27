@@ -140,7 +140,13 @@ emitted with the one arm that type takes.
 *Changes [ADR-329](adr-329.md) D1: not a `meta::Type`.*
 
 It is passed on as a type (`schema(field.ty)`), and asked as one
-(`field.ty::kind`).
+(`field.ty::kind`). `field.ty::fields` needs a field whose type is a struct
+(`NK1180`), except inside a `Struct(…)` arm of a `match` on `field.ty::kind`:
+the arm is checked under its kind (D4), whether it binds the type (`Struct(s)`)
+or not (`Struct(_)`), and a field of another type never takes it. It is the rule
+of `F::result::fields` ([ADR-function-reflection-v1](adr-function-reflection-v1.md) D1)
+([#5802](https://github.com/Nikaia-Foundation/Nikaia/issues/5802), supervisor,
+2026-12-27).
 
 ### D6 — A `meta::Type` exists only while the program is built.
 

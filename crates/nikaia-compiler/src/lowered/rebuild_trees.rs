@@ -248,7 +248,7 @@ pub(crate) fn rebuild_handed_over(state: &CheckState, world: &CheckWorld<'_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_holds(exprs: &[&Expr], node: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { node_key(expr) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn rebuild_holds(exprs: &[&Expr], node: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { node_key(expr) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

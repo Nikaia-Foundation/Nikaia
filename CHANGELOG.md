@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1854] — 2026-12-27
+
+**A view may be stored through a lent lock, and a walk goes over the fields a function returns**
+- A function may store a view through a `Locked` or `SharedMut` it is lent, through a field, `set` or a method of its own type (#5668).
+- A trait method may read its parameter in a walk over a list its type views, and may keep what another call answered: the parameter is tied to the value only where the call stores it (#5612).
+- `F::result::fields` walks the fields of the struct a function returns, as `T::fields` does; for a function that returns no struct, NK1171 names the function and its result type (#4712).
+- `p.ty::fields` is walked inside a `Struct(…)` arm of `match p.ty::kind`, whether the arm binds the type or not (#5802).
+- The compiler's checker and the contracts of its packages are written in Nikaia (#4183).
+- The long checks of a package start only while their memory fits beside the running ones.
+
 ## [0.0.1853] — 2026-12-27
 
 **A change of what a kept lambda still reads is refused, and a grammar's file may run its own grammar**

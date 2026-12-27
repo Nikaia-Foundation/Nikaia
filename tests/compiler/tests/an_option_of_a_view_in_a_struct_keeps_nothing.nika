@@ -1,0 +1,45 @@
+//! A field `(ref T)?` holds a view, so a parameter put into a struct literal
+//! there is lent, and an implementation of a trait's method that lends it is
+//! accepted.
+
+use std::collections
+
+struct Ask {
+	copies: (ref collections::BTreeMap[String, i64])?,
+	n: i64,
+}
+
+trait Host {
+	fn beside(ref self, copies: ref collections::BTreeMap[String, i64]) -> i64 sync
+}
+
+struct Here {
+	k: i64,
+}
+
+fn walked(ask: ref Ask) -> i64 sync {
+	return match ask.copies {
+		null => 0,
+		copies => copies.len() + ask.n,
+	}
+}
+
+fn beside_in(copies: ref collections::BTreeMap[String, i64]) -> i64 sync {
+	let ask = Ask { copies: copies, n: 2 }
+	return walked(ask)
+}
+
+impl Host for Here {
+	fn beside(ref self, copies: ref collections::BTreeMap[String, i64]) -> i64 sync {
+		return beside_in(copies) + self.k
+	}
+}
+
+fn main() throws {
+	let here = Here { k: 1 }
+	let mut copies: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	copies.insert("a", 1)
+	println(f"{here.beside(copies)}")
+	println(f"{copies.len()}")
+	println(f"{walked(Ask { copies: null, n: 2 })}")
+}

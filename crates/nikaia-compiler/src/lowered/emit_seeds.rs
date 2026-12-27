@@ -1047,7 +1047,7 @@ pub fn emit_seeds_joined<'r>(tables: &EmitSeedsTables, words: &winnow_grammar::I
             },
             Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } => {
                 let branches = emit_seeds_branches(e);
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match branches.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { emit_seeds_lends_fixed(words, b, fixed) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { for b in branches { if emit_seeds_is_filled(tables, words, b) { out.push(b); } } }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match branches.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |b| { emit_seeds_lends_fixed(words, b, fixed) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { for b in branches { if emit_seeds_is_filled(tables, words, b) { out.push(b); } } }
             },
             _ => { },
         }

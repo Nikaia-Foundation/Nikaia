@@ -126,19 +126,6 @@ impl Parsed {
 		return compiler::parsed_kept_function_text(func, self.interner)
 	}
 
-	/// Every hole parsed so far, by the site and the text: what the emitter
-	/// is handed once the checker has read the file.
-	pub fn cached_holes(ref self) -> collections::BTreeMap[(u32, String), compiler::Expr] sync {
-		return self.holes.access(fn(holes) { holes.clone() })
-	}
-
-	/// Every call built for a function kept as a value, by name and arity.
-	pub fn cached_kept_calls(
-		ref self,
-	) -> collections::BTreeMap[(String, i64), (Vec[winnow_grammar::Symbol], compiler::Expr)] sync {
-		return self.kept_calls.access(fn(calls) { calls.clone() })
-	}
-
 	/// The text an identifier was interned from.
 	pub fn text(ref self, sym: winnow_grammar::Symbol) -> ref String sync {
 		return self.interner.resolve(sym)
@@ -274,4 +261,46 @@ fn trust_of(n: i64) -> compiler::Provenance sync {
 		return compiler::Provenance::Untrusted
 	}
 	return compiler::Provenance::Trusted
+}
+
+/// **The parsed file is what the walks over holes ask**: a template's hole
+/// parsed once per text at one site, and an `f"…"`'s hole with what the tier
+/// pass hands over inside it.
+impl compiler::EmitHolesHost for Parsed {
+	fn hole(ref self, site: u32, text: String) -> compiler::EmitHole sync {
+		let parsed = self.parsed_hole(site, text) catch {
+			return compiler::EmitHole::Refused(f"{error}")
+		}
+		return compiler::EmitHole::Parsed(parsed)
+	}
+
+	fn wrapped_hole(ref self, at: u32, hole: ref compiler::Expr) -> compiler::Expr? sync {
+		let wraps = self.hole_wraps.get(at) ?? return null
+		return compiler::tier_hole_wrapped(hole, wraps)
+	}
+
+	fn cached_holes(ref self) -> collections::BTreeMap[(i64, String), compiler::Expr] sync {
+		return self.holes.access(fn(holes) {
+			let all: collections::BTreeMap[(i64, String), compiler::Expr] = holes.iter().map(
+				fn(((site, text), expr)) { ((site as i64, text.clone()), expr.clone()) },
+			).collect()
+			all
+		})
+	}
+
+	fn cached_kept_calls(
+		ref self,
+	) -> collections::BTreeMap[(String, i64), compiler::EmitKeptCall] sync {
+		return self.kept_calls.access(fn(kept) {
+			let all: collections::BTreeMap[(String, i64), compiler::EmitKeptCall] = kept
+				.iter()
+				.map(fn((key, (names, call))) {
+					(
+						key.clone(),
+						compiler::EmitKeptCall { names: names.clone(), call: call.clone() },
+					)
+				}).collect()
+			all
+		})
+	}
 }

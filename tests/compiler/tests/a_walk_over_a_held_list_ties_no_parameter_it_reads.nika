@@ -1,0 +1,26 @@
+// Known defect: a method whose result cannot hold a view still ties a ref parameter to the subject, so a trait method that keeps the answer is refused by rustc (#5612)
+
+struct Book { words: Vec[String] }
+struct Host { names: ref Vec[String], count: Locked[Vec[i64]] }
+trait Checks { fn counted(ref self, book: ref Book) sync }
+impl Host {
+	fn sizes(ref self, book: ref Book) -> Vec[i64] sync {
+		return self.names.iter().map(fn(name) { name.bytes.len() + book.words.len() }).collect()
+	}
+	fn keep(ref self, mut more: Vec[i64]) sync {
+		self.count.update(fn(mut kept) { kept.extend(more.drain()) })
+	}
+}
+impl Checks for Host {
+	fn counted(ref self, book: ref Book) sync {
+		let mut said = self.sizes(book)
+		self.keep(said)
+	}
+}
+fn main() throws {
+	let names = ["a", "bc"]
+	let host = Host { names: names, count: Locked([]) }
+	let book = Book { words: ["x", "y"] }
+	host.counted(book)
+	println(host.count.get().iter().join(", "))
+}

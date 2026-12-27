@@ -1,0 +1,16 @@
+// The lambda's own pause is still refused, at the call it makes (#4183).
+use std::time
+
+fn waits(n: i64) -> i64 {
+	time::sleep(1.millis())
+	return n
+}
+
+fn run(top: i64) -> i64 sync {
+	let ask = fn(at: i64) { waits(at) }
+	return ask(top)
+}
+
+fn main() throws {
+	println(f"{run(3)}")
+}

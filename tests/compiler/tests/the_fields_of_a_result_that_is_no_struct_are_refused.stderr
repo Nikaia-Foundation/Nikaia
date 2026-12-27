@@ -1,0 +1,27 @@
+error[NK1171]: `F::result::fields` needs a function that returns a struct, but `num` returns `i64`.
+   --> tests/the_fields_of_a_result_that_is_no_struct_are_refused.nika:19:2
+    |
+ 19 | 	for p in F::result::fields {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A type has `::fields` only where it is a struct.
+    = note: This happened in the copy of `run` made for `fn num() -> i64`.
+    = help: Pass a function that returns a struct, or ask first: `match F::result::kind { Struct(s) => …, else => … }`.
+error[NK1171]: `F::result::fields` needs a function that returns a struct, but `unit` returns nothing.
+   --> tests/the_fields_of_a_result_that_is_no_struct_are_refused.nika:25:2
+    |
+ 25 | 	for p in F::result::fields {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A type has `::fields` only where it is a struct.
+    = note: This happened in the copy of `second` made for `fn unit()`.
+    = help: Pass a function that returns a struct, or ask first: `match F::result::kind { Struct(s) => …, else => … }`.
+error[NK1171]: You can't reach `g::result::fields` here: nothing says that `g::result` is a struct.
+   --> tests/the_fields_of_a_result_that_is_no_struct_are_refused.nika:34:4
+    |
+ 34 | 			for p in g::result::fields {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `Fn(…)` arm is handed any function type, and only a struct has fields.
+    = help: Ask first: `match g::result::kind { Struct(s) => …, else => … }`, and use `s::fields` inside it.
+3 type errors

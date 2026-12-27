@@ -1,0 +1,14 @@
+/// The callee of `tests/a_ref_parameter_in_a_list_beside_keeps_nothing.nika`
+/// (#4497): `first` and `second` are references already, so the list that
+/// holds them for the loop takes nothing.
+pub struct LentWords {
+	pub words: Vec[String],
+}
+
+pub fn lent_list_lengths(first: ref LentWords, second: ref LentWords) -> Vec[i64] {
+	let mut lengths: Vec[i64] = []
+	for each in [first, second] {
+		lengths.push(each.words.len())
+	}
+	return lengths
+}

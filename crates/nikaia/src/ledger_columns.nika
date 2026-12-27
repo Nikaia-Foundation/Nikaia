@@ -64,7 +64,7 @@ pub fn keeps_unit_bodies(
 pub fn locks_free_calls(
 	parsed: ref Parsed,
 	body: ref compiler::Block,
-) -> collections::BTreeSet[String] {
+) -> collections::BTreeSet[String] sync {
 	return compiler::free_calls(body, parsed.interner, fn(name) {
 		return parsed.unaliased(name)
 	}, fn(expr) {
@@ -140,7 +140,7 @@ pub fn throws_infer(
 	library: ref compiler::Ledger,
 	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 ) {
 	let mut graph = compiler::throws_graph(ledger, library, resolved)
 	let fatal = graph.fatal.clone()
@@ -170,7 +170,7 @@ pub fn throws_infer(
 				}) => over_budget(parsed, args, tasks, ledger, library),
 				else => contribution(parsed, expr, ledger, library, fatal, facts.thrown_types),
 			}
-		}, ledger, library, contracts::raw_sinks_are_warn(), graph)
+		}, ledger, library, build_state::raw_sinks_are_warn(), graph)
 	}
 	compiler::throws_record(ledger, graph, places)
 }
@@ -609,7 +609,7 @@ fn keep_ground(
 	ledger: ref compiler::Ledger,
 	library: ref compiler::Ledger,
 ) -> KeepGround {
-	let package = keep_beside(units)
+	let package = keep_beside(units, ledger, library)
 	let own = units.iter().map(fn(unit) {
 		return compiler::KeepContext::of(unit.interner, unit.program.items)
 	}).collect()
@@ -697,11 +697,18 @@ fn keeping_positions(plan: ref compiler::BufferPlan) -> collections::BTreeSet[St
 }
 
 /// **What the units of a package declare about views, together**: the
-/// structs and enums that hold one, every struct and every variant.
-pub fn keep_beside(units: ref Vec[ref Parsed]) -> compiler::KeepContext {
+/// structs and enums that hold one, every struct and every variant. The two
+/// ledgers say which types of other packages hold one.
+pub fn keep_beside(
+	units: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::KeepContext sync {
 	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+	let mut elsewhere = compiler::emit_tables_lent_elsewhere(own)
+	elsewhere.extend(compiler::emit_tables_lent_elsewhere(library))
 	let mut all = compiler::KeepContext {
-		borrowing: compiler::emit_tables_package_borrowing(views),
+		borrowing: compiler::emit_tables_package_borrowing(views, elsewhere),
 		structs: collections::BTreeMap(),
 		variants: collections::BTreeSet(),
 	}
@@ -740,7 +747,7 @@ pub fn keep_buffer_plans_indexed(
 	library: ref compiler::Ledger,
 	own_methods: ref compiler::MethodIndex,
 	library_methods: ref compiler::MethodIndex,
-) -> Vec[compiler::BufferPlan] {
+) -> Vec[compiler::BufferPlan] sync {
 	let context = keep_context(parsed, beside)
 	let given_up = keep_given_up(parsed, ledger, library, own_methods, library_methods)
 	return keep_plans_on(parsed, context, given_up, ledger, library, own_methods, library_methods)
@@ -845,7 +852,7 @@ pub fn tether_makes_a_buffer(
 	expr: ref compiler::Expr,
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
-) -> compiler::Buffer {
+) -> compiler::Buffer sync {
 	let asked = compiler::Asked { names: parsed.interner, own: own, library: library }
 	if compiler::a_mixed_call(expr, asked, fn(name) { return parsed.unaliased(name) }) {
 		return compiler::Buffer::None
@@ -879,7 +886,7 @@ pub fn tether_check(
 }
 
 /// The refusals of a unit's buffer plans, as the checker's findings.
-pub fn tether_refusals_of(mut plans: Vec[compiler::BufferPlan]) -> Vec[compiler::CheckFinding] {
+pub fn tether_refusals_of(mut plans: Vec[compiler::BufferPlan]) -> Vec[compiler::CheckFinding] sync {
 	return plans.drain().flat_map(fn(plan) { return plan.refusals }).map(fn(found) {
 		return finding_of(found)
 	}).collect()
@@ -921,7 +928,7 @@ pub comptime LEDGER_VERSION: u32 = 4
 pub fn ledger_empty() -> compiler::Ledger sync {
 	return compiler::contracts_headed(
 		LEDGER_VERSION,
-		contracts::toolchain(),
+		toolchain(),
 		LEDGER_INFERENCE,
 	)
 }

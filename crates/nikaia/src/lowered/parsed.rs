@@ -54,12 +54,6 @@ impl Parsed {
     pub fn kept_function_text(&self, func: &compiler::Expr) -> String { compiler::parsed_kept_function_text(func, &self.interner) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn cached_holes(&self) -> collections::BTreeMap<(u32, String), compiler::Expr> { self.holes.access(|holes| { holes.copy_owned() }) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub fn cached_kept_calls(&self) -> collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)> { self.kept_calls.access(|calls| { calls.copy_owned() }) }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub fn text(&self, sym: winnow_grammar::Symbol) -> &str { self.interner.resolve(sym) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -137,6 +131,46 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn trust_of(n: i64) -> compiler::Provenance {
     if n > 1 { return compiler::Provenance::Untrusted; }
     compiler::Provenance::Trusted
+}
+
+impl compiler::EmitHolesHost for Parsed {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn hole(&self, site: u32, text: &str) -> compiler::EmitHole {
+        let parsed = match self.parsed_hole(site, text) {
+            Ok(value) => value,
+            Err(error) => { return compiler::EmitHole::Refused(format!("{}", error)); },
+        };
+        compiler::EmitHole::Parsed(parsed)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn wrapped_hole(&self, at: u32, hole: &compiler::Expr) -> Option<compiler::Expr> {
+        let wraps = match self.hole_wraps.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        Some(compiler::tier_hole_wrapped(hole, &wraps))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn cached_holes(&self) -> collections::BTreeMap<(i64, String), compiler::Expr> {
+        self.holes.access(|holes| {
+            let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple12118| {
+                let ((site, text), expr) = __nikaia_tuple12118; let site = nikaia_std::num::value(site);
+                ((site as i64, nikaia_std::block::Text::from(text.to_string())), expr.clone())
+            }).collect();
+            all
+        })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn cached_kept_calls(&self) -> collections::BTreeMap<(String, i64), compiler::EmitKeptCall> {
+        self.kept_calls.access(|kept| {
+            let all: collections::BTreeMap<(String, i64), compiler::EmitKeptCall> = kept.iter().map(|__nikaia_tuple12476| {
+                let (key, (names, call)) = __nikaia_tuple12476;
+                (key.clone(), compiler::EmitKeptCall { names: names.copy_owned(), call: call.clone() })
+            }).collect();
+            all
+        })
+    }
 }
 
 
