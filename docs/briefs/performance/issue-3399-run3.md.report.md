@@ -1,0 +1,21 @@
+Result: partial
+Files: packages/logic/src/sv_ask.nika packages/logic/src/sv_cnf.nika packages/logic/nikaia.contracts packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/nikaia.proofs crates/nikaia-compiler/src/lowered/logic/lowered.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_ask.rs crates/nikaia-compiler/src/lowered/logic/lowered/sv_cnf.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/nikaia.proofs
+Commit: logic: the cheap tier builds no clause past the first its fast paths do not read
+Body: Where Fourier-Motzkin gives up, sv_ask_cheap built all clauses of a question (sv_cnf_euf, 47 G of the 660 G Ir of packages/logic's `ledger panics` at d07daa782), and sv_fast_applies then refused those with a choice or a wide row. sv_cnf_units stops at the first such clause; the answers are the same.
+Part: #3399
+Pushed: local 66b1d9fdebb6adf7394f83670ec496508eb1fb8c
+Tests: packages/logic's 192 tests ok; tests/compiler filters book, bounds_trace, proofs, graph, walk, alethe, locked ok; the three new tests (compared_with_a_proved_optional, got_past_a_jump_in_a_choice, the_cheap_tier_solves_a_question_once_in_a_build) ok under both settings, the first two NK1343 on the unfixed compiler, the third not run there; clippy ran before the commits 40458dc5, 42fa814b and this one, not after; pre-push lowered-digest, derived, version green, warnings was cut at 200 s after the last change; the expectations step ran on the first commit's stage only, red there on lowered_digest_names_its_set alone (partial stage)
+Gate: green
+Deviation: none
+Found: Comparing a `String` read out of a list by `get` past a jump with an owned `String` is NK1343 (probed on the build of this run, `nikaia run`): `fn made(text: String) -> String {` / `	let mut out = String()` / `	out.push_str(text)` / `	return out` / `}` / `fn a(all: ref Vec[String]) -> bool {` / `	let v = all.get(0) ?? return false` / `	let w = made("x")` / `	return w == v && v == w` / `}` / `fn main() throws {` / `	println(a([made("x")]))` / `}` gives "Rustc output: can't compare `nikaia_std::block::Text` with `&nikaia_std::block::Text`", expected `true` (ADR-081 D1, a comparison lends both sides; the message itself says it is a bug in Nikaia); suspected: check_core_stmt_got_compared (check_core_stmt.nika) leaves text out by check_owned_text, so no side is read through `*`; settle it by dropping that test and running the probe.
+Needs: none
+Changelog: The solver's cheap tier stops at the first clause its fast paths cannot read
+Issue: wrong I7: `ledger panics` of packages/logic had grown to 660 G Ir at d07daa782 (254 G at 81fa09b65), and its largest part was none the issue names but the cheap tier of ADR-prover-graph-v1 D6 (proofs_cheap 264 G); broke I5: the probe reads ~/.cache/nikaia/walks, so a second run is not cold (25.6 s against 68 s wall), it needs a fresh XDG_CACHE_HOME
+Comment: #3399 Run 3, 2026-12-24. packages/logic's `ledger panics` of a cold lower-std: 660.3 G Ir at d07daa782, at most 497.8 G at 42fa814b (callgrind; the dump came a little past the phase's end), so -25 %; the last commit (sv_cnf_units, sv_cnf_euf was still 20.9 G there) is not counted apart. CPU time with it, two interleaved rounds, fresh XDG_CACHE_HOME: 122.6 / 109.4 s before, 93.7 / 91.4 s after. Commits: dc34dcb5 (two NK1343 defects met on the way), 40458dc5 (cheap answers shared by the passes), 42fa814b (bounding_nearest's index kept, heaviest file first). Left: the instruction target (a fifth of 45d2736f) is not reached; 114,207 cheap questions are solved for 113,921 different ones, so the next gain is in one solve (lg_check 91.0 G, of it lg_indexed), in proofs_normal (54.9 G) and in sha256 (39.0 G, the keys and the texts' digests of ProofsBook.named), and std's phase has no profile yet.
+Friction: callgrind of one phase takes 65 to 70 minutes, half of a run; pre-push `expectations` runs 10 minutes on a partial stage and then fails on lowered_digest_names_its_set, which commit.nika only settles later
+Disk freed: about 1 GB of scratch copies in /tmp/i3399r3
+Reviewed: 8949898ea2b67b480c9835a19dc9073851e40a2b70d43f7d5e887f3efab91829
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+Supervisor: 2026-12-24: auto-accepted (Result/Deviation as written)
