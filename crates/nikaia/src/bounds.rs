@@ -61,9 +61,9 @@ pub(crate) fn unit_of(parsed: &Parsed) -> i64 {
 
 /// What a walk reads of `std`'s ledger, worked out once (`BoundsStd`);
 /// `None` for any other ledger.
-pub(crate) fn std_hashed(ledger: &crate::contracts::Ledger) -> Option<&crate::BoundsStd> {
+pub(crate) fn std_hashed(ledger: &nikaia_compiler::ty::Ledger) -> Option<&crate::BoundsStd> {
     static STD: std::sync::OnceLock<crate::BoundsStd> = std::sync::OnceLock::new();
-    std::ptr::eq(ledger, crate::contracts::std_ledger())
+    std::ptr::eq(ledger, crate::build_state::std_ledger())
         .then(|| STD.get_or_init(|| crate::BoundsStd::of(ledger)))
 }
 

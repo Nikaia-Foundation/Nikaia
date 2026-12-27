@@ -170,7 +170,7 @@ pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsB
 pub(crate) fn bounds_package_said(names: &[String], besides: &[&BoundsBeside], at: i64, among: &[bool]) -> bool {
     if names.is_empty() { return false; }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match besides.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (other, beside) = __nikaia_item; 
+        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (other, beside) = __nikaia_item; 
         if other == at || !(among.is_empty() || nikaia_std::index::or(among.get::<usize>(nikaia_std::count::of(other)).copied(), || false)) { continue; }
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { beside.called.contains(nikaia_std::index::as_text(&name)) || beside.names.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
     } } } }

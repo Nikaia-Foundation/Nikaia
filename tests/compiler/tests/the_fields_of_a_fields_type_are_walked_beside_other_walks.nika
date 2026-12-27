@@ -1,0 +1,155 @@
+// `p.ty::fields` in a `Struct(…)` arm of `match p.ty::kind` (Part II 10.3,
+// ADR-type-kinds-v1 D5, #5802), beside the other walks: an arm that binds the
+// type, a parameter of a function, a listed function's parameter and result,
+// a field handed to a function, and a `match` inside the arm.
+struct Deep {
+	far: bool,
+}
+
+struct In {
+	a: i64,
+	deep: Deep,
+}
+
+struct Out {
+	one: In,
+	x: i64,
+}
+
+struct Service {
+	n: i64,
+}
+
+impl Service {
+	pub fn make(self, from: Deep, k: i64) -> Deep sync {
+		return Deep { far: from.far && k > self.n }
+	}
+
+	pub fn number(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn named[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in p.ty::fields {
+					println(f"{s::name} {p.name}.{q.name}: {q.ty::name}")
+				}
+			},
+			else => println(p.name),
+		}
+	}
+}
+
+fn deeper[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(_) => {
+				for q in p.ty::fields {
+					match q.ty::kind {
+						Struct(_) => {
+							for r in q.ty::fields {
+								println(f"{p.name}.{q.name}.{r.name}")
+							}
+						},
+						else => println(f"{p.name}.{q.name}"),
+					}
+				}
+			},
+			else => println(p.name),
+		}
+	}
+}
+
+/// The arm still holds in a `match` on the same kind inside it.
+fn again[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(_) => match p.ty::kind {
+				Text => println("text"),
+				else => {
+					for q in p.ty::fields {
+						println(f"again {q.name}")
+					}
+				},
+			},
+			else => println("no struct"),
+		}
+	}
+}
+
+fn parameters[F: Fn](_f: F) throws {
+	for p in F::params {
+		match p.ty::kind {
+			Struct(_) => {
+				for q in p.ty::fields {
+					println(f"{p.name}: {q.name}")
+				}
+			},
+			else => println(p.name),
+		}
+	}
+}
+
+fn functions[S: Struct](_value: S) throws {
+	for f in S::functions {
+		match f.result::kind {
+			Struct(_) => {
+				for q in f.result::fields {
+					println(f"{f.name} gives {q.name}")
+				}
+			},
+			else => println(f"{f.name} gives no struct"),
+		}
+		for p in f.params {
+			match p.ty::kind {
+				Struct(_) => {
+					for q in p.ty::fields {
+						println(f"{f.name} takes {p.name}.{q.name}")
+					}
+				},
+				else => println(f"{f.name} takes {p.name}"),
+			}
+		}
+	}
+}
+
+fn parts(p: meta::Field) -> String {
+	let mut out = String()
+	match p.ty::kind {
+		Struct(_) => {
+			for q in p.ty::fields {
+				out.push_str(f"[{q.name}]")
+			}
+		},
+		else => out.push_str("none"),
+	}
+	return out
+}
+
+fn handed[T: Struct](_value: T) throws {
+	for p in T::fields {
+		println(f"{p.name} {parts(p)}")
+	}
+}
+
+fn take(input: In, count: i64) -> i64 {
+	return input.a + count
+}
+
+fn made() -> Out {
+	return Out { one: In { a: 1, deep: Deep { far: true } }, x: 3 }
+}
+
+fn main() throws {
+	named(made())
+	deeper(made())
+	again(made())
+	parameters(take)
+	let service = Service { n: 1 }
+	println(f"{service.make(Deep { far: true }, 2).far} {service.number()}")
+	functions(service)
+	handed(made())
+}

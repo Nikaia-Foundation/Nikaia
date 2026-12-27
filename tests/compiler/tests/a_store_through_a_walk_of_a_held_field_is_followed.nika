@@ -1,0 +1,78 @@
+// A lambda handed to a call on a field that holds views ties the parameters it
+// names only where the call stores what it reads: a walk, a search or a method
+// that compares keeps nothing, so a trait method may read its argument there. A
+// store through what the walk hands out, or the loop, is one into the field.
+struct Book { words: Vec[String] }
+struct Shelf { label: String }
+impl Shelf { fn same(ref self, word: String) -> bool sync { self.label == word } }
+struct Host {
+	items: Vec[ref String],
+	shelf: Shelf,
+	seen: Vec[Locked[Vec[ref String]]],
+	count: Locked[i64],
+}
+
+trait Checks {
+	fn searched(ref self, book: ref Book) sync
+	fn filtered(ref self, book: ref Book) sync
+	fn compared(ref self, book: ref Book) sync
+	fn split(ref self, book: ref Book) sync
+}
+
+impl Checks for Host {
+	fn searched(ref self, book: ref Book) sync {
+		self.count.set(if self.items.contains(book.words[0]) { 1 } else { 0 })
+	}
+	fn filtered(ref self, book: ref Book) sync {
+		self.count.set(self.items.iter().filter(fn(item) { item == book.words[0] }).count())
+	}
+	fn compared(ref self, book: ref Book) sync {
+		self.count.set(if self.shelf.same(book.words[0]) { 1 } else { 0 })
+	}
+	fn split(ref self, book: ref Book) sync {
+		self.count.set(self.shelf.label.split(",").filter(fn(part) {
+			part == book.words[0]
+		}).count())
+	}
+}
+
+fn put(mut list: Vec[ref String], word: String) sync { list.push(word) }
+
+impl Host {
+	fn note_each(ref self, book: ref Book) sync {
+		self.seen.iter().for_each(fn(list) {
+			list.update(fn(mut held) { held.push(book.words[0]) })
+		})
+	}
+	fn note_loop(ref self, book: ref Book) sync {
+		for list in self.seen { list.update(fn(mut held) { held.push(book.words[1]) }) }
+	}
+	fn note_put(ref self, book: ref Book) sync {
+		for list in self.seen {
+			let same = list
+			same.update(fn(mut held) { put(held, book.words[0]) })
+		}
+	}
+}
+
+fn main() throws {
+	let book = Book { words: ["x", "y"] }
+	let host = Host {
+		items: ["x", "z", "x"],
+		shelf: Shelf { label: "x,w" },
+		seen: [Locked([])],
+		count: Locked(0),
+	}
+	host.searched(book)
+	println(host.count.get())
+	host.filtered(book)
+	println(host.count.get())
+	host.compared(book)
+	println(host.count.get())
+	host.split(book)
+	println(host.count.get())
+	host.note_each(book)
+	host.note_loop(book)
+	host.note_put(book)
+	println(host.seen[0].get().iter().join(", "))
+}

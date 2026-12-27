@@ -27,10 +27,41 @@ pub mod bounds_report {
 
 pub mod check {
     pub use crate::check::{
-        Checked, CodeOps, Finding, HULLS, Kept, Label, MethodCalls, MultiLock, Newly, PackageFacts,
-        Severity, check, check_against, check_against_in, check_program, common_integer,
-        propagation_against, value_node,
+        Checked, Kept, Newly, PackageFacts, check, check_against, check_against_in, check_program,
+        propagation_against,
     };
+    pub use nikaia_compiler::check_state::{
+        CheckFinding as Finding, CheckLabel as Label, CheckMethodCalls as MethodCalls,
+        CheckSeverity as Severity,
+    };
+    pub use nikaia_compiler::check_walked::CheckMultiLock as MultiLock;
+
+    pub const HULLS: [&str; 3] = ["Shared", "SharedMut", "Locked"];
+
+    /// The id a fact about a value is kept under.
+    pub fn value_node(expr: &crate::ast::Expr) -> i64 {
+        crate::ast::id_of(expr) as i64
+    }
+
+    /// The lossless common type of two integer types.
+    pub fn common_integer(a: &str, b: &str) -> Option<&'static str> {
+        nikaia_compiler::check_widen::common_integer(a, b).map(|common| lasting(&common))
+    }
+
+    /// A finding's code as the tests compare it, past the finding.
+    pub trait CodeOps {
+        fn code_str(&self) -> &'static str;
+    }
+
+    impl CodeOps for Finding {
+        fn code_str(&self) -> &'static str {
+            lasting(&self.code)
+        }
+    }
+
+    fn lasting(text: &str) -> &'static str {
+        Box::leak(Box::<str>::from(text))
+    }
 }
 
 pub mod comptime_run {
@@ -38,12 +69,14 @@ pub mod comptime_run {
 }
 
 pub mod contracts {
-    pub use crate::contracts::{
-        FnContract, INFERENCE, Ledger, Lock, Provenance, STD, Signature, Sync, TypeContract,
-        infer_package_parallel,
-    };
+    pub use crate::build_state::STD;
+    pub use crate::contracts::infer_package_parallel;
+    pub use crate::ledger_columns::LEDGER_INFERENCE as INFERENCE;
     pub use nikaia_compiler::contracts_core::{contracts_arguments, contracts_sync_from};
     pub use nikaia_compiler::ledger::signature_of;
+    pub use nikaia_compiler::ty::{
+        FnContract, Ledger, Lock, Provenance, Signature, Sync, TypeContract,
+    };
 
     pub mod order {
         pub use crate::ledger_columns::{
@@ -60,8 +93,8 @@ pub mod contracts {
         /// `threads.nika`'s `crossing`, through the two ledgers.
         pub fn crossing(
             ty: &nikaia_compiler::ty::Ty,
-            own: &crate::contracts::Ledger,
-            library: &crate::contracts::Ledger,
+            own: &nikaia_compiler::ty::Ledger,
+            library: &nikaia_compiler::ty::Ledger,
             into: Destination,
         ) -> Crossing {
             nikaia_compiler::threads::crossing(
@@ -106,8 +139,8 @@ pub mod contracts {
         /// What `sync_check` says of a unit by its syntax alone.
         pub fn check(
             parsed: &crate::parser::Parsed,
-            own: &crate::contracts::Ledger,
-            library: &crate::contracts::Ledger,
+            own: &nikaia_compiler::ty::Ledger,
+            library: &nikaia_compiler::ty::Ledger,
         ) -> nikaia_std::block::List<Violation> {
             crate::ledger_columns::sync_check(
                 parsed,
@@ -124,8 +157,11 @@ pub mod contracts {
         pub use nikaia_compiler::ty::{Held, State};
 
         /// What the tether analysis says of a unit, against `std`'s ledger.
-        pub fn report(parsed: &crate::parser::Parsed, ledger: &crate::contracts::Ledger) -> String {
-            crate::ledger_columns::tether_report(parsed, ledger, crate::contracts::std_ledger())
+        pub fn report(
+            parsed: &crate::parser::Parsed,
+            ledger: &nikaia_compiler::ty::Ledger,
+        ) -> String {
+            crate::ledger_columns::tether_report(parsed, ledger, crate::build_state::std_ledger())
                 .as_str()
                 .to_owned()
         }

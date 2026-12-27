@@ -1,0 +1,126 @@
+// **`F::result::fields` walks the struct a function hands back**
+// (ADR-function-reflection-v1 D1, #4712), as `T::fields` walks a struct: beside
+// a walk over `F::params`, inside one over `T::fields`, and in a `Struct(s)`
+// arm of a `match` on `F::result::kind`, in a program with two such functions.
+
+/// What is kept.
+struct Settings {
+	/// How many.
+	count: i64 = 4,
+	other: i64 = 5,
+}
+
+struct Inner {
+	deep: i64,
+	far: bool,
+}
+
+struct Outer {
+	one: Inner,
+	two: i64,
+}
+
+struct Nothing {}
+
+struct Pair {
+	a: i64,
+	b: bool,
+}
+
+fn settings() -> Settings {
+	return Settings {}
+}
+
+fn half(a: bool, b: i64) -> Settings {
+	return Settings { count: if a { b } else { 0 } }
+}
+
+fn outer() -> Outer {
+	return Outer { one: Inner { deep: 1, far: true }, two: 2 }
+}
+
+fn nothing() -> Nothing {
+	return Nothing {}
+}
+
+fn number() -> i64 {
+	return 7
+}
+
+fn tell(at: String, p: meta::Field) throws {
+	println(f"{at} {p.name}: {p.ty::name}")
+}
+
+/// Each walk over its own turns, whichever comes first.
+fn both[F: Fn](_f: F) throws {
+	for p in F::result::fields {
+		tell("field", p)
+	}
+	for p in F::params {
+		tell("param", p)
+	}
+}
+
+/// One walk inside the other.
+fn within[F: Fn, T: Struct](_f: F, v: T) throws {
+	for t in T::fields {
+		println(f"{t.name} = {t.of(v)}")
+		for p in F::result::fields {
+			println(f"  {t.name} {p.name}")
+		}
+	}
+}
+
+/// The arm asks first, so a function that hands back no struct is fine.
+fn asked[F: Fn](_f: F) throws {
+	match F::result::kind {
+		Struct(s) => {
+			for p in s::fields {
+				println(f"{p.name} {p.default ?? 0}")
+			}
+			for p in F::result::fields {
+				println(f"{p.name}: {p.doc}")
+			}
+		},
+		else => println("no struct"),
+	}
+}
+
+/// A field of the result that is a struct itself.
+fn nested[F: Fn](_f: F) throws {
+	for p in F::result::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					println(f"{p.name}.{q.name}: {q.ty::name}")
+				}
+			},
+			else => println(p.name),
+		}
+	}
+}
+
+fn handed_on[G: Fn](g: G) throws {
+	nested(g)
+}
+
+/// A field read out of what the function gave.
+fn read[F: Fn](f: F) throws {
+	let made = f()
+	for p in F::result::fields {
+		println(f"{p.name} = {p.of(made)}")
+	}
+}
+
+fn main() throws {
+	both(settings)
+	both(half)
+	both(nothing)
+	both(fn(k: i64) { Pair { a: k, b: true } })
+	within(half, Pair { a: 1, b: true })
+	asked(settings)
+	asked(half)
+	asked(number)
+	handed_on(outer)
+	read(settings)
+}

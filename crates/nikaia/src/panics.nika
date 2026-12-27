@@ -21,7 +21,7 @@ struct PanicsPackage {
 	units: ref Vec[ref Parsed],
 	/// The parse a unit is lowered as, where that is another one.
 	proved_as: ref Vec[(ref Parsed)?],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
 	kept: ref KeptSummaries,
@@ -55,7 +55,41 @@ pub struct KeptSummaries {
 	next: i64,
 }
 
-struct KeptProof {
+impl KeptSummaries {
+	/// Keep the units' `proofs` against `ledger` as the last round; an earlier
+	/// round no kept proof names any more goes.
+	fn keep(mut self, ledger: ref compiler::Ledger, mut proofs: Vec[(i64, KeptProof)]) sync {
+		let at = self.next
+		self.next = at.wrapping_add(1)
+		for (unit, mut proof) in proofs.drain() {
+			proof.round = at
+			self.of.insert(unit, proof)
+		}
+		self.rounds.insert(at, ledger.clone())
+		let named: collections::BTreeSet[i64] = self.of.values().map(fn(proof) {
+			proof.round
+		}).collect()
+		self.rounds.retain(fn(at, _) { named.contains(at) })
+	}
+
+	/// All of it, moved out: no unit stays proved.
+	fn moved_out(mut self) -> KeptSummaries sync {
+		return KeptSummaries {
+			of: self.of.drain().collect(),
+			rounds: self.rounds.drain().collect(),
+			next: self.next,
+		}
+	}
+
+	/// All of `other`, moved in: what `moved_out` took, put back.
+	fn moved_in(mut self, mut other: KeptSummaries) sync {
+		self.of = other.of.drain().collect()
+		self.rounds = other.rounds.drain().collect()
+		self.next = other.next
+	}
+}
+
+pub struct KeptProof {
 	round: i64,
 	claims: collections::BTreeSet[(i64, i64)],
 	comptimes: compiler::ProveComptimes,
@@ -81,7 +115,7 @@ pub fn panics_infer(
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
 	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	kept: ref KeptSummaries,
 ) {
 	let mut graph = compiler::PanicsGraph {
@@ -151,7 +185,7 @@ fn panics_walk(
 /// What unit `at`'s walk reads of its check, and of its proof, where one was
 /// asked for (`asked`).
 fn panics_facts(
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	at: i64,
 	proven: ref compiler::BoundsAllProven,
 	asked: bool,
@@ -173,7 +207,7 @@ fn panics_facts(
 
 /// What unit `at`'s check found, or `empty` where it was not checked.
 fn panics_checked(
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	at: i64,
 	empty: ref compiler::CheckFacts,
 ) -> ref compiler::CheckFacts from checked | empty {
@@ -190,7 +224,7 @@ fn panics_prove_package(
 	proved_as: ref Vec[(ref Parsed)?],
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	kept: ref KeptSummaries,
 	worth: ref Vec[i64],
 ) -> PanicsProofs {
@@ -612,17 +646,16 @@ fn panics_ledger_proof(
 }
 
 /// **What the units `ats` publish of themselves** (ADR-269 D5, D18): each
-/// proved against `ledger`, on every core where `parallel`, and its proof
-/// kept for `panics_infer`.
+/// proved against `ledger`, on every core where `parallel`, with
+/// the proofs `KeptSummaries::keep` keeps for `panics_infer`.
 pub fn panics_preconditions(
 	ats: ref Vec[i64],
 	ledger: ref compiler::Ledger,
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	parallel: bool,
-	mut kept: KeptSummaries,
-) -> Vec[compiler::UnitPreconditions] {
+) -> (Vec[compiler::UnitPreconditions], Vec[(i64, KeptProof)]) {
 	let empty = compiler::CheckFacts::empty()
 	// A worker's book holds one unit's answers, which are kept with it
 	// (`prove_kept.nika`, ADR-100 D8).
@@ -648,29 +681,22 @@ pub fn panics_preconditions(
 		null => {},
 		ledgers => bounds_passes_said(ledgers.passes),
 	}
-	let round = kept.next
-	kept.next = round.wrapping_add(1)
-	kept.rounds.insert(round, ledger.clone())
+	let mut proofs: Vec[(i64, KeptProof)] = []
 	let mut out: Vec[compiler::UnitPreconditions] = []
 	for (at, one) in ats.iter().zip(proved.iter()) {
 		let facts = panics_checked(checked, at, empty)
-		kept.of.insert(at, KeptProof {
-			round: round,
+		proofs.push((at, KeptProof {
+			round: 0,
 			claims: panics_claims(facts),
 			comptimes: panics_comptimes(units[at], facts),
 			asked: one.asked.clone(),
 			summaries: one.summaries.clone(),
 			open: one.open,
-		})
+		}))
 		out.push(compiler::UnitPreconditions {
 			published: one.published.clone(),
 			asked: one.asked.clone(),
 		})
 	}
-	// A round no kept proof names any more is not read again.
-	let named: collections::BTreeSet[i64] = kept.of.values().map(fn(proof) {
-		proof.round
-	}).collect()
-	kept.rounds.retain(fn(at, _) { named.contains(at) })
-	return out
+	return (out, proofs)
 }

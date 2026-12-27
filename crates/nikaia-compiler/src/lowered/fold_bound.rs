@@ -86,7 +86,7 @@ impl<'a> nikaia_std::block::DeepSize for FbWidths<'a> {
 }
 
 impl<'a> FbWidths<'a> {
-    pub(crate) fn rule(&mut self, words: &'a winnow_grammar::InternerContext, name: &str, boundary: u64) -> u64 {
+    pub(crate) fn rule(&mut self, words: &winnow_grammar::InternerContext, name: &str, boundary: u64) -> u64 {
         let found = self.known.get(nikaia_std::index::as_text(&name));
         if found.is_some() { return nikaia_std::index::or(found, || 0u64); }
         if self.open.contains(nikaia_std::index::as_text(&name)) { return 0u64; }
@@ -108,7 +108,7 @@ impl<'a> FbWidths<'a> {
         if self.open.is_empty() { self.known.insert(nikaia_std::block::Text::from(name.to_string()), w); }
         w
     }
-    pub(crate) fn pattern(&mut self, words: &'a winnow_grammar::InternerContext, pattern: &Pattern, boundary: u64) -> u64 {
+    pub(crate) fn pattern(&mut self, words: &winnow_grammar::InternerContext, pattern: &Pattern, boundary: u64) -> u64 {
         match pattern {
             Pattern::Literal(text) => return fb_literal_bytes(text),
             Pattern::Seq(parts) => {
@@ -571,7 +571,7 @@ impl<'a> FbIndex<'a, 'a, 'a> {
         for f in fields.iter() { if f.ty.args.is_empty() && fb_is_whole(&nikaia_std::block::Text::from(f.ty.name.to_string())) { out.push(f); } }
         out
     }
-    pub(crate) fn field_type(&self, of: &'a FbTy, field: &str) -> Option<FbTy> {
+    pub(crate) fn field_type(&self, of: &FbTy, field: &str) -> Option<FbTy> {
         let held = match self.structs.get(nikaia_std::index::as_text(&of.name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for f in held.iter() { if f.name == field { return Some(f.ty.clone()); } }
         None

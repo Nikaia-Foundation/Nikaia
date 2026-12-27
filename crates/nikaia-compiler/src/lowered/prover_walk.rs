@@ -3253,7 +3253,7 @@ pub(crate) fn prover_changed_by(walk: &mut ProverWalk, expr: &Expr, scope: &Prov
         if n.ends_with(".len()") {
             let list = nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || "").to_string());
             let grown = if !calls { false } else if list.contains('.') { prover_list_path_changed(&Stmt::Expr(expr.clone()), &list, &walk.state, program, words) } else { changes_length_in_expr(expr, &list, &lenders, words) };
-            if grown || assigned.contains(nikaia_std::index::as_text(&(path_root(&list)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_expr_blocks(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |block| { rebinds(block, &list, words) || rebinds(block, &path_root(&list), words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from(n.to_string())); }
+            if grown || assigned.contains(nikaia_std::index::as_text(&(path_root(&list)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_expr_blocks(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |block| { rebinds(block, &list, words) || rebinds(block, &path_root(&list), words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from(n.to_string())); }
             continue;
         }
         if assigned.contains(nikaia_std::index::as_text(&n)) {
@@ -3262,7 +3262,7 @@ pub(crate) fn prover_changed_by(walk: &mut ProverWalk, expr: &Expr, scope: &Prov
         }
         if !n.contains('.') { continue; }
         if !calls {
-            if assigned.contains(nikaia_std::index::as_text(&(path_root(n)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_expr_blocks(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |block| { rebinds(block, &path_root(n), words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from(n.to_string())); }
+            if assigned.contains(nikaia_std::index::as_text(&(path_root(n)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_expr_blocks(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |block| { rebinds(block, &path_root(n), words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from(n.to_string())); }
             continue;
         }
         if !found {
@@ -7243,7 +7243,7 @@ pub(crate) fn prover_may_leave(leaves: &collections::BTreeSet<i64>, stmt: &Stmt,
     }
     for e in own_level.iter() {
         let e = *e;
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(e).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { leaves.contains(&(id_of(part) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || leaves_within(e, &mut |_call| { false }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(e).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |part| { leaves.contains(&(id_of(part) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || leaves_within(e, &mut |_call| { false }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; }
     }
     false
 }

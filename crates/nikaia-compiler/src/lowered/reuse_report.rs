@@ -198,7 +198,7 @@ pub(crate) fn reuse_box(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, 
     }
     for arm in arms.iter() {
         let arm = *arm;
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(&arm.body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { node_key(one) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(&arm.body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { node_key(one) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let slot = nikaia_std::index::or(facts.tree_slots.get(&node), || -1);
         if slot >= 0 {
             walk.said(at, &around.owner, true, &reuse_part_named(view, arm, slot));
