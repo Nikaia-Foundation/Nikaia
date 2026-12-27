@@ -430,7 +430,7 @@ impl CheckState {
             of = nikaia_std::index::or(self.flow.part_within.get(&of), || -1);
         }
         let mut late: Vec<CheckTaken> = vec![];
-        for local in frame.iter() {
+        for local in frame {
             if !self.flow.in_place_parts.contains(&local.id) || !self.takes_away(world, &local.ty.unseen()) { continue; }
             let mut at = gives_from;
             while at < self.gives.len() as i64 {
@@ -452,7 +452,12 @@ impl CheckState {
             }
         }
         self.flow.parts_given_out.extend(late);
-        if within < 0 { return; }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn parts_taken_through_the_outer_arm(&mut self, subject: &str, within: i64, handed_from: i64) {
+        if self.scope.is_empty() || handed_from < 0 { return; }
+        let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
         for local in frame.iter() {
             if !self.flow.in_place_parts.contains(&local.id) { continue; }
             let mut inner: Option<CheckTaken> = self.given_out_part(local.id);
@@ -483,7 +488,7 @@ impl CheckState {
         let given = nikaia_std::index::or(self.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false);
         let a_view = !given && self.a_changing_view(&root);
         if self.scope.is_empty() || !a_view && self.captured_by_a_lambda(&root) { return; }
-        let frame = unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) };
+        let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
         let mut found: Vec<(String, i64)> = vec![];
         for (name, _) in parts.iter() {
             for local in frame.iter() {
@@ -518,6 +523,19 @@ impl CheckState {
             self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, subject_binding, handed: at, given_out, until, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, lambda: self.lambda_around(), from, choices: self.branch.copy_owned(), whole: true });
         }
         if !any { return; }
+        let mut values: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for local in frame.iter() { values.insert(local.id); }
+        let mut inside: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for (outer, inner) in self.narrowing.in_place_inner.iter() {
+            let outer = *outer;let inner = *inner;
+            if values.contains(&outer) {
+                values.insert(inner);
+                inside.insert(inner);
+            }
+        }
+        let mut missing: Vec<CheckPartOut> = vec![];
+        for one in self.parts_out.iter() { if !inside.contains(&one.binding) { missing.push(one.clone()); } }
+        self.parts_out = missing;
         for (target, part) in self.flow.parts_assigned.iter() {
             let target = *target;let part = *part;
             let mut of = part;
@@ -532,10 +550,11 @@ impl CheckState {
         let mut nested: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for (part_binding, arm) in self.narrowing.in_place_arms.iter() {
             let part_binding = *part_binding;let arm = *arm;
-            for (_, binding) in found.iter() {
-                let binding = *binding;
-                if binding == part_binding { let added = nested.insert(arm); }
-            }
+            if values.contains(&part_binding) { let added = nested.insert(arm); }
+        }
+        for arm in nested.iter() {
+            let arm = *arm;
+            self.facts.taking_arms.remove(&arm);
         }
         let mut kept: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
         let mut guarded: collections::BTreeSet<String> = collections::BTreeSet::new();

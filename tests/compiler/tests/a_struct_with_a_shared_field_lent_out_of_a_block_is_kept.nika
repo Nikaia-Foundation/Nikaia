@@ -1,0 +1,19 @@
+// Known defect: A struct with a `Shared` field lent out of an inner block cannot go into the keep (#5447)
+struct Tree {
+	name: String,
+	n: Shared[i64],
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn main() throws {
+	let first = Tree { name: "a", n: Shared(1) }
+	let mut v = View { t: first }
+	if v.t.name == "a" {
+		let t = Tree { name: "b", n: Shared(2) }
+		v = View { t: t }
+	}
+	println(v.t.name)
+}

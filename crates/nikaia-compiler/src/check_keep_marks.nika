@@ -413,24 +413,33 @@ fn keep_marks_written(receiver: ref Receiver?, args: ref Vec[FnArg]) -> bool {
 }
 
 /// **Each trait method's marks**, by `Trait::method`: whether `self` is
-/// `keep self`, then one mark per parameter in order.
+/// `keep self`, then one mark per parameter in order. The first file to declare
+/// a trait of a name says it: this file, then the others.
 fn keep_marks_of_traits(
 	view: ref ParsedView,
 	beside: ref Vec[ParsedView],
 ) -> collections::BTreeMap[String, Vec[bool]] {
 	let mut marks: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
-	keep_marks_traits_of(view, marks)
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	keep_marks_traits_of(view, declared, marks)
 	for other in beside {
-		keep_marks_traits_of(other, marks)
+		keep_marks_traits_of(other, declared, marks)
 	}
 	return marks
 }
 
-fn keep_marks_traits_of(view: ref ParsedView, mut marks: collections::BTreeMap[String, Vec[bool]]) {
+fn keep_marks_traits_of(
+	view: ref ParsedView,
+	mut declared: collections::BTreeSet[String],
+	mut marks: collections::BTreeMap[String, Vec[bool]],
+) {
 	for item in view.items {
 		match item.node {
 			Item::Trait { name, methods, .. } => {
 				let owner = view.text(name)
+				if !declared.insert(owner.clone()) {
+					continue
+				}
 				for method in methods {
 					let called = view.text(method.node.name)
 					marks.insert(
@@ -893,7 +902,8 @@ fn keep_marks_store_of(
 	}
 }
 
-/// `n`, `n.raw`, `n[0]`, or a struct literal with one of them in a field.
+/// `n`, `n.raw`, `n[0]`, or a struct literal or a `with` with one of them in
+/// a field.
 fn keep_marks_mentions(view: ref ParsedView, expr: ref Expr, parameter: String) -> bool {
 	match expr {
 		Expr::StructLit { fields, .. } => {
@@ -907,6 +917,18 @@ fn keep_marks_mentions(view: ref ParsedView, expr: ref Expr, parameter: String) 
 				}
 			}
 			return false
+		},
+		Expr::With { base, fields, .. } => {
+			for field in fields {
+				let mentioned = match field.value {
+					null => view.text(field.name) == parameter,
+					value => keep_marks_mentions(view, value, parameter),
+				}
+				if mentioned {
+					return true
+				}
+			}
+			return keep_marks_mentions(view, base, parameter)
 		},
 		else => {
 			let root = hb_place_root(expr, view.words) ?? return false

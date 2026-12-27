@@ -234,6 +234,11 @@ impl EmitState {
 				Expr::TryCatch { .. } => true,
 				Expr::Dsl { .. } => true,
 				Expr::Asm { .. } => true,
+				// **A struct literal** (#5063): what is read off it may stand
+				// at the head of a `match`, `if`, `while` or `for`, where Rust
+				// takes no bare one.
+				Expr::StructLit { .. } => !walk.held.contains_key(node_key(node)),
+				Expr::With { .. } => !walk.held.contains_key(node_key(node)),
 				// **A negative number before a `.`** (#417): `-7.abs()` is
 				// `-(7.abs())` below.
 				Expr::LitInt { negative, .. } => negative,
@@ -274,6 +279,29 @@ impl EmitState {
 		out.append(base)
 	}
 
+	/// What a `match` or a `for` stands on: a struct literal there is in
+	/// parentheses, since Rust takes no bare one (#5063).
+	fn emit_core_head[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let bracketed = emit_flow_a_struct_literal(node)
+		if bracketed {
+			out.push("(")
+		}
+		self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+		if bracketed {
+			out.push(")")
+		}
+	}
+
 	/// An operand of an operator, parenthesised only where it binds looser than
 	/// the position it stands in (`needs` is the precedence it must keep, `255`
 	/// for a unary operator's).
@@ -299,6 +327,11 @@ impl EmitState {
 					world,
 					node,
 				))),
+			// **A struct literal compared** (#5063): the comparison may be an
+			// `if`'s or a `while`'s condition, where Rust takes no bare one.
+			// One bound to a name ahead (`walk.held`) is read as that name.
+			Expr::StructLit { .. } => !walk.held.contains_key(node_key(node)),
+			Expr::With { .. } => !walk.held.contains_key(node_key(node)),
 			// **An operand that comes out as a conversion**, beside a unary
 			// operator and at the left of a comparison, where Rust reads it
 			// wrongly without parentheses.

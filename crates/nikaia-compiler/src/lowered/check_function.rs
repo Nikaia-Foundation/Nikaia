@@ -490,6 +490,16 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
                     }
                 }
             },
+            Expr::With { base, fields, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                leaving.push(base);
+                for field in fields.iter() {
+                    match &field.value {
+                        None => { out.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); },
+                        Some(given) => { leaving.push(given); },
+                    }
+                }
+            },
             Expr::ListLit { items, .. } => { leaving.reserve(items.iter().size_hint().0); for item in items.iter() { leaving.push(item); } },
             Expr::Tuple(parts, _) => { leaving.reserve(parts.iter().size_hint().0); for part in parts.iter() { leaving.push(part); } },
             Expr::Coalesce { value, fallback, .. } => {
@@ -1395,6 +1405,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                     state.narrowed_reads_given_back(value);
                     if !expected.is_a_view() { state.a_proved_base_given_back(world, value, &shown); }
                 }
+                if !tail_view && !expected.is_a_view() { for leaf in state.value_leaves(world, value) { state.a_text_bytes_kept(world, leaf); } }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
                 if result.is_none() { result = state.array_literal(world, &shown, expected, value, span); }
                 if result.is_none() { result = state.tuple_literal(world, &shown, expected, value); }

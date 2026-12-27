@@ -917,7 +917,7 @@ fn landed_moving(
 		Stmt::Let { value, .. } => if !state.facts.lent_lets.contains(start) {
 			let added = out.insert(id_of(value) as i64)
 		},
-		Stmt::Assign { value, .. } => {
+		Stmt::Assign { value, .. } => if !state.facts.lent_reads.contains(node_key(value)) {
 			let added = out.insert(id_of(value) as i64)
 		},
 		Stmt::Return(value) => {

@@ -1,0 +1,10 @@
+// Known defect: A local list of numbers without a declared type is refused by a `ref` field (NK1106) (#5144)
+
+struct Seen { t: ref Vec[i64] }
+
+fn main() throws {
+	let t = [1, 2]
+	let one = Seen { t: t }
+	println(one.t.len())
+	println(t.len())
+}

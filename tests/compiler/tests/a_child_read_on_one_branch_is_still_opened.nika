@@ -1,6 +1,7 @@
 // #4763 (ADR-246 D2, D3): a child one branch reads (lends to `size`) is
 // read in its box, and moves on in that box, as its sibling, only moved,
-// does until a call takes it. The tree and its size come out right.
+// does until a call takes it. A leaf needs no box, so the new node costs none
+// for its children. The tree and its size come out right.
 use std::mem
 
 enum Tree { Leaf, Node(Tree, i64, Tree) }

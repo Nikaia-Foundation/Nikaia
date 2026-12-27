@@ -3215,6 +3215,17 @@ mod render_lowered {
 pub use render_lowered::*;
 
 #[allow(unsafe_code)]
+mod reuse_report_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/reuse_report.rs");
+}
+#[allow(unused_imports)]
+pub use reuse_report_lowered::*;
+
+#[allow(unsafe_code)]
 mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3714,7 +3725,7 @@ pub mod bounds_walk {
 }
 pub mod buffers {
     #[allow(unused_imports)]
-    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, StreamChannel, LatePut, BufferAsk, buffer_plans, counted_keeps};
+    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, StreamChannel, LatePut, PartPut, BufferAsk, buffer_plans, counted_keeps};
 }
 pub mod build_eval {
     #[allow(unused_imports)]
@@ -3858,7 +3869,7 @@ pub mod check_extern {
 }
 pub mod check_facts {
     #[allow(unused_imports)]
-    pub use super::{FactCodeFit, FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, FactKeptRun, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
+    pub use super::{FactCodeFit, FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, FactKeptRun, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, ConstantBoxes, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
 }
 pub mod check_fallible {
     #[allow(unused_imports)]
@@ -3867,7 +3878,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckFlow, CheckLanesPending, CheckHandBacks, CheckPlaceClone, CheckViewedCopy, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckHandBacks, CheckPlaceClone, CheckViewedCopy, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -4023,7 +4034,7 @@ pub mod comptime_driver {
 }
 pub mod comptime_tree {
     #[allow(unused_imports)]
-    pub use super::{VALUE_FN, NOT_COMPUTED_YET, comptime_keeps, comptime_sub_program, TURN_MARK, comptime_unit_without_its_constants, comptime_drop_readers, comptime_constants_of, comptime_readers_dropped, comptime_value_fn_names, ComptimePiece, comptime_pieces, comptime_reach_kept, comptime_items_kept, comptime_unit_carries, comptime_declared_of, comptime_as_built, ComptimeLowerHost, comptime_lowered_units, comptime_without_foreign, comptime_dependency_modules, comptime_by_package, COMPTIME_NOT_LOWERED, COMPTIME_NOT_READ, COMPTIME_NOT_CARRIED, NOWHERE, ComptimeDriven, COMPTIME_RUSTC_SAID, COMPTIME_STOPPED_AT, ComptimeLowered, ComptimeRefusal, ComptimeDeclared, ComptimeComputeHost, comptime_value_computed, COMPTIME_VALUE_DIR};
+    pub use super::{VALUE_FN, NOT_COMPUTED_YET, comptime_keeps, comptime_sub_program, TURN_MARK, comptime_unit_without_its_constants, comptime_drop_readers, comptime_constants_of, comptime_readers_dropped, comptime_value_fn_names, ComptimePiece, comptime_methods_apart, comptime_pieces, comptime_reach_kept, comptime_reach_of_grammar, comptime_items_kept, comptime_unit_carries, comptime_declared_of, comptime_as_built, ComptimeLowerHost, comptime_lowered_units, comptime_without_foreign, comptime_dependency_modules, comptime_by_package, COMPTIME_NOT_LOWERED, COMPTIME_NOT_READ, COMPTIME_NOT_CARRIED, NOWHERE, ComptimeDriven, COMPTIME_RUSTC_SAID, COMPTIME_STOPPED_AT, ComptimeLowered, ComptimeRefusal, ComptimeDeclared, ComptimeComputeHost, comptime_value_computed, COMPTIME_VALUE_DIR};
 }
 pub mod constructs {
     #[allow(unused_imports)]
@@ -4163,7 +4174,7 @@ pub mod emit_seeds {
 }
 pub mod emit_state {
     #[allow(unused_imports)]
-    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitWalk, EmitCopied};
+    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitLent, EmitWalk, EmitCopied};
 }
 pub mod emit_stmt {}
 pub mod emit_sums {}
@@ -4504,7 +4515,7 @@ pub mod prover_walk {
 }
 pub mod rebuild_trees {
     #[allow(unused_imports)]
-    pub use super::{CheckTreeCall};
+    pub use super::{CheckTreeCall, CheckReuseNote};
 }
 pub mod rebuilds {
     #[allow(unused_imports)]
@@ -4530,6 +4541,10 @@ pub mod render {
     #[allow(unused_imports)]
     pub use super::{Marked, Shown, rendered, rendered_in, Pause, paused, Relayed, relayed};
 }
+pub mod reuse_report {
+    #[allow(unused_imports)]
+    pub use super::{reuse_report};
+}
 pub mod rust {
     #[allow(unused_imports)]
     pub use super::{Part, Fun, Rec, Group, RustItem, Found, Called, Rust, file};
@@ -4540,7 +4555,7 @@ pub mod rustc_words {
 }
 pub mod sharing {
     #[allow(unused_imports)]
-    pub use super::{Fallback, every_fallback, Decision, Sharing, Instancing, no_instancing, HandedOn, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of, KEEP, keeps_count_of};
+    pub use super::{Fallback, every_fallback, Decision, Sharing, Instancing, no_instancing, HandedOn, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, a_slot_can_be_shared, sharing_outside, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of, sharing_slots, KEEP, keeps_count_of};
 }
 pub mod signature {
     #[allow(unused_imports)]
@@ -4767,4 +4782,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "a40e2b90cf9d11a5a161217e63f10e221d114b9ede57ec1f6f83fd9b1e0d0361";
+pub const LOWERED_DIGEST: &str = "a013bbd435db92b1a0e3d4864ddf376a26c74a3376f5e99382575468696bc16f";

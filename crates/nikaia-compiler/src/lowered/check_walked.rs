@@ -392,7 +392,7 @@ pub trait CheckWalkedPasses {
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self, lets: &collections::BTreeMap<i64, Ty>) -> Vec<CheckFinding>;
-    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, entries: &collections::BTreeSet<i64>, read_copies: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
+    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, entries: &collections::BTreeSet<i64>, read_copies: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, copied_views: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
     fn tethered(&self) -> (Option<Vec<BufferPlan>>, Vec<CheckFinding>);
     fn trait_findings(&self) -> Vec<CheckFinding>;
     fn type_findings(&self) -> Vec<CheckFinding>;
@@ -471,33 +471,34 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_walked_view_changes<P: CheckWalkedPasses>(state: &CheckState, passes: &P, copies: &[CheckViewedCopy]) -> Vec<CheckFinding> {
+pub(crate) fn check_walked_view_changes<P: CheckWalkedPasses>(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, passes: &P, copies: &[CheckViewedCopy]) -> Vec<CheckFinding> {
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
-    if copies.is_empty() { return passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.entry_views, &state.facts.view_derefs, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart); }
+    let lent_fields = vc_lent_fields(&state.facts, world.here.viewed_arms);
+    if copies.is_empty() { return passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.entry_views, &state.facts.view_derefs, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.copied_views, &state.facts.handed_as, &state.facts.copied_apart); }
     let mut lent = state.facts.lent_lets.copy_owned();
     let mut views = state.facts.receiver_views.copy_owned();
     for copy in copies.iter() {
         views.insert(copy.node);
         if copy.bound >= 0 { lent.insert(copy.bound); }
     }
-    passes.view_change_findings(&lent, &coalesced, &mut_viewed, &views, &state.facts.view_holders, &state.facts.entry_views, &state.facts.view_derefs, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart)
+    passes.view_change_findings(&lent, &coalesced, &mut_viewed, &views, &state.facts.view_holders, &state.facts.entry_views, &state.facts.view_derefs, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.copied_views, &state.facts.handed_as, &state.facts.copied_apart)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_walked_viewed_copies<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P, before: &[CheckFinding]) {
+pub(crate) fn check_walked_viewed_copies<P: CheckWalkedPasses>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, passes: &P, before: &[CheckFinding]) {
     let asked = state.flow.viewed_copies.copy_owned();
     if asked.is_empty() { return; }
     state.flow.viewed_copies = vec![];
-    let together = check_walked_view_changes(&state, passes, &asked);
+    let together = check_walked_view_changes(&state, world, passes, &asked);
     let mut fine: Vec<CheckViewedCopy> = vec![];
     if check_walked_as_before(before, &together) { fine = asked; } else {
         fine.reserve(asked.iter().size_hint().0); for copy in asked.iter() {
             fine.push(copy.clone());
-            let found = check_walked_view_changes(&state, passes, &fine);
+            let found = check_walked_view_changes(&state, world, passes, &fine);
             if !check_walked_as_before(before, &found) { fine.pop(); }
         }
     }
@@ -511,10 +512,10 @@ pub(crate) fn check_walked_as_before(before: &[CheckFinding], after: &[CheckFind
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
+pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, passes: &P) {
     state.findings.extend(passes.view_findings(&state.facts.let_types));
-    let changes = check_walked_view_changes(&state, passes, &vec![]);
-    check_walked_viewed_copies(state, passes, &changes);
+    let changes = check_walked_view_changes(&state, world, passes, &vec![]);
+    check_walked_viewed_copies(state, world, passes, &changes);
     state.findings.extend(changes);
     let (plans, refused) = passes.tethered();
     if plans.is_some() { state.facts.keep_plans = std::convert::identity(plans); }
@@ -548,7 +549,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     if computes {
         check_walked_prove(state, passes);
         check_walked_entries_kept(state, world);
-        check_walked_views(state, passes);
+        check_walked_views(state, world, passes);
     }
     state.findings.extend(passes.trait_findings());
     check_crossings_language_impls(state, world);

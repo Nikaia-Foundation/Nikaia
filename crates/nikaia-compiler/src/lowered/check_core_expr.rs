@@ -368,7 +368,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             check_core_expr_named("scalar")
         },
         Expr::LitBool(_, _) => check_core_expr_named("bool"),
-        Expr::LitNull(_) => Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Unknown)),
+        Expr::LitNull(_) => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Unknown)),
         Expr::TypeArgument(_, _) => Ty::Unknown,
         Expr::Variable(name, _) => {
             let name = *name;
@@ -394,7 +394,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let lent_value = check_core_a_lent_tuple(&state, world, world.words.resolve(name), &read) || check_core_a_got_value(&state, world, expr, &read);
             if lent_value { state.flow.lent_value_reads.insert(node_key(expr), read.clone()); }
             let bound_id = state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id);
-            if bound_id.is_some() && state.text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.text_bytes_reads.insert(node_key(expr)); }
+            if bound_id.is_some() && state.text_bytes_lets.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) {
+                state.flow.text_bytes_reads.insert(node_key(expr));
+                if check_function_is_nullable(&read) { state.facts.optional_text_bytes.insert(node_key(expr)); }
+            }
             if bound_id.is_some() && state.flow.made_elements.contains(&match bound_id { Some(__nikaia_value) => __nikaia_value, None => return read }) { state.flow.made_element_reads.insert(node_key(expr)); }
             read
         },
@@ -470,6 +473,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             check_core_expr_a_made_base(state, base);
             let read = check_core_field(state, world, host, expr, true, base, name, span);
             state.a_number_of_a_handed_copy(world, base, &read);
+            if state.facts.text_bytes.contains(&node_key(expr)) { state.facts.optional_text_bytes.insert(node_key(expr)); }
             read
         },
         Expr::StructLit { name, fields, .. } => { let name = *name; check_core_struct_literal(state, world, host, expr, name, fields, span) },
@@ -775,8 +779,10 @@ pub(crate) fn check_core_expr_a_never_method(state: &CheckState, world: &CheckWo
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_sent(state: &mut CheckState, args: &[Expr], callee: i64, came_to: &Ty) {
     for arg in args.iter() {
-        let pauses = nikaia_std::index::or((*nikaia_std::index::get(&state.facts.kept_runs, &(id_of(arg) as i64))).as_ref().map(|__nikaia_it| __nikaia_it.pauses), || false);
-        if pauses { state.facts.sent_results.insert(callee, came_to.clone()); }
+        let at = id_of(arg) as i64;
+        let pauses = nikaia_std::index::or((*nikaia_std::index::get(&state.facts.kept_runs, &at)).as_ref().map(|__nikaia_it| __nikaia_it.pauses), || false);
+        let waits = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.flow.lambda_runs.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |runs| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match runs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |run| { run.0 == at }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if pauses || waits { state.facts.sent_results.insert(callee, came_to.clone()); }
     }
 }
 
@@ -1028,8 +1034,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_59901 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_59901);
+        let __keep_60395 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_60395);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

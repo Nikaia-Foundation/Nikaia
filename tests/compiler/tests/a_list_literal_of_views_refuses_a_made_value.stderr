@@ -1,0 +1,25 @@
+error[NK1154]: This list is declared to hold views of `P`, but one element is a `P` made here, which nothing else holds.
+   --> tests/a_list_literal_of_views_refuses_a_made_value.nika:15:2
+    |
+ 15 | 	let views: Vec[ref P] = [own[0], mk("x")]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A view needs a value that lives on beside the list.
+    = help: Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`.
+error[NK1154]: This list is declared to hold views of `String`, but one element is a `String` made here, which nothing else holds.
+   --> tests/a_list_literal_of_views_refuses_a_made_value.nika:18:2
+    |
+ 18 | 	let texts: Vec[ref String] = [a, word(2)]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A view needs a value that lives on beside the list.
+    = help: Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`.
+error[NK1131]: You can't give away `own[0]` here: it is an element of `own`, which keeps it.
+   --> tests/a_list_literal_of_views_refuses_a_made_value.nika:20:2
+    |
+ 20 | 	let kept: Vec[P] = [own[0]]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `own[0]` reads an element `own` keeps, and what `own` keeps is lent, whether `own` is owned here or borrowed. Giving it away by value would take it out of `own`, and Nikaia never copies behind your back.
+    = help: Write `own[0].clone()` for a copy.
+3 type errors

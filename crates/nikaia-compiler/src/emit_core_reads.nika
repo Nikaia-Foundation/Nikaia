@@ -1169,7 +1169,7 @@ impl EmitState {
 		}
 		if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
 			inner.push(emit_async_settle(walk))
-			self.emit_call_leaves(walk, inner, host, scope, opened, 1, false)
+			self.emit_call_leaves(walk, inner, host, scope, opened, 1)
 		}
 		let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
 		walk.hoisted_lets = null
