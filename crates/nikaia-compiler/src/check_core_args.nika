@@ -964,6 +964,81 @@ fn check_core_args_slot(callee: ref FnContract?, at: i64) -> bool {
 	return at < signature.params.len() as i64 && signature.params[at].0 == ""
 }
 
+/// **A lambda an untyped `let` bound, handed to a type variable the call binds
+/// to a function type** (Part I 5.3, ADR-lambdas-v2 D5, #5713): `hs.push(g)`
+/// over a list of code. Only a parameter or a field written as a function type
+/// says what the lambda is given, so where nothing else did, `NK1245` names the
+/// argument at the `let`. One a use before this one keeps has its type.
+fn check_core_args_lambda_untold(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	callee: ref FnContract?,
+	at: i64,
+	arg: ref Expr,
+	wanted: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+	span: ref Span,
+) sync {
+	if check_core_code_a_choice(arg) {
+		for tail in check_core_code_arms(arg) {
+			check_core_args_lambda_untold(state, world, callee, at, tail, wanted, bound, span)
+		}
+		return
+	}
+	let declared: Vec[Ty] = expected_arguments(callee ?? return)
+	let written = declared.get(at) ?? return
+	let want = substitute(wanted, bound)
+	if a_function_type(written) || !a_function_type(want) {
+		return
+	}
+	let name: String = match arg {
+		Expr::Variable(n, _) => world.words.resolve(n).clone(),
+		else => return,
+	}
+	let local = state.binding(name) ?? return
+	let told = match local.ty {
+		Ty::Fn { params, .. } => !params.iter().any fn(p) { p.holds_unknown() },
+		else => false,
+	}
+	let closure: ref Expr = state.facts.let_lambdas.get(local.id) ?? return
+	if told || state.facts.kept_lambdas.contains_key(node_key(closure)) {
+		return
+	}
+	let first: String = check_core_args_untold_param(world, closure) ?? return
+	let there: Span = state.flow.lambda_lets.get(node_key(closure))?.span?.clone() ?? span.clone()
+	state.flow.unknown_said = state.flow.unknown_said.saturating_add(1)
+	if state.an_error_stands_at(there) {
+		return
+	}
+	let code = if check_core_code_told(want) { want.shown() } else { "fn(i64) -> i64" }
+	state.findings.push(check_refusal(
+		"NK1245",
+		there,
+		f"The compiler can't tell what type `{first}` is.",
+		[
+			f"`{first}` is an argument of the lambda `{name}`, and no use of `{name}` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).",
+			"What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.",
+		],
+		f"Write the type of `{name}`, such as `let {name}: {code} = …`.",
+	))
+}
+
+/// The first parameter of a lambda that says no type, as a message names it.
+fn check_core_args_untold_param(world: ref CheckWorld, closure: ref Expr) -> String? sync {
+	let (params, types) = match closure {
+		Expr::Closure { params, types, .. } => (params, types),
+		else => return null,
+	}
+	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
+	for (param, own) in params.iter().zip(written.iter()) {
+		if own == null {
+			let name: String = world.words.resolve(param).clone()
+			return if name.starts_with("__nikaia_tuple") { "(…)" } else { name }
+		}
+	}
+	return null
+}
+
 /// **Walk a call's arguments, telling a lambda what it will be handed**
 /// (ADR-288). `declared_here` says whether the signature came from this
 /// program's ledger rather than from `std`'s (ADR-277 D12); `callee` is read
@@ -1037,6 +1112,16 @@ fn check_core_arguments_given[H: CheckHost](
 			state.flow.lambda_expected = null
 			if at < expected.len() {
 				code_in_an_argument_handed(state, world, host, arg, out, expected[at], bound, span)
+				check_core_args_lambda_untold(
+					state,
+					world,
+					callee,
+					at,
+					arg,
+					expected[at],
+					bound,
+					span,
+				)
 			}
 		}
 		if declared_here && at < expected.len() {
@@ -1369,6 +1454,16 @@ fn check_core_arguments_bound[H: CheckHost](
 			state.flow.lambda_expected = null
 			if at < expected.len() {
 				code_in_an_argument_handed(state, world, host, arg, out, expected[at], bound, span)
+				check_core_args_lambda_untold(
+					state,
+					world,
+					callee,
+					at,
+					arg,
+					expected[at],
+					bound,
+					span,
+				)
 			}
 		}
 		if at < patterns.len() {
