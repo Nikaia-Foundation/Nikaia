@@ -456,12 +456,14 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
             if check_steps_fits(state, found_option, &option.ty) { continue; }
             if at < state.flow.option_literals.len() as i64 && *unsafe { nikaia_std::proven::read(&state.flow.option_literals, (at) as usize) } && a_plain_string(&option.ty) {
-                state.facts.owned_texts.insert(*(&state.flow.option_values[nikaia_std::index::at(at)]));
+                let value = match state.flow.option_values.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                state.facts.owned_texts.insert(value);
                 continue;
             }
             if at < state.flow.option_literals.len() as i64 && *unsafe { nikaia_std::proven::read(&state.flow.option_literals, (at) as usize) } && check_arguments_a_plain_string_option(&option.ty) {
-                state.facts.owned_texts.insert(*(&state.flow.option_values[nikaia_std::index::at(at)]));
-                state.facts.nullable_args.insert(*unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) }, FactWrap::Constructor);
+                let value = match state.flow.option_values.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                state.facts.owned_texts.insert(value);
+                state.facts.nullable_args.insert(value, FactWrap::Constructor);
                 continue;
             }
             if at < state.flow.option_values.len() as i64 && option.ty.is_a_view() && !found_option.is_a_view() && check_steps_fits(state, found_option, &option.ty.owned()) {
@@ -505,7 +507,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
         if arms.is_empty() {
-            let here: Option<&Expr> = if at < given.len() as i64 { Some(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
+            let here: Option<&Expr> = if at < given.len() as i64 { Some(&&*unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
             expanded.push_in(CheckArgument { at, arm: false, given: here, found: found_here }, nikaia_std::block::place::Block);
             continue;
         }
@@ -642,7 +644,17 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 _ => false,
             },
         };
-        let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*(&state.flow.call_expected[nikaia_std::index::at(at)])).is_a_view() && unviewed_type((&state.flow.call_expected[nikaia_std::index::at(at)])) == found_here;
+        let mut takes_a_view = false;
+        let mut bound_view = false;
+        if at < state.flow.call_expected.len() as i64 {
+            let slot = (&state.flow.call_expected[nikaia_std::index::at(at)]);
+            takes_a_view = slot.is_a_view();
+            bound_view = read_field && takes_a_view && unviewed_type(slot) == found_here;
+        }
+        if kept && takes_a_view && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            state.facts.listed_views.insert(node_key(value));
+        }
         if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let before = state.handed.len() as i64;
@@ -725,7 +737,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             continue;
         }
         if views_into_text(&found_here, &want) && (either_param(&world.here, key, at) || nikaia_std::list::contains(&contract.mixed, &name)) {
-            if argument.arm && at < given.len() as i64 && check_arguments_a_choice((&given[nikaia_std::index::at(at)])) && given_here.is_some() { state.note_mixed(world, (&given[nikaia_std::index::at(at)]), check_arguments_nullable(&want)); } else if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
+            if argument.arm && at >= 0 && at < given.len() as i64 && check_arguments_a_choice(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) && given_here.is_some() { state.note_mixed(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, check_arguments_nullable(&want)); } else if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor);
             }

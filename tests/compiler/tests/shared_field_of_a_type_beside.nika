@@ -1,0 +1,13 @@
+use compiler_tests
+
+/// One allocation has one count (ADR-037 D7), whichever files of a package
+/// use it (#5602): the types with a private `Shared` field are declared in
+/// `src/shared_count_beside.nika` and handed to a task, a keep and a method in
+/// `src/shared_count_beside_caller.nika`.
+fn main() throws {
+	println(compiler_tests::shared_count_in_a_task())
+	println(f"{compiler_tests::shared_count_bumped()}")
+	println(compiler_tests::shared_count_in_a_keep())
+	println(compiler_tests::shared_count_read())
+	println(compiler_tests::shared_count_by_a_method())
+}

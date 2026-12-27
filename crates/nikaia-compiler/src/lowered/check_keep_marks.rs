@@ -388,6 +388,10 @@ pub(crate) fn keep_marks_store_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
 }
 
 pub(crate) fn keep_marks_mentions(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, parameter: &str) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::StructLit { fields, .. } => {
             for field in fields.iter() {
@@ -399,10 +403,27 @@ pub(crate) fn keep_marks_mentions(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
             }
             return false;
         },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            for field in fields.iter() {
+                let mentioned = match &field.value {
+                    None => view.text(field.name) == parameter,
+                    Some(value) => keep_marks_mentions(view, value, parameter),
+                };
+                if mentioned { return true; }
+            }
+            return break '__nikaia_again base;
+        },
         _ => {
             let root = match hb_place_root(expr, view.words) { Some(__nikaia_value) => __nikaia_value, None => return false };
             return root == parameter;
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

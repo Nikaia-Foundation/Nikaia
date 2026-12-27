@@ -1,0 +1,150 @@
+// Known defect: a whole list assigned to a `let mut` declared a view of a run is refused by rustc (#5061)
+
+// `q = v` over a `let mut q: ref Array[T]` looks at what `v` holds, as the
+// `let` that declares it does, and `v` stays (ADR-views-v5 D11).
+use std::collections
+
+struct Bag {
+	name: String,
+	items: Vec[String],
+	more: Vec[String]?,
+}
+
+impl Bag {
+	fn count(ref self) -> i64 {
+		let all: ref Array[String] = self.items
+		let mut q: ref Array[String]? = null
+		if self.name == "bag" {
+			q = self.items
+		}
+		return (q?.len() ?? 0) + all.len()
+	}
+}
+
+fn plain() throws {
+	let v = [1, 2, 3]
+	let mut q: ref Array[i64] = v[0..0]
+	if v.len() > 2 {
+		q = v
+	}
+	println(f"{q.len()} {v.len()}")
+	let mut may: ref Array[i64]? = null
+	if v.len() > 2 {
+		may = v
+	}
+	println(f"{may?.len() ?? 0} {v.len()}")
+	let three: Array[i64, 3] = [4, 5, 6]
+	q = three
+	may = three
+	println(f"{q[0]} {may?.len() ?? 0} {three[2]}")
+}
+
+fn parts() throws {
+	let bag = Bag { name: "bag", items: ["x", "y"], more: ["z"] }
+	let mut q: ref Array[String] = bag.items[0..0]
+	q = bag.items
+	let mut may: ref Array[String]? = null
+	may = bag.more
+	println(f"{q.len()} {may?.len() ?? 0} {bag.count()} {bag.items.len()}")
+	let lists: Vec[Vec[String]] = [["a"], ["b", "c"]]
+	let mut best: ref Array[String] = lists[0]
+	for one in lists {
+		if one.len() > best.len() {
+			best = one
+		}
+	}
+	println(f"{best[1]}")
+	best = lists[0]
+	may = lists[1]
+	println(f"{best[0]} {may?.len() ?? 0} {lists.len()}")
+}
+
+fn read_off_a_map() throws {
+	let mut m: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	m.insert("a", [1, 2])
+	let first: ref Array[i64]? = m.get("a")
+	let mut q: ref Array[i64]? = null
+	q = m.get("a")
+	println(f"{first?.len() ?? 0} {q?.len() ?? 0}")
+	q = m["b"]
+	println(f"{q?.len() ?? 0}")
+}
+
+fn chosen() throws {
+	let v = [1, 2, 3]
+	let w = [4]
+	let first: ref Array[i64] = if v.len() > 5 { v } else { w }
+	let mut q: ref Array[i64] = v[0..0]
+	q = if v.len() > 2 { v } else { w }
+	let mut may: ref Array[i64]? = null
+	may = match w.len() {
+		0 => null,
+		1 => w,
+		else => v,
+	}
+	println(f"{first.len()} {q.len()} {may?.len() ?? 0} {v.len()} {w.len()}")
+}
+
+struct Part { name: String }
+
+/// A choice of values under a view of one hands nothing over either.
+fn chosen_whole() throws {
+	let a = Part { name: "a" }
+	let b = Part { name: "b" }
+	let p: ref Part = if a.name == "b" { a } else { b }
+	println(f"{p.name} {a.name} {b.name}")
+}
+
+/// A `T?` a test proved not `null` stays where it is.
+fn proved() throws {
+	let bag = Bag { name: "bag", items: [], more: ["x", "y"] }
+	let v: Vec[String]? = ["a"]
+	let mut may: ref Array[String]? = null
+	let mut q: ref Array[String] = bag.items
+	if bag.more != null {
+		may = bag.more
+		q = bag.more
+		let first: ref Array[String]? = bag.more
+		let second: ref Array[String] = bag.more
+		println(f"{first?.len() ?? 0} {second.len()}")
+	}
+	println(f"{may?.len() ?? 0} {q.len()}")
+	if v != null {
+		may = v
+		q = v
+	}
+	println(f"{may?.len() ?? 0} {q.len()} {v?.len() ?? 0}")
+}
+
+/// A `mut` parameter is looked at, and changed once the views are done.
+fn grow(mut v: Vec[i64]) -> i64 {
+	let q: ref Array[i64] = v
+	let mut r: ref Array[i64] = v[0..0]
+	r = v
+	let n = q.len() + r.len()
+	v.push(n)
+	return v.len()
+}
+
+/// Both lists stay the caller's: a name that views a run keeps nothing.
+fn longer(a: Vec[String], b: Vec[String]) -> i64 {
+	let mut q: ref Array[String] = a
+	if b.len() > a.len() {
+		q = b
+	}
+	return q.len() + a.len() + b.len()
+}
+
+fn main() throws {
+	plain()
+	parts()
+	read_off_a_map()
+	chosen()
+	let a = ["a"]
+	let b = ["b", "c"]
+	println(f"{longer(a, b)} {a.len()} {b.len()}")
+	chosen_whole()
+	proved()
+	let mut v = [1, 2]
+	println(f"{grow(v)} {v[2]}")
+}

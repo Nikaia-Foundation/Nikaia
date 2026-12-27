@@ -1,0 +1,99 @@
+// A number-like value an arm binds of a lent parameter is copied where it is handed on, stored or compared (#4981).
+
+use std::collections
+
+struct Spot { x: i64, y: i64 }
+
+enum Why { Slow, Far }
+
+enum End { Done(i64), Out(Why), At(Spot), Text(String) }
+
+struct Run { why: Why, work: i64 }
+
+fn unknown(why: Why, work: i64) -> Run {
+	return Run { why, work }
+}
+
+fn sum(spot: Spot) -> i64 {
+	return spot.x + spot.y
+}
+
+fn call(end: End, spent: i64) -> i64 {
+	return match end {
+		End::Out(why) => {
+			let run = unknown(why, spent)
+			run.work + (if run.why == Why::Far { 1 } else { 0 })
+		},
+		End::At(spot) => sum(spot) + spot.x,
+		else => 0,
+	}
+}
+
+fn build(end: End, spent: i64) -> i64 {
+	return match end {
+		End::Out(why) => {
+			let run = Run { why, work: spent }
+			run.work + (if run.why == Why::Far { 1 } else { 0 })
+		},
+		else => 0,
+	}
+}
+
+fn push(end: End) -> i64 {
+	let mut list: Vec[Why] = []
+	match end {
+		End::Out(why) => {
+			list.push(why)
+			list.push(why)
+		},
+		else => {},
+	}
+	return list.iter().filter(fn(one) { one == Why::Far }).count()
+}
+
+fn give(end: End) -> Why {
+	return match end {
+		End::Out(why) => why,
+		else => Why::Slow,
+	}
+}
+
+fn again(end: End) -> i64 {
+	return match end {
+		End::Out(why) => match why {
+			Why::Slow => 1,
+			Why::Far => 2,
+		},
+		End::Text(text) => text.bytes.len(),
+		else => 0,
+	}
+}
+
+fn compare(end: End) -> bool {
+	return match end {
+		End::Out(why) => why == Why::Far,
+		else => false,
+	}
+}
+
+fn guarded(end: End) -> i64 {
+	return match end {
+		End::Out(why) if why == Why::Far => unknown(why, 5).work,
+		End::At(spot) if spot.x > 0 => spot.y,
+		else => 0,
+	}
+}
+
+fn main() throws {
+	let e = End::Out(Why::Far)
+	println(call(e, 3))
+	println(call(End::At(Spot { x: 1, y: 2 }), 3))
+	println(build(e, 3))
+	println(push(e))
+	println(if give(e.clone()) == Why::Far { "far" } else { "slow" })
+	println(again(e))
+	println(again(End::Text("abc")))
+	println(compare(e))
+	println(guarded(e))
+	println(call(End::Done(1), 1))
+}

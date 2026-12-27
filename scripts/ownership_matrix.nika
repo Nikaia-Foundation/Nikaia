@@ -5,11 +5,13 @@
 // NK1343. The expectations are reviewed and committed by hand from what the
 // language specifies (ADR-text-representation-v2, ADR-views-v5), never blessed blindly.
 //
-//     nikaia run scripts/ownership_matrix.nika [-- --list]
+//     nikaia run scripts/ownership_matrix.nika [-- --list | --check]
 //
 // Writes only the `.nika` programs, and only where one differs or is missing;
 // an expectation file is never touched. A new form, mode or position is a row
 // below, not a hand-written test. `--list` prints the cells and the open ones.
+// `--check` writes nothing, names each program that differs or is missing and
+// ends with 1 when there is one (pre-push runs it).
 //
 // The axes:
 //
@@ -31,6 +33,7 @@
 
 use std::cli
 use std::fs
+use std::process
 
 struct Position {
     name: String,
@@ -50,7 +53,7 @@ fn om_make() -> String {
 }
 
 fn om_measure() -> String {
-    return "fn measure(a: String) -> i64 {\n    return a.len()\n}\n"
+    return "fn measure(a: String) -> i64 {\n    return a.bytes.len()\n}\n"
 }
 
 fn om_store() -> String {
@@ -98,15 +101,15 @@ fn om_positions() -> Vec[Position] {
     all.push(Position {
         name: "fn_field",
         lent_helpers: "struct Act {\n    f: fn(String) -> i64,\n}\n\n" + om_measure(),
-        kept_helpers: "struct Act {\n    f: fn(keep a: String) -> i64,\n}\n\nfn eat(keep a: String) -> i64 {\n    let v: Vec[String] = [a]\n    return v[0].len()\n}\n",
+        kept_helpers: "struct Act {\n    f: fn(keep a: String) -> i64,\n}\n\nfn eat(keep a: String) -> i64 {\n    let v: Vec[String] = [a]\n    return v[0].bytes.len()\n}\n",
         lent: "    let a = Act { f: measure }\n    println(a.f(s))\n",
         kept: "    let a = Act { f: eat }\n    println(a.f(s))\n",
     })
     all.push(Position {
         name: "capture",
         lent_helpers: "fn apply(f: fn() -> i64) -> i64 {\n    return f()\n}\n",
-        kept_helpers: "fn counter(keep a: String) -> fn() -> i64 {\n    return fn { a.len() }\n}\n",
-        lent: "    println(apply(fn { s.len() }))\n",
+        kept_helpers: "fn counter(keep a: String) -> fn() -> i64 {\n    return fn { a.bytes.len() }\n}\n",
+        lent: "    println(apply(fn { s.bytes.len() }))\n",
         kept: "    let c = counter(s)\n    println(c())\n",
     })
     all.push(Position {
@@ -196,8 +199,10 @@ fn om_program(form: String, mode: String, p: Position) -> String {
 
 fn main() throws {
     let mut list = false
+    let mut checked = false
     for a in cli::args() {
         if a == "--list" { list = true }
+        if a == "--check" { checked = true }
     }
     let dir = "tests/compiler/tests"
     let mut written = 0
@@ -218,11 +223,20 @@ fn main() throws {
                 let text = om_program(form, mode, p)
                 let old = fs::read_to_string(path, fs::Root::Anywhere) catch { "" }
                 if old != text {
-                    fs::write(path, fs::Root::Anywhere, text)
+                    if checked {
+                        println(f"{path} is not what the script writes")
+                    } else {
+                        fs::write(path, fs::Root::Anywhere, text)
+                    }
                     written += 1
                 }
             }
         }
+    }
+    if checked {
+        if written == 0 { return }
+        println("write the change into the rows of scripts/ownership_matrix.nika and run it, the programs are its output")
+        process::exit(1)
     }
     for o in open {
         println(f"open: ownership_matrix_{o.cell}: {o.why}")

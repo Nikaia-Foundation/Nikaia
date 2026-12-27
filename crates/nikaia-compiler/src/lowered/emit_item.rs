@@ -304,6 +304,11 @@ impl EmitState {
                     }
                 }
                 out.push("}\n");
+                let leaves = emit_item_constants(world, variants);
+                if leaves != "" && self.facts.constant_boxes.types.contains(nikaia_std::index::as_text(&enum_name)) {
+                    out.push(test_gate);
+                    out.push(&format!("#[automatically_derived]\nunsafe impl{} nikaia_std::block::Constants for {}{} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {} }}\n    }}\n}}\n", params, escaped_name(&enum_name), params, leaves));
+                }
                 if !variants.is_empty() {
                     let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
                     for variant in variants.iter() {
@@ -711,7 +716,7 @@ impl EmitState {
         }
         emit_seeds_leave(&mut walk.place);
         out.push("}\n");
-        for method in copied { self.emit_item_shape_walk_copies(world, walk, out, host, &method, target, &head_parts, lifetimes, borrows, hidden)?; }
+        for method in copied.iter() { self.emit_item_shape_walk_copies(world, walk, out, host, method, target, &head_parts, lifetimes, borrows, hidden)?; }
         Ok(())
     }
     pub(crate) fn emit_item_kept_views(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Item) -> collections::BTreeSet<String> {
@@ -1137,8 +1142,8 @@ pub(crate) fn emit_item_package_traits(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
 
 pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, String)], vis: &str, borrowing: &collections::BTreeSet<String>) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
-    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    let mut kept: Vec<&'static str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
+    let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut kept: Vec<&'static str> = vec![];
     let mut k: i64 = 0;
     while k < count {
         own.push_in(if k == 0 { String::from("'a") } else { format!("'a{}", k) }, nikaia_std::block::place::Block);
@@ -1163,8 +1168,8 @@ pub(crate) fn emit_item_copied(name: &str, lifetimes: i64, fields: &[(String, St
 
 pub(crate) fn emit_item_owned(name: &str, lifetimes: i64, fields: &[(String, String)]) -> String {
     let count = if lifetimes > 0 { lifetimes } else { 1 };
-    #[allow(unused_mut)] let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    #[allow(unused_mut)] let mut lasting: Vec<&'static str> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut own = own;
+    let mut own: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut lasting: Vec<&'static str> = vec![];
     let mut k: i64 = 0;
     while k < count {
         own.push_in(if k == 0 { String::from("'a") } else { format!("'a{}", k) }, nikaia_std::block::place::Block);
@@ -1259,5 +1264,20 @@ pub(crate) fn emit_item_trait_types(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
 pub(crate) fn emit_item_handed(handles: &[String], given: String) -> String {
     if nikaia_std::list::contains(&handles, &given) { return format!("core::ptr::read(&*{})", given); }
     given
+}
+
+pub(crate) fn emit_item_constants(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, variants: &[EnumVariant]) -> String {
+    let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for variant in variants.iter() {
+        match &variant.fields {
+            VariantFields::Unit => {
+                let vname = escaped_name(&emit_text(world, variant.name));
+                arms.push_in(format!("Self::{} => Some(const {{ &raw const *&Self::{} }})", vname, vname), nikaia_std::block::place::Block);
+            },
+            _ => { },
+        }
+    }
+    if !arms.is_empty() && (arms.len() as i64) < variants.len() as i64 { arms.push_in(String::from("_ => None"), nikaia_std::block::place::Block); }
+    nikaia_std::block::Text::from(arms.join(", "))
 }
 

@@ -1,0 +1,36 @@
+// A list an arm binds and stores is the caller's, also beside a number and under a name used twice (#4981).
+
+struct P { n: i64, xs: Vec[i64] }
+
+struct H { xs: Vec[i64], n: i64 }
+
+enum Ex { Num(i64), Txt(Vec[i64], i64) }
+
+fn beside(e: Ex) -> H {
+	return match e {
+		Ex::Txt(x, n) => H { xs: x, n: n },
+		Ex::Num(x) => H { xs: [], n: x },
+	}
+}
+
+fn named_twice(p: P, e: Ex) -> H {
+	let n = p.xs
+	match e {
+		Ex::Num(n) => {
+			if n > 100 {
+				return H { xs: [], n: n }
+			}
+		},
+		else => {},
+	}
+	return H { xs: n, n: 0 }
+}
+
+fn main() throws {
+	let e = Ex::Num(4)
+	let p = P { n: 1, xs: [1] }
+	println(named_twice(p, e).n)
+	println(p.n)
+	println(beside(e).n)
+	println(beside(e).n)
+}

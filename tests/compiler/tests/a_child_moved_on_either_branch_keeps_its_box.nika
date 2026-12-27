@@ -1,8 +1,9 @@
 // #4763 (ADR-246 D2, D3): a child one branch moves into the rebuilt node and
 // the other branch hands to a call stays shut at the arm's start. The branch
 // that keeps it takes the box bare; the branch that hands it on opens it
-// there. Inserting 1 under 3 under 5 asks for the two boxes of the new leaf
-// and one for each node rebuilt on the spine, none for a child put back.
+// there. Inserting 1 under 3 under 5 asks for one box for each node rebuilt
+// on the spine, none for a child put back and none for the leaves without
+// values (ADR-246 D6).
 use std::mem
 
 enum Tree { Leaf, Node(Tree, i64, Tree) }

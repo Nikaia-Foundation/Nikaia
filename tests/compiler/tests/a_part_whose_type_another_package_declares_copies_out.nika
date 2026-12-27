@@ -1,0 +1,104 @@
+// An enum of another package whose variants hold nothing copies too (#4868):
+// a part of that type handed back leaves the parameter the caller's, whether
+// the struct is the package's or this one's. One that holds a list is given up.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn lib_source() -> String {
+	let lines = ["pub enum Kind { A, B }",
+		"",
+		"pub enum Held { None, Texts(Vec[String]) }",
+		"",
+		"pub struct In {",
+		"\tpub kind: Kind,",
+		"\tpub held: Held,",
+		"\tpub name: String,",
+		"}",]
+	return lines.join("\n")
+}
+
+fn app_source() -> String {
+	let lines = ["use lib",
+		"",
+		"struct Mine { kind: lib::Kind, i: lib::In }",
+		"",
+		"fn theirs(i: lib::In) -> lib::Kind {",
+		"\treturn i.kind",
+		"}",
+		"",
+		"fn mine(m: Mine) -> lib::Kind {",
+		"\treturn m.kind",
+		"}",
+		"",
+		"fn deep(m: Mine) -> lib::Kind {",
+		"\treturn m.i.kind",
+		"}",
+		"",
+		"fn main() throws {",
+		"\tlet i = lib::In { kind: lib::Kind::B, held: lib::Held::None, name: \"x\" }",
+		"\tprintln(theirs(i) == lib::Kind::B)",
+		"\tprintln(i.name)",
+		"\tlet m = Mine { kind: lib::Kind::A, i: i }",
+		"\tprintln(mine(m) == lib::Kind::A)",
+		"\tprintln(deep(m) == lib::Kind::B)",
+		"\tprintln(m.i.name)",
+		"}",]
+	return lines.join("\n")
+}
+
+fn kept_source() -> String {
+	let lines = ["use lib",
+		"",
+		"fn held(i: lib::In, given: bool) -> lib::Held {",
+		"\treturn if given { i.held } else { lib::Held::None }",
+		"}",
+		"",
+		"fn main() throws {",
+		"\tlet i = lib::In { kind: lib::Kind::B, held: lib::Held::None, name: \"x\" }",
+		"\tprintln(held(i, true) == lib::Held::None)",
+		"\tprintln(i.name)",
+		"}",]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/lib.nika",
+		tmp,
+		lib_source(),
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	for source in [app_source(), kept_source()] {
+		fs::write("app/src/main.nika", tmp, source)
+		let ran = process::command(toolchain(), ["run"]).dir(tmp.join("app").path().to_text()).env(
+			"RUST_BACKTRACE",
+			"0",
+		).run()
+		println(f"{ran.stdout.trim()}\nexit {ran.code}")
+		for line in ran.stderr.lines() {
+			if line.contains("NK") {
+				println(line.trim())
+			}
+		}
+	}
+}
