@@ -92,6 +92,8 @@ pub(crate) fn emit_item_receiver(given: Option<&Receiver>) -> String {
 
 pub(crate) fn emit_item_summed(parts: &[String]) -> String { if parts.is_empty() { String::from("0") } else { nikaia_std::block::Text::from(parts.join(" + ")) } }
 
+pub(crate) fn emit_item_holds_self(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, inside: bool) -> bool { (inside || ty.is_nullable) && !ty.is_tuple && emit_text(world, ty.name) == "Self" || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { emit_item_holds_self(world, part, true) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
 impl EmitState {
     pub(crate) fn emit_item_carries(&self, at: i64) -> collections::BTreeSet<String> {
         let found = match self.carries_input.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeSet::new() };
@@ -460,7 +462,9 @@ impl EmitState {
                 let mut declared: Vec<String> = vec![];
                 if self.keeping_traits.contains(nikaia_std::index::as_text(&(emit_text(world, name)))) { declared.push(String::from("'a")); }
                 declared.reserve(generics.iter().size_hint().0); for g in generics.iter() { declared.push(self.emit_item_bounded(world, walk, host, g)); }
-                out.push(&format!("{}trait {}{} {{\n", vis, escaped_name(&emit_text(world, name)), emit_angled(&declared)));
+                let sized = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| { method.node.ret_type.is_some() && emit_item_holds_self(world, match method.node.ret_type.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false }, method.node.can_throw) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match method.node.args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { emit_item_holds_self(world, &arg.ty, false) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                let over = if sized { ": Sized" } else { "" };
+                out.push(&format!("{}trait {}{}{} {{\n", vis, escaped_name(&emit_text(world, name)), emit_angled(&declared), over));
                 for t in types.iter() { out.push(&format!("    type {};\n", self.emit_item_bounded(world, walk, host, t))); }
                 for method in methods.iter() {
                     let st = out.mark();
