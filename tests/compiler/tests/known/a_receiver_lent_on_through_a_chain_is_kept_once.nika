@@ -1,0 +1,97 @@
+// Known defect: A receiver a chain cuts views from, or lends on whole, is put in the keep twice (#5604)
+//
+// The struct a chain begins with lives in the keep once (ADR-tether-v1 D2,
+// D24): where a method of `std` cuts the text further (`.trim()`), and where a
+// method or a function hands the struct on as `ref Tree`, which is a view of
+// it and no struct of its own.
+struct Tree {
+	name: String,
+	n: i64,
+}
+
+impl Tree {
+	fn label(self) -> String {
+		return self.name
+	}
+
+	fn me(self) -> ref Tree {
+		return self
+	}
+
+	fn copy(self) -> Tree {
+		return self.clone()
+	}
+}
+
+fn made(name: String) -> Tree {
+	return Tree { name: name.clone(), n: 1 }
+}
+
+fn same(t: Tree) -> ref Tree {
+	return t
+}
+
+fn returned(n: i64) -> String {
+	return made(f" returned {n} ").me().label()
+}
+
+fn returned_cut(n: i64) -> String {
+	let cut = made(f" returned {n} ").me().label().trim()
+	return cut
+}
+
+fn main() throws {
+	let mut cut = "x"
+	if cut == "x" {
+		cut = made(" cut ").label().trim()
+	}
+	print(cut)
+	let mut kept = "x"
+	for i in 0..<2 {
+		kept = made(f"me {i}").me().label()
+	}
+	print(kept)
+	for i in 0..<2 {
+		kept = made(f" both {i} ").me().label().trim()
+	}
+	print(kept)
+	for i in 0..<2 {
+		kept = same(made(f"same {i}")).label()
+	}
+	print(kept)
+	for i in 0..<2 {
+		let t = made(f"local {i}")
+		let v = t.me()
+		kept = v.label()
+	}
+	print(kept)
+	for i in 0..<2 {
+		let v = same(made(f"view {i}"))
+		kept = v.label()
+	}
+	print(kept)
+	for i in 0..<2 {
+		kept = made(f"copy {i}").me().copy().label()
+	}
+	print(kept)
+	for i in 0..<2 {
+		let t = made(f"named {i}")
+		let v = t.me()
+		kept = v.copy().label()
+	}
+	print(kept)
+	for i in 0..<2 {
+		let t = made(f"bound {i}")
+		let v = same(t)
+		let c = v.copy()
+		kept = c.label()
+	}
+	print(kept)
+	let mut all: Vec[ref String] = []
+	for i in 0..<3 {
+		all.push(made(f"p{i}").me().label())
+	}
+	print(all.join(","))
+	print(f"[{returned(1)}]")
+	print(f"[{returned_cut(2)}]")
+}
