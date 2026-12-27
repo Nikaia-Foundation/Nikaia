@@ -3834,6 +3834,88 @@ fn a_call_among(expr: ref Expr, calls: ref collections::BTreeSet[i64]) -> bool s
 	}
 }
 
+// The name `read` calls at `site`, a method's with its dot.
+fn called_at(world: ref CheckWorld, read: ref Expr, site: i64) -> String sync {
+	for inner in visited_in_expr(read) {
+		if id_of(inner) as i64 != site { continue }
+		match inner {
+			Expr::Call { func, .. } => match func {
+				Expr::Variable(symbol, _) => return f"{world.words.resolve(symbol)}",
+				else => {},
+			},
+			Expr::MethodCall { method, .. } => return f".{world.words.resolve(method)}",
+			else => {},
+		}
+	}
+	return ""
+}
+
+// Whether every way `way` may end hands on a literal or a call whose copy is
+// only read, and so may be a view; the calls go into `sites`, their names into
+// `called`. `chosen`: `way` is the arm of a choice, whose block drops what was
+// made for the call.
+fn a_way_read_at_once(
+	world: ref CheckWorld,
+	whole: ref Expr,
+	way: ref Expr,
+	candidates: ref collections::BTreeMap[String, i64],
+	chosen: bool,
+	mut sites: Vec[i64],
+	mut called: collections::BTreeSet[String],
+) -> bool sync {
+	match way {
+		Expr::If { then_branch, else_branch, .. } => {
+			let other = else_branch ?? return false
+			let first = reread_tail(then_branch) ?? return false
+			let second = reread_tail(other) ?? return false
+			if !a_way_read_at_once(world, whole, first, candidates, true, sites, called) {
+				return false
+			}
+			return a_way_read_at_once(world, whole, second, candidates, true, sites, called)
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				// What a pattern binds may be what the call is given.
+				if pattern_names(world, arm.pattern).len() > 0 { return false }
+				if !a_way_read_at_once(world, whole, arm.body, candidates, true, sites, called) {
+					return false
+				}
+			}
+			return true
+		},
+		Expr::Block(block, _) => {
+			let tail = reread_tail(block) ?? return false
+			return a_way_read_at_once(world, whole, tail, candidates, true, sites, called)
+		},
+		else => {},
+	}
+	if chosen {
+		if a_fallback_of_a_literal(way) { return true }
+		if handed_copy_read(world, way, candidates, false) == null { return false }
+	}
+	let site = handed_copy_read_in(world, whole, way, candidates) ?? return false
+	sites.push(site)
+	called.insert(called_at(world, way, site))
+	return true
+}
+
+// The calls `read` hands on to be read in `whole`: its own, or those of the
+// arms of an `if` or a `match`. The arms agree on a view or on a copy (NK1245),
+// so one arm that needs its copy keeps them all, and so do two functions, of
+// which one may keep its copy for another reader.
+fn ways_read_at_once(
+	world: ref CheckWorld,
+	whole: ref Expr,
+	read: ref Expr,
+	candidates: ref collections::BTreeMap[String, i64],
+) -> Vec[i64] sync {
+	let mut sites: Vec[i64] = []
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	if !a_way_read_at_once(world, whole, read, candidates, false, sites, called) { return [] }
+	if called.len() > 1 { return [] }
+	return sites
+}
+
 // **The calls `expr` reads on the spot and keeps nothing of** (#4980): a
 // comparison, a hole of a text, what is printed, a question about a text or a
 // list, what a function of this program only reads.
@@ -3861,19 +3943,18 @@ fn copies_read_at_once(
 				|| op == BinaryOp::Gt
 				|| op == BinaryOp::Ge {
 				for side in [lhs, rhs] {
-					found.push(handed_copy_read_in(world, expr, side, candidates) ?? continue)
+					for site in ways_read_at_once(world, expr, side, candidates) { found.push(site) }
 				}
 			}
 		},
 		Expr::LitInterpolated { parts, .. } => {
 			for part in parts {
 				match part {
-					FPart::Hole { expr: hole, .. } => found.push(handed_copy_read_in(
-						world,
-						expr,
-						hole,
-						candidates,
-					) ?? continue),
+					FPart::Hole { expr: hole, .. } => {
+						for site in ways_read_at_once(world, expr, hole, candidates) {
+							found.push(site)
+						}
+					},
 					else => {},
 				}
 			}
@@ -3883,18 +3964,15 @@ fn copies_read_at_once(
 				match world.words.resolve(symbol) {
 					"print" | "println" | "eprint" | "eprintln" => {
 						for arg in args {
-							found.push(handed_copy_read(world, arg, candidates, true) ?? continue)
+							for site in ways_read_at_once(world, arg, arg, candidates) { found.push(site) }
 						}
 					},
 					name => {
 						for at in 0..<args.len() {
 							if !handed_only_to_read(world, name, args, at) { continue }
-							found.push(handed_copy_read_in(
-								world,
-								expr,
-								args[at],
-								candidates,
-							) ?? continue)
+							for site in ways_read_at_once(world, expr, args[at], candidates) {
+								found.push(site)
+							}
 						}
 					},
 				}
@@ -3907,12 +3985,9 @@ fn copies_read_at_once(
 			if ledger_candidates(world.own, world.own_methods, called).len() > 0 { return found }
 			match called {
 				"len" | "is_empty" | "starts_with" | "ends_with" | "contains" => {
-					found.push(handed_copy_read_in(
-						world,
-						expr,
-						receiver,
-						candidates,
-					) ?? return found)
+					for site in ways_read_at_once(world, expr, receiver, candidates) {
+						found.push(site)
+					}
 				},
 				else => {},
 			}
