@@ -225,15 +225,13 @@ fn emit_flow_a_simd_call(world: ref EmitWorld, node: ref Expr) -> bool {
 	}
 }
 
-/// Whether a struct literal stands at the head of `node` (D39): Rust refuses one
-/// unbracketed in a `match` scrutinee, so the guarded half of a `catch` is then
-/// written in brackets.
-fn emit_flow_struct_headed(node: ref Expr) -> bool {
+/// Whether `node` is a struct literal (D39): Rust refuses one unbracketed in a
+/// `match` scrutinee. One further in, at the start of a call or a field read,
+/// is bracketed where it is written (`emit_core_postfix_base`).
+fn emit_flow_a_struct_literal(node: ref Expr) -> bool {
 	return match node {
 		Expr::StructLit { .. } => true,
 		Expr::With { .. } => true,
-		Expr::MethodCall { receiver, .. } => emit_flow_struct_headed(receiver),
-		Expr::Field { base, .. } => emit_flow_struct_headed(base),
 		else => false,
 	}
 }
@@ -244,11 +242,6 @@ fn emit_flow_new_slot(mut walk: EmitWalk) -> String {
 	walk.slot_count += 1
 	walk.slots.push(slot.clone())
 	return slot
-}
-
-/// The same of a receiver that may not be there.
-fn emit_flow_struct_headed_on(node: ref Expr?) -> bool {
-	return emit_flow_struct_headed(node ?? return false)
 }
 
 fn emit_flow_a_lit_str(node: ref Expr) -> bool {
@@ -303,6 +296,20 @@ fn emit_flow_a_place(node: ref Expr) -> bool {
 		Expr::Field { base, .. } => emit_flow_a_place(base),
 		else => false,
 	}
+}
+
+/// Whether a written type holds a view, code, or a counted value, whose count
+/// is found elsewhere, anywhere in it.
+fn emit_flow_says_a_view(world: ref EmitWorld, ty: ref Type) -> bool {
+	if ty.is_view || ty.is_slice || ty.code != null || is_hull(emit_text(world, ty.name)) {
+		return true
+	}
+	for part in ty.generics {
+		if emit_flow_says_a_view(world, part) {
+			return true
+		}
+	}
+	return false
 }
 
 fn emit_flow_an_empty_list(node: ref Expr) -> bool {
@@ -363,6 +370,36 @@ impl EmitState {
 	fn emit_flow_result(ref self, key: i64) -> String {
 		let found = self.facts.kept_results.get(key) ?? return "_"
 		return found.clone()
+	}
+
+	/// The result the type a `let` writes for the lambda it only calls says
+	/// (#4870), or `null`: none written, or one with a view or a counted value
+	/// in it, whose lifetime or count is Rust's to infer.
+	fn emit_flow_let_result[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		key: i64,
+	) -> String? {
+		let written: ref Type = self.facts.run_let_types.get(key) ?? return null
+		let code: ref Code = written.code ?? return null
+		if code.result == null {
+			return "()"
+		}
+		let result: ref Type = code.result ?? return null
+		if emit_flow_says_a_view(world, result) {
+			return null
+		}
+		return self.emit_core_ty_counted(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			result,
+			EmitLifetimes::Elided,
+			Count::Atomic,
+		)
 	}
 
 	/// The hulls a kept lambda captures, each a handle of its own (ADR-230 D4).
@@ -585,6 +622,19 @@ impl EmitState {
 		if self.facts.moving_lambdas.contains(node_key(node)) {
 			out.push("move ")
 		}
+		// **A `mut` parameter of a lambda a `let` binds is its own value**
+		// (#4870) unless the type lends it `mut`, as a kept lambda's is.
+		let mut own: Vec[winnow_grammar::Symbol] = []
+		let lent_as: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
+		if lent_as.len() == params.len() {
+			let mut which = 0
+			for p in params {
+				if mutable.contains(p) && lent_mut(lent_as[which]) == null {
+					own.push(p)
+				}
+				which += 1
+			}
+		}
 		// **`filter` is handed a reference to its item** (ADR-231 D2): where the
 		// item copies, the pattern takes it out.
 		let pattern = self.facts.filter_patterns.contains(node_key(node))
@@ -637,7 +687,13 @@ impl EmitState {
 			// its parameters' types are written, as nothing else says them.
 			let by_use: Vec[Ty] = self.facts.lambda_params_by_use.get(node_key(node))?.clone() ?? []
 			let types = self.emit_flow_param_types(world, walk, host, names.len(), by_use)
-			out.push(f"|{emit_flow_typed_names(names, types).join(", ")}| ")
+			let typed = emit_flow_typed_names(names, types)
+			let mut bound: Vec[String] = []
+			for (p, name) in params.iter().zip(typed.iter()) {
+				let mut_word = if own.contains(p) { "mut " } else { "" }
+				bound.push(f"{mut_word}{name}")
+			}
+			out.push(f"|{bound.join(", ")}| ")
 		}
 		// **The `mut` ones reach inward** (ADR-281 D12), and the list is the
 		// enclosing one plus this lambda's rather than this lambda's alone.
@@ -646,7 +702,7 @@ impl EmitState {
 		let copied = self.facts.copied_entry_lambdas.contains(node_key(node)) && names.len() == 1
 		let mut changed: Vec[winnow_grammar::Symbol] = scope.changed.clone()
 		for each in mutable {
-			if !copied {
+			if !copied && !own.contains(each) {
 				changed.push(each.clone())
 			}
 		}
@@ -677,6 +733,9 @@ impl EmitState {
 		// **Code that hands back nothing drops the body's value** (#1321),
 		// as a named function without a result type does.
 		let valueless = self.facts.valueless_lambdas.contains(node_key(node))
+		// **A `let` that writes the lambda's type says its result here**
+		// (#4870), as the annotation is not written.
+		let said = self.emit_flow_let_result(world, walk, host, node_key(node))
 		let value_tail = if valueless { EmitTail::Statement } else { EmitTail::Value }
 		let return_tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
 		// **A body that leaves at its end has no `Ok` after it** (#1369).
@@ -702,6 +761,11 @@ impl EmitState {
 					channel: channel.clone(),
 					fails_with: thrown.clone(),
 				}
+			} else if self.facts.lambda_params_by_use.contains_key(node_key(node)) {
+				// **One a `let` binds names the box a parameter of code fails
+				// in** (#4870): no call around it says it.
+				let handed = said ?? "_"
+				out.push(f"-> {self.rust_result()}<{handed}, std::boxed::Box<dyn std::error::Error>> ")
 			}
 			out.push(f"{{ {again}")
 			out.push(if leaves { "" } else { "let __nikaia_done = " })
@@ -724,6 +788,9 @@ impl EmitState {
 				out.push(" }")
 			}
 			return
+		}
+		if said != null && !copied {
+			out.push(f"-> {said ?? "_"} ")
 		}
 		self.emit_flow_block_opened(
 			world,
@@ -2309,7 +2376,7 @@ impl EmitState {
 		} else {
 			guarded = guarded with { breaks_to: -1 }
 		}
-		let bracketed = emit_flow_struct_headed(guarded_expr)
+		let bracketed = emit_flow_a_struct_literal(guarded_expr)
 		if bracketed && !wrapped {
 			out.push("(")
 		}

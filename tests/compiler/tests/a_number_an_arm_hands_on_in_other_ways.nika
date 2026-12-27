@@ -1,0 +1,85 @@
+// A copied number an arm binds keeps nothing through a second name, a struct pattern, a field or a rebuilt enum (#4981).
+
+struct W { n: i64 }
+struct P { n: i64, name: String }
+enum Ex { Num(i64), Neg(Ex), Pt(P) }
+fn wrap(e: Ex) -> W {
+	return match e {
+		Ex::Num(n) => W { n: n },
+		else => W { n: 0 },
+	}
+}
+fn into(e: Ex, mut out: Vec[i64]) {
+	match e {
+		Ex::Num(n) => out.push(n),
+		else => {},
+	}
+}
+fn by_let(e: Ex) -> W {
+	return match e {
+		Ex::Num(n) => {
+			let m = n
+			W { n: m }
+		},
+		else => W { n: 0 },
+	}
+}
+fn of_struct(p: P) -> W {
+	return match p {
+		P { n, .. } => W { n: n },
+	}
+}
+fn of_a_field(e: Ex, mut out: Vec[i64]) {
+	match e {
+		Ex::Pt(p) => out.push(p.n),
+		else => {},
+	}
+}
+fn same(e: Ex) -> Ex {
+	return match e {
+		Ex::Num(n) => Ex::Num(n),
+		Ex::Neg(x) => Ex::Neg(same(x)),
+		else => Ex::Num(0),
+	}
+}
+fn all(xs: Vec[i64], mut out: Vec[i64]) {
+	for x in xs {
+		out.push(x)
+	}
+}
+fn of_let(p: P, mut out: Vec[i64]) {
+	let n = p.n
+	out.push(n)
+}
+fn some(x: i64?, mut out: Vec[i64]) {
+	match x {
+		null => {},
+		y => out.push(y),
+	}
+}
+fn main() throws {
+	let e = Ex::Neg(Ex::Num(4))
+	let f = Ex::Num(5)
+	println(f"{wrap(f).n} {wrap(f).n} {by_let(f).n} {by_let(f).n}")
+	let mut out: Vec[i64] = []
+	into(f, out)
+	into(f, out)
+	let p = P { n: 3, name: "x" }
+	println(f"{of_struct(p).n} {of_struct(p).n}")
+	of_let(p, out)
+	of_let(p, out)
+	let g = Ex::Pt(p)
+	of_a_field(g, out)
+	of_a_field(g, out)
+	let s = same(e)
+	let r = same(e)
+	match s { Ex::Neg(x) => println(wrap(x).n), else => println("no") }
+	match r { Ex::Neg(x) => println(wrap(x).n), else => println("no") }
+	let xs = [1, 2]
+	all(xs, out)
+	all(xs, out)
+	let o: i64? = 9
+	some(o, out)
+	some(o, out)
+	println(out.len())
+}

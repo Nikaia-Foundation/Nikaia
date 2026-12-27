@@ -603,12 +603,13 @@ pub struct CheckPackage {
     pub names_read: CheckNamesRead,
     pub walks_fields: collections::BTreeMap<String, String>,
     pub boxed_members: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub constant_boxes: ConstantBoxes,
     pub callees: collections::BTreeMap<String, CheckCallee>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckPackage {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.names_read) + nikaia_std::__nikaia_deep_size!(self.walks_fields) + nikaia_std::__nikaia_deep_size!(self.boxed_members) + nikaia_std::__nikaia_deep_size!(self.callees)
+        nikaia_std::__nikaia_deep_size!(self.names_read) + nikaia_std::__nikaia_deep_size!(self.walks_fields) + nikaia_std::__nikaia_deep_size!(self.boxed_members) + nikaia_std::__nikaia_deep_size!(self.constant_boxes) + nikaia_std::__nikaia_deep_size!(self.callees)
     }
 }
 

@@ -1,0 +1,14 @@
+warning: Variable does not need to be mutable.
+   --> tests/a_match_in_a_match_reads_the_name_it_was_given.nika:47:2
+    |
+ 47 | 	let mut c = list()
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: Remove this `mut`.
+warning: Variable does not need to be mutable.
+   --> tests/a_match_in_a_match_reads_the_name_it_was_given.nika:65:2
+    |
+ 65 | 	let mut c = list()
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: Remove this `mut`.

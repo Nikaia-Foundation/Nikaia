@@ -1,0 +1,12 @@
+// Known defect: Reading a text that `with` moved out of its operand ends in NK1343 instead of NK2105 (#5142)
+
+struct Row {
+	text: String,
+	n: i64,
+}
+
+fn main() throws {
+	let b = Row { text: f"a{1}", n: 0 }
+	let w = b with { n: 1 }
+	println(f"{w.text} {b.text}")
+}

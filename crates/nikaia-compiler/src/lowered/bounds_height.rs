@@ -411,7 +411,7 @@ pub(crate) fn tall_optional(ty: &Ty, maybe: bool) -> Ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
         _ => ty.clone(),
     };
-    if maybe { Ty::Nullable(nikaia_std::block::Boxed::new(plain)) } else { plain }
+    if maybe { Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(plain)) } else { plain }
 }
 
 pub(crate) fn tall_is_optional(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }

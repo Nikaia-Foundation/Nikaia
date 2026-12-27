@@ -1,0 +1,55 @@
+// A returned list literal holds views of the parameters written in it, and of a
+// local it hands the buffer of to the caller (#4984, ADR-views-v5 D16,
+// ADR-tether-v1 D23).
+struct P { n: String }
+
+struct Q { p: ref P }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn both(a: P, b: P) -> Vec[ref P] {
+	return [a, b]
+}
+
+fn some(a: P?, b: P) -> Vec[ref P?] {
+	return [a, null, b]
+}
+
+fn two(own: ref Vec[P]) -> Vec[ref P] {
+	return [own[1], own[0]]
+}
+
+fn made() -> Vec[ref P] {
+	let a = mk("m")
+	return [a]
+}
+
+fn named() -> Vec[ref P] {
+	let a = mk("v")
+	let v: Vec[ref P] = [a]
+	return v
+}
+
+fn an_element() -> Vec[ref P] {
+	let l = [mk("z")]
+	return [l[0]]
+}
+
+fn a_field() -> Q {
+	let a = mk("q")
+	return Q { p: a }
+}
+
+fn main() throws {
+	let a = mk("a")
+	let b = mk("b")
+	println(f"{both(a, b)[1].n} {a.n}")
+	for v in some(a, b) {
+		println(v?.n ?? "none")
+	}
+	let own = [mk("c"), mk("d")]
+	println(f"{two(own)[0].n} {own[0].n}")
+	println(f"{made()[0].n} {named()[0].n} {an_element()[0].n} {a_field().p.n}")
+}

@@ -22,7 +22,7 @@ impl nikaia_std::block::DeepSize for GivenUp {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_places(program: &Program, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, give_ups: &mut VcGiveUps, plans: &mut collections::BTreeMap<String, BufferPlan>) -> bool {
+pub(crate) fn given_up_places(program: &Program, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, give_ups: &mut VcGiveUps, plans: &mut collections::BTreeMap<String, BufferPlan>) -> bool {
     if give_ups.kept.is_empty() { return false; }
     let wanted: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match give_ups.kept.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut placed = false;
@@ -54,7 +54,7 @@ pub(crate) fn given_up_places(program: &Program, facts: &CheckFacts, ask: &VcAsk
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn given_up_in(key: &str, body: &Block, wanted: &[i64], facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, give_ups: &mut VcGiveUps, plans: &mut collections::BTreeMap<String, BufferPlan>) -> bool {
+pub(crate) fn given_up_in(key: &str, body: &Block, wanted: &[i64], facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, give_ups: &mut VcGiveUps, plans: &mut collections::BTreeMap<String, BufferPlan>) -> bool {
     let mut plan = match match plans.get(nikaia_std::index::as_text(&key)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -88,7 +88,7 @@ pub(crate) fn given_up_in(key: &str, body: &Block, wanted: &[i64], facts: &Check
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn given_up_read_from(block: &Block, j: i64, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<GivenUp> {
+pub(crate) fn given_up_read_from(block: &Block, j: i64, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<GivenUp> {
     let stmt = match block.stmts.get::<usize>(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let (names, value, ty) = match &stmt.node {
         Stmt::Let { names, value, ty, .. } => (&(names)[..], value, ty),
@@ -114,7 +114,7 @@ pub(crate) fn given_up_read_from(block: &Block, j: i64, facts: &CheckFacts, ask:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_fits(found: &GivenUp, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+pub(crate) fn given_up_fits(found: &GivenUp, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     if !found.lends || found.given.is_empty() { return false; }
     let changed = found.changed;
     if changed.is_some() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.given.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 <= nikaia_std::index::or(changed, || 0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
@@ -125,7 +125,7 @@ pub(crate) fn given_up_fits(found: &GivenUp, ask: &VcAsk<'_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_owned(ty: &Ty, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, seen: &[String]) -> bool {
+pub(crate) fn given_up_owned(ty: &Ty, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, seen: &[String]) -> bool {
     let mut ty = ty;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -171,7 +171,7 @@ pub(crate) fn given_up_literals(value: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_borrowed(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+pub(crate) fn given_up_borrowed(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     match value {
         Expr::LitStr { .. } => true,
         _ => given_up_either(value, ask),
@@ -180,7 +180,7 @@ pub(crate) fn given_up_borrowed(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_either(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+pub(crate) fn given_up_either(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     match value {
         Expr::MethodCall { method, .. } => { let method = *method; ask.names.resolve(method) == "into_either" },
         _ => false,
@@ -189,7 +189,7 @@ pub(crate) fn given_up_either(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_is(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> bool {
+pub(crate) fn given_up_is(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> bool {
     let name = match expr {
         Expr::Variable(name, _) => { let name = *name; ask.names.resolve(name) },
         _ => return false,
@@ -208,7 +208,7 @@ pub(crate) fn given_up_is(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_part(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> bool {
+pub(crate) fn given_up_part(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> bool {
     match expr {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); given_up_is(base, facts, ask, found) || given_up_part(base, facts, ask, found) },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); given_up_is(base, facts, ask, found) || given_up_part(base, facts, ask, found) },
@@ -219,7 +219,7 @@ pub(crate) fn given_up_part(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_stmt(stmt: &Spanned<Stmt>, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
+pub(crate) fn given_up_stmt(stmt: &Spanned<Stmt>, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
     let at = stmt.span.start as i64;
     match &stmt.node {
         Stmt::Let { value, .. } => {
@@ -263,11 +263,11 @@ pub(crate) fn given_up_stmt(stmt: &Spanned<Stmt>, facts: &CheckFacts, ask: &VcAs
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_block(block: &Block, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) { for stmt in block.stmts.iter() { given_up_stmt(stmt, facts, ask, &mut &mut *holes_of, found); } }
+pub(crate) fn given_up_block(block: &Block, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) { for stmt in block.stmts.iter() { given_up_stmt(stmt, facts, ask, &mut &mut *holes_of, found); } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_value(expr: &Expr, lent: bool, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
+pub(crate) fn given_up_value(expr: &Expr, lent: bool, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
     if given_up_is(expr, facts, ask, &found) {
         found.lends = found.lends && lent;
         return;
@@ -284,7 +284,7 @@ pub(crate) fn given_up_value(expr: &Expr, lent: bool, facts: &CheckFacts, ask: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_copies(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> bool {
+pub(crate) fn given_up_copies(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> bool {
     let ty = match given_up_type(expr, facts, ask, found) { Some(__nikaia_value) => __nikaia_value, None => return false };
     match ty {
         Ty::Named { ref name, view: false, .. } => given_up_plain(name),
@@ -294,7 +294,7 @@ pub(crate) fn given_up_copies(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_type(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> Option<Ty> {
+pub(crate) fn given_up_type(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &GivenUp) -> Option<Ty> {
     if given_up_is(expr, facts, ask, found) { return Some(found.ty.clone()); }
     let (base, name) = match expr {
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, ask.names.resolve(name)) },
@@ -312,7 +312,7 @@ pub(crate) fn given_up_type(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_read(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
+pub(crate) fn given_up_read(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
     if check_visit_has_holes(expr) { for hole in holes_of(expr) { given_up_read(&hole, facts, ask, &mut &mut *holes_of, found); } }
     match expr {
         Expr::Variable(_, _) => { return; },
@@ -384,11 +384,11 @@ pub(crate) fn given_up_read(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_unasked(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) { if vc_names_in(expr, &found.name, ask, &mut *holes_of) { found.lends = false; } }
+pub(crate) fn given_up_unasked(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) { if vc_names_in(expr, &found.name, ask, &mut *holes_of) { found.lends = false; } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_args(args: &[Expr], facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
+pub(crate) fn given_up_args(args: &[Expr], facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
     for arg in args.iter() {
         let node = node_key(arg);
         if facts.mut_args.contains(&node) && (given_up_is(arg, facts, ask, &found) || given_up_part(arg, facts, ask, &found)) {
@@ -402,7 +402,7 @@ pub(crate) fn given_up_args(args: &[Expr], facts: &CheckFacts, ask: &VcAsk<'_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_receiver(receiver: &Expr, method: &str, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
+pub(crate) fn given_up_receiver(receiver: &Expr, method: &str, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
     if given_up_is(receiver, facts, ask, &found) || given_up_part(receiver, facts, ask, &found) {
         let node = node_key(receiver);
         let taken = facts.consumed_last_uses.contains(&node) || given_up_takes(node, facts, ask);
@@ -413,7 +413,7 @@ pub(crate) fn given_up_receiver(receiver: &Expr, method: &str, facts: &CheckFact
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn given_up_takes(node: i64, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+pub(crate) fn given_up_takes(node: i64, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let key = match facts.method_callees.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let contract = match *nikaia_std::index::get(&ask.own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return true } };
     vc_takes_self(contract)

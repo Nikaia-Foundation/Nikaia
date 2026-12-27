@@ -50,7 +50,24 @@ impl EmitState {
         } ::core::mem::drop(parts);
         self.is_boxed(owner, field)
     }
+    pub(crate) fn is_constant_box(&self, owner: &str, member: &str) -> bool {
+        let members = match self.facts.constant_boxes.members.get(nikaia_std::index::as_text(&(emit_base(owner)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        members.contains(nikaia_std::index::as_text(&member))
+    }
+    pub(crate) fn is_constant_box_field(&self, owner: &str, field: &str) -> bool {
+        let parts: Vec<&str> = owner.split("::").collect::<Vec<_>>();
+        if parts.len() >= 2 {
+            let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }).to_string());
+            if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) {
+                let variant = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
+                return self.is_constant_box(&ty, &boxed_member(variant, -1, field));
+            }
+        } ::core::mem::drop(parts);
+        self.is_constant_box(owner, field)
+    }
+    pub(crate) fn boxed_field_end(&self, owner: &str, field: &str) -> String { if self.is_constant_box_field(owner, field) { String::from("_or_constant") } else { String::from("") } }
     pub(crate) fn boxed_ty(&self, owner: &str, member: &str, lowered: String) -> String {
+        if self.is_constant_box(owner, member) { return format!("nikaia_std::block::Boxed<{}, true>", lowered); }
         if self.is_boxed(owner, member) { return format!("nikaia_std::block::Boxed<{}>", lowered); }
         lowered
     }

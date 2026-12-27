@@ -818,6 +818,17 @@ fn check_function_kept_names(
 					}
 				}
 			},
+			Expr::With { base, fields, .. } => {
+				leaving.push(base)
+				for field in fields {
+					match field.value {
+						null => {
+							out.insert(words.resolve(field.name).clone())
+						},
+						given => leaving.push(given),
+					}
+				}
+			},
 			Expr::ListLit { items, .. } => {
 				for item in items {
 					leaving.push(item)
@@ -2133,6 +2144,13 @@ fn check_function_tail_checks[H: CheckHost](
 					state.narrowed_reads_given_back(value)
 					if !expected.is_a_view() {
 						state.a_proved_base_given_back(world, value, shown)
+					}
+				}
+				// **`s.bytes` handed back is kept beyond the text**, as at a
+				// `return` (ADR-320 D11, #4869).
+				if !tail_view && !expected.is_a_view() {
+					for leaf in state.value_leaves(world, value) {
+						state.a_text_bytes_kept(world, leaf)
 					}
 				}
 				let mut result: Ty? = state.text_literal(world, expected, value, true)
