@@ -351,6 +351,20 @@ impl EmitState {
 					at: span.start as i64,
 				}
 			}
+			// What the receiver itself is a view into is held before it:
+			// `names().last()?.name?.trim()` holds `names()` (#5290).
+			self.emit_core_hold_chain_base(
+				world,
+				walk,
+				out,
+				host,
+				receiver,
+				-1,
+				false,
+				depth,
+				flow,
+				scope,
+			)
 			let name = f"__nikaia_held_{walk.held.len()}"
 			out.push(f"let {name} = ")
 			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
@@ -734,6 +748,33 @@ impl EmitState {
 					scope,
 				)
 			},
+			// **A `?.` call views what a method call of its name views**: under
+			// `names().last()?.name?.trim()` stands the list `names()` made.
+			// A receiver bound for itself (`held_reaches`) has its own held.
+			Expr::SafeMethod { receiver, method, .. } => {
+				if self.facts.held_reaches.contains(node_key(receiver)) {
+					return
+				}
+				let name = emit_text(world, method)
+				let views = viewed
+					|| views_what_it_is_called_on(name)
+					|| cuts_in_two(name)
+					|| name == "first"
+					|| name == "last"
+					|| name == "get"
+				self.emit_core_hold_chain_base(
+					world,
+					walk,
+					out,
+					host,
+					receiver,
+					whole,
+					views,
+					depth,
+					flow,
+					scope,
+				)
+			},
 			// **A `??` makes its value of the parts it has** (#2391): the
 			// chain inside it is held as anywhere, and a view cut from the
 			// whole, `(maybe() ?? "").split(" ")`, holds the whole where its
@@ -1089,6 +1130,7 @@ impl EmitState {
 		}
 		let mut inner = EmitOut::empty()
 		walk.hoisted_args = null
+		let opened = inner.mark()
 		inner.push("(")
 		if reached {
 			inner.push("__nikaia_it")
@@ -1114,7 +1156,7 @@ impl EmitState {
 		}
 		if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
 			inner.push(emit_async_settle(walk))
-			inner.push("?")
+			self.emit_call_leaves(walk, inner, host, scope, opened, 1, false)
 		}
 		let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
 		walk.hoisted_lets = null

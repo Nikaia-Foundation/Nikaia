@@ -1,0 +1,12 @@
+// Known defect: A method named by its path with a String parameter does not fit fn(String) (#4914)
+
+struct P { y: i64 }
+impl P {
+	fn len(t: String) -> i64 { return t.bytes.len() }
+}
+fn len(t: String) -> i64 { return t.bytes.len() }
+fn tt(f: fn(String) -> i64) -> i64 { return f("abc") }
+fn main() throws {
+	println(tt(len))
+	println(tt(P::len))
+}

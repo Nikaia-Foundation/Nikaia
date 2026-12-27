@@ -1712,6 +1712,44 @@ impl EmitState {
 		return f": {emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)}"
 	}
 
+	/// **A second name of code run in place** (`let g = f`, #5290) is no
+	/// value of its own: each read names the code. Where another binding hides
+	/// the code's name, the second name is lent it: at its own `let`, or in
+	/// front of the `let` that hides it. True where `let` is written.
+	fn emit_stmt_code_names(
+		ref self,
+		world: ref EmitWorld,
+		mut out: EmitOut,
+		names: ref Vec[winnow_grammar::Symbol],
+		value: ref Expr,
+	) -> bool {
+		for each in self.facts.code_alias_rebound.get(node_key(value))?.clone() ?? [] {
+			out.push(emit_stmt_code_lent(
+				self.emit_stmt_local(each.name),
+				self.emit_stmt_local(each.from),
+				each.kind,
+			))
+			out.push(" ")
+		}
+		let kind = self.facts.code_alias_lets.get(node_key(value)) ?? return false
+		if names.len() == 0 {
+			return false
+		}
+		match value {
+			Expr::Variable(given, _) => {
+				if kind != 0 {
+					out.push(emit_stmt_code_lent(
+						self.emit_stmt_local(emit_text(world, names[0])),
+						self.emit_expr_read_name(world, given, value),
+						kind,
+					))
+				}
+			},
+			else => return false,
+		}
+		return true
+	}
+
 	/// Whether a written type is a view of a run that may be absent.
 	fn emit_stmt_a_run_option(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
 		return ty.is_nullable && self.writes_a_run(world, ty)
@@ -1737,6 +1775,9 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = span.start as i64
+		if self.emit_stmt_code_names(world, out, names, value) {
+			return
+		}
 		self.note_owned_let_arms(world, walk, value)
 		// **A mutable view of an entry is the `&mut` itself** (#816): the
 		// binding is never reassigned, so it takes no `mut`.
@@ -3822,7 +3863,7 @@ impl EmitState {
 			// **A `catch` around the loop is where its step's failure goes**
 			// (Part I 7.1), as a failing call's in the guarded block does.
 			let mut leaving = EmitOut::empty()
-			self.emit_expr_break_close(leaving, flow)
+			self.emit_expr_break_close(leaving, flow, false)
 			stepped_by = leaving.buf
 		}
 		let mut each: Vec[String] = []
@@ -5218,4 +5259,17 @@ fn is_a_range(expr: ref Expr) -> bool {
 		Expr::Range { .. } => true,
 		else => false,
 	}
+}
+
+/// The `let` that lends code run in place to a second name of it, by how the
+/// code is handed on (`CheckFacts::code_alias_lets`).
+fn emit_stmt_code_lent(name: String, from: String, kind: i64) -> String {
+	let lent = match kind {
+		2 => f"&mut *{from}",
+		5 => f"&mut {from}",
+		6 => f"{from}.clone()",
+		else => from.clone(),
+	}
+	let word = if kind == 5 { "mut " } else { "" }
+	return f"#[allow(unused_variables, unused_mut)] let {word}{name} = {lent};"
 }

@@ -1,0 +1,19 @@
+// A lambda with a result whose body only throws draws no warning.
+struct Late {
+	at: i64,
+}
+
+impl Error for Late {
+	fn message(ref self) -> String {
+		f"late at {self.at}"
+	}
+}
+
+fn valued(body: fn() -> i64 throws) -> i64 throws {
+	body()
+}
+
+fn main() throws {
+	let b = valued(fn { throw Late { at: 5 } }) catch { 7 }
+	println(f"{b}")
+}

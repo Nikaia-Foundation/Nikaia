@@ -1938,7 +1938,11 @@ fn check_function_frame[H: CheckHost](
 		}
 		local.changing = arg.mutable
 		if arg.mutable {
-			let copied = !local.ty.is_a_view() && copies_plainly(local.ty)
+			// An `Array[T]` with no length is a run, lent `&mut [T]`, and is
+			// never read whole as a copy (ADR-views-v5 D11, #5288).
+			let copied = !local.ty.is_a_view()
+				&& copies_plainly(local.ty)
+				&& !a_run_parameter(local.ty)
 			state.facts.mut_parameters.insert(id, copied)
 		}
 		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
@@ -2570,14 +2574,6 @@ fn check_function_fn[H: CheckHost](
 		if last != null {
 			let value: ref Expr = last ?? return
 			state.leaves_given_out(world, value, "handed back to the caller")
-			// **Code it hands back is kept**, as a `return`'s is (#5056).
-			check_core_kept_values(
-				state,
-				world,
-				expected ?? Ty::Unknown,
-				value,
-				check_function_last_span(body) ?? at.clone(),
-			)
 		}
 	}
 	let outer_value = state.flow.tail_value

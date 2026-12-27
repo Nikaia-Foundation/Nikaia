@@ -249,7 +249,7 @@ fn unit_touches(
 				}
 				let doors = lock_doors(args, body, names, holes_of, own)
 				reached_by(
-					seen_in(body, names, unaliased, holes_of, no_root, false),
+					seen_through(seen_in(body, names, unaliased, holes_of, no_root, false), args, body, names),
 					generics,
 					args,
 					body,
@@ -277,7 +277,7 @@ fn unit_touches(
 							}
 							let doors = lock_doors(args, body, names, holes_of, own)
 							reached_by(
-								seen_in(body, names, unaliased, holes_of, no_root, false),
+								seen_through(seen_in(body, names, unaliased, holes_of, no_root, false), args, body, names),
 								generics,
 								args,
 								body,
