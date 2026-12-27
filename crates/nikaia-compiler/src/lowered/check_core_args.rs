@@ -97,7 +97,7 @@ pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckW
     match want {
         Ty::Fn { .. } => {
             let code = check_core_args_code_bound(&state, world, want, bound);
-            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { ::core::mem::drop(code); check_core_code_wanted(state, world, arg, &Ty::Unknown); }
         },
         _ => { check_core_code_wanted(state, world, arg, want); },
     }
@@ -1124,7 +1124,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         check_core_places_store_run(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
+    } ::core::mem::drop(views_of);
     let given = walked.copy_owned();
     walked = check_core_code_widened(&state, world, items, &walked);
     let mut a_null = false;

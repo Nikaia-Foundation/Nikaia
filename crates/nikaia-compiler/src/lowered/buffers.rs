@@ -1894,7 +1894,7 @@ pub(crate) fn note_pointer_uses(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_
         let pointer = match *nikaia_std::index::get(&walk.pointer_uses, &held.0) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let bound = match local_of(name, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let place = match local_of(&pointer.place, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if bound.at != held.0 || place.at != pointer.place_at { continue; }
+        if bound.at != held.0 || place.at != pointer.place_at { continue; } ::core::mem::drop(bound);
         if !stmt_mentions_name(stmt, name, ask.names, &mut *holes_of) { continue; }
         let depth = place.path.len() as i64;
         let mut enclosing = at;
@@ -2265,7 +2265,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
                 item.made = if taken { Ty::Unknown } else { its_type };
                 bind_local(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), item, walk);
                 if plain { walk.plain.insert((at, nikaia_std::block::Text::from(ask.names.resolve(name).to_string()))); }
-            }
+            } ::core::mem::drop(walked_type);
             let turns = if walk.streams && a_stream { 2 } else { 1 };
             for _ in 0..turns {
                 for inner in body.stmts.iter() {
@@ -2596,7 +2596,7 @@ pub(crate) fn note_moved(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '
         Expr::Variable(name, _) => { let name = *name; match local_of(ask.names.resolve(name), &walk) { Some(__nikaia_value) => __nikaia_value, None => return } },
         _ => return,
     };
-    let mut at = local.at;
+    let mut at = local.at; ::core::mem::drop(local);
     let mut before = nikaia_std::index::or(walk.renamed.get(&at), || -1);
     while before >= 0 {
         at = before;
