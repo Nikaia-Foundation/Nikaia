@@ -859,7 +859,7 @@ impl CheckState {
 		for one in self.flow.keepers {
 			if (one.span.start as i64) >= taken.from
 				|| choices_apart(one.choices, taken.choices)
-				|| !self.a_lambda_borrows(one, taken, binding) {
+				|| !self.a_lambda_borrows(one, taken.path, binding, taken.from) {
 				continue
 			}
 			let used = self.keeper_used_after(one, taken) ?? continue
@@ -871,20 +871,20 @@ impl CheckState {
 	}
 
 	/// Whether a lambda `one` keeps borrows `path`: it reads it, and does not
-	/// take what it reads with it (Part I 5.4). A taking in the lambda's own
-	/// body, of its parameter say, is made anew each time the lambda runs, and
-	/// is no taking of what it reads later.
+	/// take what it reads with it (Part I 5.4). A taking inside the lambda is
+	/// of its own parameter or local, or its own run's: `fn(node) { N { node } }`.
 	fn a_lambda_borrows(
 		ref self,
 		one: ref CheckKeeper,
-		taken: ref CheckTaken,
+		path: String,
 		binding: i64,
+		from: i64,
 	) -> bool sync {
 		return one.lambdas.iter().any(fn(lambda) {
-			!(taken.from >= lambda.1 && taken.from < lambda.2)
+			(from < lambda.1 || from >= lambda.2)
 				&& !self.facts.moving_lambdas.contains(lambda.0)
 				&& !self.facts.kept_lambdas.contains_key(lambda.0)
-				&& self.read_within(lambda.1, lambda.2, taken.path, binding)
+				&& self.read_within(lambda.1, lambda.2, path, binding)
 		})
 	}
 

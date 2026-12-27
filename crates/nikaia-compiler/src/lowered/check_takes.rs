@@ -433,7 +433,7 @@ impl CheckState {
         let binding = match taken.binding { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut best: Option<CheckKeptUse> = None;
         for one in self.flow.keepers.iter() {
-            if (one.span.start as i64) >= taken.from || choices_apart(&one.choices, &taken.choices) || !self.a_lambda_borrows(one, taken, binding) { continue; }
+            if (one.span.start as i64) >= taken.from || choices_apart(&one.choices, &taken.choices) || !self.a_lambda_borrows(one, &taken.path, binding, taken.from) { continue; }
             let used = match self.keeper_used_after(one, taken) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if best.is_none() || best.as_ref().unwrap().at > used.at { best = Some(used); }
         }
@@ -441,7 +441,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_lambda_borrows(&self, one: &CheckKeeper, taken: &CheckTaken, binding: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match one.lambdas.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |lambda| { !(taken.from >= lambda.1 && taken.from < lambda.2) && !self.facts.moving_lambdas.contains(&lambda.0) && !self.facts.kept_lambdas.contains_key(&lambda.0) && self.read_within(lambda.1, lambda.2, &taken.path, binding) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+    pub(crate) fn a_lambda_borrows(&self, one: &CheckKeeper, path: &str, binding: i64, from: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match one.lambdas.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |lambda| { (from < lambda.1 || from >= lambda.2) && !self.facts.moving_lambdas.contains(&lambda.0) && !self.facts.kept_lambdas.contains_key(&lambda.0) && self.read_within(lambda.1, lambda.2, path, binding) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn read_within(&self, from: i64, end: i64, path: &str, binding: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.reads_on_paths.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |read| { read_of_it_within(read, from, end, path, binding) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.code_calls.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |read| { read_of_it_within(read, from, end, path, binding) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
