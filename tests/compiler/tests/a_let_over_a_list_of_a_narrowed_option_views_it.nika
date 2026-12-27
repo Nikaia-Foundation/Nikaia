@@ -1,0 +1,47 @@
+// A `let` over a part of a `T?` field a test proved not `null` is a view of
+// it (ADR-views-v5 D5, ADR-382 D4, #3816): it drew rustc's NK1343 "cannot
+// move out of a shared reference" until the field was lent whole (#3815).
+struct Box { pub xs: Vec[i64], pub name: String }
+struct Holder { pub b: Box? }
+
+fn made() -> Holder {
+	return Holder { b: Box { xs: [4], name: f"n{4}" } }
+}
+
+impl Holder {
+	fn of_self(ref self) throws {
+		if self.b != null {
+			let got = self.b.xs
+			println(f"{got.len()} {self.b.xs[0]}")
+		}
+	}
+}
+
+fn lent(h: Holder) throws {
+	if h.b != null {
+		let got = h.b.xs
+		let name = h.b.name
+		println(f"{got.len()} {name}")
+	}
+}
+
+fn after_an_exit(b: Box?) throws {
+	if b == null {
+		return
+	}
+	let got = b.xs
+	println(f"{got.len()} {b.name}")
+}
+
+fn main() throws {
+	let h = made()
+	if h.b != null {
+		let got = h.b.xs
+		println(f"{got.len()}")
+	}
+	let other = made()
+	lent(other)
+	lent(other)
+	other.of_self()
+	after_an_exit(other.b)
+}

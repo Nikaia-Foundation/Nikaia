@@ -1,0 +1,21 @@
+error[NK2105]: You're using `text.bytes`, but `text` was put into a list.
+   --> tests/a_name_in_a_list_lent_to_a_ref_list_is_read_again.nika:11:2
+    |
+ 11 | 	return count(l) + text.bytes.len()
+    |  ^
+    |
+    = note: `text` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `text.clone()`.
+error[NK2305]: `Vec[String]` gets `text`, but `p` still reads its text afterwards.
+   --> tests/a_name_in_a_list_lent_to_a_ref_list_is_read_again.nika:16:24
+    |
+ 15 | 	let p = text.trim()
+    |      - `p` is a view into `text`
+ 16 | 	let l: Vec[String] = [text]
+    |                        ^^^^ `Vec[String]` must hold text of its own
+ 17 | 	return count(l) + p.bytes.len()
+    |                    - `p` is read here
+    |
+    = help: Hand over a copy: `[text.clone()]`.
+1 change to data a view still to be used may point into

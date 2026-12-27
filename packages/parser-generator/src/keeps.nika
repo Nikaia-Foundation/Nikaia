@@ -1,0 +1,301 @@
+// The check that an `until(t; keep: n)` of a stream's grammar is behind a
+// cut: `keeps_are_cut` of `winnow-grammar-model/src/stream.rs`.
+//
+// In a grammar with a stream rule, no failure may backtrack to before an
+// `until(t; keep: n)` once it has run and parse on from there (ADR 31): the
+// stream may drop the rest of the field as it reads it, and a parse that
+// went back would read the field without those bytes - another alternative
+// would yield a wrong value where the parse in memory yields the whole
+// field. Whether a field is long enough to be dropped depends on the input;
+// the check does not, so the grammar is refused where any input could go
+// back.
+//
+// A failure is a cut error or a backtrack. A cut error is caught by `recover`
+// alone, which skips from where its body began: no `keep:` stands in one, nor
+// in a rule one reaches. Elsewhere it ends the parse. A backtrack goes out
+// through sequences, groups of one alternative and rules of one variant - out
+// of a rule to its calls - until a combinator catches it and parses on from
+// where it began: an alternative with one after it, `?`, `*`, `+`, a `fold`'s
+// item, `peek`, `not`, `recover`'s body. One that began before the `until`
+// reads the field again. Only a repetition whose item the `until` ends is
+// fine: a failure in a later item goes back to that item's start. A backtrack
+// that nothing catches ends the parse.
+//
+// So the failures after an `until(t; keep: n)` are: those in the rest of its
+// sequence, which a cut `=>` before it or right after it makes cut errors, and
+// those after its sequence's end, which go where a failure after the enclosing
+// pattern goes - out to every call of its rule.
+//
+// The crate reports every such `until`, each with its place; the port throws
+// the first, as `validate` does.
+
+use std::collections
+
+// `Goes`: where a backtrack goes. None of the three for a backtrack that ends
+// the parse or a cut error.
+struct Goes {
+	// To a combinator that began before the pattern and parses on.
+	back: bool,
+	// Where a failure after the end of the rule goes, at each of its calls.
+	rule_after: bool,
+	// Where a failure of the rule goes, at each of its calls.
+	rule_fail: bool,
+}
+
+fn goes_nowhere() -> Goes {
+	return Goes { back: false, rule_after: false, rule_fail: false }
+}
+
+fn goes_back() -> Goes {
+	return Goes { back: true, rule_after: false, rule_fail: false }
+}
+
+impl Goes {
+	fn or(ref self, other: ref Goes) -> Goes {
+		return Goes {
+			back: self.back || other.back,
+			rule_after: self.rule_after || other.rule_after,
+			rule_fail: self.rule_fail || other.rule_fail,
+		}
+	}
+
+	// Whether a backtrack that goes here, in `rule`, goes back over the
+	// pattern. (The crate hands back the call where that begins.)
+	fn is_back(
+		ref self,
+		rule: String,
+		after: ref collections::HashSet[String],
+		fail: ref collections::HashSet[String],
+	) -> bool {
+		return self.back
+			|| (self.rule_after && after.contains(rule))
+			|| (self.rule_fail && fail.contains(rule))
+	}
+}
+
+struct KeepWalk {
+	// The rule walked.
+	rule: String,
+	// Within the body of a `recover`.
+	recovers: bool,
+	keeps: Vec[Keep],
+	calls: Vec[KeepCall],
+}
+
+// An `until(t; keep: n)`, and where a failure after it goes.
+struct Keep {
+	rule: String,
+	after: Goes,
+	recovers: bool,
+}
+
+// A call of a rule: where a failure after it goes, and one of it.
+struct KeepCall {
+	caller: String,
+	callee: String,
+	after: Goes,
+	fail: Goes,
+	recovers: bool,
+}
+
+// Refuses a grammar whose `until(t; keep: n)` a failure may go back over;
+// returns whether the grammar has one.
+pub fn keeps_are_cut(g: ref GrammarDefinition) -> bool throws {
+	let mut walk = KeepWalk { rule: "", recovers: false, keeps: [], calls: [] }
+	let mut defined: collections::HashSet[String] = collections::HashSet()
+	let after_rule = Goes { back: false, rule_after: true, rule_fail: false }
+	for rule in g.rules {
+		defined.insert(rule.name.clone())
+		walk.rule = rule.name.clone()
+		let mut i = 0
+		for v in rule.variants {
+			i += 1
+			// A variant with one after it is an alternative that catches.
+			let fail = if i < rule.variants.len() { goes_back() } else {
+				Goes { back: false, rule_after: false, rule_fail: true }
+			}
+			walk.seq(v.pattern, after_rule, fail, true)
+		}
+	}
+	// Which rules a failure after a call of them goes back into (`after`),
+	// and which ones a failure of them does (`fail`): the least sets closed
+	// over the calls. And the rules the body of a `recover` reaches: a cut
+	// failure in one of them goes back too.
+	let mut after: collections::HashSet[String] = collections::HashSet()
+	let mut fail: collections::HashSet[String] = collections::HashSet()
+	let mut recovered: collections::HashSet[String] = collections::HashSet()
+	let mut changed = true
+	while changed {
+		changed = false
+		for c in walk.calls {
+			if !defined.contains(c.callee) {
+				continue
+			}
+			if c.after.is_back(c.caller, after, fail) && after.insert(c.callee.clone()) {
+				changed = true
+			}
+			if c.fail.is_back(c.caller, after, fail) && fail.insert(c.callee.clone()) {
+				changed = true
+			}
+			if (c.recovers || recovered.contains(c.caller)) && recovered.insert(c.callee.clone()) {
+				changed = true
+			}
+		}
+	}
+	for k in walk.keeps {
+		if k.after.back || k.recovers || recovered.contains(k.rule) {
+			throw GrammarError {
+				message: "in a grammar with a `#[stream]` rule, `until(t; keep: n)` needs a cut `=>` before it in its sequence or right after it, outside any `?`, `*`, `+` or alternative it could fail back to, and not in `peek`, `not` or `recover`: the stream drops the rest of a long field as it reads it, and a parse that backtracked to before the `until` would read the field without those bytes (ADR 31)"
+			}
+		}
+		if k.after.is_back(k.rule, after, fail) {
+			throw GrammarError {
+				message: f"a failure after this call can backtrack into rule `{k.rule}`, whose `until(t; keep: n)` the stream may have dropped bytes of, and parse on: put a cut `=>` before the call in its alternative or right after it, outside any `?`, `*`, `+` or alternative it could fail back to (ADR 31)"
+			}
+		}
+	}
+	return walk.keeps.len() > 0
+}
+
+impl KeepWalk {
+	// A sequence: `after` is where a failure after its end goes, `fail` where
+	// a backtrack in it goes. `variant` marks a rule's alternative, whose first
+	// call of the rule itself is its left recursion, a loop.
+	fn seq(mut self, seq: ref Vec[ModelPattern], after: ref Goes, fail: ref Goes, variant: bool) {
+		let mut covered = false
+		let mut i = 0
+		while i < seq.len() {
+			let p = seq[i]
+			let at = i
+			i += 1
+			if is_cut(p) {
+				covered = true
+				continue
+			}
+			if variant && at == 0 && self.calls_itself(p) {
+				continue
+			}
+			// Behind a cut, a backtrack of this pattern, and of what follows
+			// it in the sequence, is a cut error; so is what follows a cut
+			// right after it.
+			let own = if covered { goes_nowhere() } else { fail.clone() }
+			let rest = if covered || i == seq.len() || is_cut(seq[i]) { goes_nowhere() } else {
+				fail.clone()
+			}
+			self.one(p, after.or(rest), own)
+		}
+	}
+
+	fn calls_itself(ref self, p: ref ModelPattern) -> bool {
+		return match p {
+			ModelPattern::RuleCall(_, path, _, _) => path_is_ident(path, self.rule)
+			else => false
+		}
+	}
+
+	// A pattern: `after` is where a failure after it goes, `fail` where a
+	// backtrack of it goes.
+	fn one(mut self, p: ref ModelPattern, after: ref Goes, fail: ref Goes) {
+		let back = goes_back()
+		match p {
+			ModelPattern::Until(_, terminator, limit) => {
+				let keeps = match limit {
+					l => l.keeps()
+					null => false
+				}
+				if keeps {
+					self.keeps.push(Keep {
+						rule: self.rule.clone(),
+						after: after.clone(),
+						recovers: self.recovers,
+					})
+				}
+				// The terminator is tried at each position.
+				self.one(terminator, back, back)
+			}
+			ModelPattern::Group(_, alts) => {
+				// An alternative with one after it catches; the last one's
+				// backtrack is the group's.
+				let mut i = 0
+				for a in alts {
+					i += 1
+					self.seq(a.seq, after, if i < alts.len() { back } else { fail }, false)
+				}
+			}
+			ModelPattern::Bracketed(ps) => self.seq(ps, after, fail, false)
+			ModelPattern::Braced(ps) => self.seq(ps, after, fail, false)
+			ModelPattern::Parenthesized(ps) => self.seq(ps, after, fail, false)
+			ModelPattern::SpanBinding(q, _) => self.one(q, after, fail)
+			ModelPattern::LexicalScope(q) => self.one(q, after, fail)
+			ModelPattern::SpacedScope(q) => self.one(q, after, fail)
+			// An item that fails goes back to its own start, after the items
+			// before it, and the repetition parses on.
+			ModelPattern::Optional(q) => self.one(q, after, back)
+			ModelPattern::Repeat(q) => self.one(q, after, back)
+			ModelPattern::Plus(q) => self.one(q, after, back)
+			ModelPattern::Count(_, q) => self.one(q, after, back)
+			// Too few items fail the whole repetition, from its start.
+			ModelPattern::Bounded(q, min, _, dynamic) => {
+				if min > 1 || dynamic != null {
+					self.one(q, after.or(fail), back)
+				} else {
+					self.one(q, after, back)
+				}
+			}
+			ModelPattern::Fold(f) => {
+				if f.min > 1 || f.computed != null {
+					self.one(f.pattern, after.or(fail), back)
+				} else {
+					self.one(f.pattern, after, back)
+				}
+				// A separator whose next item fails is gone back over.
+				match f.sep {
+					s => self.one(s, back, back)
+					null => {}
+				}
+			}
+			// A lookahead goes back when it matches, too.
+			ModelPattern::Peek(q, _) => self.one(q, back, back)
+			ModelPattern::Not(q) => self.one(q, back, back)
+			ModelPattern::Recover(_, body, sync_) => {
+				let outer = self.recovers
+				self.recovers = true
+				self.one(body, after, back)
+				self.recovers = outer
+				// The sync is looked for at each position.
+				self.one(sync_, back, back)
+			}
+			ModelPattern::RuleCall(_, path, _, args) => {
+				// `text(p)` and `bytes(p)` are `p`, its value the input it
+				// matched; what a rule does with a pattern it is passed is not
+				// known here.
+				let through = args.len() == 1
+					&& (path_is_ident(path, "text") || path_is_ident(path, "bytes"))
+				for a in args {
+					match a.pattern() {
+						q => if through {
+							self.one(q, after, fail)
+						} else {
+							self.one(q, back, back)
+						}
+						null => {}
+					}
+				}
+				match path_get_ident(path) {
+					name => self.calls.push(KeepCall {
+						caller: self.rule.clone(),
+						callee: name,
+						after: after.clone(),
+						fail: fail.clone(),
+						recovers: self.recovers,
+					})
+					null => {}
+				}
+			}
+			ModelPattern::Cut => {}
+			ModelPattern::Lit(_, _) => {}
+			ModelPattern::Fail(_) => {}
+			ModelPattern::Guard(_, _) => {}
+		}
+	}
+}

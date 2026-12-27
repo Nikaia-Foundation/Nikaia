@@ -1,0 +1,118 @@
+// Known defect: a variant whose part is a view does not lend a plain name (#5209)
+//
+// A variant's part that holds a view takes what a struct's `ref` field takes
+// (ADR-views-v5 D5): a name, a place, or each arm of a choice is lent to it.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Pt {
+	x: i64,
+}
+
+struct Two {
+	a: Part,
+	b: Part,
+}
+
+enum Var {
+	One(ref Part),
+	Both(ref Part, ref Part),
+	Dot(ref Pt),
+	Run(ref Vec[i64]),
+	No(i64),
+}
+
+struct Kept {
+	v: Var,
+	k: i64,
+}
+
+impl Two {
+	fn pick(ref self, c: bool) -> Var {
+		return Var::One(if c { self.a } else { self.b })
+	}
+}
+
+fn part(k: i64) -> Part {
+	let mut n: Vec[i64] = []
+	for i in 0..<k {
+		n.push(i)
+	}
+	return Part { n: n }
+}
+
+fn read(q: Var) -> i64 {
+	return match q {
+		Var::One(p) => p.n.len(),
+		Var::Both(a, b) => a.n.len() * 10 + b.n.len(),
+		Var::Dot(p) => p.x,
+		Var::Run(n) => n.len(),
+		Var::No(k) => k,
+	}
+}
+
+fn of_a_parameter(a: Part) -> i64 {
+	return read(Var::One(a)) + a.n.len()
+}
+
+fn by_if(c: bool, a: Part, b: Part) -> i64 {
+	let q = Var::One(if c { a } else { b })
+	return read(q)
+}
+
+fn by_match(k: i64, a: Part, b: Part) -> i64 {
+	return read(Var::One(match k { 0 => a, 1 => b, else => return -1 }))
+}
+
+fn in_a_list(a: Part, b: Part) -> i64 {
+	let mut all: Vec[Var] = []
+	all.push(Var::One(a))
+	all.push(Var::One(b))
+	all.push(Var::No(7))
+	let mut sum = 0
+	for q in all {
+		sum = sum * 10 + match q { Var::One(p) => p.n.len(), Var::No(k) => k, else => 0 }
+	}
+	return sum
+}
+
+// The function's own values move into the caller's keep (ADR-tether-v1 D23).
+fn made_here() -> Var {
+	let a = part(4)
+	return Var::One(a)
+}
+
+fn made_of_two(c: bool) -> Var {
+	let a = part(4)
+	let two = Two { a: part(1), b: part(2) }
+	let q = Var::Both(if c { a } else { two.a }, two.b)
+	return q
+}
+
+fn main() throws {
+	let a = Part { n: [1, 2] }
+	let q = Var::One(a)
+	println(match q { Var::One(p) => p.n.len(), Var::No(k) => k, else => 0 })
+	println(a.n.len())
+	let b = part(3)
+	println(read(Var::Both(a, b)))
+	println(of_a_parameter(b))
+	println(f"{by_if(true, a, b)} {by_if(false, a, b)}")
+	println(f"{by_match(0, a, b)} {by_match(1, a, b)} {by_match(2, a, b)}")
+	println(in_a_list(part(5), part(6)))
+	let dot = Pt { x: 8 }
+	println(f"{read(Var::Dot(dot))} {dot.x}")
+	let run: Vec[i64] = [1, 2, 3]
+	println(f"{read(Var::Run(run))} {run.len()}")
+	let kept = Kept { v: Var::One(b), k: 1 }
+	println(read(kept.v) + kept.k)
+	println(read(made_here()))
+	println(f"{read(made_of_two(true))} {read(made_of_two(false))}")
+	let two = Two { a: part(1), b: part(2) }
+	println(f"{read(two.pick(true))} {read(two.pick(false))}")
+	for each in [part(1), part(2)] {
+		println(read(Var::One(each)))
+	}
+}

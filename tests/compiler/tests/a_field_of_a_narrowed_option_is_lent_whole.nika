@@ -1,0 +1,118 @@
+// Known defect: a proven read of a narrowed field's list drops its & and rustc refuses it (#3815)
+
+use std::collections
+
+pub struct Part {
+	pub name: String,
+	pub ys: Vec[i64],
+}
+
+pub struct Box {
+	pub xs: Vec[i64],
+	pub rows: Vec[Vec[i64]],
+	pub fixed: Array[i64, 2],
+	pub words: Vec[String],
+	pub part: Part,
+	pub more: Vec[i64]?,
+	pub n: i64,
+}
+
+impl Box {
+	fn twice(ref self) -> Vec[i64] {
+		self.xs.iter().map(fn(x) { x * 2 }).collect()
+	}
+}
+
+pub struct Holder {
+	pub b: Box?,
+}
+
+pub struct Table {
+	pub ages: collections::HashMap[String, i64],
+}
+
+pub struct Shelf {
+	pub table: Table?,
+}
+
+fn filled(n: i64) -> Box {
+	Box {
+		xs: [n, 2, 3],
+		rows: [[4, 5]],
+		fixed: [6, 7],
+		words: ["one", "two"],
+		part: Part { name: "part", ys: [8, 9] },
+		more: [10],
+		n: n,
+	}
+}
+
+fn maybe(n: i64) -> Box? {
+	if n > 0 { filled(n) } else { null }
+}
+
+fn count(xs: ref Vec[i64]) -> i64 {
+	xs.len()
+}
+
+fn size(s: String) -> i64 {
+	s.bytes.len()
+}
+
+fn named(p: ref Part) -> i64 {
+	p.name.bytes.len()
+}
+
+fn total(h: ref Holder) -> i64 {
+	let mut t = 0
+	if h.b != null {
+		for i in 0..<h.b.xs.len() {
+			t += h.b.xs[i]
+		}
+	}
+	t
+}
+
+// Put into a `T?`, the field is wrapped, not the option it is read from.
+fn number(n: i64) -> i64? {
+	let b = maybe(n)
+	if b != null {
+		return b.n
+	}
+	null
+}
+
+fn first(n: i64) -> i64? {
+	let b = maybe(n)
+	if b != null {
+		return b.xs[0]
+	}
+	null
+}
+
+fn main() throws {
+	let h = Holder { b: filled(1) }
+	if h.b != null {
+		// Read by a proved index, a cut, an index of an index, a map's key.
+		println(f"{h.b.xs[0]} {h.b.xs[0..<2].len()} {h.b.rows[0][1]} {h.b.fixed[1]}")
+		println(f"{h.b.words[1]} {h.b.part.ys[1]}")
+		println(f"{h.b.part.name.bytes[0]} {h.b.twice()[1]}")
+		// Lent to a function.
+		println(f"{count(h.b.xs)} {count(h.b.twice())} {named(h.b.part)} {size(h.b.part.name)}")
+		if h.b.more != null {
+			println(f"{h.b.more[0]} {count(h.b.more)}")
+		}
+	}
+	println(f"{total(h)}")
+	let mut ages: collections::HashMap[String, i64] = collections::HashMap()
+	ages.insert("a", 30)
+	let shelf = Shelf { table: Table { ages: ages } }
+	if shelf.table != null {
+		println(f"{shelf.table.ages["a"] ?? 0}")
+	}
+	let b = maybe(3)
+	if b != null {
+		println(f"{b.xs[0]} {b.xs[1]} {count(b.xs)} {count(b.twice())}")
+	}
+	println(f"{number(4) ?? 0} {first(5) ?? 0} {first(0) ?? -1}")
+}

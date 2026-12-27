@@ -112,9 +112,14 @@ pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64,
         SvDimacsParsed::File(c) => c,
         SvDimacsParsed::Failed(ref why) => return format!("malformed ({})", why),
     };
+    sv_dimacs_file_line(&cnf, budget, max_rows, gather, concat, steps, minimize, sym, bva, elim, walk, keep, stats)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, keep: i64, stats: bool) -> String {
     let rich = sym > 0 || bva > 0;
     let whole = rich || keep == 0;
-    let mut query = if whole { sv_dimacs_query(&cnf) } else { sv_stream_query(vec![], vec![]) };
+    let mut query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query(vec![], vec![]) };
     let mut s = if whole { match sv_sat_xor_bva(&query, max_rows, gather, concat, sym, bva) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") } } else { match sv_sat_xor_stream(&cnf.inputs, cnf.vars, max_rows, gather, concat, keep) { Some(__nikaia_value) => __nikaia_value, None => return String::from("unknown (overflow)") } };
     s.book.log.limit = steps;
     s.minimize = minimize;

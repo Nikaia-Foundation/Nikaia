@@ -46,6 +46,14 @@ error[NK2305]: `c` is read here, but `use_code` changes it in the same call.
     |
     = note: `use_code` changes `c` for the whole call and runs the lambda while it does, so the lambda does not read `c`.
     = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+error[NK2305]: `c` is read here, but `take` changes it in the same call.
+   --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:54:2
+    |
+ 54 | 	c.take(if long { c.name } else { "x" })
+    |  ^ `take` changes `c` and is handed a view into it
+    |
+    = note: `take` changes `c`, which it is called on, for the whole call, so no argument it borrows reads `c`.
+    = help: Read what `take` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
 error[NK2305]: `c` is read here, but `use_text` changes it in the same call.
    --> tests/a_part_that_moves_beside_its_root_lent_mut_is_refused.nika:56:23
     |
@@ -54,4 +62,4 @@ error[NK2305]: `c` is read here, but `use_text` changes it in the same call.
     |
     = note: A `mut` parameter lends `c` for the whole call, so no argument it borrows is a view into `c`.
     = help: Read what `use_text` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
-7 changes to data a view still to be used may point into
+8 changes to data a view still to be used may point into

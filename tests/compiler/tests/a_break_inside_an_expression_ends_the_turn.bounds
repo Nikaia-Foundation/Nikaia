@@ -1,0 +1,7 @@
+bounds in tests/a_break_inside_an_expression_ends_the_turn.nika: 3 indexes, 1 proved; 3 operations, 2 proved
+    16  i += 1                  proved
+    23  self.b[i]               checked: the length of another list, which bounds the loop and not this index (#388)
+    38  1 + (xs.get(i) ?? …)    checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+    45  self.b[i]               checked: the length of another list, which bounds the loop and not this index (#388)
+    64  i += 1                  proved
+    71  self.b[i]               proved

@@ -683,6 +683,26 @@ pub(crate) fn check_core_method_named_types(state: &mut CheckState, world: &Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_method_walks(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, on: &Ty, receiver: &Expr, args: &[Expr], value: &Ty, resolved: Option<&str>) {
+    match value {
+        Ty::Seq { .. } => { },
+        _ => { return; },
+    }
+    let key = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
+    let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+    if signature.params.is_empty() { return; }
+    let goes_on = matches!(unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, Ty::Seq { .. });
+    let lent = unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1.is_a_view();
+    if !goes_on && !lent { return; }
+    state.facts.walks.insert(id_of(expr) as i64);
+    if lent { state.a_walk_is_lent(receiver, on); }
+    for (arg, param) in args.iter().zip(signature.params.iter().skip(1)) { if param.1.is_a_view() { state.a_walk_is_lent(arg, &Ty::Unknown); } }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_views_self(contract: Option<&FnContract>) -> bool {
     let found = match contract { Some(__nikaia_value) => __nikaia_value, None => return false };
     nikaia_std::list::contains(&found.borrows, &"self")
@@ -701,6 +721,18 @@ pub(crate) fn check_core_method_gets_a_view(state: &CheckState, world: &CheckWor
             }
         },
         _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_entry_of_views(on: &Ty) -> Option<Ty> {
+    match on {
+        Ty::Named { name, args, .. } => {
+            let held = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if name == "Entry" && held.is_a_view() { Some(held.clone()) } else { None }
+        },
+        _ => None,
     }
 }
 
@@ -871,7 +903,8 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     let wide = name == "widening_mul" && args.len() == 1 || name == "narrowing_div_rem" && args.len() == 2;
     let picked = (name == "min" || name == "max") && args.len() == 1;
     let counted = args.len() == 1 && nikaia_std::list::contains(&vec!["rotate_left", "rotate_right", "wrapping_shl", "wrapping_shr"], &name);
-    if std_type == "" && (wide || picked || counted) {
+    let numeric = on.is_open();
+    if std_type == "" && (wide || picked || counted || numeric) {
         let numbers = state.open_numbers_in(world, receiver);
         if !numbers.is_empty() { state.flow.open_wides.insert(id_of(expr) as i64, *unsafe { nikaia_std::proven::read(&numbers, (0) as usize) }); }
     }
@@ -976,6 +1009,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     };
     check_core_method_resolved(state, world, &on, receiver, args, span);
     if nikaia_std::index::or(resolved.as_deref(), || "") == "lock::Once::get" { check_core_method_lent_option(state, &on, receiver); }
+    check_core_method_walks(state, world, expr, &on, receiver, args, &value, (resolved).as_deref());
     state.flow.receiver_name = outer_named;
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
@@ -1025,12 +1059,20 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get" { let gets = state.flow.std_gets.insert(id_of(expr) as i64); }
     if key == "Vec::first" || key == "Vec::last" || key == "BTreeSet::first" || key == "BTreeSet::last" || key == "collections::BTreeSet::first" || key == "collections::BTreeSet::last" { let ended = state.flow.lent_ends.insert(id_of(expr) as i64); }
     if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
-        let held = unviewed_type(&value);
-        if state.flow.changed_let != id_of(expr) as i64 && (a_copy_by_value(&held) || state.a_word_by_its_kind(world, &held) || state.a_tuple_of_copies(world, &held)) {
+        let viewed: Option<Ty> = check_core_method_entry_of_views(&on);
+        let held = nikaia_std::index::or(match viewed.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || unviewed_type(&value).into());
+        if state.flow.changed_let != id_of(expr) as i64 && (viewed.is_some() || a_copy_by_value(&held) || state.a_word_by_its_kind(world, &held) || state.a_tuple_of_copies(world, &held)) {
             state.facts.entry_copies.insert(id_of(expr) as i64);
             walked = held;
-        } else { state.flow.std_entry_views.insert(id_of(expr) as i64); }
+        } else {
+            state.flow.std_entry_views.insert(id_of(expr) as i64);
+            state.facts.entry_views.insert(id_of(expr) as i64);
+        }
     }
+    if key == "Entry::and_modify" || key == "collections::HashMap::entry" || key == "collections::BTreeMap::entry" { state.facts.entry_views.insert(id_of(expr) as i64); }
     if key == "Entry::or_default" { check_core_method_or_default(state, world, expr, unviewed_type(&value), span); }
     if key == "Seq::cloned" {
         let lent_walk = state.flow.lent_walks.contains(&(id_of(receiver) as i64));
@@ -1679,7 +1721,13 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
             if nullable { return owned; }
             return Ty::Nullable(nikaia_std::block::Boxed::new(owned));
         }
-        if name == "either_items" || name == "either_keys" || name == "either_values" || name == "either_pairs" { return check_core_method_either_items(&name, on); }
+        if name == "either_items" || name == "either_keys" || name == "either_values" || name == "either_pairs" {
+            match on {
+                Ty::Seq { .. } => { state.facts.walks.insert(id_of(expr) as i64); },
+                _ => { },
+            }
+            return check_core_method_either_items(&name, on);
+        }
     }
     let type_name = match on {
         Ty::Named { ref name, .. } => nikaia_std::block::Text::from(name.to_string()),
