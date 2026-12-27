@@ -1,0 +1,254 @@
+// `--stack` (ADR-termination-v1 D2, #5581): a recursion into the parts of a
+// parameter that a list was filled with, that were taken out of one, or that
+// `for mut` walked. Beside each shape stands the one that puts something new
+// in on the way and has no measure.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "
+struct Node { kids: Vec[Node], n: i64, name: String }
+struct Held { value: Shape, below: Vec[Held] }
+enum Shape { Empty, Whole(i64), Text(String), Inside(Vec[Held]) }
+enum Pat { Leaf(i64), Many(Vec[Pat]), One(Pat) }
+
+fn node(n: i64) -> Node {
+	return Node { kids: [], n: n, name: \"n\" }
+}
+
+// A list built by pushing.
+fn children(p: ref Pat) -> Vec[Pat] {
+	let mut out: Vec[Pat] = []
+	match p {
+		Pat::Many(ps) => {
+			for q in ps {
+				out.push(q.clone())
+			}
+		}
+		Pat::One(q) => out.push(q.clone())
+		else => {}
+	}
+	return out
+}
+
+fn total(p: ref Pat) -> i64 {
+	let mut sum = 1
+	for c in children(p) {
+		sum += total(c)
+	}
+	return sum
+}
+
+// One way pushes a value of its own.
+fn children_or_new(p: ref Pat) -> Vec[Pat] {
+	let mut out: Vec[Pat] = []
+	match p {
+		Pat::Many(ps) => out.extend(ps.clone())
+		Pat::One(q) => out.push(q.clone())
+		Pat::Leaf(n) => {
+			if n > 100 {
+				out.push(Pat::One(Pat::Leaf(n - 1)))
+			}
+		}
+	}
+	return out
+}
+
+fn total_new(p: ref Pat) -> i64 {
+	let mut sum = 1
+	for c in children_or_new(p) {
+		sum += total_new(c)
+	}
+	return sum
+}
+
+// Through a function that pushes into its parameter.
+fn append(mut out: Vec[Pat], ps: ref Vec[Pat]) {
+	for q in ps {
+		out.insert(0, q.clone())
+	}
+}
+
+fn append_new(mut out: Vec[Pat], n: i64) {
+	if n > 100 {
+		out.push(Pat::One(Pat::Leaf(n)))
+	}
+}
+
+fn appended(p: ref Pat) -> i64 {
+	let mut out: Vec[Pat] = []
+	match p {
+		Pat::Many(ps) => append(out, ps)
+		else => {}
+	}
+	let mut sum = 1
+	for c in out {
+		sum += appended(c)
+	}
+	return sum
+}
+
+fn appended_new(p: ref Pat) -> i64 {
+	let mut out: Vec[Pat] = []
+	match p {
+		Pat::Many(ps) => append(out, ps)
+		Pat::Leaf(n) => append_new(out, n)
+		else => {}
+	}
+	let mut sum = 1
+	for c in out {
+		sum += appended_new(c)
+	}
+	return sum
+}
+
+// Moved out of a list.
+fn drained(n: Node) -> i64 {
+	let mut n = n
+	let mut sum = n.n
+	for k in n.kids.drain() {
+		sum += drained(k)
+	}
+	return sum
+}
+
+fn drained_new(n: Node) -> i64 {
+	let mut n = n
+	let mut sum = n.n
+	if sum > 100 {
+		n.kids.push(node(sum - 1))
+	}
+	for k in n.kids.drain() {
+		sum += drained_new(k)
+	}
+	return sum
+}
+
+fn popped(mut n: Node) -> i64 {
+	let mut sum = n.n
+	while true {
+		let k = n.kids.pop() ?? break
+		let mut k = k
+		sum += popped(k)
+	}
+	return sum
+}
+
+// The second turn takes out what the first put in.
+fn popped_new(mut n: Node) -> i64 {
+	let mut sum = n.n
+	while true {
+		let k = n.kids.pop() ?? break
+		let mut k = k
+		sum += popped_new(k)
+		if sum > 100 {
+			n.kids.push(node(1))
+		}
+	}
+	return sum
+}
+
+// Each changed where it is.
+fn doubled(mut n: Node) {
+	n.n = n.n * 2
+	for mut k in n.kids {
+		k.name = \"k\"
+		doubled(k)
+	}
+}
+
+fn doubled_new(mut n: Node) {
+	n.n = n.n * 2
+	for mut k in n.kids {
+		if k.n > 100 {
+			k.kids.push(node(1))
+		}
+		doubled_new(k)
+	}
+}
+
+// The same by a function that is handed the part.
+fn grow(mut n: Node) {
+	if n.n > 100 {
+		n.kids.push(node(1))
+	}
+}
+
+fn doubled_grown(mut n: Node) {
+	for mut k in n.kids {
+		grow(k)
+		doubled_grown(k)
+	}
+}
+
+// Under another name.
+fn doubled_beside(mut n: Node) {
+	let mut kids = n.kids
+	if n.n > 100 {
+		kids.push(node(1))
+	}
+	for mut k in n.kids {
+		doubled_beside(k)
+	}
+}
+
+// A variant that holds none is no higher than what it stands for.
+fn settle(mut h: Held) {
+	h.value = match h.value {
+		Shape::Whole(n) => Shape::Text(f\"{n}\")
+		else => return
+	}
+}
+
+fn settled(mut h: Held) {
+	if h.below.is_empty() {
+		h.value = Shape::Empty
+	}
+	for mut k in h.below {
+		settled(k)
+	}
+}
+
+fn settled_new(mut h: Held) {
+	for mut k in h.below {
+		k.value = Shape::Inside([Held { value: Shape::Empty, below: [] }])
+		settled_new(k)
+	}
+}
+
+fn main() throws {
+	let one = Pat::Many([Pat::Leaf(1), Pat::One(Pat::Leaf(2))])
+	println(total(one) + total_new(one) + appended(one) + appended_new(one))
+	let mut n = Node { kids: [node(2)], n: 1, name: \"n\" }
+	doubled(n)
+	doubled_new(n)
+	doubled_grown(n)
+	doubled_beside(n)
+	println(drained(n.clone()) + drained_new(n.clone()) + popped(n) + popped_new(n))
+	let mut h = Held { value: Shape::Whole(1), below: [] }
+	settle(h)
+	settled(h)
+	settled_new(h)
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}

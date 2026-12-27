@@ -1643,7 +1643,7 @@ impl EmitState {
 						emit_text(world, field.name),
 					))?.clone()
 					if fit != null {
-						put = f"{{ let __nikaia_kept = {put}; {emit_fitted_kept(fit, fit.optional, host.overlaps_user_code())} }}"
+						put = f"{{ let __nikaia_kept = {put}; {emit_fitted_kept(fit, fit.optional, host.overlaps_user_code(), null)} }}"
 					}
 					// What is around it is what is around a written value: a `T?`
 					// it is wrapped in, a type it is widened to, its box.
