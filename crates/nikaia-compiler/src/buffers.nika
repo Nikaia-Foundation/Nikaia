@@ -377,6 +377,8 @@ struct BufferWalk {
 	/// emitter's `emit_core_hold_chain_base` holds. Each is a buffer of its
 	/// own, a `Source::Copy` filed under `held@<node>`.
 	held_bases: collections::BTreeSet[i64],
+	/// The values bound first that view a buffer of another source (#5604).
+	held_views: collections::BTreeSet[(i64, String)],
 	result_carries: bool,
 	last_seen: collections::BTreeMap[String, Local],
 	/// A `let` of a struct of its own a call handed back, and its type.
@@ -2440,6 +2442,7 @@ fn walked_body(
 		captured: collections::BTreeMap(),
 		statement: 0,
 		held_bases: collections::BTreeSet(),
+		held_views: collections::BTreeSet(),
 		result_carries: carries,
 		last_seen: collections::BTreeMap(),
 		holders: collections::BTreeMap(),
@@ -7035,6 +7038,9 @@ fn origins_of(
 		let mut out = origins_of(expr, ask, holes_of, unaliased, walk)
 		walk.held_bases.insert(node)
 		let id = (walk.statement, f"held@{node}")
+		if !out.is_empty() {
+			walk.held_views.insert(id.clone())
+		}
 		if !walk.sources.contains_key(id) {
 			let source = Source::Copy {
 				at: walk.statement,
@@ -8640,7 +8646,7 @@ fn decide(
 		let held = plan.element_keepers.clone()
 		plan = decide_sources(key.clone(), first, held, nobody, body, walk, ask, holes_of)
 		if a_view_beside_the_held(walk, plan) {
-			let mut framed = held.clone()
+			let mut framed = held
 			framed.extend(plan.element_keepers.clone())
 			plan = decide_sources(key, first, nobody, framed, body, walk, ask, holes_of)
 		}
@@ -8984,8 +8990,18 @@ fn decide_source(
 			shedding.push(keeper.clone())
 		}
 	}
+	// **A value bound first that is read past its turn is held** (D4, #5604):
+	// `kept = text(i).trim()` read after the loop. For the turn alone it is the
+	// plain borrow of the binding.
 	if bound_first && dropped {
-		return
+		let mut past = false
+		for keeper in outer {
+			let turned = given_for_the_turn(keeper, id.0, body, false, ask, holes_of)
+			past = past || turned != Turned::Only
+		}
+		if !past {
+			return
+		}
 	}
 	if task && leaves {
 		plan.refusals.push(source_refusal(
@@ -9013,6 +9029,12 @@ fn decide_source(
 		&& !in_a_struct
 		&& shedding.len() == outer.len()
 		&& all_held(id, shedding, walk)
+	// **A value bound first that views another buffer has no text to hold**
+	// (#5604): `tag(made(i)).trim()` views what `made` made, which has a keep
+	// of its own, and a view put in there would borrow from the keep it is in.
+	if bound_first && per_buffer && walk.held_views.contains(id) {
+		return
+	}
 	let mut keep = KeepAt::Frame
 	if task {
 		keep = KeepAt::Task
@@ -9150,7 +9172,12 @@ fn given_for_the_turn(
 		let stmt = block.stmts[k]
 		let mut found = Turned::Elsewhere
 		if stmt.span.start as i64 == at {
-			found = given_first(name, block, k + 1, ask, holes_of)
+			// Assigned where the value is made: the value is bound just before.
+			found = if gives_whole(stmt.node, name, ask, holes_of) {
+				Turned::Here
+			} else {
+				given_first(name, block, k + 1, ask, holes_of)
+			}
 		} else {
 			let loops = match stmt.node {
 				Stmt::For { .. } => true,
@@ -9212,6 +9239,25 @@ fn given_for_the_turn(
 	return Turned::Elsewhere
 }
 
+// Whether a statement assigns `name` whole, by a value that does not read it.
+fn gives_whole(
+	stmt: ref Stmt,
+	name: String,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	return match stmt {
+		Stmt::Assign { target, op, value } => {
+			let whole = op == null && match target {
+				Expr::Variable(given, _) => ask.names.resolve(given) == name,
+				else => false,
+			}
+			whole && !buffer_names_in(value, name, ask, holes_of)
+		}
+		else => false,
+	}
+}
+
 // Whether the first statement from `from` on that names `name` gives it a
 // struct of views and copies alone, which nothing is dropped with.
 fn given_first(
@@ -9230,16 +9276,12 @@ fn given_first(
 			continue
 		}
 		return match stmt.node {
-			Stmt::Assign { target, op, value } => {
-				let whole = op == null && match target {
-					Expr::Variable(given, _) => ask.names.resolve(given) == name,
-					else => false,
-				}
+			Stmt::Assign { value, .. } => {
 				let views = match value {
 					Expr::StructLit { name: of, .. } => only_views(ask.names.resolve(of), ask),
 					else => false,
 				}
-				if whole && views && !buffer_names_in(value, name, ask, holes_of) {
+				if views && gives_whole(stmt.node, name, ask, holes_of) {
 					Turned::Here
 				} else {
 					Turned::Kept
