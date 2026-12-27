@@ -1,0 +1,11 @@
+Result: partial
+Files: packages/logic-sound/nikaia.derived packages/logic-sound/nikaia.lock packages/logic-sound/src/lg_sound.nika packages/logic/competition/nikaia.derived packages/logic/competition/nikaia.lock packages/logic/competition/src/main.nika packages/logic/nikaia.derived packages/logic/nikaia.lock packages/logic/rod/nikaia.derived packages/logic/rod/nikaia.lock packages/logic/rod/nikaia.proofs packages/logic/rod/src/main.nika packages/logic/src/logic_alethe.nika packages/logic/src/logic_search.nika packages/logic/src/sv_cnf.nika packages/logic/src/sv_egraph_theory.nika packages/logic/src/sv_encode.nika packages/logic/src/sv_lattice.nika packages/logic/src/sv_rod_line.nika packages/logic/src/sv_simplex.nika packages/logic/src/sv_smtlib.nika packages/parser-generator/nikaia.contracts packages/parser-generator/nikaia.derived packages/parser-generator/nikaia.lock packages/parser-generator/nikaia.proofs packages/parser-generator/src/analysis.nika packages/parser-generator/src/frame.nika packages/parser-generator/src/parser.nika packages/parser-generator/src/streams.nika scripts/analysis_cost.nika scripts/batch.nika scripts/cycle.nika scripts/drive.nika scripts/miri-pointers.nika scripts/move_tests.nika scripts/perfgate.nika scripts/probe.nika scripts/release.nika scripts/solver.nika scripts/status.nika scripts/tokenspeed.nika scripts/where.nika scripts/workgate.nika tools/bench-history.nika tools/grammar_move/nikaia.contracts tools/grammar_move/nikaia.derived tools/grammar_move/nikaia.lock tools/grammar_move/nikaia.proofs tools/grammar_move/src/actions.nika tools/strategy-search.nika
+Commit: The packages, scripts and tools drop the copies NK1350 names
+Body: Written by `nikaia fix --only NK1350` and `nikaia fmt`: deleted `.clone()` calls, and in tools/grammar_move the redundant `ref` of `peel`. The rest is what the compiler writes: the ledgers and locks of the packages built again (tools/grammar_move for the first time since it was added, so its proofs and lock change most).
+Fixes: #4956
+Changelog: none
+Reviewed: b762a8dd331552d39ec4716bdfa7355ea449813248919a65cc56dd1dce6308a1
+Pushed: local b14cbefdc0cb3a26bee9c8c9fcce18c58ad0fc14
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDszPZR54iygcv7nMH6
