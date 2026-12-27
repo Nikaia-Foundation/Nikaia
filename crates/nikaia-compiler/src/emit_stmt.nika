@@ -946,7 +946,12 @@ impl EmitState {
 			walk.unpinned = false
 		}
 		let outer_fills = walk.open_fills.clone()
+		// A statement of a branch keeps what the one it stands in fills: the
+		// branch's value is that statement's (#1216).
 		walk.open_fills = self.emit_stmt_fills_open(world, walk, node)
+		if !outer_fills.is_empty() {
+			walk.open_fills.extend(outer_fills.clone())
+		}
 		self.emit_stmt_a_stmt(world, walk, out, host, node, span, depth, tail, flow, scope)
 		walk.open_fills = outer_fills
 		walk.trusting = outer
@@ -962,7 +967,9 @@ impl EmitState {
 		walk: ref EmitWalk,
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
-		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		// What the statement around it opened stays open: the ends of the
+		// `if` or the `match` it writes (#3815).
+		let mut out = walk.open_fills.clone()
 		// **A seeded call written as an argument its callee joins with a
 		// parameter's maps** (#4929): filled from those.
 		if walk.unpinned && !walk.returned_names.is_empty() {
@@ -1022,7 +1029,8 @@ impl EmitState {
 	}
 
 	/// **The seeded calls a value hands on** (#3778): itself, and those in
-	/// its arguments and its literal's fields, as deep as they go.
+	/// its arguments and its literal's fields, as deep as they go, in every
+	/// branch the value may come from (#1216).
 	fn emit_stmt_open_calls(
 		ref self,
 		world: ref EmitWorld,
@@ -1046,7 +1054,11 @@ impl EmitState {
 					self.emit_stmt_open_calls(world, v, out)
 				}
 			},
-			else => {},
+			else => {
+				for end in emit_seeds_ends(value) {
+					self.emit_stmt_open_calls(world, end, out)
+				}
+			},
 		}
 	}
 
@@ -1278,7 +1290,10 @@ impl EmitState {
 				}
 				if value != null {
 					let given = value ?? return
-					if is_return {
+					// Going on from a hole (ADR-tail-calls-v1 D2).
+					if self.emit_tail_left(world, walk, out, host, value, at, depth, here, scope) {
+						out.push(if is_return { "" } else { ";" })
+					} else if is_return {
 						// A `return` that ends a function body is that
 						// function's value, written as one; brackets where
 						// it starts with a proved operation's `unsafe { … }`
@@ -1700,9 +1715,48 @@ impl EmitState {
 		return f": {emit_seeds_seeded(self.seeds, walk, self.trusted_input, written)}"
 	}
 
+	/// **A second name of code run in place** (`let g = f`, #5290) is no
+	/// value of its own: each read names the code. Where another binding hides
+	/// the code's name, the second name is lent it: at its own `let`, or in
+	/// front of the `let` that hides it. True where `let` is written.
+	fn emit_stmt_code_names(
+		ref self,
+		world: ref EmitWorld,
+		mut out: EmitOut,
+		names: ref Vec[winnow_grammar::Symbol],
+		value: ref Expr,
+	) -> bool {
+		for each in self.facts.code_alias_rebound.get(node_key(value))?.clone() ?? [] {
+			out.push(emit_stmt_code_lent(
+				self.emit_stmt_local(each.name),
+				self.emit_stmt_local(each.from),
+				each.kind,
+			))
+			out.push(" ")
+		}
+		let kind = self.facts.code_alias_lets.get(node_key(value)) ?? return false
+		if names.len() == 0 {
+			return false
+		}
+		match value {
+			Expr::Variable(given, _) => {
+				if kind != 0 {
+					out.push(emit_stmt_code_lent(
+						self.emit_stmt_local(emit_text(world, names[0])),
+						self.emit_expr_read_name(world, given, value),
+						kind,
+					))
+				}
+			},
+			else => return false,
+		}
+		return true
+	}
+
 	/// Whether a written type is a view of a run that may be absent.
 	fn emit_stmt_a_run_option(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
-		return ty.is_nullable && self.writes_a_run(world, ty)
+		let a_list = ty.is_view && emit_text(world, ty.name) == "Vec" && ty.generics.len() == 1
+		return ty.is_nullable && (a_list || self.writes_a_run(world, ty))
 	}
 
 	/// `let`: one name with its keep, a task's packing and its nullable hull,
@@ -1725,6 +1779,9 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = span.start as i64
+		if self.emit_stmt_code_names(world, out, names, value) {
+			return
+		}
 		self.note_owned_let_arms(world, walk, value)
 		// **A mutable view of an entry is the `&mut` itself** (#816): the
 		// binding is never reassigned, so it takes no `mut`.
@@ -1844,6 +1901,14 @@ impl EmitState {
 			count,
 			kept.put != null || kept.packed,
 		)
+		// **A view through which the place is changed is a `&mut`**, whatever
+		// type its `let` writes (ADR-views-v5 D5, D18, #3883).
+		if ty != null && self.facts.mut_view_reads.contains_key(node_key(value)) {
+			let lent = annotation.strip_prefix(": &")
+			if lent != null && !annotation.starts_with(": &mut ") {
+				annotation = f": &mut {lent ?? ""}"
+			}
+		}
 		walk.holding = null
 		// **An item received on a stream's channel is the `Held` it was
 		// sent as** (ADR-stream-buffers-v1 D2, ADR-views-v5 D5, #3050),
@@ -2076,6 +2141,11 @@ impl EmitState {
 		// change nothing before it is.
 		if (mut_word != "" && self.facts.view_list_rebound.contains(at)) || lambda_muted {
 			out.push("#[allow(unused_mut)] ")
+		}
+		// **A `let mut` over a text place that is assigned again** is the text
+		// view (ADR-views-v5 D5, #5468), which each later value is too.
+		if annotation == "" && self.facts.lent_text_rebound.contains(at) {
+			annotation = ": &str"
 		}
 		out.push(f"let {mut_word}{local}{annotation} = ")
 		out.push(before)
@@ -2353,7 +2423,10 @@ impl EmitState {
 		}
 		// **A `mut` parameter assigned whole is written through** (ADR-views-v5 D3,
 		// #576): below it is a `&mut T`, and `n = n + 1` is `*n = *n + 1`.
-		if self.changes_in_place(world, scope.function, target) {
+		// A proved read of one is the place in its option already
+		// (`(*b.as_mut().unwrap())`, ADR-382).
+		if self.changes_in_place(world, scope.function, target)
+			&& !self.facts.narrowed_reads.contains_key(node_key(target)) {
 			out.push("*")
 		}
 		// **Given up while a view of it is used** (ADR-views-v5 D9): the new value is
@@ -2625,7 +2698,20 @@ impl EmitState {
 				scope,
 			)
 		} else if !own_view {
+			// **A `T?` of its own lent to a `ref T?` field** is opened (#4290,
+			// #5211), as a literal's field is given it.
+			let opened: String = if op == null {
+				self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
+			} else {
+				""
+			}
+			if opened != "" {
+				out.push("(")
+			}
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			if opened != "" {
+				out.push(f"){opened}")
+			}
 			// **A handle assigned is duplicated** where its name is read
 			// afterwards (ADR-312 D1, D2, #1212).
 			if op == null && self.facts.stored_handles.contains(node_key(value)) {
@@ -3318,7 +3404,10 @@ impl EmitState {
 		}
 		// **A `mut` parameter is written through** (ADR-views-v5 D3, #3427),
 		// as an unproved assignment is: below it is a `&mut T`.
-		if self.changes_in_place(world, scope.function, target) {
+		// A proved read of one is the place in its option already
+		// (`(*b.as_mut().unwrap())`, ADR-382).
+		if self.changes_in_place(world, scope.function, target)
+			&& !self.facts.narrowed_reads.contains_key(node_key(target)) {
 			out.push("*")
 		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
@@ -3787,7 +3876,7 @@ impl EmitState {
 			// **A `catch` around the loop is where its step's failure goes**
 			// (Part I 7.1), as a failing call's in the guarded block does.
 			let mut leaving = EmitOut::empty()
-			self.emit_expr_break_close(leaving, flow)
+			self.emit_expr_break_close(leaving, flow, false)
 			stepped_by = leaving.buf
 		}
 		let mut each: Vec[String] = []
@@ -5183,4 +5272,17 @@ fn is_a_range(expr: ref Expr) -> bool {
 		Expr::Range { .. } => true,
 		else => false,
 	}
+}
+
+/// The `let` that lends code run in place to a second name of it, by how the
+/// code is handed on (`CheckFacts::code_alias_lets`).
+fn emit_stmt_code_lent(name: String, from: String, kind: i64) -> String {
+	let lent = match kind {
+		2 => f"&mut *{from}",
+		5 => f"&mut {from}",
+		6 => f"{from}.clone()",
+		else => from.clone(),
+	}
+	let word = if kind == 5 { "mut " } else { "" }
+	return f"#[allow(unused_variables, unused_mut)] let {word}{name} = {lent};"
 }

@@ -1,0 +1,31 @@
+// A `ref` written at a lambda's last value or `return` is NK1137, as at a
+// function's (ADR-views-v5 D4). The lambda's result is what its place asks
+// for; passed on, the `ref` reached Rust as a `&` where `filter_map` asks for
+// an option (NK1343).
+
+use std::collections
+
+struct Entry {
+	name: String,
+}
+
+struct Book {
+	functions: collections::BTreeMap[String, Entry],
+}
+
+fn filled() -> Book {
+	let mut functions: collections::BTreeMap[String, Entry] = collections::BTreeMap()
+	functions.insert(f"a{1}", Entry { name: f"x{1}" })
+	return Book { functions }
+}
+
+fn main() throws {
+	let books = [filled(), filled()]
+	let last = books.iter().filter_map(fn(book) { ref book.functions.get("a1") }).map(fn(e) { e.name.clone() }).collect()
+	let early = books.iter().filter_map(fn(book) {
+		if book.functions.len() == 0 { return ref book.functions.get("a2") }
+		book.functions.get("a1")
+	}).map(fn(e) { e.name.clone() }).collect()
+	println(last.join(","))
+	println(early.join(","))
+}

@@ -130,6 +130,12 @@ in, each under the build's counted budget (ADR-270 D25), in this order:
 5. property-directed reachability (PDR/IC3), when the methods before it are
    exhausted and the solver is ready for it.
 
+Item 4 also takes candidates from what a turn sets
+([#5396](https://github.com/Nikaia-Foundation/Nikaia/issues/5396)): two whole-number names set from one value, a binary
+search's `low = middle` and `high = middle`, offer `low <= high`, and of each
+what held of the other where the loop is reached (`low <= xs.len()` from
+`high == xs.len()`).
+
 A claim none of them proves stays a check at run time; nothing is proved that
 the certificate does not show.
 
@@ -186,6 +192,17 @@ assignment it is a binding that does not change, as ADR-269 D9 reads one. A
 binding handed to a call or changed from a lambda stays outside: another piece
 of code could change it while the prover believes a value. A claim decided
 without these names never pays for them (D2, ADR-258 D2).
+
+**A change inside a statement counts from where it runs** (#5417). Where a
+block or a call in an expression changes a followed name, its value is unknown
+to everything that runs after it: the parts to its right (operands run left to
+right, Part I), the branches, arms and turns the expression decides, and the
+statements after. A condition says of such a name only what an operand of its
+`&&` (of its `||`, where it fails) reads after the last change:
+`self.step() && self.at < n` says `self.at < n`, and `self.at < n &&
+self.step()` says nothing of `self.at`. A `while`'s condition that reads what a
+turn changes is asked at the head of any turn, not only of the first. The walk
+of ADR-prover-walk-v1 reads a condition the same way.
 
 ### D10 — The checks the compiler writes itself are asked through a loop too.
 
@@ -325,6 +342,8 @@ among them, needs it.
 
 Every build asks an index's, an overflow's and a shift's check that a loop
 leaves open through the loop (D10), and D11's summary holds in every build.
+`unproved-checks` ([ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D5) reads that same proof, so `error`
+refuses what `--bounds` lists as checked and nothing the build proves (#5396).
 It changes what is proved, never what a program means, and there is no
 setting for it: the word `prove-through-loops` in `optimization` is refused
 with a message that names this decision, and a test program has one

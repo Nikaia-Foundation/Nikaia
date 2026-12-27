@@ -8,6 +8,12 @@ pub struct SvHnf {
     pub(crate) pivot: Vec<i64>,
     pub(crate) rank: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvHnf {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.h) + nikaia_std::__nikaia_deep_size!(self.v) + nikaia_std::__nikaia_deep_size!(self.pivot) + nikaia_std::__nikaia_deep_size!(self.rank)
+    }
+}
 
 #[inline(always)]
 pub(crate) fn sv_hnf_sub(h: &mut Vec<Vec<i64>>, v: &mut Vec<Vec<i64>>, j: i64, p: i64, q: i64) -> bool {

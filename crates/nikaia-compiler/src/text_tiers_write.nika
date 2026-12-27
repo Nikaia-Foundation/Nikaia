@@ -20,7 +20,7 @@ use std::node_id
 /// their receiver only (`tier_beside_views`, #585), the structs a grammar's
 /// `members[S]` fills (`tier_beside_members`, #4619), what the methods of the
 /// packages it depends on hand back (`TierAsk.beneath`, #4656), and the
-/// function fields that change or keep what they are handed
+/// function fields, with what each parameter takes
 /// (`tier_code_fields`, #4963).
 pub struct TierBeside {
 	pub fields: collections::BTreeMap[String, Vec[FieldContract]],
@@ -30,7 +30,7 @@ pub struct TierBeside {
 	pub views: collections::BTreeSet[String],
 	pub beneath: collections::BTreeMap[String, bool],
 	pub members: collections::BTreeSet[String],
-	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[bool])]],
+	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
 }
 
 /// What `files` read of each other, read before any of them is decided, so
@@ -74,6 +74,7 @@ pub struct TierRefined {
 	pub viewed_arms: collections::BTreeSet[i64],
 	pub given_pushes: collections::BTreeSet[i64],
 	pub grown_lets: collections::BTreeSet[i64],
+	pub dropped_views: collections::BTreeSet[i64],
 	pub refused_moves: collections::BTreeMap[i64, TierRefusal],
 	/// Each hole's wraps, by the byte its `{` stands at: the value's id and
 	/// the method it is wrapped in, the first of each id the one taken.
@@ -121,6 +122,7 @@ pub fn tier_refine(
 		viewed_arms: decided.viewed_arms.clone(),
 		given_pushes: decided.given_pushes.clone(),
 		grown_lets: decided.grown_lets.clone(),
+		dropped_views: decided.dropped_views.clone(),
 		refused_moves: decided.refused_moves.clone(),
 		hole_wraps: collections::BTreeMap(),
 		said: null,

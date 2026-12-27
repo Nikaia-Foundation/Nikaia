@@ -615,17 +615,29 @@ pub(crate) fn an_open_part(part: i64) -> bool { part != -1 }
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn number_list_inner(ty: &Ty, levels: i64) -> Option<Ty> {
+    let mut ty = ty;
+    let mut levels = levels;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, i64) = '__nikaia_again: { return {
     if levels <= 0 { return Some(ty.clone()); }
     match ty {
         Ty::Named { name, args, .. } => {
-            if (name == "Vec" || name == "Array") && !args.is_empty() { return number_list_inner(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }); }
+            if (name == "Vec" || name == "Array") && !args.is_empty() { return break '__nikaia_again (unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }); }
             return None;
         },
         Ty::Pointed { item, slice, .. } => {
             let item = nikaia_std::boxed::open(item); let slice = *slice;
-            return if slice { number_list_inner(item, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }) } else { None };
+            return if slice { break '__nikaia_again (item, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }) } else { None };
         },
         _ => { return None; },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next.0;
+            levels = __nikaia_next.1;
+        }
     }
 }
 
@@ -789,7 +801,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn literals_placed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, span: &Span) -> i64 {
         let at = -(id_of(value) as i64) - 1;
-        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, value), element: false, levels: 0, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
+        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, value), element: false, levels: 0, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
         self.flow.open_literal_lists.insert(at);
         self.open_number_given(world, at, value, span);
         at
@@ -850,6 +862,18 @@ impl CheckState {
         let head = self.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) });
         let entry = match self.flow.open_numbers.get_mut(&head) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.sites.push(site);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn open_number_let(&mut self, number: i64, value: i64, at: i64) {
+        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        entry.lets.push((value, at));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn open_number_arm(&mut self, number: i64, body: i64, name: String) {
+        let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        entry.arms.push((body, name));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1097,7 +1121,7 @@ impl CheckState {
                 if open.is_empty() {
                     if !self.number_shaped(world, start) || !self.number_shaped(world, end) { return; }
                     let at = -node - 1;
-                    self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("…..<…"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
+                    self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("…..<…"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
                     self.flow.open_literal_lists.insert(at);
                     self.open_number_given(world, at, start, span);
                     self.open_number_given(world, at, end, span);
@@ -1117,7 +1141,7 @@ impl CheckState {
                     return;
                 }
                 let at = -node - 1;
-                self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("[…]"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] });
+                self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("[…]"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
                 self.flow.open_literal_lists.insert(at);
                 for item in items.iter() { self.open_number_given(world, at, item, span); }
                 self.flow.open_walks.insert(node, at);

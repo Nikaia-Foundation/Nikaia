@@ -542,8 +542,9 @@ pub(crate) fn infer_package_with<'a>(
     // each derived column and the defaults. What holds a view is computed
     // per unit here, by name (#544): a `Symbol` is interned by the parse
     // of one file, so a set of them means nothing to another.
-    let views: Vec<nikaia_compiler::parsed_view::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>> =
-        units.iter().map(|parsed| parsed.view()).collect();
+    let views: Vec<
+        nikaia_compiler::parsed_view::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>,
+    > = units.iter().map(|parsed| parsed.view()).collect();
     let package_borrowing = package_borrowing(units);
     let borrowing: Vec<BTreeSet<String>> = units
         .iter()
@@ -744,6 +745,36 @@ impl InferHost<'_> {
                 took.as_secs_f64()
             );
         }
+    }
+
+    /// **The part `"stack"` of `reaches`** (ADR-recursion-depth-v1 D6): which
+    /// functions can reach a recursion that stays a call is
+    /// `recursion_depth.nika`'s; here each file's check is handed in.
+    fn recursion(&self, ledger: &mut Ledger) {
+        let checked = self.checked.borrow();
+        if checked.len() != self.units.len() {
+            return;
+        }
+        let (resolved, stored) = (self.resolved.borrow(), self.stored.borrow());
+        let graph = crate::recursion_graph_of(
+            self.units,
+            &vec![""; self.units.len()],
+            &[],
+            checked.as_slice(),
+            &resolved,
+            &stored,
+            ledger,
+            self.library,
+        );
+        nikaia_compiler::recursion_depth::recursion_reaches(
+            &graph,
+            &self.units.iter().map(|u| &u.program).collect::<Vec<_>>(),
+            &self.units.iter().map(|u| &u.interner).collect::<Vec<_>>(),
+            &checked.iter().map(|c| &c.facts).collect::<Vec<_>>(),
+            &resolved,
+            ledger,
+            self.library,
+        );
     }
 }
 
@@ -987,6 +1018,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
                 },
             )
         });
+        self.timed("recursion", || self.recursion(ledger));
     }
 
     fn known_default(&self, unit: i64, key: &str, at: i64, field: bool) -> Option<String> {

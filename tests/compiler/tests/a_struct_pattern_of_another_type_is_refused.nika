@@ -1,0 +1,54 @@
+// A struct pattern of another type than the value is NK1103, as a variant of
+// another enum is, over a value and over an `error` (it was NK1343).
+struct P { n: i64 }
+
+struct Q { n: i64 }
+
+struct Bad { n: i64 }
+
+impl Error for Bad {
+	fn message(ref self) -> String { return "bad" }
+}
+
+fn of_another_struct(p: P) -> i64 {
+	return match p {
+		Q { n } => n,
+		else => 0,
+	}
+}
+
+fn over_a_number(n: i64) -> i64 {
+	return match n {
+		P { n } => n,
+		else => 0,
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n == 0 { throw Bad { n: 1 } }
+	return n
+}
+
+fn over_one_error() -> i64 {
+	return fails(0) catch {
+		Q { n } => n,
+		else => 0,
+	}
+}
+
+fn fails_twice(n: i64) -> i64 throws {
+	println(f"{n}")
+	return fails(n)
+}
+
+fn over_several_errors() -> i64 {
+	return fails_twice(0) catch {
+		Bad { n } => n,
+		Q { n } => n,
+		else => 0,
+	}
+}
+
+fn main() throws {
+	println(f"{of_another_struct(P { n: 1 })}")
+}

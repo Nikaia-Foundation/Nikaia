@@ -1,0 +1,7 @@
+// A view a `std` method gives is handed to a `std` method that takes its argument by value.
+use std::collections
+fn main() throws {
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	let left = Locked(0)
+	left.set(m.entry(1).or_insert_with(fn() { 3 }))
+	println(f"{left.get()}") }

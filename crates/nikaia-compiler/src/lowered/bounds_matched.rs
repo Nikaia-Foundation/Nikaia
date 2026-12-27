@@ -13,6 +13,12 @@ pub struct BmMatched {
     pub text_classes: collections::BTreeMap<String, Range>,
     pub rule_binds: collections::BTreeMap<String, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BmMatched {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.text_lengths) + nikaia_std::__nikaia_deep_size!(self.text_classes) + nikaia_std::__nikaia_deep_size!(self.rule_binds)
+    }
+}
 
 pub(crate) fn bm_empty() -> BmMatched { BmMatched { given: collections::BTreeMap::new(), classes: collections::BTreeMap::new(), text_lengths: collections::BTreeMap::new(), text_classes: collections::BTreeMap::new(), rule_binds: collections::BTreeMap::new() } }
 
@@ -44,11 +50,21 @@ pub(crate) fn bm_is_digit(class: Option<&Range>) -> bool {
 }
 
 pub(crate) fn bm_matched(words: &winnow_grammar::InternerContext, rules: &collections::BTreeSet<String>, pattern: &Pattern, found: &mut BmMatched) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { bm_matched(words, rules, &part.node, found); } },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); bm_matched(words, rules, &inner.node, found); },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
         Pattern::Bind { name, pat } => { let pat = nikaia_std::boxed::open(pat); let name = *name; bm_bound(words, rules, &nikaia_std::block::Text::from(words.resolve(name).to_string()), &pat.node, found); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -110,6 +126,12 @@ pub(crate) struct BmCount {
     pub(crate) lo: i64,
     pub(crate) hi: Option<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BmCount {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lo) + nikaia_std::__nikaia_deep_size!(self.hi)
+    }
+}
 
 pub(crate) fn bm_counted(rep: &Repeat) -> BmCount {
     match rep {
@@ -162,10 +184,10 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], types: &collections::BTreeSet<Stri
             for text in contract.ensures.iter() {
                 let said = nikaia_std::index::or(text.strip_prefix("result == null || "), || std::convert::AsRef::<str>::as_ref(text));
                 let same = format!("{}|{}", over, said);
-                let nodes = match match before.get(nikaia_std::index::as_text(&same)) {
+                let nodes = nikaia_std::index::or(match before.get(nikaia_std::index::as_text(&same)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                } { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => read(said, &names) };
+                }, || read(said, &names).into());
                 before.insert(same, nodes.copy_owned());
                 if !nodes.is_empty() { conditions.push(nodes); }
             }

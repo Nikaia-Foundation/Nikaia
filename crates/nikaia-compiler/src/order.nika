@@ -1453,7 +1453,14 @@ fn par_call_pauses(
 	call: ref Expr,
 ) -> bool sync {
 	return match call {
-		Expr::Call { func, .. } => call_pausing_key(names, aliases, own, library, func) != null,
+		Expr::Call { func, .. } => call_pausing_key(
+			facts.run_code_calls,
+			names,
+			aliases,
+			own,
+			library,
+			func,
+		) != null,
 		Expr::MethodCall { receiver, .. } => facts.pausing_methods.contains(node_key(receiver)),
 		Expr::SafeMethod { receiver, .. } => facts.pausing_methods.contains(node_key(receiver)),
 		else => false,

@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1842 (Draft)
-**Date:** 2026-12-26
+**Version:** 0.0.1848 (Draft)
+**Date:** 2026-12-27
 
 ---
 
@@ -1594,7 +1594,7 @@ enum with more than one variant is refused with `NK1252`.
 | `Event::Click(Point { x, .. })` | a pattern inside a pattern, and `..` for the fields this one does not name |
 | `Held::Precondition(..)`, `Held::Precondition(c, ..)` | that variant, whatever values it carries, binding none (ADR-349); beside other parts, `..` is the values they do not name, as in `(a, ..)`. On a variant without values it is refused with `NK1255` |
 | `[]`, `[x]`, `[first, .., last]`, `[h, ..rest]` | a `Vec[T]`, an `Array[T]` or a view of either, element by element (ADR-355). `..` is the elements not named and binds nothing; `..rest` binds them as a view of the run. A pattern has at most one `..` (`NK1258`), and a `match` with a list pattern needs `else` |
-| `Point { x: 0, y }`, `Move { x: px, .. }` | a field against a pattern: `x: 0` matches where the field is `0`, `x: px` binds the field to the name `px`, and `x: Op::Times` or `x: (0, y)` reaches inside it. It names every field, or ends with `..`; one that leaves a field out otherwise is refused with `NK1234` |
+| `Point { x: 0, y }`, `Move { x: px, .. }` | a field against a pattern: `x: 0` matches where the field is `0`, `x: px` binds the field to the name `px`, and `x: Op::Times` or `x: (0, y)` reaches inside it. It names every field, or ends with `..`; one that leaves a field out otherwise is refused with `NK1234`, one naming a field the type does not have with `NK1107`, a private one with `NK1110` and one field twice with `NK1172` |
 
 **`..` means three different things**: in a range pattern it is the range, and
 in a struct pattern it is *the rest of the fields*, in a tuple's, a variant's
@@ -2351,14 +2351,14 @@ brackets as a `struct` does; inside its signatures a parameter is a type:
 
 ```nika
 trait Store[T] {
-    fn put(mut self, item: T) sync
+    fn put(mut self, keep item: T) sync
     fn count(self) -> i64 sync
 }
 
 struct Shelf[T] { items: Vec[T] }
 
 impl Store[T] for Shelf[T] {
-    fn put(mut self, item: T) sync { self.items.push(item) }
+    fn put(mut self, keep item: T) sync { self.items.push(item) }
     fn count(self) -> i64 sync { return self.items.len() }
 }
 
@@ -2883,7 +2883,7 @@ fn checked(rows: Vec[i64]) -> i64 {
 
 ### 5.7. A Call to Itself That Takes No Stack
 
-A function or method that calls itself runs as a loop in two forms. The depth of
+A function or method that calls itself runs as a loop in three forms. The depth of
 such a recursion is not limited by the stack, in any build.
 
 **The call is the last thing done.** Its value is the function's value,
@@ -2913,6 +2913,28 @@ fn up(c: Cell?) -> Cell? {
 
 Where a later step fails, the error leaves the function and the part already
 built is freed.
+
+**The call's result is added to, or multiplied.** The function returns a whole
+number, and each path that calls it returns `e + f(…)` or `f(…) + e`, with the
+same operator, `+` or `*`, on every path. What is written after the call is made
+of names, fields, literals and comparisons.
+
+```nika
+fn length(of: ref Cell) -> i64 {
+    let next = of.next ?? return 1
+    return 1 + length(next)
+}
+```
+
+The loop adds from the first call on, the calls would add from the last. Where
+the loop's order overflows, the function is computed again as calls, which take
+stack: it ends with the sum, or with the overflow (2.2) where that order
+overflows too. Where only the calls' order would overflow, the sum is right. So
+the loop is taken only where running a step twice cannot be seen. It is ordinary
+calls where the function has a `mut` parameter or owns one that is no number,
+where it writes, reads or waits for something outside, takes a lock, or calls
+what does, and where a type of the program does so in its own `Drop`,
+`Cleanup` or comparison and the function calls another or makes a value.
 
 The call is an ordinary call, and takes stack, where something is left to do
 after it:
@@ -3356,7 +3378,9 @@ refused with `NK1138`. A `mut` parameter handed to another `mut` parameter is
 passed straight on. While it is lent, no other argument of the call is a view
 into it (`NK2305`): `rename(c.name, c)` hands a copy, `c.name.clone()`, where
 `count(c.total, c)` needs none, since a value that copies by itself is read
-before the call. A `mut` parameter given away whole is `NK1131`: it stays
+before the call. Two fields are apart, those of one element too where both
+sides reach it by the same literal or name: `add(ps[i].a, ps[i].b)` stands,
+`add(ps[i].a, ps[j].b)` is refused. A `mut` parameter given away whole is `NK1131`: it stays
 the caller's, so the way out is `.clone()` or taking it `keep`. A callee that
 wants a changeable copy writes `let mut v = x` inside. **A `mut` parameter may
 receive views of another lent parameter**, `out.push(Event { value: n })`, as a
@@ -3694,6 +3718,13 @@ let r = longest(x, y)
 y.push_str("er")            // NK2305: `r` may point into `y` (`longest`: `return b`)
 println(r)
 ```
+
+**What a map's `or_insert` hands back holds the map while it is used**
+([ADR-views-v5](adr/adr-views-v5.md) D38): with `let id = m.entry(k).or_insert(v)`
+of a value that does not copy, the map is neither changed nor read before the
+last use of `id` (`NK2305`). Read what you need of the map first, or read the
+value afterwards with `m[k]`. The argument `v` is read before the entry is made,
+so it may read the map.
 
 **A tether keeps the whole buffer alive**, not just the part pointed at.
 `--tethers` (on `nikaia build` and `nikaia lower`) names every buffer kept this way and what keeps it;

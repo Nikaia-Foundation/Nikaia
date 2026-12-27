@@ -1,0 +1,110 @@
+// ADR-check-tree-v1 (#5035, #5037): `nikaia check --tree FOLDER FILE` writes the
+// syntax tree of each file of the program into FOLDER, and `tools/check_json.nika`
+// makes the JSON document of it that is compared here; findings and the exit
+// status stay the check's.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The files of the folder `folder` as one JSON document.
+fn document(tmp: String, nikaia: String, folder: String) throws {
+	let tool = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", folder],
+	).dir(tmp).run()
+	print(tool.stdout)
+	print(tool.stderr)
+}
+
+/// The tree of `entry`: the exit status, what the run said, and the document.
+fn tree(tmp: String, nikaia: String, entry: String) throws {
+	let out = process::command(nikaia, ["check", "--tree", "tree", entry.clone()]).dir(tmp).run()
+	println(f"== {entry}: exit {out.code}")
+	print(out.stdout)
+	print(out.stderr.replace(tmp, "TMP"))
+	document(tmp, nikaia, "tree")
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	// The `test` block is left out; the `If` has its three roles.
+	fs::write(
+		"a.nika",
+		scratch,
+		"enum Shape {\n\tDot,\n\tBox(i64, i64),\n}\n\nfn area(s: Shape) -> i64 {\n\treturn match s {\n\t\tShape::Dot => 0,\n\t\tShape::Box(w, h) => w * h,\n\t}\n}\n\nfn main() throws {\n\tlet a: i64 = 1 + 2\n\tif a > 2 {\n\t\tprintln(f\"{area(Shape::Box(a, 2))}\")\n\t} else {\n\t\tprintln(\"small \\\"one\\\"\")\n\t}\n}\n\ntest \"left out\" {\n\tassert(true)\n}\n",
+	)
+	tree(tmp, nikaia, "a.nika")
+
+	// A type error: the tree is printed, the finding on standard error.
+	fs::write("wrong.nika", scratch, "fn main() {\n\tlet x: String = 1 + 2\n}\n")
+	tree(tmp, nikaia, "wrong.nika")
+
+	// Not a program: nothing is written, not even the folder.
+	fs::write("broken.nika", scratch, "fn main() {\n\tlet = 1\n}\n")
+	let broken = process::command(
+		nikaia,
+		["check", "--tree", "none", "broken.nika"],
+	).dir(tmp).run()
+	println(f"== broken.nika: exit {broken.code}, a folder: {fs::exists("none", scratch)}")
+	print(broken.stdout)
+	print(broken.stderr.replace(tmp, "TMP"))
+
+	// What is written beside a node's name (`more`), of each kind: marks, a
+	// name, several names, numbers, and names and marks by their place.
+	fs::write(
+		"more.nika",
+		scratch,
+		"use std::collections as c\n\npub fn f[T: Hash](x: T, n: i64?) -> i64 {\n\treturn n ?? 1\n}\n\nfn told(g: fn(name: String, i64) -> i64 sync) -> i64 {\n\treturn g(\"a\", 2)\n}\n\ngrammar Dates {\n\tentry rule day -> i64 = n:dec[i64](digit{1,2}) eof -> { n }\n}\n\nfn main() throws {\n\tlet mut m: c::BTreeMap[i64, i64] = c::BTreeMap()\n\tm.insert(1, f(\"k\", null))\n\tlet (a, mut b) = (1, -2)\n\tb += a\n\tfor (i, (j, k)) in [(1, (2, 3))] {\n\t\tif i > 5 { break }\n\t\tb = b + i * (j - k)\n\t}\n\tprintln(told(fn(name, n) { name.bytes.len() + n }) + b + m.len())\n\tprintln(Dates::day(\"12\"))\n}\n",
+	)
+	tree(tmp, nikaia, "more.nika")
+
+	// A quote, a backslash and a tab in a literal. The field is written
+	// `String`, and what flows into it does not make it a `ref`.
+	fs::write(
+		"text.nika",
+		scratch,
+		"struct Line {\n\ttext: String,\n}\n\nfn main() throws {\n\tlet l = Line { text: \"q\\\"b\\\\t\\t.\" }\n\tprintln(l.text)\n}\n",
+	)
+	tree(tmp, nikaia, "text.nika")
+
+	// The inner `??` of a chain has its own place, on the line it begins on.
+	fs::write(
+		"chain.nika",
+		scratch,
+		"fn f(a: i64?, b: i64?, c: i64) -> i64 {\n\treturn a\n\t\t?? b\n\t\t?? c\n}\n\nfn g(a: bool?, b: bool?, c: bool) -> i64 {\n\tif a ?? b ?? c { return 1 }\n\treturn 2\n}\n\nfn main() throws {\n\tprintln(f(null, null, 3) + g(null, true, false))\n}\n",
+	)
+	tree(tmp, nikaia, "chain.nika")
+
+	// Two files, each with its own node numbers.
+	fs::create_dir("two", scratch)
+	fs::create_dir("two/src", scratch)
+	fs::write("two/nikaia.toml", scratch, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
+	fs::write("two/src/main.nika", scratch, "fn main() {\n\ttwice(2)\n}\n")
+	fs::write("two/src/other.nika", scratch, "fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n")
+	tree(tmp, nikaia, "two/src/main.nika")
+
+	// A file of another version, and one that is cut off, are refused.
+	let bytes: Vec[u8] = fs::read("tree/0.tree", scratch).iter().collect()
+	let mut newer = bytes.clone()
+	newer[4] = 2
+	fs::write("tree/0.tree", scratch, newer)
+	document(tmp, nikaia, "tree")
+	fs::write("tree/0.tree", scratch, bytes.iter().take(bytes.len() - 1).cloned().collect())
+	document(tmp, nikaia, "tree")
+}

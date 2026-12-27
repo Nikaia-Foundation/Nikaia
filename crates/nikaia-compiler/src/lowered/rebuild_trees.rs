@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_tree_shape(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> Option<String> {
+pub(crate) fn rebuild_tree_shape(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], ret_type: Option<&Type>, body: &Block) -> Option<String> {
     let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return None };
     if body.stmts.len() != 1 || !rebuild_plain_written(result) { return None; }
     let back = match copy_run_handed_back(&unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.node) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -41,7 +41,7 @@ pub(crate) fn rebuild_plain_written(ty: &Type) -> bool { !ty.is_view && !ty.is_n
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str) -> Option<String> {
+pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -56,7 +56,7 @@ pub(crate) fn rebuild_stand_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, func: &Expr) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, func: &Expr) -> Vec<i64> {
     match func {
         Expr::Path(segments, _) => rebuild_own_parts_at(view, tree, segments),
         _ => vec![],
@@ -66,7 +66,7 @@ pub(crate) fn rebuild_own_parts(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
+pub(crate) fn rebuild_own_parts_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, tree: &str, path: &[winnow_grammar::Symbol]) -> Vec<i64> {
     let mut parts: Vec<i64> = vec![];
     if path.len() != 2 || view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) != tree { return parts; }
     for item in view.items.iter() {
@@ -108,12 +108,24 @@ pub struct CheckTreeCall {
     pub whose: String,
     pub at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.whose) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RebuildPlaces {
     pub(crate) levels: collections::BTreeMap<String, i64>,
     pub(crate) whole: collections::BTreeSet<String>,
     pub(crate) in_block: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RebuildPlaces {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.levels) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.in_block)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -328,6 +340,12 @@ pub(crate) struct RebuildPart {
     pub(crate) at: i64,
     pub(crate) name: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RebuildPart {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -388,7 +406,7 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_blocks<'r>(exprs: &'r [&'r Expr]) -> Vec<&'r Block> {
+pub(crate) fn rebuild_blocks<'r>(exprs: &[&'r Expr]) -> Vec<&'r Block> {
     let mut out: Vec<&Block> = vec![];
     for expr in exprs.iter() {
         let expr = *expr;
@@ -523,6 +541,10 @@ pub(crate) fn rebuild_handed_on(state: &CheckState, world: &CheckWorld<'_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rebuild_last(words: &winnow_grammar::InternerContext, expr: &Expr, node: i64, name: &str) -> i64 {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let seen = visited_in_expr(expr);
     if !rebuild_holds(&seen, node) { return 0; }
     match expr {
@@ -543,11 +565,11 @@ pub(crate) fn rebuild_last(words: &winnow_grammar::InternerContext, expr: &Expr,
             if rebuild_holds(&visited_in_expr(value), node) {
                 let within = rebuilds_mentions_in(words, &visited_in_expr(value), name);
                 if rebuilds_mentions_in(words, &seen, name) != within { return 0; }
-                return rebuild_last(words, value, node, name);
+                return break '__nikaia_again value;
             }
             for arm in arms.iter() {
                 if arm.guard.is_some() { return 0; }
-                if rebuild_holds(&visited_in_expr(&arm.body), node) { return rebuild_last(words, &arm.body, node, name); }
+                if rebuild_holds(&visited_in_expr(&arm.body), node) { return break '__nikaia_again &arm.body; }
             }
             return 0;
         },
@@ -558,6 +580,12 @@ pub(crate) fn rebuild_last(words: &winnow_grammar::InternerContext, expr: &Expr,
             return if rebuild_last(words, given, node, name) > 0 { 2 } else { 0 };
         },
         _ => return if rebuilds_mentions_in(words, &seen, name) == 1 { 1 } else { 0 },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -674,7 +702,8 @@ pub(crate) fn rebuild_fill(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_
         }
     }
     let whole = visited_in_expr(exit); #[allow(unused_mut, clippy::redundant_locals)] let mut open = open;
-    for slot in open {
+    for slot in open.iter() {
+        let slot = *slot;
         if filled.contains(&node_key(slot)) { continue; }
         let within = visited_in_expr(slot);
         slots.reserve(parts.iter().size_hint().0); for part in parts.iter() {

@@ -376,7 +376,7 @@ impl CheckWalkedPasses for Host<'_> {
     }
 
     fn nonnegative(&self, facts: &CheckFacts, nodes: &BTreeSet<i64>) -> BTreeSet<i64> {
-        crate::bounds::proven(
+        crate::bounds_walked(
             self.parsed,
             self.beside,
             facts,
@@ -387,12 +387,10 @@ impl CheckWalkedPasses for Host<'_> {
             false,
         )
         .nonnegative
-        .into_iter()
-        .collect()
     }
 
     fn indices(&self, facts: &CheckFacts) -> BTreeSet<i64> {
-        crate::bounds::proven(
+        crate::bounds_walked(
             self.parsed,
             self.beside,
             facts,
@@ -432,7 +430,7 @@ impl CheckWalkedPasses for Host<'_> {
         };
         // What the bounds walk finds of each result (#4841).
         let related = || {
-            crate::bounds::found_walked(self.parsed, self.beside, facts, &[self.own, self.library])
+            crate::bounds_found_walked(self.parsed, self.beside, facts, &[self.own, self.library])
                 .returns
         };
         let proved = crate::prove::prove(
@@ -483,9 +481,13 @@ impl CheckWalkedPasses for Host<'_> {
         mut_viewed: &BTreeSet<i64>,
         receiver_views: &BTreeSet<i64>,
         view_holders: &BTreeSet<i64>,
+        entries: &BTreeSet<i64>,
+        read_copies: &BTreeSet<i64>,
+        walks: &BTreeSet<i64>,
         cut_gives: &BTreeSet<i64>,
         positions: &crate::view_changes::Positions,
         lent_fields: &BTreeSet<i64>,
+        callees: &crate::view_changes::Callees,
         lent_args: &BTreeSet<i64>,
         read_ahead: &BTreeSet<i64>,
         handed_as: &crate::view_changes::Handed,
@@ -502,9 +504,13 @@ impl CheckWalkedPasses for Host<'_> {
             mut_viewed,
             receiver_views,
             view_holders,
+            entries,
+            read_copies,
+            walks,
             cut_gives,
             positions,
             lent_fields,
+            callees,
             lent_args,
             read_ahead,
             handed_as,

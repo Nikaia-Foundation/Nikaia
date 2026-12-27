@@ -118,6 +118,42 @@ fn check_arguments_nullable(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **Whether what is handed over is a run of elements** (ADR-179 D1): a cut
+/// `ref xs[a..<b]`, or an `Array[T]` with no length, which is one wherever it
+/// stands (ADR-views-v5 D11). A cut of `Bytes` is one too, whose type is
+/// `Bytes` still, so it is read off what is written.
+fn check_arguments_a_run(ty: ref Ty, given: ref Expr?) -> bool sync {
+	return match ty {
+		Ty::Pointed { slice, mutable, .. } => slice && !mutable,
+		Ty::Named { name, args, .. } => (name == ARRAY && args.len() == 1)
+			|| (name == "Bytes" && check_arguments_a_cut(given)),
+		else => false,
+	}
+}
+
+/// Whether a type is a view of `Bytes`.
+fn check_arguments_viewed_bytes(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, view, .. } => view && name == "Bytes",
+		else => false,
+	}
+}
+
+/// Whether the argument is written as a run: a cut, `ref b[0..<2]`, or the
+/// bytes of a literal, `"abc".bytes`, which are a view of it.
+fn check_arguments_a_cut(given: ref Expr?) -> bool sync {
+	let value = given ?? return false
+	return match check_peeled(value) {
+		Expr::Index { index, .. } => match index {
+			Expr::Range { .. } => true,
+			else => false,
+		},
+		Expr::Unary { op, expr, .. } => op == UnaryOp::Ref && check_arguments_a_cut(expr),
+		Expr::Field { base, .. } => a_text_literal_expr(base),
+		else => false,
+	}
+}
+
 /// A `String?` written plain.
 fn check_arguments_a_plain_string_option(ty: ref Ty) -> bool sync {
 	return match ty {
@@ -552,7 +588,7 @@ fn check_arguments[H: CheckHost](
 				&& option.ty.is_a_view()
 				&& !found_option.is_a_view()
 				&& check_steps_fits(state, found_option, option.ty.owned()) {
-				let value = state.flow.option_values[at]
+				let value = state.flow.option_values.get(at) ?? continue
 				state.facts.lent_options.insert(value)
 				continue
 			}
@@ -615,6 +651,18 @@ fn check_arguments[H: CheckHost](
 		let at = position
 		position += 1
 		let found_here = found[at].clone()
+		if at < given.len() && at < wanted.len() {
+			let (_, want) = wanted[at]
+			match want {
+				Ty::Nullable(inner) => match inner {
+					Ty::Named { name, view, .. } => if name == "Vec" {
+						state.facts.run_option_args.insert(node_key(given[at]), view)
+					},
+					else => {},
+				},
+				else => {},
+			}
+		}
 		let known_want = at < wanted.len()
 			&& wholly_known(wanted[at].1)
 			&& !check_arguments_a_var(wanted[at].1)
@@ -688,6 +736,26 @@ fn check_arguments[H: CheckHost](
 			}
 		}
 	}
+	// **A run of elements meeting a type variable** (#5288): a run has no size
+	// of its own, so the variable is the view of it, and every list, array
+	// and `Bytes` beside it is lent as a run too.
+	// Which variable a result that is a view of one names: only what is lent
+	// there makes the result a view of a view.
+	let handed_back: String = if check_core_call_hands_back_a_variable(contract) {
+		check_arguments_var_name(signature.result ?? Ty::Unknown) ?? ""
+	} else {
+		""
+	}
+	let mut run_vars: collections::BTreeSet[String] = collections::BTreeSet()
+	for argument in expanded {
+		let slot = wanted.get(argument.at) ?? continue
+		let var = check_arguments_var_name(slot.1) ?? continue
+		// A view of `Bytes` handed back leaves the call as the run it views.
+		if check_arguments_a_run(argument.found, argument.given)
+			|| (var == handed_back && check_arguments_viewed_bytes(argument.found)) {
+			run_vars.insert(var)
+		}
+	}
 	// **What the other arguments bind each type variable to** (#1562): a
 	// text literal handed to a `T` another argument binds to `String` is a
 	// `String` of its own, as one handed to a `String` is (ADR-text-representation-v2 D4).
@@ -741,6 +809,10 @@ fn check_arguments[H: CheckHost](
 			))
 			continue
 		}
+		if !viewed_vars.is_empty() && given_here != null {
+			let value = given_here ?? continue
+			state.marks_a_viewed_fn_slot(value, declared, viewed_vars)
+		}
 		let var_here = check_arguments_var_name(declared)
 		if var_here != null && given_here != null && !check_arguments_nullable(found_here) {
 			let var = var_here ?? continue
@@ -779,6 +851,10 @@ fn check_arguments[H: CheckHost](
 			if !own_number {
 				state.constant_fits(world, value, want, span)
 			}
+			// **A walked empty list's element handed to a typed parameter**
+			// says what the list holds (ADR-135 D2, #3458), a lent one too
+			// (#3889).
+			check_core_stmt_an_empty_element_typed(state, world, value, want)
 			if state.an_open_number_where_none_fits(
 				world,
 				found_here,
@@ -845,6 +921,12 @@ fn check_arguments[H: CheckHost](
 		// Every text method's pattern, `strip_prefix`'s among them (D41).
 		let text_method: String = (key.strip_prefix("str::") ?? "").clone()
 		lent = lent || (text_method != "" && check_core_method_pattern_at(world, text_method) == at)
+		// **A whole `Bytes` for `extend` is copied out of** (#5584): the call
+		// walk said so of this argument, which its type alone tells from a list.
+		if given_here != null {
+			let value = given_here ?? continue
+			lent = lent || state.facts.lent_bytes.contains(id_of(value) as i64)
+		}
 		let kept = !lent
 		// **A `T?` this program's function only reads is a `ref T?`** (#1256):
 		// the callee lowers it the option of a view, as its frame reads it.
@@ -869,11 +951,17 @@ fn check_arguments[H: CheckHost](
 		// `out.push(arm.body)` on a `Vec[ref Tree]` keeps a view of the
 		// `Tree` field, as `out.push(arm)` keeps one of the element.
 		// **And an element read by its index**, `out.push(names[at])` (#577).
+		// **And a whole local** (#5294): `out.push(own)` keeps a view of `own`,
+		// which stays its owner. A parameter lent here is the view already.
 		let read_field = match given_here {
 			null => false,
 			given => match given {
 				Expr::Field { .. } => !found_here.is_a_view(),
 				Expr::Index { .. } => !found_here.is_a_view(),
+				Expr::Variable(_, _) => !found_here.is_a_view()
+					&& check_core_places_a_local_lent(state, world, given)
+					&& !state.a_lent_parameter(world, given)
+					&& !state.an_either_parameter(world, given),
 				else => false,
 			},
 		}
@@ -1012,19 +1100,36 @@ fn check_arguments[H: CheckHost](
 		// is the view it is beside them, `&"b"`.
 		if a_lent_variable && given_here != null {
 			let value = given_here ?? continue
-			if !found_here.is_a_view() || found_here == text_view {
+			// **A nullable view is a value that holds one**, `Option<&str>`, and
+			// a run has no size but behind its view (#5288): each takes the
+			// `&` text does, and the variable is what the caller holds.
+			let var = check_arguments_var_name(declared) ?? continue
+			let nullable = check_arguments_nullable(found_here)
+			let run = run_vars.contains(var)
+			if !found_here.is_a_view() || found_here == text_view || nullable || run {
 				state.facts.lent_args.insert(id_of(value) as i64)
+			}
+			if var == handed_back
+				&& (run || viewed_vars.contains(var) || (nullable && found_here.is_a_view())) {
+				state.facts.viewed_text_calls.insert(span.start as i64)
+			}
+			if run
+				&& !nullable
+				&& !nullable_vars.contains(var)
+				&& !check_arguments_a_cut(value) {
+				state.facts.lent_slot_runs.insert(id_of(value) as i64)
+				if check_arguments_a_run(found_here, given_here) {
+					state.facts.lent_run_views.insert(id_of(value) as i64)
+				}
 			}
 			if a_text_literal_expr(value)
 				&& !state.facts.owned_texts.contains(id_of(value) as i64) {
 				state.facts.lent_literals.insert(id_of(value) as i64)
 			}
-			let var = check_arguments_var_name(declared) ?? continue
-			if viewed_vars.contains(var) {
-				state.facts.viewed_text_calls.insert(span.start as i64)
-				if found_here == string_ty() && !a_text_literal_expr(value) {
-					state.facts.lent_text_views.insert(id_of(value) as i64)
-				}
+			if viewed_vars.contains(var)
+				&& found_here == string_ty()
+				&& !a_text_literal_expr(value) {
+				state.facts.lent_text_views.insert(id_of(value) as i64)
 			}
 			continue
 		}
@@ -1188,9 +1293,6 @@ fn check_arguments[H: CheckHost](
 		if given_here != null {
 			let value = given_here ?? continue
 			state.a_map_read_kept(world, found_here, want, value, span)
-			// **A walked empty list's element handed to a typed parameter**
-			// says what the list holds (ADR-135 D2, #3458).
-			check_core_stmt_an_empty_element_typed(state, world, value, want)
 		}
 		// **An element or a field read off a place, handed to a `ref T?`
 		// slot (a `Vec` element), is lent and goes inside the option**
@@ -1459,6 +1561,29 @@ fn check_arguments_mut_differs(found: ref Ty, want: ref Ty) -> i64 sync {
 }
 
 impl CheckState {
+	/// **A function handed to a `fn(T)` whose `T` the call binds to a view of
+	/// text**: the slot hands the `&str` over, and the closure the lowering
+	/// writes says so.
+	fn marks_a_viewed_fn_slot(
+		mut self,
+		value: ref Expr,
+		declared: ref Ty,
+		viewed: ref collections::BTreeSet[String],
+	) sync {
+		match declared {
+			Ty::Fn { params, .. } => {
+				let text: Vec[bool] = params
+					.iter()
+					.map(fn(p) { viewed.contains(check_arguments_var_name(p) ?? "") })
+					.collect()
+				if text.contains(true) {
+					self.facts.viewed_fn_slots.insert(id_of(value) as i64, text)
+				}
+			},
+			else => {},
+		}
+	}
+
 	/// **A declared function that lends a parameter, handed where a function
 	/// type's `from` reads it** (ADR-views-v5 D14): `first(s: String) ->
 	/// String` that hands back a view of `s` fits `fn(s: String) -> String
@@ -1474,9 +1599,15 @@ impl CheckState {
 		want: ref Ty,
 	) -> bool sync {
 		let value = given ?? return false
-		// A method by its path lends as a function by its name does (#4653).
-		let name = check_core_fold_form_key(world, value)
-		if name == "" || self.binding(name) != null {
+		let name = match value {
+			Expr::Variable(ident, _) => world.words.resolve(ident).clone(),
+			Expr::Path(segments, _) => world.here.unaliased(check_core_call_joined(
+				world,
+				segments,
+			)),
+			else => return false,
+		}
+		if self.binding(name) != null {
 			return false
 		}
 		let contract = world.own.functions.get(name) ?? return false

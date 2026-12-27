@@ -259,6 +259,24 @@ impl CheckState {
 		return if nulls > 0 { Ty::Nullable(view) } else { view }
 	}
 
+	/// Whether every way `value` comes out is a place this body was lent: a
+	/// parameter it lends or a part of one, which outlives whatever the body
+	/// puts it into (#5213). A local of the body, or a view of one, does not.
+	fn chosen_from_what_is_lent(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+	) -> bool sync {
+		for leaf in self.value_leaves(world, value) {
+			if !ends_in_null(check_peeled(leaf))
+				&& !self.a_lent_parameter(world, leaf)
+				&& !self.a_place_of_a_lent_parameter(world, leaf) {
+				return false
+			}
+		}
+		return true
+	}
+
 	/// Whether the name a place is read from still means, here, what it meant
 	/// where the place was written: not a name a block or an arm bound, which
 	/// is gone once the block or the arm ends.
@@ -360,6 +378,12 @@ impl CheckState {
 				return false
 			}
 			let ty = self.arm_type_of(leaf) ?? return false
+			// **A function value's arm is kept, not lent as a value of its
+			// own** (#4910).
+			match ty {
+				Ty::Fn { .. } => return false,
+				else => {},
+			}
 			if is_text_type(ty) {
 				text = true
 			}
@@ -367,6 +391,15 @@ impl CheckState {
 				Expr::Variable(_, _) => (true, false),
 				Expr::LitStr { .. } => (false, true),
 				else => (false, false),
+			}
+			// **A number its own arm binds is a value of the arm**
+			// (#5209): `Var::Two(k) => k` copies `k` out, since `k` ends there.
+			let copied = check_arm_is_a_place(leaf)
+				&& a_copy_by_value(value_of_a_copy(ty))
+				&& !self.names_what_stands_here(world, leaf)
+			if copied {
+				made.push(node_key(leaf))
+				continue
 			}
 			let a_view = named && (ty.is_a_view() || self.a_name_that_is_lent(world, leaf))
 			if a_view {
@@ -904,6 +937,11 @@ impl CheckState {
 			else => false,
 		}
 		if a_text && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+			// **But an element of a list no name holds is gone with its arm**
+			// (#5563), before a name can be bound to it.
+			for leaf in self.value_leaves(world, value) {
+				self.a_made_element_in_an_arm(world, leaf, ty, to, span)
+			}
 			return
 		}
 		match value {
@@ -925,6 +963,9 @@ impl CheckState {
 			},
 			Expr::Match { arms, .. } => {
 				for each in arms {
+					if self.a_made_element_in_an_arm(world, each.body, ty, to, span) {
+						continue
+					}
 					self.hands_over_read_at(world, each.body, ty, to, span, read_at)
 				}
 				return
@@ -1055,9 +1096,31 @@ impl CheckState {
 		}
 		let read_at = block.stmts[block.stmts.len() - 1].span.start as i64
 		match block.stmts[block.stmts.len() - 1].node {
-			Stmt::Expr(value) => self.hands_over_read_at(world, value, ty, to, span, read_at),
+			Stmt::Expr(value) => {
+				if !self.a_made_element_in_an_arm(world, value, ty, to, span) {
+					self.hands_over_read_at(world, value, ty, to, span, read_at)
+				}
+			},
 			else => {},
 		}
+	}
+
+	/// **An element of a list no name holds is gone with the arm it stands in**
+	/// (#5563), before the name of a `let` can be bound to it: `let m = if c {
+	/// mades(1)[0] } else { … }`. Whether `value` was refused as that.
+	fn a_made_element_in_an_arm(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) -> bool sync {
+		if !to.starts_with("bound to") || !takes_a_made_list(value) {
+			return false
+		}
+		let at = check_span_at(world, value, span)
+		return self.an_element_given_away(world, value, ty, "handed on by an arm", at)
 	}
 
 	/// **A text's own bytes, `s.bytes`, or a name a `let` bound to them**
@@ -1735,6 +1798,56 @@ fn arm_is_a_written_integer(arm: ref Expr) -> bool sync {
 }
 
 impl CheckState {
+	/// **A `comptime` text handed back as `String` is built as a literal is**
+	/// (ADR-text-representation-v2 D2, D4, #4698): the build fixed the text,
+	/// so nothing lends it, and the function's own text is made of it where
+	/// the caller needs one. Whether every value `value` comes to is such a
+	/// name or a literal, and one of them is a name; a result both kinds flow
+	/// into takes the name as the view it is (D14).
+	fn comptime_text_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		want: ref Ty,
+		value: ref Expr,
+	) -> bool sync {
+		let wanted: ref Ty = match want {
+			Ty::Nullable(held) => held,
+			else => want,
+		}
+		if !a_plain_string(wanted) || self.flow.expected_either {
+			return false
+		}
+		let leaves = self.value_leaves(world, value)
+		let mut names: Vec[i64] = []
+		let mut literals: Vec[ref Expr] = []
+		for leaf in leaves {
+			if self.a_comptime_text(world, leaf) {
+				names.push(node_key(leaf))
+			} else if arm_leaves_a_text_literal(leaf) {
+				literals.push(leaf)
+			} else {
+				return false
+			}
+		}
+		if names.is_empty() {
+			return false
+		}
+		self.facts.owned_texts.extend(names)
+		for literal in literals {
+			self.text_literal(world, wanted, literal, true)
+		}
+		return true
+	}
+
+	/// Whether an expression is the name of a `comptime` text.
+	fn a_comptime_text(ref self, world: ref CheckWorld, leaf: ref Expr) -> bool sync {
+		return match leaf {
+			Expr::Variable(symbol, _) => self.check_arguments_a_comptime(world, leaf)
+				&& a_plain_str_view(self.lookup(world.words.resolve(symbol)) ?? return false),
+			else => false,
+		}
+	}
+
 	/// **What `expect_kept` refuses at the statement, said at `at`** (#107):
 	/// the refusals it pushes, and the one it leaves waiting on an unsigned
 	/// slot, which stays keyed by the statement (ADR-285 D32).
@@ -1780,6 +1893,12 @@ impl CheckState {
 				return
 			}
 			at = check_span_at(world, whole, span)
+			if what == "returns" && self.comptime_text_handed_back(world, want, whole) {
+				return
+			}
+			if what == "returns" && !want.is_a_view() {
+				self.elements_handed_back(world, found, want, whole, keeper, span, message)
+			}
 			if found.is_open() {
 				arms = self.arms_to_ask(world, whole)
 			}
@@ -1824,6 +1943,9 @@ impl CheckState {
 			let mut ty = self.text_literal(world, want, arm, true)
 				?? self.tuple_literal(world, asked.ty, want, arm)
 				?? asked.ty.clone()
+			if what == "returns" && self.comptime_text_handed_back(world, want, arm) {
+				ty = a_string_type()
+			}
 			// **An open-number arm is asked as a number written there** (#600):
 			// `if c { "a" } else { 1 }` under `String` is refused as
 			// `let s: String = 3` is.

@@ -209,7 +209,7 @@ impl EmitState {
                     let pair = match kept { Some(__nikaia_value) => __nikaia_value, None => return false };
                     return pair.1;
                 }
-                return self.facts.run_code_fails.contains(&node_key(func)) || call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func);
+                return self.facts.run_code_fails.contains(&node_key(func)) || call_can_fail(&self.facts.run_code_calls, world.words, world.aliases, &self.own_contracts, world.library, &self.described, func);
             },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return self.method_can_fail(node_key(receiver)) },
             _ => return false,
@@ -279,7 +279,7 @@ impl EmitState {
     }
     pub(crate) fn copy_substitutes(&self, on: &str) -> bool {
         let kind = match self.facts.type_kinds.get(nikaia_std::index::as_text(&on)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        kind == "Struct" || kind == "Enum" || kind == "Opaque"
+        ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("Struct")) || ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("Enum")) || ::core::convert::AsRef::<str>::as_ref(&(kind)) == ::core::convert::AsRef::<str>::as_ref(&("Opaque"))
     }
     pub(crate) fn type_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, head: &str) -> String {
         let bound = walk.type_names.get(nikaia_std::index::as_text(&head));

@@ -3,10 +3,11 @@
 // **What `lower-std` keeps of a file's proof for the ledger** (ADR-100 D8,
 // #1308): the preconditions, `ensures` and result summaries `requires` asks
 // for, as text in the user cache's `facts/`, and what the proof was handed.
-// The host (`bounds.rs`) reads and writes the cache.
+// The host (`bounds_run.nika`) reads and writes the cache.
 
 use std::collections
 use std::text
+use std::winnow_grammar
 use logic
 
 /// **A file's proof as the ledger asks it**: what it publishes, the keys it
@@ -17,9 +18,149 @@ pub struct ProveLedgered {
 	pub summaries: collections::BTreeMap[String, Ensured],
 }
 
+/// **The package's ledger by the words that reach its functions** (ADR-100 D8,
+/// #5560), worked out once for the proofs of all its files, and the library's
+/// digest. A run that keeps no proof holds neither (`kept`).
+pub struct ProveTold {
+	pub kept: bool,
+	pub library: String,
+	/// The ledger without its functions: its types, its traits and what else
+	/// a proof reads by table, handed to every file.
+	rest: Ledger,
+	rest_told: String,
+	/// The functions by the last name of the key, each with its digest and,
+	/// where it states any, the words of its conditions.
+	last: collections::BTreeMap[String, Vec[String]],
+	told: collections::BTreeMap[String, String],
+	words: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// What every file is handed: a function whose result is untrusted is
+	/// read from the whole table (`prove_run.nika`), and the names the rules
+	/// of the package's types call.
+	always: collections::BTreeSet[String],
+	rules: collections::BTreeSet[String],
+}
+
+/// **What of the package's functions the proof of one file is handed**: their
+/// keys, and the digest of that and of the rest of the ledger.
+pub struct ProvePart {
+	keys: collections::BTreeSet[String],
+	pub told: String,
+}
+
+/// [`ProveTold`] of the ledgers `own` and `library`; an empty one where the
+/// run keeps no proof.
+pub fn prove_told(own: ref Ledger, library: ref Ledger, kept: bool) -> ProveTold sync {
+	let mut out = ProveTold {
+		kept: kept,
+		library: "",
+		rest: Ledger::blank(),
+		rest_told: "",
+		last: collections::BTreeMap(),
+		told: collections::BTreeMap(),
+		words: collections::BTreeMap(),
+		always: collections::BTreeSet(),
+		rules: collections::BTreeSet(),
+	}
+	if !kept {
+		return out
+	}
+	out.library = facts_digest(f"{library:?}")
+	out.rest = own.clone() with {
+		functions: collections::BTreeMap(),
+		// No proof reads these, and each names every function of the package.
+		sources: collections::BTreeMap(),
+		code_locks: collections::BTreeMap(),
+		code_throws: collections::BTreeMap(),
+	}
+	out.rest_told = facts_digest(f"{out.rest:?}")
+	// Read where no word of the file says so (`prover_calls.nika`).
+	out.rules.insert("panic")
+	for (_, contract) in own.types {
+		for rule in contract.rules {
+			words_of(rule, out.rules)
+		}
+	}
+	for (key, contract) in own.functions {
+		out.last.entry(wv_last(key)).or_insert([]).push(key.clone())
+		out.told.insert(key.clone(), facts_digest(f"{contract:?}"))
+		let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+		for text in contract.requires {
+			words_of(text, words)
+		}
+		for text in contract.ensures {
+			words_of(text, words)
+		}
+		for text in contract.ensures_each {
+			words_of(text, words)
+		}
+		if !words.is_empty() {
+			out.words.insert(key.clone(), words)
+		}
+		let provenance = contract.provenance ?? continue
+		if provenance == Provenance::Untrusted {
+			out.always.insert(key.clone())
+		}
+	}
+	return out
+}
+
+/// **The part of the package's functions a file can name**: those a word of
+/// the file ends in, of its table of names, of its text `source` or of what
+/// the checker and the book say of it (`said`), and those their conditions
+/// name in turn. A function no word reaches is not handed, so it changes no
+/// proof of the file.
+pub fn prove_part(
+	told: ref ProveTold,
+	names: ref winnow_grammar::InternerContext,
+	count: u32,
+	source: String,
+	said: String,
+) -> ProvePart sync {
+	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+	for word in 0..<count {
+		words_of(names.resolve(winnow_grammar::Symbol::from_index(word)), words)
+	}
+	words_of(source, words)
+	words_of(said, words)
+	return pk_part(told, words)
+}
+
+/// [`prove_part`] of a file whose words are `words`.
+fn pk_part(told: ref ProveTold, words: ref collections::BTreeSet[String]) -> ProvePart sync {
+	let mut reached = WalkWords { all: collections::BTreeSet(), next: [] }
+	reached.add_all(words)
+	reached.add_all(told.rules)
+	let mut keys = told.always.clone()
+	for key in told.always {
+		reached.add_all(told.words.get(key) ?? continue)
+	}
+	while true {
+		let word = reached.next.pop() ?? break
+		for key in told.last.get(word)?.clone() ?? [] {
+			keys.insert(key.clone())
+			reached.add_all(told.words.get(key) ?? continue)
+		}
+	}
+	let mut text = f"rest {told.rest_told}\n"
+	for key in keys {
+		text.push_str(f"{key} {told.told.get(key) ?? "-"}\n")
+	}
+	return ProvePart { keys: keys, told: facts_digest(text) }
+}
+
+/// The ledger the proof of a file is handed: of `own`, what `part` names.
+pub fn prove_part_ledger(told: ref ProveTold, part: ref ProvePart, own: ref Ledger) -> Ledger sync {
+	let mut out = told.rest.clone()
+	for key in part.keys {
+		out.functions.insert(key.clone(), own.functions.get(key)?.clone() ?? continue)
+	}
+	return out
+}
+
 /// **What the proof of a file is handed**, each read by a digest: the file's
 /// tree, what the checker says of it, the invariants the book holds for it,
-/// the rules, and the two ledgers whole.
+/// the rules, the part of the package's ledger it can name ([`prove_part`])
+/// and the library's.
 pub fn prove_reads(
 	tree: String,
 	checked: String,
@@ -309,4 +450,58 @@ test "a file's proof for the ledger reads back as it was written" {
 	}
 	assert(prove_ledgered_of_text("found 1\n") == null)
 	assert(prove_ledgered_of_text("requires 1\n") == null)
+}
+
+/// A function that states `requires` and nothing else.
+fn pk_requiring(requires: String) -> FnContract {
+	let mut out = FnContract::empty()
+	if requires != "" {
+		out.requires.push(requires)
+	}
+	return out
+}
+
+/// What a file of the words `words` is handed of `own`.
+fn pk_part_of(own: ref Ledger, words: Vec[String]) -> ProvePart {
+	let named: collections::BTreeSet[String] = words.iter().cloned().collect()
+	return pk_part(prove_told(own, Ledger::blank(), true), named)
+}
+
+test "a new function changes what a file is handed only where the file can name it" {
+	let mut own = Ledger::blank()
+	own.functions.insert("Type::take", pk_requiring("fits(n)"))
+	own.functions.insert("fits", pk_requiring(""))
+	own.functions.insert("other", pk_requiring(""))
+	let before = pk_part_of(own, ["take", "n"])
+	// The one it names and the one that one's condition names.
+	let keys: Vec[String] = before.keys.iter().cloned().collect()
+	assert(keys == ["Type::take", "fits"])
+	let handed = prove_part_ledger(
+		prove_told(own, Ledger::blank(), true),
+		before,
+		own,
+	)
+	assert(handed.functions.len() == 2)
+
+	own.functions.insert("unheard", pk_requiring("other(n)"))
+	let unheard = pk_part_of(own, ["take", "n"])
+	assert(unheard.told == before.told)
+
+	// Named by the file, by a condition it reaches, or changed.
+	own.functions.insert("Late::take", pk_requiring(""))
+	let named = pk_part_of(own, ["take", "n"])
+	assert(named.told != before.told)
+	own.functions.remove("Late::take")
+	own.functions.insert("fits", pk_requiring("n < 3"))
+	let changed = pk_part_of(own, ["take", "n"])
+	assert(changed.told != before.told)
+}
+
+test "a function whose result is untrusted is handed to every file" {
+	let mut own = Ledger::blank()
+	let before = pk_part_of(own, ["n"])
+	own.functions.insert("asked", pk_requiring("") with { provenance: Provenance::Untrusted })
+	let after = pk_part_of(own, ["n"])
+	assert(after.told != before.told)
+	assert(after.keys.contains("asked"))
 }

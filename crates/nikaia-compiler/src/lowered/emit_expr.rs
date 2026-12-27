@@ -36,9 +36,24 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
+        if walk.tail.open && self.emit_tail_again(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let run: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.run_views.get(&at), || "").to_string());
         if run != "" {
             self.emit_run_view(world, walk, out, host, node, &run, depth, flow, scope)?;
+            return Ok(());
+        }
+        let fit: Option<FactCodeFit> = match self.facts.fitted_code.get(&at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if fit.is_some() && walk.fitting != at {
+            let around = walk.fitting;
+            walk.fitting = at;
+            out.push("{ let __nikaia_kept = ");
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            walk.fitting = around;
+            let optional = fit.as_ref().unwrap().optional || self.facts.wrapped.contains_key(&at) || self.facts.some_tails.contains(&at);
+            out.push(&format!("; {} }}", emit_fitted_kept(fit.as_ref().unwrap(), optional, host.overlaps_user_code())));
             return Ok(());
         }
         if walk.weighing != at && world.weights.contains_key(&at) {
@@ -82,6 +97,23 @@ impl EmitState {
             walk.unbuilt = around;
             return Ok(());
         }
+        if walk.choosing != at && self.facts.code_choices.contains_key(&at) {
+            let kept = match self.facts.code_choices.get(&at) {
+                None => None,
+                Some(code) => type_of_ty(world.words, code),
+            };
+            let around = walk.choosing;
+            walk.choosing = at;
+            if kept.is_none() { self.emit_expr(world, walk, out, host, node, depth, flow, scope)?; } else {
+                let into: Type = match kept { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                let written = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &into, &EmitLifetimes::Elided);
+                out.push(&format!("{{ let __nikaia_code: {} = ", written));
+                self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+                out.push("; __nikaia_code }");
+            }
+            walk.choosing = around;
+            return Ok(());
+        }
         let variant: Option<String> = walk.plain_variants.remove(&at);
         if variant.is_some() {
             self.emit_expr_as_a_variant(world, walk, out, host, node, depth, flow, scope, nikaia_std::index::or(variant.as_deref(), || ""))?;
@@ -96,7 +128,7 @@ impl EmitState {
                     let name = *name;
                     let copied_out = self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at);
                     out.push(&before);
-                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![] }, if copied_out { how + 64 } else { how }, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1 }, if copied_out { how + 64 } else { how }, false);
                     out.push(&after);
                     return Ok(());
                 },
@@ -186,14 +218,17 @@ impl EmitState {
                 out.append(&name);
                 out.push(".as_mut().unwrap())");
             } else {
+                if !out.begins_a_postfix() { if out.buf.ends_with("&mut ") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("&mut "), || "").to_string()); } else { out.take_lend(); } }
                 out.append(&name);
                 out.push(".as_mut().unwrap()");
             }
             return;
         }
         let option = self.rust_option();
-        let lent = if copied || other { format!("{}::as_ref(&", option) } else { format!("{}::as_deref(&", option) };
-        if !operand {
+        let a_run = how / 512 % 2 == 1;
+        let lent = if (copied || other) && !a_run { format!("{}::as_ref(&", option) } else { format!("{}::as_deref(&", option) };
+        let base = out.begins_a_postfix();
+        if !operand && !base {
             if out.buf.ends_with("Some(&") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some(&"), || "").to_string());
                 out.push(&lent);
@@ -202,12 +237,12 @@ impl EmitState {
             }
             if out.buf.ends_with("Some(") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some("), || "").to_string());
-                if text_reference && !out.buf.ends_with('&') { out.push(&format!("{}::as_deref(", option)); } else if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
+                if (text_reference || a_reference && a_run) && !out.buf.ends_with('&') { out.push(&format!("{}::as_deref(", option)); } else if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
                 out.append(&name);
                 return;
             }
         }
-        if other && !given_up && out.buf.ends_with('&') && !out.buf.ends_with("&&") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix('&'), || "").to_string()); }
+        if other && !given_up && !base && out.buf.ends_with('&') && !out.buf.ends_with("&&") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix('&'), || "").to_string()); }
         out.append(&name);
         if given_up && path && !copied { out.push(".clone().unwrap()"); } else if copied || given_up { out.push(".unwrap()"); } else if (path || how / 256 % 2 == 1) && !other { out.push(".as_deref().unwrap()"); } else { out.push(".as_ref().unwrap()"); }
     }
@@ -293,13 +328,13 @@ impl EmitState {
             self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)?;
             if lent { out.push(")"); }
             if each { out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }"); } else { out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }"); }
-            if breaks { self.emit_expr_break_close(out, &flow); } else { out.push("?"); }
+            if breaks { self.emit_expr_break_close(out, &flow, false); } else { out.push("?"); }
             return Ok(());
         }
         out.push("{ let __part = ::std::string::ToString::to_string(&(");
         self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)?;
         if markup { out.push(")); if nikaia_std::html::is_plain(&__part) { Ok(__part) } else { Err(nikaia_std::html::HtmlError::NotPlain(::std::convert::Into::into(nikaia_std::text::escape_control(&__part)))) } }"); } else { out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }"); }
-        if breaks { self.emit_expr_break_close(out, &flow); } else { out.push("?"); }
+        if breaks { self.emit_expr_break_close(out, &flow, false); } else { out.push("?"); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -318,6 +353,13 @@ impl EmitState {
             out.push("(");
             self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
             out.push(&format!("){}", emit_run_whole()));
+            return Ok(());
+        }
+        if self.facts.list_views_slotted.contains(&node_key(node)) {
+            out.take_lend();
+            out.push("&(");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")[..]");
             return Ok(());
         }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
@@ -360,7 +402,11 @@ impl EmitState {
     pub(crate) fn emit_expr_breaks_out(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { flow.breaks_to >= 0 && self.emit_call_fails(world, node) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_expr_break_close(&self, out: &mut EmitOut, flow: &EmitFlow) { out.push(&format!(" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{} Err(error.into()) }}", flow.breaks_to)); }
+    pub(crate) fn emit_expr_break_close(&self, out: &mut EmitOut, flow: &EmitFlow, held: bool) {
+        if held { out.push(" { __nikaia_result => match __nikaia_result"); }
+        out.push(&format!(" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{} Err(error.into()) }}", flow.breaks_to));
+        if held { out.push(" }"); }
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -371,10 +417,16 @@ impl EmitState {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !self.facts.pushed_cuts.contains(&at) {
                     if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
+                    let copied = self.facts.copied_method_results.contains(&at);
+                    if copied { out.push("::core::clone::Clone::clone("); }
+                    let outer = out.postfix_at;
+                    out.postfix_at = out.buf.as_bytes().len() as i64;
                     let outer_call = walk.calling;
                     walk.calling = at;
                     self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
                     walk.calling = outer_call;
+                    out.postfix_at = outer;
+                    if copied { out.push(")"); }
                     if self.facts.never_values.contains(&at) { out.push(".absurd()"); }
                     return Ok(());
                 }
@@ -390,10 +442,19 @@ impl EmitState {
     pub(crate) fn emit_expr_written_arms<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
+        let outer = out.postfix_at;
+        out.postfix_at = match node {
+            Expr::Field { .. } => out.buf.as_bytes().len() as i64,
+            Expr::Index { .. } => out.buf.as_bytes().len() as i64,
+            Expr::Call { .. } => out.buf.as_bytes().len() as i64,
+            Expr::MethodCall { .. } => out.buf.as_bytes().len() as i64,
+            _ => -1,
+        };
         match node {
             Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; self.emit_expr_method_call(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?; },
             _ => { self.emit_expr_other_form(world, walk, out, host, node, depth, flow, scope)?; },
         }
+        out.postfix_at = outer;
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -565,6 +626,7 @@ impl EmitState {
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 let breaks = self.emit_expr_breaks_out(world, node, &flow);
+                let held = breaks && self.emit_call_holds_a_box(world, &walk, host, node);
                 if breaks { out.push("match "); }
                 let callee = match func {
                     Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); base },
@@ -579,7 +641,7 @@ impl EmitState {
                 walk.calling = outer_call;
                 if copied { out.push(")"); }
                 if never { out.push(".absurd()"); }
-                if breaks { self.emit_expr_break_close(out, &flow); }
+                if breaks { self.emit_expr_break_close(out, &flow, held); }
             },
             Expr::SafeMethod { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -737,9 +799,12 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let breaks = self.emit_expr_breaks_out(world, node, &flow);
-        if breaks { out.push("match "); }
+        let held = breaks && self.emit_call_holds_a_box(world, &walk, host, node);
+        let headed = breaks && emit_flow_struct_headed(receiver);
+        if headed { out.push("match ("); } else if breaks { out.push("match "); }
         self.emit_core_method_arm(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
-        if breaks { self.emit_expr_break_close(out, &flow); }
+        if headed { out.push(")"); }
+        if breaks { self.emit_expr_break_close(out, &flow, held); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -799,6 +864,10 @@ impl EmitState {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }
+        if self.facts.owned_texts.contains(&at) && self.facts.comptime_names.contains(nikaia_std::index::as_text(&text)) {
+            out.push(&format!("String::from({})", self.emit_expr_read_name(world, name, node)));
+            return Ok(());
+        }
         out.push(&self.emit_expr_read_name(world, name, node));
         let key = match self.keep_plan_key(&walk, &scope.function) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
@@ -825,9 +894,15 @@ impl EmitState {
                 _ => { },
             }; },
         }
-        let text = emit_text(world, name);
+        let text = self.emit_code_name(world, name, node);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)
+    }
+    pub(crate) fn emit_code_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, node: &Expr) -> String {
+        nikaia_std::index::or(match self.facts.code_alias_reads.get(&node_key(node)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || emit_text(world, name).into())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

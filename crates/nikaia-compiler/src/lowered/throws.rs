@@ -12,6 +12,12 @@ pub struct MethodsCalled {
     pub fields: collections::BTreeSet<String>,
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MethodsCalled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unseen) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.swallowed)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ThrowsGraph {
@@ -22,6 +28,12 @@ pub struct ThrowsGraph {
     pub fatal: collections::BTreeSet<String>,
     pub joined: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub sure: collections::BTreeMap<String, collections::BTreeSet<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ThrowsGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.sure)
+    }
 }
 
 pub fn throws_graph(own: &Ledger, library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>) -> ThrowsGraph {
@@ -55,9 +67,15 @@ pub fn throws_places(own: &Ledger, library: &Ledger, stored: &mut collections::B
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (field, code) in stored.iter() {
         places.insert(nikaia_std::block::Text::from(field.to_string()));
+        if place_never_fails(own, library, field) {
+            graph.direct.insert(nikaia_std::block::Text::from(field.to_string()), collections::BTreeSet::new());
+            graph.calls.insert(nikaia_std::block::Text::from(field.to_string()), collections::BTreeSet::new());
+            continue;
+        }
         stored_throws(field, &code.resolved, code.unresolved, &code.free, &code.thrown, own, library, graph);
     }
     for key in open.iter() {
+        if place_never_fails(own, library, key) { continue; }
         let mut set: collections::BTreeSet<String> = nikaia_std::index::or(graph.direct.remove(nikaia_std::index::as_text(&key)), || collections::BTreeSet::new().into());
         set.insert(format!("from({})", key));
         graph.direct.insert(nikaia_std::block::Text::from(key.to_string()), set);
@@ -201,6 +219,44 @@ pub(crate) fn params_as_places(own: &Ledger, library: &Ledger, stored: &mut coll
     open
 }
 
+pub(crate) fn place_never_fails(own: &Ledger, library: &Ledger, key: &str) -> bool {
+    if key.contains('.') {
+        let (owner, name) = match key.rsplit_once('.') { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match own.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => match library.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+        return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { ::core::convert::AsRef::<str>::as_ref(&(field.name)) == ::core::convert::AsRef::<str>::as_ref(&(name)) && code_never_fails(&field.ty) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    }
+    let (function, param) = match key.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match own.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one.0)) == ::core::convert::AsRef::<str>::as_ref(&(param)) && code_never_fails(&one.1) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn code_never_fails(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Fn { can_throw, .. } => { let can_throw = *can_throw; !can_throw },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { code_never_fails(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { code_never_fails(arg) || a_name_without_parts(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn a_name_without_parts(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { args, .. } => args.is_empty(),
+        _ => false,
+    }
+}
+
 pub fn throws_answers_a_trait(own: &Ledger, library: &Ledger, key: &str) -> bool {
     let (owner, method) = match key.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
     if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { return true; }
@@ -335,6 +391,12 @@ pub(crate) struct ThrowsComponents {
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ThrowsComponents {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
+}
 
 pub(crate) fn throws_callees_first(direct: &collections::BTreeMap<String, collections::BTreeSet<String>>, calls: &collections::BTreeMap<String, collections::BTreeSet<String>>, fatal_calls: &collections::BTreeMap<String, collections::BTreeMap<String, collections::BTreeSet<String>>>) -> Vec<Vec<String>> {
     let mut walk = ThrowsComponents { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
@@ -462,11 +524,21 @@ pub fn error_type(names: &winnow_grammar::InternerContext, aliases: &collections
 }
 
 pub(crate) fn written_error_type(names: &winnow_grammar::InternerContext, thrown: &Expr) -> Option<String> {
+    let mut thrown = thrown;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match thrown {
         Expr::Path(segments, _) => if segments.len() > 1 { Some(all_but_the_last(names, segments)) } else { None },
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); written_error_type(names, func) },
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); break '__nikaia_again func },
         Expr::StructLit { name, .. } => { let name = *name; Some(struct_type(names.resolve(name))) },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            thrown = __nikaia_next;
+        }
     }
 }
 
@@ -503,6 +575,12 @@ pub struct Thrown {
     pub(crate) aliases: collections::BTreeMap<String, String>,
     pub(crate) task_caught: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Thrown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.direct) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.passes_on) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.fatal_calls) + nikaia_std::__nikaia_deep_size!(self.raw_sinks_warn) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.task_caught)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Contribution {
@@ -511,6 +589,12 @@ pub struct Contribution {
     pub errors: Vec<String>,
     pub fatal: Vec<String>,
     pub result: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Contribution {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.given) + nikaia_std::__nikaia_deep_size!(self.errors) + nikaia_std::__nikaia_deep_size!(self.fatal) + nikaia_std::__nikaia_deep_size!(self.result)
+    }
 }
 
 pub(crate) fn thrown_by(body: &Block, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut impl ::core::ops::FnMut(&Expr) -> Contribution) -> Thrown { thrown_by_at(body, names, aliases, &mut *holes_of, &mut *contribution_of, false) }
@@ -606,6 +690,11 @@ pub(crate) fn thrown_in_block(block: &Block, names: &winnow_grammar::InternerCon
 }
 
 pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) {
+    let mut expr = expr;
+    let mut caught = caught;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     a_contribution(expr, names, &mut &mut *contribution_of, in_a_handler, caught, out);
     for hole in holes_of(expr) { thrown_in(&hole, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
     match expr {
@@ -641,38 +730,38 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             thrown_in(lhs, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
-            thrown_in(rhs, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            break '__nikaia_again (rhs, caught);
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); thrown_in(expr, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); thrown_in(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again (expr, caught); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, caught); },
         Expr::Async(inner, _, within, _, _) => {
             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within);
             let waited = out.task_caught;
             if !waited { out.direct.extend(contribution_of(expr).errors.iter().cloned()); }
             thrown_by_a_deadline((within).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, waited, out);
-            thrown_in(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, waited, out);
+            break '__nikaia_again (inner, waited);
         },
         Expr::AsyncGroup(_, _, within, _, _) => { let within = nikaia_std::boxed::open(within); thrown_by_a_deadline((within).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
         Expr::Spawn { .. } => { },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); thrown_in(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); thrown_in(expr, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); thrown_in(base, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); thrown_in(base, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, caught); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again (expr, caught); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, caught); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, caught); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             thrown_in(base, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
-            thrown_in(index, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            break '__nikaia_again (index, caught);
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             thrown_in(start, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
-            thrown_in(end, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            break '__nikaia_again (end, caught);
         },
         Expr::Tuple(parts, _) => { for part in parts.iter() { thrown_in(part, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); } },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             thrown_in(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
-            thrown_in(fallback, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            break '__nikaia_again (fallback, caught);
         },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -688,7 +777,7 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
             out.task_caught = task_outer;
             out.named = outer;
         },
-        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); thrown_in(cond, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
+        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); break '__nikaia_again (cond, caught); },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             thrown_in(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
@@ -701,7 +790,7 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             thrown_in(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
-            thrown_in(count, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
+            break '__nikaia_again (count, caught);
         },
         Expr::ListLit { items, .. } => { for item in items.iter() { thrown_in(item, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); } },
         Expr::With { base, fields, .. } => {
@@ -709,7 +798,7 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
             thrown_in(base, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out);
             for field in fields.iter() { maybe_thrown_in((field.value).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
         },
-        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); thrown_in(match value { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); break '__nikaia_again (match value { Some(__nikaia_value) => __nikaia_value, None => return }, caught); },
         Expr::Select(arms, _, policy, within, limit, raced) => {
             let policy = nikaia_std::boxed::open(policy); let within = nikaia_std::boxed::open(within); let limit = nikaia_std::boxed::open(limit); let raced = *raced;
             let first_ok = raced && raced_first_ok((policy).as_ref(), names);
@@ -721,18 +810,31 @@ pub(crate) fn thrown_in(expr: &Expr, names: &winnow_grammar::InternerContext, ho
         },
         _ => { },
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            caught = __nikaia_next.1;
+        }
+    }
 }
 
 pub(crate) fn maybe_thrown_in(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, caught: bool, out: &mut Thrown) { thrown_in(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, caught, out); }
 
+pub(crate) fn maybe_thrown_in_blocks(expr: Option<&Expr>, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) { thrown_in_blocks(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
+
 pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, contribution_of: &mut dyn ::core::ops::FnMut(&Expr) -> Contribution, in_a_handler: bool, out: &mut Thrown) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Block(block, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::AsyncGroup(block, _, _, _, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Unsafe(block, _) => { thrown_in_block(block, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Closure { body, .. } => { thrown_in_block(body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
         Expr::Spawn { .. } => { },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); thrown_in_blocks(inner, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Tuple(parts, _) => { for part in parts.iter() { thrown_in_blocks(part, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -752,7 +854,9 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
             for arg in args.iter() { thrown_in_blocks(arg, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
             for setting in config.iter() { thrown_in_blocks(&setting.value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
         },
-        Expr::If { then_branch, else_branch, .. } => {
+        Expr::If { cond, then_branch, else_branch, .. } => {
+            let cond = nikaia_std::boxed::open(cond);
+            thrown_in_blocks(cond, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
             thrown_in_block(then_branch, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
             thrown_in_block(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
         },
@@ -769,7 +873,14 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
             };
             if !fallback_of_a_task { thrown_in_block(handler, names, &mut &mut *holes_of, &mut &mut *contribution_of, true, out); }
         },
-        Expr::Match { arms, .. } => { for arm in arms.iter() { thrown_in_blocks(&arm.body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            thrown_in_blocks(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            for arm in arms.iter() {
+                maybe_thrown_in_blocks((arm.guard).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+                thrown_in_blocks(&arm.body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            }
+        },
         Expr::Select(arms, _, _, _, _, raced) => {
             let raced = *raced;
             for arm in arms.iter() {
@@ -777,7 +888,53 @@ pub(crate) fn thrown_in_blocks(expr: &Expr, names: &winnow_grammar::InternerCont
                 thrown_in_block(&arm.body, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
             }
         },
+        Expr::LitInterpolated { .. } => { for hole in holes_of(expr) { thrown_in_blocks(&hole, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
+        Expr::Binary { lhs, rhs, .. } => {
+            let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
+            thrown_in_blocks(lhs, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            break '__nikaia_again rhs;
+        },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            thrown_in_blocks(base, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            break '__nikaia_again index;
+        },
+        Expr::Range { start, end, .. } => {
+            let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            thrown_in_blocks(start, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            break '__nikaia_again end;
+        },
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            thrown_in_blocks(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            break '__nikaia_again fallback;
+        },
+        Expr::StructLit { fields, .. } => { for field in fields.iter() { maybe_thrown_in_blocks((field.value).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
+        Expr::ListRepeat { value, count, .. } => {
+            let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
+            thrown_in_blocks(value, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            break '__nikaia_again count;
+        },
+        Expr::ListLit { items, .. } => { for item in items.iter() { thrown_in_blocks(item, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); } },
+        Expr::With { base, fields, .. } => {
+            let base = nikaia_std::boxed::open(base);
+            thrown_in_blocks(base, names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out);
+            for field in fields.iter() { maybe_thrown_in_blocks((field.value).as_ref(), names, &mut &mut *holes_of, &mut &mut *contribution_of, in_a_handler, out); }
+        },
+        Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); break '__nikaia_again match value { Some(__nikaia_value) => __nikaia_value, None => return }; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -860,9 +1017,10 @@ pub(crate) fn named_in_match(expr: &Expr, names: &winnow_grammar::InternerContex
             for arm in arms.iter() {
                 let _nikaia_turn = nikaia_std::block::Turn::start();
                 let path = match pattern_path(&arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if path.len() < 2 { continue; }
                 let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 for at in 0..unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) } { parts.push_in(nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
+                if !parts.is_empty() { out.insert(nikaia_std::block::Text::from(parts.join("::"))); }
+                parts.push_in(nikaia_std::block::Text::from(names.resolve(*(&path[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) })])).to_string()), nikaia_std::block::place::Turn);
                 out.insert(nikaia_std::block::Text::from(parts.join("::")));
             }
         },

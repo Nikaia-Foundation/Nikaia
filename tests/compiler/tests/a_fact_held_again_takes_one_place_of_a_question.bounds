@@ -2,7 +2,7 @@ bounds in tests/a_fact_held_again_takes_one_place_of_a_question.nika: 30 indexes
     61  v += 1                         proved
     70  self.value[…]                  proved
     84  self.place[…]                  proved
-    90  self.activity[v] += self.bump  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    90  self.activity[v] += self.bump  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): they prove `0 <= v`, `v <= self.activity.len()`, `v < self.activity.len()`, `v <= self.place.len()`, `v < self.place.len()`, and no claim on `v` that would do here is proposed for them
     90  self.activity[v]               proved
     91  self.activity[v]               proved
     94  self.place[v]                  proved

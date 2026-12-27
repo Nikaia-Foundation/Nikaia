@@ -40,6 +40,10 @@ pub struct ProjectLowerOut {
 	pub sources: Vec[fs::Path],
 	pub reused: bool,
 	pub notes: String,
+	/// **The warnings measured against the committed ledger** (`NK1208`,
+	/// `NK1265`, `NK2211`, `NK2119`): a run that denies warnings refuses them
+	/// (`project_check_denied_said`), before a ledger is written (#5585).
+	pub moved: String,
 	/// **What the check said** (`ProjectLowerArtifacts::warnings`), which the
 	/// wrapper of a batch of test programs does not say itself (#3228).
 	pub warnings: String,
@@ -157,6 +161,16 @@ pub trait ProjectLowerHost {
 	fn walks(ref self) -> CheckWalks sync
 	/// The number the walks name unit `at` by (`CheckWalk::unit`).
 	fn unit_number(ref self, at: i64) -> i64 sync
+	/// The functions of unit `at` (`check_tree_functions`).
+	fn unit_functions(ref self, at: i64) -> CheckTreeFunctions sync
+	/// Whether `check --tree` asked for the syntax trees (ADR-check-tree-v1).
+	fn tree_asked(ref self) -> bool sync
+	/// The path and the syntax tree (`check_tree_file`) of each file as
+	/// `read_program` read it, or `infer_program` again with its spreads written
+	/// out; given up.
+	fn trees(ref self) -> Vec[(String, Vec[u8])] sync
+	/// The folder `check --tree` names, made where it is missing.
+	fn tree_folder(ref self) -> fs::Root sync throws
 	/// **Closes the check**: the host keeps the book and the check's facts for
 	/// the emitter. `refused` joined is the refusal of the whole program.
 	fn check_close(ref self, refused: ref Vec[String]) sync throws
@@ -211,6 +225,16 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 	// (D12).
 	host.open_cache()
 	host.read_program()
+	// **`check --tree`'s files** (ADR-check-tree-v1 D1, D4): the files as
+	// the checker walks them, so after the inference, which writes out the
+	// spreads of the calls. A refused program has its tree too.
+	if host.tree_asked() {
+		host.infer_program() catch {
+			project_lower_trees(host)
+			throw error
+		}
+		project_lower_trees(host)
+	}
 	// **An explanation is answered over this program** (#727): read and
 	// inferred once, and answered before the cache is asked, so a lowering
 	// the cache holds still answers it. Its check and proofs are kept for the
@@ -256,7 +280,8 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 
 	// Read off the program, or the entry made from it, so the note is the
 	// same whether the emitter ran or not.
-	let mut notes = made.promise.clone()
+	let notes = made.promise.clone()
+	let mut moved: String = ""
 	// **What a `pub` function lost since the ledger was committed** (ADR-288
 	// D5), against the project's committed file, which this lowering has not
 	// written yet. Outside a project there is no committed ledger to have lost
@@ -265,8 +290,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 		match host.committed_ledger() {
 			null => {},
 			committed => {
-				let lost = lost_sync_against(made.lost, committed)
-				notes = f"{lost}{notes}"
+				moved = lost_sync_against(made.lost, committed)
 			},
 		}
 	}
@@ -287,7 +311,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 							made.keepers,
 							made.theirs,
 						)
-						notes = f"{changed}{notes}"
+						moved = f"{changed}{moved}"
 					},
 				}
 			},
@@ -300,6 +324,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 		sources: sources,
 		reused: reused,
 		notes: notes,
+		moved: moved,
 		warnings: made.warnings,
 	}
 }
@@ -323,7 +348,7 @@ fn project_lower_made[H: ProjectLowerHost](host: ref H) -> ProjectLowerArtifacts
 		lost.push(each)
 	}
 	// The lowering walks a file again where the check's facts do not serve
-	// it, so `check --walk`'s document waits for it, refused or not.
+	// it, so `check --walk`'s files wait for it, refused or not.
 	let rust = host.emit() catch {
 		project_lower_walks(host, units)
 		throw error
@@ -392,20 +417,24 @@ pub fn project_lower_check[H: ProjectLowerHost](host: ref H) -> String throws {
 /// (ADR-100 D5: the dependencies first, the program's own package last).
 /// What it said, warnings or refusal, is said again for each program.
 ///
-/// **Alone, the files are checked ahead** (#1949), on every core
-/// (`check_ahead`): the dependencies' and the package's own (#3112); each
-/// still says what it found in its place in the program's order.
+/// **The files are checked ahead** (#1949), on every core (`check_ahead`):
+/// the package's own, and alone the dependencies' too (#3112), which a batch
+/// checks once for all its programs; each still says what it found in its
+/// place in the program's order.
 fn project_lower_check_units[H: ProjectLowerHost](
 	host: ref H,
 	units: ref Vec[CheckUnit],
 ) -> String throws {
 	let mut digest = String()
 	let batch = host.in_a_batch()
-	if !batch {
-		let ats: Vec[i64] = (0..<units.len()).collect()
-		if ats.len() > 1 {
-			host.check_ahead(ats)
+	let mut ahead: Vec[i64] = []
+	for (at, unit) in units.iter().enumerate() {
+		if !batch || !unit.dependency {
+			ahead.push(at as i64)
 		}
+	}
+	if ahead.len() > 1 {
+		host.check_ahead(ahead)
 	}
 	if batch {
 		let mut all = ""
@@ -459,23 +488,33 @@ fn project_lower_check_units[H: ProjectLowerHost](
 	return warnings
 }
 
-/// **`check --walk`'s document** (ADR-check-walk-v1 D1): every walk made so
-/// far over the program's files, where the command asked for it.
+/// **`check --tree`'s files** (ADR-check-tree-v1 D1): the tree of every file of
+/// the program.
+fn project_lower_trees[H: ProjectLowerHost](host: ref H) throws {
+	let mut trees = CheckTrees::into(host.tree_folder())
+	for (path, tree) in host.trees() {
+		trees.written(path, tree)
+	}
+	trees.indexed()
+}
+
+/// **`check --walk`'s files** (ADR-check-walk-v1 D1): every walk made so far
+/// over the program's files, where the command asked for it.
 fn project_lower_walks[H: ProjectLowerHost](host: ref H, units: ref Vec[CheckUnit]) throws {
 	return if !host.walk_asked()
-	let all = host.walks()
-	let mut files: Vec[String] = []
+	let mut all = host.walks()
+	let mut files: Vec[CheckWalked] = []
 	for (at, unit) in units.iter().enumerate() {
 		let at = at as i64
-		files.push(check_steps_file(
-			unit.path,
-			host.unit_source(at),
-			[host.unit_number(at)],
-			all,
-			true,
-		) ?? continue)
+		files.push(CheckWalked {
+			path: unit.path.clone(),
+			source: host.unit_source(at).clone(),
+			units: [host.unit_number(at)],
+			functions: host.unit_functions(at),
+		})
 	}
-	print(check_steps_document(files))
+	all.written(files)
+	all.indexed()
 }
 
 /// **`ledger` with what the prover `published`** (ADR-269 D18): each

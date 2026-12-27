@@ -420,6 +420,14 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures.clone()) }
 		}
 	}
+	let borrowing: collections::BTreeSet[String] = emit_tables_borrowing_structs_beside(
+		words,
+		items,
+		package_wide,
+	).iter().map(fn(s) {
+		words.resolve(s).clone()
+	}).chain(package_wide.iter().cloned()).collect()
+	let tethered = emit_tables_tethered(own_contracts, beside)
 	let built_at_build_time = emit_holes_built_at_build_time(
 		parsed,
 		words,
@@ -427,6 +435,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		propagation.folded_comptimes,
 	)
 	let mut state = EmitState {
+		keeping_traits: emit_tables_keeping_traits(units, own_contracts, borrowing, tethered),
 		described: described,
 		// **A dependency's type keeps its places where it is written**
 		// (ADR-views-v5 D10, #1037): the program's own ledger holds the types
@@ -441,14 +450,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		// **A type of another file of the package that holds a view
 		// borrows here too**: `impl TrEm` in a second file declares the
 		// lifetime the struct was written with in the first.
-		borrowing: emit_tables_borrowing_structs_beside(
-			words,
-			items,
-			package_wide,
-		).iter().map(fn(s) {
-			words.resolve(s).clone()
-		}).chain(package_wide.iter().cloned()).collect(),
-		tethered: emit_tables_tethered(own_contracts, beside),
+		borrowing: borrowing,
+		tethered: tethered,
 		declared_errors: emit_tables_declared_errors(units),
 		crossing_candidates: emit_tables_crossing_candidates(units),
 		carries_input: host.carries_input(own_contracts),
@@ -560,6 +563,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let lent_args = vc_lent_args(state.facts)
 	let ask = VcAsk {
 		names: words,
+		aliases: units[0].aliases,
 		items: items,
 		own: state.own_contracts,
 		library: library,
@@ -572,17 +576,25 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		mut_viewed: mut_viewed,
 		receiver_views: state.facts.receiver_views,
 		view_holders: state.facts.view_holders,
+		entries: state.facts.entry_views,
+		read_copies: state.facts.view_derefs,
+		walks: state.facts.walks,
 		cut_gives: state.facts.cut_gives,
 		positions: state.facts.pos_views,
 		lent_fields: state.facts.lent_fields,
+		callees: state.facts.method_callees,
 		lent_args: lent_args,
 		read_ahead: state.facts.read_ahead,
 		handed_as: state.facts.handed_as,
 		copied: state.facts.copied_apart,
 	}
-	// The give-ups read the state, so they are worked out before it moves.
+	// The walk reads the state, so it is done before the state moves.
+	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })
+	state.facts.view_reads = answer.view_reads
+	state.facts.shared_elements = answer.shared_elements
+	state.facts.shared_ahead = answer.shared_ahead
 	return EmitContractsMade {
-		give_ups: vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) }).give_ups,
+		give_ups: answer.give_ups,
 		state: state,
 		order_proofs: order_proofs,
 	}

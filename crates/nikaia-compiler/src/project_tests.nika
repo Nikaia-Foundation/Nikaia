@@ -1458,10 +1458,11 @@ pub trait ProjectTestsProgramHost {
 	/// and the run says where it was `capped` (#1919); so for the methods
 	/// below that take them. `main` is the file the program stands in as
 	/// (`env::current_main`, ADR-program-path-1 D3): the test's own file.
-	/// **Warnings are denied only where `deny` holds** (#4269): the compiler
-	/// and what it starts run without `project_check_deny_var()` otherwise,
-	/// and so do the program runs and checks of the methods below, so a
-	/// program that spawns `nikaia` sees the warnings it tests.
+	/// **Warnings are denied as `denies` says** (#4269), the value of
+	/// `project_check_deny_var()` (`project_check_deny_for`): the compiler and
+	/// what it starts run without the variable where it is null, and so do the
+	/// program runs and checks of the methods below, so a program that spawns
+	/// `nikaia` sees the warnings it tests.
 	fn compiler(
 		ref self,
 		verb: String,
@@ -1473,7 +1474,7 @@ pub trait ProjectTestsProgramHost {
 		within: i64,
 		processes: i64,
 		main: ref fs::Path,
-		deny: bool,
+		denies: String?,
 	) -> ProjectTestsRan sync throws
 	/// This compiler's `check ARGS ENTRY` (`--bounds --optimization LEVEL`,
 	/// `--asserts`): what it printed. `main` is the test's own file, as for
@@ -2094,7 +2095,7 @@ pub fn project_tests_warm_up[H: ProjectTestsProgramHost](
 		limit,
 		0,
 		project.join("src").join("main.nika"),
-		false,
+		null,
 	)
 	if out.timed_out {
 		throw ProjectTestsRefusal::Refused(f"the warm-up of the program std (#1955) timed out after {limit} s\n{out.stderr.text_lossy()}")
@@ -2436,7 +2437,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 		building,
 		0,
 		main,
-		!project_tests_pinned(program),
+		project_check_deny_for(!project_tests_pinned(program)),
 	)
 	if built.timed_out {
 		return project_tests_build_timed_out_outcome(
@@ -2467,7 +2468,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 				limit,
 				processes,
 				main,
-				false,
+				null,
 			)
 			let said = out.stderr.clone()
 			(out, said)

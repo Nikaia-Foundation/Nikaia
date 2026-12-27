@@ -24,6 +24,12 @@ pub struct SvProbsat {
     pub(crate) kept: i64,
     pub(crate) weights: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvProbsat {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.effort) + nikaia_std::__nikaia_deep_size!(self.floor) + nikaia_std::__nikaia_deep_size!(self.propagated) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.improved) + nikaia_std::__nikaia_deep_size!(self.flips) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.least) + nikaia_std::__nikaia_deep_size!(self.truth) + nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.occurs) + nikaia_std::__nikaia_deep_size!(self.occurs_at) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.best) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.weights)
+    }
+}
 
 pub(crate) fn sv_probsat() -> SvProbsat { SvProbsat { effort: 0, floor: 10000000, propagated: 0, walks: 0, improved: 0, flips: 0, steps: 0, least: 0, truth: vec![], lits: vec![], starts: vec![], occurs: vec![], occurs_at: vec![], holding: vec![], place: vec![], broken: vec![], best: vec![], trail: vec![], kept: 0, weights: vec![] } }
 
@@ -196,7 +202,7 @@ impl SvProbsat {
 impl SvSat {
     pub(crate) fn probsat_walk(&mut self) {
         let since = self.stats.propagations - self.walk.propagated;
-        let limit = if since > self.walk.floor { since } else { self.walk.floor } * self.walk.effort / 1000;
+        let limit = (if since > self.walk.floor { since } else { self.walk.floor }) * self.walk.effort / 1000;
         self.walk.propagated = self.stats.propagations;
         self.probsat_load();
         if self.walk.run(limit) {

@@ -9,6 +9,12 @@ pub(crate) enum MigrateKind {
     Close,
     Punct,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MigrateKind {
+    fn heap(&self) -> usize {
+        match self { Self::Word => 0, Self::Text => 0, Self::Open => 0, Self::Close => 0, Self::Punct => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MigrateToken {
@@ -17,12 +23,24 @@ pub(crate) struct MigrateToken {
     pub(crate) kind: MigrateKind,
     pub(crate) at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MigrateToken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.gap) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct MigrateLexer {
     pub(crate) c: Vec<scalar>,
     pub(crate) at: i64,
     pub(crate) tokens: Vec<MigrateToken>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MigrateLexer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.tokens)
+    }
 }
 
 impl MigrateLexer {
@@ -676,7 +694,7 @@ pub fn migrate_views3_markdown(source: &str, keeps_of: &mut impl ::core::ops::Fn
     out
 }
 
-pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
+pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding]) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
     let plain = hb_plain_enums(view.items, view.words);
     for item in view.items.iter() {
@@ -697,7 +715,7 @@ pub fn migrate_views3_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
+pub(crate) fn migrate_keeps_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, target: Option<&str>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, findings: &[CheckFinding], plain: &collections::BTreeSet<String>, out: &mut Vec<i64>) {
     match &item.node {
         Item::Fn { args, is_extern, receiver, .. } => {
             let is_extern = *is_extern;

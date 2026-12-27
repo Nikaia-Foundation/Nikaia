@@ -81,6 +81,19 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_renamed_view(&self, name: &str) -> bool {
+        let found = match self.binding_view(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        nikaia_std::index::or(self.flow.read_only_views.get(&found.id).map(|__nikaia_it| __nikaia_it.whole), || false)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_only_part(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        let root = match self.rooted_at(world, expr) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let found = match self.binding_view(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        nikaia_std::index::or(self.flow.read_only_views.get(&found.id).map(|__nikaia_it| __nikaia_it.part), || false)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_mut_view_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Variable(symbol, _) => {
@@ -158,14 +171,18 @@ impl CheckState {
             }
         }
         if self.borrowing_self && check_references_is_self(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want) {
+            self.a_change_noted("self");
             self.facts.mut_args.insert(id_of(given_expr) as i64);
             self.facts.reborrowed_args.insert(id_of(given_expr) as i64);
             return true;
         }
         let viewed = self.a_mut_view_name(world, given_expr);
-        if !(self.fits_through_deref(world, found, want) || (viewed || self.a_part_proved_in_place(world, given_expr)) && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
+        let read_only = self.a_read_only_part(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want);
+        if !(read_only || self.fits_through_deref(world, found, want) || (viewed || self.a_part_proved_in_place(world, given_expr)) && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
         if !viewed && self.a_name_that_changes(world, given_expr) {
-            check_narrow_written_through(&mut *self, given_expr);
+            let handed_on: Option<String> = self.rooted_at(world, given_expr);
+            if handed_on.is_some() { self.a_change_noted(nikaia_std::index::or(handed_on.as_deref(), || "")); }
+            check_narrow_lent_on(&mut *self, given_expr);
             self.facts.relent_args.insert(id_of(given_expr) as i64);
             return true;
         }
@@ -316,62 +333,61 @@ impl CheckState {
     }
 }
 
-pub(crate) fn check_gives_back(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool { check_gives_back_tail(body, name, words) || check_gives_back_returns(body, name, words) }
-
-pub(crate) fn check_gives_back_parts(body: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> Vec<Vec<String>> {
-    let mut found: Vec<Vec<String>> = vec![];
-    check_gives_back_parts_into(body, name, words, &mut found);
-    check_gives_back_parts_returned(body, name, words, &mut found);
-    found
-}
-
-pub(crate) fn check_gives_back_parts_returned(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext, found: &mut Vec<Vec<String>>) {
-    for inner in visited_in_expr(expr) {
+pub(crate) fn check_gives_back_ways(body: &Expr) -> Vec<&Expr> {
+    let mut ways: Vec<&Expr> = vec![body];
+    for inner in visited_in_expr(body) {
         match inner {
-            Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); match value {
-                None => { },
-                Some(given) => { check_gives_back_parts_into(given, name, words, found); },
-            }; },
-            Expr::Block(block, _) => { check_gives_back_parts_in_block(block, name, words, found); },
-            Expr::AsyncGroup(block, _, _, _, _) => { check_gives_back_parts_in_block(block, name, words, found); },
-            Expr::Unsafe(block, _) => { check_gives_back_parts_in_block(block, name, words, found); },
+            Expr::Return(value, _) => {
+                let value = nikaia_std::boxed::open(value);
+                let given = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+                ways.push(given);
+            },
+            Expr::Throw(value, _) => { let value = nikaia_std::boxed::open(value); ways.push(value); },
+            Expr::Block(block, _) => { check_gives_back_returns_into(block, &mut ways); },
+            Expr::AsyncGroup(block, _, _, _, _) => { check_gives_back_returns_into(block, &mut ways); },
+            Expr::Unsafe(block, _) => { check_gives_back_returns_into(block, &mut ways); },
+            Expr::TryCatch { handler, .. } => { check_gives_back_returns_into(handler, &mut ways); },
+            Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { check_gives_back_returns_into(&arm.body, &mut ways); } },
             Expr::If { then_branch, else_branch, .. } => {
-                check_gives_back_parts_in_block(then_branch, name, words, found);
-                match else_branch {
-                    None => { },
-                    Some(other) => { check_gives_back_parts_in_block(other, name, words, found); },
-                }
+                check_gives_back_returns_into(then_branch, &mut ways);
+                let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => continue };
+                check_gives_back_returns_into(other, &mut ways);
             },
             _ => { },
         }
     }
+    ways
 }
 
-pub(crate) fn check_gives_back_parts_in_block(block: &Block, name: &str, words: &winnow_grammar::InternerContext, found: &mut Vec<Vec<String>>) {
+pub(crate) fn check_gives_back_returns_into<'a>(block: &'a Block, ways: &mut Vec<&'a Expr>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
-            Stmt::Return(value) => { match value {
-                None => { },
-                Some(given) => {
-                    check_gives_back_parts_into(given, name, words, found);
-                    check_gives_back_parts_returned(given, name, words, found);
-                },
-            }; },
-            Stmt::For { iter, body, .. } => {
-                check_gives_back_parts_returned(iter, name, words, found);
-                check_gives_back_parts_in_block(body, name, words, found);
+            Stmt::Return(value) => {
+                let given = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
+                ways.push(given);
             },
-            Stmt::While { cond, body } => {
-                check_gives_back_parts_returned(cond, name, words, found);
-                check_gives_back_parts_in_block(body, name, words, found);
-            },
-            Stmt::Let { value, .. } => { check_gives_back_parts_returned(value, name, words, found); },
-            Stmt::Comptime { value, .. } => { check_gives_back_parts_returned(value, name, words, found); },
-            Stmt::Assign { value, .. } => { check_gives_back_parts_returned(value, name, words, found); },
-            Stmt::Expr(value) => { check_gives_back_parts_returned(value, name, words, found); },
+            Stmt::For { body, .. } => { check_gives_back_returns_into(body, ways); },
+            Stmt::While { body, .. } => { check_gives_back_returns_into(body, ways); },
             _ => { },
         }
     }
+}
+
+pub(crate) fn check_gives_back(ways: &[&Expr], name: &str, words: &winnow_grammar::InternerContext) -> bool {
+    for way in ways.iter() {
+        let way = *way;
+        if check_gives_back_tail(way, name, words) { return true; }
+    }
+    false
+}
+
+pub(crate) fn check_gives_back_parts(ways: &[&Expr], name: &str, words: &winnow_grammar::InternerContext) -> Vec<Vec<String>> {
+    let mut found: Vec<Vec<String>> = vec![];
+    for way in ways.iter() {
+        let way = *way;
+        check_gives_back_parts_into(way, name, words, &mut found);
+    }
+    found
 }
 
 pub(crate) fn check_gives_back_parts_into(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext, found: &mut Vec<Vec<String>>) {
@@ -440,53 +456,6 @@ pub(crate) fn check_gives_back_block_tail(block: &Block, name: &str, words: &win
     }
 }
 
-pub(crate) fn check_gives_back_block_returns(block: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool {
-    for stmt in block.stmts.iter() {
-        let found = match &stmt.node {
-            Stmt::Return(value) => {
-                if value.is_some() {
-                    let inner = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    check_gives_back_tail(inner, name, words) || check_gives_back_returns(inner, name, words)
-                } else { false }
-            },
-            Stmt::For { iter, body, .. } => check_gives_back_returns(iter, name, words) || check_gives_back_block_returns(body, name, words),
-            Stmt::While { cond, body } => check_gives_back_returns(cond, name, words) || check_gives_back_block_returns(body, name, words),
-            Stmt::Let { value, .. } => check_gives_back_returns(value, name, words),
-            Stmt::Comptime { value, .. } => check_gives_back_returns(value, name, words),
-            Stmt::Assign { value, .. } => check_gives_back_returns(value, name, words),
-            Stmt::Expr(value) => check_gives_back_returns(value, name, words),
-            _ => false,
-        };
-        if found { return true; }
-    }
-    false
-}
-
-pub(crate) fn check_gives_back_returns(expr: &Expr, name: &str, words: &winnow_grammar::InternerContext) -> bool {
-    let mut found = false;
-    for inner in visited_in_expr(expr) {
-        match inner {
-            Expr::Return(value, _) => {
-                let value = nikaia_std::boxed::open(value);
-                if value.is_some() && check_gives_back_tail(match value { Some(__nikaia_value) => __nikaia_value, None => return false }, name, words) { found = true; }
-            },
-            Expr::Throw(value, _) => {
-                let value = nikaia_std::boxed::open(value);
-                if check_gives_back_is_name(value, name, words) { found = true; }
-            },
-            Expr::Block(block, _) => { if check_gives_back_block_returns(block, name, words) { found = true; } },
-            Expr::AsyncGroup(block, _, _, _, _) => { if check_gives_back_block_returns(block, name, words) { found = true; } },
-            Expr::Unsafe(block, _) => { if check_gives_back_block_returns(block, name, words) { found = true; } },
-            Expr::If { then_branch, else_branch, .. } => {
-                if check_gives_back_block_returns(then_branch, name, words) { found = true; }
-                if else_branch.is_some() && check_gives_back_block_returns(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return false }, name, words) { found = true; }
-            },
-            _ => { },
-        }
-    }
-    found
-}
-
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -495,7 +464,7 @@ impl CheckState {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 let node = id_of(read) as i64;
-                self.flow.map_read_sites.contains(&node) && !self.facts.copied_reads.contains(&node) && self.jumps(world, fallback)
+                self.flow.map_read_sites.contains(&node) && !self.facts.copied_reads.contains(&node) && (self.jumps(world, fallback) || self.a_map_read_past_a_jump(world, fallback))
             },
             _ => false,
         }

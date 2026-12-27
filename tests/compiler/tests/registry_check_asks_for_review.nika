@@ -1,7 +1,8 @@
 // #4610: what `tools/registry -- check` leaves to a human (ADR-registry-1 D5,
 // D14, D15): a new package, named one typo from another where it is, a change
 // of the owners and a version taken back. An entry that was published is never
-// rewritten, and no version leaves the file.
+// rewritten, and no version leaves the file. #5525: a change of the owners names
+// the ones to be told, those before it, and only what can be an account.
 use std::env
 use std::fs
 use std::process
@@ -24,7 +25,7 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	fs::create_dir("tool/src", tmp; recursive: true)
 	let manifest = fs::read_to_string("nikaia.toml", tool)
 	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
-	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika"] {
+	for name in ["src/main.nika", "src/index.nika", "src/publish.nika", "src/check.nika", "src/workflows.nika"] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 }
@@ -201,5 +202,12 @@ fn main() throws {
 	println("a version rewritten:")
 	fs::write("index/he/hello.toml", tmp, text.replace("Says hello", "Says more"))
 	git(dir, "index", ["commit", "--quiet", "--all", "--message=rewritten"])
+	print(check(dir, nikaia, "ada", "key.pub", []))
+	println("an owner that is no account:")
+	fs::write("index/he/hello.toml", tmp, text.replace("[\"ada\"]", "[\"ada\", \"grace @all\"]"))
+	git(dir, "index", ["commit", "--quiet", "--all", "--message=an owner of any text"])
+	git(dir, "index", ["branch", "--force", "main", "HEAD"])
+	fs::write("index/he/hello.toml", tmp, text)
+	git(dir, "index", ["commit", "--quiet", "--all", "--message=only ada"])
 	print(check(dir, nikaia, "ada", "key.pub", []))
 }

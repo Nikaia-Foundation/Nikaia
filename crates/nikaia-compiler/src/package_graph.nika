@@ -42,7 +42,7 @@ pub struct GraphPort {
 /// (`Type.field`, `true` for a list) and their plain types, the types
 /// declaring a field name, each function's parameters (the receiver left
 /// out) and plain result, and the keys declared more than once, which
-/// join nothing (a call is resolved by its name, as `bounds_package_handed`
+/// join nothing (a call is resolved by its name, as `bounds_package_said_once`
 /// resolves a found return).
 struct GraphDeclared {
 	lists: collections::BTreeMap[String, bool],

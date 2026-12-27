@@ -1,0 +1,54 @@
+// Known defect: A text literal handed straight to a function that puts it in a struct's view field makes the field own text (#3954)
+//
+// The field holds a view where what flows into it is a piece of a buffer
+// (ADR-views-v5 D5), and a literal is a view of the program's own text
+// (ADR-text-representation-v2 D29), so the iterator's methods check as they do
+// where the caller names the text first.
+struct Words {
+	rest: String,
+}
+
+impl Iterator for Words {
+	fn next(mut self) -> String? {
+		if self.rest.is_empty() {
+			return null
+		}
+		let rest = self.rest
+		match rest.find(' ') {
+			null => {
+				self.rest = ""
+				return rest
+			},
+			m => {
+				self.rest = rest.after(m.end)
+				return rest.before(m.start)
+			},
+		}
+	}
+}
+
+fn words(text: String) -> Words {
+	return Words { rest: text }
+}
+
+// The literal through a second maker, and beside one handed to the first.
+fn words_of(text: String) -> Words {
+	return words(text)
+}
+
+// Static text a function hands back.
+fn listed() -> String {
+	return "five six"
+}
+
+fn main() throws {
+	for word in words("one two ") {
+		println(word)
+	}
+	for word in words_of("three four") {
+		println(word)
+	}
+	for word in words(listed()) {
+		println(word)
+	}
+}

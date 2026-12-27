@@ -47,6 +47,10 @@ pub struct Parsed {
 	/// **The values of the `let mut`s that grow a view**, made text of their
 	/// own, by their nodes (ADR-text-representation-v2 D32, #3632).
 	pub grown_lets: collections::BTreeSet[i64],
+	/// **The views handed back of text dropped before the caller has them**,
+	/// by their nodes: each is refused where the result takes both kinds
+	/// (ADR-text-representation-v2 D14, #5467).
+	pub dropped_views: collections::BTreeSet[i64],
 	/// **The names moved into a literal's position that must hold text of
 	/// their own while a view of them is still used**, by their nodes
 	/// (ADR-views-v5 D9): `view_changes` refuses each (`NK2305`).
@@ -63,6 +67,8 @@ pub struct Parsed {
 	/// files** (#1581): read at the first walk that has it beside, once the
 	/// tree is final (ADR-once-field-v1).
 	bounds_beside: lock::Once[compiler::BoundsBeside],
+	/// What this file's proofs were handed and hold (`bounds_run.nika`).
+	pub bounds: BoundsHeld,
 	/// **The next id this file has not given** (ADR-340 D1): where a hole
 	/// parsed later goes on, so no two nodes of the file share one; a lock,
 	/// because a hole's nodes take a run of numbers together.
@@ -157,6 +163,7 @@ impl Parsed {
 			spans: self.expr_spans,
 			viewed_arms: self.viewed_arms,
 			given_pushes: self.given_pushes,
+			dropped_views: self.dropped_views,
 			weights: self.weights,
 			origin: self.origin,
 			spreads: self.spreads,
@@ -186,14 +193,18 @@ impl Parsed {
 				weights: weighed,
 				copied_from: library,
 				// Where the package and the file lie, what a refusal says, what
-				// is read on the way, and the rules whose copies and the spreads
-				// whose calls already stand in the tree: no walk's answer.
+				// is read on the way, what its proofs were handed
+				// (`bounds_walk_key` hashes that), and the rules whose copies and
+				// the spreads whose calls already stand in the tree: no walk's
+				// answer.
 				package_root: _,
 				origin: _,
 				refused_moves: _,
+				dropped_views: _,
 				holes: _,
 				kept_calls: _,
 				bounds_beside: _,
+				bounds: _,
 				next_id: _,
 				typed_rules: _,
 				spreads: _,

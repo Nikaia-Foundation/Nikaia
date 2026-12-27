@@ -3,7 +3,7 @@
 
 // use compiler
 #[allow(unused_imports)]
-use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectCheckProjectHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
+use compiler::{BtHost as _, CheckHost as _, CheckTreeHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectCheckProjectHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
 
 #[derive(Debug)]
 pub struct Parsed {
@@ -18,10 +18,12 @@ pub struct Parsed {
     pub viewed_arms: collections::BTreeSet<i64>,
     pub given_pushes: collections::BTreeSet<i64>,
     pub grown_lets: collections::BTreeSet<i64>,
+    pub dropped_views: collections::BTreeSet<i64>,
     pub refused_moves: collections::BTreeMap<i64, compiler::TierRefusal>,
     pub(crate) holes: nikaia_std::lock::Crossing<collections::BTreeMap<(u32, String), compiler::Expr>>,
     pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)>>,
     pub(crate) bounds_beside: lock::Once<compiler::BoundsBeside>,
+    pub bounds: BoundsHeld,
     pub(crate) next_id: nikaia_std::lock::Crossing<u32>,
     pub typed_rules: Option<std::sync::Arc<parser::TypedRules>>,
     pub copied_from: Option<String>,
@@ -32,6 +34,12 @@ pub struct Parsed {
     pub spread_left: bool,
     pub comments: Vec<compiler::Span>,
     pub dumped_source: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Parsed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.interner) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.text_tiers) + nikaia_std::__nikaia_deep_size!(self.text_views) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.package_root) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.grown_lets) + nikaia_std::__nikaia_deep_size!(self.dropped_views) + nikaia_std::__nikaia_deep_size!(self.refused_moves) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.kept_calls) + nikaia_std::__nikaia_deep_size!(self.bounds_beside) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.next_id) + nikaia_std::__nikaia_deep_size!(self.typed_rules) + nikaia_std::__nikaia_deep_size!(self.copied_from) + nikaia_std::__nikaia_deep_size!(self.expr_spans) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.comments) + nikaia_std::__nikaia_deep_size!(self.dumped_source)
+    }
 }
 
 impl Parsed {
@@ -58,11 +66,11 @@ impl Parsed {
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_> {
+    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_> {
         compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: match self.package.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights, origin: &self.origin, spreads: &self.spreads, copied_from: match self.copied_from.as_ref() {
+        }, spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, dropped_views: &self.dropped_views, weights: &self.weights, origin: &self.origin, spreads: &self.spreads, copied_from: match self.copied_from.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } }
@@ -71,7 +79,7 @@ impl Parsed {
     // this was written - see `contracts::sync`.
     pub fn walk_read(&self, words: u32) -> String {
         match self {
-            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, origin: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, typed_rules: _, spreads: _, spread_left: _, comments: _, dumped_source: _ } => {
+            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, origin: _, refused_moves: _, dropped_views: _, holes: _, kept_calls: _, bounds_beside: _, bounds: _, next_id: _, typed_rules: _, spreads: _, spread_left: _, comments: _, dumped_source: _ } => {
                 let mut said: String = String::from("");
                 match read {
                     compiler::Program { items, set_aside } => {

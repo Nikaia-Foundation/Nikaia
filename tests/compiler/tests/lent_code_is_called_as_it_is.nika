@@ -1,0 +1,75 @@
+//! Code that a `match` reads out of a lent value, and a list of code written
+//! where a list is lent, need no choice and no `let` of their own (#5522).
+enum Op {
+	Run(fn(i64) -> i64),
+	Maybe((fn(i64) -> i64)?),
+	Named(String, fn(i64) -> i64),
+	Stop,
+}
+
+fn one(x: i64) -> i64 {
+	return x + 1
+}
+
+fn dbl(x: i64) -> i64 {
+	return x * 2
+}
+
+fn go(op: ref Op) -> i64 {
+	return match op {
+		Op::Run(f) => f(1),
+		Op::Maybe(f) => if f != null { f(10) } else { -1 },
+		Op::Named(name, f) => f(name.bytes.len()),
+		Op::Stop => 0,
+	}
+}
+
+fn handed(op: ref Op) -> i64 {
+	return match op {
+		Op::Run(f) => apply(f),
+		else => 0,
+	}
+}
+
+fn apply(f: fn(i64) -> i64) -> i64 {
+	return f(100)
+}
+
+fn count(l: ref Vec[fn(i64) -> i64]) -> i64 {
+	return l.len()
+}
+
+fn sum(l: ref Vec[fn(i64) -> i64]) -> i64 {
+	let mut out = 0
+	for f in l {
+		out += f(5)
+	}
+	return out
+}
+
+fn pairs(l: ref Vec[(fn(i64) -> i64, i64)]) -> i64 {
+	let mut out = 0
+	for (f, n) in l {
+		out += f(n)
+	}
+	return out
+}
+
+fn main() throws {
+	println(go(Op::Run(one)))
+	println(go(Op::Maybe(dbl)))
+	println(go(Op::Maybe(null)))
+	println(go(Op::Named("abc", fn(x) { x + 4 })))
+	println(go(Op::Stop))
+	let ops: Vec[Op] = [Op::Run(one), Op::Stop, Op::Run(dbl)]
+	for op in ops {
+		match op {
+			Op::Run(f) => println(f"runs {f(3)}"),
+			else => println("other"),
+		}
+	}
+	println(handed(ops[2]))
+	println(count([one]))
+	println(sum([one, dbl, fn(x) { x - 1 }]))
+	println(pairs([(one, 2), (dbl, 4)]))
+}

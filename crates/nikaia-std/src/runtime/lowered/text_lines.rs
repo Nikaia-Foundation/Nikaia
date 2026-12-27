@@ -9,6 +9,12 @@ impl<'a> TextLines<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for TextLines<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rest)
+    }
+}
 
 impl<'a> TextLines<'a> {
     pub fn next(&mut self) -> Option<&'a str> {
@@ -31,7 +37,7 @@ impl<'a> TextLines<'a> {
         if rest.is_empty() { return None; }
         let ended = rest.ends_with("\n");
         let body = nikaia_std::index::or(rest.strip_suffix("\n"), || std::convert::AsRef::<str>::as_ref(rest));
-        let mut line = body;
+        let mut line: &str = body;
         match nikaia_std::text::rfind(&body, &'\n') {
             None => { self.rest = ""; },
             Some(m) => {

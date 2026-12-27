@@ -9,6 +9,12 @@ pub struct SvBvaDef {
     pub(crate) hints: Vec<i64>,
     pub(crate) replaced: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBvaDef {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atom) + nikaia_std::__nikaia_deep_size!(self.flat) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.hints) + nikaia_std::__nikaia_deep_size!(self.replaced)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBvaPlan {
@@ -16,11 +22,23 @@ pub struct SvBvaPlan {
     pub(crate) alive: Vec<bool>,
     pub(crate) defs: Vec<SvBvaDef>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBvaPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.alive) + nikaia_std::__nikaia_deep_size!(self.defs)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvBvaRest {
     pub(crate) c: i64,
     pub(crate) others: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBvaRest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.others)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -32,6 +50,12 @@ pub(crate) struct SvBva {
     pub(crate) count: Vec<i64>,
     pub(crate) work: i64,
     pub(crate) budget: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBva {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.sorted) + nikaia_std::__nikaia_deep_size!(self.usable) + nikaia_std::__nikaia_deep_size!(self.occurs) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.work) + nikaia_std::__nikaia_deep_size!(self.budget)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

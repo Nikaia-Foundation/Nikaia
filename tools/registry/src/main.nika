@@ -12,11 +12,21 @@
 //   and pushes its entry on a branch of the author's fork of the index
 //   (`publish.nika`). `--dry-run` pushes nothing and prints the entry;
 // * `check --index CHECKOUT --base COMMIT --package NAME --author LOGIN
-//   --keys FILE [--since SECONDS] [--out FILE]` prints the verdict for the
-//   pull request LOGIN opened on the index (`check.nika`), `verdict: merge`,
-//   `wait`, `review` or `refuse` and the reasons, and writes the same to the
-//   file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
-//   pull request was opened.
+//   --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE]
+//   [--static]` prints the verdict
+//   for the pull request LOGIN opened on the index (`check.nika`), `verdict: merge`,
+//   `wait`, `review` or `refuse`, a line `owners: ada, grace` where the owners
+//   are to be told of a new key or a change of owners, and the reasons, and
+//   writes the same to the file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
+//   pull request was opened. `--reviews` is the list GitHub answers for
+//   `pulls/N/reviews`, and COMMIT the pull request's newest commit: where a
+//   reviewer of the index has approved it, `review` becomes `merge` or `wait`.
+//   `--static` leaves out the build and the tests of
+//   the package, so that none of its code runs;
+// * `workflows --index CHECKOUT` compares the workflows of the index with the
+//   ones in `tools/registry/workflows/` (`workflows.nika`) and names each file
+//   that differs, is missing, or is there without one here, and an index's
+//   `reviewers.toml` that is missing or no list of accounts, exit status 1.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which
@@ -77,6 +87,16 @@ fn main() throws {
 		}
 		return
 	}
+	if command == "workflows" && args.len() == 4 && args[2] == "--index" {
+		let lines = workflows_differ(args[3]) catch { refuse(f"{error}") }
+		for line in lines {
+			println(line)
+		}
+		if !lines.is_empty() {
+			process::exit(1)
+		}
+		return
+	}
 	usage()
 }
 
@@ -90,10 +110,21 @@ fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
 		author: "",
 		keys: "",
 		since: null,
+		static: false,
+		reviews: null,
+		head: "",
 	}
 	let mut out: String = ""
 	let mut at = 2
-	while at + 1 < args.len() {
+	while at < args.len() {
+		if args[at] == "--static" {
+			asked.static = true
+			at += 1
+			continue
+		}
+		if at + 1 == args.len() {
+			usage()
+		}
 		let value = args[at + 1].clone()
 		match args[at] {
 			"--index" => { asked.index = value }
@@ -102,17 +133,19 @@ fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
 			"--author" => { asked.author = value }
 			"--keys" => { asked.keys = value }
 			"--since" => { asked.since = value }
+			"--reviews" => { asked.reviews = value }
+			"--head" => { asked.head = value }
 			"--out" => { out = value }
 			else => usage(),
 		}
 		at += 2
 	}
-	if at != args.len()
-		|| asked.index.is_empty()
+	if asked.index.is_empty()
 		|| asked.base.is_empty()
 		|| asked.package.is_empty()
 		|| asked.author.is_empty()
-		|| asked.keys.is_empty() {
+		|| asked.keys.is_empty()
+		|| (asked.reviews == null) != asked.head.is_empty() {
 		usage()
 	}
 	return (asked, out)
@@ -146,6 +179,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE]")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT")
 	process::exit(2)
 }

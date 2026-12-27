@@ -1,0 +1,5 @@
+10.9!
+10.9 one 11.0
+10.9 11.0
+note: 3 pub functions never pause and do not promise it: `Held::text`, `chosen`, `whole`
+  help: write `sync` after the result, and callers in other packages can rely on it

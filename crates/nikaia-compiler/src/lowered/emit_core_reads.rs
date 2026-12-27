@@ -23,28 +23,48 @@ pub(crate) fn emit_read_a_call(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn emit_read_is_call(expr: &Expr) -> bool { matches!(expr, Expr::Call { .. }) }
+pub(crate) fn emit_read_is_call(expr: &Expr) -> bool { matches!(expr, Expr::Call { .. } | Expr::LitInterpolated { .. }) }
 
 pub(crate) fn emit_read_made_for_the_statement(expr: &Expr, cut: bool) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { .. } => cut,
         Expr::Block(block, _) => {
             let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
             match &last.node {
-                Stmt::Expr(value) => emit_read_made_for_the_statement(value, cut),
+                Stmt::Expr(value) => break '__nikaia_again value,
                 _ => false,
             }
         },
         _ => emit_read_a_call(expr),
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn emit_read_root(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); emit_read_root(world, base) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_read_root(world, base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Variable(name, _) => { let name = *name; Some(emit_text(world, name)) },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 
@@ -172,6 +192,7 @@ impl EmitState {
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             if !self.facts.held_reaches.contains(&node_key(receiver)) { continue; }
             if !safe || !holdable { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("This `?.` returns a view of a value that's gone at the end of this line. Put the value in a `let` on the line before, and use `?.` on that name."), at: Some(span.start as i64) }, &"emit_core_hold_found")); }
+            self.emit_core_hold_chain_base(world, walk, out, host, receiver, -1, false, depth, flow, scope)?;
             let name = format!("__nikaia_held_{}", walk.held.len() as i64);
             out.push(&format!("let {} = ", name));
             self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)?;
@@ -342,6 +363,13 @@ impl EmitState {
                 let views = viewed || views_what_it_is_called_on(&name) || cuts_in_two(&name) || name == "first" || name == "last" || name == "get";
                 self.emit_core_hold_chain_base(world, walk, out, host, receiver, whole, views, depth, flow, scope)?;
             },
+            Expr::SafeMethod { receiver, method, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if self.facts.held_reaches.contains(&node_key(receiver)) { return Ok(()); }
+                let name = emit_text(world, method);
+                let views = viewed || views_what_it_is_called_on(&name) || cuts_in_two(&name) || name == "first" || name == "last" || name == "get";
+                self.emit_core_hold_chain_base(world, walk, out, host, receiver, whole, views, depth, flow, scope)?;
+            },
             Expr::Coalesce { value, .. } => {
                 let value = nikaia_std::boxed::open(value);
                 self.emit_core_hold_chain_base(world, walk, out, host, value, whole, false, depth, flow, scope)?;
@@ -411,7 +439,19 @@ impl EmitState {
         }
         let expr = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let inside = if self.facts.changed_elements.contains(&node_key(expr)) { flow.place() } else { flow };
+        let keep = self.receiver_keep(&walk, &scope.function, flow.statement, node_key(expr));
+        if keep.is_some() {
+            out.push(&format!("({}).put(", nikaia_std::index::or(keep.as_deref(), || "")));
+            self.emit_expr(world, walk, out, host, expr, depth, inside, scope)?;
+            out.push(")");
+            return Ok(());
+        }
+        let bound_ahead: Option<Vec<i64>> = match walk.hoisted_args.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
         if tight { self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)?; }
+        walk.hoisted_args = bound_ahead;
         if self.facts.copied_receivers.contains(&node_key(expr)) { out.push(".clone()"); }
         Ok(())
     }
@@ -502,6 +542,7 @@ impl EmitState {
         }
         let mut inner = EmitOut::empty();
         walk.hoisted_args = None;
+        let opened = inner.mark();
         inner.push("(");
         if reached { inner.push("__nikaia_it"); } else { self.emit_core_postfix_base(world, walk, &mut inner, host, receiver, depth, flow, scope)?; }
         inner.push(&format!(".{})(", escaped_name(&emit_text(world, method))));
@@ -513,7 +554,7 @@ impl EmitState {
         if pauses { inner.push(&emit_async_pause(&walk)); }
         if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
             inner.push(&emit_async_settle(&walk));
-            inner.push("?");
+            self.emit_call_leaves(&walk, &mut inner, host, scope, opened, 1, false);
         }
         let lets: EmitOut = nikaia_std::index::or(match walk.hoisted_lets.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

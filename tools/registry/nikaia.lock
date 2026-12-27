@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
 
 [units."src/main.nika"]
-source = "29e1e1650a246944ccca7e0bccd0051af6af867293b67dac5e4f110815a389de"
+source = "cb3ae3cf544f011655d7bb51c528e622d656aaeea4fe0c7eb200c5484580f6d5"
 
 [[dependencies]]
 name = "ahash"
@@ -367,6 +367,13 @@ dependencies = [
 ]
 
 [[dependencies]]
+name = "json"
+version = "0.1.0"
+dependencies = [
+ "nikaia-std",
+]
+
+[[dependencies]]
 name = "lasso"
 version = "0.7.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -676,6 +683,7 @@ version = "0.1.0"
 name = "registry"
 version = "0.1.0"
 dependencies = [
+ "json",
  "nikaia-std",
  "nkpkg",
  "toml",

@@ -6,6 +6,12 @@ pub enum EmitHole {
     Parsed(Expr),
     Refused(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitHole {
+    fn heap(&self) -> usize {
+        match self { Self::Parsed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub trait EmitHolesHost {
     fn hole(&self, site: u32, text: &str) -> EmitHole;
@@ -143,6 +149,12 @@ pub struct EmitHoleTables {
     pub holes: collections::BTreeMap<(i64, String), Expr>,
     pub errors: collections::BTreeMap<(i64, String), String>,
     pub kept_calls: collections::BTreeMap<(String, i64), EmitKeptCall>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitHoleTables {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.errors) + nikaia_std::__nikaia_deep_size!(self.kept_calls)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -360,6 +372,13 @@ pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: 
         match &item.node {
             Item::Comptime { value, .. } => { emit_holes_names_deep(host, words, value, 1, &mut waiting); },
             Item::Impl { methods, .. } => { for method in methods.iter() { emit_holes_fn_builds(host, words, &method.node, &mut waiting); } },
+            Item::Struct { fields, .. } => {
+                for field in fields.iter() {
+                    let default = match field.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    emit_holes_names_deep(host, words, &default.value, 1, &mut waiting);
+                }
+            },
+            Item::Grammar(def) => { for rule in def.rules.iter() { for option in rule.config.iter() { emit_holes_names_deep(host, words, &option.default, 1, &mut waiting); } } },
             Item::Fn { name, .. } => {
                 let name = *name;
                 emit_holes_fn_builds(host, words, &item.node, &mut waiting);

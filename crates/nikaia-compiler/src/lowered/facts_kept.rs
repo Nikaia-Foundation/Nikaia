@@ -10,11 +10,23 @@ pub struct FactsRead {
     pub name: String,
     pub told: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FactsRead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.told)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FactsAnswer {
     pub reads: Vec<FactsRead>,
     pub answer: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FactsAnswer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.answer)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -192,7 +204,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     let now = facts_test_reads(String::from("1"), None);
     let entry = facts_with("", facts_test_reads(String::from("1"), None), String::from("proved"));
     match (&(facts_test_taken("", &now)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(\"\", now) == \"nothing\")", None, &[("facts_test_taken(\"\", now)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    match (&(facts_test_taken("walk 2\ni 1\n", &now)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(\"walk 2\\ni 1\\n\", now) == \"nothing\")", None, &[("facts_test_taken(\"walk 2\\ni 1\\n\", now)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(facts_test_taken("walk 5\ni 1\n", &now)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(\"walk 5\\ni 1\\n\", now) == \"nothing\")", None, &[("facts_test_taken(\"walk 5\\ni 1\\n\", now)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(facts_test_taken(&nikaia_std::block::Text::from(entry.replace(::core::convert::AsRef::<str>::as_ref(FACTS_FORM), ::core::convert::AsRef::<str>::as_ref(&("facts 0")))), &now)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(entry.replace(FACTS_FORM, \"facts 0\"), now) == \"nothing\")", None, &[("facts_test_taken(entry.replace(FACTS_FORM, \"facts 0\"), now)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(facts_test_taken(nikaia_std::index::or(entry.strip_suffix("\nend"), || ""), &now)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(entry.strip_suffix(\"\\nend\") ?? \"\", now) == \"nothing\")", None, &[("facts_test_taken(entry.strip_suffix(\"\\nend\") ?? \"\", now)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(facts_test_taken(&nikaia_std::block::Text::from(entry.replace("answer 2 1", "answer 2 9")), &now)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(entry.replace(\"answer 2 1\", \"answer 2 9\"), now) == \"nothing\")", None, &[("facts_test_taken(entry.replace(\"answer 2 1\", \"answer 2 9\"), now)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };

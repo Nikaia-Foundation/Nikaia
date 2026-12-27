@@ -1,0 +1,31 @@
+// A parameter or a `let` that is code and is named like a print of `std`
+// (`print`, `eprint`) is what a call of that name runs, not `std`'s: each
+// closure changes the caller's name through its `mut` parameter, which the
+// line after the call prints.
+fn param(print: fn(mut String)) throws {
+	let mut dir = "a" + "b"
+	print(dir)
+	println(dir)
+}
+
+fn calm(print: fn(mut String) sync) throws {
+	let mut dir = "a" + "b"
+	print(dir)
+	println(dir)
+}
+
+fn second(change: fn(mut String) sync) throws {
+	let print = change
+	let mut dir = "a" + "b"
+	print(dir)
+	println(dir)
+}
+
+fn main() throws {
+	let mut dir = "c" + "d"
+	let eprint = fn(s: String) { println(s + "!") }
+	eprint(dir)
+	param(fn(mut s) { s = "-x" })
+	calm(fn(mut s) { s = "-y" })
+	second(fn(mut s) { s = "-z" })
+}

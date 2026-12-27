@@ -473,6 +473,10 @@ walk does not see and derives none. A derived precondition is never a
 refusal: a caller that does not prove it removes it, and the checks it would
 have removed stay.
 
+A method called on `self` in an `impl` block of the type itself which defines
+a method of that name is that method. Such a call is not one that another
+file's method of the same name has to reckon with.
+
 *Widened (supervisor, 2026-11-15, #1673):* the length side of a proposed
 claim may be a linear term of one length and constants, `c * xs.len() + d`
 with `c` and `d` constants the walk knows (`l < 2 * value.len()`,
@@ -579,7 +583,13 @@ A derived precondition or frame is never published in the ledger, never
 checked when the program runs, and never part of a function's contract
 (ADR-269 D18): a `pub` function's preconditions are the ones its author
 writes. `--asserts` and `--bounds` show a derived precondition as such, with
-the call sites that prove it, so a reader sees what carried a proof.
+the call sites that prove it, so a reader sees what carried a proof. A check
+that stays because a parameter's callers do not prove its bound names, in
+`--bounds` and in `NK1313`'s note, the claim that failed, the first call that
+does not prove it (its line, and its file where that is another one), how many
+others do not either, and what that call lacks; where the call hands on a
+parameter of a private function, the calls of that one are followed to the end
+of the chain (2026-12-26, #5216).
 
 ### D15 — The end of a found bound may be a linear term of one length (supervisor, 2026-11-29, #1790).
 

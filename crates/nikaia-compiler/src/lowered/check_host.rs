@@ -12,6 +12,12 @@ pub enum CheckBuilt {
     PathIsComputed,
     GrammarWall { owner: String, rule: String, why: CheckWall },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckBuilt {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unevaluable => 0, Self::OutOfBounds { at, len } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*len), Self::Circular { ring } => nikaia_std::__nikaia_deep_size!(*ring), Self::NotHere { what, why, way_out } => nikaia_std::__nikaia_deep_size!(*what) + nikaia_std::__nikaia_deep_size!(*why) + nikaia_std::__nikaia_deep_size!(*way_out), Self::MayNotRead { path, why } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*why), Self::PathIsComputed => 0, Self::GrammarWall { owner, rule, why } => nikaia_std::__nikaia_deep_size!(*owner) + nikaia_std::__nikaia_deep_size!(*rule) + nikaia_std::__nikaia_deep_size!(*why) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CheckComputed {
@@ -21,6 +27,12 @@ pub enum CheckComputed {
     NotHere(String),
     Refused { message: String, at: i64 },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckComputed {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Forbidden { callee, because } => nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*because), Self::Stopped(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotHere(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refused { message, at } => nikaia_std::__nikaia_deep_size!(*message) + nikaia_std::__nikaia_deep_size!(*at) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckCompiled {
@@ -28,11 +40,23 @@ pub struct CheckCompiled {
     pub value: Option<BuildValue>,
     pub said: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCompiled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.answered) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.said)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckPlace {
     pub at: i64,
     pub function: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckPlace {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.function)
+    }
 }
 
 pub trait CheckHost {
@@ -75,6 +99,10 @@ pub(crate) fn host_stopped_line(said: &str) -> String {
 }
 
 pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, enums: &collections::BTreeSet<String>) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::LitInt { .. } => true,
         Expr::LitFloat(_, _) => true,
@@ -84,10 +112,10 @@ pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
         Expr::Path(_, _) => true,
         Expr::Tuple(parts, _) => host_all_fold(world, parts, enums),
         Expr::ListLit { items, .. } => host_all_fold(world, items, enums),
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); host_folds(world, expr, enums) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); host_folds(world, lhs, enums) && host_folds(world, rhs, enums) },
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); host_folds(world, base, enums) && host_folds(world, index, enums) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); host_folds(world, base, enums) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::StructLit { fields, .. } => {
             let mut all = true;
             for field in fields.iter() {
@@ -132,6 +160,12 @@ pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
         },
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn host_all_fold(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, values: &[Expr], enums: &collections::BTreeSet<String>) -> bool {
@@ -148,7 +182,7 @@ pub(crate) fn host_branch_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         let named: String = match &item.node {
             Item::Enum { name, .. } => { let name = *name; view.text(name) },
@@ -159,7 +193,7 @@ pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, here: &str, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, here: &str, out: &mut collections::BTreeSet<String>) {
     let from: String = nikaia_std::index::or(match view.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -262,7 +296,7 @@ pub(crate) fn host_assets_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_
     found
 }
 
-pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, .. } => {
@@ -282,7 +316,7 @@ pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     }
 }
 
-pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
+pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -311,7 +345,7 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, value, .. } => {

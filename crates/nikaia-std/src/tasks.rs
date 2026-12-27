@@ -190,24 +190,26 @@ impl<F, T, Q: crate::cleanup::Queue> Drop for Cancellable<F, T, Q> {
         if self.body.is_some() {
             self.queues.swap();
             let _block = crate::block::enter(&self.block);
-            self.drop_body();
+            drop_body(&mut self.body);
             self.queues.swap();
         }
         self.queues.orphan();
     }
 }
 
-impl<F, T, Q: crate::cleanup::Queue> Cancellable<F, T, Q> {
-    /// **Drop the body against the task, its box against nobody** (ADR-327
-    /// D9): what the body holds was counted against this task and is freed
-    /// against it, but the box was built outside every block (`start`), so
-    /// its free is given back, or the task would end with less on its
-    /// account than its value holds and its joiner take too little.
-    fn drop_body(&mut self) {
-        let size = self.body.as_deref().map_or(0, std::mem::size_of_val);
-        if self.body.take().is_some() {
-            crate::block::count(isize::try_from(size).unwrap_or(isize::MAX));
-        }
+/// **Drop the body against the task, its box against nobody** (ADR-327
+/// D9): what the body holds was counted against this task and is freed
+/// against it, but the box was built outside every block (`start`), so
+/// its free is given back, or the task would end with less on its
+/// account than its value holds and its joiner take too little.
+///
+/// It is given the body alone, not the task: the task's block is in place,
+/// read through a pointer, and a `&mut` to the whole task would end that
+/// pointer's right to it (Miri, both aliasing models).
+fn drop_body<F>(body: &mut Option<std::pin::Pin<Box<F>>>) {
+    let size = body.as_deref().map_or(0, std::mem::size_of_val);
+    if body.take().is_some() {
+        crate::block::count(isize::try_from(size).unwrap_or(isize::MAX));
     }
 }
 
@@ -222,7 +224,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
             // `cancel` because this is the task's own thread and its pause
             // point. What it printed, its cleanups too, goes out before it
             // ends (ADR-output-buffering-v1 D3.6).
-            self.drop_body();
+            drop_body(&mut self.body);
             crate::io::out_point();
             return std::task::Poll::Ready(());
         }
@@ -241,7 +243,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
         let polled = match polled {
             Ok(polled) => polled,
             Err(payload) => {
-                self.drop_body();
+                drop_body(&mut self.body);
                 crate::io::out_point();
                 self.slot.fail(Crashed::of(payload));
                 return std::task::Poll::Ready(());
@@ -249,7 +251,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
         };
         match polled {
             std::task::Poll::Ready(value) => {
-                self.drop_body();
+                drop_body(&mut self.body);
                 // **What the task still holds outside its block is its
                 // value's** (ADR-327 D9): it leaves the task's account here,
                 // with the block in place, and the joiner takes it.
@@ -1258,13 +1260,16 @@ static CROSSING: crate::rt::sync::Mutex<Vec<Crosser>> = crate::rt::sync::Mutex::
 /// **`std`'s own error types a program throws**, which cross threads as
 /// themselves as the program's own do (ADR-346 D5, #3480): `main` registers
 /// only the types the program declares, and a `catch` after a group whose
-/// task threw an `io::IoError` asks the box for one.
-const STD_CROSSING: [Crosser; 5] = [
+/// task threw an `io::IoError` asks the box for one. A supervisor hands an
+/// `Exit` on inside its `Handed`, and one supervisor another's (#5160).
+const STD_CROSSING: [Crosser; 7] = [
     crosser::<crate::io::IoError>,
     crosser::<crate::grammar::ParseError>,
     crosser::<crate::regex::Error>,
     crosser::<crate::lock::Overtaken>,
     crosser::<crate::cleanup::Failure>,
+    crosser::<crate::process::Exit>,
+    crosser::<crate::supervisor::Handed>,
 ];
 
 /// The [`Crosser`] of `T`: the box as itself when it holds a `T`.
@@ -2772,7 +2777,11 @@ fn one_user_thread() -> bool {
 #[cfg(not(kani))]
 #[inline(always)]
 fn spawn_on_pool(job: impl FnOnce() + Send + 'static) {
-    crate::par::user_pool().spawn(job)
+    crate::par::user_pool().spawn(move || {
+        job();
+        // rayon says nothing when a worker goes to sleep, so after each task.
+        crate::rt::stack::rest()
+    })
 }
 
 /// **Run on the harness's thread under `cfg(kani)`** (ADR-proof-kani-v1 D4

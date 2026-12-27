@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "76fba473a3c97850bfd77f288e98873a45797e862750c5a0db1d98b2a648f6cb"
+source = "ea82001c389b8fa8efb9275b82226def975f2565d3dc961751749f1dde096d20"
 
 [[dependencies]]
 name = "ahash"
@@ -434,6 +434,8 @@ dependencies = [
  "shared-bytes",
  "single-lock",
  "sockets",
+ "stack-limit",
+ "stack-return",
  "stand-in",
  "task-block",
  "tether",
@@ -804,6 +806,20 @@ version = "0.1.0"
 dependencies = [
  "logic",
  "nikaia-std",
+]
+
+[[dependencies]]
+name = "stack-limit"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[dependencies]]
+name = "stack-return"
+version = "0.1.0"
+dependencies = [
+ "libc",
 ]
 
 [[dependencies]]

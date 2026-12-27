@@ -1,0 +1,133 @@
+// A view of a list somebody owns fills the same places as a `ref Vec[T]`
+// parameter does (#5498): an option of one read from a list, a map or a field,
+// and a list, a tuple or a value of no written type that holds such views and
+// is handed on to a place that declares them.
+
+use std::collections
+
+struct Row {
+	cells: Vec[i64],
+	extra: Vec[i64]?,
+}
+
+struct Held[T] {
+	value: T,
+}
+
+fn size(run: ref Vec[i64]?) -> i64 {
+	return run?.len() ?? -1
+}
+
+fn sizes(all: ref Vec[ref Vec[i64]]) -> i64 {
+	let mut n = 0
+	for one in all {
+		n = n * 10 + one.len()
+	}
+	return n
+}
+
+fn held_size(held: ref Held[ref Vec[i64]]) -> i64 {
+	return held.value.len()
+}
+
+fn at(all: ref Vec[Vec[i64]], i: i64) -> ref Vec[i64]? {
+	return all.get(i)
+}
+
+fn matched(all: ref Vec[Vec[i64]], i: i64) -> ref Vec[i64]? {
+	let one = all.get(i)
+	return match one { null => null, v => v }
+}
+
+fn longer(all: ref Vec[Vec[i64]], than: i64) -> ref Vec[i64]? {
+	return all.iter().find(fn(x) { x.len() > than })
+}
+
+fn views(all: ref Vec[Vec[i64]]) -> Vec[ref Vec[i64]] {
+	return all.iter().collect()
+}
+
+fn longest(all: ref Vec[Vec[i64]]) -> ref Vec[i64]? {
+	let mut best: ref Vec[i64]? = null
+	for one in all {
+		if one.len() > (best ?? []).len() {
+			best = one
+		}
+	}
+	return best
+}
+
+fn extra(row: ref Row) -> ref Vec[i64]? {
+	return row.extra
+}
+
+fn cells(row: ref Row?) -> ref Vec[i64]? {
+	return row?.cells
+}
+
+fn copied(run: ref Vec[i64]?) -> Vec[i64] {
+	let mut out = run?.clone() ?? []
+	out.push(9)
+	return out
+}
+
+fn same(x: ref Vec[i64]?, y: ref Vec[i64]?) -> bool {
+	return x == y
+}
+
+// A generic parameter takes the list itself, not a run of it.
+fn is_set[T](one: ref T?) -> bool {
+	return one != null
+}
+
+// An option proved set is put back into one.
+fn proved(rows: ref Vec[Row]) -> ref Vec[i64]? {
+	for row in rows {
+		if row.extra != null {
+			return row.extra
+		}
+	}
+	return null
+}
+
+fn handed_on(all: ref Vec[Vec[i64]], row: ref Row) -> i64 {
+	let mut n = 0
+	let read = all.get(1)
+	if read != null {
+		n += size(read) * 1000
+	}
+	let found = all.iter().find(fn(x) { x.len() > 2 })
+	n += size(found) * 100
+	n += size(all.iter().find(fn(x) { x.len() > 1 })) * 10
+	if row.extra != null {
+		let extra: ref Vec[i64]? = row.extra
+		n += size(row.extra) + size(extra)
+	}
+	return n
+}
+
+fn main() throws {
+	let all = [[1], [1, 2], [1, 2, 3]]
+	println(f"{size(all.get(1))} {size(all.last())} {size(all.get(7))}")
+	println(f"{size(at(all, 1))} {size(matched(all, 2))} {size(longer(all, 1))} {size(longest(all))}")
+	let named = all.get(1)
+	println(size(named))
+	let filtered = all.iter().filter(fn(x) { x.len() > 1 }).collect()
+	let typed: Vec[ref Vec[i64]] = all.iter().filter(fn(x) { x.len() < 3 }).collect()
+	println(f"{sizes(views(all))} {sizes(filtered)} {sizes(typed)}")
+	let a = [1]
+	let b = [2, 3]
+	let both = [ref a, ref b]
+	let mut pushed = []
+	pushed.push(ref b)
+	pushed.push(ref a)
+	let held = Held { value: ref b }
+	println(f"{sizes(both)} {sizes(pushed)} {held_size(held)}")
+	let row = Row { cells: [1, 2], extra: [4, 5, 6] }
+	println(f"{size(extra(row))} {size(row.extra)} {size(cells(row))} {size(cells(null))}")
+	let mut by_name: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	by_name.insert("x", [1, 2])
+	println(f"{size(by_name.get("x"))} {size(by_name["x"])} {size(by_name["y"])}")
+	println(f"{copied(b).len()} {copied(null).len()} {same(a, all.get(0))} {same(a, b)}")
+	println(f"{handed_on(all, row)} {is_set(row.extra)} {size(proved([row]))}")
+}

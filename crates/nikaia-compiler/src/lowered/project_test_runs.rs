@@ -131,6 +131,12 @@ pub(crate) struct ProjectTestRunsItem {
     pub(crate) reaches: bool,
     pub(crate) names: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestRunsItem {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 #[inline(always)]
 pub(crate) fn project_test_runs_function(line: &str) -> String {
@@ -347,7 +353,8 @@ pub(crate) fn project_test_runs_user_cache() -> String {
 }
 
 pub(crate) fn project_test_runs_below(path: &std::path::Path, root: &str) -> String {
-    let below = nikaia_std::index::or(match nikaia_std::fs::path::display(&(path)).strip_prefix(&*format!("{}/", root)) {
+    let __nikaia_held_0 = nikaia_std::fs::path::display(&(path));
+    let below = nikaia_std::index::or(match __nikaia_held_0.strip_prefix(&*format!("{}/", root)) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || "".into());
@@ -428,6 +435,12 @@ pub struct ProjectTestRun {
     pub code: i64,
     pub stdout: Bytes,
     pub stderr: Bytes,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr)
+    }
 }
 
 pub(crate) async fn project_test_runs_kept(file: &std::path::Path, key: &str) -> Option<ProjectTestRun> {

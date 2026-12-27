@@ -727,6 +727,7 @@ impl EmitState {
 		match each {
 			Expr::Call { func, .. } => {
 				let key = call_pausing_key(
+					self.facts.run_code_calls,
 					world.words,
 					world.aliases,
 					self.own_contracts,

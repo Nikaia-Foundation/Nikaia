@@ -15,6 +15,12 @@ pub struct TallPart {
     pub ty: Ty,
     pub holds: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TallPart {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.field) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.holds)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TallTypes {
@@ -24,6 +30,12 @@ pub struct TallTypes {
     pub gives: collections::BTreeMap<String, Ty>,
     pub aliases: collections::BTreeMap<String, String>,
     pub stated: collections::BTreeMap<String, BoundsReturns>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TallTypes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.counted) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.gives) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.stated)
+    }
 }
 
 pub(crate) fn no_tall_types() -> TallTypes { TallTypes { classes: collections::BTreeMap::new(), counted: collections::BTreeSet::new(), parts: collections::BTreeMap::new(), gives: collections::BTreeMap::new(), aliases: collections::BTreeMap::new(), stated: collections::BTreeMap::new() } }
@@ -581,7 +593,7 @@ pub(crate) fn tall_lost_node(node: &Expr, context: &BoundsContext, words: &winno
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let callee = callee_params(func, &context.around, words);
-            for at in 0..args.len() as i64 { if hands_on((callee).as_ref(), at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } }
+            for at in 0..args.len() as i64 { if hands_on((callee).as_ref().map(|__nikaia_run| &__nikaia_run[..]), at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } }
         },
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; tall_lost_method(receiver, words.resolve(method), args, context, words, lost); },
         Expr::SafeMethod { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; tall_lost_method(receiver, words.resolve(method), args, context, words, lost); },
@@ -623,20 +635,30 @@ pub(crate) fn tall_moved(node: &Expr, words: &winnow_grammar::InternerContext, m
 pub(crate) fn tall_lost_method(receiver: &Expr, method: &str, args: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, lost: &mut collections::BTreeSet<String>) {
     let own = matches!(receiver, Expr::Variable(_, _));
     let writes = method == "fill" || method.ends_with("_mut") || !own && !keeps_items(method);
-    if writes || context.around.changing_receivers.contains(nikaia_std::index::as_text(&method)) { tall_lost_root(receiver, words, lost); }
-    if context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { for at in 0..args.len() as i64 { if changes_argument(&context.around, method, at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } } }
+    if writes || around_receiver(&context.around, method) { tall_lost_root(receiver, words, lost); }
+    if around_changes(&context.around, method) { for at in 0..args.len() as i64 { if changes_argument(&context.around, method, at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } } }
 }
 
 pub(crate) fn tall_lost_root(place: &Expr, words: &winnow_grammar::InternerContext, lost: &mut collections::BTreeSet<String>) {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
         Expr::Variable(name, _) => {
             let name = *name;
             lost.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tall_lost_root(base, words, lost); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tall_lost_root(base, words, lost); },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); tall_lost_root(base, words, lost); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         _ => { tall_lost_in(place, words, lost); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 
@@ -714,6 +736,10 @@ pub(crate) fn bounding_height_field(ty: &Ty, name: &str, context: &BoundsContext
 }
 
 pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, value: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Ty> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(_, _) => {
             let (_, ty) = match bounding_height_path(walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -727,7 +753,7 @@ pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             match index {
-                Expr::Range { .. } => { return bounding_height_type(walk, base, context, words); },
+                Expr::Range { .. } => { return break '__nikaia_again base; },
                 _ => { },
             }
             let ty = match bounding_height_type(walk, base, context, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -794,6 +820,12 @@ pub(crate) fn bounding_height_type<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
         },
         _ => None,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn bounding_height_picked(ty: &Ty, context: &BoundsContext, words: &winnow_grammar::InternerContext) -> Option<Ty> {
@@ -812,14 +844,24 @@ pub(crate) fn bounding_height_variant(parts: &[winnow_grammar::Symbol], context:
 }
 
 pub(crate) fn bounding_height_unwrapped(value: &Expr) -> &Expr {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match bounding_unwrapped(value) {
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); bounding_height_unwrapped(inner) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
             if !bounding_handler_leaves(handler) { return value; }
-            bounding_height_unwrapped(inner)
+            break '__nikaia_again inner
         },
         plain => plain,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "7dd01fbdea75b05cd37744c59c9466b6905cb94c364e430d61d73faf0c32e33a"
+source = "ecdd826f909240db1b7cc4167ca50dcde6159065ba44da6729f79c04520f2f0e"
 
 [[dependencies]]
 name = "ahash"
@@ -434,6 +434,8 @@ dependencies = [
  "shared-bytes",
  "single-lock",
  "sockets",
+ "stack-limit",
+ "stack-return",
  "stand-in",
  "task-block",
  "tether",
@@ -801,6 +803,20 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[dependencies]]
 name = "sockets"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[dependencies]]
+name = "stack-limit"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[dependencies]]
+name = "stack-return"
 version = "0.1.0"
 dependencies = [
  "libc",

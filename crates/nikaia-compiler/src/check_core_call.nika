@@ -243,7 +243,7 @@ fn check_core_call_lent(
 			let taken = check_core_call_taken_mut(state, given)
 			state.facts.handed_as.insert(id_of(given) as i64, taken)
 			if vc_is_a_place(given) {
-				changed.push((i, vc_path_of(given, world.words)))
+				changed.push((i, vc_lent_path(given, world.words)))
 			}
 			continue
 		}
@@ -534,7 +534,7 @@ fn check_core_call_code_args(
 				if state.run_code.contains(named) {
 					state.a_code_parameter_named(named)
 					if check_core_call_a_parameter(state, named) {
-						handed = named.clone()
+						handed = state.code_origin(named)
 					} else {
 						bound_code = true
 					}
@@ -625,7 +625,7 @@ fn check_core_call_std_code_args(
 			lambda: false,
 			changes: "",
 			runs: [],
-			handed: named,
+			handed: state.code_origin(named),
 			bound: false,
 			item: false,
 			at_once: false,
@@ -635,9 +635,14 @@ fn check_core_call_std_code_args(
 }
 
 // **A parameter of the function walked, not a `let` that hides one**: code
-// a `let` binds is handed as other code is, never as a parameter lent on.
+// a `let` binds is handed as other code is, never as a parameter lent on. A
+// second name of a parameter (`let g = f`, #5290) is that parameter.
 fn check_core_call_a_parameter(state: ref CheckState, name: String) -> bool sync {
 	let local: CheckLocal = state.binding(name) ?? return false
+	let alias = state.facts.code_aliases.get(local.id)
+	if alias != null {
+		return alias?.parameter ?? false
+	}
 	let written: CheckImmutable = local.without_mut ?? return false
 	return match written.kind {
 		CheckKind::Parameter => true,
@@ -919,33 +924,6 @@ fn check_core_call_variant_parts[H: CheckHost](
 				// **A name put whole into a boxed part may keep its box** (#4763).
 				state.a_box_moved_in(world, name, i, "", arg, found_i, parts[i])
 			}
-			// **Text of its own read off a place is lent to a part that holds
-			// a view** (ADR-views-v5 D5, #1564): `Tok::Word(n.raw)` is
-			// `Tok::Word(ref n.raw)`, as `W { w: n.raw }` is.
-			let a_place = match arg {
-				Expr::Field { .. } => true,
-				Expr::Index { .. } => true,
-				else => false,
-			}
-			if a_place && check_core_places_lent_field(parts[i], found_i) {
-				state.facts.lent_reads.insert(node_key(arg))
-			}
-			// **So is text a name holds, or made there** (#5180), as to a field
-			// written `ref String`: `Tok::Word(t)`, `Tok::Word(f"{n}")`.
-			let of_its_own = match arg {
-				Expr::Variable(_, _) => true,
-				Expr::Call { .. } => true,
-				Expr::MethodCall { .. } => true,
-				Expr::LitInterpolated { .. } => true,
-				Expr::Binary { .. } => true,
-				else => false,
-			}
-			if of_its_own
-				&& is_text_type(parts[i])
-				&& is_text_type(found_i)
-				&& check_core_places_lent_field(parts[i], found_i) {
-				state.facts.lent_fields.insert(node_key(arg))
-			}
 			check_core_places_give_handle(state, world, arg, found_i, span)
 		}
 		// **A view of a value that copies is copied out into the part**
@@ -955,15 +933,21 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A literal takes the part's type**, as a field's does; a part that
 		// holds code keeps it (Part I 5.3): a lambda or a named function is
 		// the shared closure.
-		let given = check_core_literal_by_use(state, world, host, found_i, parts[i], arg, span)
+		let mut given = check_core_literal_by_use(state, world, host, found_i, parts[i], arg, span)
 			?? found_i.clone()
+		given = check_core_call_part_lent(state, world, arg, given, parts[i])
 		// **A read of a container kept in a `T?` part** is copied out, or
 		// refused with the copy to write (ADR-collections-v4 D26).
 		state.a_map_read_kept(world, given, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
+		state.a_proved_list_lent(parts[i], arg)
 		let how = check_widened_slot(state, world, host, given, parts[i], arg, span)
 		if how != null {
 			state.facts.wrapped.insert(id_of(arg) as i64, how ?? continue)
+			// Lent inside the `Some`: the wrap is written around the `&`.
+			if state.facts.lent_fields.contains(node_key(arg)) {
+				state.facts.lent_reads.insert(node_key(arg))
+			}
 			if !check_core_places_a_view_into_an_option(state, world, given, parts[i]) {
 				continue
 			}
@@ -971,8 +955,9 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A part that owns its value takes what a field takes, and is
 		// refused with the field's code** (ADR-views-v5 D5, `NK1106`, #1507,
 		// #4807): nothing asked it, so a lent element reached rustc (`NK1343`).
-		// A part that views is lent to by the rules above.
-		if a_view_or_views(parts[i]) {
+		// So is a part that views given what nothing keeps (#5209); text and a
+		// tuple of views are lent by rules of their own.
+		if a_view_or_views(parts[i]) && !check_core_call_a_lent_part(parts[i]) {
 			continue
 		}
 		state.expect_kept_asked(
@@ -987,6 +972,58 @@ fn check_core_call_variant_parts[H: CheckHost](
 		)
 	}
 	return check_core_call_named(check_core_call_owner(name))
+}
+
+/// Whether a variant's part holds a view that is no text: what it is given
+/// is lent as to a struct's field, and refused as there where it cannot be.
+fn check_core_call_a_lent_part(part: ref Ty) -> bool sync {
+	return match part {
+		Ty::Nullable(inner) => check_core_call_a_lent_part(inner),
+		else => part.is_a_view() && !is_text_type(part),
+	}
+}
+
+/// **What a variant's part that holds a view is given is lent to it**
+/// (ADR-views-v5 D5, #1564, #5209), as to a struct's field: a name, a place,
+/// each arm of a choice, and text a name holds or that is made there (#5180).
+/// `Tok::Word(n.raw)` is `Tok::Word(ref n.raw)`, as `W { w: n.raw }` is. The
+/// view the part then holds, or `given` where nothing is lent.
+fn check_core_call_part_lent(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	given: Ty,
+	part: ref Ty,
+) -> Ty sync {
+	if state.text_literal(world, part, arg, true) != null {
+		return given
+	}
+	let found = state.lent_choice_viewed(world, arg, given, part) ?? given
+	if !check_core_places_lent_field(part, found) {
+		return check_core_places_lent_to(state, world, arg, "", node_key(arg), found, part)
+	}
+	let held: ref Ty = match part {
+		Ty::Nullable(inner) => inner,
+		else => part,
+	}
+	let optional = held != part
+	if is_text_type(held) {
+		let lendable = match arg {
+			Expr::Variable(_, _) => true,
+			Expr::Field { .. } => true,
+			Expr::Index { .. } => true,
+			Expr::Call { .. } => !optional,
+			Expr::MethodCall { .. } => !optional,
+			Expr::LitInterpolated { .. } => !optional,
+			Expr::Binary { .. } => !optional,
+			else => false,
+		}
+		if !lendable || !is_text_type(found) {
+			return found
+		}
+	}
+	state.facts.lent_fields.insert(node_key(arg))
+	return check_core_places_lent_to(state, world, arg, "", node_key(arg), found, part)
 }
 
 /// A call nothing resolved: refused or crossed into, and typed from a
@@ -1064,21 +1101,22 @@ fn check_core_call_unresolved[H: CheckHost](
 		let looked: Ty = state.lookup(name) ?? Ty::Unknown
 		match looked {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
+				state.facts.run_code_calls.insert(id_of(func) as i64)
 				check_core_call_lent(state, world, args, params, found, name, span)
 				// **A parameter of code that may pause pauses where it is
 				// run** (#831, #2200): inside a lock that is `NK2202`, since
 				// a door block is `sync` (ADR-281 D14).
 				state.a_call_that_may_pause(name, !is_sync, false, span)
 				// **So does a lambda an untyped `let` bound, run as an
-				// `async` closure** (#3762): its call is awaited.
+				// `async` closure** (#3762): its call is awaited, as the
+				// call of a parameter that may pause is (ADR-277 D11).
 				let id = state.binding(name)?.id ?? -1
-				match state.facts.let_lambdas.get(id) {
-					closure => {
-						if state.facts.run_lambdas.contains(node_key(closure)) {
-							state.facts.run_lambda_calls.insert(id_of(func) as i64)
-						}
-					},
-					null => {},
+				let paused = match state.facts.let_lambdas.get(id) {
+					closure => state.facts.run_lambdas.contains(node_key(closure)),
+					null => !is_sync,
+				}
+				if paused {
+					state.facts.run_lambda_calls.insert(id_of(func) as i64)
 				}
 				// **A parameter of code fails with what its callers hand
 				// it** (ADR-351 D1, D4).
@@ -2345,6 +2383,12 @@ fn check_core_call_named_call[H: CheckHost](
 		passed,
 		span,
 	)
+	if filled {
+		let mut bound = argument_bindings(contract, found)
+		check_arguments_owned_literals_bind(state, contract, args, bound)
+		state.flow.filled_bound = bound
+		state.flow.filled_given = check_core_call_values_bind(contract, found)
+	}
 	check_core_call_constant_in_a_loop(
 		state,
 		world,
@@ -2460,11 +2504,26 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A view of a variable that holds a view of text is read at the call**
 	// (ADR-views-v5 D12, #1498): the `&&str` the result is points into the
 	// call's own `&`, and its copy is the `&str` the arguments view.
-	if check_core_call_hands_back_a_variable(contract)
-		&& state.facts.viewed_text_calls.contains(span.start as i64) {
+	if state.facts.viewed_text_calls.remove(span.start as i64) {
 		state.facts.copied_results.insert(id_of(func) as i64)
+		return check_core_call_a_run_read(made)
 	}
 	return made
+}
+
+/// **What a call whose type variable holds a view hands back** (ADR-views-v5
+/// D12, #5288): a list or an array lent beside a cut went as a run, so the
+/// result is a view of a run; any other view is what it is.
+fn check_core_call_a_run_read(made: ref Ty) -> Ty {
+	return match made {
+		Ty::Named { name, args, view } => if view
+			&& ((name == "Vec" && args.len() == 1) || (name == ARRAY && args.len() == 2)) {
+			Ty::Pointed { item: args[0].clone(), slice: true, mutable: false }
+		} else {
+			made.clone()
+		},
+		else => made.clone(),
+	}
 }
 
 /// The result is a view of a type parameter: `ref T`, as a parameter handed
@@ -2590,6 +2649,9 @@ fn check_core_free_call[H: CheckHost](
 		},
 	}
 	state.declared_callee(world, func, name)
+	if check_core_call_is_variable(func) {
+		state.a_code_alias_read(name, id_of(func) as i64)
+	}
 	// **A kept function value called by name.**
 	if check_core_call_is_variable(func) && !state.run_code.contains(name) {
 		let mut looked: Ty = state.lookup(name) ?? Ty::Unknown
@@ -2852,6 +2914,8 @@ fn check_core_call_filled[H: CheckHost](
 		parts.push(part)
 	}
 	check_core_keep_copy(state, name.clone(), id_of(base) as i64, parts)
+	state.flow.filled_bound = collections::BTreeMap()
+	state.flow.filled_given = collections::BTreeMap()
 	let got: Ty = check_core_call_named_call(
 		state,
 		world,
@@ -2878,12 +2942,31 @@ fn check_core_call_filled[H: CheckHost](
 	}
 	// Every type written is the call's (`f::<T, U>`), so each is the
 	// result's too, one an argument names as well: `both[u8, u8](3).0`.
+	// **Text an argument names is the text it is** (#5305): `String` written
+	// there is a view or text of its own, as in the call without brackets.
+	let bound = state.flow.filled_bound.clone()
+	let values = state.flow.filled_given.clone()
+	at = 0
+	for parameter in parameters {
+		if at < filled.len() as i64 {
+			let value = values.get(parameter)?.clone() ?? Ty::Unknown
+			let open = check_core_call_text_given(filled[at], value, true)
+			if open != filled[at] {
+				state.facts.bracket_texts.insert((id_of(base) as i64, at), open)
+			}
+		}
+		at += 1
+	}
 	let declared: Ty = signature.result?.clone() ?? return got
 	let mut by_brackets: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	at = 0
 	for parameter in parameters {
 		if at < given.len() as i64 && !given[at].is_unknown() {
-			by_brackets.insert(parameter.clone(), given[at].clone())
+			let value = bound.get(parameter)?.clone() ?? Ty::Unknown
+			by_brackets.insert(
+				parameter.clone(),
+				check_core_call_text_given(given[at], value, false),
+			)
 		}
 		at += 1
 	}
@@ -2891,6 +2974,80 @@ fn check_core_call_filled[H: CheckHost](
 		return got
 	}
 	return substitute(declared, by_brackets)
+}
+
+/// What the values handed over say of a signature's type parameters, a value
+/// at a `T?` read as the `T` it is put in for. Code says nothing: its
+/// parameters' types are read off the call.
+fn check_core_call_values_bind(
+	contract: ref FnContract,
+	found: ref Vec[Ty],
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let signature = contract.signature ?? return bound
+	let arguments = call_arguments(signature)
+	for (declared, value) in arguments.iter().zip(found.iter()) {
+		match declared.1 {
+			Ty::Fn { .. } => {},
+			Ty::Nullable(inner) => match value {
+				Ty::Nullable(held) => bind(inner, held, bound),
+				else => bind(inner, value, bound),
+			},
+			else => bind(declared.1, value, bound),
+		}
+	}
+	return bound
+}
+
+/// `written`, a type in a call's brackets, with each text in it as the
+/// argument's type `found` holds it, or `_` where `open`. Where `found` says
+/// nothing of a text (a `null`, an empty list) it stays as written.
+fn check_core_call_text_given(written: ref Ty, found: ref Ty, open: bool) -> Ty sync {
+	return match (written, found) {
+		(Ty::Named { name, args, view }, Ty::Named { name: held, args: parts, .. }) => {
+			if args.is_empty() && name == "String" {
+				if !parts.is_empty() || held != "String" && held != "str" {
+					return written.clone()
+				}
+				if open {
+					return Ty::Named { name: "_", args: [], view: false }
+				}
+				return found.clone()
+			}
+			if name != held || args.len() != parts.len() {
+				return written.clone()
+			}
+			Ty::Named {
+				name: name.clone(),
+				args: check_core_call_texts_given(args, parts, open),
+				view: view,
+			}
+		},
+		(Ty::Tuple(args), Ty::Tuple(parts)) => {
+			if args.len() != parts.len() {
+				return written.clone()
+			}
+			Ty::Tuple(check_core_call_texts_given(args, parts, open))
+		},
+		(Ty::Nullable(inner), Ty::Nullable(held)) => Ty::Nullable(check_core_call_text_given(
+			inner,
+			held,
+			open,
+		)),
+		else => written.clone(),
+	}
+}
+
+fn check_core_call_texts_given(
+	written: ref Vec[Ty],
+	found: ref Vec[Ty],
+	open: bool,
+) -> Vec[Ty] sync {
+	return written
+		.iter()
+		.zip(found.iter())
+		.map(fn(each) { check_core_call_text_given(each.0, each.1, open) })
+		.collect()
 }
 
 /// **The caller's own type parameter in the brackets**, `inner[T]()`
@@ -3093,12 +3250,17 @@ fn check_core_tuple[H: CheckHost](
 ) -> Ty sync {
 	let mut found: Vec[Ty] = []
 	for part in parts {
-		found.push(check_core_expr(state, world, host, part, span))
+		let read = check_core_expr(state, world, host, part, span)
+		let put = check_core_stmt_put_in(state, world, part, read)
+		// A function named lends its text, as one bound by a `let` does (#4910).
+		found.push(check_core_code_as_kept(state, world, part, put))
 	}
 	let mut i = 0
 	for part in parts {
-		state.hands_over(world, part, found[i], "put into a tuple", span)
+		let handed = check_core_stmt_lent_in(state, world, part, found[i])
+		state.hands_over(world, part, handed, "put into a tuple", span)
 		check_core_places_give_handle(state, world, part, found[i], span)
+		check_core_places_store_run(state, part, found[i])
 		i += 1
 	}
 	return Ty::Tuple(found)
@@ -3211,7 +3373,9 @@ fn check_core_splat_lane_marked(mut state: CheckState, made: ref Ty, arg: ref Ex
 /// loan and stays refused (`NK2305`); at a method the receiver is lent after
 /// its arguments are read. A branch lent whole hands the copy its arms made,
 /// so it is marked wherever it stands. A map's read and a read a test proved set are
-/// views already, and are left out.
+/// views already, and are left out. **So is a view kept in a field or an
+/// element** (#4926): `held[0].all.extend(held[1].parts[0])` copies the view
+/// out, which points into what it views and not into `held`.
 fn check_core_call_read_ahead(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -3235,7 +3399,7 @@ fn check_core_call_read_ahead(
 				&& signature.mutable.contains(signature.params[at].0) {
 				lends_mut = true
 				if vc_is_a_place(args[i]) {
-					changed.push((i, vc_path_of(args[i], world.words)))
+					changed.push((i, vc_lent_path(args[i], world.words)))
 				}
 			}
 		}
@@ -3264,7 +3428,7 @@ fn check_core_call_read_ahead(
 		null => {},
 		on => {
 			if contract.mutates {
-				changed.push((args.len(), vc_path_of(on, world.words)))
+				changed.push((args.len(), vc_lent_path(on, world.words)))
 			}
 		},
 	}
@@ -3310,10 +3474,14 @@ fn check_core_call_copies_ahead(
 	}
 	for j in 0..<args.len() {
 		let node = id_of(args[j]) as i64
-		if j >= found.len() || !state.facts.lent_args.contains(node) {
+		if j >= found.len() {
 			continue
 		}
-		let copies = match found[j] {
+		let lent = state.facts.lent_args.contains(node)
+		if !lent && !check_core_call_a_kept_view(args[j], found[j]) {
+			continue
+		}
+		let copies = !lent || match found[j] {
 			Ty::OpenInteger => true,
 			ty => state.a_clone_that_copies(world, ty),
 		}
@@ -3337,10 +3505,25 @@ fn check_core_call_copies_ahead(
 		if a_map_read {
 			continue
 		}
-		let path = vc_path_of(args[j], world.words)
+		let path = vc_lent_path(args[j], world.words)
 		let before = changed.iter().any(fn(c) { j < c.0 && c.1 != "" && vc_paths_meet(path, c.1) })
 		if before {
 			state.facts.read_ahead.insert(node)
 		}
+	}
+}
+
+/// Whether an argument is a field or an element that is a view itself, handed
+/// on as the view it is. A cut is a view made here, of what it cuts.
+fn check_core_call_a_kept_view(arg: ref Expr, ty: ref Ty) -> bool sync {
+	let kept = match arg {
+		Expr::Index { index: Expr::Range { .. }, .. } => false,
+		Expr::Index { .. } | Expr::Field { .. } => true,
+		else => false,
+	}
+	return kept && match ty {
+		Ty::Named { view, .. } => view,
+		Ty::Pointed { mutable, .. } => !mutable,
+		else => false,
 	}
 }

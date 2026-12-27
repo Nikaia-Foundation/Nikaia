@@ -172,6 +172,10 @@ struct DerivedScan {
 	/// parameter's height is offered with (ADR-recursion-depth-v1 D3).
 	tall: TallTypes,
 	limits: Vec[i64],
+	/// **The methods the `impl` scanned defines itself** (`derived_answered`):
+	/// `self.m()` of one is that method, never one so named in another file.
+	/// Empty where the file's own calls are gathered.
+	answered: collections::BTreeSet[String],
 }
 
 /// The most claims one function is asked about at each call.
@@ -189,6 +193,7 @@ fn derived_scan() -> DerivedScan {
 		taken: collections::BTreeMap(),
 		tall: no_tall_types(),
 		limits: [],
+		answered: collections::BTreeSet(),
 	}
 }
 
@@ -244,14 +249,26 @@ fn derived_defined(
 	return names
 }
 
-/// [`DerivedMet`] of `program`, asked of each file in `beside`.
+/// [`DerivedMet`] of `program`, asked of each file in `beside`, or of what
+/// `around` shares of them all.
 fn derived_met(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
+	around: ref Around,
 	words: ref winnow_grammar::InternerContext,
 ) -> DerivedMet {
 	let mut met = DerivedMet { called: collections::BTreeSet(), valued: collections::BTreeSet() }
+	let at = around.shared_at
 	for name in derived_defined(program, words) {
+		if at >= 0 {
+			if shared_beside(around.shared.called, name, at) {
+				met.called.insert(name.clone())
+			}
+			if shared_beside(around.shared.valued, name, at) {
+				met.valued.insert(name.clone())
+			}
+			continue
+		}
 		for other in beside {
 			if !other.names.contains(name) {
 				continue
@@ -453,8 +470,9 @@ fn derived_of(
 			break
 		}
 	}
-	// **A name only another file meets is a call there** (#1863): its gate
-	// says so, apart from a function this file names as a value.
+	// **A name only another file writes other than as a call** (#1863,
+	// #5216), a field or a local as well as a value: its gate says so, apart
+	// from a function this file names as a value.
 	let mut beside_only: Vec[String] = []
 	for (name, gate) in derived.gates {
 		if gate
@@ -464,10 +482,7 @@ fn derived_of(
 		}
 	}
 	for name in beside_only {
-		derived.gates.insert(
-			name.clone(),
-			"a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)",
-		)
+		derived.gates.insert(name.clone(), derived_named_beside())
 	}
 	derived.order = derived_callers_first(derived, called)
 	// **The other files' candidates this file calls** (#1402), where it
@@ -683,7 +698,14 @@ fn derived_candidate(
 			let text = words.resolve(named).clone()
 			let gate = derived_gate(item, text, method, defined, everywhere)
 			if gate != "" {
-				derived.gates.insert(text.clone(), gate)
+				let counted = counts[text]?.clone() ?? []
+				// **Offered with no claim** (#5216): another file calls it,
+				// but none was proposed for those calls to prove.
+				let unread = gate == derived_ungathered()
+					&& passed.is_empty()
+					&& derived_claims(args, body, method, steps, counted, words).is_empty()
+				let why = if unread { derived_unread() } else { gate }
+				derived.gates.insert(text.clone(), why)
 				return
 			}
 			// **A function another file calls** (#1402): its calls there
@@ -720,7 +742,7 @@ fn derived_candidate(
 			if claims.is_empty() {
 				derived.gates.insert(
 					text.clone(),
-					"a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)",
+					derived_unread(),
 				)
 				return
 			}
@@ -731,7 +753,7 @@ fn derived_candidate(
 			if claims.iter().all(fn(c) { c.room }) {
 				derived.gates.insert(
 					text.clone(),
-					"a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)",
+					derived_unread(),
 				)
 			}
 			let mut params: Vec[String] = []
@@ -793,7 +815,7 @@ fn derived_again(
 	let gate = derived.gates[text]?.clone() ?? ""
 	if gate != ""
 		&& gate
-		!= "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" {
+		!= derived_unread() {
 		return false
 	}
 	derived.functions.remove(text)
@@ -926,6 +948,54 @@ fn derived_passed(
 	return out
 }
 
+/// The gate of a function whose calls in the package's other files are
+/// answered by no walk.
+fn derived_ungathered() -> String {
+	return "a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)"
+}
+
+/// The gate of a function whose name another file writes as something else
+/// than the callee of a call.
+fn derived_named_beside() -> String {
+	return "a function whose name another file of the package writes other than as a call of it, a value the derivation cannot tell from the function (ADR-prover-found-facts-v1 D11)"
+}
+
+/// Whether `program` writes `name` other than as the callee of a call.
+fn derived_names_it(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	name: String,
+) -> bool {
+	let mut scan = derived_scan()
+	for item in program.items {
+		match item.node {
+			Item::Fn { args, config, body, .. } => {
+				derived_body(args, config, body, words, scan)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { args, config, body, .. } => {
+							derived_body(args, config, body, words, scan)
+						},
+						else => {},
+					}
+				}
+			},
+			else => derived_item_names(item.node, words, scan.values),
+		}
+	}
+	for item in program.set_aside {
+		derived_item_names(item.node, words, scan.values)
+	}
+	return scan.values.contains(name)
+}
+
+/// The gate of a function no claim is proposed for.
+fn derived_unread() -> String {
+	return "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)"
+}
+
 /// **The first gate that stops `item` as a candidate**, empty where none
 /// does (#1863).
 fn derived_gate(
@@ -953,7 +1023,7 @@ fn derived_gate(
 			} else if everywhere.values.contains(text) {
 				"a function named as a value or outside a call, whose calls the walk does not all see (ADR-prover-found-facts-v1 D11)"
 			} else if everywhere.beside.contains(text) && !everywhere.taken.contains_key(text) {
-				"a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11)"
+				derived_ungathered()
 			} else if (everywhere.calls[text]?.len()
 					?? 0) == 0 && !everywhere.taken.contains_key(text) {
 						"a function no body of the package calls"
@@ -998,6 +1068,7 @@ fn derived_body(
 		scan.values.insert(name.clone())
 	}
 	let mut own = derived_scan()
+	own.answered = scan.answered.clone()
 	derived_bound_block(body, derived_arg_names(args), words, own)
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, sites) in own.calls {
@@ -3493,6 +3564,100 @@ fn derived_rows(around: ref Around) -> Vec[String] {
 	return rows
 }
 
+/// **Each claim a call did not prove, with the first such calls**
+/// (ADR-prover-found-facts-v1 D14, #5216), for `--bounds`'s reasons
+/// (`bounds_callers.nika`), one row each, its parts apart by tabs: `own` for
+/// a function of this file, else `beside`; its name; the claim; of its left
+/// and its right side the parameter it names, that one's place among the
+/// arguments (`-1` for `self`), and `length`, `field` or nothing; how many
+/// calls did not prove it (0 where only another file's did not); and the
+/// first of them (`most_refused`), each as its node, the byte its statement
+/// starts at and `unwalked` where no walk answered it, `node@byte@how`.
+fn derived_refused(around: ref Around) -> Vec[String] {
+	let mut rows: Vec[String] = []
+	for (name, function) in around.derived.functions {
+		let mut standing: collections::BTreeSet[String] = collections::BTreeSet()
+		for claim in around.derived.entry[function.key]?.clone() ?? [] {
+			standing.insert(derived_written(claim))
+		}
+		derived_refused_of(around, name, function, true, standing, rows)
+	}
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, function) in around.derived.foreign {
+		derived_refused_of(around, name, function, false, none, rows)
+	}
+	return rows
+}
+
+/// How many of the calls that do not prove a claim its row names.
+fn most_refused() -> i64 {
+	return 8
+}
+
+/// [`derived_refused`] of one function; `standing` are the claims that hold
+/// at its entry.
+fn derived_refused_of(
+	around: ref Around,
+	name: String,
+	function: ref DerivedFunction,
+	own: bool,
+	standing: ref collections::BTreeSet[String],
+	mut rows: Vec[String],
+) {
+	for (k, claim) in function.claims.iter().enumerate() {
+		// The room of a list and a height bound no index.
+		if claim.room || claim.left.ends_with(".height()") {
+			continue
+		}
+		let written = derived_written(claim)
+		if standing.contains(written) {
+			continue
+		}
+		let mut failed: Vec[String] = []
+		let mut calls = 0
+		for site in function.sites {
+			let answer = around.derived.answers.get(site.0)
+			let proved = match answer {
+				null => false,
+				held => held.contains(k as i64),
+			}
+			if proved {
+				continue
+			}
+			calls += 1
+			if failed.len() < most_refused() {
+				let how = if answer == null { "unwalked" } else { "" }
+				failed.push(f"{site.0}@{site.1}@{how}")
+			}
+		}
+		if calls == 0 && !own {
+			continue
+		}
+		let left = if claim.at != "" { claim.at.clone() } else { claim.left.clone() }
+		let right = if claim.fixed != null { "" } else { claim.right.clone() }
+		let sides = [
+			derived_refused_side(function.params, left, claim.measured && claim.at == ""),
+			derived_refused_side(function.params, right, claim.length),
+		].join("\t")
+		let of = if own { "own" } else { "beside" }
+		rows.push(f"{of}\t{name}\t{written}\t{sides}\t{calls}\t{failed.join(" ")}")
+	}
+}
+
+/// One side of a refused claim: its parameter, that one's place, and what
+/// of it the claim is on.
+fn derived_refused_side(params: ref Vec[String], side: String, length: bool) -> String {
+	let root = path_root(side)
+	let mut place = -1
+	for (k, param) in params.iter().enumerate() {
+		if param == root {
+			place = k as i64
+		}
+	}
+	let of = if length { "length" } else if root != side { "field" } else { "" }
+	return f"{root}\t{place}\t{of}"
+}
+
 /// **Of each function, what keeps it from its callers' bounds**, for
 /// `--bounds`'s reasons (#1863): `""` for a private function this file calls
 /// and names nowhere else, whose parameters are bounded by its callers or by
@@ -3649,18 +3814,82 @@ fn derived_symbol(
 	scan.values.insert(words.resolve(named).clone())
 }
 
-/// A method call `call` of `method`, kept with the calls of that name.
+/// A method call `call` of `method` on `receiver`, kept with the calls of
+/// that name; none where `scan.answered` says whose method it is.
 fn derived_method_site(
 	call: ref Expr,
+	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
 	at: i64,
 	words: ref winnow_grammar::InternerContext,
 	mut scan: DerivedScan,
 ) {
 	let text = words.resolve(method).clone()
+	if scan.answered.contains(text) && derived_on_self(receiver, words) {
+		return
+	}
 	let mut sites = scan.calls[text]?.clone() ?? []
 	sites.push((node_key(call), at))
 	scan.calls.insert(text, sites)
+}
+
+/// Whether `receiver` is `self` as written.
+fn derived_on_self(receiver: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match receiver {
+		Expr::Variable(name, _) => words.resolve(name) == "self",
+		else => false,
+	}
+}
+
+/// **The methods an `impl` answers on `self`** (`DerivedScan.answered`): those
+/// it defines with a receiver. A trait's `impl` answers none, since a method
+/// of the type itself, in any file, comes before the trait's.
+pub fn derived_answered(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	match item {
+		Item::Impl { trait_name, methods, .. } => {
+			if trait_name != null {
+				return out
+			}
+			for method in methods {
+				match method.node {
+					Item::Fn { name, receiver, .. } => {
+						let named = name ?? continue
+						if receiver != null {
+							out.insert(words.resolve(named).clone())
+						}
+					},
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// **A field given in a literal or a `with`**: its name is the type's, no use
+/// of a function so called. Written without a value it reads the name it is
+/// called, a local or a function.
+fn derived_field(
+	name: winnow_grammar::Symbol,
+	value: ref Expr?,
+	at: i64,
+	words: ref winnow_grammar::InternerContext,
+	mut scan: DerivedScan,
+) {
+	match value {
+		given => derived_expr(given, at, words, scan),
+		null => {
+			let text = words.resolve(name).clone()
+			if !derived_a_local(scan, text) {
+				scan.values.insert(text)
+			}
+		},
+	}
 }
 
 /// Each call of a name in `expr`, with the byte its statement starts at, and
@@ -3699,13 +3928,13 @@ fn derived_expr(
 		// A method's name is a call of every method so named: one of a
 		// type the scan cannot tell apart only adds a site to be proved.
 		Expr::MethodCall { receiver, method, args, config, .. } => {
-			derived_method_site(expr, method, at, words, scan)
+			derived_method_site(expr, receiver, method, at, words, scan)
 			derived_expr(receiver, at, words, scan)
 			derived_all(args, at, words, scan)
 			derived_settings(config, at, words, scan)
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
-			derived_method_site(expr, method, at, words, scan)
+			derived_method_site(expr, receiver, method, at, words, scan)
 			derived_expr(receiver, at, words, scan)
 			derived_all(args, at, words, scan)
 			derived_settings(config, at, words, scan)
@@ -3738,19 +3967,16 @@ fn derived_expr(
 			derived_expr(start, at, words, scan)
 			derived_expr(end, at, words, scan)
 		},
-		// A field written without a value reads the name it is called.
 		Expr::StructLit { name, fields, .. } => {
 			scan.values.insert(words.resolve(name).clone())
 			for field in fields {
-				scan.values.insert(words.resolve(field.name).clone())
-				derived_maybe(field.value, at, words, scan)
+				derived_field(field.name, field.value, at, words, scan)
 			}
 		},
 		Expr::With { base, fields, .. } => {
 			derived_expr(base, at, words, scan)
 			for field in fields {
-				scan.values.insert(words.resolve(field.name).clone())
-				derived_maybe(field.value, at, words, scan)
+				derived_field(field.name, field.value, at, words, scan)
 			}
 		},
 		Expr::Block(block, _) => derived_block(block, words, scan),
@@ -3820,7 +4046,19 @@ fn derived_item_names(
 	words: ref winnow_grammar::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
+	derived_names_beside(item, collections::BTreeSet(), words, out)
+}
+
+/// [`derived_item_names`], apart from the calls on `self` that `answered`
+/// says the item's own `impl` takes (`derived_answered`).
+pub fn derived_names_beside(
+	item: ref Item,
+	answered: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
 	let mut scan = derived_scan()
+	scan.answered = answered.clone()
 	match item {
 		Item::Fn { args, config, body, .. } => {
 			for param in config {
@@ -3830,7 +4068,7 @@ fn derived_item_names(
 		},
 		Item::Impl { methods, .. } => {
 			for method in methods {
-				derived_item_names(method.node, words, out)
+				derived_names_beside(method.node, answered, words, out)
 			}
 		},
 		Item::Struct { fields, rules, .. } => {

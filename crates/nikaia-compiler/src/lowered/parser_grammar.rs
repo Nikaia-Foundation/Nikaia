@@ -7,6 +7,12 @@ pub struct PgToken {
     pub start: u32,
     pub broke: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgToken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.broke)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PgKind {
@@ -19,6 +25,12 @@ pub enum PgKind {
     Digits(String),
     Doc(String),
     Other(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgKind {
+    fn heap(&self) -> usize {
+        match self { Self::Keyword(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Reserved(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Name(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Underscore => 0, Self::Str(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Char(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Digits(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Doc(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Other(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 grammar! {
@@ -2077,6 +2089,13 @@ grammar! {
             -> { e }
 
         rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule coalesce_fallback_bare -> Expr =
             head:unary_expr tail:coalesce_tail? not(subtract_minus)
             -> {
                 match tail {
@@ -2679,6 +2698,13 @@ grammar! {
             -> { e }
 
         rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:head_coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_coalesce_fallback_bare -> Expr =
             head:head_unary tail:head_coalesce_tail?
             -> {
                 match tail {
@@ -5642,6 +5668,13 @@ grammar! {
             -> { e }
 
         rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule coalesce_fallback_bare -> Expr =
             head:unary_expr tail:coalesce_tail? not(subtract_minus)
             -> {
                 match tail {
@@ -6244,6 +6277,13 @@ grammar! {
             -> { e }
 
         rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:head_coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_coalesce_fallback_bare -> Expr =
             head:head_unary tail:head_coalesce_tail?
             -> {
                 match tail {
@@ -7332,6 +7372,12 @@ pub(crate) fn pg_comments(source: &str) -> Result<Vec<Span>, nikaia_std::error::
 pub(crate) struct PgNumberRefused {
     pub(crate) message: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgNumberRefused {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message)
+    }
+}
 
 impl PgNumberRefused {
     pub(crate) fn message(&self) -> String { nikaia_std::block::Text::from(self.message.to_string()) }
@@ -7634,11 +7680,23 @@ pub(crate) enum PgImplEntry {
     Method(Spanned<Item>),
     Fixed(FixedType),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgImplEntry {
+    fn heap(&self) -> usize {
+        match self { Self::Method(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Fixed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PgTraitEntry {
     Method(Spanned<TraitMethod>),
     Declared(GenericParam),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgTraitEntry {
+    fn heap(&self) -> usize {
+        match self { Self::Method(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Declared(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -7646,6 +7704,12 @@ pub(crate) struct PgBounds {
     pub(crate) names: Vec<winnow_grammar::Symbol>,
     pub(crate) args: Vec<Vec<Type>>,
     pub(crate) fixes: Vec<Vec<FixedType>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgBounds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.fixes)
+    }
 }
 
 impl PgBounds {
@@ -7660,10 +7724,22 @@ pub(crate) enum PgMembersOption {
     Unknown,
     Name,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgMembersOption {
+    fn heap(&self) -> usize {
+        match self { Self::Null => 0, Self::Unknown => 0, Self::Name => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PgBoundEnd {
     pub(crate) end: Option<Expr>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgBoundEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.end)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -7672,11 +7748,23 @@ pub(crate) struct PgLoopCatch {
     pub(crate) handler: Option<Block>,
     pub(crate) armed: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgLoopCatch {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.handler) + nikaia_std::__nikaia_deep_size!(self.armed)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PgListRest {
     Count(Expr),
     Items(Vec<Expr>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgListRest {
+    fn heap(&self) -> usize {
+        match self { Self::Count(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Items(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -7684,6 +7772,12 @@ pub(crate) struct PgOptions {
     pub(crate) first: Option<Expr>,
     pub(crate) second: Option<Expr>,
     pub(crate) third: Option<Expr>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgOptions {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.second) + nikaia_std::__nikaia_deep_size!(self.third)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -7697,7 +7791,7 @@ pub(crate) fn pg_span(range: text::Span) -> Span { Span { start: range.start, en
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn pg_at(e: Expr, range: text::Span) -> Expr {
-    if pg_has_span(&e) { return e; }
+    if pg_read_at(&e).is_some() { return e; }
     match e {
         Expr::LitInt { value, negative, id } => Expr::LitInt { value, negative, id: id.at(range.start, range.end) },
         Expr::Match { value, arms, id } => Expr::Match { value, arms, id: id.at(range.start, range.end) },
@@ -7747,51 +7841,51 @@ pub(crate) fn pg_at(e: Expr, range: text::Span) -> Expr {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn pg_has_span(e: &Expr) -> bool {
+pub fn pg_read_at(e: &Expr) -> Option<(u32, u32)> {
     match e {
-        Expr::LitInt { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Match { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Range { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Tuple(_, id) => { let id = *id; id.span().is_some() },
-        Expr::ListLit { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::ListRepeat { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::LitStr { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::LitInterpolated { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::LitChar(_, id) => { let id = *id; id.span().is_some() },
-        Expr::LitBool(_, id) => { let id = *id; id.span().is_some() },
-        Expr::LitNull(id) => { let id = *id; id.span().is_some() },
-        Expr::Variable(_, id) => { let id = *id; id.span().is_some() },
-        Expr::Block(_, id) => { let id = *id; id.span().is_some() },
-        Expr::Select(_, id, _, _, _, _) => { let id = *id; id.span().is_some() },
-        Expr::If { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Call { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Spawn { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Async(_, id, _, _, _) => { let id = *id; id.span().is_some() },
-        Expr::AsyncGroup(_, id, _, _, _) => { let id = *id; id.span().is_some() },
-        Expr::Dsl { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Path(_, id) => { let id = *id; id.span().is_some() },
-        Expr::MethodCall { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Field { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::StructLit { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::With { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Closure { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Unary { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Binary { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::SafeField { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::SafeMethod { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Try(_, id) => { let id = *id; id.span().is_some() },
-        Expr::Throw(_, id) => { let id = *id; id.span().is_some() },
-        Expr::Return(_, id) => { let id = *id; id.span().is_some() },
-        Expr::Break(id) => { let id = *id; id.span().is_some() },
-        Expr::Continue(id) => { let id = *id; id.span().is_some() },
-        Expr::LitFloat(_, id) => { let id = *id; id.span().is_some() },
-        Expr::Index { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::TypeArgument(_, id) => { let id = *id; id.span().is_some() },
-        Expr::Cast { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Coalesce { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Asm { id, .. } => { let id = *id; id.span().is_some() },
-        Expr::Unsafe(_, id) => { let id = *id; id.span().is_some() },
-        Expr::TryCatch { id, .. } => { let id = *id; id.span().is_some() },
+        Expr::LitInt { id, .. } => { let id = *id; id.span() },
+        Expr::Match { id, .. } => { let id = *id; id.span() },
+        Expr::Range { id, .. } => { let id = *id; id.span() },
+        Expr::Tuple(_, id) => { let id = *id; id.span() },
+        Expr::ListLit { id, .. } => { let id = *id; id.span() },
+        Expr::ListRepeat { id, .. } => { let id = *id; id.span() },
+        Expr::LitStr { id, .. } => { let id = *id; id.span() },
+        Expr::LitInterpolated { id, .. } => { let id = *id; id.span() },
+        Expr::LitChar(_, id) => { let id = *id; id.span() },
+        Expr::LitBool(_, id) => { let id = *id; id.span() },
+        Expr::LitNull(id) => { let id = *id; id.span() },
+        Expr::Variable(_, id) => { let id = *id; id.span() },
+        Expr::Block(_, id) => { let id = *id; id.span() },
+        Expr::Select(_, id, _, _, _, _) => { let id = *id; id.span() },
+        Expr::If { id, .. } => { let id = *id; id.span() },
+        Expr::Call { id, .. } => { let id = *id; id.span() },
+        Expr::Spawn { id, .. } => { let id = *id; id.span() },
+        Expr::Async(_, id, _, _, _) => { let id = *id; id.span() },
+        Expr::AsyncGroup(_, id, _, _, _) => { let id = *id; id.span() },
+        Expr::Dsl { id, .. } => { let id = *id; id.span() },
+        Expr::Path(_, id) => { let id = *id; id.span() },
+        Expr::MethodCall { id, .. } => { let id = *id; id.span() },
+        Expr::Field { id, .. } => { let id = *id; id.span() },
+        Expr::StructLit { id, .. } => { let id = *id; id.span() },
+        Expr::With { id, .. } => { let id = *id; id.span() },
+        Expr::Closure { id, .. } => { let id = *id; id.span() },
+        Expr::Unary { id, .. } => { let id = *id; id.span() },
+        Expr::Binary { id, .. } => { let id = *id; id.span() },
+        Expr::SafeField { id, .. } => { let id = *id; id.span() },
+        Expr::SafeMethod { id, .. } => { let id = *id; id.span() },
+        Expr::Try(_, id) => { let id = *id; id.span() },
+        Expr::Throw(_, id) => { let id = *id; id.span() },
+        Expr::Return(_, id) => { let id = *id; id.span() },
+        Expr::Break(id) => { let id = *id; id.span() },
+        Expr::Continue(id) => { let id = *id; id.span() },
+        Expr::LitFloat(_, id) => { let id = *id; id.span() },
+        Expr::Index { id, .. } => { let id = *id; id.span() },
+        Expr::TypeArgument(_, id) => { let id = *id; id.span() },
+        Expr::Cast { id, .. } => { let id = *id; id.span() },
+        Expr::Coalesce { id, .. } => { let id = *id; id.span() },
+        Expr::Asm { id, .. } => { let id = *id; id.span() },
+        Expr::Unsafe(_, id) => { let id = *id; id.span() },
+        Expr::TryCatch { id, .. } => { let id = *id; id.span() },
     }
 }
 

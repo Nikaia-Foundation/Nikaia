@@ -20,6 +20,7 @@
 
 use std::collections
 use std::text
+use std::winnow_grammar
 
 /// **The deepest a frame's path goes below its root.** A deeper one, which
 /// only a recursion through a part of a part reaches, is cut there and taken
@@ -64,10 +65,14 @@ fn changing_fields(
 /// by its name or by `Type::method` (ADR-prover-found-facts-v1 D12). `beside` is what each of
 /// the package's other files says ([`bounds_beside`]): a private function's
 /// call sites may stand there (ADR-prover-found-facts-v1 D11). `opened`
-/// makes the `pub` fields of `pub` types rule candidates (#4009).
+/// makes the `pub` fields of `pub` types rule candidates (#4009). `shared`
+/// is what every walk of the package reads alike, `at` this file's place in
+/// it, -1 where it is in none ([`bounds_shared`], #5048).
 fn bounds_around(
 	program: ref Program,
 	beside: ref Vec[ref BoundsBeside],
+	shared: Shared[BoundsShared],
+	at: i64,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	ledgers: ref Vec[ref Ledger],
@@ -76,12 +81,79 @@ fn bounds_around(
 	opened: bool,
 	words: ref winnow_grammar::InternerContext,
 ) -> Around {
-	let mut around = Around {
-		functions: bm_free_functions(ledgers),
-		changing_methods: bm_changing_methods(ledgers),
-		changing_params: bm_changing_params(ledgers),
+	// **What does not depend on the walked file is read off `shared`**
+	// (#5048), where it answers for this file ([`shared_answers`]); else the
+	// walk builds its tables whole.
+	let fast = shared_answers(shared, at, beside, ledgers)
+	let mut around = if fast { around_blank(shared, at) } else {
+		around_blank(Shared(bounds_unshared()), -1)
+	}
+	if fast {
+		around_own_receivers(program, words, around.changing_receivers)
+	} else {
+		around_whole(around, program, beside, ledgers, words)
+	}
+	let mut context = frame_context(around, std_receivers, simd_loads)
+	// The search starts from every function writing nothing: a call to one
+	// not found yet would write what it wrote before, and a recursion
+	// would never get below that.
+	for (key, _) in frames_round(program, context, words) {
+		context.around.frames.insert(key.clone(), nothing_changed())
+	}
+	if !fast {
+		frames_beside(context.around.frames, beside)
+	}
+	// **Settled by removal** (ADR-prover-graph-v1 D4): a frame is the claim
+	// that its function writes no path outside it, assumed while it stands; a
+	// round that finds a write outside removes that claim, joining the path
+	// in. Paths are cut at `frame_depth`, so there are finitely many, and a
+	// frame only grows: the search settles without a cap on its rounds.
+	while true {
+		let mut next = frames_round(program, context, words)
+		if !fast {
+			frames_beside(next, beside)
+		}
+		for (key, before) in context.around.frames {
+			frame_join(next, key.clone(), before.clone())
+		}
+		if next == context.around.frames {
+			break
+		}
+		context.around.frames = next
+	}
+	// **The rules between list fields** read with the frames found
+	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.
+	let rules = rules_candidates(program, beside, context, opened, words)
+	context.around.rules = rules.0
+	context.around.rules_unread = rules.1
+	if !fast {
+		context.around.rule_fields = rules_plain_fields(rules.2)
+	}
+	context.around.rule_types = rules.2
+	context.around.rules_open = rules.3
+	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
+	// those of the files beside it asked at its calls, and its own taken
+	// with what their calls there proved (#1402).
+	let met = derived_met(program, beside, context.around, words)
+	context.around.derived = derived_of(program, met, foreign, taken, ledgers, words)
+	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
+	// their bounds are found by `bounds_fields`, before the bodies' walks.
+	let seen = fields_seen(program, beside, context.around, words)
+	context.around.fields = seen.keys
+	context.around.field_writers = seen.writers
+	return context.around
+}
+
+/// The tables of `bounds_around` over `shared`, this walk's own empty.
+fn around_blank(shared: Shared[BoundsShared], shared_at: i64) -> Around {
+	return Around {
+		shared,
+		shared_at,
+		functions: collections::BTreeMap(),
+		changing_methods: collections::BTreeSet(),
+		changing_params: collections::BTreeMap(),
 		changing_receivers: collections::BTreeSet(),
-		lands: bm_lands(ledgers),
+		lands: collections::BTreeMap(),
 		frames: collections::BTreeMap(),
 		rules: [],
 		rules_unread: collections::BTreeSet(),
@@ -101,6 +173,48 @@ fn bounds_around(
 		rule_seen: collections::BTreeMap(),
 		rule_unseeded: false,
 	}
+}
+
+/// The methods of `program` that take their receiver `mut`: all of them,
+/// where a file beside says only those `keeps_length` keeps.
+fn around_own_receivers(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for item in program.items {
+		match item.node {
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, receiver, .. } => {
+							let written = name ?? continue
+							if receiver?.is_mut ?? false {
+								out.insert(words.resolve(written).clone())
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// **The tables of one walk, built whole**: of every ledger, of `program`
+/// and of the files `beside` it.
+fn around_whole(
+	mut around: Around,
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	ledgers: ref Vec[ref Ledger],
+	words: ref winnow_grammar::InternerContext,
+) {
+	around.functions = bm_free_functions(ledgers)
+	around.changing_methods = bm_changing_methods(ledgers)
+	around.changing_params = bm_changing_params(ledgers)
+	around.lands = bm_lands(ledgers)
 	for (name, params) in changing_fields(program, words) {
 		around.changing_methods.insert(name.clone())
 		changing_params_join(around.changing_params, name.clone(), params.clone())
@@ -158,49 +272,215 @@ fn bounds_around(
 			changing_params_join(around.changing_params, name.clone(), params.clone())
 		}
 	}
-	let mut context = frame_context(around, std_receivers, simd_loads)
-	// The search starts from every function writing nothing: a call to one
-	// not found yet would write what it wrote before, and a recursion
-	// would never get below that.
-	for (key, _) in frames_round(program, context, words) {
-		context.around.frames.insert(key.clone(), nothing_changed())
+}
+
+/// **What the walks of a package share** (#5048): what the package's ledger,
+/// the library and every file say, built once before the walks, which only
+/// read it. Where a file's own entry must not count for itself, the table
+/// names the file a name comes from, -1 where several say it
+/// ([`shared_beside`]).
+pub struct BoundsShared {
+	functions: collections::BTreeMap[String, Vec[bool]],
+	changing_methods: collections::BTreeSet[String],
+	changing_params: collections::BTreeMap[String, Vec[bool]],
+	changing_receivers: collections::BTreeSet[String],
+	lands: collections::BTreeMap[String, Vec[i64]],
+	/// Each method's frame, the first file's that has it.
+	frames: collections::BTreeMap[String, BoundsChanged],
+	/// The methods of each type, file by file.
+	methods: collections::BTreeMap[String, Vec[BoundsSharedMethod]],
+	returns: collections::BTreeMap[String, String],
+	types: collections::BTreeMap[String, String],
+	/// `types` as [`rules_plain_fields`] reads it.
+	fields: collections::BTreeMap[String, Vec[(String, String)]],
+	has_main: bool,
+	/// The fields the files declare, those they lose to a walk over fields,
+	/// and those they change, which no rule elsewhere is read over.
+	declared: collections::BTreeMap[String, i64],
+	fields_lost: collections::BTreeMap[String, i64],
+	rules_lost: collections::BTreeMap[String, i64],
+	/// The names the files meet only as a callee, and as anything else.
+	called: collections::BTreeMap[String, i64],
+	valued: collections::BTreeMap[String, i64],
+	/// Of each file, whether another says otherwise of a name it says last:
+	/// the tables hold its word, and its own walk reads the other's.
+	apart: Vec[bool],
+}
+
+/// A method of file `at` as `Type::method`, its frame without the receiver.
+pub struct BoundsSharedMethod {
+	at: i64,
+	key: String,
+	kept: BoundsChanged,
+}
+
+/// [`BoundsShared`] of nothing: the walk builds its tables whole.
+pub fn bounds_unshared() -> BoundsShared {
+	return BoundsShared {
+		functions: collections::BTreeMap(),
+		changing_methods: collections::BTreeSet(),
+		changing_params: collections::BTreeMap(),
+		changing_receivers: collections::BTreeSet(),
+		lands: collections::BTreeMap(),
+		frames: collections::BTreeMap(),
+		methods: collections::BTreeMap(),
+		returns: collections::BTreeMap(),
+		types: collections::BTreeMap(),
+		fields: collections::BTreeMap(),
+		has_main: false,
+		declared: collections::BTreeMap(),
+		fields_lost: collections::BTreeMap(),
+		rules_lost: collections::BTreeMap(),
+		called: collections::BTreeMap(),
+		valued: collections::BTreeMap(),
+		apart: [],
 	}
-	frames_beside(context.around.frames, beside)
-	// **Settled by removal** (ADR-prover-graph-v1 D4): a frame is the claim
-	// that its function writes no path outside it, assumed while it stands; a
-	// round that finds a write outside removes that claim, joining the path
-	// in. Paths are cut at `frame_depth`, so there are finitely many, and a
-	// frame only grows: the search settles without a cap on its rounds.
-	while true {
-		let mut next = frames_round(program, context, words)
-		frames_beside(next, beside)
-		for (key, before) in context.around.frames {
-			frame_join(next, key.clone(), before.clone())
+}
+
+/// [`BoundsShared`] of a package's `files`, in their order, over the layers
+/// `ledgers` every file reads: the package's and the library's.
+pub fn bounds_shared(
+	ledgers: ref Vec[ref Ledger],
+	files: ref Vec[ref BoundsBeside],
+) -> BoundsShared {
+	let mut around = around_blank(Shared(bounds_unshared()), -1)
+	around.functions = bm_free_functions(ledgers)
+	around.changing_methods = bm_changing_methods(ledgers)
+	around.changing_params = bm_changing_params(ledgers)
+	let mut out = bounds_unshared()
+	let mut returns: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut types: collections::BTreeMap[String, String] = collections::BTreeMap()
+	// Of each name the files say, the last file's place where the one before
+	// it said otherwise, else -1.
+	let mut by_function: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut by_returns: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut by_type: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (place, file) in files.iter().enumerate() {
+		let at = place as i64
+		out.apart.push(false)
+		out.has_main = out.has_main || file.has_main
+		for (name, params) in file.constructors {
+			let other = by_function.contains_key(name)
+				&& shared_differs(around.functions, name, params)
+			by_function.insert(name.clone(), if other { at } else { -1 })
+			around.functions.insert(name.clone(), params.clone())
 		}
-		if next == context.around.frames {
-			break
+		for (name, ty) in file.returns {
+			let other = by_returns.contains_key(name) && (returns.get(name) ?? ty) != ty
+			by_returns.insert(name.clone(), if other { at } else { -1 })
+			returns.insert(name.clone(), ty.clone())
 		}
-		context.around.frames = next
+		for (key, ty) in file.field_types {
+			let other = by_type.contains_key(key) && (types.get(key) ?? ty) != ty
+			by_type.insert(key.clone(), if other { at } else { -1 })
+			types.insert(key.clone(), ty.clone())
+		}
+		for name in file.changing_receivers {
+			out.changing_receivers.insert(name.clone())
+		}
+		for (name, params) in file.changing_params {
+			around.changing_methods.insert(name.clone())
+			changing_params_join(around.changing_params, name.clone(), params.clone())
+		}
+		for (key, frame) in file.frames {
+			if !out.frames.contains_key(key) {
+				out.frames.insert(key.clone(), frame.clone())
+			}
+			let cut = key.find("::") ?? continue
+			out.methods.entry(key.before(cut.start).clone()).or_insert([]).push(BoundsSharedMethod {
+				at,
+				key: key.clone(),
+				kept: rules_frame_kept(frame),
+			})
+		}
+		for name in file.declared {
+			shared_say(out.declared, name.clone(), at)
+		}
+		for name in file.names {
+			if file.called.contains(name) {
+				shared_say(out.called, name.clone(), at)
+			} else {
+				shared_say(out.valued, name.clone(), at)
+			}
+		}
 	}
-	// **The rules between list fields** read with the frames found
-	// (ADR-369 D4, `bounds_rules.nika`): checked where a body uses them.
-	let rules = rules_candidates(program, beside, context, opened, words)
-	context.around.rules = rules.0
-	context.around.rules_unread = rules.1
-	context.around.rule_fields = rules_plain_fields(rules.2)
-	context.around.rule_types = rules.2
-	context.around.rules_open = rules.3
-	// **The private functions their callers may bound** (ADR-prover-found-facts-v1 D11),
-	// those of the files beside it asked at its calls, and its own taken
-	// with what their calls there proved (#1402).
-	let met = derived_met(program, beside, words)
-	context.around.derived = derived_of(program, met, foreign, taken, ledgers, words)
-	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
-	// their bounds are found by `bounds_fields`, before the bodies' walks.
-	let seen = fields_seen(program, beside, context.around, words)
-	context.around.fields = seen.keys
-	context.around.field_writers = seen.writers
-	return context.around
+	for by in [by_function, by_returns, by_type] {
+		for (_, at) in by {
+			if at >= 0 {
+				out.apart[at] = true
+			}
+		}
+	}
+	// What a file changes is read with the tables of all of them.
+	for (place, file) in files.iter().enumerate() {
+		let at = place as i64
+		for name in file.lost {
+			shared_say(out.fields_lost, name.clone(), at)
+		}
+		for name in fields_handed_written(file.handed, around) {
+			shared_say(out.fields_lost, fields_last(name), at)
+		}
+		for name in rules_file_changed(file, around, returns, types) {
+			shared_say(out.rules_lost, name.clone(), at)
+		}
+	}
+	out.functions = around.functions
+	out.changing_methods = around.changing_methods
+	out.changing_params = around.changing_params
+	out.lands = bm_lands(ledgers)
+	out.fields = rules_plain_fields(types)
+	out.returns = returns
+	out.types = types
+	return out
+}
+
+/// Whether `said` holds other parameters than `params` for `name`.
+fn shared_differs(
+	said: ref collections::BTreeMap[String, Vec[bool]],
+	name: String,
+	params: ref Vec[bool],
+) -> bool {
+	let was = said.get(name) ?? return false
+	return was != params
+}
+
+/// Notes in `by` that file `at` says `name`.
+fn shared_say(mut by: collections::BTreeMap[String, i64], name: String, at: i64) {
+	let was = by.get(name) ?? at
+	by.insert(name, if was == at { at } else { -1 })
+}
+
+/// Whether a file other than `at` says `name`, by a table of
+/// [`BoundsShared`].
+fn shared_beside(by: ref collections::BTreeMap[String, i64], name: String, at: i64) -> bool {
+	let said = by.get(name) ?? return false
+	return said != at
+}
+
+/// **Whether `shared` answers for the file at `at`**: it was built of that
+/// file and as many as are `beside` it, the file's word is no other's undone
+/// (`BoundsShared.apart`), and `ledgers`, the file's published layer over
+/// the package's and the library's, says nothing in that first layer the
+/// package's does not.
+fn shared_answers(
+	shared: ref BoundsShared,
+	at: i64,
+	beside: ref Vec[ref BoundsBeside],
+	ledgers: ref Vec[ref Ledger],
+) -> bool {
+	if at < 0 || at >= shared.apart.len() || shared.apart.len() != beside.len() + 1 {
+		return false
+	}
+	if shared.apart[at] || ledgers.len() != 3 || !ledgers[0].types.is_empty() {
+		return false
+	}
+	for (key, contract) in ledgers[0].functions {
+		let held = ledgers[1].functions.get(key) ?? return false
+		if contract.signature != held.signature || contract.lands != held.lands {
+			return false
+		}
+	}
+	return true
 }
 
 /// The context the search reads a body's changes with: only what a call
@@ -246,6 +526,8 @@ fn frame_context(
 		array_lengths: collections::BTreeMap(),
 		through_loops: false,
 		kani: false,
+		measures: MeasuresAsked::none(),
+		measuring: "",
 		trace: [],
 		decided: collections::BTreeMap(),
 		computed: collections::BTreeMap(),
@@ -912,10 +1194,10 @@ pub fn bounds_beside(
 ) -> BoundsBeside {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
-		derived_item_names(item.node, words, names)
+		derived_names_beside(item.node, derived_answered(item.node, words), words, names)
 	}
 	for item in program.set_aside {
-		derived_item_names(item.node, words, names)
+		derived_names_beside(item.node, derived_answered(item.node, words), words, names)
 	}
 	let mut calls = derived_scan()
 	for item in program.items {
@@ -924,6 +1206,7 @@ pub fn bounds_beside(
 				derived_body(args, config, body, words, calls)
 			},
 			Item::Impl { methods, .. } => {
+				calls.answered = derived_answered(item.node, words)
 				for method in methods {
 					match method.node {
 						Item::Fn { args, config, body, .. } => {
@@ -932,12 +1215,13 @@ pub fn bounds_beside(
 						else => {},
 					}
 				}
+				calls.answered = collections::BTreeSet()
 			},
 			else => derived_item_names(item.node, words, calls.values),
 		}
 	}
 	for item in program.set_aside {
-		derived_item_names(item.node, words, calls.values)
+		derived_names_beside(item.node, derived_answered(item.node, words), words, calls.values)
 	}
 	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, _) in calls.calls {
@@ -1627,14 +1911,29 @@ fn fields_seen(
 	let mut a_program = fields_declared(program, words, true, scan, reached)
 	// A field a file beside declares is no candidate (`fields_declared`
 	// with `here` off).
-	for other in beside {
-		for name in other.declared {
-			scan.live.insert(name.clone(), false)
+	let at = around.shared_at
+	let mut own: Vec[String] = []
+	if at >= 0 {
+		for (name, _) in scan.live {
+			own.push(name.clone())
 		}
-		for name in other.reached {
-			reached.insert(name.clone())
+		for name in own {
+			if shared_beside(around.shared.declared, name, at) {
+				scan.live.insert(name.clone(), false)
+			}
 		}
-		a_program = other.has_main || a_program
+		a_program = a_program || around.shared.has_main
+	}
+	if at < 0 {
+		for other in beside {
+			for name in other.declared {
+				scan.live.insert(name.clone(), false)
+			}
+			for name in other.reached {
+				reached.insert(name.clone())
+			}
+			a_program = other.has_main || a_program
+		}
 	}
 	// **A `pub` field of a `pub` type** is written only by this package's
 	// files where the package is a program, which no other package
@@ -1653,12 +1952,19 @@ fn fields_seen(
 	}
 	// A write or a mention beside takes the field out (`fields_write` and
 	// `fields_lose` with `here` off).
-	for other in beside {
-		for name in other.lost {
+	for name in own {
+		if shared_beside(around.shared.fields_lost, name, at) {
 			fields_lose(name, scan)
 		}
-		for name in fields_handed_written(other.handed, around) {
-			fields_lose(fields_last(name), scan)
+	}
+	if at < 0 {
+		for other in beside {
+			for name in other.lost {
+				fields_lose(name, scan)
+			}
+			for name in fields_handed_written(other.handed, around) {
+				fields_lose(fields_last(name), scan)
+			}
 		}
 	}
 	for name in fields_handed_written(scan.handed, around) {
@@ -1998,10 +2304,10 @@ fn fields_handed_written(
 		let at = text::parse_i64(parts[1]) ?? 0
 		let method = callee.strip_prefix(".")
 		let written = if method == null {
-			hands_on(around.functions.get(callee)?.clone(), at)
+			hands_on(around_function(around, callee), at)
 		} else {
 			let name = method ?? ""
-			around.changing_methods.contains(name) && changes_argument(around, name, at)
+			around_changes(around, name) && changes_argument(around, name, at)
 		}
 		if written {
 			out.push(parts[2].clone())
@@ -2547,4 +2853,160 @@ fn fields_expr(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut s
 		},
 		else => {},
 	}
+}
+
+/// What a file says that names nothing.
+fn shared_test_file() -> BoundsBeside {
+	return BoundsBeside {
+		names: collections::BTreeSet(),
+		called: collections::BTreeSet(),
+		declared: collections::BTreeSet(),
+		reached: collections::BTreeSet(),
+		has_main: false,
+		lost: collections::BTreeSet(),
+		changed: collections::BTreeSet(),
+		handed: collections::BTreeSet(),
+		returns: collections::BTreeMap(),
+		constructors: collections::BTreeMap(),
+		field_types: collections::BTreeMap(),
+		frames: collections::BTreeMap(),
+		changing_receivers: collections::BTreeSet(),
+		changing_params: collections::BTreeMap(),
+	}
+}
+
+/// A ledger of one free function `name` and one method `T::m`, each taking
+/// the parameters `params`, those of `mutable` `mut`.
+fn shared_test_ledger(name: String, params: Vec[String], mutable: Vec[String]) -> Ledger {
+	let mut out = Ledger::blank()
+	let mut contract = FnContract::empty()
+	let mut signature = Signature::empty()
+	for param in params {
+		signature.params.push((param.clone(), Ty::Unknown))
+	}
+	signature.mutable = mutable.clone()
+	contract.signature = signature.clone()
+	out.functions.insert(name, contract.clone())
+	signature.params.push(("self", Ty::Unknown))
+	contract.signature = signature
+	out.functions.insert("T::m", contract)
+	return out
+}
+
+/// The shared tables of `files` and the two ledgers.
+fn shared_test_tables(
+	files: ref Vec[BoundsBeside],
+	own: ref Ledger,
+	library: ref Ledger,
+) -> BoundsShared {
+	let layers: Vec[ref Ledger] = [own, library]
+	let all: Vec[ref BoundsBeside] = files.iter().collect()
+	return bounds_shared(layers, all)
+}
+
+/// Whether the walk of file `at`, one without items, reads the same of every
+/// name off the tables shared and off its own built whole.
+fn shared_test_alike(
+	files: ref Vec[BoundsBeside],
+	at: i64,
+	published: ref Ledger,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> bool {
+	let ledgers: Vec[ref Ledger] = [published, own, library]
+	let words = winnow_grammar::InternerContext()
+	let program = Program { items: [], set_aside: [] }
+	let all: Vec[ref BoundsBeside] = files.iter().collect()
+	let mut beside: Vec[ref BoundsBeside] = []
+	for (place, file) in files.iter().enumerate() {
+		if place != at {
+			beside.push(file)
+		}
+	}
+	let shared = Shared(shared_test_tables(files, own, library))
+	if !shared_answers(shared, at, beside, ledgers) {
+		return false
+	}
+	let light = around_blank(shared, at)
+	let mut whole = around_blank(Shared(bounds_unshared()), -1)
+	around_whole(whole, program, beside, ledgers, words)
+	frames_beside(whole.frames, beside)
+	for name in ["f", "g", "h", "m", "n", "E::V", "T::m", "T::n", "none"] {
+		if around_function(light, name) != around_function(whole, name)
+			|| around_changes(light, name) != around_changes(whole, name)
+			|| around_receiver(light, name) != around_receiver(whole, name)
+			|| around_lands(light, name) != around_lands(whole, name)
+			|| around_frame(light, name) != around_frame(whole, name) {
+			return false
+		}
+		for position in -1..<4 {
+			if changes_argument(light, name, position) != changes_argument(whole, name, position) {
+				return false
+			}
+		}
+	}
+	let types = rules_package_types(program, beside, words)
+	return light.shared.types == types
+		&& light.shared.returns == rules_returns(program, beside, words)
+}
+
+test "a name in two ledgers reads the same shared and whole" {
+	let published = Ledger::blank()
+	let own = shared_test_ledger("f", ["a", "b"], ["a"])
+	let library = shared_test_ledger("f", ["a", "b", "c"], ["b", "c"])
+	let files = [shared_test_file()]
+	assert(shared_test_alike(files, 0, published, own, library))
+	assert(shared_test_alike(files, 0, own, own, library))
+	assert(shared_test_alike(files, 0, published, library, own))
+	// A published layer that says what the package's does not is not shared.
+	assert(!shared_test_alike(files, 0, library, own, library))
+}
+
+test "a name in two of three files reads the same shared and whole" {
+	let none = Ledger::blank()
+	let library = shared_test_ledger("f", ["a"], [])
+	let mut one = shared_test_file()
+	one.constructors.insert("g", [true, false])
+	one.constructors.insert("E::V", [false])
+	one.changing_params.insert("n", [true])
+	one.changing_receivers.insert("n")
+	one.returns.insert("g", "T")
+	one.field_types.insert("T.a", "U")
+	one.names.insert("g")
+	one.lost.insert("a")
+	one.declared.insert("b")
+	let mut frame = nothing_changed()
+	frame.values.insert("#self")
+	one.frames.insert("T::n", frame)
+	let mut two = shared_test_file()
+	two.constructors.insert("g", [true, false])
+	two.constructors.insert("h", [true])
+	two.changing_params.insert("n", [false, true])
+	two.field_types.insert("T.a", "U")
+	two.names.insert("h")
+	two.names.insert("g")
+	two.called.insert("g")
+	two.lost.insert("a")
+	two.changed.insert("T.a")
+	two.frames.insert("T::n", nothing_changed())
+	let mut files = [shared_test_file(), one, two]
+	assert(shared_test_alike(files, 0, none, none, library))
+	let shared = shared_test_tables(files, none, library)
+	// Said by both, each reads it of the other; said by one, not by itself.
+	assert(shared_beside(shared.fields_lost, "a", 1))
+	assert(shared_beside(shared.fields_lost, "a", 2))
+	assert(shared_beside(shared.declared, "b", 2))
+	assert(!shared_beside(shared.declared, "b", 1))
+	assert(shared_beside(shared.rules_lost, "T.a", 1))
+	assert(!shared_beside(shared.rules_lost, "T.a", 2))
+	assert(shared_beside(shared.called, "g", 1))
+	assert(!shared_beside(shared.called, "g", 2))
+	assert(shared_beside(shared.valued, "g", 2))
+	assert(!shared_beside(shared.valued, "g", 1))
+	assert(!shared_beside(shared.valued, "none", 1))
+	assert(shared.apart == [false, false, false])
+	// The last file's word another contradicts: its own walk builds whole.
+	files[2].constructors.insert("g", [false, false])
+	assert(shared_test_tables(files, none, library).apart == [false, false, true])
+	assert(shared_test_alike(files, 0, none, none, library))
 }

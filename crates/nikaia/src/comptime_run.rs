@@ -246,6 +246,10 @@ pub(crate) fn lowered_units(
         None => crate::trust::trust_analyse_package(&beside, library).provenance,
     };
     let host = LowerHost::new(units, build, provenance);
+    // **The program's units are lowered knowing the packages they call**
+    // (#5013), as the program itself is: a call that leaves out a
+    // dependency's option writes the default its entry holds.
+    let contracts = &with_packages(contracts, &with_the_traits_of(packages, units));
     let Some(rust) = tree::comptime_lowered_units(&host, entry as i64, contracts, packages) else {
         return Err(host.refused.into_inner());
     };
@@ -254,6 +258,52 @@ pub(crate) fn lowered_units(
         map: host.map.into_inner(),
         published: Default::default(),
     })
+}
+
+/// `packages`, each with the traits `units` still declare: what the value does
+/// not reach was left out of them (#3715), and a program imports each trait
+/// its ledger names.
+fn with_the_traits_of(
+    packages: &BTreeMap<String, crate::contracts::Ledger>,
+    units: &[&Parsed],
+) -> BTreeMap<String, crate::contracts::Ledger> {
+    let mut packages = packages.clone();
+    for (package, ledger) in &mut packages {
+        let declared: BTreeSet<&str> = units
+            .iter()
+            .filter(|unit| unit.package.as_ref() == Some(package))
+            .flat_map(|unit| {
+                unit.program
+                    .items
+                    .iter()
+                    .filter_map(|item| match &item.node {
+                        crate::ast::Item::Trait { name, .. } => Some(unit.text(*name)),
+                        _ => None,
+                    })
+            })
+            .collect();
+        ledger
+            .traits
+            .retain(|name, _| declared.contains(name.as_str()));
+    }
+    packages
+}
+
+/// `ledger`, and each of `packages` under its name.
+pub(crate) fn with_packages(
+    ledger: &crate::contracts::Ledger,
+    packages: &BTreeMap<String, crate::contracts::Ledger>,
+) -> crate::contracts::Ledger {
+    let mut whole = ledger.clone();
+    for (name, package) in packages {
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut whole,
+            Some(name),
+            &Default::default(),
+            package,
+        );
+    }
+    whole
 }
 
 /// **A file without its foreign parts** (ADR-321 D14,
@@ -603,15 +653,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         units: &[i64],
         packages: &BTreeMap<String, crate::contracts::Ledger>,
     ) -> crate::contracts::Ledger {
-        let mut with_packages = self.library.clone();
-        for (name, ledger) in packages {
-            nikaia_compiler::ledger_ops::absorb_into(
-                &mut with_packages,
-                Some(name),
-                &Default::default(),
-                &ledger,
-            );
-        }
+        let with_packages = with_packages(self.library, packages);
         let held = self.units.borrow();
         let refs: Vec<&Parsed> = units.iter().map(|&at| &held[at as usize]).collect();
         let (ledger, checked) = crate::contracts::infer_package_checked(&refs, &with_packages);
@@ -997,7 +1039,7 @@ pub(crate) struct Carried {
     defaults: Option<std::sync::Arc<crate::grammar_run::BuildTimeDir>>,
     known: Option<crate::contracts::Ledger>,
     ahead: BTreeSet<String>,
-    running: Vec<(usize, String)>,
+    running: Vec<String>,
 }
 
 /// This thread's [`Carried`].

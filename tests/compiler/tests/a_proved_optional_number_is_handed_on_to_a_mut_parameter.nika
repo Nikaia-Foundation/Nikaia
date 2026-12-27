@@ -1,0 +1,29 @@
+// Known defect: An `i64?` parameter proved by `!= null` and handed to a `mut i64` parameter is an internal compiler error (#5420)
+// The proved value is changed in the caller's option, as a struct's is
+// (ADR-382 D5): the `mut` parameter `b` is lent on, not copied out.
+fn change(mut b: i64) { b += 1 }
+
+fn turn_off(mut b: bool) { b = false }
+
+fn count(mut b: i64?) { if b != null { change(b) } }
+
+fn count_after_a_return(mut b: i64?) {
+	if b == null { return }
+	change(b)
+}
+
+fn switch(mut b: bool?) { if b != null { turn_off(b) } }
+
+fn main() throws {
+	let mut n: i64? = 4
+	count(n)
+	println(n ?? 0)
+	count_after_a_return(n)
+	println(n ?? 0)
+	let mut none: i64? = null
+	count(none)
+	println(none ?? -1)
+	let mut on: bool? = true
+	switch(on)
+	println(on ?? true)
+}

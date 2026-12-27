@@ -216,6 +216,12 @@ impl EmitState {
             None => None,
         }
     }
+    pub(crate) fn receiver_keep(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keep = match plan.calls.get(&(statement, format!("self@{}", node))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        Some(emit_keep_expr(&keep, true))
+    }
     pub(crate) fn field_put_call(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -274,7 +280,7 @@ impl EmitState {
                     match &item.node {
                         Item::Struct { name, fields, .. } => {
                             let name = *name;
-                            if world.words.resolve(name) == owner { for each in fields.iter() { if world.words.resolve(each.name) == wanted { return holds_view(&each.ty) || self.names_borrowing(world, &each.ty); } } }
+                            if ::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(name))) == ::core::convert::AsRef::<str>::as_ref(&(owner)) { for each in fields.iter() { if world.words.resolve(each.name) == wanted { return holds_view(&each.ty) || self.names_borrowing(world, &each.ty); } } }
                         },
                         _ => { },
                     }
@@ -534,8 +540,12 @@ impl EmitState {
 }
 
 pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return emit_keeps_received_on(world, value) },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return break '__nikaia_again value },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if emit_text(world, method) != "recv" || !args.is_empty() { return None; }
@@ -545,6 +555,12 @@ pub(crate) fn emit_keeps_received_on(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
             };
         },
         _ => return None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

@@ -23,32 +23,85 @@ pub(crate) fn check_walked_unknown_last(state: &mut CheckState) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_walked_articles(state: &mut CheckState) {
+pub(crate) fn check_walked_articles(state: &mut CheckState) { check_walked_reworded(state, &mut |text| { articles(text) }); }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_walked_reworded(state: &mut CheckState, reworded: &mut impl ::core::ops::FnMut(&str) -> String) {
     let mut said: Vec<CheckFinding> = vec![];
     for f in state.findings.copy_owned() {
         let mut one = f;
-        one.message = articles(&one.message);
+        one.message = reworded(&one.message);
         let mut notes: Vec<String> = vec![];
-        notes.reserve(one.notes.iter().size_hint().0); for note in one.notes.iter() { notes.push(articles(note)); }
+        notes.reserve(one.notes.iter().size_hint().0); for note in one.notes.iter() { notes.push(reworded(note)); }
         one.notes = notes;
         let help_was: Option<String> = match one.help.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
         match help_was {
-            Some(ref help) => { one.help = Some(articles(help)); },
+            Some(ref help) => { one.help = Some(reworded(help)); },
             None => { },
         }
         let mut labels: Vec<CheckLabel> = vec![];
         labels.reserve(one.labels.iter().size_hint().0); for label in one.labels.iter() {
             let mut l = label.clone();
-            l.text = articles(&l.text);
+            l.text = reworded(&l.text);
             labels.push(l);
         }
         one.labels = labels;
         said.push(one);
     }
     state.findings = said;
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_walked_copies_by_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
+    if state.findings.is_empty() { return; }
+    let mut paths: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    check_walked_copied_paths(&world.here, &mut paths);
+    for file in world.beside.iter() { check_walked_copied_paths(file, &mut paths); }
+    if paths.is_empty() { return; }
+    check_walked_reworded(state, &mut |text| { check_walked_by_path(text, &paths) });
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_walked_copied_paths(file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, paths: &mut collections::BTreeMap<String, String>) {
+    let package = match match file.copied_from.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    for item in file.items.iter() {
+        let copied: String = match &item.node {
+            Item::Fn { name, .. } => { let name = *name; file.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue }) },
+            Item::Grammar(def) => file.text(def.name),
+            _ => continue,
+        };
+        let named = match copied.strip_prefix(&*format!("{}__", package)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        paths.insert(nikaia_std::block::Text::from(copied.to_string()), format!("{}::{}", package, named));
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_walked_by_path(text: &str, paths: &collections::BTreeMap<String, String>) -> String {
+    if !text.contains("__") { return nikaia_std::block::Text::from(text.to_string()); }
+    let mut out: String = String::with_capacity(nikaia_std::count::of(text.as_bytes().len() as i64));
+    let mut word: String = String::new();
+    for c in text.chars() {
+        if c.is_alphanumeric() || c == '_' {
+            word.push(c);
+            continue;
+        }
+        out.push_str(nikaia_std::index::or(paths.get(nikaia_std::index::as_text(&word)), || &word));
+        word = String::new();
+        out.push(c);
+    }
+    out.push_str(nikaia_std::index::or(paths.get(nikaia_std::index::as_text(&word)), || &word));
+    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -85,8 +138,9 @@ pub(crate) fn check_walked_method_facts(state: &mut CheckState) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_walked_settle(state: &mut CheckState) {
+pub(crate) fn check_walked_settle(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     check_walked_unknown_last(state);
+    check_walked_copies_by_path(state, world);
     check_walked_articles(state);
     check_walked_once_per_site(state);
     check_walked_method_facts(state);
@@ -225,14 +279,17 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
         }
     }
     let mut prefixes: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for (key, _) in world.library.functions.iter() { check_walked_prefix_into(key, &mut prefixes); }
-    for (key, _) in world.library.types.iter() { check_walked_prefix_into(key, &mut prefixes); }
+    let mut last = "";
+    for (key, _) in world.library.functions.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
+    for (key, _) in world.library.types.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
     for prefix in prefixes.iter() { if !world.library.types.contains_key(nikaia_std::index::as_text(&prefix)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", prefix)))) && prefix != "scalar" && !check_numeric(prefix) { state.std_modules.insert(nikaia_std::block::Text::from(prefix.to_string())); } }
 }
 
-pub(crate) fn check_walked_prefix_into(key: &str, prefixes: &mut collections::BTreeSet<String>) {
-    let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-    prefixes.insert(nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string()));
+pub(crate) fn check_walked_prefix_into<'r>(key: &'r str, last: &'r str, prefixes: &mut collections::BTreeSet<String>) -> &'r str {
+    let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return last };
+    let prefix = { let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } };
+    if prefix != last { prefixes.insert(nikaia_std::block::Text::from(prefix.to_string())); }
+    prefix
 }
 
 pub(crate) fn check_walked_payload_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
@@ -258,7 +315,7 @@ pub(crate) fn check_walked_place_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     CheckPlace { at: -1, function }
 }
 
-pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
+pub(crate) fn check_walked_function_at(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, byte: i64) -> Option<String> {
     for item in view.items.iter() {
         match &item.node {
             Item::Fn { name, .. } => {
@@ -312,6 +369,12 @@ pub struct CheckWalkedProved {
     pub raw_paths: collections::BTreeMap<i64, RawPathCheck>,
     pub summaries: collections::BTreeMap<String, Ensured>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalkedProved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.summaries)
+    }
+}
 
 pub trait CheckWalkedPasses {
     fn dsl_findings(&self) -> Vec<CheckFinding>;
@@ -320,7 +383,7 @@ pub trait CheckWalkedPasses {
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self, lets: &collections::BTreeMap<i64, Ty>) -> Vec<CheckFinding>;
-    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
+    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, entries: &collections::BTreeSet<i64>, read_copies: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
     fn tethered(&self) -> (Option<Vec<BufferPlan>>, Vec<CheckFinding>);
     fn trait_findings(&self) -> Vec<CheckFinding>;
     fn type_findings(&self) -> Vec<CheckFinding>;
@@ -405,7 +468,7 @@ pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, p
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
-    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart));
+    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.entry_views, &state.facts.view_derefs, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.handed_as, &state.facts.copied_apart));
     let (plans, refused) = passes.tethered();
     if plans.is_some() { state.facts.keep_plans = std::convert::identity(plans); }
     state.findings.extend(refused);
@@ -446,7 +509,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     state.findings.extend(passes.type_findings());
     state.numbers_typed_by_their_uses();
     for (_, finding) in std::mem::take(&mut state.arm_disagreements).into_iter() { state.findings.push(finding); }
-    check_walked_settle(state);
+    check_walked_settle(state, world);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -460,6 +523,12 @@ pub fn check_walked_with_described(library: &mut Ledger, described: &Ledger) {
 pub enum CheckMultiLock {
     Reading,
     Writing,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckMultiLock {
+    fn heap(&self) -> usize {
+        match self { Self::Reading => 0, Self::Writing => 0 }
+    }
 }
 
 impl CheckMultiLock {

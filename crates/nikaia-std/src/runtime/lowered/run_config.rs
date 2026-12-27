@@ -7,6 +7,12 @@ pub enum Method {
     Uring,
     Blocking,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Method {
+    fn heap(&self) -> usize {
+        match self { Self::Auto => 0, Self::Uring => 0, Self::Blocking => 0 }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Config {
@@ -15,11 +21,23 @@ pub struct Config {
     pub(crate) io_method: Method,
     pub(crate) cleanup_deadline: time::Duration,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Config {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.io_workers) + nikaia_std::__nikaia_deep_size!(self.user_pool) + nikaia_std::__nikaia_deep_size!(self.io_method) + nikaia_std::__nikaia_deep_size!(self.cleanup_deadline)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConfigRead {
     pub(crate) config: Config,
     pub(crate) refused: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ConfigRead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -184,9 +202,9 @@ pub(crate) async fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::err
 pub(crate) async fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let before = rt::worker::on_io_worker();
     if !(!before) { nikaia_std::abort::assertion_failed("assert(!before)", None, &[]) };
-    let root = fs::scratch()?;
-    fs::write(std::path::Path::new(&("eins")), &root, "eins", false, true).await?;
-    let bytes = fs::read(std::path::Path::new(&("eins")), &root).await?;
+    let root = (match fs::scratch() { __nikaia_result => __nikaia_result? });
+    (match fs::write(std::path::Path::new(&("eins")), &root, "eins", false, true).await { __nikaia_result => __nikaia_result? });
+    let bytes = (match fs::read(std::path::Path::new(&("eins")), &root).await { __nikaia_result => __nikaia_result? });
     if !(bytes.len() == 4) { nikaia_std::abort::assertion_failed("assert(bytes.len() == 4)", None, &[("bytes.len()", (&&nikaia_std::abort::Operand(&(bytes.len() as i64))).shown()), ]) };
     let after = rt::worker::on_io_worker();
     if !(!after) { nikaia_std::abort::assertion_failed("assert(!after)", None, &[]) };

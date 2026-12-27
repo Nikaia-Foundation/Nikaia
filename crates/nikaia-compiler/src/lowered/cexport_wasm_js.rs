@@ -7,6 +7,12 @@ pub struct CxJsBack {
     pub kinds: Vec<String>,
     pub result: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxJsBack {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.result)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxWasmJs {
@@ -20,6 +26,12 @@ pub struct CxWasmJs {
     pub methods: Vec<(String, String)>,
     pub method_types: Vec<(String, String)>,
     pub backs: Vec<CxJsBack>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxWasmJs {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.exported) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.constructors) + nikaia_std::__nikaia_deep_size!(self.constructor_types) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.method_types) + nikaia_std::__nikaia_deep_size!(self.backs)
+    }
 }
 
 #[inline(always)]
@@ -157,14 +169,24 @@ pub(crate) fn cx_js_record_layout(record: &CxRecord, ctx: &CxCtx) -> (i64, i64, 
 }
 
 pub(crate) fn cx_js_single(part: &CxPart, ctx: &CxCtx) -> Option<String> {
+    let mut part = part;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &CxPart = '__nikaia_again: { return {
     match part {
         CxPart::Value(shape) => Some(cx_node_scalar(shape)),
         CxPart::Choice(_) => Some(String::from("i32")),
         CxPart::Record(which) => { let which = *which; cx_js_record_single_at(which, ctx) },
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
-            if count == 1 { cx_js_single(element, ctx) } else { None }
+            if count == 1 { break '__nikaia_again element } else { None }
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            part = __nikaia_next;
+        }
     }
 }
 

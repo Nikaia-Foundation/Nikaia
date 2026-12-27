@@ -1,0 +1,53 @@
+// A method that stores a view of its argument in its receiver stores it in the
+// caller's value (ADR-views-v5 D32, #3891): what the view points into, bound
+// after the receiver, in a loop, made in the call or in another method, lives
+// as long as the receiver, and the caller reads its argument again.
+
+struct Arm {
+	name: String,
+}
+
+struct Bag {
+	names: Vec[ref String],
+}
+
+fn arm(t: String) -> Arm {
+	return Arm { name: t + "!" }
+}
+
+impl Bag {
+	fn add(mut self, a: Arm) {
+		self.names.push(a.name)
+	}
+
+	fn both(mut self, a: Arm, b: Arm) {
+		self.add(a)
+		self.add(b)
+	}
+
+	fn own(mut self) {
+		let a = arm("own")
+		self.add(a)
+	}
+
+	fn cut(mut self) {
+		let t = " cut " + "!"
+		self.names.push(t.trim())
+	}
+}
+
+fn main() throws {
+	let mut bag = Bag { names: [] }
+	let a = arm("a")
+	bag.add(a)
+	for i in 0..<2 {
+		let turn = arm(f"t{i}")
+		bag.add(turn)
+	}
+	bag.add(arm("made"))
+	bag.both(arm("x"), arm("y"))
+	bag.own()
+	bag.cut()
+	println(bag.names.join(" "))
+	println(a.name)
+}

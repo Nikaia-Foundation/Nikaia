@@ -1,0 +1,19 @@
+// An element of a list of an inner block is lent to a name outside it.
+struct Tree {
+	name: String,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn main() throws {
+	let first = Tree { name: f"a{1}" }
+	let mut v = View { t: first }
+	if v.t.name == "a1" {
+		let xs = [Tree { name: f"b{1}" }]
+		let i = 0
+		v = View { t: xs[i] }
+	}
+	println(v.t.name)
+}
