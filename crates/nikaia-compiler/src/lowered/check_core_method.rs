@@ -1728,7 +1728,9 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         match on {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                ::core::mem::drop(before); if name == "get" && (check_core_method_a_map(inner) || check_core_method_a_list(inner)) {
+                ::core::mem::drop(before); let an_end = args.is_empty() && (name == "first" || name == "last") && (check_core_method_a_list(inner) || check_core_method_a_sorted_set(inner));
+                let a_get = name == "get" && (check_core_method_a_map(inner) || check_core_method_a_list(inner));
+                if a_get || an_end {
                     state.flow.read_a_map = true;
                     state.facts.map_gets.insert(id_of(expr) as i64);
                     if check_core_method_a_list(inner) { state.flow.list_gets.insert(id_of(expr) as i64); }

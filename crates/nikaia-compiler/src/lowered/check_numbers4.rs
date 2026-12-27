@@ -1295,7 +1295,7 @@ impl CheckState {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::index::or(open_walk_named(inner), || "".into()) },
             _ => String::from(""),
         };
-        if handed != held { return found; }
+        if handed != held { ::core::mem::drop(result); return found; }
         self.flow.open_answers.insert(id_of(receiver) as i64, vec![number]);
         self.a_number_typed(number);
         Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::OpenInteger))

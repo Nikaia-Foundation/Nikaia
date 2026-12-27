@@ -487,7 +487,7 @@ impl CheckState {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 let node = id_of(read) as i64;
                 let an_end = self.flow.lent_ends.contains(&node) && !self.facts.copied_walks.contains(&node);
-                (an_end || self.flow.map_read_sites.contains(&node)) && !self.facts.copied_reads.contains(&node) && (self.jumps(world, fallback) || self.a_map_read_past_a_jump(world, fallback))
+                (self.flow.map_read_sites.contains(&node) || an_end) && !self.facts.copied_reads.contains(&node) && (self.leaves(world, fallback) || self.a_map_read_past_a_jump(world, fallback))
             },
             _ => false,
         }
