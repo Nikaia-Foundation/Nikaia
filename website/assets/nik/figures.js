@@ -7,7 +7,7 @@ import { clay, ball, tube } from "./shapes.js";
 const { sin, cos, min, max, hypot, sqrt, abs, PI } = Math;
 const clamp = (x, a = 0, b = 1) => max(a, min(b, x));
 const DOWN = [0, -1, 0];
-export const CHANNELS = { nod: 0, shut: 0, joy: 0, lean: 0, mouth: 0, wide: 0, away: 0, chew: 0, wings: 0, laugh: 0, fire: 0 };
+export const CHANNELS = { nod: 0, shut: 0, joy: 0, lean: 0, mouth: 0, wide: 0, away: 0, chew: 0, wings: 0, laugh: 0, fire: 0, fume: 0 };
 
 export function players(THREE) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), M = () => new THREE.Matrix4();
@@ -72,8 +72,8 @@ export function players(THREE) {
   }, { bones: ["arm", "fore", "claw"], child: "nip", pole: [1, -0.7, -0.2], grip: [-0.04, 0.36, 0.02], stretch: 1.06, reach: 0.62, dirs: { rest: [0, 1, 0], hold: [-0.3, 0.9, 0.3], mouth: [-0.74, 0.58, 0.36], meet: [0.72, 0.66, -0.12] } });
 
   const dragon = (of) => clayFigure(of, [0, 1, 0.2], {
-    face: [0, 0.95, 0.3], mouth: [0, 0.72, 0.52], nose: [0.06, 0.84, 0.6], aside: [0.5, 0.7, 2], sneezed: [0.3, 0.68, 0.6], show: [0.42, 0.72, 0.56], lap: [0, 0.4, 0.5], "rest.left": [0.2, 0.33, 0.36], "rest.right": [-0.2, 0.33, 0.36], "hold.left": [0.24, 0.52, 0.48], "hold.right": [-0.24, 0.52, 0.48], shoulder: [0.25, 0.53, 0.12],
-  }, { bones: ["arm", "fore", "hand"], pole: [0.8, -0.9, -0.3], grip: [0, 0, 0], stretch: 1.12, reach: 0.44 });
+    face: [0, 0.95, 0.3], mouth: [0, 0.72, 0.52], nose: [0.06, 0.84, 0.6], rub: [-0.03, 0.79, 0.62], "nostril.left": [0.075, 0.87, 0.6], "nostril.right": [-0.075, 0.87, 0.6], aside: [0.5, 0.7, 2], sneezed: [0.3, 0.68, 0.6], show: [0.42, 0.72, 0.56], lap: [0, 0.4, 0.5], "rest.left": [0.2, 0.33, 0.36], "rest.right": [-0.2, 0.33, 0.36], "hold.left": [0.24, 0.52, 0.48], "hold.right": [-0.24, 0.52, 0.48], shoulder: [0.25, 0.53, 0.12],
+  }, { bones: ["arm", "fore", "hand"], pole: [0.8, -0.9, -0.3], grip: [0, 0, 0], stretch: 1.25, reach: 0.44 });
 
   // Nik: the model moves by its own clips, the channels come on top. His arms
   // hide in the fur of the cloak as long as he sits, so they are built here.
@@ -81,6 +81,42 @@ export function players(THREE) {
     const Bone = bones.sit_head.constructor, fell = parts.find((p) => p.name.endsWith("_fell")), Skeleton = fell.skeleton.constructor;
     const UP = 0.56, LOW = 0.52, FUR = [0.56, 0.44, 0.36], PALE = [0.86, 0.76, 0.65], SKIN = 0xe9aa9c;
     const skin = new THREE.MeshPhysicalMaterial({ color: SKIN, roughness: 0.55, clearcoat: 0.25, clearcoatRoughness: 0.5 });
+    // The skin he glides on hangs from each arm to his side, brown outside and
+    // pale inside. It is laid anew for every picture.
+    const cape = (k) => {
+      const U = 14, W = 9, n = (U + 1) * (W + 1), rest = [], c = [], fur = [], ix = [], g = new THREE.InstancedBufferGeometry(), at = new Float32Array(n * 6), out = new Float32Array(n * 6);
+      for (const side of [1, -1]) for (let i = 0; i <= U; i++) for (let j = 0; j <= W; j++) {
+        const u = i / U, w = j / W, edge = min(1, 5 * (1 - u)), tone = side > 0 ? FUR : PALE;
+        rest.push(u * 1.1, -w, side * 0.4 + k); c.push(...tone); fur.push(0.1 * k * side, -0.8, 0.1, (side > 0 ? 0.3 : 0.2) * (0.45 + 0.55 * edge));
+        if (i < U && j < W) { const a = (side > 0 ? 0 : n) + i * (W + 1) + j, b = a + W + 1; ix.push(...(side * k > 0 ? [a, a + 1, b, b, a + 1, b + 1] : [a, b, a + 1, a + 1, b, b + 1])); }
+      }
+      const put = (name, list, size) => { const a = new THREE.BufferAttribute(list.length === n * 6 && list.buffer ? list : new Float32Array(list), size); g.setAttribute(name, a); return a; };
+      const spots = put("position", at, 3), ways = put("normal", out, 3); put("rest", rest, 3); put("color", c, 3); put("_fur", fur, 4); g.setIndex(ix);
+      g.setAttribute("shell", fell.geometry.attributes.shell); g.instanceCount = fell.geometry.instanceCount;
+      const mat = fell.material.clone(); mat.uniforms = fell.material.uniforms;
+      mat.vertexShader = FUR_VERTEX.replace("attribute float shell;", "attribute float shell; attribute vec3 rest;").replace("vP=position;", "vP=rest;");
+      const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = 2; body.add(mesh);
+      const top = V(), low = V(), root = V(), hip = V(), P = Array.from({ length: n }, () => V()), e1 = V(), e2 = V();
+      return (shoulder, elbow, wrist, spine, wide, t) => {
+        root.set(0.86 * k, -1.3, 0.2).applyMatrix4(spine); hip.set(0.98 * k, -2.08, 0.74).applyMatrix4(spine);
+        for (let i = 0; i <= U; i++) for (let j = 0; j <= W; j++) {
+          const w = j / W, bow = sin(PI * w), u = i / U * (1 - 0.2 * bow), a = 0.12 + 0.8 * u, m = a * (UP + LOW);
+          if (m < UP) top.copy(shoulder).lerp(elbow, m / UP); else top.copy(elbow).lerp(wrist, (m - UP) / LOW);
+          low.copy(root).lerp(hip, u);
+          const long = top.distanceTo(low), loose = max(0, 0.9 - long);
+          const q = P[i * (W + 1) + j].copy(top).lerp(low, w);
+          q.x += k * bow * (0.05 + 0.10 * wide + 0.12 * loose); q.y -= bow * 0.07;
+          q.z += 0.02 * bow * sin(u * 9 + t * 1.3);
+        }
+        for (let i = 0; i <= U; i++) for (let j = 0; j <= W; j++) {
+          const id = i * (W + 1) + j, p = P[id];
+          e1.copy(P[min(U, i + 1) * (W + 1) + j]).sub(P[max(0, i - 1) * (W + 1) + j]); e2.copy(P[i * (W + 1) + min(W, j + 1)]).sub(P[i * (W + 1) + max(0, j - 1)]);
+          e1.cross(e2).normalize().multiplyScalar(-k);
+          for (const [from, s] of [[id, 1], [id + n, -1]]) for (let x = 0; x < 3; x++) { const v = e1.getComponent(x) * s; out[from * 3 + x] = v; at[from * 3 + x] = p.getComponent(x) + v * 0.012; }
+        }
+        spots.needsUpdate = ways.needsUpdate = true;
+      };
+    };
     const arms = [["left", 1], ["right", -1]].map(([side, k]) => {
       const rows = 26, round = 16, p = [], n = [], c = [], fur = [], si = [], sw = [], ix = [], long = UP + LOW;
       for (let a = 0; a <= rows; a++) {
@@ -105,12 +141,12 @@ export function players(THREE) {
       const from = [new THREE.Matrix4(), new THREE.Matrix4().makeTranslation(0, UP, 0)];
       mesh.bind(new Skeleton([upper, lower], from), new THREE.Matrix4());
       // A small paw: palm, four fingers and a thumb.
-      const paw = clay(THREE), finger = (x, z, len, tilt) => paw.add(tube((u) => [x * (1 + 0.3 * u), -0.05 - len * u, z + tilt * u * u], (u) => 0.036 * (1 - 0.35 * u * u * u), 8, 8), {}).add(ball(0.025, 8), { at: [x * 1.3, -0.05 - len, z + tilt] });
+      const paw = clay(THREE), fingers = clay(THREE), thumb = clay(THREE), finger = (x, z, len, tilt, on = fingers) => on.add(tube((u) => [x * (1 + 0.3 * u), -0.05 - len * u, z + tilt * u * u], (u) => 0.036 * (1 - 0.35 * u * u * u), 8, 8), {}).add(ball(0.025, 8), { at: [x * 1.3, -0.05 - len, z + tilt] });
       paw.add(ball(0.1, 12), { size: [0.95, 0.85, 0.72] });
       for (const [x, len] of [[-0.066, 0.1], [-0.022, 0.125], [0.022, 0.125], [0.066, 0.1]]) finger(x, 0.02, len, -0.035);
-      finger(-0.075 * k, -0.035, 0.055, -0.04);
-      const pm = new THREE.Mesh(paw.done(), skin); pm.frustumCulled = false; hand.add(pm);
-      return { side, k, upper, lower, hand, shoulder: V(0.5 * k, -1.02, 0.42), pole: V(0.75 * k, -0.75, -0.1) };
+      finger(-0.075 * k, -0.035, 0.07, -0.02, thumb);
+      const [, tips, thumbs] = [paw, fingers, thumb].map((c) => { const m = new THREE.Mesh(c.done(), skin); m.frustumCulled = false; hand.add(m); return m; });
+      return { side, k, upper, lower, hand, tips, thumbs, open: 0, pinch: 0, cape: cape(k), pocket: V(0.8 * k, -1.6, 0.66), shoulder: V(0.5 * k, -1.02, 0.42), pole: V(0.75 * k, -0.75, -0.1), raised: V(1 * k, 0.1, 0.35) };
     });
     // The mouth under the nose opens when he laughs.
     const lips = new THREE.Group(), oval = (w, h, z, color) => { const c = clay(THREE); c.add(ball(1, 16), { size: [w, h, 0.05] }); const m = new THREE.Mesh(c.done(), new THREE.MeshStandardMaterial({ color, roughness: 0.6 })); m.position.z = z; return m; };
@@ -120,7 +156,7 @@ export function players(THREE) {
     const base = ["sit_spine", "sit_neck", "sit_head", "sit_paws"].map((n) => [bones[n], bones[n].quaternion.clone(), bones[n].scale.clone()]);
     body.updateMatrixWorld(true);
     const spineRest = M().copy(body.matrixWorld).invert().multiply(bones.sit_spine.matrixWorld).invert(), headRest = M().copy(body.matrixWorld).invert().multiply(bones.sit_head.matrixWorld).invert();
-    const inverse = M(), spine = M(), way = {}, a = V(), at = V(), down = V(...DOWN), e = new Float32Array(3), axis = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)];
+    const inverse = M(), spine = M(), way = {}, a = V(), o2 = V(), at = V(), down = V(...DOWN), e = new Float32Array(3), axis = [V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)];
     const spin = (bone, x, y, z) => {
       bone.parent.updateWorldMatrix(true, false);
       m1.copy(inverse).multiply(bone.parent.matrixWorld).decompose(p1, q1, p2);
@@ -131,7 +167,7 @@ export function players(THREE) {
     lips.position.copy(mouthAt).applyMatrix4(headRest);
     return {
       group: body, head: V(0, 0.1, 0.4), reach: 0.36, lips, arms,
-      spots: { face: [0, 0.1, 1], mouth: [0, -0.62, 1.52], nose: [0, 0, 1.4], lap: [0, -1.42, 1.08], "rest.left": [0.16, -1.45, 0.98], "rest.right": [-0.16, -1.45, 0.98], "hold.left": [0.5, -1.0, 1.2], "hold.right": [-0.5, -1.0, 1.2], "pocket.left": [0.62, -1.55, 0.5], "pocket.right": [-0.62, -1.55, 0.5], shoulder: [0.5, -1.02, 0.42] },
+      spots: { face: [0, 0.1, 1], mouth: [0, -0.62, 1.52], nose: [0, 0, 1.4], lap: [0, -1.42, 1.08], "rest.left": [0.16, -1.45, 0.98], "rest.right": [-0.16, -1.45, 0.98], "hold.left": [0.5, -1.0, 1.2], "hold.right": [-0.5, -1.0, 1.2], "rim.left": [0.7, -1.32, 1.34], "rim.right": [-0.7, -1.32, 1.34], "glance.left": [1.15, -1.0, 2.6], "glance.right": [-1.15, -1.0, 2.6], "pocket.left": [0.8, -1.6, 0.66], "pocket.right": [-0.8, -1.6, 0.66], "deep.left": [0.72, -1.6, 0.2], "deep.right": [-0.72, -1.6, 0.2], shoulder: [0.5, -1.02, 0.42] },
       /** To be called before the clips move him. */
       before() { for (const [bone, q, s] of base) { bone.quaternion.copy(q); bone.scale.copy(s); } },
       act(c, look, hands, t) {
@@ -155,10 +191,18 @@ export function players(THREE) {
         for (const s of arms) {
           a.copy(s.shoulder).applyMatrix4(spine);
           body.worldToLocal(at.copy(hands[s.side].p));
-          bend(a, at, UP, LOW, s.pole);
+          // What he holds is between the finger tips, not at the wrist.
+          s.pinch += ((hands[s.side].pinch ?? 0) - s.pinch) * 0.12;
+          at.addScaledVector(d.set(0, -1, 0).applyQuaternion(s.lower.quaternion), -0.1 * s.pinch);
+          // The arm lifts the skin while the paw looks for something under it.
+          const seek = clamp(1.5 - at.distanceTo(s.pocket) / 0.5), wide = seek * seek * (3 - 2 * seek);
+          bend(a, at, UP, LOW, o2.copy(s.pole).lerp(s.raised, wide));
           s.upper.position.copy(a); s.upper.quaternion.setFromUnitVectors(down, d.copy(elbow).sub(a).normalize());
           s.lower.position.copy(elbow); s.lower.quaternion.setFromUnitVectors(down, d.copy(wrist).sub(elbow).normalize());
           s.hand.position.copy(wrist); s.hand.quaternion.copy(s.lower.quaternion);
+          s.open += ((hands[s.side].open ?? 0) * 3 - s.open) * 0.15;
+          s.tips.rotation.x = 0.55 - 0.75 * s.open; s.thumbs.rotation.x = -0.45 + 0.4 * s.open;
+          s.cape(a, elbow, wrist, spine, wide, t);
         }
         body.updateMatrixWorld(true);
       },
