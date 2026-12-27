@@ -306,6 +306,25 @@ fn ledgers_head(body: String, n: i64) -> String {
 	return out.join("\n")
 }
 
+// OUT, the output of a refused build, from the line that refuses it on: the
+// first that names `--locked`, else the first error. The warnings before it
+// fill more lines than are printed. All of OUT where no line does either.
+fn ledgers_refusal(out: String) -> String {
+	let lines = out.split("\n").collect()
+	let mut from: i64? = null
+	for i in 0..<lines.len() {
+		if lines[i].contains("--locked") {
+			from = i
+			break
+		}
+		if from == null && lines[i].starts_with("error") { from = i }
+	}
+	let first = from ?? return out.clone()
+	let mut rest: Vec[String] = []
+	for i in first..<lines.len() { rest.push(lines[i].clone()) }
+	return rest.join("\n")
+}
+
 fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
 	let mut green = true
 	let dirs = ledgers_dirs(copy.path().to_text())
@@ -328,7 +347,7 @@ fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
 		} else {
 			println(f"{dir}: build failed")
 		}
-		println(ledgers_head(out, 40))
+		println(ledgers_head(ledgers_refusal(out), 40))
 	}
 	return green
 }
@@ -342,7 +361,7 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root, unbuilt: bool) -> bool th
 		if built.ok { continue }
 		green = false
 		println(f"failed {built.dir}")
-		println(ledgers_head(built.out, 40))
+		println(ledgers_head(ledgers_refusal(built.out), 40))
 	}
 	for dir in dirs {
 		for name in ledgers_names() {
