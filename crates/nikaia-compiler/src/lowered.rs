@@ -3725,7 +3725,7 @@ pub mod bounds_walk {
 }
 pub mod buffers {
     #[allow(unused_imports)]
-    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, StreamChannel, LatePut, BufferAsk, buffer_plans, counted_keeps};
+    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, StreamChannel, LatePut, PartPut, BufferAsk, buffer_plans, counted_keeps};
 }
 pub mod build_eval {
     #[allow(unused_imports)]
@@ -4779,4 +4779,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "1b34f7a2a2d881349fb8470c883fb926289e7fece387930be896f2a0fb4d74e0";
+pub const LOWERED_DIGEST: &str = "690186b52b09aefb6b2cb8f3397fc9eafe114bb369b851bf7b4d6605b347d4c0";
