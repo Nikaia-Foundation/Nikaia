@@ -92,8 +92,8 @@ fn main() throws {
 	fs::write("red", tmp, "")
 	let once = f"\ncase \"$*\" in clippy*) [ -e {work}/killed ] || {{ touch {work}/killed; echo '(signal: 9, SIGKILL: kill)'; exit 101; }} ;; esac\n"
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/") + once)
-	// scripts/unproved.nika names its killed `nikaia check` by the exit alone.
-	let child = f"\ncase \"$*\" in *unproved*) [ -e {work}/child ] || {{ touch {work}/child; echo 'src: nikaia check failed, exit -1:'; exit 1; }} ;; esac\n"
+	// scripts/unproved.nika says so where a signal ended its `nikaia check`.
+	let child = f"\ncase \"$*\" in *unproved*) [ -e {work}/child ] || {{ touch {work}/child; echo 'src: nikaia check was ended by a signal, with no verdict'; exit 1; }} ;; esac\n"
 	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/") + child)
 	sh(work, "rm -f ran target/drive-work*")
 	let killed = process::command(
