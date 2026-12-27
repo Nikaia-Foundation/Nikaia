@@ -1,0 +1,97 @@
+// Two calls of a function parameter that may throw stand in one statement:
+// what the first may fail with is gone before the second pauses (#5286).
+enum Refused { Large }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return "too large" }
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 5 {
+		throw Refused::Large
+	}
+	return n
+}
+
+struct Pair { a: i64, b: i64 }
+
+struct Keeper { f: fn(i64) -> i64 throws }
+
+struct Step { k: i64 }
+
+impl Step {
+	fn run(ref self, f: fn(i64) -> i64 throws) -> i64 throws { return f(self.k) + f(2) }
+}
+
+fn add(a: i64, b: i64) -> i64 { return a + b }
+
+fn summed(f: fn(i64) -> i64 throws) -> i64 throws { return f(1) + f(2) + f(3) }
+
+fn nested(f: fn(i64) -> i64 throws) -> i64 throws { return add(f(f(1)), f(2)) }
+
+fn on_a_value(f: fn(i64) -> i64 throws) -> i64 throws { return f(1).max(f(2)) }
+
+fn in_literals(f: fn(i64) -> i64 throws) -> i64 throws {
+	let pair = Pair { a: f(1), b: f(2) }
+	let list = [f(3), f(4)]
+	return pair.a + pair.b + list[f(1)] + f(0)
+}
+
+fn in_text(f: fn(i64) -> i64 throws) -> String throws { return f"{f(1)} {f(2)}" }
+
+fn in_a_loop(f: fn(i64) -> i64 throws) -> i64 throws {
+	let mut s = 0
+	for i in f(1)..<f(3) {
+		s += f(i) + f(1)
+	}
+	while f(s) < f(5) {
+		s += f(1)
+	}
+	return s
+}
+
+fn of_a_field(k: ref Keeper, f: fn(i64) -> i64 throws) -> i64 throws {
+	return k.f(1) + k.f(2) + f(0)
+}
+
+fn of_a_kept_one(f: fn(i64) -> i64 throws) -> i64 throws {
+	let g = f
+	return g(1) + g(2)
+}
+
+fn caught_whole(f: fn(i64) -> i64 throws) -> i64 throws {
+	let x = (f(1) + small(2) + f(9)) catch { 3 }
+	return x + f(1)
+}
+
+fn caught_each(f: fn(i64) -> i64 throws) -> i64 throws {
+	return (f(9) catch { 2 }) + (f(1) catch { 0 })
+}
+
+fn caught_and_called_again(f: fn(i64) -> i64 throws) -> i64 throws {
+	let x = f(9) catch { f(2) }
+	return x + 1
+}
+
+fn dropped(f: fn(i64) -> i64 throws) -> i64 throws {
+	f(9) catch { println(error.message()) }
+	return f(1) + f(2)
+}
+
+fn main() throws {
+	let f: fn(i64) -> i64 throws = small
+	println(summed(f))
+	println(nested(f))
+	println(on_a_value(f))
+	println(in_literals(f))
+	println(in_text(f))
+	println(in_a_loop(f))
+	println(of_a_field(Keeper { f: small }, f))
+	println(of_a_kept_one(f))
+	println(Step { k: 1 }.run(f))
+	println(caught_whole(f))
+	println(caught_each(f))
+	println(caught_and_called_again(f))
+	println(dropped(f))
+	println(small(8) + f(1)) catch { println(error.message()) }
+}

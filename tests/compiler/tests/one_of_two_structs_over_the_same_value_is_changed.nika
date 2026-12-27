@@ -1,0 +1,12 @@
+// One struct of views is changed while another views the same value.
+struct E { n: i64 }
+struct Last { last: ref E }
+impl Last { fn put(mut self, keep e: ref E) { self.last = e } }
+fn main() throws {
+	let a = E { n: 1 }
+	let b = E { n: 2 }
+	let l = Last { last: a }
+	let mut t = Last { last: a }
+	t.put(b)
+	println(f"{l.last.n} {t.last.n}")
+}

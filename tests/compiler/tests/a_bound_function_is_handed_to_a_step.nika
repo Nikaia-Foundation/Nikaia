@@ -1,0 +1,75 @@
+// A function value bound by a `let` or a parameter is handed to a step of
+// `std` by its name, as the function it names (#5289, #5291): one that may
+// pause, one that may throw, a lambda, and one a function handed back.
+use std::time
+
+enum Big { Much }
+
+impl Error for Big {
+	fn message(self) -> String { return "big" }
+}
+
+fn pause(n: i64) -> i64 {
+	time::sleep(1.millis())
+	return n * 2
+}
+
+fn twice(n: i64) -> i64 { return n * 2 }
+
+fn fails(n: i64) -> i64 throws {
+	if n > 5 { throw Big::Much }
+	return n
+}
+
+fn even(n: i64) -> bool { return n % 2 == 0 }
+
+fn add(a: i64, b: i64) -> i64 { return a + b }
+
+fn make(k: i64) -> fn(i64) -> i64 { return fn(n) { n * k } }
+
+fn go(xs: ref Vec[i64], f: fn(i64) -> i64) -> i64 {
+	let ys: Vec[i64] = xs.iter().map(f).collect()
+	return ys.iter().sum() + xs.iter().map(f).sum() + f(1)
+}
+
+fn go_or_throw(xs: ref Vec[i64], f: fn(i64) -> i64 throws) -> i64 throws {
+	let ys: Vec[i64] = xs.iter().map(f).collect()
+	return ys.iter().sum()
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+
+	let slow = pause
+	println(xs.iter().map(slow).sum())
+	println(xs.iter().map(fn(a) { slow(a) }).sum())
+
+	let throwing = fails
+	println(xs.iter().map(throwing).sum())
+	println([4, 5, 6].iter().map(throwing).sum() catch { -1 })
+
+	let slow_lambda = fn(n: i64) { pause(n) }
+	println(xs.iter().map(slow_lambda).sum())
+	let throwing_lambda = fn(n: i64) { fails(n) }
+	println(xs.iter().map(throwing_lambda).sum())
+
+	let made = make(3)
+	println(xs.iter().map(made).sum())
+
+	println(go(xs, twice))
+	println(go(xs, pause))
+	println(go_or_throw(xs, fails))
+	println(go_or_throw([5, 6], fails) catch { -2 })
+
+	let picked = even
+	println(xs.iter().filter(picked).count())
+	let adds = add
+	println(xs.iter().fold(0, adds))
+	let starts = fn(s: ref String) { s.starts_with("b") }
+	let words = ["a", "bcd", "efgh"]
+	println(words.iter().any(starts))
+	println(words.iter().position(starts) ?? 9)
+	let shows = fn(a: i64) { println(a) }
+	xs.iter().for_each(shows)
+	println(xs.par_iter().map(slow_lambda).sum())
+}

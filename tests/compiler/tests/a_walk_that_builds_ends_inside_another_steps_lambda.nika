@@ -1,0 +1,16 @@
+// A walk that builds a list ends inside the lambda of another step.
+fn list(n: i64) -> i64 sync {
+	let mut v: Vec[i64] = []
+	v.resize(n, 0)
+	return v.len()
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2]
+	let ys: Vec[i64] = xs.par_iter().map(fn(one) {
+		let zs: Vec[i64] = [1, 2]
+		let ws: Vec[i64] = zs.par_iter().map(fn(two) { list(two) }).collect()
+		ws.len() + one
+	}).collect()
+	println(f"{ys.len()}")
+}

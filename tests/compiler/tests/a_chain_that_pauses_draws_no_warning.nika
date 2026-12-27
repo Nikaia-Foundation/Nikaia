@@ -1,0 +1,21 @@
+// A collected chain whose step pauses draws no warning, also into a set and into a field.
+use std::collections
+use std::time
+
+struct Kept {
+	all: Vec[i64],
+}
+
+fn halved(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x / 2
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let all = xs.iter().map(fn(x) { halved(x) }).collect()
+	let set: collections::HashSet[i64] = xs.iter().map(fn(x) { halved(x) }).collect()
+	let mut kept = Kept { all: [] }
+	kept.all = xs.iter().map(fn(x) { halved(x) }).collect()
+	println(f"{all.len()} {set.len()} {kept.all.len()}")
+}

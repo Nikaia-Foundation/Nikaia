@@ -1,0 +1,27 @@
+// A view field is cut and then moved on; the text it views is not touched.
+struct Words {
+	rest: String,
+}
+
+impl Iterator for Words {
+	fn next(mut self) -> String? {
+		match self.rest.find(' ') {
+			null => {
+				return null
+			},
+			m => {
+				let word = self.rest.before(m.start)
+				self.rest = self.rest.after(m.end)
+				return word
+			},
+		}
+	}
+}
+
+fn main() throws {
+	let text = "one two "
+	let walk = Words { rest: text }
+	for word in walk {
+		println(word)
+	}
+}

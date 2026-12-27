@@ -1,0 +1,49 @@
+// A call of a local that holds a lambda or a function is that code's call: a
+// `sync` function may make it where the code never waits, and a function whose
+// local holds waiting code still waits.
+use std::time
+
+fn next(n: i64) -> i64 {
+	n + 1
+}
+
+fn slow(n: i64) -> i64 {
+	time::sleep(1.millis())
+	n + 1
+}
+
+fn held_lambda(k: i64) -> i64 sync {
+	let add = fn(x: i64) { x + k }
+	add(2)
+}
+
+fn held_function(n: i64) -> i64 sync {
+	let step = next
+	let same = step
+	same(n)
+}
+
+fn mapped(ats: ref Vec[i64]) -> Vec[i64] sync {
+	let one = fn(x: i64) { next(x) }
+	ats.iter().map(one).collect()
+}
+
+fn waits_in_function(n: i64) -> i64 {
+	let step = slow
+	step(n)
+}
+
+fn waits_in_lambda(n: i64) -> i64 {
+	let step = fn(x: i64) { slow(x) }
+	step(n)
+}
+
+fn waits_mapped(ats: ref Vec[i64]) -> Vec[i64] {
+	let one = fn(x: i64) { slow(x) }
+	ats.iter().map(one).collect()
+}
+
+fn main() throws {
+	println(f"{held_lambda(1)} {held_function(1)} {mapped([1, 2])[1]}")
+	println(f"{waits_in_function(1)} {waits_in_lambda(1)} {waits_mapped([1, 2])[1]}")
+}
