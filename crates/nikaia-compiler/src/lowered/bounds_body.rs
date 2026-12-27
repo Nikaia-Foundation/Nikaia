@@ -12,6 +12,7 @@ pub(crate) enum Ask {
     Untracked(collections::BTreeSet<String>),
     Follows(String, String),
     Continues,
+    Called,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -120,6 +121,14 @@ pub(crate) fn untracked_in(body: &Block, readers: &collections::BTreeSet<String>
     }
     let mut found = tally();
     tally_block(body, &Ask::Untracked(extra), readers, false, words, &mut found);
+    found.names
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn called_in(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut found = tally();
+    for item in program.items.iter() { for body in tr_item_blocks(&item.node) { tally_block(body, &Ask::Called, &collections::BTreeSet::new(), false, words, &mut found); } }
     found.names
 }
 
@@ -277,6 +286,7 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTr
             }
         },
         Ask::Changes(_) => { },
+        Ask::Called => { },
         Ask::Assigned => { match stmt {
             Stmt::Assign { target, .. } => {
                 let root = assigned_root(target, words);
@@ -425,6 +435,24 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
                 let func = nikaia_std::boxed::open(func);
                 let callee = nikaia_std::index::or(body_callee_text(func, words), || "".into());
                 if deferred || !readers.contains(nikaia_std::index::as_text(&callee)) && !extra.contains(nikaia_std::index::as_text(&callee)) { add_variables(args, words, &mut tally.names); }
+            },
+            _ => { },
+        }; },
+        Ask::Called => { match expr {
+            Expr::Call { func, .. } => {
+                let func = nikaia_std::boxed::open(func);
+                let callee = body_callee_text(func, words);
+                if callee.is_some() { tally.names.insert(nikaia_std::index::or(callee, || "".into())); }
+            },
+            Expr::MethodCall { method, .. } => {
+                let method = *method;
+                let name = words.resolve(method);
+                if !tally.names.contains(nikaia_std::index::as_text(&name)) { tally.names.insert(nikaia_std::block::Text::from(name.to_string())); }
+            },
+            Expr::SafeMethod { method, .. } => {
+                let method = *method;
+                let name = words.resolve(method);
+                if !tally.names.contains(nikaia_std::index::as_text(&name)) { tally.names.insert(nikaia_std::block::Text::from(name.to_string())); }
             },
             _ => { },
         }; },

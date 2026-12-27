@@ -433,7 +433,9 @@ pub fn apart<R>(run: impl FnOnce() -> R) -> R {
 /// ([`crate::prove::claim_runs`]) is added to this thread's counts after.
 pub fn in_parallel<T: Send>(order: &[i64], work: impl Fn(i64) -> T + Sync) -> Vec<T> {
     let order: Vec<usize> = order.iter().map(|at| *at as usize).collect();
-    in_parallel_deep(&order, None, false, |at| work(at as i64))
+    // A worker's own list runs on its thread: the cores are already taken.
+    let threads = (WORKER.with(|w| w.get()) != 0).then_some(1);
+    in_parallel_deep(&order, threads, false, |at| work(at as i64))
 }
 
 /// [`in_parallel`], where one worker of a lowering runs on a thread of the

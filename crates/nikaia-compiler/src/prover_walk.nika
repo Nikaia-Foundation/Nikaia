@@ -19140,6 +19140,7 @@ fn prover_assigns_inside(
 /// program's and the ledgers', takes no `mut` parameter but its receiver
 /// (Part I: only a `mut` parameter changes the caller's value, #2873): which
 /// type's method a call reaches is not known here, so each must read only.
+/// Of the ledgers, only the names the program calls: nothing asks for another.
 fn prover_value_readers(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -19149,13 +19150,15 @@ fn prover_value_readers(
 ) -> collections::BTreeSet[String] sync {
 	let mut all = readers.clone()
 	let mut methods: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	let called = called_in(program, words)
 	for ledger in [library, own] {
 		for (key, contract) in ledger.functions {
-			if prover_reads_only(contract) {
+			if called.contains(key) && prover_reads_only(contract) {
 				all.insert(key.clone())
 			}
-			let name = key.split("::").last() ?? continue
-			if name == key {
+			let cut = key.rfind("::") ?? continue
+			let name = key.after(cut.end)
+			if !called.contains(name) {
 				continue
 			}
 			let reads = match contract.signature {

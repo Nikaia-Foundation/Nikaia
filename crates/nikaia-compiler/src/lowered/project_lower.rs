@@ -182,10 +182,12 @@ pub async fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String
 pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let mut digest = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
     let batch = host.in_a_batch();
-    if !batch {
-        let ats: Vec<i64> = (nikaia_std::range::span(0, units.len() as i64)).collect::<Vec<_>>();
-        if ats.len() > 1 { host.check_ahead(&ats); }
-    }
+    let mut ahead: Vec<i64> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
+        if !batch || !unit.dependency { ahead.push(at as i64); }
+    } } } }
+    if ahead.len() > 1 { host.check_ahead(&ahead); }
     if batch {
         let mut all = String::from("");
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {

@@ -2523,7 +2523,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             // without it each unit's walk reads every file of the program.
             let library = foreign_library(foreign).ok();
             let facts = library
-                .as_ref()
+                .as_deref()
                 .and_then(|library| check::PackageFacts::of(&beside, &checking.promised, library));
             let around = Around {
                 package: facts.as_ref(),
@@ -2937,12 +2937,21 @@ impl ProjectMembersForeignHost for ForeignHost {
 /// this repository declares a crate whose word is one of `std`'s modules.
 /// The day one does, that is a refusal to write and not a silence to keep —
 /// issue #100 carries it.
-pub fn foreign_library(foreign: &Foreign) -> Result<Ledger> {
+///
+/// **`std`'s own where nothing is described**, lent rather than copied: every
+/// unit asks for it.
+pub fn foreign_library(foreign: &Foreign) -> Result<std::borrow::Cow<'static, Ledger>> {
+    if foreign.over_std.types.is_empty()
+        && foreign.over_std.functions.is_empty()
+        && nikaia_compiler::ledger_ops::nothing_described(&foreign.descriptions)
+    {
+        return Ok(std::borrow::Cow::Borrowed(crate::contracts::std_ledger()));
+    }
     let mut library = base_library(foreign);
     // The descriptions' entries, traits and recorded impls (ADR-rust-traits-v1,
     // ADR-associated-types-v1 D6): `ledger_ops.nika`.
     nikaia_compiler::ledger_ops::described_into(&mut library, &foreign.descriptions);
-    Ok(library)
+    Ok(std::borrow::Cow::Owned(library))
 }
 
 /// **`std`'s ledger with what `[package] described` names over it** (#1976,
@@ -3087,7 +3096,7 @@ struct CheckHost<'a> {
     parsed: &'a crate::parser::Parsed,
     beside: &'a [&'a crate::parser::Parsed],
     own: &'a Ledger,
-    library: Ledger,
+    library: std::borrow::Cow<'static, Ledger>,
     modules: BTreeSet<String>,
     newly: &'a check::Newly,
     reads: &'a assets::Reads,
