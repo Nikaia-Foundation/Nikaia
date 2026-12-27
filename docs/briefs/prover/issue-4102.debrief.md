@@ -1,0 +1,14 @@
+1. **Most cost:** getting `scripts/unproved.nika` past the compiler's checks on paths and arguments. NK1308 fired when a value from `cli::args` reached `process::run`, which forced `fs::Root::Dir`, `process::is_operand` and `path::is_below`, and made me drop `--exe`. NK2105, NK1350 and NK1185 then bounced me between adding and removing `.clone()`. The second biggest cost was the two-minute check runs over the compiler package.
+2. **Looked up:** how the NK1313 and NK1316 messages word each kind (`bounds_report.nika`), and that at `warn` only NK1316 is reported (ADR-prover-refusals-v1 D5). I also looked up where std and the compiler set `allow`, the CI shard that runs the ledgers (`suite.yml`, `ledgers` shard), and how a test finds the repository root (`drive_relower.nika`).
+3. **Checks run:** `nikaia check` on the script and a scratch copy of the test, the new test with `--bless` and then once more after fmt, and the same test with the script removed (it failed). I also ran `--refresh` on all three packages twice, a std copy with one added index, `lower-std` with a `git status` of `lowered/`, and pre-push. **Wasted:** the first `--refresh` of the three packages, because I changed the ledger header afterwards and had to run it again (about 2.5 minutes).
+4. **One change:** the brief should say that `--unproved-checks=warn` reports only NK1316, so a count by kind needs `error`. It should also give the per-package wall time (the compiler takes about 1.5–2.5 minutes).
+5. **What the issue lacked:**
+   - `knowledge: Ledger and bounds proofs | at warn only NK1316 is reported; index, overflow and division counts need --unproved-checks=error (NK1313, kind told apart by the message).`
+   - `rules-gap`: the issue did not name the CI step where the check should go. The driver now waits on CI, and the full suite runs in `suite.yml`.
+6. Traps the next builder will meet:
+   - `Fact: Core | nikaia check of a file under crates/*/src/ writes a target/ beside its package (crates/nikaia-compiler/src/target/...); .gitignore covers it since 8457219e, delete it if seen untracked.`
+   - `Fact: Syntax gaps | a script that hands a path or exe from cli::args to process::run draws NK1308; use env::current_exe(), fs::Root::Dir(dir) relative roots, process::is_operand and path::is_below.`
+   - `Fact: Syntax gaps | fs::read_to_string(...) ?? x draws NK1216 (it always has a value); test fs::exists first.`
+7. For the next builder in this area:
+   - `Fact: Ledger and bounds proofs | scripts/unproved.nika -- --check|--refresh [--package DIR] ratchets the unproved checks against DIR/nikaia.unproved (std, runtime, compiler); CI ledgers shard runs --check.`
+   - `Fact: Ledger and bounds proofs | 2026-12-19, 8457219e: unproved index/overflow/division counts are std 10/52/6, runtime 9/64/1, compiler 1017/1012/5, no NK1316 site; the compiler check takes 1m28–2m21 wall.`

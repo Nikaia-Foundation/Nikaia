@@ -1,0 +1,6 @@
+fn main() throws {
+	let mut held = [4, 5, 6]
+	let f = fn(x: i64) { held.len() + x }
+	held.clear()
+	println(f"{f(1)}")
+}
