@@ -83,6 +83,7 @@ impl EmitState {
         walk.kept_names.clear();
         walk.hulled_lets.clear();
         walk.lent_names = vec![];
+        walk.part_names.clear();
         let framed = walk.async_body_ret.is_some();
         let framing: String = match walk.async_body_ret {
             None => String::new(),
