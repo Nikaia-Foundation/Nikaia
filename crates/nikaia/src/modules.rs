@@ -1523,7 +1523,7 @@ pub(crate) struct PackageSharing {
     outside: BTreeMap<Option<String>, BTreeSet<String>>,
     /// Of the units the check left none for, so that the emitter walks no
     /// file twice.
-    facts: BTreeMap<usize, crate::check::CheckFacts>,
+    facts: BTreeMap<usize, nikaia_compiler::check_facts::CheckFacts>,
 }
 
 impl PackageSharing {
@@ -1545,7 +1545,7 @@ impl PackageSharing {
             packages.entry(unit.package.clone()).or_default().push(at);
         }
         packages.retain(|_, files| files.len() > 1);
-        let keeps = crate::ledger_columns::keep_beside(beside);
+        let keeps = crate::ledger_columns::keep_beside(beside, own, std_ledger());
         for at in packages.values().flatten() {
             if program
                 .checked_facts
@@ -1562,6 +1562,7 @@ impl PackageSharing {
                     &program.described,
                     reads,
                     own_methods,
+                    true,
                 )
             });
             facts.keep_plans = Some(crate::ledger_columns::keep_buffer_plans_indexed(
@@ -1576,7 +1577,7 @@ impl PackageSharing {
         }
         for (package, files) in packages {
             let units: Vec<&Parsed> = files.iter().map(|at| beside[*at]).collect();
-            let facts: Vec<&crate::check::CheckFacts> = files
+            let facts: Vec<&nikaia_compiler::check_facts::CheckFacts> = files
                 .iter()
                 .filter_map(|at| made.facts.get(at).or_else(|| program.checked_facts.get(at)))
                 .collect();

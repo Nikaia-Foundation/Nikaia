@@ -79,6 +79,8 @@ pub struct KeepsBody {
 	/// parameter along the struct, as a view field's (#1225), and keeps it
 	/// only where the struct leaves. The ledger's walk keeps it at the
 	/// literal: there the column also says the Rust takes the value whole.
+	/// A parameter that is a reference already is lent by both walks
+	/// (`keeps_a_lent_item`): the Rust takes no value of it.
 	pub literals_lend: bool,
 	/// **The declared type of each `mut` parameter**, its arguments with it:
 	/// what a list or a map of views is given is viewed there, not kept
@@ -763,13 +765,13 @@ fn keeps_a_lent_item(name: String, context: ref KeepsBody) -> bool {
 		&& !context.cloned_keeps.contains(name)
 }
 
-/// A parameter a tuple or a list literal lends while it stays in the function,
-/// where the `keep` marks are judged (`literals_lend`): one handed over
-/// (`keeps_held_by_a_literal`, #3935), or one that is a reference already
-/// (#4497).
+/// A parameter a tuple or a list literal lends while it stays in the function:
+/// one handed over, where the `keep` marks are judged
+/// (`keeps_held_by_a_literal`, #3935), or, in the ledger's walk too, one that
+/// is a reference already (#4497).
 fn keeps_held_item(name: String, context: ref KeepsBody) -> bool {
 	return keeps_held_by_a_literal(name, context)
-		|| (context.literals_lend && keeps_a_lent_item(name, context))
+		|| keeps_a_lent_item(name, context)
 }
 
 // Every expression of the statement, each classified where it stands, then
@@ -1304,9 +1306,6 @@ fn keeps_held_of(
 	walk: ref KeepsWalk,
 ) -> collections::BTreeSet[String] {
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
-	if !context.literals_lend {
-		return found
-	}
 	if keeps_branches(expr) {
 		for (each, hides) in keeps_ways_out(expr, interner, context, own, library, walk.parts) {
 			if hides.len() == 0 {
@@ -1380,9 +1379,6 @@ fn keeps_held_in(
 	walk: ref KeepsWalk,
 ) -> collections::BTreeSet[String] {
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
-	if !context.literals_lend {
-		return found
-	}
 	for (each, hides) in keeps_ways_out(part, interner, context, own, library, walk.parts) {
 		match parameter_named(each, interner, context) {
 			held => if !hides.contains(held) && keeps_held_by_a_literal(held, context) {
@@ -1437,9 +1433,6 @@ fn held_items(
 	walk: ref KeepsWalk,
 	mut found: collections::BTreeSet[String],
 ) {
-	if !context.literals_lend {
-		return
-	}
 	for item in items {
 		found.extend(keeps_held_in(item, interner, context, own, library, walk))
 		// A reference already is held as the reference it is (#4497).
@@ -1840,8 +1833,7 @@ fn keeps_viewed_of(
 		Expr::Field { base, .. } | Expr::SafeField { base, .. } => {
 			// **A number read off a literal's local is a copy** (#3919): `r.pos`
 			// of `let r = R { t: v, pos: 0 }` takes nothing of `v`.
-			if context.literals_lend
-				&& keeps_a_copied_scalar(keeps_literal_type(expr, interner, own, library, walk)) {
+			if keeps_a_copied_scalar(keeps_literal_type(expr, interner, own, library, walk)) {
 				return found
 			}
 			return keeps_viewed_of(base, interner, context, own, library, walk)
@@ -3725,6 +3717,11 @@ fn keeps_a_view_field(
 		if each.name == field {
 			return match each.ty {
 				Ty::Named { view, .. } => view,
+				// `(ref T)?` holds a view too, where it holds anything.
+				Ty::Nullable(inner) => match inner {
+					Ty::Named { view, .. } => view,
+					else => false,
+				},
 				else => false,
 			}
 		}

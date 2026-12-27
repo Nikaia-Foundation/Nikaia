@@ -154,7 +154,7 @@ impl compiler::EmitHolesHost for Parsed {
     fn cached_holes(&self) -> collections::BTreeMap<(i64, String), compiler::Expr> {
         self.holes.access(|holes| {
             let all: collections::BTreeMap<(i64, String), compiler::Expr> = holes.iter().map(|__nikaia_tuple12118| {
-                let ((site, text), expr) = __nikaia_tuple12118;
+                let ((site, text), expr) = __nikaia_tuple12118; let site = nikaia_std::num::value(site);
                 ((site as i64, nikaia_std::block::Text::from(text.to_string())), expr.clone())
             }).collect();
             all

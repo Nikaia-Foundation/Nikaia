@@ -340,7 +340,7 @@ pub(crate) fn keeps_a_lent_name(expr: &Expr, interner: &winnow_grammar::Interner
 
 pub(crate) fn keeps_a_lent_item(name: &str, context: &KeepsBody<'_, '_, '_, '_>) -> bool { name != "self" && context.parameters.contains(nikaia_std::index::as_text(&name)) && context.lent.contains(nikaia_std::index::as_text(&name)) && !context.options.contains(nikaia_std::index::as_text(&name)) && !context.cloned_keeps.contains(nikaia_std::index::as_text(&name)) }
 
-pub(crate) fn keeps_held_item(name: &str, context: &KeepsBody<'_, '_, '_, '_>) -> bool { keeps_held_by_a_literal(name, context) || context.literals_lend && keeps_a_lent_item(name, context) }
+pub(crate) fn keeps_held_item(name: &str, context: &KeepsBody<'_, '_, '_, '_>) -> bool { keeps_held_by_a_literal(name, context) || keeps_a_lent_item(name, context) }
 
 pub(crate) fn keeps_statement_parts(stmt: &Stmt, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     match stmt {
@@ -549,7 +549,6 @@ pub(crate) fn hand_over(expr: &Expr, interner: &winnow_grammar::InternerContext,
 
 pub(crate) fn keeps_held_of(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
-    if !context.literals_lend { return found; }
     if keeps_branches(expr) {
         for (each, hides) in keeps_ways_out(expr, interner, context, own, library, &walk.parts) {
             if hides.is_empty() {
@@ -599,7 +598,6 @@ pub(crate) fn keeps_held_of(expr: &Expr, interner: &winnow_grammar::InternerCont
 
 pub(crate) fn keeps_held_in(part: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
-    if !context.literals_lend { return found; }
     for (each, hides) in keeps_ways_out(part, interner, context, own, library, &walk.parts) {
         match parameter_named(each, interner, context) {
             Some(held) => { if !hides.contains(nikaia_std::index::as_text(&held)) && keeps_held_by_a_literal(&held, context) { found.insert(held); } },
@@ -626,7 +624,6 @@ pub(crate) fn keeps_a_variant_part(func: &Expr, at: i64, interner: &winnow_gramm
 }
 
 pub(crate) fn held_items(items: &[Expr], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk, found: &mut collections::BTreeSet<String>) {
-    if !context.literals_lend { return; }
     for item in items.iter() {
         found.extend(keeps_held_in(item, interner, context, own, library, walk));
         for (each, hides) in keeps_ways_out(item, interner, context, own, library, &walk.parts) {
@@ -848,7 +845,7 @@ pub(crate) fn keeps_viewed_of(expr: &Expr, interner: &winnow_grammar::InternerCo
         },
         Expr::Field { base, .. } | Expr::SafeField { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            if context.literals_lend && keeps_a_copied_scalar(&keeps_literal_type(expr, interner, own, library, walk)) { return found; }
+            if keeps_a_copied_scalar(&keeps_literal_type(expr, interner, own, library, walk)) { return found; }
             return keeps_viewed_of(base, interner, context, own, library, walk);
         },
         Expr::Coalesce { value, fallback, .. } => {
@@ -1732,6 +1729,10 @@ pub(crate) fn keeps_a_view_field(of: &str, field: &str, own: &Ledger, library: &
         if each.name == field {
             return match &each.ty {
                 Ty::Named { view, .. } => { let view = *view; view },
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+                    Ty::Named { view, .. } => { let view = *view; view },
+                    _ => false,
+                } },
                 _ => false,
             };
         }

@@ -789,7 +789,7 @@ pub(crate) fn check_core_call_on_lent_bytes(state: &mut CheckState, world: &Chec
     if check_core_call_on_a_whole_place(arg) { return true; }
     if !is_a_choice(arg) { return false; }
     let leaves = state.value_leaves(world, arg);
-    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { check_core_call_on_a_whole_place(leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && (state.lent_arms_view_and_new(world, arg) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { state.a_name_that_is_lent(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } }))
+    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |leaf| { check_core_call_on_a_whole_place(leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && (state.lent_arms_view_and_new(world, arg) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |leaf| { state.a_name_that_is_lent(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } }))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2795,7 +2795,7 @@ pub(crate) fn check_core_call_on_own_value(state: &CheckState, world: &CheckWorl
         _ => { },
     }
     if !want.is_a_view() || check_core_call_on_holds_a_text_view(want) || have.is_unknown() || a_copy_by_value(have) || check_core_call_on_holds_a_view(have) { return false; }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |leaf| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| {
         let way = check_peeled(leaf);
         let fallen_back = match way {
             Expr::Coalesce { fallback, .. } => {
@@ -2860,7 +2860,7 @@ pub(crate) fn check_core_call_on_an_own_let(state: &CheckState, world: &CheckWor
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_all_made_here(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     let leaves = state.value_leaves(world, value);
-    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { check_core_call_on_made_here(state, world, check_peeled(leaf)) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |leaf| { check_core_call_on_made_here(state, world, check_peeled(leaf)) }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

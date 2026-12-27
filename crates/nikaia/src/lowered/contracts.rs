@@ -129,9 +129,9 @@ pub fn infer_package_beside(units: &[&Parsed], beside: &[&Parsed], walked_as: &[
 // this was written - see `contracts::sync`.
 pub fn infer_package_with(units: &[&Parsed], beside: &[&Parsed], proved_as: &[Option<&Parsed>], walked_as: &[Option<&Parsed>], library: &compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec<Checked>, compiler::ModulesNoted) {
     let mut ledger = ledger_empty();
-    let views: Vec<compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { unit.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let views: Vec<compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { unit.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let package = compiler::emit_tables_package_borrowing(&views, &compiler::emit_tables_lent_elsewhere(library));
-    let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { unit_borrowing(unit, &package) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { unit_borrowing(unit, &package) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let host = InferHost { units, beside, proved_as, walked_as, library, found: nikaia_std::lock::Crossing::weighed(infer_found_none(), |value| nikaia_std::__nikaia_deep_size!(*value)), summaries: nikaia_std::lock::Crossing::weighed(panics_kept_none(), |value| nikaia_std::__nikaia_deep_size!(*value)), noted: nikaia_std::lock::Crossing::weighed(compiler::modules_noted_none(), |value| nikaia_std::__nikaia_deep_size!(*value)), parallel, told, timed: env::var("NIKAIA_LOWER_TIMES").is_some(), spent: nikaia_std::lock::Crossing::weighed(vec![], |value| nikaia_std::__nikaia_deep_size!(*value)) };
     compiler::ledger_infer_package(&mut ledger, &views, &borrowing, library, &host);
     host.report();
@@ -289,7 +289,7 @@ impl<'a> InferHost<'a, 'a, 'a, 'a, 'a> {
     pub(crate) fn checked_units(&self, ledger: &compiler::Ledger, ats: &[i64]) -> Vec<(i64, Checked)> {
         let facts = PackageFacts::of(self.units, ledger, self.library);
         #[allow(unused_mut)] let mut check = |at: i64| {
-            let beside: Vec<&Parsed> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if !__nikaia_apply(&__nikaia_item, move |&__nikaia_tuple15541| {
+            let beside: Vec<&Parsed> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if !__nikaia_apply(&__nikaia_item, move |&__nikaia_tuple15541| {
                 let (other, _) = __nikaia_tuple15541; let other = nikaia_std::num::value(other);
                 other != at
             }) { continue; } 
@@ -378,7 +378,7 @@ pub(crate) fn infer_seconds(spent: time::Duration) -> f64 { spent.in_nanos() as 
 impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn check_units(&self, ledger: &'a compiler::Ledger) {
+    fn check_units(&self, ledger: &compiler::Ledger) {
         let started = self.begins();
         let mut answers = self.checked_units(ledger, &self.places());
         let mut checked: Vec<Checked> = answers.into_iter().map(|__nikaia_tuple19171| {
@@ -545,7 +545,7 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     // this was written - see `contracts::sync`.
     fn computed_literal(&self, unit: i64, name: &str, expr: &compiler::Expr, ty: &compiler::Ty, known: &compiler::Ledger) -> Option<String> {
         let dir = comptime_run::defaults_build_time_dir();
-        let reads = match match dir {
+        let reads = match match dir.as_ref() {
             Some(__nikaia_it) => __nikaia_it.place(),
             None => None,
         } {
@@ -558,7 +558,7 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
         };
         if folded.is_some() { return default_literal(folded.as_ref().unwrap()); }
         let within = match dir { Some(__nikaia_value) => __nikaia_value, None => return None };
-        let files: Vec<&Parsed> = self.units.iter().chain(self.beside.iter()).collect::<Vec<_>>();
+        let files: Vec<&Parsed> = self.units.iter().copied().chain(self.beside.iter().copied()).collect::<Vec<_>>();
         match comptime_run::compute(&files, unit, name, expr, &compiler::comptime_as_built(ty.clone()), |_| { None }, |_| { None }, self.library, &within, within.bounds(), known, &comptime_run::ProgramKeys::default()) {
             compiler::CheckComputed::Value(ref value) => default_literal(value),
             _ => None,

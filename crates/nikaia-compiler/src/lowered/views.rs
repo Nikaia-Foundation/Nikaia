@@ -1162,7 +1162,7 @@ pub(crate) fn returned_by_a_lambda(asked: &Asked<'_, '_, '_>, visited: &[&Expr],
     false
 }
 
-pub(crate) fn tails_named(asked: &Asked<'_, '_, '_>, tails: &[&Expr], name: &str) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tails.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, move |&tail| { a_variable_named(asked.names, tail, name) }) as i64; } __nikaia_count } } }) }
+pub(crate) fn tails_named(asked: &Asked<'_, '_, '_>, tails: &[&Expr], name: &str) -> i64 { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tails.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&tail| { a_variable_named(asked.names, tail, name) }) as i64; } __nikaia_count } } }) }
 
 pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], ty: Option<&Type>, value: &Expr, part: PartOf, here: &mut Here<'_>) {
     let bound = match ty {

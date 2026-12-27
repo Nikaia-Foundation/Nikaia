@@ -2786,7 +2786,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
-                ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { !a_place(value) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+                ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |value| { !a_place(value) }) { __nikaia_found = false; break; } } __nikaia_found } } })
             },
             _ => !a_place(end),
         };
@@ -5867,10 +5867,7 @@ pub(crate) fn late_makes_its_text(item: &Item, names: &winnow_grammar::InternerC
     if is_extern || !ret_from.is_empty() || names.resolve(result.name) != "String" || !result.generics.is_empty() || result.is_view || result.is_slice || (*result.code).is_some() { return false; }
     let ways = hb_ways_out(body);
     if ways.is_empty() { return false; }
-    for way in ways.iter() {
-        let way = *way;
-        for arm in hb_text_arms(way) { if !late_made_here(arm, names) { return false; } }
-    }
+    for way in ways { for arm in hb_text_arms(way) { if !late_made_here(arm, names) { return false; } } }
     true
 }
 
@@ -10089,7 +10086,7 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
     let built: &str = if kept { "" } else { result };
     let (stored, copied) = hb_stored_fields(args, built, body, words, fields, &walks); #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
     if handed.is_empty() && stored.is_empty() { return out; }
-    if is_public && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match handed.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |value| { hb_field_chain_root(value, words).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return out; }
+    if is_public && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match handed.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |value| { hb_field_chain_root(value, words).is_some() }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return out; }
     #[allow(unused_mut)] let mut reads: Vec<&Expr> = handed.copy_owned();
     reads.extend(stored.iter().cloned());
     reads.extend(copied);
@@ -10349,8 +10346,7 @@ pub(crate) fn hb_named_reads<'r>(value: &'r Expr, args: &[FnArg], body: &'r Bloc
     }
     if lets != 1 { return vec![value]; }
     let mut out: Vec<&Expr> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut given = given;
-    for each in given.iter() {
-        let each = *each;
+    for each in given {
         if a_literal_text(each) { continue; }
         for read in hb_named_reads(each, args, body, walks, words, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) {
             if hb_field_chain_root(read, words).is_none() && hb_walked_binding(read, walks, words).is_none() { return vec![value]; }
@@ -10496,10 +10492,7 @@ pub(crate) fn hb_text_arms(value: &Expr) -> Vec<&Expr> {
     let arms = tail_arms(value);
     if arms.is_empty() { return vec![value]; }
     let mut out: Vec<&Expr> = vec![]; #[allow(clippy::redundant_locals)] let arms = arms;
-    for arm in arms.iter() {
-        let arm = *arm;
-        out.extend(hb_text_arms(arm));
-    }
+    for arm in arms { out.extend(hb_text_arms(arm)); }
     out
 }
 
@@ -10658,7 +10651,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
     let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
     let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return (parts, roots) };
     let ways = hb_ways_out(body);
-    if ways.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ways.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |way| { hb_tuple_item(way, 0, t.generics.len() as i64).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return (parts, roots); }
+    if ways.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ways.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |way| { hb_tuple_item(way, 0, t.generics.len() as i64).is_none() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return (parts, roots); }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match t.generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, part) = __nikaia_item; 
         if part.is_view || !hb_type_may_be_a_view(part, words, plain) { continue; }
