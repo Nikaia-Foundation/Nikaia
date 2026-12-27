@@ -1426,7 +1426,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
             if held.is_open() { for a in args.iter() { if state.number_shaped(world, a) { open_held = true; } } }
             if check_core_call_hands_back_a_variable(&contract) && (copies_as_a_view(&view_of_type(held)) || open_held) {
                 state.facts.copied_results.insert(id_of(func) as i64);
-                return Ty::Nullable(nikaia_std::block::Boxed::new(unviewed_type(held)));
+                return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(unviewed_type(held)));
             }
         },
         _ => { },
@@ -1440,7 +1440,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
 
 pub(crate) fn check_core_call_a_run_read(made: &Ty) -> Ty {
     match made {
-        Ty::Named { name, args, view } => { let view = *view; if view && (name == "Vec" && args.len() == 1 || name == ARRAY && args.len() == 2) { Ty::Pointed { item: nikaia_std::block::Boxed::new((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()), slice: true, mutable: false } } else { made.clone() } },
+        Ty::Named { name, args, view } => { let view = *view; if view && (name == "Vec" && args.len() == 1 || name == ARRAY && args.len() == 2) { Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()), slice: true, mutable: false } } else { made.clone() } },
         _ => made.clone(),
     }
 }
@@ -1460,7 +1460,7 @@ pub(crate) fn check_core_free_call<H: CheckHost>(state: &mut CheckState, world: 
     let member = check_core_call_attribute_member(&state, world, func);
     if member != "" {
         let read: String = match check_attributes_an_attribute_read(state, world, args, span) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        if member == "attribute" { return Ty::Nullable(nikaia_std::block::Boxed::new(check_core_call_named(&read))); }
+        if member == "attribute" { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_call_named(&read))); }
         return Ty::Named { name: String::from("Vec"), args: vec![check_core_call_named(&read)], view: false };
     }
     if state.inside_a_door {
@@ -1761,8 +1761,8 @@ pub(crate) fn check_core_call_text_given(written: &Ty, found: &Ty, open: bool) -
             if (args.len() as i64) != parts.len() as i64 { return written.clone(); }
             Ty::Tuple(check_core_call_texts_given(args, parts, open))
         },
-        (Ty::Nullable(inner), Ty::Nullable(held)) => { let inner = nikaia_std::boxed::open(inner); let held = nikaia_std::boxed::open(held); Ty::Nullable(nikaia_std::block::Boxed::new(check_core_call_text_given(inner, held, open))) },
-        (Ty::Nullable(inner), held) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(check_core_call_text_given(inner, held, open))) },
+        (Ty::Nullable(inner), Ty::Nullable(held)) => { let inner = nikaia_std::boxed::open(inner); let held = nikaia_std::boxed::open(held); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_call_text_given(inner, held, open))) },
+        (Ty::Nullable(inner), held) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_call_text_given(inner, held, open))) },
         _ => written.clone(),
     }
 }

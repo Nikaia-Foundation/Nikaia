@@ -486,7 +486,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
         if arms.is_empty() {
-            let here: Option<&Expr> = if at < given.len() as i64 { Some(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
+            let here: Option<&Expr> = if at < given.len() as i64 { Some(&&*unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
             expanded.push_in(CheckArgument { at, arm: false, given: here, found: found_here }, nikaia_std::block::place::Block);
             continue;
         }

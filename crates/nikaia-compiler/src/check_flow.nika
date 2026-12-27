@@ -762,7 +762,7 @@ pub struct CheckFlow {
 	/// **The values a choice a view keeps hands on out of a `match`** (#5214),
 	/// by the node of what the `match` is over: the value's node, and the
 	/// arm's body with the name it binds there.
-	pub part_matches: collections::BTreeMap[i64, Vec[(i64, i64, String)]],
+	pub arm_parts: collections::BTreeMap[i64, Vec[(i64, i64, String)]],
 	/// Those values, by their nodes: each is a part of a place that stands
 	/// where the choice does.
 	pub place_parts: collections::BTreeSet[i64],
@@ -1263,7 +1263,7 @@ impl CheckFlow {
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
-			part_matches: collections::BTreeMap(),
+			arm_parts: collections::BTreeMap(),
 			place_parts: collections::BTreeSet(),
 			viewed_parts: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
