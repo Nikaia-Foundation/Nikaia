@@ -4372,7 +4372,7 @@ pub mod rustc_words {
 }
 pub mod sharing {
     #[allow(unused_imports)]
-    pub use super::{Fallback, every_fallback, Decision, Sharing, Instancing, no_instancing, HandedOn, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of, KEEP, keeps_count_of};
+    pub use super::{Fallback, every_fallback, Decision, Sharing, Instancing, no_instancing, HandedOn, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, a_slot_can_be_shared, sharing_outside, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of, sharing_slots, KEEP, keeps_count_of};
 }
 pub mod signature {
     #[allow(unused_imports)]
@@ -4587,4 +4587,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "456937726fd5cbe00408bc171acfaa2daa4afb2cadc115b7f722aa96e0f2f09e";
+pub const LOWERED_DIGEST: &str = "51f25aa0acf03ec661f05defcb8c4df5209469921624bd7de68878de3bfa2e77";

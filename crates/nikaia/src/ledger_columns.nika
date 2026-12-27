@@ -389,16 +389,60 @@ pub fn sharing_analyse_program(
 	crossings_are_possible: bool,
 	facts: ref compiler::CheckFacts?,
 ) -> compiler::Sharing {
-	let moves = match facts {
-		null => compiler::sharing_moves_unknown(),
-		known => compiler::sharing_moves_of(known),
-	}
+	return sharing_analyse_beside(
+		parsed,
+		own,
+		library,
+		crossings_are_possible,
+		facts,
+		collections::BTreeSet(),
+	)
+}
+
+/// The same for a unit with others beside it: `outside` is what the package's
+/// files agree on (`sharing_outside_of`, #5602).
+pub fn sharing_analyse_beside(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	crossings_are_possible: bool,
+	facts: ref compiler::CheckFacts?,
+	outside: ref collections::BTreeSet[String],
+) -> compiler::Sharing {
 	let asked = compiler::Asked { names: parsed.interner, own: own, library: library }
 	return compiler::sharing_of(parsed.program, asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)
 	}, fn(ty) {
 		return parsed.written_ty(ty)
-	}, crossings_are_possible, moves)
+	}, crossings_are_possible, sharing_moves(facts), outside)
+}
+
+fn sharing_moves(facts: ref compiler::CheckFacts?) -> compiler::SharingMoves {
+	return match facts {
+		null => compiler::sharing_moves_unknown(),
+		known => compiler::sharing_moves_of(known),
+	}
+}
+
+/// **The slots whose count the files of one package have to agree on**
+/// (ADR-037 D7, #5602): `sharing.nika`'s `sharing_outside` over the package's
+/// `units`, each with the facts of its check.
+pub fn sharing_outside_of(
+	units: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	crossings_are_possible: bool,
+	facts: ref Vec[ref compiler::CheckFacts],
+) -> collections::BTreeSet[String] {
+	let mut files = units.iter().zip(facts.iter()).map(fn((parsed, known)) {
+		let asked = compiler::Asked { names: parsed.interner, own: own, library: library }
+		return compiler::sharing_slots(parsed.program, asked, fn(expr) {
+			return emit::literal_expressions(parsed, expr)
+		}, fn(ty) {
+			return parsed.written_ty(ty)
+		}, crossings_are_possible, compiler::sharing_moves_of(known))
+	}).collect()
+	return compiler::sharing_outside(files, crossings_are_possible)
 }
 
 /// The sharing decisions of one unit, no checker facts at hand.
@@ -433,12 +477,32 @@ pub fn sharing_report(
 	crossings_are_possible: bool,
 	facts: ref compiler::CheckFacts?,
 ) -> String {
-	let mut out = compiler::sharing_report(sharing_analyse_program(
+	return sharing_report_beside(
 		parsed,
 		own,
 		library,
 		crossings_are_possible,
 		facts,
+		collections::BTreeSet(),
+	)
+}
+
+/// The same for a unit with others beside it (`sharing_analyse_beside`).
+pub fn sharing_report_beside(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	crossings_are_possible: bool,
+	facts: ref compiler::CheckFacts?,
+	outside: ref collections::BTreeSet[String],
+) -> String {
+	let mut out = compiler::sharing_report(sharing_analyse_beside(
+		parsed,
+		own,
+		library,
+		crossings_are_possible,
+		facts,
+		outside,
 	))
 	match facts {
 		null => {},

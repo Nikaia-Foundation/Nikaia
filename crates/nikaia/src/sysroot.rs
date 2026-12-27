@@ -1404,6 +1404,7 @@ fn lower_package_in_book(
                 seeds: file_seeds,
                 own_methods: file_facts.map(|package| &package.own_methods),
                 results: file_facts.map(|package| &package.results),
+                sharing: None,
             },
         )
         .map(|lowered| {

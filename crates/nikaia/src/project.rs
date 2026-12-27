@@ -3495,10 +3495,25 @@ pub fn explain_keeping(
         }
         false => Vec::new(),
     };
+    let sharing = match kinds.iter().any(|kind| kind == "sharing") {
+        true => {
+            let units: Vec<&crate::parser::Parsed> =
+                program.units.iter().map(|unit| &unit.parsed).collect();
+            modules::PackageSharing::of(
+                program,
+                &units,
+                reads,
+                &nikaia_compiler::ty::method_index(&program.contracts),
+                settings.build.crossings_are_possible(),
+            )
+        }
+        false => modules::PackageSharing::default(),
+    };
     let host = ExplainHost {
         program,
         settings,
         reads,
+        sharing,
         library: crate::contracts::std_ledger(),
         newly,
         kept: RefCell::new(BTreeMap::new()),
@@ -3522,6 +3537,8 @@ struct ExplainHost<'a> {
     newly: check::Newly,
     /// What `--bounds` checked of each own unit, for the build (#727).
     kept: RefCell<BTreeMap<usize, check::Checked>>,
+    /// What each package's files agree on, for `--sharing` (#5602).
+    sharing: modules::PackageSharing,
     /// Each unit's `--tethers` report, made ahead in parallel (#3112).
     tethers: Vec<String>,
 }
@@ -3620,7 +3637,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                     tasks
                 }
             }
-            "sharing" => crate::ledger_columns::sharing_report(
+            "sharing" => crate::ledger_columns::sharing_report_beside(
                 &unit.parsed,
                 &program.contracts,
                 library,
@@ -3629,6 +3646,9 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 // D2, #1502); an explanation runs before it, so it asks the
                 // check's walk the emitter asks.
                 Some(&self.propagation(at as usize)),
+                self.sharing
+                    .outside(&unit.package)
+                    .unwrap_or(&BTreeSet::new()),
             ),
             // The constructs the parser read (#3666); the walk is Nikaia's.
             "constructs" => nikaia_compiler::constructs_report(

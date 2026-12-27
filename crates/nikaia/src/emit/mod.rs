@@ -796,6 +796,9 @@ pub struct PackageTables<'p> {
     pub own_methods: Option<&'p nikaia_compiler::ty::MethodIndex>,
     /// What a file's stored views are read against (#2685).
     pub results: Option<&'p nikaia_compiler::views::ResultPackage>,
+    /// The `Shared` slots the package's files agree on (`sharing_outside`,
+    /// #5602).
+    pub sharing: Option<&'p std::collections::BTreeSet<String>>,
 }
 
 impl<'p> Emitter<'p> {
@@ -847,6 +850,7 @@ impl<'p> Emitter<'p> {
             build: &build,
             seeds: &seeds_of,
             results: tables.results,
+            sharing: tables.sharing,
             nonnegative_locals: std::cell::RefCell::new(HashMap::new()),
         };
         let own_methods = match tables.own_methods {
@@ -1017,6 +1021,8 @@ struct ContractsHost<'a> {
     seeds: &'a seeds::Seeds,
     // The package's, where it was made once (`PackageTables::results`).
     results: Option<&'a nikaia_compiler::views::ResultPackage>,
+    // The package's (`PackageTables::sharing`).
+    sharing: Option<&'a std::collections::BTreeSet<String>>,
     nonnegative_locals: std::cell::RefCell<HashMap<crate::bounds::BodyKey, HashSet<String>>>,
 }
 
@@ -1082,12 +1088,13 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         own: &crate::contracts::Ledger,
         facts: &crate::check::CheckFacts,
     ) -> nikaia_compiler::sharing::Sharing {
-        crate::ledger_columns::sharing_analyse_program(
+        crate::ledger_columns::sharing_analyse_beside(
             self.parsed,
             own,
             self.library,
             self.build.crossings_are_possible(),
             Some(facts),
+            self.sharing.unwrap_or(&std::collections::BTreeSet::new()),
         )
     }
 
