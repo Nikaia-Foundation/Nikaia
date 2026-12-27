@@ -1,0 +1,89 @@
+// A `let` over a function parameter that is only run gives the same code a
+// second name (#5290): each is called and handed on, in any order, by either
+// name.
+use std::time
+
+enum Big { Much }
+
+impl Error for Big {
+	fn message(self) -> String { return "big" }
+}
+
+fn apply(f: fn(i64) -> i64) -> i64 { return f(1) }
+
+fn apply_or_throw(f: fn(i64) -> i64 throws) -> i64 throws { return f(1) }
+
+fn mixed(f: fn(i64) -> i64) -> i64 {
+	let g = f
+	return f(1) + g(1) + f(2) + apply(g) + apply(f) + g(1)
+}
+
+fn typed(f: fn(i64) -> i64) -> i64 {
+	let g: fn(i64) -> i64 = f
+	return g(1) + apply(g)
+}
+
+fn throwing(f: fn(i64) -> i64 throws) -> i64 throws {
+	let g = f
+	return g(1) + apply_or_throw(g) + (f(7) catch { 100 }) + (g(8) catch { 1000 })
+}
+
+fn in_steps(f: fn(i64) -> i64 sync) -> i64 {
+	let g = f
+	let xs = [1, 2]
+	return xs.iter().map(g).sum() + xs.iter().map(fn(a) { g(a) }).sum()
+}
+
+fn same_name(f: fn(i64) -> i64) -> i64 {
+	let f = f
+	return f(1) + apply(f)
+}
+
+fn third(f: fn(i64) -> i64) -> i64 {
+	let g = f
+	let h = g
+	return h(1) + apply(h) + apply(g)
+}
+
+fn hidden(f: fn(i64) -> i64) -> i64 {
+	let g = f
+	let a = f(1) + g(1)
+	let f = 3
+	return a + g(f) + g(1)
+}
+
+fn kept(f: fn(i64) -> i64) -> fn(i64) -> i64 {
+	let g = f
+	return g
+}
+
+fn set_again(f: fn(i64) -> i64) -> i64 {
+	let mut g = f
+	if true { g = fn(n: i64) { n * 10 } }
+	return g(1)
+}
+
+fn main() throws {
+	println(mixed(fn(n) { n }))
+	println(typed(fn(n) { n + 4 }))
+	println(throwing(fn(n) {
+		if n > 5 { throw Big::Much }
+		n + 4
+	}))
+	let mut seen = 0
+	println(in_steps(fn(n) {
+		seen += n
+		n + 4
+	}))
+	println(seen)
+	println(same_name(fn(n) { n + 4 }))
+	println(third(fn(n) { n + 4 }))
+	println(hidden(fn(n) { n + 4 }))
+	let k = kept(fn(n) { n + 4 })
+	println(k(1))
+	println(set_again(fn(n) { n + 4 }))
+	println(mixed(fn(n) {
+		time::sleep(1.millis())
+		n
+	}))
+}

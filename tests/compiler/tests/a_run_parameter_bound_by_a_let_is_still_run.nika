@@ -1,0 +1,19 @@
+// Known defect: A function parameter bound by a `let` is no closure where it is handed on (#5290)
+fn apply(f: fn(i64) -> i64) -> i64 { return f(1) }
+
+fn apply_sync(f: fn(i64) -> i64 sync) -> i64 { return f(1) }
+
+fn pick(f: fn(i64) -> i64) -> i64 {
+	let g = f
+	return apply(g)
+}
+
+fn pick_sync(f: fn(i64) -> i64 sync) -> i64 {
+	let g = f
+	return apply_sync(g)
+}
+
+fn main() throws {
+	println(pick(fn(n) { n + 4 }))
+	println(pick_sync(fn(n) { n + 5 }))
+}
