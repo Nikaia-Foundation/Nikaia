@@ -6,6 +6,11 @@
 // rewrite the record. `--locked` reaches Cargo, which refuses a graph the
 // record does not hold; a build without it records the new graph, and
 // `nikaia update` is a build that pins nothing.
+//
+// The pins of a `rust-library` are the crates its tests are built with:
+// `nikaia test` records them, and `nikaia update` renews them (#4966) as it
+// does a program's, here a `memchr` set back to an older version. A library
+// that pins none is left without.
 use std::env
 use std::fs
 use std::process
@@ -27,6 +32,13 @@ fn lock(p: fs::Root) -> String throws {
 fn record(text: String) -> String {
 	let m = text.find("\n[[dependencies]]\n") ?? return ""
 	return f"{text.after(m.start).trim_start()}"
+}
+
+// The version the record holds of a crate.
+fn pinned(crates: String, name: String) -> String {
+	let (_, after) = crates.split_once(f"name = \"{name}\"\nversion = \"") ?? return ""
+	let (version, _) = after.split_once("\"") ?? return ""
+	return version.clone()
 }
 
 fn main() throws {
@@ -69,6 +81,33 @@ fn main() throws {
 	// `nikaia update` resolves afresh and records what Cargo chose.
 	let help = process::command(nikaia, ["--help"]).run()
 	println(f"in --help: {help.stdout.contains("  update ")}")
-	let updated = process::command(nikaia, ["update"]).dir(dir).envs(env).run()
+	let updated = process::command(nikaia, ["update"]).dir(dir).envs(env.clone()).run()
 	println(f"updated: {updated.code}, the project still recorded: {record(lock(p)).contains("name = \"pinned\"\nversion = \"0.1.0\"\n")}")
+
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/l/src"]).run()
+	let l = tmp.join("l")
+	let beside = l.path().to_text()
+	fs::write(
+		"nikaia.toml",
+		l,
+		"[package]\nname = \"shelf\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write("src/main.nika", l, "pub fn one() -> i64 {\n\treturn 1\n}\n")
+	process::command(nikaia, ["build"]).dir(beside).envs(env.clone()).run()
+	let bare = process::command(nikaia, ["update"]).dir(beside).envs(env.clone()).run()
+	println(f"a library updated: {bare.code}, no crates recorded: {record(lock(l)) == ""}")
+	let newest = pinned(record(lock(p)), "memchr")
+	fs::write(
+		"nikaia.lock",
+		l,
+		lock(l)
+			+ "\n"
+			+ record(lock(p)).replace(
+				f"name = \"memchr\"\nversion = \"{newest}\"",
+				"name = \"memchr\"\nversion = \"2.5.0\"",
+			),
+	)
+	println(f"its memchr set back: {pinned(record(lock(l)), "memchr")}")
+	let renewed = process::command(nikaia, ["update"]).dir(beside).envs(env).run()
+	println(f"updated: {renewed.code}, its memchr is the newest: {pinned(record(lock(l)), "memchr") == newest}, the library recorded: {record(lock(l)).contains("name = \"shelf\"\n")}")
 }

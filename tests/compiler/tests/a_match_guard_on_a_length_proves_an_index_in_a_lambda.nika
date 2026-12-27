@@ -1,0 +1,52 @@
+// A `match` arm's guard on a length bounds the arm's indexes inside a lambda
+// as it does in a named function (#5801): the walk enters a lambda's body
+// since #5218. The last function's guard is one item short of its index, which
+// keeps its check.
+
+pub enum Kind { Path(Vec[String], i64), Nothing }
+
+pub fn exact(kinds: ref Vec[Kind]) -> bool {
+	return kinds.iter().any(fn(kind) {
+		match kind {
+			Kind::Path(parts, _) if parts.len() == 3 => {
+				let member = parts[2]
+				parts[0] == "a" && parts[1] == "b" && member == "c"
+			},
+			else => false,
+		}
+	})
+}
+
+pub fn at_least(kinds: ref Vec[Kind]) -> bool {
+	return kinds.iter().any(fn(kind) {
+		match kind {
+			Kind::Path(parts, _) if parts.len() >= 3 => parts[2] == "c",
+			else => false,
+		}
+	})
+}
+
+pub fn named(kind: ref Kind) -> bool {
+	return match kind {
+		Kind::Path(parts, _) if parts.len() == 3 => parts[2] == "c",
+		else => false,
+	}
+}
+
+pub fn one_short(kinds: ref Vec[Kind]) -> bool {
+	return kinds.iter().any(fn(kind) {
+		match kind {
+			Kind::Path(parts, _) if parts.len() >= 2 => parts[2] == "c",
+			else => false,
+		}
+	})
+}
+
+fn main() throws {
+	let kinds = [Kind::Path(["a", "b", "c"], 1), Kind::Nothing]
+	println(exact(kinds))
+	println(at_least(kinds))
+	println(named(kinds[0]))
+	println(one_short(kinds))
+	println(exact([Kind::Path(["a", "b"], 1)]))
+}

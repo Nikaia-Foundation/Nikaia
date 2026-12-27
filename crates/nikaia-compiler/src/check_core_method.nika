@@ -1034,6 +1034,14 @@ fn check_core_method_views_of_text(on: ref Ty) -> bool {
 	}
 }
 
+/// A list whose elements are options of a view, `Vec[ref T?]`.
+fn check_core_method_holds_viewed_options(on: ref Ty) -> bool sync {
+	return match check_overflow_list_item(on) ?? Ty::Unknown {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => false,
+	}
+}
+
 /// Whether `on` is text, `String` or `str`, owned or a view.
 fn check_core_method_text_receiver(on: ref Ty) -> bool {
 	return match on {
@@ -1760,6 +1768,14 @@ fn check_core_method_called[H: CheckHost](
 				}
 		},
 		else => {},
+	}
+	// **A walk over options of views hands the options** (ADR-231 D1, #5256):
+	// `[all.get(0)].iter()` is over `Option<&T>`, which copies as a number
+	// does, and a lambda is handed the item a `for` over the list binds.
+	if ((resolved ?? "") == "Vec::iter" || (resolved ?? "") == "Array::iter")
+		&& check_core_method_holds_viewed_options(on) {
+		state.facts.copied_walks.insert(id_of(expr) as i64)
+		state.flow.lent_walks.remove(id_of(expr) as i64)
 	}
 	// **A `collect` of tuples a walk lends copies each out** (#2601): the
 	// language below builds no list, set or map from `&(A, B)`, and the

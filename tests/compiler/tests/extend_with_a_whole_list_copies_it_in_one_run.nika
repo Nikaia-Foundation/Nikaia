@@ -1,0 +1,31 @@
+// A whole list of plain values handed to a list's `extend` is copied in one
+// run (as its cut is, #3072): `out.extend(r)` of a name, a field or a call's
+// result is lowered to one `extend_from_slice` of the list lent, not a push
+// per item. The lists are appended whole and in order, an empty one adds
+// nothing, and a list of values that are not plain keeps its form.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "struct Holder {\n\txs: Vec[u8],\n}\n\nfn row(n: i64) -> Vec[u8] {\n\tlet mut out: Vec[u8] = []\n\tfor i in 0..<n {\n\t\tout.push(i as u8 + 10)\n\t}\n\treturn out\n}\n\nfn main() throws {\n\tlet rows: Vec[Vec[u8]] = [[1, 2], [], [3]]\n\tlet mut image: Vec[u8] = []\n\tfor r in rows {\n\t\timage.extend(r)\n\t}\n\timage.extend(row(3))\n\timage.extend(row(0))\n\tlet h = Holder { xs: [7, 8] }\n\timage.extend(h.xs)\n\tprintln(f\"{image.len()} {image.iter().join(\", \")}\")\n\tlet flags: Vec[bool] = [true, false]\n\tlet mut all: Vec[bool] = [false]\n\tall.extend(flags)\n\tprintln(f\"{all.iter().join(\", \")}\")\n\tlet words: Vec[String] = [\"b\", \"c\"]\n\tlet mut text: Vec[String] = [\"a\"]\n\ttext.extend(words)\n\tprintln(f\"{text.iter().join(\", \")}\")\n}\n"
+	fs::write("p.nika", tmp, source)
+	let lowered = process::command(
+		toolchain(),
+		["lower", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
+	if lowered.stdout.contains("Lowered p.nika") == false { println(lowered.stderr) }
+	let rust = fs::read_to_string("p.rs", tmp)
+	println(f"copied in one run: {rust.split(".extend_from_slice").count() - 1}")
+	println(f"lent: {rust.split("extend_from_slice_in(&r,").count() - 1 + rust.split("extend_from_slice(&r)").count() - 1}")
+	let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
+	println(ran.stdout.trim())
+	println(ran.stderr.trim())
+}

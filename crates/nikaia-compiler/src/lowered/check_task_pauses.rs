@@ -60,7 +60,7 @@ impl CheckState {
                 Expr::Call { func, .. } => {
                     let func = nikaia_std::boxed::open(func);
                     let key = match self.facts.bound_calls.get(&node_key(func)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                    let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
                     !contract.sync_claim.is_sync()
                 },
                 _ => false,

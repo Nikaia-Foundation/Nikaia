@@ -757,6 +757,12 @@ pub struct CheckFlow {
 	/// binding: a reference below, though the name is typed the element here.
 	/// Text is in `lent_text_params`.
 	pub got_elements: collections::BTreeSet[i64],
+	/// **The names a `let` binds to text a list or a map keeps** (#5108), by
+	/// binding: `let v = xs[i]` is a `&String` below, typed the view it is.
+	pub text_references: collections::BTreeSet[i64],
+	/// **The names a `let` binds to an element one of several reads hands
+	/// back** (#5109), by binding: `NK1131` offers a copy of the name.
+	pub chosen_elements: collections::BTreeSet[i64],
 	/// **The names a `let` binds to a list or tuple holding such text**
 	/// (#4990), by binding: typed `Vec[String]` here, references below.
 	pub lent_text_lists: collections::BTreeSet[i64],
@@ -1284,6 +1290,8 @@ impl CheckFlow {
 			lent_params: collections::BTreeSet(),
 			lent_text_params: collections::BTreeSet(),
 			got_elements: collections::BTreeSet(),
+			text_references: collections::BTreeSet(),
+			chosen_elements: collections::BTreeSet(),
 			lent_text_lists: collections::BTreeSet(),
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,

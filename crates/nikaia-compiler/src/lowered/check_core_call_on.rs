@@ -774,6 +774,17 @@ pub(crate) fn check_core_call_on_plain_array_of(on: &Ty, given: &Ty) -> bool {
     }
 }
 
+pub(crate) fn check_core_call_on_plain_list_of(on: &Ty, given: &Ty) -> bool {
+    let item = match on {
+        Ty::Named { args: held, .. } => if held.len() == 1 { (*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() } else { String::from("") },
+        _ => String::from(""),
+    };
+    match given {
+        Ty::Named { name, args, view } => { let view = *view; !view && (name == "Vec" || name == "List") && args.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).text() == item },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_call_on_bytes_into(on: &Ty, given: &Ty) -> bool {
     let takes_bytes = match on {
         Ty::Named { args: held, .. } => held.len() == 1 && ((*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() == "u8" || matches!(*unsafe { nikaia_std::proven::read(&held, (0) as usize) }, Ty::Unknown | Ty::OpenInteger)),
@@ -1057,10 +1068,15 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
     let mut have = false;
     let mut kind: Option<String> = None;
     let mut elements: Vec<Ty> = vec![];
-    if entry == "push" && found.len() == 1 && !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() {
+    if one_pushed && !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() {
         have = true;
         kind = Some(String::from("Vec"));
-        elements = vec![value_of_a_copy(unsafe { nikaia_std::proven::read(&found, (0) as usize) })];
+        let mut held = (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone();
+        if a_known_maybe(&held) {
+            held = check_core_stmt_put_in(&state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held);
+            check_core_stmt_text_part(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held);
+        }
+        elements = vec![value_of_a_copy(&held)];
     }
     if !have { return; }
     let mut frame = state.scope.len() as i64;
@@ -1260,7 +1276,10 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         if !own && check_core_call_on_a_slot(contract, unsafe { nikaia_std::proven::sub::<i64>(i, 1) }) { check_core_places_store_run(state, given, have); }
         let lent_here = own && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, &vec![world.library]);
-        if !lent_here { state.a_map_read_kept(world, have, want, given, span); }
+        if !lent_here {
+            state.a_map_read_kept(world, have, want, given, span);
+            if !check_core_call_on_lends(world, contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, own) { state.a_jump_read_kept(world, want, given, span); }
+        }
         if check_overflow_a_nullable(want) && !check_overflow_a_nullable(have) && check_core_stmt_element_view(&state, world, given, have, want) == 1 {
             state.facts.lent_reads.insert(node_key(given));
             state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor);
@@ -1575,7 +1594,7 @@ pub(crate) fn check_core_call_on_open_self_args(state: &mut CheckState, world: &
         if nikaia_std::index::or(integer_named(unsafe { nikaia_std::proven::read(&expected, (i) as usize) }), || "".into()) == own {
             state.number_asked(world, receiver, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span, true);
             let mut both: Vec<i64> = numbers.copy_owned();
-            both.extend(state.open_numbers_in(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
+            both.extend_from_slice(&state.open_numbers_in(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
             state.open_numbers_joined(&both);
             if written_in_literals(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { state.open_number_given(world, state.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) }), unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span); }
         } else if entry == "narrowing_div_rem" && i == 0 {
@@ -1915,6 +1934,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
+    if key == "Vec::extend" && found.len() == 1 && args.len() == 1 && !state.facts.collection_clones.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64)) && check_core_call_on_plain_list_of(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
     if found.len() == 1 && args.len() == 1 && check_core_call_on_an_extend(&key) && check_core_call_on_bytes_into(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) {
         if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
         if check_core_call_on_lent_bytes(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { check_core_call_on_bytes_lent(state, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
@@ -2069,6 +2089,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     check_core_call_on_given(state, world, host, &key, contract, args, &found, &expected, span);
     check_core_call_on_extended(state, world, &key, &bound, args, &found, span);
     check_core_call_on_member(state, world, &key, &bound, args, &found, span);
+    if (key == "Vec::contains" || key == "Array::contains") && args.len() == 1 && found.len() == 1 { check_core_ops_contained_parts(state, world, on, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }); }
     state.a_pattern_of_owned_text(&key, contract, args, &found, span);
     for (name, ty) in argument_bindings(contract, &found) { bound.entry(String::from(name)).or_insert(ty); } ::core::mem::drop(moving);
     state.a_bound_the_argument_does_not_meet(world, &key, &bound, span);

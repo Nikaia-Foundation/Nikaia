@@ -1,0 +1,53 @@
+// What `remove` hands back is what the map held, never a view of the key it
+// was asked with (#4966): a key made here goes back into the map with the
+// value taken out under it, and neither needs a keep.
+use std::collections
+
+fn grouped(words: ref Vec[String]) -> collections::BTreeMap[String, Vec[String]] {
+	let mut held: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for word in words {
+		let key = f"{word.bytes.len()} letters"
+		let mut these = held.remove(key) ?? Vec()
+		these.push(word.clone())
+		held.insert(key, these)
+	}
+	return held
+}
+
+fn counted(words: ref Vec[String]) -> i64 {
+	let mut held: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	for word in words {
+		let key = f"{word.bytes.len()}!"
+		let mut these = held.remove(key) ?? Vec()
+		these.push(word.bytes.len())
+		held.insert(key, these)
+	}
+	return held["3!"]?.len() ?? 0
+}
+
+fn nested(words: ref Vec[String]) -> i64 {
+	let mut held: collections::BTreeMap[String, collections::BTreeMap[String, i64]] = collections::BTreeMap()
+	for word in words {
+		let key = f"{word.bytes.len()}"
+		let mut inner = held.remove(key) ?? collections::BTreeMap()
+		inner.insert(word.clone(), 1)
+		held.insert(key, inner)
+	}
+	return held["3"]?.len() ?? 0
+}
+
+fn joined(words: ref Vec[String]) -> String {
+	let mut held: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for word in words {
+		let key = f"{word.bytes.len()}"
+		let text = held.remove(key) ?? String()
+		held.insert(key, text + word)
+	}
+	return held["3"]?.clone() ?? ""
+}
+
+fn main() throws {
+	let words = ["one", "two", "three", "six"]
+	for (key, these) in grouped(words) { println(f"{key}: {these.join(" ")}") }
+	println(f"{counted(words)} {nested(words)} {joined(words)}")
+}

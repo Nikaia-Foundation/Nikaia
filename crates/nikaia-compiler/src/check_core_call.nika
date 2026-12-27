@@ -990,6 +990,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A read of a container kept in a `T?` part** is copied out, or
 		// refused with the copy to write (ADR-collections-v4 D26).
 		state.a_map_read_kept(world, given, parts[i], arg, span)
+		state.a_jump_read_kept(world, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
 		state.a_proved_list_lent(parts[i], arg)
 		let how = check_widened_slot(state, world, host, given, parts[i], arg, span)
@@ -3702,8 +3703,8 @@ fn check_core_tuple[H: CheckHost](
 	}
 	let mut i = 0
 	for part in parts {
-		let handed = check_core_stmt_lent_in(state, world, part, found[i])
-		state.hands_over(world, part, handed, "put into a tuple", span)
+		check_core_stmt_text_part(state, world, part, found[i])
+		state.hands_over(world, part, found[i], "put into a tuple", span)
 		check_core_places_give_handle(state, world, part, found[i], span)
 		check_core_places_store_run(state, part, found[i])
 		i += 1

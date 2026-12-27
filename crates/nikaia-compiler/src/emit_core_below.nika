@@ -834,13 +834,13 @@ impl EmitState {
 		let boxed = self.boxed_bindings(world, pattern)
 		let mut read: Vec[String] = []
 		for each in self.emit_holes_names_read(world, host, guard) {
-			let name = escaped_name(each)
-			if boxed.contains(ref name) && !read.contains(ref name) {
-				read.push(name)
+			if boxed.contains(each) && !read.contains(each) {
+				read.push(each)
 			}
 		}
 		let mut out: String = ""
-		for name in read {
+		for each in read {
+			let name = escaped_name(each)
 			out.push_str(f"let {name} = nikaia_std::boxed::peek(&{name}); ")
 		}
 		return out

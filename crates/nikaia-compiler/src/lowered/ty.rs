@@ -488,6 +488,32 @@ pub(crate) fn parts_said_as_views(ty: &Ty, parts: &str) -> String {
     format!("whose {} are views", parts)
 }
 
+pub(crate) fn places_said_as_views(ty: &Ty, other: Option<&Ty>) -> Option<String> {
+    let against = match other { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if ty_shown(against) != ty_shown(ty) { return None; }
+    let parts = match ty {
+        Ty::Tuple(parts) => parts,
+        _ => return None,
+    };
+    let others = match against {
+        Ty::Tuple(others) => others,
+        _ => return None,
+    };
+    let ordinals = vec!["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
+    if (parts.len() as i64) > ordinals.len() as i64 { return None; }
+    let mut places: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let ordinals = ordinals;
+    let mut apart = false;
+    for ((part, beside), place) in parts.iter().zip(others.iter()).zip(ordinals.iter()) {
+        let viewed = holds_a_view(part);
+        if viewed != holds_a_view(beside) { apart = true; }
+        if viewed { places.push_in(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::place::Block); }
+    }
+    if !apart || !holds_a_view(against) { return None; }
+    let last = match places.pop() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if places.is_empty() { return Some(format!("whose {} part is a view", last)); }
+    Some(format!("whose {} and {} parts are views", nikaia_std::block::Text::from(places.join(", ")), last))
+}
+
 pub(crate) fn parts_said_as_own(parts: &str) -> String {
     if parts == "content" || parts == "result" { return format!("whose {} is its own", parts); }
     format!("whose {} are their own", parts)
@@ -501,7 +527,10 @@ pub fn spoken(ty: &Ty, other: Option<&Ty>) -> String {
     if holds_a_view(ty) {
         let mut out = if a_whole_view(ty) { format!("a view of {} `{}`", article_of(&written), written) } else { format!("{} `{}`", article_of(&written), written) };
         let parts = viewed_parts(ty);
-        if parts.is_some() { out.push_str(&format!(" {}", parts_said_as_views(ty, nikaia_std::index::or(parts, || "")))); }
+        if parts.is_some() {
+            let said = nikaia_std::index::or(places_said_as_views(ty, other), || parts_said_as_views(ty, nikaia_std::index::or(parts, || "")).into());
+            out.push_str(&format!(" {}", said));
+        }
         return out;
     }
     let timed = match ty {
