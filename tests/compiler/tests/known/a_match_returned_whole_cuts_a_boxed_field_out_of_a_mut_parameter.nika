@@ -1,0 +1,16 @@
+// Known defect: A returned `match` that hands on the boxed field of a `mut` parameter is an internal compiler error (NK1343) (#5215)
+
+struct Cell { value: i64, next: Cell? }
+fn tail(mut c: Cell) -> Cell? {
+	return match c.next {
+		null => null,
+		rest => rest,
+	}
+}
+fn main() throws {
+	let mut c = Cell { value: 1, next: Cell { value: 2, next: null } }
+	match tail(c) {
+		null => println("none"),
+		x => println(f"{x.value}"),
+	}
+}

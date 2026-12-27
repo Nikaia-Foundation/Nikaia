@@ -647,7 +647,7 @@ impl EmitState {
 	/// `std`'s hands its error bare.
 	fn caught_callee(ref self, world: ref EmitWorld, expr: ref Expr) -> String? {
 		match expr {
-			Expr::MethodCall { receiver, .. } => {
+			Expr::MethodCall { receiver, .. } | Expr::SafeMethod { receiver, .. } => {
 				let key = self.facts.method_callees.get(node_key(receiver)) ?? return null
 				return if self.own_contracts.functions.contains_key(key) { key.clone() } else {
 					null

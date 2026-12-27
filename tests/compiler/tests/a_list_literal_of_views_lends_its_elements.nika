@@ -1,0 +1,10 @@
+// A list literal of places lends them where the `let` declares a list of views (#4984).
+
+struct P { n: String }
+
+fn main() throws {
+	let own = [P { n: f"a{1}" }]
+	let views: Vec[ref P] = [own[0]]
+	println(views[0].n)
+	println(own[0].n)
+}

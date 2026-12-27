@@ -39,21 +39,22 @@ impl<'a, T> Open for &'a mut Box<T> {
 
 /// **The box of a recursive type** (ADR-327 D16), placed in the task's
 /// block or outside it, opens as `Box` does.
-impl<T> Open for crate::block::Boxed<T> {
+impl<T, const C: bool> Open for crate::block::Boxed<T, C> {
     type Out = T;
+    #[inline(always)]
     fn open(self) -> T {
         self.into_inner()
     }
 }
 
-impl<'a, T> Open for &'a crate::block::Boxed<T> {
+impl<'a, T, const C: bool> Open for &'a crate::block::Boxed<T, C> {
     type Out = &'a T;
     fn open(self) -> &'a T {
         self
     }
 }
 
-impl<'a, T> Open for &'a mut crate::block::Boxed<T> {
+impl<'a, T, const C: bool> Open for &'a mut crate::block::Boxed<T, C> {
     type Out = &'a mut T;
     fn open(self) -> &'a mut T {
         self
@@ -61,7 +62,7 @@ impl<'a, T> Open for &'a mut crate::block::Boxed<T> {
 }
 
 /// The emitted spelling: `let a = nikaia_std::boxed::open(a);`.
-#[inline]
+#[inline(always)]
 pub fn open<B: Open>(boxed: B) -> B::Out {
     boxed.open()
 }
@@ -97,21 +98,21 @@ impl<T> Peek for &mut Box<T> {
     }
 }
 
-impl<T> Peek for crate::block::Boxed<T> {
+impl<T, const C: bool> Peek for crate::block::Boxed<T, C> {
     type Inside = T;
     fn peek(&self) -> &T {
         self
     }
 }
 
-impl<T> Peek for &crate::block::Boxed<T> {
+impl<T, const C: bool> Peek for &crate::block::Boxed<T, C> {
     type Inside = T;
     fn peek(&self) -> &T {
         self
     }
 }
 
-impl<T> Peek for &mut crate::block::Boxed<T> {
+impl<T, const C: bool> Peek for &mut crate::block::Boxed<T, C> {
     type Inside = T;
     fn peek(&self) -> &T {
         self

@@ -1,0 +1,9 @@
+error[NK1139]: You're changing `v`, but it is a view of what `deep` was given, and a view only reads.
+   --> tests/a_change_to_a_list_a_call_lent_back_is_refused.nika:12:2
+    |
+ 12 | 	v.push(3)
+    |  ^
+    |
+    = note: `deep` hands back a part of its parameter `o` and doesn't keep it, so the list still belongs to whoever called.
+    = help: Change a copy: `deep(o).clone()`. Or let `deep` take the value for good: `keep o: In`.
+1 type error

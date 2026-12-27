@@ -1,4 +1,4 @@
-// Known defect: A local text put into a field written `ref String` of a returned value is an internal compiler error (#4872)
+// A returned value whose `ref String` field views a local text (#4872).
 
 struct V { s: ref String }
 

@@ -1,0 +1,32 @@
+// `let h = code` is another name for a lambda whose `let` writes its type: both are called (#4870).
+
+struct Tree { n: i64 }
+
+fn both(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	let h = code
+	let again = h
+	return h(1) * 100 + code(2) * 10 + again(3)
+}
+
+fn throwing(name: String) -> i64 throws {
+	let code: fn() -> i64 throws = fn() {
+		println(name)
+		name.bytes.len()
+	}
+	let h = code
+	return h() + code()
+}
+
+fn kept(tree: Tree) -> fn(i64) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	let h = code
+	return h
+}
+
+fn main() throws {
+	println(both(Tree { n: 2 }))
+	println(throwing("abc"))
+	let k = kept(Tree { n: 2 })
+	println(k(1))
+}

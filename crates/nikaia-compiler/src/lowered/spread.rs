@@ -61,7 +61,7 @@ pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar:
 pub fn spread_value(word: winnow_grammar::Symbol, expr: &Expr) -> Option<&Expr> {
     match expr {
         Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Variable(name, _) => { let name = *name; if name == word && args.len() == 1 { Some(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
+            Expr::Variable(name, _) => { let name = *name; if name == word && args.len() == 1 { Some(&&*unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
             _ => None,
         } },
         _ => None,

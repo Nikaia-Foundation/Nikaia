@@ -994,6 +994,13 @@ fn check_boxes_reads_in[H: CheckHost](
 				}
 			}
 		},
+		Expr::With { fields, .. } => {
+			for field in fields {
+				if field.value == null && world.words.resolve(field.name) == name {
+					count += 1
+				}
+			}
+		},
 		else => {},
 	}
 	if check_visit_has_holes(expr) {

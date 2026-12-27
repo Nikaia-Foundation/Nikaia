@@ -1117,7 +1117,7 @@ pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) ->
                     if (name == "Vec" || name == "Array") && !args.is_empty() { return (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(); }
                     let map = nikaia_std::index::or(name.rsplit("::").next(), || "");
                     if (map == "HashMap" || map == "BTreeMap") && args.len() == 2 {
-                        return Ty::Nullable(nikaia_std::block::Boxed::new(match match args.get(1) {
+                        return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(match match args.get(1) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown }));
