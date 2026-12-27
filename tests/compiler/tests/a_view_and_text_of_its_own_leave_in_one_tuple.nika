@@ -1,0 +1,65 @@
+// A tuple or a list handed back with one part a view of the parameter and one
+// part a call's own text (#5559): each part leaves as the kind it is
+// (ADR-text-representation-v2 D14). The call's text is moved in whole, so it
+// is no view of dropped text, and nothing is refused.
+struct Made {
+	name: String,
+}
+
+fn own(arg: String) -> String {
+	return f"<{arg}>"
+}
+
+fn made(n: i64) -> Made {
+	return Made { name: f"m{n}" }
+}
+
+fn names(n: i64) -> Vec[String] {
+	return [f"a{n}", f"b{n}"]
+}
+
+fn cloned(arg: String) -> (String, String) {
+	return (arg.trim(), arg.clone())
+}
+
+fn upper(arg: String) -> (String, String) {
+	return (arg.trim(), arg.to_uppercase())
+}
+
+fn called(arg: String) -> (String, String) {
+	return (arg.trim(), own(arg))
+}
+
+fn first_part(arg: String) -> (String, String) {
+	return (arg.clone(), arg.trim())
+}
+
+fn field(arg: String, n: i64) -> (String, String) {
+	return (arg.trim(), made(n).name)
+}
+
+fn taken_out(arg: String, n: i64) -> (String, String) {
+	return (arg.trim(), names(n).remove(0))
+}
+
+fn listed(arg: String) -> Vec[String] {
+	return [arg.trim(), arg.clone(), arg.to_uppercase(), own(arg)]
+}
+
+fn main() throws {
+	let (a, b) = cloned(" x ")
+	println(f"{a}|{b}|")
+	let (c, d) = upper(" x ")
+	println(f"{c}|{d}|")
+	let (e, f) = called(" x ")
+	println(f"{e}|{f}|")
+	let (g, h) = first_part(" x ")
+	println(f"{g}|{h}|")
+	let (i, j) = field(" x ", 3)
+	println(f"{i}|{j}|")
+	let (k, l) = taken_out(" x ", 3)
+	println(f"{k}|{l}|")
+	for one in listed(" x ") {
+		println(f"{one}|")
+	}
+}

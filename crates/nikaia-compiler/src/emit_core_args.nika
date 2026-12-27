@@ -25,6 +25,41 @@ fn emit_arg_pointer_code(found: ref EmitPointer?) -> i64 {
 	}
 }
 
+/// **The call of code being fitted to a type that allows more** (ADR-277 D7,
+/// #5427), awaited where the code pauses, in an `Ok` where the type says
+/// `throws` and the code cannot fail.
+fn emit_fitted_call(fit: ref FactCodeFit, code: String, args: String) -> String {
+	let waits = if fit.awaited { ".await" } else { "" }
+	let call = f"{code}({args}){waits}"
+	return if fit.in_ok { f"Ok({call})" } else { call }
+}
+
+/// The parameters of a closure around such code: `__nikaia_a0, __nikaia_a1`.
+fn emit_fitted_names(fit: ref FactCodeFit) -> String {
+	let mut names: Vec[String] = []
+	for n in 0..<fit.arity {
+		names.push(f"__nikaia_a{n}")
+	}
+	return names.join(", ")
+}
+
+/// **The kept closure of the shape a place asks for, around kept code that
+/// does less** (ADR-277 D7, D11, #5427), which stands in `__nikaia_kept`.
+fn emit_fitted_kept(fit: ref FactCodeFit, optional: bool, overlaps: bool) -> String {
+	let args = emit_fitted_names(fit)
+	let call = emit_fitted_call(fit, "(*__nikaia_kept)", args)
+	let body = if fit.pauses {
+		f"{{ let __nikaia_kept = __nikaia_kept.clone(); std::boxed::Box::pin(async move {{ {call} }}) as {emit_boxed_future_in(overlaps)}<'_, _> }}"
+	} else {
+		call
+	}
+	let made = f"nikaia_std::func::Kept(std::sync::Arc::new(move |{args}| {body}))"
+	if optional {
+		return f"match __nikaia_kept {{ Some(__nikaia_kept) => Some({made}), None => None }}"
+	}
+	return made
+}
+
 /// What a parameter of type `ty` is opened with when a view is lent inside its
 /// option (`ref String?` is an `Option<&str>`): empty where it is not a
 /// nullable view.
@@ -60,6 +95,9 @@ fn emit_arg_opening_inside(inner: ref Ty) -> String {
 			|| emit_base(name) == "Bytes"
 			|| name == "fs::Path" {
 			".as_deref()"
+		} else if name == "Vec" {
+			// `ref Vec[T]?` is an `Option<&[T]>` (#5498).
+			emit_run_opening()
 		} else {
 			".as_ref()"
 		},
@@ -311,6 +349,8 @@ fn emit_arg_opening_plain(ty: ref Ty) -> String {
 				|| emit_base(name) == "Bytes"
 				|| name == "fs::Path" {
 				".as_deref()"
+			} else if name == "Vec" {
+				emit_run_opening()
 			} else {
 				".as_ref()"
 			},
@@ -1102,6 +1142,7 @@ impl EmitState {
 		// **A kept function value is copied by the argument, not by its read**
 		// (#1031): only where it is handed over by value.
 		let copies = self.facts.kept_fn_copies.contains(node_key(arg))
+			&& !self.facts.fitted_code.contains_key(node_key(arg))
 			&& !self.facts.kept_functions.contains_key(node_key(arg))
 		if copies {
 			walk.uncopied = node_key(arg)
@@ -1196,6 +1237,11 @@ impl EmitState {
 		// **A variant without values is put in as a constant** (ADR-246 D6).
 		let constant = boxed_here && i < constant_mask.len() && constant_mask[i]
 		let boxed_end = if constant { "_or_constant" } else { "" }
+		// **The part the next pass fills** (ADR-tail-calls-v1 D2).
+		if self.emit_tail_is_hole(walk, arg) {
+			self.emit_tail_hole(walk, out, boxed_here, boxed_built, boxed_end)
+			return
+		}
 		// **In the block at hand** (#3865): no read of the running one.
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
 		// **Into a box the arm took apart** (ADR-views-v5 D36, #577).
@@ -1250,6 +1296,7 @@ impl EmitState {
 		// (a second call, a loop, a recursive call).
 		let hands_on_kept = emit_arg_is_variable(arg)
 			&& !self.facts.named_fn_values.contains_key(node)
+			&& !self.facts.fitted_code.contains_key(node)
 			&& self.keeps_code_at(method_callee?.clone() ?? callee.clone(), i)
 		// Part I 2.3: a plain value in a parameter the callee declares nullable.
 		let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node)
@@ -1285,7 +1332,11 @@ impl EmitState {
 		// for code handed to a parameter that changes what it captures
 		// (ADR-views-v5 D17): a lambda or other code lent `&mut`, a parameter of
 		// the same kind lent on, one lowered shared lent as code that is.
-		let changing_code = self.facts.changing_code_args.get(node) ?? 0
+		let mut changing_code = self.facts.changing_code_args.get(node) ?? 0
+		if changing_code > 0 && self.facts.fitted_run_code.contains_key(node) {
+			// Written as a lambda around the code (ADR-277 D7, #5427).
+			changing_code = 4
+		}
 		if changing_code == 3 {
 			out.push("&mut &*")
 		} else if changing_code == 4 || changing_code == 6 {
@@ -1413,7 +1464,13 @@ impl EmitState {
 			let opening = self.emit_arg_opening(world, callee, method_callee, i)
 			if opening != "" {
 				has_how = true
-				how = if opening == ".as_deref()" { ".map(std::ops::Deref::deref)" } else { "" }
+				how = if opening == ".as_deref()" {
+					".map(std::ops::Deref::deref)"
+				} else if opening == emit_run_opening() {
+					emit_run_whole()
+				} else {
+					""
+				}
 			}
 		}
 		// **A kept buffer's option is already the view** (#3405): `let t:
@@ -1422,6 +1479,25 @@ impl EmitState {
 		if has_how && self.emit_stmt_a_kept_name(world, walk, arg) {
 			has_how = false
 			how = ""
+		}
+		// **An option handed on as it is, at a list that may be absent**
+		// (#5498): it may be an `Option<&Vec<T>>` below (a `find`, a `?.`), so
+		// it is made the `Option<&[T]>` the callee takes. A proved name is put
+		// back as its option (`emit_expr_narrowed`), past the wrap it had.
+		let mut run_after = false
+		if !change && !emit_arg_is_null(arg) && (!has_how || before == "Some(") {
+			let views = self.facts.run_option_args[node]
+			if views != null
+				&& ((views ?? false)
+						|| self.emit_arg_opening(world, callee, method_callee, i)
+						== emit_run_opening()) {
+							if before == "Some(" {
+								run_after = self.facts.narrowed_reads.contains_key(node)
+							} else if before == "" {
+								has_how = true
+								how = emit_run_whole()
+							}
+						}
 		}
 		// **A plain value put into the option is lent inside it**: `Some(&value)`.
 		if before == "Some(" {
@@ -1694,6 +1770,9 @@ impl EmitState {
 		if !count {
 			out.push(after)
 		}
+		if run_after {
+			out.push(emit_run_whole())
+		}
 		// A kept function value copied from a place (#1031), where the
 		// argument hands it over: not lent, not lent as its closure.
 		let copied = copies && !lend && !change && !self.facts.kept_args.contains(node)
@@ -1920,6 +1999,33 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let node = node_key(arg)
+		// **Code that does less than the parameter's type allows, run by it**
+		// (ADR-277 D7, #5427): a closure of the type's shape that calls it. A
+		// kept value that pauses is owned by the closure, for the reason a
+		// kept value run at a pausing parameter is below (#2017); so is one
+		// made in the argument, once for all the calls.
+		let fit: FactCodeFit? = self.facts.fitted_run_code.get(node)?.clone()
+		if fit != null {
+			let args = emit_fitted_names(fit)
+			let word = if fit.pauses { "async " } else { "" }
+			let owned = fit.kept
+				&& (!emit_arg_names_a_place(arg) || (fit.pauses && host.overlaps_user_code()))
+			let mut code = EmitOut::empty()
+			walk.uncopied = node
+			self.emit_expr(world, walk, code, host, arg, depth, inside, scope)
+			walk.uncopied = -1
+			if owned {
+				out.push("{ let __nikaia_kept = (")
+				out.append(code)
+				out.push(f").clone(); {word}move |{args}| ")
+				out.push(emit_fitted_call(fit, "(*__nikaia_kept)", args))
+				out.push(" }")
+				return
+			}
+			let held = if fit.kept { f"(*{code.buf})" } else { code.buf.clone() }
+			out.push(f"{word}|{args}| {emit_fitted_call(fit, held, args)}")
+			return
+		}
 		// **Held by the keeps of the buffers it points into** (ADR-tether-v1 D12, D14):
 		// a view of text becomes a `Held`, a struct of views a `Holding`, and
 		// which one is the language below's to pick by the value's type.
@@ -3179,6 +3285,11 @@ impl EmitState {
 			&& self.emit_here_callee(world, func)
 		if here_call {
 			out.push("__here")
+		}
+		// The recursion beside a loop that starts again (ADR-tail-calls-v1 D5).
+		if walk.tail.adds.calls != ""
+			&& walk.tail.adds.calls == self.emit_call_callee(world, func) {
+			out.push("__calls")
 		}
 		out.push(path_types)
 		// **A hidden map parameter no argument fixes is filled here** (ADR-010
@@ -5832,7 +5943,7 @@ impl EmitState {
 			|| self.emit_filled_copy(world, walk, callee, base, index) != "" {
 			return null
 		}
-		return self.emit_call_types_written(world, walk, host, index)
+		return self.emit_call_types_written(world, walk, host, node_key(base), index)
 	}
 
 	/// **The types in a call's brackets**, `::<T>` as the callee's name takes
@@ -5842,6 +5953,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
 		host: ref H,
+		called: i64,
 		index: ref Expr,
 	) -> String? {
 		let mut types: Vec[String] = []
@@ -5849,7 +5961,23 @@ impl EmitState {
 			Expr::Tuple(parts, _) => parts.clone(),
 			else => [index.clone()],
 		}
+		let mut at: i64 = -1
 		for part in parts {
+			at += 1
+			// **Text an argument decides** (#5305) is left to the argument.
+			let open = self.facts.bracket_texts.get((called, at))
+			if open != null {
+				let read = emit_type_read(world.words, open ?? return null) ?? return null
+				types.push(self.emit_core_ty(
+					world,
+					walk,
+					host.crossings_are_possible(),
+					host.overlaps_user_code(),
+					read,
+					EmitLifetimes::Elided,
+				))
+				continue
+			}
 			match part {
 				Expr::Variable(name, _) => types.push(self.type_argument_named(
 					emit_text(world, name).clone(),
@@ -5918,7 +6046,7 @@ impl EmitState {
 		if signature_type_variables(signature).len() == 0 {
 			return null
 		}
-		return self.emit_call_types_written(world, walk, host, index)
+		return self.emit_call_types_written(world, walk, host, node_key(base), index)
 	}
 
 	/// **A type argument written as a bare name** (`f[Res](…)`,

@@ -42,6 +42,11 @@ comptime COMPARE_CONTAINERS: Array[ref String, 15] = [
 	"Seen",
 ]
 
+/// Whether a name is a primitive or a container the language itself compares.
+pub fn compares_by_itself(name: String) -> bool {
+	return COMPARE_PLAIN.contains(name) || COMPARE_CONTAINERS.contains(name)
+}
+
 /// The maps and sets not kept in order, which have no order.
 // What `.clone()` does not reach: a task's handle and a lock (#1245), and
 // the handles of a socket, a file, a child process, a channel's end and a
@@ -759,17 +764,19 @@ impl CheckState {
 		changed_from: i64,
 	) -> collections::BTreeSet[String] {
 		let mut lent: collections::BTreeSet[String] = collections::BTreeSet()
+		if !parts.values().any(fn(ty) { self.takes_away(world, ty) }) {
+			return lent
+		}
+		let ways = check_gives_back_ways(body)
 		for (name, ty) in parts {
 			if !self.takes_away(world, ty) {
 				continue
 			}
 			let mut taken = false
-			let mut at = 0
-			for handed in self.handed {
+			for (at, handed) in self.handed.iter().enumerate() {
 				if at >= from && compare_path_within(handed.path, name, f"{name}.") {
 					taken = true
 				}
-				at = at + 1
 			}
 			if !taken && !self.flow.parts_given_out.is_empty() {
 				let bound = self.binding(name)?.id ?? -1
@@ -777,16 +784,14 @@ impl CheckState {
 					(one.binding ?? -2) == bound
 				})
 			}
-			at = changed_from
-			while at < self.changed.len() {
-				if self.changed[at] == name {
+			for (at, changed) in self.changed.iter().enumerate() {
+				if at >= changed_from && changed == name {
 					taken = true
 				}
-				at = at + 1
 			}
 			if taken
-				|| check_gives_back(body, name, world.words)
-				|| self.gives_back_a_moving_field(world, body, name, ty)
+				|| check_gives_back(ways, name, world.words)
+				|| self.gives_back_a_moving_field(world, ways, name, ty)
 				|| compare_wrapped_by_the_tiers(body, name, world.words) {
 					continue
 				}
@@ -795,17 +800,17 @@ impl CheckState {
 		return lent
 	}
 
-	/// **A field the arm ends in that moves takes the part too** (#1092):
+	/// **A field the arm hands back that moves takes the part too** (#1092):
 	/// `A::Refuted(model) => model.values` moves the map out of `model`, so
-	/// `model` is bound as the value.
+	/// `model` is bound as the value; so does `return model.values` (#4694).
 	fn gives_back_a_moving_field(
 		ref self,
 		world: ref CheckWorld,
-		body: ref Expr,
+		ways: ref Vec[ref Expr],
 		name: String,
 		ty: ref Ty,
 	) -> bool {
-		for path in check_gives_back_parts(body, name, world.words) {
+		for path in check_gives_back_parts(ways, name, world.words) {
 			let mut at: Ty = ty.clone()
 			let mut known = true
 			for field in path {

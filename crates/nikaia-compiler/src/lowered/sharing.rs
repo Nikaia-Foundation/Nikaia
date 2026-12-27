@@ -11,6 +11,12 @@ pub enum Fallback {
     UnseenOrigin,
     ForeignFile,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Fallback {
+    fn heap(&self) -> usize {
+        match self { Self::PublicSignature => 0, Self::PublicField => 0, Self::UnseenCall => 0, Self::UnseenMethod => 0, Self::UncoveredArgument => 0, Self::UnseenOrigin => 0, Self::ForeignFile => 0 }
+    }
+}
 
 impl Fallback {
     pub fn as_str(self) -> String {
@@ -53,6 +59,12 @@ pub struct Decision {
     pub kept_its_lock: Option<String>,
     pub is_field: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Decision {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.fallback) + nikaia_std::__nikaia_deep_size!(self.duplications) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.copied_out) + nikaia_std::__nikaia_deep_size!(self.kept_its_lock) + nikaia_std::__nikaia_deep_size!(self.is_field)
+    }
+}
 
 impl Decision {
     pub fn undecided(&self) -> bool { self.fallback.is_some() }
@@ -67,12 +79,24 @@ pub struct Sharing {
     pub quiet: collections::BTreeSet<String>,
     pub kept: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Sharing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.decisions) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.counts) + nikaia_std::__nikaia_deep_size!(self.instancing) + nikaia_std::__nikaia_deep_size!(self.quiet) + nikaia_std::__nikaia_deep_size!(self.kept)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Instancing {
     pub instances: collections::BTreeSet<String>,
     pub values: collections::BTreeSet<String>,
     pub routes: collections::BTreeMap<i64, bool>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Instancing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.instances) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.routes)
+    }
 }
 
 pub fn no_instancing() -> Instancing { Instancing { instances: collections::BTreeSet::new(), values: collections::BTreeSet::new(), routes: collections::BTreeMap::new() } }
@@ -83,6 +107,12 @@ pub struct HandedOn {
     pub to: String,
     pub callee: String,
     pub node: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for HandedOn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.node)
+    }
 }
 
 impl Sharing {
@@ -229,6 +259,10 @@ pub(crate) fn a_held_value(ty: &Ty, name: &str, args: &[Ty]) -> Option<String> {
 }
 
 pub(crate) fn literal_type(expr: &Expr) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::LitStr { .. } => Some(String::from("String")),
         Expr::LitInterpolated { .. } => Some(String::from("String")),
@@ -236,8 +270,14 @@ pub(crate) fn literal_type(expr: &Expr) -> Option<String> {
         Expr::LitFloat(_, _) => Some(String::from("f64")),
         Expr::LitBool(_, _) => Some(String::from("bool")),
         Expr::LitChar(_, _) => Some(String::from("scalar")),
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); literal_type(expr) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -270,11 +310,21 @@ pub(crate) fn by_value_shared(ty: &Ty) -> bool {
 pub(crate) fn is_hull(name: &str) -> bool { name == "Shared" || name == "SharedMut" || name == "Locked" }
 
 pub(crate) fn holds_shared(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => name == "Shared" || name == "SharedMut" || any_holds_shared(args),
         Ty::Tuple(parts) => any_holds_shared(parts),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); holds_shared(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -305,6 +355,10 @@ pub(crate) fn shared_fields(ty: &Ty, asked: &Asked<'_, '_, '_>, walk: &mut Shari
 pub(crate) fn a_field_holds_shared(ledger: &Ledger) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledger.types.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { holds_shared(&field.ty) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn shared_fields_reached(ty: &Ty, asked: &Asked<'_, '_, '_>, seen: &mut collections::BTreeSet<String>, out: &mut Vec<(String, Ty)>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => {
             for arg in args.iter() { shared_fields_reached(arg, asked, seen, out); }
@@ -318,8 +372,14 @@ pub(crate) fn shared_fields_reached(ty: &Ty, asked: &Asked<'_, '_, '_>, seen: &m
             for variant in contract.variants.iter() { for field in variant.holds.iter() { shared_fields_reached(&field.ty, asked, seen, out); } }
         },
         Ty::Tuple(parts) => { for part in parts.iter() { shared_fields_reached(part, asked, seen, out); } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); shared_fields_reached(inner, asked, seen, out); },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -367,12 +427,24 @@ pub struct Handle {
     pub internal: bool,
     pub position: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Handle {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.internal) + nikaia_std::__nikaia_deep_size!(self.position)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Forced {
     pub key: String,
     pub why: String,
     pub fallback: Option<Fallback>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Forced {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.fallback)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -391,6 +463,12 @@ pub struct Slots {
     pub waited: Vec<String>,
     pub unresolved_wait: bool,
     pub kept: Vec<(String, String)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Slots {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared_here) + nikaia_std::__nikaia_deep_size!(self.handles) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.parent) + nikaia_std::__nikaia_deep_size!(self.forced) + nikaia_std::__nikaia_deep_size!(self.duplicated) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.held_together) + nikaia_std::__nikaia_deep_size!(self.copies) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.waited) + nikaia_std::__nikaia_deep_size!(self.unresolved_wait) + nikaia_std::__nikaia_deep_size!(self.kept)
+    }
 }
 
 impl Slots {
@@ -1108,6 +1186,12 @@ pub struct SharingWalk {
     pub fields_hold: bool,
     pub fields_of: collections::BTreeMap<String, Vec<(String, Ty)>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SharingWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.scope) + nikaia_std::__nikaia_deep_size!(self.library_keys) + nikaia_std::__nikaia_deep_size!(self.own_keys) + nikaia_std::__nikaia_deep_size!(self.moves) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.keep_holders) + nikaia_std::__nikaia_deep_size!(self.fields_asked) + nikaia_std::__nikaia_deep_size!(self.fields_hold) + nikaia_std::__nikaia_deep_size!(self.fields_of)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SharingMoves {
@@ -1121,6 +1205,12 @@ pub struct SharingMoves {
     pub put_arguments: collections::BTreeSet<String>,
     pub put_values: collections::BTreeSet<i64>,
     pub let_types: collections::BTreeMap<i64, Ty>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SharingMoves {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.stored) + nikaia_std::__nikaia_deep_size!(self.stored_fields) + nikaia_std::__nikaia_deep_size!(self.task_handles) + nikaia_std::__nikaia_deep_size!(self.pooled) + nikaia_std::__nikaia_deep_size!(self.put_statements) + nikaia_std::__nikaia_deep_size!(self.put_arguments) + nikaia_std::__nikaia_deep_size!(self.put_values) + nikaia_std::__nikaia_deep_size!(self.let_types)
+    }
 }
 
 pub fn sharing_moves_unknown() -> SharingMoves { SharingMoves { known: false, moved: collections::BTreeSet::new(), stored: collections::BTreeSet::new(), stored_fields: collections::BTreeSet::new(), task_handles: collections::BTreeSet::new(), pooled: collections::BTreeSet::new(), put_statements: collections::BTreeSet::new(), put_arguments: collections::BTreeSet::new(), put_values: collections::BTreeSet::new(), let_types: collections::BTreeMap::new() } }
@@ -1412,11 +1502,21 @@ pub(crate) fn result_slot(value: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut Sh
 }
 
 pub(crate) fn names_an_own_type(ty: &Ty, asked: &Asked<'_, '_, '_>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => asked.own.types.contains_key(nikaia_std::index::as_text(&name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { names_an_own_type(arg, asked) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); names_an_own_type(inner, asked) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { names_an_own_type(part, asked) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -1595,6 +1695,10 @@ pub(crate) fn sharing_admission(expr: Option<&Expr>, asked: &Asked<'_, '_, '_>, 
 }
 
 pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if !walk.moves.put_values.is_empty() && walk.moves.put_values.contains(&node_key(expr)) { a_value_is_kept(expr, &kept_reason("what is made here"), asked, walk); }
     match expr {
         Expr::Spawn { body, .. } => {
@@ -1603,7 +1707,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
                 if a_handle_by_value(&named, &walk) && (!walk.moves.known || walk.moves.task_handles.contains(&(node_key(body), nikaia_std::block::Text::from(named.to_string())))) { walk.slots.duplicates(&walk.function, &named, String::from("used by a `spawn` body, which takes a handle of its own")); }
                 a_crossing_reaches(&named, "a `spawn` body uses it, and a task runs on a thread of its own", None, asked, walk);
             }
-            sharing_expression(body, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again body;
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -1620,7 +1724,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             }
             if walk.variants.contains(nikaia_std::index::as_text(&path)) { for arg in args.iter() { a_handle_given(arg, asked, &format!("put into variant `{}`", path), walk); } }
             sharing_arguments(&SharingCall { callee, is_method: false, node: node_key(func) }, args, config, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(func, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again func;
         },
         Expr::MethodCall { .. } => { sharing_method(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
         Expr::SafeMethod { .. } => { sharing_method(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
@@ -1656,10 +1760,10 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             sharing_expression(lhs, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(rhs, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); sharing_expression(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Async(inner, id, within, admission, on) => {
             let inner = nikaia_std::boxed::open(inner); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission); let on = nikaia_std::boxed::open(on); let id = *id;
             sharing_option((within).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
@@ -1669,20 +1773,20 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             for named in names_used_by(inner, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and a task may run on a thread of its own", named), None); } }
             sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
         },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); sharing_expression(expr, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); sharing_expression(base, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); sharing_expression(base, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             sharing_expression(base, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(index, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again index;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             for named in names_used_by(value, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it and is read with `??`, which `std` answers for an atomically counted view only", named), Some(Fallback::UnseenMethod)); } }
             sharing_expression(value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(fallback, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again fallback;
         },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -1698,12 +1802,12 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             sharing_expression(start, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(end, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again end;
         },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             sharing_expression(value, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
-            sharing_expression(count, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => {
             for item in items.iter() {
@@ -1717,6 +1821,12 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             for at in 1..listed.len() as i64 { walk.slots.join(unsafe { nikaia_std::proven::read(&listed, (0) as usize) }, unsafe { nikaia_std::proven::read(&listed, (at) as usize) }); }
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -1778,8 +1888,8 @@ pub(crate) fn struct_field(owner: &str, literal: i64, field: &FieldInit, asked: 
 
 pub(crate) fn sharing_method(call: &Expr, asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
     let (receiver, method, args, config) = match call {
-        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), args, config) },
-        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), args, config) },
+        Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), &(args)[..], &(config)[..]) },
+        Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(asked.names.resolve(method).to_string()), &(args)[..], &(config)[..]) },
         _ => return,
     };
     if method == "get" && args.is_empty() { a_copy_out_of_the_lock(receiver, asked, walk); }
@@ -1831,6 +1941,12 @@ pub(crate) struct SharingCall {
     pub(crate) callee: Option<String>,
     pub(crate) is_method: bool,
     pub(crate) node: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SharingCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.is_method) + nikaia_std::__nikaia_deep_size!(self.node)
+    }
 }
 
 pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[ConfigArg], asked: &Asked<'_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, ty_of: &mut dyn ::core::ops::FnMut(&Type) -> Ty, walk: &mut SharingWalk) {
@@ -1956,6 +2072,12 @@ pub(crate) struct Described {
     pub(crate) key: String,
     pub(crate) params: Vec<(String, Ty)>,
     pub(crate) keeps: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Described {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.keeps)
+    }
 }
 
 pub(crate) fn parameters_of(callee: Option<&str>, asked: &Asked<'_, '_, '_>, own_keys: &mut collections::BTreeMap<String, String>, library_keys: &mut collections::BTreeMap<String, String>) -> Option<Described> {

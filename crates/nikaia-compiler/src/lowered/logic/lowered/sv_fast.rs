@@ -7,12 +7,24 @@ pub enum SvFastEnd {
     Sat(collections::BTreeMap<String, i64>),
     Skip,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvFastEnd {
+    fn heap(&self) -> usize {
+        match self { Self::Unsat => 0, Self::Sat(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Skip => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvFastRun {
     pub(crate) end: SvFastEnd,
     pub(crate) work: i64,
     pub(crate) path: &'static str,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvFastRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.work) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -23,6 +35,12 @@ pub(crate) struct SvFastBound {
     pub(crate) col1: u32,
     pub(crate) k1: i64,
     pub(crate) constant: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvFastBound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.col0) + nikaia_std::__nikaia_deep_size!(self.k0) + nikaia_std::__nikaia_deep_size!(self.col1) + nikaia_std::__nikaia_deep_size!(self.k1) + nikaia_std::__nikaia_deep_size!(self.constant)
+    }
 }
 
 pub(crate) fn sv_fast_skip() -> SvFastRun { SvFastRun { end: SvFastEnd::Skip, work: 0, path: "" } }
@@ -174,6 +192,12 @@ pub(crate) struct SvDistSmall {
     pub(crate) dists: [i64; 9],
     pub(crate) preds: [i64; 9],
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDistSmall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.dists) + nikaia_std::__nikaia_deep_size!(self.preds)
+    }
+}
 
 impl SvDist for SvDistSmall {
     fn dist(&self, node: i64) -> i64 { *nikaia_std::index::get(&self.dists, nikaia_std::index::at(node)) }
@@ -188,6 +212,12 @@ impl SvDist for SvDistSmall {
 pub(crate) struct SvDistWide {
     pub(crate) dists: Vec<i64>,
     pub(crate) preds: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDistWide {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.dists) + nikaia_std::__nikaia_deep_size!(self.preds)
+    }
 }
 
 impl SvDist for SvDistWide {
@@ -204,6 +234,12 @@ pub(crate) struct SvEdge {
     pub(crate) from: i64,
     pub(crate) to: i64,
     pub(crate) w: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEdge {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.w)
+    }
 }
 
 pub(crate) fn sv_fast_edge(b: &SvFastBound, zero: i64) -> Option<SvEdge> {

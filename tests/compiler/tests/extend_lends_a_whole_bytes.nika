@@ -1,0 +1,177 @@
+// `extend` copies the bytes of a whole `Bytes`, so it lends it, as it lends
+// a cut (#5584, ADR-views-v5 D2): in one function and through one, out of a
+// name, a field, an element, a tuple, a mapped file and a choice between
+// them, into a list, a hash set and a B-tree set.
+use std::collections
+use std::fs
+
+struct Held {
+	b: Bytes,
+	other: Bytes,
+}
+
+impl Held {
+	fn put(self, mut into: Vec[u8], first: bool) {
+		into.extend(self.b)
+		into.extend(if first { self.b } else { self.other })
+	}
+}
+
+struct Rows {
+	out: Vec[Vec[u8]],
+	b: Bytes,
+	at: i64,
+}
+
+impl Rows {
+	fn next(mut self) -> i64 {
+		self.at += 1
+		return self.at - 1
+	}
+
+	fn own(mut self) {
+		self.out[0].extend(self.b)
+	}
+}
+
+trait Sink {
+	fn put(mut self, piece: Bytes)
+}
+
+struct Flat {
+	out: Vec[u8],
+}
+
+impl Sink for Flat {
+	fn put(mut self, piece: Bytes) {
+		self.out.extend(piece)
+	}
+}
+
+fn through[S: Sink](mut sink: S, piece: Bytes) {
+	sink.put(piece)
+}
+
+fn field(mut into: Vec[u8], h: Held) {
+	into.extend(h.b)
+}
+
+fn element(mut into: Vec[u8], all: Vec[Bytes]) {
+	into.extend(all[0])
+	for one in all {
+		into.extend(one)
+	}
+}
+
+fn in_a_tuple(mut into: Vec[u8], pair: (Bytes, i64)) {
+	into.extend(pair.0)
+}
+
+fn mapped_in(mut into: Vec[u8], file: fs::Mapped) {
+	into.extend(file)
+}
+
+fn chosen(mut into: Vec[u8], n: i64, p: Bytes, h: Held) {
+	into.extend(match n {
+		0 => p,
+		else => h.other,
+	})
+}
+
+fn hashed(mut into: collections::HashSet[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+fn sorted(mut into: collections::BTreeSet[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+fn chosen_sorted(mut into: collections::BTreeSet[u8], n: i64, p: Bytes, h: Held) {
+	into.extend(if n == 0 { p } else { h.other })
+}
+
+fn if_set(mut into: Vec[u8], p: Bytes?) {
+	if p != null {
+		into.extend(p)
+		into.extend(p)
+	}
+}
+
+fn main() throws {
+	let p = Bytes([97, 98, 99])
+	let h = Held { b: Bytes([1, 2]), other: Bytes([3]) }
+
+	let mut v: Vec[u8] = []
+	v.extend(p)
+	for _ in 0..<2 {
+		v.extend(p)
+	}
+	v.extend(h.b)
+	println(f"{v.len()} {p.len()} {h.b.len()}")
+
+	let mut w: Vec[u8] = []
+	field(w, h)
+	h.put(w, true)
+	h.put(w, false)
+	println(f"{w.iter().join(" ")} | {h.b.len()} {h.other.len()}")
+
+	let all = [p.clone(), Bytes([7])]
+	let pair = (Bytes([8, 9]), 5)
+	let mut x: Vec[u8] = []
+	element(x, all)
+	in_a_tuple(x, pair)
+	chosen(x, 0, p, h)
+	chosen(x, 1, p, h)
+	x.extend(if x.is_empty() { p } else { h.b })
+	println(f"{x.iter().join(" ")} | {all.len()} {pair.0.len()} {p.len()}")
+
+	let mut rows = Rows { out: [[], []], b: Bytes([1, 2]), at: 0 }
+	rows.own()
+	rows.out[rows.out.len() - 1].extend(rows.b)
+	rows.out[rows.next()].extend(p)
+	rows.out[rows.next()].extend(if rows.at == 0 { rows.b } else { p })
+	println(f"{rows.out[0].len()} {rows.out[1].len()} {rows.b.len()} {p.len()}")
+
+	let mut flat = Flat { out: [] }
+	flat.put(p)
+	through(flat, p)
+	println(f"{flat.out.len()} {p.len()}")
+
+	let mut open = []
+	open.extend(p)
+	open.extend(p)
+	println(f"{open.len()} {p.len()}")
+
+	let mut a: collections::HashSet[u8] = collections::HashSet()
+	let mut b: collections::BTreeSet[u8] = collections::BTreeSet()
+	a.extend(p)
+	hashed(a, p)
+	hashed(a, h.b)
+	b.extend(p)
+	sorted(b, p)
+	sorted(b, h.b)
+	println(f"{a.len()} {b.iter().join(" ")} | {p.len()} {h.b.len()}")
+
+	let mut c: collections::BTreeSet[u8] = collections::BTreeSet()
+	chosen_sorted(c, 0, p, h)
+	chosen_sorted(c, 1, p, h)
+	c.extend(if c.is_empty() { p } else { h.b })
+	println(f"{c.iter().join(" ")} | {p.len()} {h.b.len()} {h.other.len()}")
+
+	let some: Bytes? = p
+	let mut y: Vec[u8] = []
+	if_set(y, some)
+	if some != null {
+		y.extend(some)
+		a.extend(some)
+		println(f"{y.len()} {some.len()}")
+	}
+
+	let root = fs::scratch()
+	fs::write("bytes", root, "mmap")
+	let file = fs::map("bytes", root)
+	let mut read: Vec[u8] = []
+	mapped_in(read, file)
+	read.extend(file)
+	println(f"{read.len()} {file.len()}")
+}

@@ -484,8 +484,7 @@ impl CheckState {
         let root = a_root_segment(path);
         let given = nikaia_std::index::or(self.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false);
         let a_view = !given && self.a_changing_view(&root);
-        for repeat in self.repeats.iter() { if repeat.what == "lambda" && !a_view { return; } }
-        if self.scope.is_empty() { return; }
+        if self.scope.is_empty() || !a_view && self.captured_by_a_lambda(&root) { return; }
         let frame = (*unsafe { nikaia_std::proven::read(&self.scope, (nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1)) as usize) }).copy_owned();
         let mut found: Vec<(String, i64)> = vec![];
         for (name, _) in parts.iter() {
@@ -518,7 +517,7 @@ impl CheckState {
                 at = -1;
             }
             any = true;
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, subject_binding, handed: at, given_out, until, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, from, choices: self.branch.copy_owned(), whole: true });
+            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, subject_binding, handed: at, given_out, until, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, lambda: self.lambda_around(), from, choices: self.branch.copy_owned(), whole: true });
         }
         if !any { return; }
         let mut values: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -599,7 +598,7 @@ impl CheckState {
         }
         for (taken, handed, stand_in) in takes {
             self.facts.taken_parts.insert(taken.node, nikaia_std::block::Text::from(stand_in.to_string()));
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, from: -1, choices: vec![], whole: false });
+            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, lambda: self.lambda_around(), from: -1, choices: vec![], whole: false });
         }
         true
     }
@@ -627,17 +626,27 @@ impl CheckState {
 }
 
 pub(crate) fn check_reads_list_of_runs(on: &Ty) -> bool {
+    let mut on = on;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     let item: Ty = match on {
         Ty::Named { name, args, .. } => { if name == "Vec" && args.len() == 1 || name == ARRAY && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
         Ty::Pointed { item, slice, .. } => {
             let item = nikaia_std::boxed::open(item); let slice = *slice;
-            if slice { item.clone() } else { return check_reads_list_of_runs(item); }
+            if slice { item.clone() } else { return break '__nikaia_again item; }
         },
         _ => return false,
     };
     match item {
         Ty::Named { ref name, .. } => name == "Bytes" || name == "Vec",
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            on = __nikaia_next;
+        }
     }
 }
 

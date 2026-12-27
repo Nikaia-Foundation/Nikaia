@@ -210,7 +210,10 @@ impl CheckState {
 			}
 			let left = held.leaves.iter().any(fn(at) { at < taken.from })
 				|| self.ways_out.iter().any(fn(way) {
-					way.how == "return" && way.at > held.from && way.at < taken.from
+					way.how == "return"
+						&& way.lambda < 0
+						&& way.at > held.from
+						&& way.at < taken.from
 				})
 			if !left {
 				return true
@@ -247,9 +250,37 @@ impl CheckState {
 		}
 	}
 
+	/// The innermost lambda the walk stands in, by where its names begin in
+	/// `scope`; -1 outside any.
+	fn lambda_around(ref self) -> i64 {
+		let mut found: i64 = -1
+		for around in self.repeats {
+			if around.what == "lambda" {
+				found = around.frame
+			}
+		}
+		return found
+	}
+
+	/// Whether a lambda around the walk captures `name`: it is bound outside
+	/// it, and the lambda may run again. A lambda's own parameter is not.
+	fn captured_by_a_lambda(ref self, name: String) -> bool sync {
+		return self.lambda_around() > self.frame_of(name)
+	}
+
+	/// **Where a lambda ends** (ADR-views-v5 D33): the parts taken out of its
+	/// own parameters must be back by `end`, as a function's by its end.
+	fn a_lambda_ends(ref mut self, lambda: i64, end: i64) sync {
+		for mut out in self.parts_out {
+			if out.lambda == lambda && out.ends < 0 {
+				out.ends = end
+			}
+		}
+	}
+
 	/// A way out of the function, or a call that can fail, where the walk stands
-	/// (`NK2108`). Not inside a lambda: its `return` leaves the lambda, and what
-	/// it calls is the lambda's.
+	/// (`NK2108`). Inside a lambda its `return` leaves the lambda, and what it
+	/// calls is the lambda's: `lambda` says which.
 	fn a_way_out(ref mut self, how: String, word: String, span: ref Span) sync {
 		self.a_way_out_at(how, word, span, span.start as i64)
 	}
@@ -278,11 +309,6 @@ impl CheckState {
 		span: ref Span,
 		leaves: i64,
 	) sync {
-		for around in self.repeats {
-			if around.what == "lambda" {
-				return
-			}
-		}
 		let mut loop_frame: i64 = -1
 		let mut in_loop: i64 = -1
 		let mut at = self.repeats.len()
@@ -304,6 +330,7 @@ impl CheckState {
 			span: span.clone(),
 			loop_frame: loop_frame,
 			in_loop: in_loop,
+			lambda: self.lambda_around(),
 		})
 	}
 
@@ -312,7 +339,8 @@ impl CheckState {
 	/// to something that keeps it. What stands in the place meanwhile: empty
 	/// where the type's empty value does, the stand-in otherwise; `null` where
 	/// `path` is no such part, or no stand-in exists, and the hand-over stays
-	/// what it was. Not inside a lambda, which is a function of its own; of
+	/// what it was. Not of a name a lambda around captures, which may run
+	/// again; a lambda's own `mut` parameter is a function's (#4697); of
 	/// `self` only where the method takes `mut self` (ADR-views-v5 D3, #1208).
 	fn a_part_taken_out(
 		ref self,
@@ -323,12 +351,10 @@ impl CheckState {
 		if !path.contains(".") && !path.contains("[") {
 			return null
 		}
-		for around in self.repeats {
-			if around.what == "lambda" {
-				return null
-			}
-		}
 		let root = a_root_segment(path)
+		if self.captured_by_a_lambda(root) {
+			return null
+		}
 		if root == "self" {
 			if !self.changing_self {
 				return null
@@ -438,9 +464,7 @@ impl CheckState {
 		to: String,
 		span: ref Span,
 	) -> CheckFinding? sync {
-		if to.starts_with("bound to")
-			|| to.starts_with("assigned")
-			|| to.starts_with("written into") {
+		if to.starts_with("bound to") || to.starts_with("lent to a name") {
 			return null
 		}
 		if self.task_bindings.len() > 0 || !self.takes_away(world, ty.unseen()) {
@@ -458,11 +482,9 @@ impl CheckState {
 		// that is known only once the tuple's own slot is, so its `NK1131`
 		// waits for the body's end (`element_parts_in_tuples_said`).
 		// And one given to `??` (#4597), which moves it as they do.
+		// A field a `??` reads, `ps[at].code ?? return null`, is asked there.
 		let to_a_fallback = to == "moved by `??`"
-		let mut peeling = to.starts_with("stored in")
-			|| to.starts_with("passed to")
-			|| to.starts_with("put into a tuple")
-			|| to_a_fallback
+		let mut peeling = !to.starts_with("given to `??`")
 		while peeling {
 			match element {
 				Expr::Field { base, name, .. } => {
@@ -476,21 +498,15 @@ impl CheckState {
 		}
 		match element {
 			Expr::Index { base, index, .. } => {
-				if !self.facts.list_indices.contains(node_key(base)) {
+				if !self.facts.list_indices.contains(node_key(base))
+					|| self.facts.bytes_cuts.contains(node_key(element)) {
 					return null
 				}
 				// **The list may be an element itself** (#4927): `b[0][0]`,
 				// `b[0].cells[0]`, `rows()[0]`. Nothing else asks about such
 				// a one, whoever holds the outer list.
-				match dotted_path(world, base) {
-					null => {
-						list = written_expression(world.words, base)
-						inside = true
-					},
-					path => {
-						list = path.clone()
-					},
-				}
+				inside = dotted_path(world, base) == null
+				list = dotted_path(world, base) ?? written_expression(world.words, base)
 				at = match index {
 					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
 						f"{n}"
@@ -501,16 +517,17 @@ impl CheckState {
 			},
 			else => return null,
 		}
-		let root = self.rooted_at(world, element) ?? ""
-		if root == "" && !inside {
-			return null
-		}
-		// A lent list's element is `NK1131`'s already (#738), but for a `??`.
-		if !to_a_fallback
-			&& !inside
-			&& self.ended_binding_read(element) == null
-			&& (root == "self" || self.lent_here(root)) {
-			return null
+		// **A list no name holds** (#5563), `names(n)[0]`: nobody lent it, so
+		// no other rule asks, and what it keeps is gone with the statement.
+		if !inside && !takes_a_made_list(element) {
+			let root = self.rooted_at(world, element) ?? return null
+			// A lent list's element is `NK1131`'s already (#738), but for a
+			// `??`.
+			if !to_a_fallback
+				&& self.ended_binding_read(element) == null
+				&& (root == "self" || self.lent_here(root)) {
+				return null
+			}
 		}
 		let element_read = f"{list}[{at}]"
 		let read = f"{element_read}{fields}"
@@ -526,6 +543,67 @@ impl CheckState {
 				f"Write `{read}.clone()` for a copy."
 			},
 		)
+	}
+
+	/// **A value handed back that is an element of a list no name holds, or a
+	/// part of any list's element** (#5563): `return names(n)[0]`, `return
+	/// v[0].name`. What the list keeps is lent, so text is asked as the view
+	/// it is, `NK1104`, also where the result takes both kinds of text: the
+	/// list is gone when the caller has it. Anything else is `NK1131`. An
+	/// element of a named list, `v[0]`, is asked before
+	/// (`check_core_leaves_an_owned_element_handed_back`).
+	fn elements_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		want: ref Ty,
+		value: ref Expr,
+		keeper: String,
+		span: ref Span,
+		message: fn(ref String, ref String) -> String sync,
+	) sync {
+		for leaf in self.value_leaves(world, value) {
+			if a_whole_named_element(leaf) {
+				continue
+			}
+			let ty = (self.arm_type_of(leaf) ?? found.clone()).unseen()
+			let at = check_span_at(world, leaf, span)
+			let refusal = self.an_element_refused(world, leaf, ty, "handed back", at) ?? continue
+			let a_text = is_text_type(ty) || match ty {
+				Ty::Nullable(inner) => is_text_type(inner),
+				else => false,
+			}
+			if !a_text {
+				self.findings.push(refusal)
+				continue
+			}
+			let either = self.flow.expected_either
+			self.flow.expected_either = false
+			let lent = view_of_type(ty)
+			self.expect_kept_moved(world, lent, want, leaf, keeper, span, at, "returns", message)
+			self.flow.expected_either = either
+		}
+	}
+
+	/// Whether a value handed back reads, through `?.`, what a list or a map
+	/// nothing names lends (`dropped_reaches`).
+	fn views_a_dropped_reach(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		for leaf in self.value_leaves(world, value) {
+			let read = match leaf {
+				Expr::Coalesce { value: first, fallback, .. } => self.views_a_dropped_reach(
+					world,
+					first,
+				)
+					|| self.views_a_dropped_reach(world, fallback),
+				Expr::SafeField { base, .. } => self.flow.dropped_reaches.contains(node_key(base))
+					|| self.views_a_dropped_reach(world, base),
+				else => false,
+			}
+			if read {
+				return true
+			}
+		}
+		return false
 	}
 
 	/// **The parts of a list's element put into a tuple no view slot lent**
@@ -1064,6 +1142,10 @@ impl CheckState {
 		while at < self.ways_out.len() as i64 {
 			let way = self.ways_out[at]
 			at = at + 1
+			// A lambda's own ways out leave the lambda.
+			if way.lambda >= 0 {
+				continue
+			}
 			if choices_apart(taking.choices, way.choices) {
 				continue
 			}
@@ -1134,6 +1216,7 @@ impl CheckState {
 			view: view,
 			frame: frame,
 			ends: -1,
+			lambda: self.lambda_around(),
 			from: -1,
 			choices: [],
 			whole: false,
@@ -1778,6 +1861,7 @@ impl CheckState {
 					|| (out.frame >= 0 && way.loop_frame >= 0 && way.loop_frame <= out.frame)
 				if after
 					&& leaves
+					&& way.lambda == out.lambda
 					&& !choices_apart(taking_choices, way.choices)
 					&& before_the_end {
 					ahead.push((way.at, way.seq, at))
@@ -1904,7 +1988,8 @@ impl CheckState {
 		// **A view is named with the place it stands for** (ADR-views-v5 D19).
 		let a_view = out.frame >= 0
 		let mut named: String = f"`{subject}`"
-		let mut left: String = "the function"
+		let whole = if out.lambda >= 0 { "the lambda" } else { "the function" }
+		let mut left: String = whole
 		if a_view {
 			named = f"`{subject}`, {out.view},"
 			left = "its block"
@@ -1980,6 +2065,9 @@ impl CheckState {
 			})
 		let back = if part_assigned { "" } else { " (or the part)" }
 		let mut help: String = f"Assign `{subject}`{back} before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
+		if out.lambda >= 0 {
+			help = f"Assign `{subject}`{back} before the lambda is left{tail}."
+		}
 		if of_self {
 			let back = if subject == "self" { part.clone() } else { f"`{subject}`" }
 			help = f"Assign {back} before the method is left{tail}, or take `keep self` and hand the value back."
@@ -2472,11 +2560,8 @@ impl CheckState {
 		}
 		// Not from outside a lambda around: the lambda captures it, and a
 		// capture cannot be given away (it may run again).
-		let bound = self.frame_of(name)
-		for around in self.repeats {
-			if around.what == "lambda" && around.frame > bound {
-				return false
-			}
+		if self.captured_by_a_lambda(name) {
+			return false
 		}
 		let local = self.binding(name) ?? return false
 		return clone_of_a_let(local)
@@ -4316,4 +4401,37 @@ fn walked_assigns_a_name(
 		}
 	}
 	return false
+}
+
+/// Whether a place is read out of a value nothing names: the result of a call
+/// or a literal, `names(n)[0]`, `bag(n).items[0]` (#5563).
+fn takes_a_made_list(place: ref Expr) -> bool sync {
+	return match place {
+		Expr::Field { base, .. } => takes_a_made_list(base),
+		Expr::Index { base, .. } => takes_a_made_list(base),
+		Expr::Try(inner, _) => takes_a_made_list(inner),
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
+		Expr::ListLit { .. } => true,
+		else => false,
+	}
+}
+
+/// Whether a value is an element, or a part of one, of a list read out of a
+/// value nothing names: `names(n)[0]`, `mades(n)[0].name`.
+fn a_made_lists_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => a_made_lists_element(base),
+		Expr::Index { base, .. } => takes_a_made_list(base),
+		else => false,
+	}
+}
+
+/// Whether a value is an element of a list a name holds, `v[0]` or `h.v[0]`,
+/// read whole.
+fn a_whole_named_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Index { base, .. } => a_name_or_a_field(base) && !takes_a_made_list(base),
+		else => false,
+	}
 }

@@ -7,6 +7,12 @@ pub enum CliCommandsRefusal {
     Refused(String),
     Failed(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CliCommandsRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Host => 0, Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl CliCommandsRefusal {
     pub fn message(&self) -> String {
@@ -95,6 +101,12 @@ pub struct CliDescribed {
     pub promises: bool,
     pub proposed: i64,
     pub narrow: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CliDescribed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.adopted) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.promises) + nikaia_std::__nikaia_deep_size!(self.proposed) + nikaia_std::__nikaia_deep_size!(self.narrow)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

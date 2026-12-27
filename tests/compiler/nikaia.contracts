@@ -74,12 +74,14 @@ signature = "(ref self, keep name: String) -> i64"
 [fn."Nest::close"]
 pub = true
 panics = true
+reaches = ["stack"]
 touches = ["file('/dev/null') read"]
 signature = "(ref mut self, k: i64) -> String"
 
 [fn."Nest::open"]
 pub = true
 panics = true
+reaches = ["stack"]
 touches = ["file('/dev/null') read"]
 provenance = "untrusted"
 signature = "(ref mut self, k: i64) -> String"
@@ -143,6 +145,32 @@ signature = "(ref self) -> i64"
 pub = true
 keeps = ["text"]
 signature = "(ref self, keep text: String) -> i64"
+
+[fn."TraitViewBesideLast::put"]
+keeps = ["e"]
+panics = false
+touches = []
+views = ["self: borrowed", "e: borrowed"]
+signature = "(ref mut self, keep e: ref TraitViewBesideItem)"
+
+[fn."TraitViewBesideLast::total"]
+panics = false
+touches = []
+views = ["self: borrowed"]
+signature = "(ref self) -> i64"
+
+[fn."TraitViewBesideLent::see"]
+pub = true
+signature = "(ref self, e: ref TraitViewBesideItem)"
+
+[fn."TraitViewBesideSink::put"]
+pub = true
+keeps = ["e"]
+signature = "(ref self, keep e: ref TraitViewBesideItem)"
+
+[fn."TraitViewBesideSink::total"]
+pub = true
+signature = "(ref self) -> i64"
 
 [fn."VariantBesideStream::ident"]
 pub = true
@@ -226,7 +254,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
-reaches = ["readiness", "tasks", "timers"]
+reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
 [fn."cycle_pong"]
@@ -234,7 +262,7 @@ pub = true
 sync = true
 locks = "?"
 panics = true
-reaches = ["readiness", "tasks", "timers"]
+reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(n: i64, known: fn(ref String) -> i64? sync) -> i64"
 
 [fn."derived_take"]
@@ -307,7 +335,6 @@ signature = "(dirs: Vec[String], leave: Vec[String], part: i64, parts: i64)"
 [fn."function_field_beside"]
 pub = true
 sync = "inferred"
-throws = ["?"]
 reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
@@ -471,6 +498,7 @@ signature = "(one: MethodBeside, tag: String) -> String"
 pub = true
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(mut b: Branching)"
 
@@ -812,6 +840,14 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["text: borrowed"]
 signature = "[S: TraitKeepBesideSink](mut sink: S, text: String) -> i64"
 
+[fn."trait_view_beside_feed"]
+pub = true
+keeps = ["es"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+views = ["es: borrowed"]
+signature = "[S: TraitViewBesideSink](mut s: S, keep es: ref Vec[TraitViewBesideItem])"
+
 [fn."two_beside"]
 pub = true
 sync = true
@@ -830,6 +866,7 @@ signature = "(reason: ref String) -> bool"
 sync = "inferred"
 keeps = ["pat"]
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(mut s: VariantBesideStream, keep pat: VariantBesidePattern) -> VariantBesidePattern"
 
@@ -837,6 +874,7 @@ signature = "(mut s: VariantBesideStream, keep pat: VariantBesidePattern) -> Var
 pub = true
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 signature = "(mut s: VariantBesideStream) -> VariantBesidePattern"
 
@@ -877,12 +915,18 @@ types = ["Item"]
 
 [trait."TraitKeepBesideSink"]
 
+[trait."TraitViewBesideLent"]
+
+[trait."TraitViewBesideSink"]
+
 [impl."PackageTraitNamed for PackageTraitHolder"]
 
 [impl."Store[T] for StoreShelf[T]"]
 
 [impl."Tally for TallyMarks"]
 types = ["Item = i64"]
+
+[impl."TraitViewBesideSink for TraitViewBesideLast"]
 
 [type."BesideHolder"]
 pub = true
@@ -1135,6 +1179,23 @@ fields = ["code: String", "help: String?"]
 compares = true
 equates = true
 hashes = true
+
+[type."TraitViewBesideItem"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."TraitViewBesideLast"]
+pub = true
+fields = ["pub last: ref TraitViewBesideItem"]
+compares = true
+equates = true
+hashes = true
+copies = true
+tethered = ["last"]
 
 [type."VariantBesidePattern"]
 pub = true

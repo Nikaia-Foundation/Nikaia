@@ -20,7 +20,7 @@ use std::node_id
 /// their receiver only (`tier_beside_views`, #585), the structs a grammar's
 /// `members[S]` fills (`tier_beside_members`, #4619), what the methods of the
 /// packages it depends on hand back (`TierAsk.beneath`, #4656), and the
-/// function fields that change or keep what they are handed
+/// function fields, with what each parameter takes
 /// (`tier_code_fields`, #4963).
 pub struct TierBeside {
 	pub fields: collections::BTreeMap[String, Vec[FieldContract]],
@@ -30,7 +30,7 @@ pub struct TierBeside {
 	pub views: collections::BTreeSet[String],
 	pub beneath: collections::BTreeMap[String, bool],
 	pub members: collections::BTreeSet[String],
-	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[bool])]],
+	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
 }
 
 /// What `files` read of each other, read before any of them is decided, so

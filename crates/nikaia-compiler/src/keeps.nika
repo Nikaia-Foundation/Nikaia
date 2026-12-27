@@ -89,6 +89,10 @@ pub struct KeepsBody {
 	/// file's structs as `Log.lines`. Written `String`, each owns by its
 	/// declaration, so what is stored there is kept (ADR-views-v5 D2).
 	pub lasting: collections::BTreeSet[String],
+	/// **The arguments the checker found only read** (#5584,
+	/// `CheckMethodCalls.lent_bytes`): a whole `Bytes` for `extend`, whose
+	/// bytes are copied, as a cut's are.
+	pub lent_bytes: collections::BTreeSet[i64],
 	/// **The file the body is in**, for the types of the variant parts an
 	/// arm binds (#3716): handing on one that copies takes nothing.
 	pub view: ref ParsedView,
@@ -291,6 +295,7 @@ fn keeps_without(context: ref KeepsBody, hidden: collections::BTreeSet[String]) 
 			(each.0.clone(), each.1.clone())
 		}).collect(),
 		lasting: context.lasting.clone(),
+		lent_bytes: context.lent_bytes.clone(),
 		view: context.view,
 	}
 }
@@ -2508,7 +2513,7 @@ fn classify(
 		// `p.node ?? ..` does: `match a.node { x => x }` moves the field out.
 		Expr::Match { value, arms, .. } => {
 			if parameter_named(value, interner, context) == null {
-				if part_of_a_parameter(value, interner, context, own, library) != null
+				if part_of_a_parameter(value, interner, context, own, library, walk.parts) != null
 					&& an_arm_hands_on_what_it_binds(
 						value,
 						arms,
@@ -2523,7 +2528,7 @@ fn classify(
 				// **What an arm binds of a part of a parameter is a part of
 				// the parameter** (#2417), as it is for the whole one below:
 				// `match n.v { V::S(s) => out.push(s) }` keeps `n`.
-				let part = part_of_a_parameter(value, interner, context, own, library)
+				let part = part_of_a_parameter(value, interner, context, own, library, walk.parts)
 				if part != null {
 					let parameter = part ?? ""
 					if !context.lent.contains(parameter) {
@@ -3146,6 +3151,11 @@ fn keep_method_arguments(
 		if a_cut && method == "extend" && ours.len() == 0 {
 			continue
 		}
+		// **So is a whole `Bytes`** (#5584): only its type tells it from a
+		// list, so the checker says which arguments are one.
+		if context.lent_bytes.contains(id_of(args[k]) as i64) {
+			continue
+		}
 		if ours.len() == 0
 			&& keeps_lent_into_views_held(
 				receiver,
@@ -3273,7 +3283,8 @@ fn keeps_owner_of(
 			}
 			// **A type variable's method is its bound's** (#1254): `c.count()`
 			// of `c: C` with `[C: Count]` is `Count::count`.
-			let bounds = context.bounds[interner.resolve(ident)] ?? return null
+			let bounds = context.bounds[interner.resolve(ident)]
+				?? return keeps_language_compare(written, method, context)
 			for bound in bounds {
 				let by_bound = f"{bound}::{method}"
 				if own.functions.contains_key(by_bound)
@@ -3281,7 +3292,7 @@ fn keeps_owner_of(
 					return bound.clone()
 				}
 			}
-			return null
+			return keeps_language_compare(written, method, context)
 		}
 		else => return null,
 	}
@@ -3301,9 +3312,29 @@ fn keeps_field_owner(
 ) -> String? {
 	let ty = keeps_place_type(receiver, interner, context, own, library, walk.parts)
 	return match ty {
-		Ty::Named { name, .. } => keeps_ledger_owner(name, method, own, library),
+		Ty::Named { name, .. } => keeps_ledger_owner(name, method, own, library)
+			?? return keeps_language_compare(name, method, context),
+		Ty::Tuple(_) => keeps_language_compare("", method, context),
 		else => null,
 	}
+}
+
+// **`.eq` and `.compare` of a type that declares none are the language's**
+// (ADR-traits-order-v1 D1, D2, D4): a list, a tuple or a derived type answers
+// `Eq::eq` and `Ord::compare`, which lend both sides. By the bare name
+// `simd::Lanes::eq`, which takes its lanes by value, was a candidate too, and
+// `a.eq(b)` kept the list `a`.
+fn keeps_language_compare(declared: String, method: String, context: ref KeepsBody) -> String? {
+	let language = match method {
+		"eq" => "Eq",
+		"compare" => "Ord",
+		else => return null,
+	}
+	if method_keys_of(context.own_methods, method, declared).len() > 0
+		|| method_keys_of(context.library_methods, method, declared).len() > 0 {
+		return null
+	}
+	return language.clone()
 }
 
 // The type a ledger has `method` under for a receiver written `written`, or
@@ -3946,7 +3977,7 @@ fn keeps_handed_as(
 	// **A text's view through `?.` is not a part of the text** (ADR-320 D3,
 	// #2911): `label?.bytes ?? ..` unwraps the view and leaves the text.
 	if viewed || !keeps_text_view_of_an_option(expr, interner, context, own, library, walk.parts) {
-		let part = part_of_a_parameter(expr, interner, context, own, library)
+		let part = part_of_a_parameter(expr, interner, context, own, library, walk.parts)
 		if part != null {
 			names.push(part ?? "")
 		}
@@ -4150,19 +4181,26 @@ fn a_method_that_lends(
 
 // **The parameter an expression is, or is a moving part of** (ADR-collections-v4 D42):
 // a part handed to what keeps it keeps the whole, a field that copies takes
-// nothing, a deeper part keeps, and `self` is `NK1131`'s.
+// nothing, a deeper part keeps unless it is a scalar, which copies out, and
+// `self` is `NK1131`'s.
 fn part_of_a_parameter(
 	expr: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
 	own: ref Ledger,
 	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
 ) -> String? {
 	match expr {
 		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
 			if parameter_named(base, interner, context) == null {
-				let deeper = part_of_a_parameter(base, interner, context, own, library)
+				let deeper = part_of_a_parameter(base, interner, context, own, library, parts)
 					?? return null
+				if keeps_a_copied_scalar(
+					keeps_place_type(expr, interner, context, own, library, parts),
+				) {
+					return null
+				}
 				return not_self(deeper)
 			}
 			let parameter = parameter_named(base, interner, context) ?? return null
@@ -4184,7 +4222,9 @@ fn part_of_a_parameter(
 			if args.len() != 1 || !read {
 				return null
 			}
-			return not_self(part_of_a_parameter(args[0], interner, context, own, library) ?? return null)
+			return not_self(
+				part_of_a_parameter(args[0], interner, context, own, library, parts) ?? return null,
+			)
 		}
 		else => {
 			return parameter_named(expr, interner, context)
@@ -6487,9 +6527,11 @@ fn keeps_uses_walked(
 			// fail-closed answer for a *whole body* is the one the type checker
 			// already computed (ADR-288).
 			let mut unresolved = false
+			let mut lent_bytes: collections::BTreeSet[i64] = collections::BTreeSet()
 			if resolved.contains_key(key) {
 				let calls = resolved[key] ?? return null
 				unresolved = calls.unresolved
+				lent_bytes = calls.lent_bytes.clone()
 			}
 			// **A receiver's declared type narrows the method it reaches**
 			// (#791). A generic one by its name: `re: regex::Regex[regex::Dynamic]`
@@ -6591,6 +6633,7 @@ fn keeps_uses_walked(
 				}).collect(),
 				literals_lend: literals_lend,
 				lasting: keeps_lasting(view, args),
+				lent_bytes: lent_bytes,
 				filled: args.iter().filter(fn(a) { a.mutable }).map(fn(a) {
 					(view.text(a.name), written_ty(view.words, view.aliases, a.ty))
 				}).collect(),

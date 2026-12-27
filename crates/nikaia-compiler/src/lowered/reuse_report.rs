@@ -7,12 +7,24 @@ pub(crate) struct ReuseLine {
     pub(crate) reused: bool,
     pub(crate) text: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReuseLine {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.reused) + nikaia_std::__nikaia_deep_size!(self.text)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ReuseWalk {
     pub(crate) path: String,
     pub(crate) starts: Vec<i64>,
     pub(crate) lines: Vec<ReuseLine>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReuseWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.lines)
+    }
 }
 
 impl ReuseWalk {
@@ -29,6 +41,12 @@ pub(crate) struct ReuseBody {
     pub(crate) owner: String,
     pub(crate) key: String,
     pub(crate) never: &'static str,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ReuseBody {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.never)
+    }
 }
 
 pub fn reuse_report(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, source: &str, path: String) -> String {

@@ -5,7 +5,7 @@
 # `[[dependencies]]` are the crates Cargo resolved, written back as its
 # `Cargo.lock` before each build (ADR-021 §5); `nikaia update` renews them.
 version = 1
-toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"
+toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
 source = "e5856f82c47901b660d967702628c6488ce119f86dd9d120765a65e69f08dd20"
@@ -498,6 +498,8 @@ dependencies = [
  "shared-bytes",
  "single-lock",
  "sockets",
+ "stack-limit",
+ "stack-return",
  "stand-in",
  "task-block",
  "tether",
@@ -863,6 +865,20 @@ checksum = "3244542535d5de959d90ec55d1b5ff0fd2bb7b1310223907d5f11932847f7b59"
 
 [[dependencies]]
 name = "sockets"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[dependencies]]
+name = "stack-limit"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[dependencies]]
+name = "stack-return"
 version = "0.1.0"
 dependencies = [
  "libc",

@@ -73,6 +73,10 @@ pub struct EmitState {
 	pub borrowing: collections::BTreeSet[String],
 	/// The types that carry a tether, by name, this package's and the ones beside it.
 	pub tethered: collections::BTreeSet[String],
+	/// **The traits written with a lifetime** (ADR-views-v5 D2, #5050), by the
+	/// name a bound says, this package's and its dependencies': a method of one
+	/// marks `keep` on a parameter that holds a view, so the trait is `Sink<'a>`.
+	pub keeping_traits: collections::BTreeSet[String],
 	/// The view-holding fields of a struct that holds two or more, in order:
 	/// one lifetime each (ADR-views-v5 D8). A struct not here takes one.
 	pub view_slots: collections::BTreeMap[String, Vec[String]],
@@ -281,6 +285,13 @@ pub struct EmitLent {
 
 /// The places the walk writes to as it goes.
 pub struct EmitWalk {
+	/// **The type parameters of the `impl` being written that a trait with a
+	/// lifetime bounds** (#5050): a place of one keeps views over `'a`.
+	pub feeding: collections::BTreeSet[String],
+	/// **The views the method being written keeps by its trait's signature**
+	/// (#5050), by parameter: a list among them is `&Vec<T>` in the trait and
+	/// in every implementation, whether or not its body stores it.
+	pub kept_by_trait: collections::BTreeSet[String],
 	/// The `let` names bound to a task whose body cannot fail: their `join`
 	/// throws `task::Crashed` alone (ADR-328 D8), never the box.
 	pub plain_tasks: collections::BTreeSet[String],
@@ -327,6 +338,8 @@ pub struct EmitWalk {
 	pub reached_copy: bool,
 	/// The lines an `Either` parameter needs before the body.
 	pub either_prelude: Vec[String],
+	/// The function being written whose self calls are a loop (#4761).
+	pub tail: EmitTailLoop,
 	/// The walk is inside the arguments of a call that keeps them.
 	pub in_a_kept_call: bool,
 	/// **How many kept lambdas that pause the walk is inside** (#2669): their
@@ -549,6 +562,9 @@ pub struct EmitWalk {
 	/// argument decides whether it is copied, so `emit_expr` does not
 	/// clone it again; `-1` for none.
 	pub uncopied: i64,
+	/// The code whose closure of the shape asked for is being written
+	/// (`fitted_code`): inside it, the value itself; `-1` for none.
+	pub fitting: i64,
 	/// **The variant of the enum of states a kept chain is written into**
 	/// (ADR-chain-loop-v2 D7, #2899), by the node of the chain's last
 	/// receiver: the arms of a `match` and the elements of a list literal
@@ -754,6 +770,8 @@ impl EmitWalk {
 	/// Nothing written yet.
 	pub fn fresh() -> EmitWalk {
 		return EmitWalk {
+			feeding: collections::BTreeSet(),
+			kept_by_trait: collections::BTreeSet(),
 			plain_tasks: collections::BTreeSet(),
 			retakes: collections::BTreeMap(),
 			dropped_catch: -1,
@@ -768,6 +786,7 @@ impl EmitWalk {
 			stepping_receiver: -1,
 			reached_copy: false,
 			either_prelude: [],
+			tail: EmitTailLoop::nothing(),
 			in_a_kept_call: false,
 			in_a_pausing_kept_lambda: 0,
 			in_program_unsafe: 0,
@@ -846,6 +865,7 @@ impl EmitWalk {
 			place: emit_seeds_place(),
 			floor: false,
 			uncopied: -1,
+			fitting: -1,
 			path_types: "",
 			calling: -1,
 			async_groups: [],

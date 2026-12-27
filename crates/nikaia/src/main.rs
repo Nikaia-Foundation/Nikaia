@@ -254,6 +254,21 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub reuse: bool,
 
+    /// Print every loop and every recursion of the program, by file and line:
+    /// *ends*, with the measure that shows it and where it came from; *meant
+    /// to run forever* (`while true`); or *unknown*, with the names it
+    /// changes (ADR-termination-v1 D4). Nothing is refused by it, and the
+    /// build is the same.
+    #[arg(long, global = true)]
+    pub terminates: bool,
+
+    /// Print the recursion depth of every function, by file and line: A not
+    /// recursive, B dividing, C tail recursion, D linear, E unknown, each
+    /// with why (ADR-termination-v1). Nothing is refused by it, and the build
+    /// is the same.
+    #[arg(long, global = true)]
+    pub stack: bool,
+
     /// Print the streams, `stdout` and `stderr`, that tasks write whole lines
     /// of in any order: `nikaia test` compares the lines of each as a
     /// multiset ([ADR-races-v1](../../../docs/specification/adr/adr-races-v1.md) D8).
@@ -788,6 +803,8 @@ fn explanations(args: &Cli) -> project::Explain {
         order_free: args.order_free,
         constructs: args.constructs,
         reuse: args.reuse,
+        terminates: args.terminates,
+        stack: args.stack,
         races: races_asked(args),
         walk: false,
         tree: false,
@@ -823,8 +840,13 @@ fn lower_to_rust(
         args.allow_read_from_list.as_deref(),
         explanations(args),
     )?;
+    if let Some(why) =
+        nikaia_compiler::project_check::project_check_denied_said(&lowered.moved, None)
+    {
+        refuse!("{why}");
+    }
     std::fs::write(&output_path, &lowered.rust)?;
-    eprint!("{}", lowered.notes);
+    eprint!("{}{}", lowered.moved, lowered.notes);
 
     // The ledger goes beside the output, because that is where a build puts
     // what it produced. Part III 13.5 says the project root, which is where
@@ -866,6 +888,8 @@ fn reports_named(args: &Cli) -> Vec<String> {
         ("--bounds", args.bounds),
         ("--order-free", args.order_free),
         ("--constructs", args.constructs),
+        ("--terminates", args.terminates),
+        ("--stack", args.stack),
         ("--races", args.races.is_some()),
         ("--findings", args.findings),
     ]
@@ -1092,6 +1116,18 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
             }
             return Ok(0);
         }
+        Command::LowerStd { sysroot, .. } if args.terminates || args.stack => {
+            nikaia::bounds::walk_afresh();
+            let sysroot = match sysroot {
+                Some(root) => Sysroot::new(root.clone()),
+                None => Sysroot::resolve(),
+            };
+            print!(
+                "{}",
+                sysroot::recursion_toolchain(&sysroot, [args.terminates, args.stack])?
+            );
+            return Ok(0);
+        }
         Command::LowerStd { sysroot, .. } if args.bounds || args.asserts || args.findings => {
             nikaia::bounds::walk_afresh();
             return lower_std_bounds(
@@ -1207,6 +1243,8 @@ fn reports_asked(args: &Cli) -> project::Explain {
         order_free: args.order_free,
         constructs: args.constructs,
         reuse: args.reuse,
+        terminates: args.terminates,
+        stack: args.stack,
         races: races_asked(args),
         walk: false,
         tree: false,

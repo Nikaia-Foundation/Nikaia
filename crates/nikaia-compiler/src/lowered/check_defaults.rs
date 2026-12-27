@@ -7,6 +7,12 @@ pub enum CheckComputing {
     Field,
     Attribute,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckComputing {
+    fn heap(&self) -> usize {
+        match self { Self::Option => 0, Self::Field => 0, Self::Attribute => 0 }
+    }
+}
 
 pub(crate) fn check_defaults_as_built(ty: Ty) -> Ty {
     match ty {
@@ -77,12 +83,16 @@ pub(crate) fn check_defaults_a_literal<H: CheckHost>(state: &mut CheckState, wor
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_defaults_written_items(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span) -> bool {
+    let mut want = want;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match want {
         Ty::Nullable(inner) => {
             let inner = nikaia_std::boxed::open(inner);
             return match value {
                 Expr::LitNull(_) => true,
-                _ => check_defaults_written_items(state, world, found, inner, value, span),
+                _ => break '__nikaia_again inner,
             };
         },
         Ty::Tuple(wanted) => {
@@ -118,6 +128,12 @@ pub(crate) fn check_defaults_written_items(state: &mut CheckState, world: &Check
             state.constant_fits(world, value, (beside).as_ref(), span);
             true
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            want = __nikaia_next;
+        }
     }
 }
 

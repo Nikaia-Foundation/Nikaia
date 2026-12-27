@@ -15,6 +15,12 @@ pub fn is_plain(part: &str) -> bool {
 pub enum HtmlError {
     NotPlain(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for HtmlError {
+    fn heap(&self) -> usize {
+        match self { Self::NotPlain(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl HtmlError {
     pub fn message(&self) -> String {

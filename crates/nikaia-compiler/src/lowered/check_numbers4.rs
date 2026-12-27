@@ -615,17 +615,29 @@ pub(crate) fn an_open_part(part: i64) -> bool { part != -1 }
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn number_list_inner(ty: &Ty, levels: i64) -> Option<Ty> {
+    let mut ty = ty;
+    let mut levels = levels;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, i64) = '__nikaia_again: { return {
     if levels <= 0 { return Some(ty.clone()); }
     match ty {
         Ty::Named { name, args, .. } => {
-            if (name == "Vec" || name == "Array") && !args.is_empty() { return number_list_inner(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }); }
+            if (name == "Vec" || name == "Array") && !args.is_empty() { return break '__nikaia_again (unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }); }
             return None;
         },
         Ty::Pointed { item, slice, .. } => {
             let item = nikaia_std::boxed::open(item); let slice = *slice;
-            return if slice { number_list_inner(item, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }) } else { None };
+            return if slice { break '__nikaia_again (item, unsafe { nikaia_std::proven::sub::<i64>(levels, 1) }) } else { None };
         },
         _ => { return None; },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next.0;
+            levels = __nikaia_next.1;
+        }
     }
 }
 

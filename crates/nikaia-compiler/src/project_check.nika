@@ -163,7 +163,13 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if raced > 0 {
 		refused.push(f"{raced} name{project_check_plural(raced)} changed from code that runs at the same time as other code")
 	}
-	let tasks = project_check_count(findings, "NK21")
+	// **`NK2119` is not one of them** (#5585): a warning measured against the
+	// committed ledger, refused where the run denies warnings.
+	let tasks = findings.iter().filter(fn(f) {
+		f.severity == CheckSeverity::Error
+			&& f.code.starts_with("NK21")
+			&& f.code != "NK2119"
+	}).count()
 	// **A sequence walked twice is not a place that can fail**
 	// ([ADR-105](../../docs/specification/adr/adr-105.md) D2), so it does not
 	// land in the line below: the way out is a `collect()` and not a `throws`,
@@ -535,6 +541,77 @@ pub fn project_check_denying() -> bool {
 	return (env::var(project_check_deny_var()) ?? "") == "1"
 }
 
+/// **What `project_check_deny_var` holds in the build of a test program whose
+/// standard error is pinned** (#5585): the program's warnings are the test's to
+/// pin and are not denied, but the build writes the ledger of the package it
+/// tests, and what changed there since the committed one is no part of the test.
+fn project_check_deny_ledgers_only() -> String {
+	return "ledgers"
+}
+
+/// **What `project_check_deny_var` is set to for a build of a test program**
+/// (#4269): this run's own word where the build `denies`, the ledgers' alone
+/// where the program pins its warnings, null where nothing is denied.
+pub fn project_check_deny_for(denies: bool) -> String? {
+	if !project_check_denying() {
+		return null
+	}
+	return if denies { "1" } else { project_check_deny_ledgers_only() }
+}
+
+/// What says that a warning stops the build under the switch.
+fn project_check_deny_note() -> String {
+	return "`--deny-warnings` makes this warning an error"
+}
+
+/// **The refusal of `said`** (#5585), the warnings of a package measured
+/// against its committed ledger, where the run denies warnings; null where it
+/// does not, or where nothing was said. They are kept as text in the build
+/// cache, whichever run made it, so they are raised in the text: each
+/// `warning[...]` is an `error[...]` and has the note `project_check_denied`
+/// gives a finding, before its help. `package` names the one it is about where
+/// it is not the one built. Last comes the tally.
+pub fn project_check_denied_said(said: String, package: String?) -> String? {
+	if said.is_empty() {
+		return null
+	}
+	if !project_check_denying()
+		&& (env::var(project_check_deny_var()) ?? "") != project_check_deny_ledgers_only() {
+		return null
+	}
+	let mut out: String = ""
+	let mut denied: Vec[CheckFinding] = []
+	for line in said.lines() {
+		match line.strip_prefix("warning[") {
+			null => {},
+			head => {
+				denied.push(CheckFinding {
+					severity: CheckSeverity::Error,
+					span: Span { start: 0, end: 0 },
+					code: (head.split_once("]")?.0 ?? head).clone(),
+					message: "",
+					notes: [],
+					help: null,
+					labels: [],
+					edit: null,
+				})
+				out.push_str(f"error[{head}\n")
+				continue
+			},
+		}
+		if line.trim_start().starts_with("= help: ") {
+			let indent = line.split_once("=")?.0 ?? ""
+			match package {
+				null => {},
+				name => out.push_str(f"{indent}= note: this is the contract of the package `{name}`, which this build depends on.\n"),
+			}
+			out.push_str(f"{indent}= note: {project_check_deny_note()}.\n")
+		}
+		out.push_str(f"{line}\n")
+	}
+	return f"{out}{project_check_summary(denied, 0)}"
+}
+
 /// **A warning is an error where the run denies warnings** (#4269): each
 /// keeps its code, its text and its help, and gains a note that says why it
 /// stops the build. Called last, after the switches that turn an error into a
@@ -549,7 +626,7 @@ pub fn project_check_denied(mut findings: Vec[CheckFinding]) {
 			continue
 		}
 		finding.severity = CheckSeverity::Error
-		finding.notes.push("`--deny-warnings` makes this warning an error")
+		finding.notes.push(project_check_deny_note())
 	}
 }
 
@@ -863,7 +940,7 @@ pub trait ProjectCheckExplainHost {
 	/// with no file read at build time.
 	fn unrolling_facts(ref self, at: i64) -> CheckFacts sync
 	/// The report `kind` (`overlaps`, `sharing`, `tethers`, `asserts`,
-	/// `bounds`, `trust`, `order-free`, `constructs`, `races`) of unit `at`; `races` is
+	/// `bounds`, `trust`, `order-free`, `constructs`, `terminates`, `stack`, `races`) of unit `at`; `races` is
 	/// the rows of `CheckFacts::races_rows`.
 	fn explain_report(ref self, kind: String, at: i64) -> String sync
 }
@@ -1003,7 +1080,8 @@ fn project_check_json(text: String) -> String {
 
 /// **The per-unit reports a run asked for** (`Explain`'s switches), in the
 /// order they are printed in: overlaps, sharing, tethers, asserts, bounds,
-/// trust, order-free, constructs (#3666), reuse (#4762), and the races last (`races`:
+/// trust, order-free, constructs (#3666), reuse (#4762), terminates and stack
+/// (ADR-termination-v1), and the races last (`races`:
 /// what `--races` keeps, `null` where it is not asked).
 pub fn project_check_explain_kinds(
 	overlaps: bool,
@@ -1015,6 +1093,8 @@ pub fn project_check_explain_kinds(
 	order_free: bool,
 	constructs: bool,
 	reuse: bool,
+	terminates: bool,
+	stack: bool,
 	races: String?,
 ) -> Vec[String] {
 	let mut kinds: Vec[String] = [
@@ -1027,6 +1107,8 @@ pub fn project_check_explain_kinds(
 		("order-free", order_free),
 		("constructs", constructs),
 		("reuse", reuse),
+		("terminates", terminates),
+		("stack", stack),
 	]
 		.iter()
 		.filter(fn((_, asked)) {

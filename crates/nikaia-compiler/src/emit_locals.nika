@@ -59,6 +59,16 @@ pub fn nonnegative_locals(
 /// binding, each lambda's parameter, and each name assigned to; a parameter
 /// of one of these names may stand for something else where it is read.
 pub fn nonnegative_rebound(body: ref Block) -> collections::BTreeSet[winnow_grammar::Symbol] {
+	let state = nn_bound(body)
+	let mut out: collections::BTreeSet[winnow_grammar::Symbol] = state.spoiled.clone()
+	for (name, _) in state.declared {
+		out.insert(name)
+	}
+	return out
+}
+
+/// What the body declares, a lambda's parameters among it, and assigns to.
+fn nn_bound(body: ref Block) -> NnState {
 	let mut state = NnState {
 		declared: collections::BTreeMap(),
 		candidates: collections::BTreeMap(),
@@ -68,21 +78,17 @@ pub fn nonnegative_rebound(body: ref Block) -> collections::BTreeSet[winnow_gram
 	}
 	let visited = visited_in_block(body)
 	nn_every(body, visited, state)
-	let mut out: collections::BTreeSet[winnow_grammar::Symbol] = state.spoiled.clone()
-	for (name, _) in state.declared {
-		out.insert(name)
-	}
 	for expr in visited {
 		match expr {
 			Expr::Closure { params, .. } => {
 				for p in params {
-					out.insert(p)
+					nn_declare(p, state)
 				}
 			},
 			else => {},
 		}
 	}
-	return out
+	return state
 }
 
 /// Whether every declaration of the name is one that is never negative.

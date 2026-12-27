@@ -4924,7 +4924,12 @@ fn vc_stored_in(
 		Stmt::Assign { target, value, .. } => {
 			holder = (root_of(ask.names, target) ?? "").clone()
 			whole = vc_variable(target, ask) != null
-			vc_lent_parts(value, ask, parts)
+			if whole && !ask.lent_fields.contains(node_key(value)) {
+				vc_lent_parts(value, ask, parts)
+			} else {
+				// A field that holds a view is lent the value itself (#5211).
+				vc_lent_in_part("", value, ask, parts)
+			}
 		}
 		Stmt::Expr(expr) => {
 			match expr {
@@ -4948,6 +4953,14 @@ fn vc_stored_in(
 			}
 		}
 		else => {}
+	}
+	// **The element of a `for mut` is a part of its list** (ADR-views-v5 D25,
+	// #5211), which holds the view once the loop is over.
+	// At most one step for each loop: two that shadow each other's list name
+	// lead back to where they began.
+	for _ in loops {
+		let (of, _) = loops[holder] ?? break
+		holder = of.clone()
 	}
 	if holder != "" && !declared.contains(holder) {
 		for value in made {

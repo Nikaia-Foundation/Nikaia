@@ -1,0 +1,1555 @@
+use std::collections
+use std::env
+use std::fs
+use std::hash
+use std::lock
+use compiler
+
+// **Which index and overflow checks a proof shows are not needed**
+// (ADR-prover-checks-v2): the walks are the compiler package's
+// (`bounds_proven.nika`); what is here asks them of one file of a package,
+// with the solver, the book of `nikaia.proofs` and the fold's proof handed
+// in, and keeps each answer for whoever asks the same again: the lowering
+// (ADR-prover-loops-v1 D16) and the user cache (D19).
+
+/// **What a unit's walk is handed of the package's other files**
+/// (ADR-prover-found-facts-v1 D11, #1402): their candidates its calls are
+/// asked about, and what their calls proved of its own; what its own walks
+/// over fields and returns found before any file was proved (`own`, from
+/// [`bounds_found_or_kept`]) and what the other files' functions are found to
+/// return (`returns`, ADR-prover-found-facts-v1 D4, #3840).
+pub struct Across {
+	pub foreign: Vec[compiler::DerivedFunction],
+	pub taken: collections::BTreeMap[String, Vec[String]],
+	pub own: compiler::BoundsFound?,
+	pub returns: collections::BTreeMap[String, compiler::BoundsReturns],
+}
+
+impl Across {
+	/// Nothing handed: a file on its own.
+	pub fn none() -> Across sync {
+		return Across {
+			foreign: [],
+			taken: collections::BTreeMap(),
+			own: null,
+			returns: collections::BTreeMap(),
+		}
+	}
+}
+
+/// A proof and the question it answered ([`bounds_question`]): `null` for
+/// one handed over, which answers any ([`bounds_hand_over`]).
+struct BoundsKept {
+	question: Vec[u64],
+	any: bool,
+	proven: compiler::BoundsAllProven,
+}
+
+/// What an opened walk found ([`bounds_opened`]), with its question.
+struct BoundsOpened {
+	question: Vec[u64],
+	found: collections::BTreeMap[i64, String],
+}
+
+/// A proof on its way into a file's state, moved and not copied: a block that
+/// may run again gives no captured name away, but hands on a part of one.
+struct BoundsSlot {
+	kept: BoundsKept?,
+}
+
+/// What a parsed file holds of its proofs ([`BoundsHeld`]).
+struct BoundsState {
+	across: Across,
+	kept: BoundsKept?,
+	opened: BoundsOpened,
+	callers: compiler::BoundsCallerFile?,
+}
+
+/// **What a parsed file holds of its proofs**: what its package handed it,
+/// its ledger's proof until the lowering takes it, and its opened walk.
+/// Written by parts in an `update`, never with `set`: a proof grows with its
+/// file, and `set` ends the program where the value is larger than a shared
+/// value's block (ADR-327 D6).
+pub struct BoundsHeld {
+	state: Locked[BoundsState],
+}
+
+impl BoundsHeld {
+	/// Nothing proved yet.
+	pub fn none() -> BoundsHeld sync {
+		let opened = BoundsOpened { question: [], found: collections::BTreeMap() }
+		return BoundsHeld {
+			state: Locked(BoundsState { across: Across::none(), kept: null, opened: opened, callers: null }),
+		}
+	}
+}
+
+/// Hands `parsed` its [`Across`] for every later proof of it.
+pub fn bounds_set_across(parsed: ref Parsed, across: ref Across) sync {
+	parsed.bounds.state.update(fn(mut state) { state.across = across.clone() })
+}
+
+/// Hands `parsed` what the other files' calls proved of its functions,
+/// beside the rest of its [`Across`].
+pub fn bounds_add_taken(
+	parsed: ref Parsed,
+	taken: ref collections::BTreeMap[String, Vec[String]],
+) sync {
+	parsed.bounds.state.update(fn(mut state) { state.across.taken = taken.clone() })
+}
+
+/// The [`Across`] `parsed` was handed, for a walk: the lock is not held
+/// while it runs.
+fn bounds_across_of(parsed: ref Parsed) -> Across sync {
+	return parsed.bounds.state.access(fn(state) { state.across.clone() })
+}
+
+/// **The found returns of `parsed`'s own functions**, one line each, by
+/// name (#3840): what the lowering cache keys a file that calls one on
+/// (`sysroot_names`), as the callee's body is not in that key.
+pub fn bounds_found_rows(parsed: ref Parsed) -> Vec[(String, String)] sync {
+	let mut rows: Vec[(String, String)] = []
+	let own = bounds_across_of(parsed).own ?? return rows
+	for (name, found) in own.returns {
+		rows.push((name.clone(), f"{found:?}"))
+	}
+	return rows
+}
+
+/// **How a walk is asked**: whether it proves through loops, the bytes a
+/// trace asks about (`[from, to]` of the line `--bounds-trace` names, #1495),
+/// whether the types' rules and why are written (`--asserts`, ADR-369 D5),
+/// and whether the `pub` fields of `pub` types are opened.
+struct BoundsAsking {
+	trace: Vec[i64],
+	through_loops: bool = true,
+	rules: bool = false,
+	opened: bool = false,
+}
+
+/// **What every walk of a package, handed it whole, reads alike** (#5048):
+/// the tables its files and its ledgers make (`bounds_frame.nika`), and what
+/// a question reads of the two ledgers, worked out by the first that asks
+/// ([`bounds_opened_reads`]).
+pub struct BoundsAlike {
+	tables: Shared[compiler::BoundsShared],
+	reads: lock::Once[BoundsKeyReads],
+}
+
+/// The [`BoundsAlike`] of the package `units` under its ledger `own` and
+/// `library`.
+pub fn bounds_alike(
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	units: ref Vec[ref Parsed],
+) -> BoundsAlike sync {
+	let besides = units.iter().map(fn(unit) { unit.bounds_beside() }).collect()
+	return bounds_alike_over(own, library, besides)
+}
+
+fn bounds_alike_over(
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	besides: ref Vec[ref compiler::BoundsBeside],
+) -> BoundsAlike sync {
+	return BoundsAlike {
+		tables: Shared(compiler::bounds_shared([own, library], besides)),
+		reads: lock::Once(),
+	}
+}
+
+/// The tables a walk is handed and its file's place in them, -1 for none.
+struct BoundsPlaced {
+	tables: Shared[compiler::BoundsShared],
+	at: i64,
+}
+
+/// `alike`'s tables for the file at `place` of its package; none where either
+/// is not known.
+fn bounds_placed(alike: ref BoundsAlike?, place: i64?) -> BoundsPlaced sync {
+	let none = BoundsPlaced { tables: Shared(compiler::bounds_unshared()), at: -1 }
+	let known = alike ?? return none
+	let at = place ?? return none
+	return BoundsPlaced { tables: known.tables, at: at }
+}
+
+/// The tables of `hashed`'s package, made by the first walk that reads them;
+/// none where a `view` is all the walk may read.
+fn bounds_placed_in(
+	parsed: ref Parsed,
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed,
+	view: ref compiler::WalkView?,
+) -> BoundsPlaced sync {
+	if view != null || ledgers.len() != 3 {
+		return bounds_placed(null, null)
+	}
+	let alike = hashed.shared.get(fn() {
+		bounds_alike_over(ledgers[1], ledgers[2], hashed.besides)
+	})
+	return bounds_placed(alike, hashed.place_of(parsed))
+}
+
+/// Where the unit `here` stands among a package's `units`.
+fn bounds_place_among(here: i64, units: ref Vec[ref Parsed]) -> i64? sync {
+	for (at, unit) in units.iter().enumerate() {
+		if bounds::unit_of(unit) == here {
+			return at as i64
+		}
+	}
+	return null
+}
+
+/// **Every index and every operation the walks prove**
+/// (`bounds_proven.nika`): `facts` are the checker's, what may be read and
+/// proved; `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1
+/// D3); `nonnegative` are the signed values asked `>= 0` (ADR-285 D32);
+/// `beside` are the package's other files (ADR-prover-found-facts-v1
+/// D11); `view`, where given, is what the walk is handed of the package
+/// ([`bounds_viewed`]) in place of the whole of it; `shared` and
+/// `at` are what every walk of the package reads alike ([`BoundsPlaced`]).
+fn bounds_run(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	nonnegative: ref collections::BTreeSet[i64],
+	measures: ref compiler::MeasuresAsked,
+	asking: ref BoundsAsking,
+	view: ref compiler::WalkView?,
+	shared: Shared[compiler::BoundsShared],
+	at: i64,
+) -> compiler::BoundsAllProven sync {
+	let across = bounds_across_seen(parsed, view)
+	let seen = bounds_ledgers_seen(view, ledgers)
+	let none = compiler::BoundsFound {
+		field_bounds: collections::BTreeMap(),
+		returning: collections::BTreeSet(),
+		returns: collections::BTreeMap(),
+	}
+	let handed = across.own != null
+	let found = across.own ?? none
+	return compiler::bounds_proven(
+		parsed.program,
+		parsed.interner,
+		bounds_beside_seen(parsed, beside, view),
+		shared,
+		at,
+		across.foreign.iter().collect(),
+		across.taken,
+		handed,
+		found,
+		across.returns,
+		facts,
+		bounds_ledgers_handed(ledgers, seen),
+		nonnegative,
+		asking.through_loops,
+		project::kani_asked(),
+		measures,
+		asking.trace,
+		asking.rules,
+		asking.opened,
+		proofs::file_here(),
+		proofs::rules_here(),
+		fn(text, names) { prove::condition_nodes(text, names) },
+		fn(arena, known, goal) {
+			proofs::ask(arena, known, goal)
+		},
+		fn(function, at, how, arena, known, goal) {
+			proofs::in_function(function, at, fn() {
+				proofs::ask_walk(arena, known, goal, how)
+			})
+		},
+		fn(function, at, texts, how) {
+			proofs::in_function(function, at, fn() { proofs::walked(texts, how) })
+		},
+		fn(mut pass) { proofs::walk_passed(parsed, pass) },
+		fn(handed) { fold_bound::proven_counters(parsed, facts.arithmetic, handed) },
+	)
+}
+
+/// **Only the other files** (ADR-prover-found-facts-v1 D11): a caller that
+/// hands the whole package names `parsed` among them, and read beside itself
+/// each field it declares is "declared in a file beside", no rule's
+/// candidate (#2447).
+fn bounds_others(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+) -> Vec[ref compiler::BoundsBeside] sync {
+	let here = bounds::unit_of(parsed)
+	return beside
+		.iter()
+		.filter(fn(other) { bounds::unit_of(other) != here })
+		.map(fn(other) { other.bounds_beside() })
+		.collect()
+}
+
+/// [`bounds_across_of`], of the other files' functions only those `view` hands
+/// on.
+fn bounds_across_seen(parsed: ref Parsed, view: ref compiler::WalkView?) -> Across sync {
+	let mut across = bounds_across_of(parsed)
+	match view {
+		null => {},
+		view => {
+			across.foreign = view.foreign.clone()
+			across.returns = view.returns.clone()
+		},
+	}
+	return across
+}
+
+/// What the files `beside` say to a walk of `parsed`, or of it what `view`
+/// holds.
+fn bounds_beside_seen(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	view: ref compiler::WalkView?,
+) -> Vec[ref compiler::BoundsBeside] sync {
+	return match view {
+		null => bounds_others(parsed, beside),
+		view => view.beside.iter().collect(),
+	}
+}
+
+/// Of each of `ledgers` what `view` hands a walk; none where there is no view.
+fn bounds_ledgers_seen(
+	view: ref compiler::WalkView?,
+	ledgers: ref Vec[ref compiler::Ledger],
+) -> Vec[compiler::Ledger] sync {
+	let mut seen: Vec[compiler::Ledger] = []
+	let view = view ?? return seen
+	for (at, ledger) in ledgers.iter().enumerate() {
+		seen.push(compiler::walk_view_ledger(view, at as i64, ledger))
+	}
+	return seen
+}
+
+/// The ledgers a walk reads: `seen` where a view cut them, else `ledgers`.
+fn bounds_ledgers_handed(
+	ledgers: ref Vec[ref compiler::Ledger],
+	seen: ref Vec[compiler::Ledger],
+) -> Vec[ref compiler::Ledger] sync {
+	let mut handed: Vec[ref compiler::Ledger] = []
+	for ledger in seen {
+		handed.push(ledger)
+	}
+	if handed.is_empty() {
+		for ledger in ledgers {
+			handed.push(ledger)
+		}
+	}
+	return handed
+}
+
+/// **What a walk of `parsed` in this run is handed of its package**
+/// (`walk_view.nika`, ADR-100 D8): in `lower-std`, which keeps what a walk
+/// read by it, and in every run that walks afresh, so that both walk alike.
+/// `null` in every other run.
+fn bounds_viewed(
+	parsed: ref Parsed,
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed,
+) -> compiler::WalkView? sync {
+	if bounds::walker() == null && !bounds::walks_afresh() {
+		return null
+	}
+	let at = hashed.place_of(parsed) ?? return null
+	if ledgers.len() != 3 {
+		return null
+	}
+	let source = proofs::unit_text_here(at) ?? return null
+	let said = hashed.said[at].get(fn() {
+		let count = parsed.interner.len() as u32
+		compiler::walk_own(
+			parsed.program,
+			parsed.interner,
+			count,
+			source,
+			parsed.walk_read(count),
+			facts,
+			f"{proofs::rules_here():?}",
+		)
+	})
+	let index = hashed.index.get(fn() { compiler::walk_index(hashed.besides) })
+	let published = compiler::walk_ledger(ledgers[0])
+	let mut words: Vec[ref compiler::WalkLedger] = []
+	words.push(published)
+	words.push(hashed.own_words.get(fn() { compiler::walk_ledger(ledgers[1]) }))
+	words.push(hashed.library_words.get(fn() { compiler::walk_ledger(ledgers[2]) }))
+	let across = bounds_across_of(parsed)
+	let found = match across.own {
+		null => "",
+		own => f"{own:?}",
+	}
+	return compiler::walk_view(
+		said,
+		index,
+		hashed.besides,
+		at,
+		words,
+		across.foreign.iter().collect(),
+		across.taken,
+		across.returns,
+		found,
+	)
+}
+
+/// **A walk nobody keeps**: `trace` and `rules` as [`BoundsAsking`] says. A
+/// walk through loops is counted, but one that only shows a trace or the
+/// rules.
+pub fn bounds_walked(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	nonnegative: ref collections::BTreeSet[i64],
+	through_loops: bool,
+) -> compiler::BoundsAllProven sync {
+	if through_loops {
+		bounds::count_walk()
+	}
+	return bounds_run(
+		parsed,
+		beside,
+		facts,
+		ledgers,
+		nonnegative,
+		compiler::MeasuresAsked::none(),
+		BoundsAsking { trace: [], through_loops: through_loops },
+		null,
+		Shared(compiler::bounds_unshared()),
+		-1,
+	)
+}
+
+/// A walk that shows the goals of the bytes `trace`, or each type's rules
+/// and why where `rules` asks.
+pub fn bounds_shown(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	through_loops: bool,
+	trace: Vec[i64],
+	rules: bool,
+) -> compiler::BoundsAllProven sync {
+	return bounds_run(
+		parsed,
+		beside,
+		facts,
+		ledgers,
+		collections::BTreeSet(),
+		compiler::MeasuresAsked::none(),
+		BoundsAsking { trace: trace, through_loops: through_loops, rules: rules },
+		null,
+		Shared(compiler::bounds_unshared()),
+		-1,
+	)
+}
+
+/// **The walk that also asks for measures** (ADR-termination-v1 D2, #1577),
+/// for `--terminates` and `--stack`: of each recursive call its answers, of
+/// each `while` the measure it ends by. Apart from every book: the build
+/// proves and writes the same with the reports as without them (D4).
+pub fn bounds_measured(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	measures: ref compiler::MeasuresAsked,
+) -> compiler::BoundsAllProven sync {
+	return proofs::apart(fn() {
+		bounds_run(
+			parsed,
+			beside,
+			facts,
+			ledgers,
+			collections::BTreeSet(),
+			measures,
+			BoundsAsking { trace: [] },
+			null,
+			Shared(compiler::bounds_unshared()),
+			-1,
+		)
+	})
+}
+
+/// **A unit's proof through loops, made once for its ledger and taken by its
+/// lowering** (ADR-prover-loops-v1 D16): the ledger's panics inference asks
+/// it here, and the lowering takes the answer ([`bounds_taken`]) where it
+/// would ask the same question. A walk the user cache kept for the same
+/// question is taken, where it may be read ([`bounds_kept_text`]), and its
+/// work logged again. `hashed`: the last two of `ledgers`, the package's and
+/// the library, read once for the package ([`BoundsHashed`]).
+/// `book_written`: whether this build writes the package's `nikaia.proofs`
+/// after.
+pub fn bounds_for_lowering(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed,
+	book_written: bool,
+) -> compiler::BoundsAllProven sync {
+	// The key and the question read the facts and the ledgers alike: one
+	// pass for both (#3942).
+	let asked = bounds_asked_of(facts, ledgers, hashed)
+	let key = bounds_walk_key(parsed, asked)
+	let view = bounds_viewed(parsed, facts, ledgers, hashed)
+	let entry = bounds_entry(parsed, "panics proof", hashed, view)
+	let kept = bounds_walk_kept(entry, key, book_written, hashed)
+	match kept {
+		null => {},
+		kept => compiler::bounds_work_again(kept.work),
+	}
+	let proven = kept ?? {
+		bounds::count_walk()
+		let placed = bounds_placed_in(parsed, ledgers, hashed, view)
+		let walked = bounds_run(
+			parsed,
+			beside,
+			facts,
+			ledgers,
+			collections::BTreeSet(),
+			compiler::MeasuresAsked::none(),
+			BoundsAsking { trace: [] },
+			view,
+			placed.tables,
+			placed.at,
+		)
+		bounds_keep_text(parsed, entry, key, hashed, fn(recorded) {
+			compiler::bounds_proven_text(walked, recorded)
+		})
+		walked
+	}
+	let (path, source) = proofs::placed_here()
+	bounds_callers_put(parsed, bounds_caller_file(path, source, proven))
+	let reads = bounds_ledger_reads(ledgers, hashed)
+	bounds_keep(parsed, bounds_question(parsed, beside, asked.read.plain, reads), proven)
+	return proven
+}
+
+/// Keeps `proven` for whoever asks `question` of `parsed` next.
+fn bounds_keep(
+	parsed: ref Parsed,
+	question: Vec[u64],
+	proven: ref compiler::BoundsAllProven,
+) sync {
+	bounds_hold(parsed, BoundsKept { question: question, any: false, proven: proven.clone() })
+}
+
+/// `kept` held by `parsed` in place of what it held.
+fn bounds_hold(parsed: ref Parsed, kept: BoundsKept) sync {
+	let mut slot = BoundsSlot { kept: kept }
+	parsed.bounds.state.update(fn(mut state) { state.kept = bounds_take(slot) })
+}
+
+/// The proof `slot` holds, taken out of it.
+fn bounds_take(mut slot: BoundsSlot) -> BoundsKept? sync {
+	let kept = slot.kept
+	slot.kept = null
+	return kept
+}
+
+/// The proof `parsed` holds, taken out of it.
+fn bounds_taken_out(parsed: ref Parsed) -> BoundsKept? sync {
+	let mut taken: BoundsKept? = null
+	parsed.bounds.state.update(fn(mut state) {
+		taken = state.kept
+		state.kept = null
+	})
+	return taken
+}
+
+/// A walk through loops, or the ledger's answer to the same question.
+pub fn bounds_taken(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+) -> compiler::BoundsAllProven sync {
+	match bounds_taken_out(parsed) {
+		null => {},
+		kept if kept.any
+			|| kept.question == bounds_question_of(parsed, beside, facts, ledgers, null) => {
+			return kept.proven
+		},
+		else => {},
+	}
+	return bounds_walked(parsed, beside, facts, ledgers, collections::BTreeSet(), true)
+}
+
+/// **The report's proof, kept for the lowering after it** (#3114): the
+/// ledger's answer where it answered this question (#2711), left kept, else a
+/// walk through loops whose answer replaces the ledger's, so the lowering,
+/// which asks what the report asked, takes it ([`bounds_taken`]) rather than
+/// walking the unit a third time. The ledger's check types a `String`
+/// parameter before `keeps` is inferred, so a parameter `keeps` moves in is
+/// a view there and owned here, and its question differs. `alike` is what
+/// every walk of the package reads alike, where the caller holds it (#5048).
+pub fn bounds_kept_or_walked(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	alike: ref BoundsAlike?,
+) -> compiler::BoundsAllProven sync {
+	let question = bounds_question_of(parsed, beside, facts, ledgers, alike)
+	return parsed.bounds.state.access(fn(state) { bounds_answered(state.kept, question) }) ?? {
+		bounds::count_walk()
+		let placed = bounds_placed(alike, bounds_place_among(bounds::unit_of(parsed), beside))
+		let walked = bounds_run(
+			parsed,
+			beside,
+			facts,
+			ledgers,
+			collections::BTreeSet(),
+			compiler::MeasuresAsked::none(),
+			BoundsAsking { trace: [] },
+			null,
+			placed.tables,
+			placed.at,
+		)
+		bounds_keep(parsed, question, walked)
+		walked
+	}
+}
+
+/// What `kept` proved, where it answered `question`.
+fn bounds_answered(
+	kept: ref BoundsKept?,
+	question: ref Vec[u64],
+) -> compiler::BoundsAllProven? sync {
+	let held = kept ?? return null
+	if held.question != question {
+		return null
+	}
+	return held.proven.clone()
+}
+
+/// **A file's proof handed to its lowering with its tests as functions**
+/// (ADR-prover-loops-v1 D18, #3756): the file is proved once, with its `test`
+/// blocks left in and read as code that may change what it reaches, and the
+/// lowering of the same source parsed again with the tests as functions takes
+/// that proof. Both parses read the same bytes, so their nodes have the same
+/// ids and their bodies the same keys (`bounds_body_key`); each test function
+/// keeps what the walk of its `test` block proved of its own lines, nothing
+/// more. What the file says of its calls (#5216) goes along: the nodes are the
+/// same.
+pub fn bounds_hand_over(proved: ref Parsed, lowered: ref Parsed) sync {
+	match bounds_callers_held(proved) {
+		null => {},
+		file => bounds_callers_put(lowered, file),
+	}
+	let kept = bounds_taken_out(proved) ?? return
+	bounds_hold(lowered, BoundsKept { question: [], any: true, proven: kept.proven })
+}
+
+/// Keeps what `parsed`'s last proof says of its calls, with its path and its
+/// text (#5216), for another file's `--bounds` reasons.
+fn bounds_callers_put(parsed: ref Parsed, file: ref compiler::BoundsCallerFile) sync {
+	parsed.bounds.state.update(fn(mut state) { state.callers = file.clone() })
+}
+
+fn bounds_callers_held(parsed: ref Parsed) -> compiler::BoundsCallerFile? sync {
+	return parsed.bounds.state.access(fn(state) { state.callers?.clone() })
+}
+
+fn bounds_caller_file(
+	path: String,
+	source: String,
+	proven: ref compiler::BoundsAllProven,
+) -> compiler::BoundsCallerFile sync {
+	return compiler::BoundsCallerFile {
+		path: path,
+		source: source,
+		refused: proven.refused.clone(),
+		derived: proven.derived.clone(),
+		gates: proven.gates.clone(),
+	}
+}
+
+/// The package's files as `--bounds`'s reasons read them (#5216): their
+/// trees, their words and what each says of its calls.
+pub struct BoundsCallers {
+	pub programs: Vec[ref compiler::Program],
+	pub words: Vec[ref winnow_grammar::InternerContext],
+	pub files: Vec[compiler::BoundsCallerFile],
+}
+
+/// `parsed`'s own proof first, then what was kept of each file `beside` it.
+pub fn bounds_callers_of(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	source: String,
+	path: String,
+	proven: ref compiler::BoundsAllProven,
+) -> BoundsCallers sync {
+	let mut programs: Vec[ref compiler::Program] = []
+	let mut words: Vec[ref winnow_grammar::InternerContext] = []
+	let mut files = [bounds_caller_file(path, source, proven)]
+	programs.push(parsed.program)
+	words.push(parsed.interner)
+	let own = bounds::unit_of(parsed)
+	for other in beside {
+		if bounds::unit_of(other) == own {
+			continue
+		}
+		let file = bounds_callers_held(other) ?? continue
+		programs.push(other.program)
+		words.push(other.interner)
+		files.push(file)
+	}
+	return BoundsCallers { programs: programs, words: words, files: files }
+}
+
+/// **The indices a proof would rest on what another package may write**
+/// (ADR-prover-found-facts-v1 D3 as amended on 2026-12-17 and on 2026-12-20,
+/// #4009, #4221): a second walk, with the `pub` fields of `pub` types made
+/// rule candidates; each index it proved by a rule over such a field, with
+/// the fields. For the `--bounds` report and the `NK1316` sites alike, so
+/// walked once per file, and not through loops: it only names the fields of a
+/// site the walk through loops left open. It asks in the book open here, as
+/// the first walk does, and keeps its rules there under a phase of its own.
+pub fn bounds_opened(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	alike: ref BoundsAlike?,
+) -> collections::BTreeMap[i64, String] sync {
+	let mut question = bounds_question_of(parsed, beside, facts, ledgers, alike)
+	question.push(if proofs::book_open() { 1 } else { 0 })
+	return parsed.bounds.state.access(fn(state) { bounds_opened_before(state.opened, question) })
+		?? {
+			let placed = bounds_placed(alike, bounds_place_among(bounds::unit_of(parsed), beside))
+			let walked = bounds_run(
+				parsed,
+				beside,
+				facts,
+				ledgers,
+				collections::BTreeSet(),
+				compiler::MeasuresAsked::none(),
+				BoundsAsking { trace: [], through_loops: false, opened: true },
+				null,
+				placed.tables,
+				placed.at,
+			)
+			parsed.bounds.state.update(fn(mut state) {
+				state.opened.question = question.clone()
+				state.opened.found = walked.opened.clone()
+			})
+			walked.opened
+		}
+}
+
+/// What the opened walk found, where it answered `question`.
+fn bounds_opened_before(
+	held: ref BoundsOpened,
+	question: ref Vec[u64],
+) -> collections::BTreeMap[i64, String]? sync {
+	if held.question != question {
+		return null
+	}
+	return held.found.clone()
+}
+
+/// **What `parsed`'s walks over fields and returns find**
+/// (ADR-prover-found-facts-v1 D4, #3840), with the questions kept in its
+/// book: worked out for every file of a package before any is proved, so each
+/// file's proof takes the other files' found returns and its own
+/// ([`Across`]).
+///
+/// Kept in the user cache as a file's walk is ([`bounds_for_lowering`],
+/// ADR-prover-loops-v1 D19), under the same key marked `found`.
+pub fn bounds_found_or_kept(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed,
+	book_written: bool,
+) -> compiler::BoundsFound sync {
+	let walk = bounds_walk_key(parsed, bounds_asked_of(facts, ledgers, hashed))
+	let key: String? = match walk {
+		null => null,
+		walk => f"found-{walk}",
+	}
+	let view = bounds_viewed(parsed, facts, ledgers, hashed)
+	let entry = bounds_entry(parsed, "panics found", hashed, view)
+	let kept = bounds_kept_text(entry, key, book_written, hashed) ?? ""
+	return compiler::bounds_found_of_text(kept) ?? {
+		let placed = bounds_placed_in(parsed, ledgers, hashed, view)
+		let found = bounds_found_seen(parsed, beside, facts, ledgers, view, placed.tables, placed.at)
+		bounds_keep_text(parsed, entry, key, hashed, fn(recorded) {
+			f"{compiler::bounds_found_text(found)}recorded\n{recorded}"
+		})
+		found
+	}
+}
+
+/// [`bounds_found_or_kept`]'s walks, handed the package whole.
+pub fn bounds_found_walked(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+) -> compiler::BoundsFound sync {
+	return bounds_found_seen(parsed, beside, facts, ledgers, null, Shared(compiler::bounds_unshared()), -1)
+}
+
+/// [`bounds_found_or_kept`]'s walks, handed of the package what `view` holds,
+/// where there is one.
+fn bounds_found_seen(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	view: ref compiler::WalkView?,
+	shared: Shared[compiler::BoundsShared],
+	at: i64,
+) -> compiler::BoundsFound sync {
+	let across = bounds_across_seen(parsed, view)
+	let seen = bounds_ledgers_seen(view, ledgers)
+	return compiler::bounds_found(
+		parsed.program,
+		parsed.interner,
+		bounds_beside_seen(parsed, beside, view),
+		shared,
+		at,
+		across.foreign.iter().collect(),
+		across.taken,
+		across.returns,
+		facts,
+		bounds_ledgers_handed(ledgers, seen),
+		proofs::rules_here(),
+		fn(text, names) { prove::condition_nodes(text, names) },
+		fn(function, at, how, arena, known, goal) {
+			proofs::in_function(function, at, fn() {
+				proofs::ask_walk(arena, known, goal, how)
+			})
+		},
+		fn(function, at, texts, how) {
+			proofs::in_function(function, at, fn() { proofs::walked(texts, how) })
+		},
+		fn(mut pass) { proofs::walk_passed(parsed, pass) },
+	)
+}
+
+/// Keeps the text `write` makes of a walk and of what the book was asked so
+/// far, marked with this walker (`bounds_walk_recorded`): under `key` and in
+/// `entry`, where there is one.
+fn bounds_keep_text(
+	parsed: ref Parsed,
+	entry: ref BoundsEntry?,
+	key: ref String?,
+	hashed: ref BoundsHashed,
+	write: fn(ref String) -> String sync,
+) sync {
+	if entry == null && key == null {
+		return
+	}
+	let text = write(compiler::bounds_walk_recorded(proofs::recorded()))
+	match key {
+		null => {},
+		key => sysroot::kept_put(bounds_walks_root(), key, text),
+	}
+	match entry {
+		null => {},
+		entry => bounds_entry_put(entry, parsed, hashed.passes, text),
+	}
+}
+
+/// **A file's entry in the user cache's `facts/`** (`facts_kept.nika`,
+/// ADR-100 D8): its key, what it holds, and what this walk read.
+struct BoundsEntry {
+	pass_name: String,
+	key: String,
+	held: String,
+	reads: Vec[compiler::FactsRead],
+	numbered: u32,
+}
+
+/// The entry of `parsed` for a pass, `null` where this run keeps none
+/// (`walker_facts_key`, #4715).
+fn bounds_entry(
+	parsed: ref Parsed,
+	pass_name: String,
+	hashed: ref BoundsHashed,
+	view: ref compiler::WalkView?,
+) -> BoundsEntry? sync {
+	let seen = view ?? return null
+	let at = hashed.place_of(parsed) ?? return null
+	return bounds_entry_over(parsed, pass_name, at, seen.reads.clone())
+}
+
+/// The entry of `parsed`, the unit at `at`, for a pass that was `handed` these.
+fn bounds_entry_over(
+	parsed: ref Parsed,
+	pass_name: String,
+	at: i64,
+	handed: Vec[compiler::FactsRead],
+) -> BoundsEntry? sync {
+	let key = compiler::walker_facts_key(
+		bounds::walker(),
+		pass_name.clone(),
+		env::var("NIKAIA_LOWER_CACHE_SALT") ?? "",
+		project::kani_asked(),
+		proofs::locked(),
+		proofs::searching_unproved(),
+		proofs::book_open(),
+		parsed.program.items.len() as i64,
+		proofs::file_here(),
+		proofs::unit_text_here(at),
+	) ?? return null
+	let numbered = parsed.next_id.get()
+	let mut reads = handed
+	reads.push(compiler::FactsRead { name: "numbered", told: f"{numbered}" })
+	let held = sysroot::kept_get(bounds_facts_root(), key) ?? ""
+	return BoundsEntry {
+		pass_name: pass_name,
+		key: key,
+		held: held,
+		reads: reads,
+		numbered: numbered,
+	}
+}
+
+/// The answer kept over the same reads, where it agrees with the book.
+fn bounds_entry_taken(entry: ref BoundsEntry, passes: ref BoundsPasses) -> String? sync {
+	let text = compiler::facts_taken(entry.held, entry.reads) ?? return null
+	let kept = bounds_agreed(text, true) ?? return null
+	let file = proofs::file_here()
+	passes.held.update(fn(mut held) {
+		held.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).taken.insert(file.clone())
+	})
+	return kept
+}
+
+/// Keeps `text`, where the walk numbered no node (`walker_keeps`).
+fn bounds_entry_put(
+	entry: ref BoundsEntry,
+	parsed: ref Parsed,
+	passes: ref BoundsPasses,
+	text: String,
+) sync {
+	let woken = compiler::facts_woken(entry.held, entry.reads)
+	let file = proofs::file_here()
+	passes.held.update(fn(mut held) {
+		held.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).proved.insert(
+			file.clone(),
+			woken.clone(),
+		)
+	})
+	if compiler::walker_keeps(entry.numbered, parsed.next_id.get()) {
+		let kept = compiler::facts_with(entry.held, entry.reads.clone(), text)
+		sysroot::kept_put(bounds_facts_root(), entry.key, kept)
+	}
+}
+
+/// **What the proofs of a package's files for the ledger share**: the two
+/// ledgers they are proved against, as a kept proof reads them
+/// (`prove_kept.nika`), and what the pass proved and took.
+pub struct BoundsLedgers {
+	told: compiler::ProveTold,
+	pub passes: BoundsPasses,
+}
+
+/// The [`BoundsLedgers`] of `lower-std`, which keeps what a proof read by
+/// them; `null` in any other run, and where the files are not proved each on
+/// its own (`apart`).
+pub fn bounds_ledgers_told(
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	apart: bool,
+) -> BoundsLedgers? sync {
+	if !apart || bounds::walker() == null {
+		return null
+	}
+	return BoundsLedgers {
+		told: compiler::prove_told(own, library, true),
+		passes: BoundsPasses::none(),
+	}
+}
+
+/// **The file at `at` proved for the ledger** (`prove_kept.nika`, ADR-100
+/// D8): as an earlier run kept it where it was handed the same, else now, and
+/// kept. `told` is [`bounds_ledgers_told`], `null` where nothing is kept; a
+/// proof that is kept is handed the part of the package's ledger its file can
+/// name.
+pub fn bounds_required(
+	parsed: ref Parsed,
+	at: i64,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	told: ref BoundsLedgers?,
+	claims: ref collections::BTreeSet[(i64, i64)],
+	comptimes: ref compiler::ProveComptimes,
+) -> compiler::ProveLedgered sync {
+	let ledgers = told ?? return prove::for_the_ledger(parsed, own, library, claims, comptimes)
+	let source = proofs::unit_text_here(at)
+		?? return prove::for_the_ledger(parsed, own, library, claims, comptimes)
+	let count = parsed.interner.len() as u32
+	let checked = f"{claims:?}{comptimes:?}"
+	let invariants = f"{proofs::invariants_here():?}"
+	let rules = f"{proofs::rules_here():?}"
+	let part = compiler::prove_part(
+		ledgers.told,
+		parsed.interner,
+		count,
+		source,
+		f"{checked}{invariants}{rules}",
+	)
+	let reads = compiler::prove_reads(
+		parsed.walk_read(count),
+		checked,
+		invariants,
+		rules,
+		part.told.clone(),
+		ledgers.told.library.clone(),
+	)
+	let entry = bounds_entry_over(parsed, "requires", at, reads) ?? {
+		let handed = compiler::prove_part_ledger(ledgers.told, part, own)
+		return prove::for_the_ledger(parsed, handed, library, claims, comptimes)
+	}
+	let kept = bounds_entry_taken(entry, ledgers.passes) ?? ""
+	return compiler::prove_ledgered_of_text(kept) ?? {
+		let handed = compiler::prove_part_ledger(ledgers.told, part, own)
+		let found = prove::for_the_ledger(parsed, handed, library, claims, comptimes)
+		let recorded = compiler::bounds_walk_recorded(proofs::recorded())
+		let text = f"{compiler::prove_ledgered_text(found)}recorded\n{recorded}"
+		bounds_entry_put(entry, parsed, ledgers.passes, text)
+		found
+	}
+}
+
+/// The files a pass proved, each with what woke it, and those it took.
+struct BoundsPass {
+	proved: collections::BTreeMap[String, String],
+	taken: collections::BTreeSet[String],
+}
+
+impl BoundsPass {
+	fn none() -> BoundsPass sync {
+		return BoundsPass { proved: collections::BTreeMap(), taken: collections::BTreeSet() }
+	}
+}
+
+/// **What each pass over a package proved and took** ([`bounds_passes_said`]).
+pub struct BoundsPasses {
+	held: Locked[collections::BTreeMap[String, BoundsPass]],
+}
+
+impl BoundsPasses {
+	fn none() -> BoundsPasses sync {
+		return BoundsPasses { held: Locked(collections::BTreeMap()) }
+	}
+}
+
+/// Says with `NIKAIA_LOWER_TIMES` what each of `passes` proved and took
+/// (`walker_facts_line`).
+pub fn bounds_passes_said(passes: ref BoundsPasses) sync {
+	if env::var("NIKAIA_LOWER_TIMES") == null {
+		return
+	}
+	let lines: Vec[String] = passes.held.access(fn(all) {
+		let mut lines: Vec[String] = []
+		for (pass_name, one) in all {
+			lines.push(compiler::walker_facts_line(pass_name.clone(), one.proved, one.taken))
+		}
+		lines
+	})
+	for line in lines {
+		eprintln(line) catch {}
+	}
+}
+
+/// Where the user cache keeps the entries of the passes.
+fn bounds_facts_root() -> fs::Path sync {
+	return orchestrator::cache::Layout::user_cache_dir().join("facts")
+}
+
+/// Whether a kept walk may be taken (ADR-prover-loops-v1 D19): `lower-std`
+/// walks every file afresh but for the walks its own walker kept
+/// ([`bounds_entry`]), as does a `--locked` or `--search-unproved`
+/// build, a run where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or
+/// that counts the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they
+/// still keep what they walk. A run that vouches for its cache
+/// (`NIKAIA_RUN_WALKS`) shares its own walks (`compiler::bounds_walks_read`).
+/// A kept walk holds no loop's Kani invariant (#3869).
+fn bounds_walks_read() -> bool sync {
+	return compiler::bounds_walks_read(
+		bounds::walks_afresh(),
+		project::kani_asked(),
+		proofs::locked(),
+		proofs::searching_unproved(),
+		proofs::walks_asked(),
+	)
+}
+
+/// Where the user cache keeps the walks.
+fn bounds_walks_root() -> fs::Path sync {
+	return orchestrator::cache::Layout::user_cache_dir().join("walks")
+}
+
+/// **The key a file's walk is kept under** (ADR-prover-loops-v1 D19): the
+/// walk's version `x`, the file proved now, every file of its package with
+/// its text, whether a book is open, and what the walk reads of the
+/// checker's facts and of the contracts, each hashed twice. Not the
+/// compiler: a compiler of the same `x` walks the same. `null` where the
+/// package's files are not named here (`proofs::with_units`).
+fn bounds_walk_key(parsed: ref Parsed, asked: ref BoundsAsked) -> String? sync {
+	let units = proofs::units_digests_here()
+	let here = proofs::file_here()
+	if units.is_empty() || here.is_empty() {
+		return null
+	}
+	// With no book open every question is searched, and the walk can
+	// prove more than one that reads a book.
+	let (major, _) = compiler::WALK_VERSION.split_once(".") ?? (compiler::WALK_VERSION, "")
+	let mut text = f"walk {major}\n{here}\n{parsed.program.items.len()} {parsed.program.set_aside.len()} {proofs::book_open()}\n"
+	for (path, digest) in units {
+		text.push_str(f"{path.display()} {digest}\n")
+	}
+	text.push_str(f"{asked.read.one} {asked.read.two}\n")
+	for ledger in asked.ledgers {
+		text.push_str(f"{ledger.one} {ledger.two}\n")
+	}
+	// What the package's other files handed it (#1402, #3840).
+	parsed.bounds.state.access(fn(state) { text.push_str(f"{state.across:?}\n") })
+	return hash::sha256_hex(text.bytes().collect())
+}
+
+/// **The walk the user cache kept** ([`bounds_kept_text`]).
+fn bounds_walk_kept(
+	entry: ref BoundsEntry?,
+	key: ref String?,
+	book_written: bool,
+	hashed: ref BoundsHashed,
+) -> compiler::BoundsAllProven? sync {
+	let text = bounds_kept_text(entry, key, book_written, hashed) ?? return null
+	return compiler::bounds_proven_of_text(text)
+}
+
+/// **What the user cache kept of a walk this run may take**: in `entry`, else
+/// under `key` (`compiler::walker_kept_text`).
+fn bounds_kept_text(
+	entry: ref BoundsEntry?,
+	key: ref String?,
+	book_written: bool,
+	hashed: ref BoundsHashed,
+) -> String? sync {
+	return compiler::walker_kept_text(
+		entry?.key?.clone(),
+		key?.clone(),
+		bounds_walks_read(),
+		book_written,
+		fn(name, strict) {
+			match entry {
+				null => bounds_agreed(sysroot::kept_get(bounds_walks_root(), name) ?? "", strict),
+				entry => bounds_entry_taken(entry, hashed.passes),
+			}
+		},
+	)
+}
+
+/// **The answer of a kept walk's `text`**, before its line `recorded`,
+/// where it agrees with the book. Where the
+/// build writes the book after (`book_written`), or the run vouches for its
+/// cache (`compiler::bounds_walk_record_read`), only if the book still holds
+/// every answer the walk asked and none of the questions it left open
+/// (`proofs::keep_recorded`, as `lower-std`'s cache, #2931), and this
+/// walker's `x.y` asked them (`bounds_walk_record_ours`, #4401): those it
+/// asked are then marked asked, so the book written is the same. Else the
+/// walk is taken as kept: its answers were checked when it was walked, and
+/// the walk is trusted by its version (D19), whatever the book holds now;
+/// `nikaia test` walks with the test functions' checker facts, so it asks
+/// what the build's book lacks.
+fn bounds_agreed(text: String, book_written: bool) -> String? sync {
+	let (facts, recorded) = text.split_once("\nrecorded\n") ?? return null
+	let held = match compiler::bounds_walk_record_ours(recorded) {
+		null => false,
+		ours => proofs::keep_recorded(ours),
+	}
+	if !held && compiler::bounds_walk_record_read(book_written) {
+		return null
+	}
+	return f"{facts}\n"
+}
+
+/// **What a walk reads, hashed** for a question (`plain`) and, twice salted,
+/// for the key it is kept under (ADR-prover-loops-v1 D19): the salts follow
+/// the text.
+struct BoundsHash {
+	plain: u64,
+	one: u64,
+	two: u64,
+}
+
+impl BoundsHash {
+	fn of(text: ref String) -> BoundsHash sync {
+		let (plain, one, two) = bounds::hashed_thrice(text)
+		return BoundsHash { plain: plain, one: one, two: two }
+	}
+
+	fn plus(ref self, other: ref BoundsHash) -> BoundsHash sync {
+		return BoundsHash {
+			plain: self.plain.wrapping_add(other.plain),
+			one: self.one.wrapping_add(other.one),
+			two: self.two.wrapping_add(other.two),
+		}
+	}
+
+	fn minus(ref self, other: ref BoundsHash) -> BoundsHash sync {
+		return BoundsHash {
+			plain: self.plain.wrapping_sub(other.plain),
+			one: self.one.wrapping_sub(other.one),
+			two: self.two.wrapping_sub(other.two),
+		}
+	}
+}
+
+/// **What a walk reads of the checker's facts and of its ledgers**
+/// ([`bounds_question`], [`bounds_walk_key`]), in one pass for both (#3942):
+/// the ledgers before the last as one, the last apart.
+struct BoundsAsked {
+	read: BoundsHash,
+	ledgers: Vec[BoundsHash],
+}
+
+/// **The package's ledger and the library after it, read once** for every
+/// unit's questions (#4224): both are fixed while the package is proved, and
+/// reading them again for each unit made the questions quadratic in the
+/// package's size.
+pub struct BoundsHashed {
+	/// The package's functions, hashed and summed ([`bounds_layers_hash`]).
+	sum: BoundsHash,
+	/// The library's, which every unit's questions read too (#727).
+	library: BoundsHash,
+	/// What the walk reads of each function of the two, by its key, where it
+	/// reads any, and the sum ([`bounds_ledger_reads`]).
+	reads: BoundsKeyReads,
+	/// The package's files by where they stand in it (`bounds::unit_of`),
+	/// what each says to the others' walks, and what each says of itself, of
+	/// the others and of the ledgers, worked out at the first walk that is
+	/// handed a view ([`bounds_viewed`]).
+	places: Vec[i64],
+	besides: Vec[ref compiler::BoundsBeside],
+	said: Vec[lock::Once[compiler::WalkOwn]],
+	index: lock::Once[compiler::WalkIndex],
+	own_words: lock::Once[compiler::WalkLedger],
+	library_words: lock::Once[compiler::WalkLedger],
+	/// What every walk handed the package whole reads alike, made by the
+	/// first of them ([`bounds_placed_in`], #5048).
+	shared: lock::Once[BoundsAlike],
+	/// What each pass proved and took ([`bounds_passes_said`]).
+	pub passes: BoundsPasses,
+}
+
+impl BoundsHashed {
+	/// `own`, the package's ledger, before `library`; `units`, the package's
+	/// files as its walks read them.
+	pub fn of(
+		own: ref compiler::Ledger,
+		library: ref compiler::Ledger,
+		units: ref Vec[ref Parsed],
+	) -> BoundsHashed sync {
+		let mut said: Vec[lock::Once[compiler::WalkOwn]] = []
+		for _ in units {
+			said.push(lock::Once())
+		}
+		return BoundsHashed {
+			sum: bounds_functions_hash(own),
+			library: bounds_ledger_hash(library),
+			reads: BoundsKeyReads::of([own, library]),
+			places: units.iter().map(fn(unit) { bounds::unit_of(unit) }).collect(),
+			besides: units.iter().map(fn(unit) { unit.bounds_beside() }).collect(),
+			said: said,
+			index: lock::Once(),
+			own_words: lock::Once(),
+			library_words: lock::Once(),
+			shared: lock::Once(),
+			passes: BoundsPasses::none(),
+		}
+	}
+
+	/// Where `parsed` stands among the package's files.
+	fn place_of(ref self, parsed: ref Parsed) -> i64? sync {
+		let here = bounds::unit_of(parsed)
+		for (at, place) in self.places.iter().enumerate() {
+			if place == here {
+				return at as i64
+			}
+		}
+		return null
+	}
+}
+
+/// **What a walk reads of `std`'s ledger**, the same in every question: its
+/// functions hashed, and whether its `String` methods read as their `str`
+/// twins. The host keeps the one of this process (`bounds::std_hashed`).
+pub struct BoundsStd {
+	sum: BoundsHash,
+	twins_agree: bool,
+}
+
+impl BoundsStd {
+	pub fn of(ledger: ref compiler::Ledger) -> BoundsStd sync {
+		return BoundsStd {
+			sum: bounds_functions_hash(ledger),
+			twins_agree: compiler::bm_text_twins_agree(ledger),
+		}
+	}
+}
+
+/// What the walk reads of every function of `ledger`.
+fn bounds_functions_hash(ledger: ref compiler::Ledger) -> BoundsHash sync {
+	let mut sum = BoundsHash { plain: 0, one: 0, two: 0 }
+	for (key, contract) in ledger.functions {
+		sum = sum.plus(bounds_function_hash(key, contract))
+	}
+	return sum
+}
+
+/// What the walk reads of one function (`bounds_matched.nika`): its
+/// signature, `ensures`, `ensures_each`, `requires`, `from` and `height`, by its key.
+fn bounds_function_hash(key: String, c: ref compiler::FnContract) -> BoundsHash sync {
+	// Room for nearly every function, so the text is not moved as it grows.
+	let mut text = String(capacity: 1024)
+	match c.signature {
+		null => text.push_str(f"{key:?}(None, "),
+		signature => text.push_str(f"{key:?}(Some({signature:?}), "),
+	}
+	text.push_str(f"{c.ensures:?}, {c.ensures_each:?}, {c.requires:?}, {c.from:?}, {c.height:?})")
+	return BoundsHash::of(text)
+}
+
+/// The facts the walks are handed, and no other (#4776), hashed.
+fn bounds_facts_read(
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+) -> BoundsHash sync {
+	return BoundsHash::of(compiler::bp_facts_text(facts, bounds_twins_alike(ledgers)))
+}
+
+/// What a walk of `facts` and `ledgers` reads, hashed; `hashed`, where given,
+/// holds the last two ledgers ([`BoundsHashed`]).
+fn bounds_asked_of(
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed?,
+) -> BoundsAsked sync {
+	let read = bounds_facts_read(facts, ledgers)
+	let mut layers: Vec[BoundsHash] = []
+	// **The ledgers before the last read as one** (#4174): a unit's
+	// published contracts before the package's ledger ask what the
+	// package's ledger with them added asks, as the lowering hands it.
+	if ledgers.len() > 1 {
+		layers.push(bounds_layers_hash(ledgers, ledgers.len() - 1, hashed))
+	}
+	match ledgers.last() {
+		null => {},
+		last => layers.push(hashed?.library?.clone() ?? bounds_ledger_hash(last)),
+	}
+	return BoundsAsked { read: read, ledgers: layers }
+}
+
+/// What a walk reads of one ledger; `std`'s, the same in every question,
+/// worked out once (`bounds::std_hashed`).
+fn bounds_ledger_hash(ledger: ref compiler::Ledger) -> BoundsHash sync {
+	return match bounds::std_hashed(ledger) {
+		null => bounds_functions_hash(ledger),
+		std => std.sum.clone(),
+	}
+}
+
+/// What a walk reads of the first `count` of `ledgers` read as one ledger:
+/// each function from the first layer that has it, hashed apart and summed.
+/// A layer before another holds that one's functions with only their
+/// contracts added to (`prove_run::published_only`, #4174), so the
+/// signatures the walk reads of every layer are those it reads of the first.
+/// Where `hashed` holds the last layer (#4224), only the functions a layer
+/// before it shadows are hashed again, and taken out of its sum.
+fn bounds_layers_hash(
+	ledgers: ref Vec[ref compiler::Ledger],
+	count: i64,
+	hashed: ref BoundsHashed?,
+) -> BoundsHash sync {
+	let mut sum = hashed?.sum?.clone() ?? BoundsHash { plain: 0, one: 0, two: 0 }
+	let before = if hashed != null { count - 1 } else { count }
+	for at in 0..<before {
+		for (key, contract) in ledgers[at].functions {
+			if bounds_shadowed(key, ledgers, at) {
+				continue
+			}
+			sum = sum.plus(bounds_function_hash(key, contract))
+			if hashed != null {
+				match ledgers[before].functions.get(key) {
+					null => {},
+					shadowed => sum = sum.minus(bounds_function_hash(key, shadowed)),
+				}
+			}
+		}
+	}
+	return sum
+}
+
+/// Whether one of the first `at` of `ledgers` has a function `key`.
+fn bounds_shadowed(key: String, ledgers: ref Vec[ref compiler::Ledger], at: i64) -> bool sync {
+	return ledgers[..<at].iter().any(fn(before) { before.functions.contains_key(key) })
+}
+
+/// **What a walk reads of `ledgers`, layers and all** (#4276): each function
+/// by its key, as `bm_key_reads` reads its entries in every layer, hashed
+/// apart and summed, one that reads as nothing left out. So two lists that
+/// hand the walk the same functions read alike, however they are split into
+/// layers: the ledger's proof hands a unit's published contracts, the
+/// package's ledger and the library apart, its lowering the package's ledger
+/// with the published contracts and the dependencies in it and `std` after;
+/// the described functions only the first hands read as nothing. Where
+/// `hashed` holds the last two layers, only the keys of the layers before
+/// them are read again (#4224).
+fn bounds_ledger_reads(
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed?,
+) -> u64 sync {
+	return match hashed {
+		null => BoundsKeyReads::of(ledgers).sum,
+		held => held.reads.before(ledgers),
+	}
+}
+
+/// [`bounds_ledger_reads`] of a file's published contracts, its package's
+/// ledger and the library, the last two read once for every file `alike` is
+/// handed to.
+fn bounds_opened_reads(ledgers: ref Vec[ref compiler::Ledger], alike: ref BoundsAlike?) -> u64 sync {
+	let known = alike ?? return bounds_ledger_reads(ledgers, null)
+	if ledgers.len() != 3 {
+		return bounds_ledger_reads(ledgers, null)
+	}
+	let reads = known.reads.get(fn() { BoundsKeyReads::of([ledgers[1], ledgers[2]]) })
+	return reads.before(ledgers)
+}
+
+/// **What a walk reads of each function of some layers**, by its key, where
+/// it reads any, and the sum ([`bounds_ledger_reads`]).
+struct BoundsKeyReads {
+	each: collections::BTreeMap[String, u64],
+	sum: u64,
+}
+
+impl BoundsKeyReads {
+	fn of(layers: ref Vec[ref compiler::Ledger]) -> BoundsKeyReads sync {
+		let mut out = BoundsKeyReads { each: collections::BTreeMap(), sum: 0 }
+		for (at, layer) in layers.iter().enumerate() {
+			for (key, _) in layer.functions {
+				if bounds_shadowed(key, layers, at) {
+					continue
+				}
+				let part = bounds_key_reads(key, layers)
+				if part != 0 {
+					out.sum = out.sum.wrapping_add(part)
+					out.each.insert(key.clone(), part)
+				}
+			}
+		}
+		return out
+	}
+
+	/// The sum over all `ledgers`, the last two of which these are: only the
+	/// keys of the layers before them are read again.
+	fn before(ref self, ledgers: ref Vec[ref compiler::Ledger]) -> u64 sync {
+		let mut sum = self.sum
+		for at in 0..<ledgers.len() - 2 {
+			for (key, _) in ledgers[at].functions {
+				if !bounds_shadowed(key, ledgers, at) {
+					let held = self.each.get(key) ?? 0
+					sum = sum.wrapping_sub(held).wrapping_add(bounds_key_reads(key, ledgers))
+				}
+			}
+		}
+		return sum
+	}
+}
+
+/// What a walk reads of the function `key` in every one of `ledgers`,
+/// hashed with its key; 0 where it reads nothing.
+fn bounds_key_reads(key: String, ledgers: ref Vec[ref compiler::Ledger]) -> u64 sync {
+	let entries: Vec[ref compiler::FnContract] = ledgers
+		.iter()
+		.filter_map(fn(ledger) { ledger.functions.get(key) })
+		.collect()
+	let text = compiler::bm_key_reads(key, entries)
+	if text.is_empty() {
+		return 0
+	}
+	return BoundsHash::of(f"{key}\n{text}").plain
+}
+
+/// Whether the walk reads a `String` method of `ledgers` as its `str` twin:
+/// the last ledger's twins agree (`bm_text_twins_agree`; `std`'s worked out
+/// once), and no ledger before it, which would answer first, names either.
+fn bounds_twins_alike(ledgers: ref Vec[ref compiler::Ledger]) -> bool sync {
+	let last = ledgers.last() ?? return true
+	let agree = match bounds::std_hashed(last) {
+		null => compiler::bm_text_twins_agree(last),
+		std => std.twins_agree,
+	}
+	return agree
+		&& ledgers.iter().rev().skip(1).all(fn(ledger) { !compiler::bm_names_text(ledger) })
+}
+
+/// **What a proof of `parsed` reads**: the unit and the files beside it, by
+/// where their trees stand, what the package's other files handed it, the
+/// `facts` `bounds_proven.nika` reads, hashed, and `reads`, what the walk reads of the
+/// ledgers, however they are split ([`bounds_ledger_reads`]): the lowering,
+/// which hands the package's ledger with its dependencies in it, asks what
+/// the ledger's proof, handed them apart, answered (#4276).
+fn bounds_question(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: u64,
+	reads: u64,
+) -> Vec[u64] sync {
+	let here = bounds::unit_of(parsed)
+	let mut files = f"{here} {parsed.program.items.len()}"
+	parsed.bounds.state.access(fn(state) { bounds_across_put(files, state.across) })
+	for other in beside {
+		let at = bounds::unit_of(other)
+		if at != here {
+			files.push_str(f" {at}")
+		}
+	}
+	return [BoundsHash::of(files).plain, facts, reads]
+}
+
+/// What of `across` a question reads, put after `files`: what the other
+/// files' calls proved, and what they ask (#1402); what the walks over fields
+/// and returns found, handed (#3840).
+fn bounds_across_put(mut files: String, across: ref Across) sync {
+	files.push_str(f" {across.taken:?} {across.returns:?}")
+	match across.own {
+		null => {},
+		own => files.push_str(f" own {own:?}"),
+	}
+	for function in across.foreign {
+		files.push_str(f" {function.name:?}")
+	}
+}
+
+/// [`bounds_question`] of what the walk reads, worked out here.
+fn bounds_question_of(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	alike: ref BoundsAlike?,
+) -> Vec[u64] sync {
+	return bounds_question(
+		parsed,
+		beside,
+		bounds_facts_read(facts, ledgers).plain,
+		bounds_opened_reads(ledgers, alike),
+	)
+}

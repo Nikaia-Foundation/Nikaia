@@ -154,7 +154,7 @@ pub(crate) fn check_simd_literal(value: &Expr) -> i64 {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, of: &Expr) -> Option<Vec<i64>> {
     let (func, args) = match of {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     let parts = match func {
@@ -787,20 +787,40 @@ pub(crate) fn check_simd_constant(value: &Expr) -> Option<i64> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_fixed_within(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if check_simd_kind(ty) == "Fixed" { true } else if !view && (name == "Vec" || name == "List" || name == "Array") && !args.is_empty() { check_simd_fixed_within(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { false } },
+        Ty::Named { name, args, view } => { let view = *view; if check_simd_kind(ty) == "Fixed" { true } else if !view && (name == "Vec" || name == "List" || name == "Array") && !args.is_empty() { break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) } } else { false } },
         Ty::Pointed { item, slice, .. } => { let item = nikaia_std::boxed::open(item); let slice = *slice; slice && check_simd_fixed_within(item) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_byte_vectors(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
-        Ty::Named { name, args, view } => { let view = *view; if check_simd_kind(ty) == "Fixed" { check_simd_lane_of(ty) == "u8" } else if !view && (name == "Vec" || name == "List" || name == "Array") && !args.is_empty() { check_simd_byte_vectors(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { false } },
+        Ty::Named { name, args, view } => { let view = *view; if check_simd_kind(ty) == "Fixed" { check_simd_lane_of(ty) == "u8" } else if !view && (name == "Vec" || name == "List" || name == "Array") && !args.is_empty() { break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) } } else { false } },
         Ty::Pointed { item, slice, .. } => { let item = nikaia_std::boxed::open(item); let slice = *slice; slice && check_simd_byte_vectors(item) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

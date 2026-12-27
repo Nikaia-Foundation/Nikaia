@@ -1,0 +1,337 @@
+// #4761: a self call that is the last thing a function does starts its body
+// again: a run of a million turns takes one frame. A call after which a value
+// of this pass ends, or whose failure a `catch` here takes, stays a call: the
+// order of the lines `drop` writes is the check.
+use std::time
+
+struct Loud {
+	name: String,
+}
+
+impl Drop for Loud {
+	fn drop(mut self) {
+		println(f"drop {self.name}") catch { }
+	}
+}
+
+struct NoMore {
+	at: i64,
+}
+
+impl Error for NoMore {
+	fn message(ref self) -> String {
+		return f"no more at {self.at}"
+	}
+}
+
+struct Held {
+	inner: Loud,
+	n: i64,
+}
+
+struct Counted {
+	name: String,
+}
+
+impl Cleanup for Counted {
+	fn cleanup(ref mut self) sync {
+		println(f"cleanup {self.name}") catch { }
+	}
+}
+
+struct Acc {
+	n: i64,
+	name: String,
+}
+
+impl Acc {
+	fn go(ref self, k: i64) -> i64 {
+		if k == 0 {
+			return self.n
+		}
+		return self.go(k - 1)
+	}
+
+	fn fill(mut self, k: i64) {
+		if k == 0 {
+			return
+		}
+		self.n += 1
+		self.fill(k - 1)
+	}
+}
+
+struct Link {
+	n: i64,
+	next: Link?,
+}
+
+impl Link {
+	fn length(ref self, seen: i64) -> i64 {
+		if self.next == null {
+			return seen + 1
+		}
+		return self.next.length(seen + 1)
+	}
+
+	fn raise(mut self, by: i64) {
+		self.n += by
+		if self.next == null {
+			return
+		}
+		self.next.raise(by)
+	}
+}
+
+fn down(n: i64) -> i64 {
+	if n == 0 {
+		return 0
+	}
+	return down(n - 1)
+}
+
+fn last(n: i64, sum: i64) -> i64 {
+	if n == 0 {
+		return sum
+	}
+	last(n - 1, sum + 1)
+}
+
+fn arm(n: i64) -> String {
+	return match n {
+		0 => "end of the arms",
+		else => if n > 500000 { arm(n - 2) } else { arm(n - 1) },
+	}
+}
+
+fn push(mut out: Vec[i64], n: i64) {
+	if n > 0 {
+		out.push(n)
+		push(out, n - 1)
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n == 0 {
+		return 7
+	}
+	if n < 0 {
+		throw NoMore { at: n }
+	}
+	return fails(n - 1)
+}
+
+fn swap(a: i64, b: i64, n: i64) -> i64 {
+	if n == 0 {
+		return a * 10 + b
+	}
+	return swap(b, a, n - 1)
+}
+
+fn spelled(s: String, n: i64) -> String {
+	if n == 0 {
+		return s
+	}
+	return spelled(f"{n}", n - 1)
+}
+
+fn total(link: Link?, sum: i64) -> i64 {
+	let here = link ?? return sum
+	return total(here.next, sum + here.n)
+}
+
+fn added(xs: ref Array[i64], sum: i64) -> i64 {
+	return match xs {
+		[] => sum,
+		[x, ..rest] => added(rest, sum + x),
+	}
+}
+
+fn sure(n: i64, left: i64) -> i64 {
+	if left == 0 {
+		return n
+	}
+	return sure(left, left - 1)
+}
+
+fn either(at: String, n: i64) -> String? {
+	if n == 0 {
+		return at
+	}
+	return either(at, n - 1)
+}
+
+fn waits(n: i64) -> i64 {
+	if n == 0 {
+		time::sleep(0.millis())
+		return 5
+	}
+	return waits(n - 1)
+}
+
+struct Small {
+	n: i64,
+}
+
+impl Small {
+	fn under(ref self, k: i64) -> i64 {
+		if self.n == 0 {
+			return k
+		}
+		let less = Small { n: self.n - 1 }
+		return less.under(k + 1)
+	}
+}
+
+// The `??` never makes its fallback: `link` is not `null` there.
+fn spare(link: Link?, sum: i64) -> i64 {
+	if link == null {
+		return sum
+	}
+	let here = link ?? Link { n: 0, next: null }
+	return spare(here.next, sum + here.n)
+}
+
+fn chain(n: i64, made: Link?) -> Link? {
+	if n == 0 {
+		return made
+	}
+	return chain(n - 1, Link { n: n, next: made })
+}
+
+fn within(xs: ref Vec[i64], n: i64) -> i64 {
+	for x in xs {
+		if x < n {
+			return within(xs, n - 1)
+		}
+	}
+	return n
+}
+
+fn stepped(n: i64; by: i64 = 1) -> i64 {
+	if n <= 0 {
+		return n
+	}
+	return stepped(n - by; by: by)
+}
+
+fn generic[T](x: T, n: i64) -> i64 {
+	if n == 0 {
+		return 11
+	}
+	return generic(x, n - 1)
+}
+
+// Handed on whole, so it ends once, after the last turn.
+fn handed(l: Loud, n: i64) -> i64 {
+	if n == 0 {
+		println(f"holding {l.name}") catch { }
+		return 0
+	}
+	return handed(l, n - 1)
+}
+
+// What stays a call.
+fn local(n: i64) -> i64 {
+	let _l = Loud { name: f"local {n}" }
+	if n == 0 {
+		println("local is done") catch { }
+		return 0
+	}
+	return local(n - 1)
+}
+
+fn deeper(n: i64) -> i64 {
+	let all = [Held { inner: Loud { name: f"held {n}" }, n: n }]
+	if n == 0 {
+		println("deeper is done") catch { }
+		return all.len()
+	}
+	return deeper(n - 1)
+}
+
+fn replaced(l: Loud, n: i64) -> i64 {
+	if n == 0 {
+		println(f"at the end {l.name}") catch { }
+		return 0
+	}
+	return replaced(Loud { name: f"new {n}" }, n - 1)
+}
+
+fn cleaned(n: i64) -> i64 sync {
+	let _c = Counted { name: f"{n}" }
+	if n == 0 {
+		println("cleaned is done") catch { }
+		return 0
+	}
+	return cleaned(n - 1)
+}
+
+fn lending(l: Loud, n: i64) -> String {
+	if n == 0 {
+		println(f"lent {l.name}") catch { }
+		return l.name.clone()
+	}
+	let mine = Loud { name: f"{l.name}{n}" }
+	return lending(mine, n - 1)
+}
+
+fn caught(n: i64) -> i64 throws {
+	if n == 0 {
+		throw NoMore { at: n }
+	}
+	return caught(n - 1) catch {
+		println(f"caught at {n}")
+		if n < 3 {
+			throw NoMore { at: n }
+		}
+		n
+	}
+}
+
+fn viewed(xs: ref Vec[i64], n: i64) -> i64 {
+	if n == 0 {
+		return xs.len()
+	}
+	let more = [n, n, n]
+	return viewed(more, n - 1)
+}
+
+fn main() throws {
+	let deep = 1000000
+	println(down(deep))
+	println(last(deep, 0))
+	println(arm(deep))
+	let mut out: Vec[i64] = []
+	push(out, deep)
+	println(out.len())
+	println(fails(deep))
+	println(swap(1, 2, deep + 1))
+	println(spelled("a", deep))
+	let mut acc = Acc { n: 3, name: "acc" }
+	println(acc.go(deep))
+	acc.fill(deep)
+	println(acc.n)
+	let mut links = chain(5000, null) ?? return
+	println(links.length(0))
+	links.raise(2)
+	println(total(links, 0))
+	println(spare(links, 0))
+	println(added(out, 0))
+	println(sure(0, deep))
+	println(either("still here", deep) ?? "gone")
+	println(waits(deep))
+	println(Small { n: deep }.under(0))
+	println(within([5, 7], deep))
+	println(stepped(deep))
+	println(stepped(deep; by: 3))
+	println(generic("same", deep))
+	println(handed(Loud { name: "one" }, deep))
+	println(local(2))
+	println(deeper(2))
+	println(replaced(Loud { name: "first" }, 2))
+	println(cleaned(2))
+	println(lending(Loud { name: "x" }, 2))
+	println(caught(3))
+	println(viewed([1], 3))
+}

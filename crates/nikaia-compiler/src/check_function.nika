@@ -2227,6 +2227,7 @@ fn check_function_wrap_tail[H: CheckHost](
 	}
 	let nullable = check_function_is_nullable(expected)
 	let branches = check_function_is_branching(value)
+	state.a_proved_list_lent(expected, value)
 	let how = check_widened_slot(state, world, host, shown, expected, value, span)
 	let wrap: FactWrap = how ?? FactWrap::Path
 	let node = id_of(value) as i64
@@ -2594,10 +2595,41 @@ fn check_function_fn[H: CheckHost](
 			state.leaves_given_out(world, value, "handed back to the caller")
 		}
 	}
+	let mut frame_names: Vec[String] = []
+	if receiver != null {
+		frame_names.push("self")
+	}
+	for arg in args {
+		frame_names.push(world.words.resolve(arg.name).clone())
+	}
+	for option in config {
+		frame_names.push(world.words.resolve(option.name).clone())
+	}
+	let outer_tails = tail_asked(
+		state,
+		world,
+		key,
+		own_name,
+		receiver != null,
+		frame_names,
+		body,
+	)
 	let outer_value = state.flow.tail_value
 	state.flow.tail_value = check_function_tail_value(body)
 	let tail = check_core_block(state, world, host, body)
 	state.flow.tail_value = outer_value
+	tail_judged(
+		state,
+		world,
+		key,
+		own_name,
+		receiver,
+		args,
+		config,
+		frame_names,
+		body,
+		outer_tails,
+	)
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept
