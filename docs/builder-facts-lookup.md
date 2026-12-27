@@ -734,6 +734,8 @@ Paths: `io.rs`, `byte-window`, `stdout`, `print`, `println`, `Buffered`
 
 ### CI and caches
 
+* **A `--profile fast` build of the compiler over about 5 minutes hangs in one LLVM unit** (#5747): `gdb -p` on the busy `rustc` thread names it (`ScalarEvolution`, one function). On 2026-12-27 it was `DeepSize::heap` of `CheckFacts`, with the loop of every container field inlined; `#[inline(never)]` on the containers' `heap` in `crates/nikaia-std/src/block.rs` (031b6d680b) took the build from 26 to 4 minutes.
+
 Paths: `.github/workflows`, `suite.yml`, `nikaia.yml`, `shard`, `mtime`, `CI run`, `job duration`
 
 A topic section: the files, the measure and the latest figures of the work
