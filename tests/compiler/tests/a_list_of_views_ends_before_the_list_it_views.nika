@@ -1,0 +1,52 @@
+// A list of views declared after the list its elements view ends first: an
+// element (#5554), a view made of one (#5027) and the element of a `for`
+// (#5233) are pushed.
+struct Arm { name: String }
+
+fn mk(s: String) -> String {
+	let mut out = String()
+	out.push_str(s)
+	return out
+}
+
+fn make() -> Arm {
+	let mut s = String()
+	s.push_str("x")
+	Arm { name: s }
+}
+
+fn an_element() throws {
+	let n = 3
+	let c: Vec[String] = [f"k{n}"]
+	let mut v: Vec[ref String] = []
+	v.push(c[0])
+	println(v[0])
+}
+
+fn a_view_of_an_element() throws {
+	let w: Vec[String] = [mk("a "), mk("b ")]
+	let mut q: Vec[String] = []
+	q.push(w[1].trim())
+	println(q[0])
+}
+
+fn texts_of_a_for() throws {
+	let v = [make().name, make().name]
+	let mut l: Vec[ref String] = []
+	for a in v { l.push(a) }
+	println(l[0] + v[1])
+}
+
+fn structs_of_a_for() throws {
+	let v = [make(), make()]
+	let mut l: Vec[ref Arm] = []
+	for a in v { l.push(a) }
+	println(l[0].name + v[1].name)
+}
+
+fn main() throws {
+	an_element()
+	a_view_of_an_element()
+	texts_of_a_for()
+	structs_of_a_for()
+}

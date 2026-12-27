@@ -1,0 +1,17 @@
+// A constructor puts a `keep` parameter that is a map into its field (#5872).
+use std::collections
+
+pub struct Taken { numbers: collections::HashMap[String, i64] }
+
+impl Taken {
+	pub fn new(keep numbers: collections::HashMap[String, i64]) -> Taken sync {
+		return Taken { numbers: numbers }
+	}
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert("a", 1)
+	let t = Taken(m)
+	println(f"{t.numbers.len()} {t.numbers["a"] ?? 0}")
+}

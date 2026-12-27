@@ -182,7 +182,7 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
                 if !written.is_unknown() && !one.is_unknown() && ty_shown(&one) != ty_shown(&written) { differs = true; }
                 wanted.push_in(format!("{} = {}", name, ty_shown(&one)), nikaia_std::block::place::Block);
                 given.push_in(format!("{} = {}", name, ty_shown(&written)), nikaia_std::block::place::Block);
-            }
+            } ::core::mem::drop(fixed);
             if differs { unmet.push((nikaia_std::block::Text::from(own.to_string()), view.text(*b), nikaia_std::block::Text::from(wanted.join(", ")), nikaia_std::block::Text::from(given.join(", ")))); }
         } } } }
     }
@@ -220,7 +220,7 @@ pub(crate) fn impl_arguments(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         _ => return None,
     };
     let here = impl_arguments_in(&world.here, trait_name, &base, held);
-    if here.is_some() { return std::convert::identity(here); }
+    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
     for view in world.beside.iter() {
         let found = impl_arguments_in(view, trait_name, &base, held);
         if found.is_some() { return std::convert::identity(found); }
@@ -237,7 +237,7 @@ pub(crate) fn impl_fixed_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         _ => return None,
     };
     let here = impl_fixed_types_in(&world.here, trait_name, &base, held);
-    if here.is_some() { return std::convert::identity(here); }
+    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
     for view in world.beside.iter() {
         let found = impl_fixed_types_in(view, trait_name, &base, held);
         if found.is_some() { return std::convert::identity(found); }

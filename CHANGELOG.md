@@ -8,6 +8,20 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1857] — 2026-12-27
+
+**A value that holds a list of views ends at its last use, and a choice between lambdas takes the type of its first use**
+- A struct, tuple, enum, map or list that a list of views was moved into ends after its last use where a later statement changes what it views; it held the borrow to the end of its scope (#5717).
+- A list handed on deep inside a statement (`print(process::command("echo", row).run().stdout)`, a field, a hole of an `f"…"`, a branch) compiles, and a list of views handed on on one path only is ended on the others; it was the internal error NK1343 (#5592).
+- An `if`, a `match` or a block that chooses between lambdas may be bound by a `let` without a type: it takes the function type of its first use, and so does a lambda bound by `let mut` and assigned again. One that no use types is refused with NK1245 (#5262).
+- A choice between lambdas handed to a function that only runs its code, as in `v.iter().map(if ..)`, is lent as one lambda, and a call that pauses may stand in a block in a loop head; both were internal compiler errors (#5263).
+- A part of a recursive type that an arm takes out of a `mut` parameter and assigns again is given back; it was refused with NK2108 (#5316).
+- A name bound to `first()` or `last()` of a list or a sorted set is a view of what it holds, as one bound to `get` is, and one kept as a value of its own is refused with NK1103 or NK1106; it was the internal error NK1343 (#4604).
+- What `get`, `first`, `last`, `pop`, `remove` or an index hands back from a list or a map of untyped numbers is that number, also behind `?? return`, and `f(xs.last() ?? return)` compiles; both were the internal error NK1343 (#4630).
+- A text literal handed to the maker of an iterator leaves the field it goes into a view; the `next` of the iterator was refused with NK1104 or NK1105 (#3954).
+- `nikaia check --stack` finds a measure for a recursion that keeps the names it has seen in a set, a list or a map: it is class D and no longer E (#5582).
+- The specification says that a new value for a `mut` parameter is a change of it and not a give-up (#4894).
+
 ## [0.0.1856] — 2026-12-27
 
 **A TOML document may be read for the keys a struct names, and `--locked` refuses a `nikaia.lock` that is out of date**

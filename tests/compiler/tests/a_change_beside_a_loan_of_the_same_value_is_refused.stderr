@@ -1,0 +1,26 @@
+error[NK2305]: `self` is changed here, inside the loop that lends it.
+   --> tests/a_change_beside_a_loan_of_the_same_value_is_refused.nika:11:4
+    |
+ 10 | 		for x in self.v[a] {
+    |            --------- `self.v[a]` is lent to this loop
+ 11 | 			self.v[b].push(x)
+    |    ^^^^ `self` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `self.v[a].extend(more)`, or walk `0..<n` with `let n = self.v[a].len()` before the loop.
+error[NK2305]: `m` is read here, while the same statement uses what one of its entries holds.
+   --> tests/a_change_beside_a_loan_of_the_same_value_is_refused.nika:17:2
+    |
+ 17 | 	m.entry(3).or_default().push(m.len())
+    |  ^ `m` is read here
+    |
+    = note: What `or_insert` hands back points into the entry, and the entry holds `m` for a change.
+    = help: Use what the entry holds first, or read it afterwards with `m[3]`. Where it has to live on, take a copy with `.clone()`.
+error[NK2305]: `m` is read here, but `or_insert_with` changes it in the same call.
+   --> tests/a_change_beside_a_loan_of_the_same_value_is_refused.nika:21:2
+    |
+ 21 | 	m.entry(3).or_insert_with fn() { m.len() }
+    |  ^ `or_insert_with` changes `m`, and the lambda handed to it reads `m`
+    |
+    = note: `or_insert_with` changes `m` for the whole call and runs the lambda while it does, so the lambda does not read `m`.
+    = help: Read what the lambda needs into a name before the call, and use that name in the lambda.
+3 changes to data a view still to be used may point into

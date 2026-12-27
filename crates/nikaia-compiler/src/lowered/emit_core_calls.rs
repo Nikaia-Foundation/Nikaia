@@ -1970,7 +1970,7 @@ impl EmitState {
                 out.push(" })");
                 return Ok(());
             },
-        }
+        } ::core::mem::drop(reach);
         self.emit_core_method_call_hoisted_plain(world, walk, out, host, receiver, on_node, method, args, config, depth, flow, scope)?;
         Ok(())
     }
@@ -2977,7 +2977,7 @@ impl EmitState {
         if policies.is_empty() { return Ok(false); }
         let policy: Option<Expr> = Some((*unsafe { nikaia_std::proven::read(&policies, (0) as usize) }).clone());
         let first_ok = emit_walk_race_first_ok(world, unsafe { nikaia_std::proven::read(&policies, (0) as usize) });
-        if !first_ok && !emit_race_first_ends(world, (policy).as_ref()) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`."), at: flow.refused_at() }, &"emit_walk_race")); }
+        if !first_ok && !emit_race_first_ends(world, (policy).as_ref()) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`."), at: flow.refused_at() }, &"emit_walk_race")); } ::core::mem::drop(policies); ::core::mem::drop(policy);
         if flow.in_lambda { return Err(nikaia_std::error::throwing(EmitRefused { message: format!("This lambda runs a race (`par_iter(race:).{}`), which pauses, but the compiler knows nothing about what the lambda is passed to, so it can't let it pause. Run the race outside the lambda and pass in the value.", name), at: flow.refused_at() }, &"emit_walk_race")); }
         let timed = !emit_call_option_named(world, &options, "within").is_empty();
         let lambda_fails = self.facts.failing_lambdas.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64));

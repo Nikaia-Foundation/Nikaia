@@ -1,0 +1,23 @@
+// A local list given `[]` while a view of its element is used: the old list
+// lives on (ADR-views-v5 D9) and the new one is a list of the same type
+// (#4895).
+struct T { n: i64, s: String }
+
+fn emptied() throws {
+	let mut xs: Vec[T] = [T { n: 1, s: "q" }]
+	let t = xs[0]
+	xs = []
+	println(f"{t.n} {xs.len()}")
+}
+
+fn filled_anew() throws {
+	let mut xs: Vec[T] = [T { n: 1, s: "q" }]
+	let t = xs[0]
+	xs = [T { n: 2, s: "r" }]
+	println(f"{t.n} {xs[0].n}")
+}
+
+fn main() throws {
+	emptied()
+	filled_anew()
+}

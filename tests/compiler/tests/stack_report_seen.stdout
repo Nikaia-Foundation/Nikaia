@@ -1,0 +1,26 @@
+main.nika:9: A `uses`: not recursive
+main.nika:18: A `empty`: not recursive
+main.nika:23: D `reaches`: linear: each way round adds a name to `seen`, all from `rules`
+main.nika:40: E `reaches_forgets`: no measure found
+main.nika:54: E `reaches_afresh`: no measure found
+main.nika:70: E `reaches_made`: no measure found
+main.nika:78: D `asked`: linear: each way round adds a name to `seen`, all from `rules`
+main.nika:95: E `asked_other`: no measure found
+main.nika:110: E `asked_cleared`: no measure found
+main.nika:130: D `listed`: linear: each way round adds a name to `path`, all from `rules`
+main.nika:150: E `listed_early`: no measure found
+main.nika:170: E `listed_twice`: no measure found
+main.nika:191: E `listed_on`: no measure found
+main.nika:213: D `mapped`: linear: each way round adds a name to `found`, all from `rules`
+main.nika:231: D `numbered`: linear: each way round adds a name to `seen`, all from `next`
+main.nika:245: E `numbered_up`: no measure found
+main.nika:253: D `ends`: linear: each way round adds a name to `open`, all from `told`, or keeps it and goes into a part of `body`, with `ends_name`
+main.nika:268: D `ends_name`: linear: each way round adds a name to `open`, all from `told`, or keeps it and goes into a part of `body`, with `ends`
+main.nika:286: E `ends_blind`: no measure found
+main.nika:312: A `wipe`: not recursive
+main.nika:316: E `wiped`: no measure found
+main.nika:334: E `counted`: no measure found
+main.nika:348: A `main`: not recursive
+stack: A 4 B 0 C 0 D 7 E 12 of 23 functions
+stack: of E, 12 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

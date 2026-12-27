@@ -926,7 +926,7 @@ impl EmitState {
                 },
                 _ => { },
             }; },
-        }
+        } ::core::mem::drop(place);
         let text = self.emit_code_name(world, name, node);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)

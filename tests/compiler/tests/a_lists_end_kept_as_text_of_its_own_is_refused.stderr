@@ -1,0 +1,41 @@
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_lists_end_kept_as_text_of_its_own_is_refused.nika:11:2
+    |
+ 11 | 	let f: String? = v.first()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_lists_end_kept_as_text_of_its_own_is_refused.nika:12:2
+    |
+ 12 | 	let l: String? = v.last()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_lists_end_kept_as_text_of_its_own_is_refused.nika:18:2
+    |
+ 18 | 	let f: String? = v.first()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_lists_end_kept_as_text_of_its_own_is_refused.nika:19:2
+    |
+ 19 | 	let l: String? = v.last()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_lists_end_kept_as_text_of_its_own_is_refused.nika:20:2
+    |
+ 20 | 	let e: String? = v.first() ?? null
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+5 type errors

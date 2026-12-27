@@ -460,7 +460,7 @@ pub(crate) fn choice_parameters(choice: &Expr) -> ChoiceParameters {
             },
             _ => { out.same = false; },
         }
-    }
+    } ::core::mem::drop(parts);
     out
 }
 

@@ -1,0 +1,393 @@
+// `--stack` (ADR-termination-v1 D2, #5582): a recursion that keeps the names it
+// has seen, in a set, a list or a map, and takes each next one out of a value
+// handed round. Beside the shapes stand those that forget a name, begin anew
+// or make a new one, and have no measure.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "
+use std::collections
+
+struct Rule { name: String, uses: Vec[String] }
+struct Mark { name: String, n: i64 }
+enum Body { Empty, Named(String), Both(Vec[Body]) }
+struct Told { name: String, body: Body }
+
+fn uses(name: String, rules: ref Vec[Rule]) -> Vec[String] {
+	for r in rules {
+		if r.name == name {
+			return r.uses.clone()
+		}
+	}
+	return []
+}
+
+fn empty() -> collections::HashSet[String] {
+	return collections::HashSet()
+}
+
+// A set, and a call that comes back where the name was in it.
+fn reaches(name: String, rules: ref Vec[Rule], mut seen: collections::HashSet[String]) -> bool {
+	if !seen.insert(name.clone()) {
+		return false
+	}
+	for r in rules {
+		if r.name == name {
+			for u in r.uses {
+				if u == \"end\" || reaches(u.clone(), rules, seen) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// The name is given back on the way out, and may be added again.
+fn reaches_forgets(name: String, rules: ref Vec[Rule], mut seen: collections::HashSet[String]) -> bool {
+	if !seen.insert(name.clone()) {
+		return false
+	}
+	for u in uses(name, rules) {
+		if u == \"end\" || reaches_forgets(u, rules, seen) {
+			return true
+		}
+	}
+	seen.remove(name)
+	return false
+}
+
+// Each call begins anew.
+fn reaches_afresh(name: String, rules: ref Vec[Rule], mut seen: collections::HashSet[String]) -> bool {
+	if !seen.insert(name.clone()) {
+		return false
+	}
+	for r in rules {
+		for u in r.uses {
+			let mut other = empty()
+			if u == \"end\" || r.name == name && reaches_afresh(u.clone(), rules, other) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// A name nobody wrote down.
+fn reaches_made(name: String, rules: ref Vec[Rule], mut seen: collections::HashSet[String]) -> bool {
+	if name.bytes.len() > 20 || !seen.insert(name.clone()) {
+		return false
+	}
+	return rules.is_empty() || reaches_made(f\"{name}x\", rules, seen)
+}
+
+// Asked before it is put in.
+fn asked(name: String, rules: ref Vec[Rule], mut seen: collections::BTreeSet[String]) -> i64 {
+	if name == \"end\" || seen.contains(name) {
+		return 0
+	}
+	seen.insert(name.clone())
+	let mut sum = 1
+	for r in rules {
+		if r.name == name {
+			for u in r.uses {
+				sum += asked(u.clone(), rules, seen)
+			}
+		}
+	}
+	return sum
+}
+
+// Asked of another name than the one put in.
+fn asked_other(name: String, rules: ref Vec[Rule], mut seen: collections::BTreeSet[String]) -> i64 {
+	if name == \"end\" || seen.contains(\"a\") {
+		return 0
+	}
+	seen.insert(name.clone())
+	let mut sum = 1
+	for r in rules {
+		for u in r.uses {
+			sum += asked_other(u.clone(), rules, seen)
+		}
+	}
+	return sum
+}
+
+// Emptied where it is large.
+fn asked_cleared(name: String, rules: ref Vec[Rule], mut seen: collections::BTreeSet[String]) -> i64 {
+	if name == \"end\" || seen.contains(name) {
+		return 0
+	}
+	if seen.len() > 100 {
+		seen.clear()
+	}
+	seen.insert(name.clone())
+	let mut sum = 1
+	for r in rules {
+		if r.name == name {
+			for u in r.uses {
+				sum += asked_cleared(u.clone(), rules, seen)
+			}
+		}
+	}
+	return sum
+}
+
+// A list of the names of the way here, looked through by a loop.
+fn listed(name: String, rules: ref Vec[Rule], mut path: Vec[String]) -> i64 {
+	for p in path {
+		if p == name {
+			return 0
+		}
+	}
+	path.push(name.clone())
+	let mut most = 0
+	for r in rules {
+		if r.name == name {
+			for u in r.uses {
+				most = most.max(listed(u.clone(), rules, path))
+			}
+		}
+	}
+	path.pop()
+	return most + 1
+}
+
+// The name is taken off before the call.
+fn listed_early(name: String, rules: ref Vec[Rule], mut path: Vec[String]) -> i64 {
+	for p in path {
+		if p == name {
+			return 0
+		}
+	}
+	path.push(name.clone())
+	path.pop()
+	let mut most = 0
+	for r in rules {
+		if r.name == name && r.uses.len() > 100 {
+			for u in r.uses {
+				most = most.max(listed_early(u.clone(), rules, path))
+			}
+		}
+	}
+	return most + 1
+}
+
+// More is taken off than was put on.
+fn listed_twice(name: String, rules: ref Vec[Rule], mut path: Vec[String]) -> i64 {
+	for p in path {
+		if p == name {
+			return 0
+		}
+	}
+	path.push(name.clone())
+	let mut most = 0
+	for r in rules {
+		if r.name == name {
+			for u in r.uses {
+				most = most.max(listed_twice(u.clone(), rules, path))
+			}
+		}
+	}
+	path.pop()
+	path.pop()
+	return most + 1
+}
+
+// The loop looks and goes on.
+fn listed_on(name: String, rules: ref Vec[Rule], mut path: Vec[String]) -> i64 {
+	let mut met = 0
+	for p in path {
+		if p == name {
+			met += 1
+		}
+	}
+	if met > 3 {
+		return 0
+	}
+	path.push(name.clone())
+	for r in rules {
+		if r.name == name {
+			for u in r.uses {
+				met += listed_on(u.clone(), rules, path)
+			}
+		}
+	}
+	return met
+}
+
+// A map from each name to what was found.
+fn mapped(name: String, rules: ref Vec[Rule], mut found: collections::HashMap[String, i64]) -> i64 {
+	if found.contains_key(name) {
+		return found.get(name) ?? 0
+	}
+	found.insert(name.clone(), 0)
+	let mut sum = 1
+	for r in rules {
+		if r.name == name {
+			for u in r.uses {
+				sum += mapped(u.clone(), rules, found)
+			}
+		}
+	}
+	found[name.clone()] = sum
+	return sum
+}
+
+// Whole numbers out of a list of lists.
+fn numbered(at: i64, next: ref Vec[Vec[i64]], mut seen: collections::HashSet[i64]) -> i64 {
+	if !seen.insert(at) {
+		return 0
+	}
+	let mut sum = 1
+	for ways in next {
+		for to in ways {
+			sum += numbered(to, next, seen)
+		}
+	}
+	return sum
+}
+
+// Whole numbers that are counted up.
+fn numbered_up(at: i64, next: ref Vec[Vec[i64]], mut seen: collections::HashSet[i64]) -> i64 {
+	if at > 9 && next.is_empty() || !seen.insert(at) {
+		return 0
+	}
+	return if next.len() > 100 { 1 + numbered_up(at + 1, next, seen) } else { 1 }
+}
+
+// A name not seen yet, or the same names and a part of the body.
+fn ends(body: ref Body, told: ref Vec[Told], mut open: Vec[String]) -> bool {
+	return match body {
+		Body::Empty => true,
+		Body::Named(name) => ends_name(name.clone(), told, open),
+		Body::Both(all) => {
+			for one in all {
+				if !ends(one, told, open) {
+					return false
+				}
+			}
+			true
+		},
+	}
+}
+
+fn ends_name(name: String, told: ref Vec[Told], mut open: Vec[String]) -> bool {
+	for o in open {
+		if o == name {
+			return false
+		}
+	}
+	open.push(name.clone())
+	let mut good = true
+	for t in told {
+		if t.name == name && !ends(t.body, told, open) {
+			good = false
+		}
+	}
+	open.pop()
+	return good
+}
+
+// The same without looking.
+fn ends_blind(body: ref Body, told: ref Vec[Told], mut open: Vec[String]) -> bool {
+	match body {
+		Body::Named(name) => {
+			if open.len() > 5 {
+				return false
+			}
+			open.push(name.clone())
+			for t in told {
+				if t.name == name && !ends_blind(t.body, told, open) {
+					return false
+				}
+			}
+		}
+		Body::Both(all) => {
+			for one in all {
+				if !ends_blind(one, told, open) {
+					return false
+				}
+			}
+		}
+		else => {}
+	}
+	return true
+}
+
+// A function that empties it on the way.
+fn wipe(mut seen: collections::HashSet[String]) {
+	seen.clear()
+}
+
+fn wiped(name: String, rules: ref Vec[Rule], mut seen: collections::HashSet[String]) -> bool {
+	if !seen.insert(name.clone()) {
+		return false
+	}
+	if rules.len() > 100 {
+		wipe(seen)
+	}
+	for r in rules {
+		for u in r.uses {
+			if r.name == name && wiped(u.clone(), rules, seen) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// The number a name is made of is counted up in its place.
+fn counted(mut marks: Vec[Mark], mut seen: collections::HashSet[i64], n: i64) -> i64 {
+	if n > 100 || !seen.insert(n) {
+		return 0
+	}
+	let mut sum = 1
+	for mut m in marks {
+		m.n += 1
+	}
+	for m in marks.clone() {
+		sum += counted(marks, seen, m.n)
+	}
+	return sum
+}
+
+fn main() throws {
+	let rules = [Rule { name: \"a\", uses: [\"b\"] }, Rule { name: \"b\", uses: [\"a\", \"end\"] }]
+	let mut seen = empty()
+	println(reaches(\"a\", rules, seen))
+	let mut sorted: collections::BTreeSet[String] = collections::BTreeSet()
+	println(asked(\"a\", rules, sorted))
+	let mut path: Vec[String] = []
+	println(listed(\"a\", rules, path))
+	println(path.len())
+	let mut found: collections::HashMap[String, i64] = collections::HashMap()
+	println(mapped(\"a\", rules, found))
+	let mut met: collections::HashSet[i64] = collections::HashSet()
+	println(numbered(0, [[1, 2], [0]], met))
+	let told = [Told { name: \"a\", body: Body::Both([Body::Empty, Body::Named(\"a\")]) }]
+	println(ends(Body::Both([Body::Empty, Body::Named(\"a\")]), told, path))
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}

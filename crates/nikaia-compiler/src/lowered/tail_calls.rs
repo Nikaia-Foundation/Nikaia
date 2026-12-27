@@ -710,7 +710,7 @@ impl CheckState {
             Some(subject) => { if receives != TAIL_SAME { unseen = unseen && self.tail_ends_unseen(world, subject); } },
             None => { },
         }
-        for passed in options.iter() { unseen = unseen && self.tail_ends_unseen(world, &passed.value); }
+        for passed in options.iter() { unseen = unseen && self.tail_ends_unseen(world, &passed.value); } ::core::mem::drop(options);
         if !unseen { return None; }
         Some(TailCall { node, receiver: receives, args: answers, loops: loops.copy_owned() })
     }

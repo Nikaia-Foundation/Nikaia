@@ -97,7 +97,7 @@ pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckW
     match want {
         Ty::Fn { .. } => {
             let code = check_core_args_code_bound(&state, world, want, bound);
-            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { ::core::mem::drop(code); check_core_code_wanted(state, world, arg, &Ty::Unknown); }
         },
         _ => { check_core_code_wanted(state, world, arg, want); },
     }
@@ -315,7 +315,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     }
                     let mut out: Option<Ty> = None;
                     let walked = check_core_args_walked(&written, &came_to);
-                    if walked.is_some() { out = std::convert::identity(walked); } else if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_open() { out = Some(written); }
+                    if walked.is_some() { out = std::convert::identity(walked); } else { ::core::mem::drop(walked); if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_open() { out = Some(written); } }
                     let mut spelled = CodeNames::none();
                     for p in params.iter() {
                         let p = *p;
@@ -860,7 +860,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = writing;
     let outer_inside = state.inside_a_door;
     state.inside_a_door = true;
-    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span);
+    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span); ::core::mem::drop(held);
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }
@@ -1182,7 +1182,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         check_core_places_store_run(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
+    } ::core::mem::drop(views_of);
     let given = walked.copy_owned();
     walked = check_core_code_widened(&state, world, items, &walked);
     let mut a_null = false;
@@ -1414,7 +1414,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
             let pauses: bool = !is_sync;
             let fails: bool = can_throw;
             let found = check_core_arguments_to_code(state, world, host, args, params, world.words.resolve(method), span);
-            check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span);
+            check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span); ::core::mem::drop(found);
             match on {
                 Ty::Named { name, .. } => {
                     let key = format!("{}.{}", name, world.words.resolve(method));
@@ -1491,7 +1491,7 @@ pub(crate) fn check_core_args_declared_nulls(item: &Expr, found: &Ty, declared: 
             return Ty::Tuple(out);
         },
         _ => { },
-    }
+    } ::core::mem::drop(element); ::core::mem::drop(wants);
     found.clone()
 }
 

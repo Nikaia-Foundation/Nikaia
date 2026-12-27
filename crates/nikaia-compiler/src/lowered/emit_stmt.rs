@@ -2090,7 +2090,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, body });
-        }
+        } ::core::mem::drop(arms);
         if !changed { return block.clone(); }
         Block { stmts: vec![Spanned::new(Stmt::Expr(Expr::Match { value: nikaia_std::block::Boxed::new(value), arms: out, id }), at)] }
     }

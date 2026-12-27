@@ -104,7 +104,7 @@ pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &s
     while visited.insert((file, nikaia_std::block::Text::from(within.to_string()))) {
         let failed = callers_failed(files, file, &within, &param, &read, below, &written);
         let refusal = match failed.first() { Some(__nikaia_value) => __nikaia_value, None => {
-            end = callers_none(files, file, &within, &param, &read, &written);
+            ::core::mem::drop(failed); end = callers_none(files, file, &within, &param, &read, &written);
             break;
         } };
         let step = match callers_step(programs, texts, files, &failed, &visited) { Some(__nikaia_value) => __nikaia_value, None => {
