@@ -1,5 +1,6 @@
 a new key:
 verdict: wait
+owners: ada
 - hello 0.2.0: the key FINGERPRINT(other) is new for the package: it waits 72 hours, until 2100-01-04T00:00:00Z
 exit 0
 a new key, three days on:

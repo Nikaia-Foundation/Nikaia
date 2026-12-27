@@ -5,6 +5,12 @@
 pub struct Refused {
     pub why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Refused {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 impl Refused {
     pub fn message(&self) -> String { nikaia_std::block::Text::from(self.why.to_string()) }

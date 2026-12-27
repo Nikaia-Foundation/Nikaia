@@ -64,6 +64,16 @@ fn check_core_places_a_closure(value: ref Expr?) -> bool sync {
 	}
 }
 
+/// Whether a field's value is walked under the field's type: a lambda, or a
+/// list literal where the field holds code, whose lambdas are its elements.
+fn check_core_places_of_the_fields_type(value: ref Expr?, code_field: bool) -> bool sync {
+	if check_core_places_a_closure(value) {
+		return true
+	}
+	let v: ref Expr = value ?? return false
+	return code_field && is_a_list_literal(v)
+}
+
 /// A tuple position, as Rust's `parse::<usize>` reads it: digits only.
 fn check_core_places_position(field: String) -> i64 {
 	if field.is_empty() {
@@ -260,6 +270,9 @@ fn check_core_places_a_named_field(
 		let members = boxed ?? return Ty::Unknown
 		if members.contains(field) {
 			state.facts.boxed_reads.insert(id_of(expr) as i64)
+			if !on.is_a_view() && check_core_ops_made_where_read(state, world, expr) {
+				state.flow.boxed_made.insert(id_of(expr) as i64)
+			}
 		}
 	}
 	// **A handle has no fields** (ADR-c-boundary-v2 D7).
@@ -882,6 +895,12 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		} else if value == null && check_core_places_a_kept_fn(state, field, given) {
 			// **`P { f }` over a kept function value copies it** (#1031).
 			state.facts.kept_fn_fields.insert((id_of(expr) as i64, field.clone()))
+			// And is fitted to the field, as `P { f: f }` is (ADR-277 D7).
+			let shape = check_core_let_lambda_shape(state, field)
+			let fit = check_core_code_fit(given, want, shape, true)
+			if fit != null {
+				state.facts.fitted_code_fields.insert((id_of(expr) as i64, field.clone()), fit)
+			}
 		} else if value == null {
 			state.hands_over_name(world, field, to, span)
 		} else {
@@ -1080,6 +1099,98 @@ fn check_core_places_lent_to(
 	return found
 }
 
+/// **A place assigned to a field that holds a view is lent to it**
+/// (ADR-views-v5 D5, #5211), as a literal's field lends what it is given:
+/// `h.p = b` over a `ref Part` field is `h = Holds { p: b, .. }` for that
+/// field. The view the field holds then, or null where the rule has nothing to
+/// say: a value made here, one that is a view already, or a field of what
+/// outlives this body (`check_core_places_kept_here`).
+fn check_core_places_assigned_lent(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	value: ref Expr,
+	given: ref Ty,
+	want: ref Ty,
+) -> Ty? sync {
+	let a_field = match target {
+		Expr::Field { .. } => true,
+		else => false,
+	}
+	let held: Ty = match want {
+		Ty::Nullable(inner) => inner.clone(),
+		else => want.clone(),
+	}
+	// A run this body owns is no value for a field that views one (ADR-179 D2).
+	if !a_field
+		|| !held.is_a_view()
+		|| slice_element(held) != null
+		|| state.inside_an_action != null
+		|| !check_core_places_kept_here(state, world, target) {
+		return null
+	}
+	let chosen = state.lent_choice_viewed(world, value, given, want)
+	if chosen != null {
+		return chosen
+	}
+	let already = match given {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => given.is_a_view(),
+	}
+	if already
+		|| (!check_core_places_a_local_lent(state, world, value)
+				&& !check_core_stmt_a_place(state, value)) {
+					return null
+				}
+	let key = node_key(value)
+	if check_core_places_lent_field(want, given) {
+		state.facts.lent_fields.insert(key)
+	}
+	let no_field: String = ""
+	let lent = check_core_places_lent_to(state, world, value, no_field, key, given, want)
+	let viewed = match lent {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => lent.is_a_view(),
+	}
+	if !viewed {
+		state.facts.lent_fields.remove(key)
+		return null
+	}
+	// An option of its own is opened, not lent whole (`opened_fields`).
+	if !state.facts.opened_fields.contains_key(key) {
+		state.facts.lent_reads.insert(key)
+	}
+	return lent
+}
+
+/// Whether a place is a part of a value a `let` of this body holds: not of a
+/// `mut` parameter, of `self` or of what a `let mut` view changes, nor of the
+/// element of a `for mut` over one of those. Those are another's, and may
+/// outlive what this body would lend them.
+fn check_core_places_kept_here(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	place: ref Expr,
+) -> bool sync {
+	let mut root: String = state.rooted_at(world, place) ?? return false
+	// Each `for mut` stands inside the one whose element it walks.
+	for _ in state.scope {
+		let local = state.binding(root) ?? return false
+		// Only a `let` and a `for mut` write `mut`: a pattern's name does not.
+		if root == "self"
+			|| !local.written_mut
+			|| local.changing
+			|| state.flow.mut_view_bindings.contains(local.id) {
+			return false
+		}
+		if local.view_of == "" {
+			return true
+		}
+		root = (local.view_of.split(".").next() ?? return false).clone()
+	}
+	return false
+}
+
 /// **A view put into a `T?` that owns its value** (ADR-views-v5 D5, #4807):
 /// the wrap makes a `Some` of it, and the view inside is kept all the same. A
 /// view of a value that copies is copied out instead (ADR-387 D1).
@@ -1155,7 +1266,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		let made: ref Expr = init.value ?? return true
 		made_here = check_simd_wanted(world, made, expected) != null
 	}
-	if check_core_places_a_closure(init.value) || made_here {
+	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {
 		state.flow.lambda_expected = expected
 	} else if init.value != null {
 		let made: ref Expr = init.value ?? return true
@@ -1513,6 +1624,17 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if code_field {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
+	// **A lambda in a `with` is of the field's type, as in a literal**: one
+	// that can fail is refused where the type does not say `throws` (Part I
+	// 7.1, #5157).
+	if check_core_places_of_the_fields_type(init.value, code_field) {
+		for one in declared {
+			if one.name == field {
+				state.flow.lambda_expected = one.ty.clone()
+				break
+			}
+		}
+	}
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		for held in declared {
@@ -1522,6 +1644,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 		}
 	}
 	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
+	state.flow.lambda_expected = null
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
 	}

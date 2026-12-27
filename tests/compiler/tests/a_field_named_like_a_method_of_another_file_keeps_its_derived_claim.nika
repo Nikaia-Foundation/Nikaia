@@ -1,0 +1,97 @@
+// ADR-prover-found-facts-v1 D11: a field that a literal, a `with` or a read
+// names is no use of a method so named in another file. `Reader::ahead` stands
+// in `src/reader.nika` and every call of it there holds `0 <= at` and
+// `at < self.letters.len()`; `src/plan.nika` gives and reads a field `ahead`, so the
+// index stays proved. A field written without a value reads the name it is
+// called: `Hooks { later }` hands on the function, whose calls are then not all
+// seen, and its index stays checked.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+comptime READER = "pub struct Reader {
+	pub letters: Vec[i64],
+}
+
+impl Reader {
+	fn ahead(ref self, at: i64) -> i64 {
+		return self.letters[at]
+	}
+
+	pub fn first(ref self) -> i64 {
+		if self.letters.len() >= 1 {
+			return self.ahead(0)
+		}
+		return 0
+	}
+}
+
+fn later(xs: ref Vec[i64], by: i64) -> i64 {
+	return xs[by]
+}
+
+pub fn second(xs: ref Vec[i64]) -> i64 {
+	if xs.len() >= 2 {
+		return later(xs, 1)
+	}
+	return 0
+}
+"
+
+comptime PLAN = "pub struct Plan {
+	pub ahead: bool,
+	pub turns: i64,
+}
+
+pub fn planned(turns: i64) -> bool {
+	let plan = Plan { ahead: turns > 1, turns: turns }
+	let other = plan with { ahead: !plan.ahead }
+	return other.ahead
+}
+"
+
+comptime HOOKS = "struct Hooks {
+	later: fn(ref Vec[i64], i64) -> i64 sync,
+}
+
+pub fn hooked(xs: ref Vec[i64]) -> i64 throws {
+	let hooks = Hooks { later }
+	return hooks.later(xs, 0)
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"named\"\nversion = \"0.1.0\"\n")
+	fs::write("src/reader.nika", tmp, READER)
+	fs::write("src/plan.nika", tmp, PLAN)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn main() throws {\n\tprintln(f\"{Reader { letters: [4, 5] }.first()} {second([4, 5])} {planned(3)}\")\n}\n",
+	)
+	for hooks in [false, true] {
+		if hooks {
+			println("with a field that hands the function on")
+			fs::write("src/hooks.nika", tmp, HOOKS)
+		}
+		let out = process::command(
+			toolchain(),
+			["check", "--bounds", "src/main.nika"],
+		).dir(dir).run()
+		for line in f"{out.stdout}{out.stderr}".lines() {
+			if line.contains("[at]") || line.contains("[by]") || line.contains("derived")
+				|| line.contains("error") {
+				println(line.trim())
+			}
+		}
+	}
+}

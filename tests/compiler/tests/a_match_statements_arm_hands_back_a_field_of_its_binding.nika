@@ -1,0 +1,25 @@
+// Known defect: An arm of a `match` statement that returns a field of its binding is an internal compiler error (#4694)
+struct Kept {
+	any: bool,
+	list: Vec[i64],
+}
+
+fn taken(some: bool) -> Kept? {
+	if some {
+		return Kept { any: true, list: [1, 2] }
+	}
+	return null
+}
+
+fn listed(some: bool) -> Vec[i64] {
+	match taken(some) {
+		null => {},
+		kept => { return kept.list },
+	}
+	return []
+}
+
+fn main() throws {
+	println(listed(true).len())
+	println(listed(false).len())
+}

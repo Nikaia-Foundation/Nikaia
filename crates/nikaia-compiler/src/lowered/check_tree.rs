@@ -7,10 +7,16 @@ pub struct CheckTreeFunctions {
     pub known: collections::BTreeMap<(String, Option<String>), i64>,
     pub owners: collections::BTreeMap<i64, i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeFunctions {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.owners)
+    }
+}
 
 impl CheckTreeFunctions {
     pub(crate) fn place(&mut self, name: &str, rule: Option<&str>) -> i64 {
-        let key = (nikaia_std::block::Text::from(name.to_string()), match rule {
+        let key: (String, Option<String>) = (nikaia_std::block::Text::from(name.to_string()), match rule {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         });
@@ -71,6 +77,12 @@ impl<'a, 'a1> CheckTreeWalk<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for CheckTreeWalk<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.texts) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.mores) + nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.last)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CheckTreeLast {
@@ -79,6 +91,12 @@ pub(crate) struct CheckTreeLast {
     pub(crate) start: i64,
     pub(crate) func: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeLast {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.func)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CheckTreeParent {
@@ -86,6 +104,12 @@ pub(crate) struct CheckTreeParent {
     pub(crate) func: i64,
     pub(crate) own: i64,
     pub(crate) line: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeParent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.func) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.line)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -99,6 +123,12 @@ impl<'a> CheckTreeField<'a> {
         CheckTreeField { name: nikaia_std::either_text::EitherText::from(std::string::String::from(self.name.as_str())), held: self.held }
     }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for CheckTreeField<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.held)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum CheckTreeHeld {
@@ -108,6 +138,12 @@ pub(crate) enum CheckTreeHeld {
     Numbers(Vec<i64>),
     TextsOrNone(Vec<Option<String>>),
     Marks(Vec<bool>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeHeld {
+    fn heap(&self) -> usize {
+        match self { Self::Mark => 0, Self::Text(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Texts(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Numbers(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::TextsOrNone(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Marks(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 impl<'a> CheckTreeWalk<'a, 'a> {

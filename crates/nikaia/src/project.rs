@@ -453,6 +453,9 @@ pub struct Lowered {
     /// Handed back rather than printed, because the `rustc` wrapper lowers too
     /// and only the command a person ran should say it - once.
     pub notes: String,
+    /// **What changed against the committed ledger**
+    /// (`ProjectLowerOut::moved`), which a run that denies warnings refuses.
+    pub moved: String,
     /// **The prover's answers as this lowering left them**
     /// ([ADR-270](../../docs/specification/adr/adr-270.md) D21, D22), for
     /// [`write_proofs`]: `None` on a cache hit, where nothing was asked, and
@@ -1217,6 +1220,7 @@ pub fn lower_explaining(
         inputs,
         reused: out.reused,
         notes: out.notes,
+        moved: out.moved,
         proofs,
         pending,
         header,
@@ -1662,7 +1666,7 @@ struct Checking {
     /// What the bounds walks of the program's own units read alike, built
     /// once for the check by the first of them (#5048); `None` where the
     /// library could not be read, which each unit's check then says.
-    alike: std::sync::OnceLock<Option<crate::bounds::Alike>>,
+    alike: std::sync::OnceLock<Option<crate::BoundsAlike>>,
 }
 
 type HostResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -1717,7 +1721,7 @@ fn check_unit_of(
                 .alike
                 .get_or_init(|| {
                     let library = foreign_library(around.foreign).ok()?;
-                    Some(crate::bounds::alike(promised, &library, around.beside))
+                    Some(crate::bounds_alike(promised, &library, around.beside))
                 })
                 .as_ref(),
         },
@@ -2523,7 +2527,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             // without it each unit's walk reads every file of the program.
             let library = foreign_library(foreign).ok();
             let facts = library
-                .as_ref()
+                .as_deref()
                 .and_then(|library| check::PackageFacts::of(&beside, &checking.promised, library));
             let around = Around {
                 package: facts.as_ref(),
@@ -2937,12 +2941,21 @@ impl ProjectMembersForeignHost for ForeignHost {
 /// this repository declares a crate whose word is one of `std`'s modules.
 /// The day one does, that is a refusal to write and not a silence to keep —
 /// issue #100 carries it.
-pub fn foreign_library(foreign: &Foreign) -> Result<Ledger> {
+///
+/// **`std`'s own where nothing is described**, lent rather than copied: every
+/// unit asks for it.
+pub fn foreign_library(foreign: &Foreign) -> Result<std::borrow::Cow<'static, Ledger>> {
+    if foreign.over_std.types.is_empty()
+        && foreign.over_std.functions.is_empty()
+        && nikaia_compiler::ledger_ops::nothing_described(&foreign.descriptions)
+    {
+        return Ok(std::borrow::Cow::Borrowed(crate::contracts::std_ledger()));
+    }
     let mut library = base_library(foreign);
     // The descriptions' entries, traits and recorded impls (ADR-rust-traits-v1,
     // ADR-associated-types-v1 D6): `ledger_ops.nika`.
     nikaia_compiler::ledger_ops::described_into(&mut library, &foreign.descriptions);
-    Ok(library)
+    Ok(std::borrow::Cow::Owned(library))
 }
 
 /// **`std`'s ledger with what `[package] described` names over it** (#1976,
@@ -3001,7 +3014,7 @@ pub struct Around<'a> {
     pub package: Option<&'a check::PackageFacts<'a>>,
     /// What the bounds walks of the program's own units read alike
     /// (`Checking::alike`), for a unit checked against `checking.promised`.
-    pub alike: Option<&'a crate::bounds::Alike>,
+    pub alike: Option<&'a crate::BoundsAlike>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3087,7 +3100,7 @@ struct CheckHost<'a> {
     parsed: &'a crate::parser::Parsed,
     beside: &'a [&'a crate::parser::Parsed],
     own: &'a Ledger,
-    library: Ledger,
+    library: std::borrow::Cow<'static, Ledger>,
     modules: BTreeSet<String>,
     newly: &'a check::Newly,
     reads: &'a assets::Reads,
@@ -3097,7 +3110,7 @@ struct CheckHost<'a> {
     /// The package's facts made once for its own units (#2685, #3110).
     package_facts: Option<&'a check::PackageFacts<'a>>,
     /// What the bounds walks of those units read alike (#5048).
-    alike: Option<&'a crate::bounds::Alike>,
+    alike: Option<&'a crate::BoundsAlike>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
@@ -3377,6 +3390,11 @@ pub struct Explain {
     pub races: bool,
     /// #3666's report: each syntax construct a file uses, with its line.
     pub constructs: bool,
+    /// ADR-termination-v1 D4's report: every loop and recursion, and whether
+    /// a measure shows it ends.
+    pub terminates: bool,
+    /// Its addition of 2026-12-22: every function's recursion depth, by class.
+    pub stack: bool,
     /// ADR-check-walk-v1's `check --walk`: the steps of the check itself, so
     /// it is no report made before it ([`Explain::asked`]). Where they go is
     /// [`WALK_FOLDER`].
@@ -3429,6 +3447,8 @@ impl Explain {
             self.trust,
             self.order_free,
             self.constructs,
+            self.terminates,
+            self.stack,
             self.races
                 .then(|| RACES_ASKED.get().map_or("", |asked| asked.as_str())),
         )
@@ -3491,6 +3511,12 @@ pub fn explain_keeping(
         }
         false => Vec::new(),
     };
+    // **Whole-program reports, made once** (ADR-termination-v1, #1577): over
+    // the program's own files; another package's functions are a library's.
+    let recursion = match want.terminates || want.stack {
+        true => recursion_reports(program, reads, &newly, [want.terminates, want.stack]),
+        false => crate::RecursionReports::none(),
+    };
     let host = ExplainHost {
         program,
         settings,
@@ -3499,6 +3525,7 @@ pub fn explain_keeping(
         newly,
         kept: RefCell::new(BTreeMap::new()),
         tethers,
+        recursion,
     };
     // A failed write of the report is an error (ADR-392).
     project_check::project_check_explain(&host, want.comptime, &kinds)
@@ -3520,6 +3547,8 @@ struct ExplainHost<'a> {
     kept: RefCell<BTreeMap<usize, check::Checked>>,
     /// Each unit's `--tethers` report, made ahead in parallel (#3112).
     tethers: Vec<String>,
+    /// Each unit's `--terminates` and `--stack` reports, made ahead.
+    recursion: crate::RecursionReports,
 }
 
 /// The check's walk of unit `at`, the other units beside it.
@@ -3543,6 +3572,48 @@ fn propagation_of(
         reads,
         package,
     )
+}
+
+/// `--terminates` and `--stack` of the program's own units, the text of each
+/// by its place; a dependency's is empty.
+fn recursion_reports(
+    program: &modules::Program,
+    reads: &assets::Reads,
+    newly: &check::Newly,
+    asked: [bool; 2],
+) -> crate::RecursionReports {
+    let own: Vec<usize> = (0..program.units.len())
+        .filter(|at| program.units[*at].package.is_none())
+        .collect();
+    let units: Vec<&crate::parser::Parsed> =
+        program.units.iter().map(|unit| &unit.parsed).collect();
+    let order: Vec<i64> = (0..own.len() as i64).collect();
+    let checked = crate::proofs::in_parallel(&order, |k| {
+        check::check_against(
+            units[own[k as usize]],
+            &units,
+            &program.contracts,
+            crate::contracts::std_ledger(),
+            &BTreeSet::new(),
+            newly,
+            reads,
+        )
+    });
+    let said = crate::recursion_report::reports(
+        &own.iter().map(|at| units[*at]).collect::<Vec<_>>(),
+        &own.iter()
+            .map(|at| program.units[*at].source.as_str())
+            .collect::<Vec<_>>(),
+        &own.iter()
+            .map(|at| program.units[*at].path.display().to_text())
+            .collect::<Vec<_>>(),
+        &checked,
+        &program.contracts,
+        crate::contracts::std_ledger(),
+        asked,
+    );
+    let own: Vec<i64> = own.into_iter().map(|at| at as i64).collect();
+    said.placed(&own, units.len() as i64)
 }
 
 /// `--tethers` of unit `at`: what the analysis solved, then each give and
@@ -3634,6 +3705,8 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
+            "terminates" => self.recursion.terminates[at as usize].clone(),
+            "stack" => self.recursion.stack[at as usize].clone(),
             // What the check's walk recorded, handed through as it is
             // (ADR-races-v1 D8, ADR-platform-layer-v1).
             "order-free" => self.propagation(at as usize).order_free_report(),
@@ -5235,7 +5308,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         within: i64,
         processes: i64,
         main: &Path,
-        deny: bool,
+        denies: Option<&str>,
     ) -> HostResult<project_tests::ProjectTestsRan> {
         let mut command = std::process::Command::new(&self.exe);
         command
@@ -5243,9 +5316,10 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
-        if !deny {
-            command.env_remove(project_check::project_check_deny_var());
-        }
+        match denies {
+            Some(word) => command.env(project_check::project_check_deny_var(), word),
+            None => command.env_remove(project_check::project_check_deny_var()),
+        };
         if kani_asked() {
             command.arg("--kani");
             // The build runs `cargo kani` on the program's crate (#3671).
@@ -5530,6 +5604,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             rust: std::mem::take(&mut lowered.rust),
             sources: std::mem::take(&mut lowered.sources),
             notes: std::mem::take(&mut lowered.notes),
+            moved: std::mem::take(&mut lowered.moved),
             header: lowered.header.take(),
             python: lowered.python.take(),
             node: lowered.node.take(),

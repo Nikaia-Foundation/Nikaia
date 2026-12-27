@@ -670,11 +670,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				return
 			}
 			let ty = check_core_expr(state, world, host, value, span)
-			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return
-			let a_list_end = (key == "Vec::first" || key == "Vec::last") && args.len() == 0
-			let a_get = (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get")
-				&& args.len() == 1
-			if !a_list_end && !a_get {
+			if !check_core_reads_an_element_by_name(state, receiver, args.len() as i64) {
 				return
 			}
 			let held_ty: Ty = match ty {
@@ -1199,6 +1195,82 @@ fn check_core_code_either(a: ref Ty, b: ref Ty) -> Ty? sync {
 	}
 }
 
+/// **How code of type `found` is fitted to a place of type `want`** (ADR-277
+/// D7, #5427); null where the two have one shape below, or one is no code.
+/// `lambda` says what a lambda an untyped `let` bound was lowered as, which
+/// its first use decided, not what its body does.
+fn check_core_code_fit(
+	found: ref Ty,
+	want: ref Ty,
+	lambda: (bool, bool)?,
+	kept: bool,
+) -> FactCodeFit? sync {
+	match want {
+		Ty::Nullable(inner) => {
+			match found {
+				Ty::Nullable(held) => {
+					let fit = check_core_code_fit(held, inner, lambda, kept) ?? return null
+					return fit with { optional: true }
+				},
+				else => { return check_core_code_fit(found, inner, lambda, kept) },
+			}
+		},
+		Ty::Fn { params, is_sync, can_throw, .. } => {
+			let pauses = !is_sync
+			let throws_here = can_throw
+			match found {
+				Ty::Fn { is_sync: never_pauses, can_throw: fails, .. } => {
+					let (awaited, failing) = lambda ?? (!never_pauses, fails)
+					let in_ok = throws_here && !failing
+					// Code that does more than the type allows is refused.
+					if (awaited && !pauses) || (failing && !throws_here) {
+						return null
+					}
+					if !in_ok && awaited == pauses {
+						return null
+					}
+					return FactCodeFit {
+						arity: params.len() as i64,
+						awaited: awaited,
+						pauses: pauses,
+						in_ok: in_ok,
+						optional: false,
+						kept: kept,
+					}
+				},
+				else => { return null },
+			}
+		},
+		else => { return null },
+	}
+}
+
+/// What a lambda an untyped `let` bound to `name` is lowered as (#997,
+/// #1043): whether it pauses, and whether it hands back a `Result`.
+fn check_core_let_lambda_shape(state: ref CheckState, name: String) -> (bool, bool)? sync {
+	let local = state.binding(name) ?? return null
+	let closure = state.facts.let_lambdas.get(local.id) ?? return null
+	let key = node_key(closure)
+	let kept: (bool, bool)? = state.facts.kept_lambdas.get(key)?.clone()
+	return kept
+		?? (state.facts.run_lambdas.contains(key), state.facts.failing_lambdas.contains(key))
+}
+
+/// The same, of a value that names such a lambda.
+fn check_core_lambda_shape_of(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> (bool, bool)? sync {
+	return match value {
+		Expr::Variable(name, _) => check_core_let_lambda_shape(
+			state,
+			world.words.resolve(name).clone(),
+		),
+		else => null,
+	}
+}
+
 /// **A declared function's type as a function value's** (ADR-views-v5 D2,
 /// #4910): a parameter the function only lends is a view of the value's, as
 /// `fn(s: String)` lends its text; a number, a `bool` and a `char` are copied.
@@ -1313,6 +1385,15 @@ fn check_core_code_same_promises(a: ref Ty, b: ref Ty) -> bool sync {
 	}
 }
 
+/// Whether a type is code, or an option of it.
+fn check_core_is_code(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Fn { .. } => true,
+		Ty::Nullable(inner) => check_core_is_code(inner),
+		else => false,
+	}
+}
+
 /// Whether a type is wholly known, with no variable left in it: one the
 /// lowering can write.
 fn check_core_code_told(ty: ref Ty) -> bool sync {
@@ -1377,6 +1458,62 @@ fn check_core_code_kept[H: CheckHost](
 	return into
 }
 
+/// **Code put where a type allows it more is fitted to that type** (ADR-277
+/// D7, #5427). A lambda and a declared function named there are written in the
+/// type's shape already (`check_core_a_kept_lambda`, asked first); an element
+/// of a list literal, a part of a tuple's and an arm of a choice are each a
+/// value of their own.
+fn check_core_code_fitted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+	value: ref Expr,
+) sync {
+	match (value, found, want) {
+		(
+			Expr::ListLit { items, .. },
+			Ty::Named { args: held, .. },
+			Ty::Named { args: wanted, .. },
+		) => {
+			if wanted.len() > 0 && held.len() > 0 {
+				for item in items {
+					check_core_code_fitted(state, world, held[0], wanted[0], item)
+				}
+			}
+			return
+		},
+		(Expr::Tuple(parts, _), Ty::Tuple(held), Ty::Tuple(wanted)) => {
+			for at in 0..<parts.len() {
+				if at < held.len() && at < wanted.len() {
+					check_core_code_fitted(state, world, held[at], wanted[at], parts[at])
+				}
+			}
+			return
+		},
+		else => {},
+	}
+	// A choice between two types of code has none of its own.
+	if !check_core_is_code(want) || !(found.is_unknown() || check_core_is_code(found)) {
+		return
+	}
+	for leaf in state.value_leaves(world, value) {
+		match leaf {
+			Expr::Closure { .. } => continue,
+			Expr::LitNull(_) => continue,
+			Expr::Variable(name, _) => {
+				let bound: Ty = state.binding(world.words.resolve(name))?.ty?.clone() ?? continue
+				// A name a test proved is read as what its option holds.
+				let proved = state.facts.narrowed_reads.contains_key(id_of(leaf) as i64)
+				let held: Ty = if proved { check_core_lambda_held(bound) } else { bound }
+				check_core_leaf_fitted(state, world, held, want, leaf)
+			},
+			Expr::Path(_, _) => continue,
+			else => check_core_leaf_fitted(state, world, found, want, leaf),
+		}
+	}
+}
+
 impl CheckState {
 	/// **Code kept where nothing below names its type** (#4236): each lambda
 	/// and each function named in `value` is written as the function type
@@ -1426,6 +1563,19 @@ impl CheckState {
 			else => {},
 		}
 	}
+}
+
+/// One value of code, no choice between several, fitted to its place.
+fn check_core_leaf_fitted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+	value: ref Expr,
+) sync {
+	let shape = check_core_lambda_shape_of(state, world, value)
+	let fit = check_core_code_fit(found, want, shape, true) ?? return
+	state.facts.fitted_code.insert(id_of(value) as i64, fit)
 }
 
 /// **A type whose value holds code where a literal writes it**: a function
@@ -1599,6 +1749,7 @@ fn check_core_literal_by_use[H: CheckHost](
 	span: ref Span,
 ) -> Ty? sync {
 	check_core_a_kept_lambda(state, world, host, want, value, span)
+	check_core_code_fitted(state, world, found, want, value)
 	return state.array_literal(world, found, want, value, span)
 		?? state.text_literal(world, want, value, true)
 		?? state.tuple_literal(world, found, want, value)
@@ -1847,6 +1998,11 @@ fn check_core_lambda_parts_handed_back[H: CheckHost](
 		let chosen = is_a_choice(value) || check_arm_leaves_a_block(value)
 		for leaf in state.value_leaves(world, value) {
 			let at = check_span_at(world, leaf, span)
+			// **A written `ref` is `NK1137`**, as at a function's last value
+			// (ADR-views-v5 D4): passed on, it reached Rust as a `&`.
+			if state.a_way_out_writes_no_reference(leaf, at) {
+				continue
+			}
 			// An arm's other values may name what its pattern bound, which
 			// is out of scope here: only a place read through a lent
 			// parameter or a borrowed `self` is asked, as a named
@@ -1862,6 +2018,13 @@ fn check_core_lambda_parts_handed_back[H: CheckHost](
 			}
 			if check_core_lambda_lends_a_view(state, world, host, leaf, at) {
 				state.flow.lambda_lent_tail = true
+				continue
+			}
+			// **An element of a list no name holds** is gone with the lambda's
+			// call (#5563): `ns.map(fn(n) { names(n)[0] })`.
+			if a_made_lists_element(leaf) {
+				let ty = check_core_expr(state, world, host, leaf, at)
+				state.an_element_given_away(world, leaf, ty, "handed back", at)
 				continue
 			}
 			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
@@ -1892,15 +2055,19 @@ fn check_core_lambda_lends_a_view[H: CheckHost](
 	}
 	// A place of a lent name bound outside the lambda's body: its own
 	// parameter or one it sees, not a name of a body that ends with it.
-	let a_place = match value {
-		Expr::Field { .. } => true,
-		Expr::Index { .. } => true,
-		else => false,
+	let held = match value {
+		Expr::Field { .. } => state.rooted_at(world, value),
+		Expr::Index { .. } => state.rooted_at(world, value),
+		Expr::MethodCall { receiver, method, .. } => {
+			let name = world.words.resolve(method).clone()
+			if name != "first" && name != "last" && name != "get" {
+				return false
+			}
+			state.rooted_at(world, receiver)
+		},
+		else => null,
 	}
-	if !a_place {
-		return false
-	}
-	let root = state.rooted_at(world, value) ?? return false
+	let root = held ?? return false
 	let frame = state.frame_of(root)
 	if inside > state.flow.lambda_frames.len() as i64 {
 		return false
@@ -1910,6 +2077,26 @@ fn check_core_lambda_lends_a_view[H: CheckHost](
 		return false
 	}
 	let ty = check_core_expr(state, world, host, value, span)
+	// **An element read that may find nothing** (`m.get(k)`, `m[k]` of a map,
+	// `xs.first()`) is the option of a view already: nothing is written.
+	let an_option = match value {
+		Expr::MethodCall { receiver, args, .. } => {
+			if !check_core_reads_an_element_by_name(state, receiver, args.len() as i64) {
+				return false
+			}
+			true
+		},
+		Expr::Index { base, .. } => state.facts.map_indices.contains(id_of(base) as i64),
+		else => false,
+	}
+	if an_option {
+		return match ty {
+			Ty::Nullable(item) => state.does_not_copy(world, item)
+				&& !is_text_type(item)
+				&& item.as_a_view().text() == wanted.text(),
+			else => false,
+		}
+	}
 	if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() {
 		return false
 	}
@@ -1920,6 +2107,30 @@ fn check_core_lambda_lends_a_view[H: CheckHost](
 	}
 	state.facts.lent_reads.insert(node_key(value))
 	return true
+}
+
+/// Whether a checked method call reads one element of a list or a map in
+/// place: `xs.first()`, `xs.last()`, `xs.get(i)`, `m.get(k)`.
+fn check_core_reads_an_element_by_name(
+	state: ref CheckState,
+	receiver: ref Expr,
+	count: i64,
+) -> bool {
+	let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return false
+	if key == "Vec::first" || key == "Vec::last" {
+		return count == 0
+	}
+	return count == 1
+		&& (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get")
+}
+
+/// The type of a value a lambda lent as the view asked (#4365): the view, or
+/// the option of it where the read may find nothing.
+fn check_core_lambda_lent(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(item) => Ty::Nullable(item.as_a_view()),
+		else => ty.as_a_view(),
+	}
 }
 
 /// **Into a lambda's body** (#758): a `return` there is the lambda's, not
@@ -1950,14 +2161,17 @@ fn check_core_lambda_leave(
 	let returns: Vec[CheckLambdaReturn] = state.flow.lambda_returns.pop() ?? []
 	// **A last value lent as the view asked is that view** (#4365).
 	let asked: Ty = state.flow.lambda_views.pop() ?? Ty::Unknown
-	let frame = state.flow.lambda_frames.pop()
+	let frame = state.flow.lambda_frames.pop() ?? -1
+	if body.stmts.len() > 0 {
+		state.a_lambda_ends(frame, body.stmts[body.stmts.len() - 1].span.end as i64)
+	}
 	state.flow.views_wanted = null
 	if !asked.is_unknown() {
 		state.flow.views_wanted = asked.clone()
 	}
 	let mut tail: Ty = walked.clone()
 	if state.flow.lambda_lent_tail {
-		tail = walked.as_a_view()
+		tail = check_core_lambda_lent(walked)
 	}
 	state.flow.lambda_lent_tail = false
 	state.flow.last_lambda_returns = returns.clone()
@@ -2382,7 +2596,7 @@ fn check_core_returns[H: CheckHost](
 			written.push(given.clone())
 		}
 		if lambda_view {
-			found = found.as_a_view()
+			found = check_core_lambda_lent(found)
 		}
 		state.flow.lambda_returns[inside - 1].push(CheckLambdaReturn {
 			ty: found,

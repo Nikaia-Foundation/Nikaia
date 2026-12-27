@@ -60,6 +60,8 @@ pub mod exit;
 pub mod hosted;
 pub mod library;
 pub mod pool;
+/// The large stack of a program with a recursion.
+pub mod stack;
 pub(crate) mod sync;
 pub mod timer;
 pub mod worker;
@@ -1677,6 +1679,8 @@ pub mod io {
     pub fn wait_for_bell(since: i64, limit: Option<std::time::Duration>) -> bool {
         // A thread about to park empties standard output (ADR-output-buffering-v1 D3.1).
         crate::io::out_point();
+        // And gives back what a deep call took of its stack.
+        crate::rt::stack::rest();
         let mut count = super::FINISHED.lock().unwrap_or_else(|e| e.into_inner());
         match limit {
             None => {
@@ -1733,6 +1737,8 @@ pub mod io {
     pub fn park_for(since: i64, limit: Option<std::time::Duration>) -> bool {
         // A thread about to park empties standard output (ADR-output-buffering-v1 D3.1).
         crate::io::out_point();
+        // And gives back what a deep call took of its stack.
+        crate::rt::stack::rest();
         let runtime = handle();
         match runtime.files() {
             #[cfg(all(target_os = "linux", feature = "async-io"))]

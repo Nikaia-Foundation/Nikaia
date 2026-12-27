@@ -10,6 +10,27 @@ pub(crate) fn emit_arg_pointer_code(found: Option<&EmitPointer>) -> i64 {
     }
 }
 
+pub(crate) fn emit_fitted_call(fit: &FactCodeFit, code: &str, args: &str) -> String {
+    let waits = if fit.awaited { ".await" } else { "" };
+    let call = format!("{}({}){}", code, args, waits);
+    if fit.in_ok { format!("Ok({})", call) } else { call }
+}
+
+pub(crate) fn emit_fitted_names(fit: &FactCodeFit) -> String {
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for n in 0..fit.arity { names.push_in(format!("__nikaia_a{}", n), nikaia_std::block::place::Block); }
+    nikaia_std::block::Text::from(names.join(", "))
+}
+
+pub(crate) fn emit_fitted_kept(fit: &FactCodeFit, optional: bool, overlaps: bool) -> String {
+    let args = emit_fitted_names(fit);
+    let call = emit_fitted_call(fit, "(*__nikaia_kept)", &args);
+    let body = if fit.pauses { format!("{{ let __nikaia_kept = __nikaia_kept.clone(); std::boxed::Box::pin(async move {{ {} }}) as {}<'_, _> }}", call, emit_boxed_future_in(overlaps)) } else { call };
+    let made = format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| {}))", args, body);
+    if optional { return format!("match __nikaia_kept {{ Some(__nikaia_kept) => Some({}), None => None }}", made); }
+    made
+}
+
 pub(crate) fn emit_arg_opening_of(ty: &Ty) -> String {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); emit_arg_opening_inside(inner) },
@@ -40,9 +61,13 @@ pub(crate) fn emit_rust_owner(ty: &Ty) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn emit_rust_owner_word(ty: &Ty) -> String {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => if name == "String" && args.is_empty() { String::from("String") } else if name == "Vec" { String::from("Vec") } else { String::from("") },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); emit_rust_owner_word(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => {
             for part in parts.iter() {
                 let word = emit_rust_owner_word(part);
@@ -52,16 +77,32 @@ pub(crate) fn emit_rust_owner_word(ty: &Ty) -> String {
         },
         _ => String::from(""),
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn emit_ty_holds_text(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => name == "String" || name == "Vec" || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { emit_ty_holds_text(a) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { emit_ty_holds_text(a) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); emit_ty_holds_text(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => true,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -205,10 +246,20 @@ pub(crate) fn emit_arg_opening_plain(ty: &Ty) -> String {
 pub(crate) fn emit_arg_names_a_place(arg: &Expr) -> bool { matches!(arg, Expr::Variable(_, _) | Expr::Field { .. }) }
 
 pub(crate) fn emit_arg_through_index(arg: &Expr) -> bool {
+    let mut arg = arg;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match arg {
         Expr::Index { .. } => true,
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_arg_through_index(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            arg = __nikaia_next;
+        }
     }
 }
 
@@ -577,7 +628,7 @@ impl EmitState {
         }
         let arg_start = out.buf.as_bytes().len() as i64;
         if ((i) as usize) < part_counts.len() { walk.hull_count = Some(*unsafe { nikaia_std::proven::read(&part_counts, (i) as usize) }); } else { walk.hull_count = None; }
-        let copies = self.facts.kept_fn_copies.contains(&node_key(arg)) && !self.facts.kept_functions.contains_key(&node_key(arg));
+        let copies = self.facts.kept_fn_copies.contains(&node_key(arg)) && !self.facts.fitted_code.contains_key(&node_key(arg)) && !self.facts.kept_functions.contains_key(&node_key(arg));
         if copies { walk.uncopied = node_key(arg); }
         let scalar = nikaia_std::index::or(self.facts.char_patterns.get(&node_key(arg)), || "");
         if scalar != "" {
@@ -633,6 +684,10 @@ impl EmitState {
             return Ok(());
         }
         let boxed_here = ((i) as usize) < boxed_mask.len() && *unsafe { nikaia_std::proven::read(&boxed_mask, (i) as usize) } && !self.facts.boxes_kept.contains(&node_key(arg));
+        if self.emit_tail_is_hole(&walk, Some(arg)) {
+            self.emit_tail_hole(walk, out, boxed_here, boxed_built);
+            return Ok(());
+        }
         let boxed_in = boxed_here && walk.here_block && boxed_built != "new";
         let reused = if boxed_here && walk.owned_tree { nikaia_std::index::or(self.facts.tree_slots.get(&node_key(arg)), || -1) } else { -1 };
         if reused >= 0 { out.push("{ let __nikaia_fresh = "); } else if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in(", boxed_built)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}(", boxed_built)); }
@@ -655,7 +710,7 @@ impl EmitState {
             }
         }
         let shares_a_handle = ((i) as usize) < takes_a_handle.len() && *unsafe { nikaia_std::proven::read(&takes_a_handle, (i) as usize) } && emit_arg_names_a_place(arg) && !self.facts.moved_handles.contains(&node);
-        let hands_on_kept = emit_arg_is_variable(arg) && !self.facts.named_fn_values.contains_key(&node) && self.keeps_code_at(&nikaia_std::index::or(match method_callee {
+        let hands_on_kept = emit_arg_is_variable(arg) && !self.facts.named_fn_values.contains_key(&node) && !self.facts.fitted_code.contains_key(&node) && self.keeps_code_at(&nikaia_std::index::or(match method_callee {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(callee.to_string()).into()), i);
@@ -665,7 +720,8 @@ impl EmitState {
         let lent_path = self.facts.lent_args.contains(&node) && emit_arg_made_a_path(&self.facts.nullable_args, node);
         let mut lend = self.a_reflected_read(world, &walk, arg) && self.a_slot_lends(callee, i) || self.facts.lent_args.contains(&node) && !walk.owned_arguments.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node));
         if lent_path && !emit_arg_names_a_place(arg) { lend = false; }
-        let changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
+        let mut changing_code = nikaia_std::index::or(self.facts.changing_code_args.get(&node), || 0);
+        if changing_code > 0 && self.facts.fitted_run_code.contains_key(&node) { changing_code = 4; }
         if changing_code == 3 { out.push("&mut &*"); } else if changing_code == 4 || changing_code == 6 {
             out.push("&mut ");
             lend = false;
@@ -922,6 +978,30 @@ impl EmitState {
     #[inline(always)]
     pub(crate) fn emit_arg_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arg: &Expr, i: i64, depth: i64, inside: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let node = node_key(arg);
+        let fit: Option<FactCodeFit> = match self.facts.fitted_run_code.get(&node) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if fit.is_some() {
+            let args = emit_fitted_names(fit.as_ref().unwrap());
+            let word = if fit.as_ref().unwrap().pauses { "async " } else { "" };
+            let owned = fit.as_ref().unwrap().kept && (!emit_arg_names_a_place(arg) || fit.as_ref().unwrap().pauses && host.overlaps_user_code());
+            let mut code = EmitOut::empty();
+            walk.uncopied = node;
+            self.emit_expr(world, walk, &mut code, host, arg, depth, inside, scope)?;
+            walk.uncopied = -1;
+            if owned {
+                out.push("{ let __nikaia_kept = (");
+                out.append(&code);
+                out.push(&format!(").clone(); {}move |{}| ", word, args));
+                out.push(&emit_fitted_call(fit.as_ref().unwrap(), "(*__nikaia_kept)", &args));
+                out.push(" }");
+                return Ok(());
+            }
+            let held = if fit.as_ref().unwrap().kept { format!("(*{})", code.buf) } else { nikaia_std::block::Text::from(code.buf.to_string()) };
+            out.push(&format!("{}|{}| {}", word, args, emit_fitted_call(fit.as_ref().unwrap(), &held, &args)));
+            return Ok(());
+        }
         let buffers = walk.buffers_held_at(i);
         if buffers.is_some() {
             let held_buffers: Vec<i64> = nikaia_std::index::or(buffers, || vec![].into());
@@ -1431,11 +1511,21 @@ pub(crate) fn emit_async_during(line: &str, wait: &str) -> String {
 }
 
 pub(crate) fn emit_async_on_bound(value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Async(_, _, _, _, on) => { let on = nikaia_std::boxed::open(on); on.is_some() },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); emit_async_on_bound(expr) },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Tuple(items, _) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { emit_async_on_bound(item) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -1579,6 +1669,7 @@ impl EmitState {
         }
         let here_call = walk.here_block && owned < 0 && routed.is_none() && read_into.is_none() && deadline.is_empty() && self.emit_here_callee(world, func);
         if here_call { out.push("__here"); }
+        if walk.tail.adds.calls != "" && walk.tail.adds.calls == self.emit_call_callee(world, func) { out.push("__calls"); }
         out.push(&path_types);
         let callee_name = nikaia_std::index::or(emit_callee_text(world, func), || "".into());
         let callee_parts: Vec<&str> = callee_name.split("::").collect::<Vec<_>>();
@@ -2818,15 +2909,23 @@ impl EmitState {
             _ => return None,
         };
         if !emit_generic_fn(world, &self.own_contracts, &callee) && !self.facts.filled_beside.contains(&node_key(base)) || self.facts.plain_bracket_calls.contains(&node_key(base)) || self.emit_filled_copy(world, &walk, &callee, base, index) != "" { return None; }
-        self.emit_call_types_written(world, walk, host, index)
+        self.emit_call_types_written(world, walk, host, node_key(base), index)
     }
-    pub(crate) fn emit_call_types_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, index: &Expr) -> Option<String> {
+    pub(crate) fn emit_call_types_written<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, called: i64, index: &Expr) -> Option<String> {
         let mut types: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let parts: Vec<Expr> = match index {
             Expr::Tuple(parts, _) => parts.copy_owned(),
             _ => vec![index.clone()],
         };
+        let mut at: i64 = -1;
         for part in parts.iter() {
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            let open = self.facts.bracket_texts.get(&(called, at));
+            if open.is_some() {
+                let read = match emit_type_read(world.words, match open { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                types.push_in(self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &read, &EmitLifetimes::Elided), nikaia_std::block::place::Block);
+                continue;
+            }
             match part {
                 Expr::Variable(name, _) => { let name = *name; types.push_in(self.type_argument_named(nikaia_std::block::Text::from(emit_text(world, name).to_string()), host.overlaps_user_code()), nikaia_std::block::place::Block); },
                 Expr::Path(named, _) => { types.push_in(unaliased_in(world.aliases, &emit_arg_joined(world, named)), nikaia_std::block::place::Block); },
@@ -2873,7 +2972,7 @@ impl EmitState {
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
         if signature_type_variables(&signature).is_empty() { return None; }
-        self.emit_call_types_written(world, walk, host, index)
+        self.emit_call_types_written(world, walk, host, node_key(base), index)
     }
     pub(crate) fn type_argument_named(&self, name: String, overlaps: bool) -> String {
         if self.cleaned_types.contains(nikaia_std::index::as_text(&name)) { return format!("{}<{}>", emit_cleaned(overlaps), name); }

@@ -3,7 +3,7 @@
 // **What `lower-std` keeps a walk under for itself, and when it takes one**
 // (ADR-prover-loops-v1 D19, #4715): the choices around the user cache's
 // `walks/`, for the walks of a compiler that holds the same walker
-// (`walker_digest.nika`). The host (`bounds.rs`, `sysroot.rs`) reads and
+// (`walker_digest.nika`). The host (`bounds_run.nika`, `sysroot.rs`) reads and
 // writes the cache and hands over what only it holds.
 
 use std::collections

@@ -69,9 +69,34 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_lending_read(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr) -> Option<bool> {
+        match base {
+            Expr::Index { base: held, .. } => {
+                let held = nikaia_std::boxed::open(held);
+                if self.facts.list_indices.contains(&node_key(held)) || self.facts.map_indices.contains(&node_key(held)) { return Some(true); }
+                None
+            },
+            Expr::MethodCall { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let callee: String = match match self.facts.method_callees.get(&node_key(receiver)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if world.own.functions.contains_key(nikaia_std::index::as_text(&callee)) { return Some(false); }
+                let lends = nikaia_std::list::contains(&vec!["Vec::first", "Vec::last", "Vec::get", "HashMap::get", "BTreeMap::get", "collections::HashMap::get", "collections::BTreeMap::get"], &callee);
+                if lends { Some(true) } else { None }
+            },
+            _ => None,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_safe_reach(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, held_ty: &Ty, viewed: bool) -> Ty {
-        let place = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base) || self.a_std_read_that_lends(world, base);
+        let named = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base);
+        let lends = self.a_lending_read(world, base);
+        let place = viewed || nikaia_std::index::or(lends, || (named || self.a_std_read_that_lends(world, base)).into());
         let key = fact_key(base);
+        if place && !named { self.flow.dropped_reaches.insert(key); }
         match held_ty {
             Ty::Nullable(held) => {
                 let held = nikaia_std::boxed::open(held);

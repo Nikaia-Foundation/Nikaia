@@ -178,6 +178,8 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
     for (name, ty) in other.constants.iter() { ledger.constants.insert(key_under(name, &prefix, qualified), qualified_ty(ty, &prefix, qualified, &declared, &kept)); }
 }
 
+pub fn nothing_described(descriptions: &Ledger) -> bool { descriptions.functions.is_empty() && descriptions.types.is_empty() && descriptions.traits.is_empty() && descriptions.trait_params.is_empty() && descriptions.trait_supers.is_empty() && descriptions.trait_types.is_empty() && descriptions.trait_rust_types.is_empty() && descriptions.impl_types.is_empty() && descriptions.implementations.is_empty() }
+
 pub fn described_into(library: &mut Ledger, descriptions: &Ledger) {
     for (name, contract) in descriptions.functions.iter() { if !library.functions.contains_key(nikaia_std::index::as_text(&name)) { library.functions.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
     for (name, contract) in descriptions.types.iter() { if !library.types.contains_key(nikaia_std::index::as_text(&name)) { library.types.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }

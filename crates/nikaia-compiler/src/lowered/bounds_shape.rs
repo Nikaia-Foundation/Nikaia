@@ -15,6 +15,12 @@ pub struct BodyShape {
     pub kinds: collections::BTreeMap<String, String>,
     pub seeds: collections::BTreeMap<String, Range>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BodyShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constants) + nikaia_std::__nikaia_deep_size!(self.unsigned) + nikaia_std::__nikaia_deep_size!(self.narrow) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.twice) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.seeds)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RulesChecked {
@@ -26,6 +32,12 @@ pub struct RulesChecked {
     pub looked: collections::BTreeSet<String>,
     pub returning: collections::BTreeMap<String, bool>,
     pub failed: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RulesChecked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.absent) + nikaia_std::__nikaia_deep_size!(self.selves) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.looked) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.failed)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,6 +68,12 @@ pub struct Around {
     pub rule_seen: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub rule_unseeded: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Around {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.shared) + nikaia_std::__nikaia_deep_size!(self.shared_at) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.changing_methods) + nikaia_std::__nikaia_deep_size!(self.changing_params) + nikaia_std::__nikaia_deep_size!(self.changing_receivers) + nikaia_std::__nikaia_deep_size!(self.lands) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.rules_unread) + nikaia_std::__nikaia_deep_size!(self.rules_open) + nikaia_std::__nikaia_deep_size!(self.rule_types) + nikaia_std::__nikaia_deep_size!(self.rule_fields) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_reads) + nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.field_writers) + nikaia_std::__nikaia_deep_size!(self.field_bounds) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.rule_seeds) + nikaia_std::__nikaia_deep_size!(self.rule_phase) + nikaia_std::__nikaia_deep_size!(self.rule_seen) + nikaia_std::__nikaia_deep_size!(self.rule_unseeded)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Look {
@@ -63,6 +81,12 @@ pub(crate) enum Look {
     Lets,
     Aliases,
     Lost,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Look {
+    fn heap(&self) -> usize {
+        match self { Self::Bound => 0, Self::Lets => 0, Self::Aliases => 0, Self::Lost => 0 }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -72,6 +96,12 @@ pub(crate) struct ShapeSeen {
     pub(crate) lost: collections::BTreeSet<String>,
     pub(crate) returning: collections::BTreeSet<String>,
     pub(crate) binding: &'static str,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ShapeSeen {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.shape) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.binding)
+    }
 }
 
 pub(crate) fn shape_bound_counts(args: &[FnArg], body: &Block, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, i64> {
@@ -170,11 +200,21 @@ pub(crate) fn key_root(key: &str) -> String {
 }
 
 pub(crate) fn root_name(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(n, _) => { let n = *n; Some(nikaia_std::block::Text::from(words.resolve(n).to_string())) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); root_name(base, words) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); root_name(base, words) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -605,6 +645,11 @@ pub(crate) fn look_config(config: &[ConfigArg], look: &Look, deferred: bool, aro
 pub(crate) fn look_fields(fields: &[FieldInit], look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) { for field in fields.iter() { look_maybe((field.value).as_ref(), &look, deferred, around, words, seen); } }
 
 pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
+    let mut expr = expr;
+    let mut deferred = deferred;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     look_expr_here(expr, &look, deferred, around, words, seen);
     match expr {
         Expr::Match { value, arms, .. } => {
@@ -618,13 +663,13 @@ pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Aroun
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             look_expr(start, &look, deferred, around, words, seen);
-            look_expr(end, &look, deferred, around, words, seen);
+            break '__nikaia_again (end, deferred);
         },
         Expr::Tuple(items, _) => { look_all(items, &look, deferred, around, words, seen); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             look_expr(value, &look, deferred, around, words, seen);
-            look_expr(count, &look, deferred, around, words, seen);
+            break '__nikaia_again (count, deferred);
         },
         Expr::ListLit { items, .. } => { look_all(items, &look, deferred, around, words, seen); },
         Expr::LitInterpolated { parts, .. } => {
@@ -648,7 +693,7 @@ pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Aroun
             look_all(args, &look, deferred, around, words, seen);
             look_config(config, &look, deferred, around, words, seen);
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); look_expr(body, &look, true, around, words, seen); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again (body, true); },
         Expr::MethodCall { receiver, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             look_expr(receiver, &look, deferred, around, words, seen);
@@ -661,19 +706,19 @@ pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Aroun
             look_all(args, &look, deferred, around, words, seen);
             look_config(config, &look, deferred, around, words, seen);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); look_expr(base, &look, deferred, around, words, seen); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); look_expr(base, &look, deferred, around, words, seen); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, deferred); },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, deferred); },
         Expr::StructLit { fields, .. } => { look_fields(fields, &look, deferred, around, words, seen); },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             look_expr(base, &look, deferred, around, words, seen);
             look_fields(fields, &look, deferred, around, words, seen);
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); look_expr(expr, &look, deferred, around, words, seen); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); look_expr(inner, &look, deferred, around, words, seen); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); look_expr(inner, &look, deferred, around, words, seen); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); look_expr(inner, &look, deferred, around, words, seen); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); look_expr(expr, &look, deferred, around, words, seen); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again (expr, deferred); },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, deferred); },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, deferred); },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, deferred); },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again (expr, deferred); },
         Expr::TryCatch { expr, handler, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             look_expr(expr, &look, deferred, around, words, seen);
@@ -682,18 +727,18 @@ pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Aroun
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             look_expr(lhs, &look, deferred, around, words, seen);
-            look_expr(rhs, &look, deferred, around, words, seen);
+            break '__nikaia_again (rhs, deferred);
         },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); look_maybe((value).as_ref(), &look, deferred, around, words, seen); },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             look_expr(base, &look, deferred, around, words, seen);
-            look_expr(index, &look, deferred, around, words, seen);
+            break '__nikaia_again (index, deferred);
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             look_expr(value, &look, deferred, around, words, seen);
-            look_expr(fallback, &look, deferred, around, words, seen);
+            break '__nikaia_again (fallback, deferred);
         },
         Expr::Select(arms, _, _, _, _, _) => {
             for arm in arms.iter() { look_expr(&arm.value, &look, deferred, around, words, seen); }
@@ -704,6 +749,13 @@ pub(crate) fn look_expr(expr: &Expr, look: &Look, deferred: bool, around: &Aroun
         Expr::Unsafe(b, _) => { look_block(b, &look, deferred, around, words, seen); },
         Expr::Closure { body, .. } => { look_block(body, &look, true, around, words, seen); },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            deferred = __nikaia_next.1;
+        }
     }
 }
 

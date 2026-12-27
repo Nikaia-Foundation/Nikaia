@@ -320,12 +320,16 @@ impl EmitState {
 }
 
 pub(crate) fn emit_type_path_in(ty: &Ty, last: &str) -> Option<String> {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     let parts = match ty {
         Ty::Named { name, args, .. } => {
             if name.ends_with(::core::convert::AsRef::<str>::as_ref(last)) { return Some(nikaia_std::block::Text::from(name.to_string())); }
             args
         },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return emit_type_path_in(inner, last) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Ty::Tuple(parts) => parts,
         _ => return None,
     };
@@ -334,6 +338,12 @@ pub(crate) fn emit_type_path_in(ty: &Ty, last: &str) -> Option<String> {
         return Some(found);
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 impl EmitState {

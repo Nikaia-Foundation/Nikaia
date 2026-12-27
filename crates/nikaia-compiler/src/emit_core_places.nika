@@ -1414,6 +1414,12 @@ impl EmitState {
 			// A box moved through is handed on as it is (#4763).
 			let kept = emit_place_kept_box(self.facts.boxes_kept, field.value)
 			let boxed = self.is_boxed_field(owner, plain) && !kept
+			// **The part the next pass fills** (ADR-tail-calls-v1 D2).
+			if self.emit_tail_is_hole(walk, field.value) {
+				out.push(": ")
+				self.emit_tail_hole(walk, out, boxed, boxed_built)
+				continue
+			}
 			let mut before = around_before.clone()
 			let mut after = around_after.clone()
 			if boxed && walk.here_block && boxed_built != "new" {
@@ -1523,6 +1529,15 @@ impl EmitState {
 							)) {
 								put = f"{named}.clone()"
 							}
+						// **And one that does less than the field's type allows
+						// is fitted to it** (ADR-277 D7, #5427).
+						let fit: FactCodeFit? = self.facts.fitted_code_fields.get((
+							node_key(node),
+							emit_text(world, field.name),
+						))?.clone()
+						if fit != null {
+							put = f"{{ let __nikaia_kept = {put}; {emit_fitted_kept(fit, fit.optional, host.overlaps_user_code())} }}"
+						}
 						// What is around it is what is around a written value: a `T?`
 						// it is wrapped in, a type it is widened to, its box.
 						out.push(f": {before}{put}{after}")
