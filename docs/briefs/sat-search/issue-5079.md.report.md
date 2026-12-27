@@ -1,0 +1,21 @@
+Result: done
+Files: scripts/drive.nika scripts/agent.nika docs/supervisor.md tests/compiler/tests/drive_stop.nika tests/compiler/tests/drive_stop.stdout tests/compiler/tests/drive_take_shared.stdout
+Commit: drive.nika --stop DIR ends a lane's driver, its agent and what they started, and names what they left uncommitted
+Fixes: #5079
+Body: Part 4, the last (part 3 was ba4baf0956, part 1 d714782d8f, part 2 a1eba9b881). --stop writes DRIVER EXIT to driver.out first, so --watch ends and starts nothing, then ends the driver's session, its descendants and whatever carries the lane's mark NIKAIA_AGENT_RUN: TERM, KILL after 10 s, exit 1 when some are still there after a minute. It prints one ENDED line each, then the uncommitted changes, those since the agent began apart from older ones. The next --watch resumes the brief. The detached check for the mark (--check-wait) goes on. Refused from the lane's own agent. agent.nika's mark now holds the normalised lane path, which --stop looks for. The WAKE MERGE line and docs/supervisor.md name it.
+Tests: drive_stop new (on HEAD's scripts, which have no --stop, it does not end: stopped at the 300 s limit), drive_take_shared re-blessed (the MERGE text), drive_check_turn, drive_wake, drive_watch, drive_waiter_state, drive_walk_version, drive_found_*, drive_local_tests, drive_backup, agent_* (7) green, warnings green
+Gate: green
+Deviation: --stop finds a driver by the session --watch recorded; a driver started another way is not found, but its marked agent and that agent's leftovers are ended (supervisor.md says so for --watch only)
+Found: a read-only call drops the is_operand proof of a `let mut` name: false NK1308, and a throw at run time. Probe (one line per ` / `): `use std::fs / use std::process / fn main() throws { /     let mut dir = process::command("dirname", ["docs/a.md"]).run().stdout.trim().clone() /     if !process::is_operand(dir) { process::exit(2) } /     println(fs::exists(dir, fs::Root::Dir("."))) /     let row: Vec[String] = ["--", dir.clone()] /     process::command("echo", row).run() /     dir = dir + "z" /     println(dir) / }`. `nikaia run` today: warning[NK1308] `row` reaches the arguments of `process::command`, prints true, then `Error: an argument of process::command that the program may read as an option: --`. Expected: no warning, prints true, then docsz: fs::exists only reads `dir`, so the guard still holds (ADR-raw-sinks-1 D18 item 2). The same warning with `println(dir)` in place of the fs::exists line; none with `let dir` and no reassignment. Suspected: `forget` as called for a call's arguments, beside guard_then/operands in crates/nikaia-compiler/src/prover_calls.nika; settle it by tracing whether it drops `dir` at the fs::exists call
+Found: a list handed to process::command(..).run().stdout inside print is refused by rustc (NK1343) as moved twice. Probe (one line per ` / `): `use std::process / fn main() throws { /     let dir = process::command("echo", ["x"]).run().stdout.trim().clone() /     if !process::is_operand(dir) { process::exit(2) } /     let row: Vec[String] = ["a", dir.clone()] /     print(process::command("echo", row).run().stdout) /     println(dir) / }`. `nikaia run` today: error[NK1343] Internal compiler error, Rustc output: use of moved value: `row`. Expected: prints a x, then x (the checker accepts it, and NK1343 calls itself a bug in Nikaia). The same without the is_operand line. Works: `let o = process::command("echo", row).run()` then `print(o.stdout)`; the list `["a"]`; `["a", dir]` as the last use of dir. Cause unknown
+Needs: none
+Changelog: none
+Issue: complete
+Friction: the sleep hook refuses a command whose heredoc only contains the text of a sleep in a test source; the file had to be written with Write. My own slip: /dev/null was once the target of a cp and a sed -i in this run, against the rule; checked after, it is still the character device 1:3, mode 666
+Disk freed: none needed, target/nikaia-project-tests 92M, 13G free, no new cache entry over 100 MB
+Reviewed: 0dd83e96c532a1a0992f2b0cb8100677ae2de75cce5a8d113e5b6f9bbd053744
+Pushed: local 6b58a89f8d82eb71a34da15d973a4b8c2bca9397
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDx9Pf4981GzyDtY1XA
+Supervisor: 2026-12-26: auto-accepted (Result/Deviation as written)
