@@ -77,7 +77,7 @@ pub(crate) fn emit_caught_is_bound_by(world: &EmitWorld<'_, '_, '_, '_, '_, '_, 
 
 pub(crate) fn emit_caught_is_its_own(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, block: &Block) -> bool {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_blocks_within(block).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, each) = __nikaia_item; 
+        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, each) = __nikaia_item; 
         for stmt in each.stmts.iter() {
             if i == 0 && emit_caught_is_bound_by(world, name, &stmt.node) { continue; }
             let bound = match &stmt.node {
@@ -169,7 +169,7 @@ pub(crate) fn emit_caught_repeats(block: &Block) -> bool {
             if loops { return true; }
         }
     }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(block).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |node| { matches!(node, Expr::Closure { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(block).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |node| { matches!(node, Expr::Closure { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 impl EmitState {

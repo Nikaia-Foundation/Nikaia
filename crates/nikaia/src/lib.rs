@@ -28,6 +28,7 @@
     clippy::match_single_binding,
     clippy::needless_borrow,
     clippy::needless_borrows_for_generic_args,
+    clippy::new_without_default,
     clippy::question_mark,
     clippy::redundant_closure,
     clippy::single_match,
@@ -36,6 +37,7 @@
     clippy::unnecessary_lazy_evaluations,
     clippy::unnecessary_unwrap,
     clippy::useless_conversion,
+    unused_mut,
     unused_parens
 )]
 
@@ -50,10 +52,9 @@ pub mod bounds;
 pub mod bounds_report;
 pub mod build_env;
 pub mod build_eval_host;
+pub mod build_state;
 pub mod cexport;
-pub mod check;
 pub mod comptime_run;
-pub mod contracts;
 pub mod describe;
 pub mod diagnostics;
 pub mod emit;
@@ -78,10 +79,7 @@ pub mod specbook;
 pub mod sysroot;
 pub mod testing;
 pub mod text_tiers;
-pub mod traits;
 pub mod type_rules;
-pub mod types;
-pub mod view_changes;
 pub mod views;
 
 // **The crate's own Nikaia** (ADR-294 D23): what `lower-std` writes from

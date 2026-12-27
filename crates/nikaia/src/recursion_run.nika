@@ -13,7 +13,7 @@ pub fn recursion_over(
 	units: ref Vec[ref Parsed],
 	sources: ref Vec[ref String],
 	paths: ref Vec[String],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
 ) -> compiler::RecGraph sync {
@@ -62,7 +62,7 @@ pub fn recursion_graph_of(
 	units: ref Vec[ref Parsed],
 	sources: ref Vec[ref String],
 	paths: ref Vec[String],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	methods: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
 	own: ref compiler::Ledger,
@@ -165,7 +165,7 @@ fn recursion_placed(texts: ref Vec[String], own: ref Vec[i64], units: i64) -> Ve
 pub fn recursion_section(
 	named: ref String,
 	paths: ref Vec[String],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	reports: ref RecursionReports,
 ) -> String sync {
 	let mut out = f"== {named}\n"

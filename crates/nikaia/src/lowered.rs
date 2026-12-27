@@ -43,6 +43,8 @@ use nikaia_std::lock;
 use nikaia_std::process;
 #[allow(unused_imports)]
 use nikaia_std::text;
+#[allow(unused_imports)]
+use nikaia_std::time;
 
 #[allow(unsafe_code)]
 mod bounds_run_lowered {
@@ -65,6 +67,28 @@ mod cache_lowered {
 }
 #[allow(unused_imports)]
 pub use cache_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check.rs");
+}
+#[allow(unused_imports)]
+pub use check_lowered::*;
+
+#[allow(unsafe_code)]
+mod contracts_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/contracts.rs");
+}
+#[allow(unused_imports)]
+pub use contracts_lowered::*;
 
 #[allow(unsafe_code)]
 mod host_lowered {
@@ -140,6 +164,14 @@ pub mod cache {
     #[allow(unused_imports)]
     pub use super::{cache_prune, cache_settle};
 }
+pub mod check {
+    #[allow(unused_imports)]
+    pub use super::{Checked, Newly, Kept, PackageFacts, check, check_program, check_against, check_against_in, check_for_the_ledger, accepted_dump_dir, fallible_loops, fallible_loops_against, propagation_against, propagation_against_in, propagation_against_indexed, propagation_library, claims_report};
+}
+pub mod contracts {
+    #[allow(unused_imports)]
+    pub use super::{std_ledger_key, std_ledger_made, std_shipped, std_library, toolchain, read_beside, derived_path, infer, infer_package, infer_checked, infer_package_checked, infer_package_parallel, infer_package_beside, infer_package_with};
+}
 pub mod host {
     #[allow(unused_imports)]
     pub use super::{host_target};
@@ -150,7 +182,7 @@ pub mod ledger_columns {
 }
 pub mod panics {
     #[allow(unused_imports)]
-    pub use super::{KeptSummaries, panics_kept_none, panics_infer, panics_preconditions};
+    pub use super::{KeptSummaries, KeptProof, panics_kept_none, panics_infer, panics_preconditions};
 }
 pub mod parsed {
     #[allow(unused_imports)]
@@ -212,4 +244,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "24927829b58222f868888314a2462adfd99e00d497935c32460d8fecece65846";
+pub const LOWERED_DIGEST: &str = "be434a096ed11ec7f73f754fc37c5d1ff266520a2e48888d575b97ef7bda8103";

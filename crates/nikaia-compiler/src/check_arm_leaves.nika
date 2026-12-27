@@ -1140,6 +1140,20 @@ impl CheckState {
 		}
 	}
 
+	/// **A proved name handed to what keeps it is given up, text too**
+	/// (ADR-382, #4183): a field, a list or a parameter that keeps its text
+	/// takes the `String` out of the option (`s.unwrap()`), as `return s`
+	/// does. A name behind a reference to the option (bit 128) keeps its
+	/// view.
+	fn a_narrowed_read_kept(ref mut self, value: ref Expr) sync {
+		let narrowed = self.facts.narrowed_reads.get(node_key(value)) ?? -1
+		if narrowed >= 0 && (narrowed / 128) % 2 == 0 {
+			self.a_narrowed_read_given_back(value)
+			return
+		}
+		self.a_narrowed_read_given_up(value)
+	}
+
 	/// **Every end of a function's tail hands its value back** (ADR-text-representation-v2 D4):
 	/// a proved read there is given up as after `return`.
 	fn narrowed_reads_given_back(ref mut self, value: ref Expr) sync {
@@ -1297,7 +1311,7 @@ impl CheckState {
 			},
 			else => {},
 		}
-		self.a_narrowed_read_given_up(value)
+		self.a_narrowed_read_kept(value)
 		let ended = self.ended_binding_read(value)
 		if ended != null {
 			self.hands_over_what_ended(world, value, ty, to, span, ended ?? -1)
