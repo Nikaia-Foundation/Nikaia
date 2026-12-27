@@ -789,7 +789,7 @@ impl CheckState {
             self.hands_over_what_ended(world, value, ty, to, span, nikaia_std::index::or(ended, || -1));
             return;
         }
-        if self.an_element_taken_out(world, value, ty, to, span) || self.an_element_given_away(world, value, ty, to, span) { return; }
+        if self.an_element_taken_out(world, value, ty, to, span, read_at) || self.an_element_given_away(world, value, ty, to, span) { return; }
         check_core_ops_a_boxed_move(&mut *self, world, value, ty);
         let at = match self.flow.read_index.get(&(node_key(value), read_at)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         if !a_name_or_a_field(value) { return; }
