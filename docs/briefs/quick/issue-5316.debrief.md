@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | An arm that keeps its parts in place binds a boxed part through `nikaia_std::boxed::open` of a `&mut`, so `*left = value` and `std::mem::replace(&mut *left, ..)` work on the value inside and need no box written (2026-12-27, d1c4d1ef).
+Fact: Tests and the gate | `nikaia test` or `nikaia run` on a machine with an older rustc can rewrite the `toolchain` line of `nikaia.lock` files (`packages/db`, `tests/compiler`: 1.101.0 to 1.100.1 on 2026-12-27); never commit that change.

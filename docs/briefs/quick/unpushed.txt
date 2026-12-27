@@ -1,0 +1,2 @@
+docs/briefs/quick/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/quick/issue-5713.md
