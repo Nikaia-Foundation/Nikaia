@@ -1,0 +1,9 @@
+1. **Cost:** little overall, about 8 tool rounds. The main waste was mine: I read about 400 lines of `check_core_pilot.nika` and all of `check_walked.nika` before running the probe, which already passed on HEAD.
+2. **Looked up:** the commit that fixed it (`git log -S'fn check_core_walk_argument'`), and whether #5162's run had it (`git merge-base --is-ancestor`). The brief could have said that #4711 landed in the lane after that run.
+3. **Checks:** both probes and a wider matrix on HEAD and on two older binaries, two-file and two-package runs by hand, the new test at both settings, `warnings.nika`, and pre-push. Wasted: `nikaia lower` on both probes, and the `fd9f30a84a28` binary, which already had the fix.
+4. **One change:** the driver runs a Found's probe on the lane's current binary before it starts a builder. If the probe passes, the brief says so and names the likely fixing commit, leaving a pin-only run.
+5. **Issue:** `complete`. Its first *To build* item foresaw this case. Its traced cause was true of the binary it was filed from and is out of date on HEAD.
+6. `Fact: Probes | When an issue's probe passes on HEAD, an older binary in target/bins/<sha>/ that lacks the fix (check with git merge-base --is-ancestor FIX SHA) gives the fails-before run without a build.`
+7. No `Facts:` section was named; I worked in field walks (ADR-304):
+   - `Fact: Field walks (ADR-304) | The copy a call names is decided in check_core_pilot.nika: check_core_walked_call goes over the walked parameters, check_core_walk_argument finds each one's argument by its type, check_core_keep_copy records the copy.`
+   - `Fact: Field walks (ADR-304) | Tests to run after a change: a_function_walks_every_type_parameter_it_bounds and a_field_walk_is_copied_for_its_own_type_parameter (the second took 3.7 s at both settings, 2026-12-26, commit 99eed858).`
