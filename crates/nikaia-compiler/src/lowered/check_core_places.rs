@@ -2170,6 +2170,10 @@ pub(crate) fn check_core_index_of(state: &mut CheckState, world: &CheckWorld<'_,
                 },
                 _ => { },
             }
+            if value.is_unknown() && state.open_element_of(world, expr).is_some() && state.open_number_typed(world, expr) {
+                state.facts.copied_reads.insert(id_of(expr) as i64);
+                return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::OpenInteger));
+            }
         }
         return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(value));
     }

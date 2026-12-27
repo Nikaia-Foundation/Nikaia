@@ -590,6 +590,7 @@ pub(crate) fn check_core_call_on_map_part(state: &mut CheckState, world: &CheckW
     }
     if !held.is_unknown() { return held.clone(); }
     if !given_ty.is_open() {
+        if *given_ty == check_core_call_on_named("f64") { for literal in nikaia_std::index::or(check_core_method_float_literals(given), || vec![].into()) { state.facts.unsigned_literals.insert(literal, String::from("f64")); } }
         let a_view = match given_ty {
             Ty::Named { view, .. } => { let view = *view; view },
             _ => false,
@@ -2102,7 +2103,8 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if walks && !hands_back_a_sequence && shape_lends(on) { state.facts.lent_walks.insert(node); }
     let paused = if raced_end { check_core_call_on_raced(state, &key, receiver, args, shaped, span) } else { check_crossings_a_lambda_that_pauses_at_an_entry(state, &key, receiver, on, args, lambda_at, shaped, span) };
     let receiver_seen = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64));
-    state.stamped_through(contract, &found, receiver_seen, paused)
+    let answered = state.open_item_answered(contract, receiver, items, paused);
+    state.stamped_through(contract, &found, receiver_seen, answered)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

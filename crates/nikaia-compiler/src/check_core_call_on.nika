@@ -903,6 +903,13 @@ fn check_core_call_on_map_part(
 		return held.clone()
 	}
 	if !given_ty.is_open() {
+		// **A float written in literals is an `f64`** (Part I 2.2), and its
+		// type is written: a view of it read out has no type below (#4630).
+		if given_ty == check_core_call_on_named("f64") {
+			for literal in check_core_method_float_literals(given) ?? [] {
+				state.facts.unsigned_literals.insert(literal, "f64")
+			}
+		}
 		// **A view of text written first leaves the keys to the uses**: the
 		// lines of a text kept alive (ADR-218) or a parameter written
 		// `HashMap[ref String, i64]` say whether the map holds views.
@@ -3580,7 +3587,8 @@ fn check_core_call_on_described[H: CheckHost](
 		)
 	}
 	let receiver_seen = state.flow.stamped_receivers.contains(id_of(receiver) as i64)
-	return state.stamped_through(contract, found, receiver_seen, paused)
+	let answered = state.open_item_answered(contract, receiver, items, paused)
+	return state.stamped_through(contract, found, receiver_seen, answered)
 }
 
 /// **Whether a step may end a walk made with `race:`** (ADR-async-v7 D48):

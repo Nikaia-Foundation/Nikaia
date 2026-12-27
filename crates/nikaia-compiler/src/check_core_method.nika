@@ -1891,7 +1891,10 @@ fn check_core_method_called[H: CheckHost](
 		|| key == "collections::HashMap::get" {
 		match value {
 			Ty::Nullable(inner) => {
-				if !a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner) {
+				// **Nor is an open number's** (ADR-285 D43, #4630), whose view
+				// has no type a `let` could hold.
+				if inner.is_open_integer()
+					|| (!a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner)) {
 					let added = state.facts.copied_walks.insert(id_of(expr) as i64)
 				}
 			},
