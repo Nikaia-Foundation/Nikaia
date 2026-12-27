@@ -17,8 +17,9 @@ pub enum CheckWall {
 	Refused { detail: String },
 	/// A result with no form to build into the program.
 	NoCrossedForm { ty: String, because: String },
-	/// A grammar run inside another one that is still running.
-	InsideAnother { outer: String },
+	/// A grammar run inside another one that is still running: `inner`, where
+	/// it is not the run asked for but one that would hold it.
+	InsideAnother { outer: String, inner: String? },
 	/// No directory to compile the parser in.
 	NowhereToBuild,
 	/// The generated parser did not compile.
@@ -437,8 +438,8 @@ impl CheckState {
 				note = f"The grammar runs while the program is built, and its result has to be built into the program: {because}"
 				way_out = "Use a rule whose result is a whole number, a `bool`, text, a list of those, or a `struct` made of those."
 			}
-			CheckWall::InsideAnother { outer } => {
-				message = f"`{entry}` would run inside `{outer}`, which is still running."
+			CheckWall::InsideAnother { outer, inner } => {
+				message = f"`{inner?.clone() ?? entry}` would run inside `{outer}`, which is still running."
 				note = "Running a grammar at build time compiles its parser, so one inside another would start the compiler inside itself."
 				way_out = "Run the inner grammar in a `comptime` of its own, and use its value here."
 			}

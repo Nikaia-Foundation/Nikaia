@@ -2324,6 +2324,17 @@ mod grammar_decode_lowered {
 pub use grammar_decode_lowered::*;
 
 #[allow(unsafe_code)]
+mod grammar_inside_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/grammar_inside.rs");
+}
+#[allow(unused_imports)]
+pub use grammar_inside_lowered::*;
+
+#[allow(unsafe_code)]
 mod grammar_packages_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3913,7 +3924,7 @@ pub mod diffs {
 }
 pub mod dsl {
     #[allow(unused_imports)]
-    pub use super::{parameters, is_deferred, type_name, check};
+    pub use super::{parameters, is_deferred, dsl_is_a_value, type_name, check};
 }
 pub mod dump {
     #[allow(unused_imports)]
@@ -4068,6 +4079,10 @@ pub mod foreign {
 pub mod grammar_decode {
     #[allow(unused_imports)]
     pub use super::{GrDecoded, gr_decode, gr_manifest};
+}
+pub mod grammar_inside {
+    #[allow(unused_imports)]
+    pub use super::{grammar_inside_gone, grammar_inside_refusal, grammar_inside_without};
 }
 pub mod grammar_packages {
     #[allow(unused_imports)]
@@ -4572,4 +4587,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "44a1994faa468daaaf5e37522b5499445b2252778cc9b8d1ed6bc1e2256bc45f";
+pub const LOWERED_DIGEST: &str = "eca6d5bf7f7095fbcfd33b5c841dcd860335d8f9b1e48f079f06efc32cc0998d";

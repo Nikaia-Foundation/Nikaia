@@ -1,0 +1,540 @@
+// crates/nikaia-compiler/src/grammar_inside.nika
+//
+// **What a grammar run's sub-program leaves out** (#5434): a run compiles its
+// parser as a program of its own, and code in it that runs a grammar while it
+// is built would start the compiler inside itself. So what holds such a run,
+// and what calls it, stands beside no parser; a grammar whose own actions
+// reach it cannot run, and is refused by the name of the run it would hold.
+
+use std::collections
+
+/// One body of the program, as the choice reads it.
+struct InsideBody {
+	/// What names it: `f`, `T::f`, `Trait::f`, a grammar's `G` and `G::rule`,
+	/// a dependency's behind `package::`.
+	keys: Vec[String],
+	/// What it names of the program, as such a key.
+	reads: collections::BTreeSet[String],
+	/// The methods it calls on a value whose type nobody found, by name alone.
+	methods: collections::BTreeSet[String],
+	/// The words of each piece that is not walked: a grammar's patterns, the
+	/// text of a template.
+	words: Vec[collections::BTreeSet[String]],
+	/// What it runs while the program is built: the first of it, as written.
+	runs: String?,
+}
+
+/// What a file's bodies are read with.
+struct InsideFile {
+	/// `package::`, or nothing for the package the grammar stands in.
+	prefix: String,
+	/// The package's name, or nothing for the grammar's own.
+	package: String,
+	/// The dependencies the program names.
+	packages: collections::BTreeSet[String],
+}
+
+impl InsideFile {
+	/// `name` as the whole program knows it.
+	fn key(ref self, name: String) -> String {
+		let head = name.split("::").next() ?? name
+		if self.packages.contains(head) {
+			return name.clone()
+		}
+		return f"{self.prefix}{name}"
+	}
+}
+
+/// **What does not stand beside the parser of a grammar of `home`**, each with
+/// the build-time run it holds or reaches. `methods_of` hands back what the
+/// checker resolved a package's method calls to, by the name of the package
+/// (nothing for `home`), and is asked only where something runs at all.
+pub fn grammar_inside_gone(
+	units: ref Vec[ParsedView],
+	home: String?,
+	methods_of: fn(ref String) -> collections::BTreeMap[String, CheckMethodCalls] sync,
+) -> collections::BTreeMap[String, String] {
+	let mut packages: collections::BTreeSet[String] = collections::BTreeSet()
+	for unit in units {
+		let package = inside_package(unit, home)
+		if !package.is_empty() {
+			packages.insert(package)
+		}
+	}
+	let mut gone: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut bodies: Vec[InsideBody] = []
+	let mut at = 0
+	for unit in units {
+		let package = inside_package(unit, home)
+		let prefix = if package.is_empty() { "" } else { f"{package}::" }
+		inside_bodies(
+			units,
+			at,
+			unit,
+			InsideFile { prefix: prefix, package: package, packages: packages.clone() },
+			bodies,
+		)
+		at += 1
+	}
+	if !bodies.iter().any(fn(body) { body.runs != null }) {
+		return gone
+	}
+	inside_methods(units, home, packages, methods_of, bodies)
+	while true {
+		let before = gone.len()
+		for body in bodies {
+			let run = inside_run(body, gone) ?? continue
+			for key in body.keys {
+				if !gone.contains_key(key) {
+					gone.insert(key.clone(), run.clone())
+				}
+			}
+		}
+		if gone.len() == before {
+			return gone
+		}
+	}
+}
+
+/// The refusal of a run of `named::rule` where that grammar is itself `gone`:
+/// its parser would hold the run its actions reach.
+pub fn grammar_inside_refusal(
+	gone: ref collections::BTreeMap[String, String],
+	named: String,
+	rule: String,
+) -> CheckWall? {
+	let inner = gone.get(named) ?? return null
+	return CheckWall::InsideAnother { outer: f"{named}::{rule}", inner: inner.clone() }
+}
+
+/// **One file without what is `gone`**. `package` is the dependency's name
+/// where the file is one's, and nothing for the grammar's own. No parser runs
+/// a test or a benchmark, so none stays.
+pub fn grammar_inside_without(
+	mut items: Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	package: String?,
+	gone: ref collections::BTreeMap[String, String],
+) {
+	let named = package?.clone() ?? ""
+	let prefix = if named.is_empty() { "" } else { f"{named}::" }
+	items.retain(fn(item) {
+		match item.node {
+			Item::Test { .. } => false,
+			Item::Bench { .. } => false,
+			Item::Grammar(def) => !gone.contains_key(f"{prefix}{words.resolve(def.name)}"),
+			else => true,
+		}
+	})
+	comptime_keeping(items, words, fn(key) { !gone.contains_key(f"{prefix}{key}") })
+}
+
+// The package `unit` is a dependency's file of, or nothing for one of `home`.
+fn inside_package(unit: ref ParsedView, home: String?) -> String {
+	let package = unit.package?.clone() ?? ""
+	let own = home?.clone() ?? ""
+	if package == own {
+		return ""
+	}
+	return package
+}
+
+// The run `body` holds, or the one behind what it reads of `gone`.
+fn inside_run(body: ref InsideBody, gone: ref collections::BTreeMap[String, String]) -> String? {
+	if body.runs != null {
+		return body.runs?.clone()
+	}
+	for name in body.reads {
+		let run = gone.get(name) ?? continue
+		return run.clone()
+	}
+	if body.methods.is_empty() && body.words.is_empty() {
+		return null
+	}
+	for (key, run) in gone {
+		let parts: Vec[String] = key.split("::").map(fn(part) { part.clone() }).collect()
+		let own = parts.last() ?? continue
+		if parts.len() > 1 && body.methods.contains(own) {
+			return run.clone()
+		}
+		if body.words.iter().any(fn(words) {
+			parts.iter().all(fn(part) { words.contains(part) })
+		}) {
+			return run.clone()
+		}
+	}
+	return null
+}
+
+// What the checker resolved the method calls of each body to, into its
+// `reads`; a call it did not resolve stays among `methods`, by its name.
+fn inside_methods(
+	units: ref Vec[ParsedView],
+	home: String?,
+	packages: ref collections::BTreeSet[String],
+	methods_of: fn(ref String) -> collections::BTreeMap[String, CheckMethodCalls] sync,
+	mut bodies: Vec[InsideBody],
+) {
+	let mut found: collections::BTreeMap[String, CheckMethodCalls] = collections::BTreeMap()
+	let mut asked: collections::BTreeSet[String] = collections::BTreeSet()
+	for unit in units {
+		let package = inside_package(unit, home)
+		if !asked.insert(package.clone()) {
+			continue
+		}
+		let prefix = if package.is_empty() { "" } else { f"{package}::" }
+		let file = InsideFile {
+			prefix: prefix.clone(),
+			package: package.clone(),
+			packages: packages.clone(),
+		}
+		for (key, calls) in methods_of(package) {
+			let mut known = calls.clone()
+			known.resolved = calls.resolved.iter().map(fn(name) { file.key(name) }).collect()
+			found.insert(f"{prefix}{key}", known)
+		}
+	}
+	for mut body in bodies {
+		let mut unresolved = false
+		for key in body.keys {
+			let calls = found.get(key) ?? continue
+			body.reads.extend(calls.resolved.clone())
+			if calls.unresolved {
+				unresolved = true
+			}
+		}
+		if !unresolved {
+			body.methods.clear()
+		}
+	}
+}
+
+// The bodies of file `at`, added to `out`.
+fn inside_bodies(
+	units: ref Vec[ParsedView],
+	at: i64,
+	unit: ref ParsedView,
+	file: InsideFile,
+	mut out: Vec[InsideBody],
+) {
+	for item in unit.items {
+		match item.node {
+			Item::Fn { name, args, body, .. } => {
+				let key = file.key(key_of_function(name, "", unit.words))
+				out.push(inside_body(units, at, unit, file, "", [key], args, body))
+			},
+			Item::Impl { trait_name, target, methods, .. } => {
+				let owner = unit.text(target.name)
+				let mut whole: Vec[InsideBody] = []
+				for method in methods {
+					match method.node {
+						Item::Fn { name, args, body, .. } => {
+							let mut keys = [file.key(key_of_function(name, owner, unit.words))]
+							// **A call through the trait may reach it.**
+							if trait_name != null {
+								let through = unit.unaliased(a_symbols_text(unit.words, trait_name))
+								keys.push(file.key(key_of_function(name, through, unit.words)))
+							}
+							whole.push(inside_body(units, at, unit, file, owner, keys, args, body))
+						},
+						else => {},
+					}
+				}
+				// **A trait's `impl` stays or goes whole**: one without a method
+				// is none, so each of its methods is read as all of them.
+				if trait_name != null {
+					out.push(inside_joined(whole))
+				} else {
+					out.extend(whole)
+				}
+			},
+			Item::Grammar(def) => {
+				let mut parts: Vec[InsideBody] = []
+				let named = unit.text(def.name)
+				let mut own: collections::BTreeSet[String] = collections::BTreeSet()
+				for rule in def.rules {
+					own.insert(unit.text(rule.name))
+				}
+				for rule in def.rules {
+					let keys = [file.key(named), file.key(f"{named}::{unit.text(rule.name)}")]
+					let mut actions: Vec[ref Block] = []
+					let mut patterns: collections::BTreeSet[String] = collections::BTreeSet()
+					for alt in rule.alts {
+						inside_actions(alt, actions)
+						comptime_reach_rule_pattern(unit.words, alt.pattern.node, patterns)
+					}
+					// A rule's name in a pattern is that rule, not a function.
+					patterns.retain(fn(word) { !own.contains(word) })
+					for action in actions {
+						parts.push(inside_body(
+							units,
+							at,
+							unit,
+							file,
+							"",
+							keys.clone(),
+							rule.args,
+							action,
+						))
+					}
+					parts.push(InsideBody {
+						keys: keys,
+						reads: collections::BTreeSet(),
+						methods: collections::BTreeSet(),
+						words: [patterns],
+						runs: null,
+					})
+				}
+				// **A grammar is one parser**, so it stays or goes whole too.
+				out.push(inside_joined(parts))
+			},
+			else => {},
+		}
+	}
+}
+
+// Bodies that stay or go together, as one.
+fn inside_joined(mut parts: Vec[InsideBody]) -> InsideBody {
+	let mut whole = InsideBody {
+		keys: [],
+		reads: collections::BTreeSet(),
+		methods: collections::BTreeSet(),
+		words: [],
+		runs: null,
+	}
+	for part in parts.drain() {
+		for key in part.keys {
+			if !whole.keys.contains(key) {
+				whole.keys.push(key.clone())
+			}
+		}
+		whole.reads.extend(part.reads)
+		whole.methods.extend(part.methods)
+		whole.words.extend(part.words)
+		if whole.runs == null {
+			whole.runs = part.runs
+		}
+	}
+	return whole
+}
+
+// The actions of `alt`, those of the alternatives a `match` in its pattern
+// chooses among too.
+fn inside_actions(alt: ref GrammarAlt, mut out: Vec[ref Block]) {
+	match alt.action {
+		null => {},
+		action => out.push(action),
+	}
+	inside_actions_in(alt.pattern.node, out)
+}
+
+fn inside_actions_in(pattern: ref Pattern, mut out: Vec[ref Block]) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				inside_actions_in(part.node, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				inside_actions_in(part.node, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => inside_actions_in(pat.node, out),
+		Pattern::Repeat { pat, .. } => inside_actions_in(pat.node, out),
+		Pattern::Group(inner) => inside_actions_in(inner.node, out),
+		Pattern::Counted { pat, .. } => inside_actions_in(pat.node, out),
+		Pattern::Choose { arms, .. } => {
+			for arm in arms {
+				for alt in arm.alts {
+					inside_actions(alt, out)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+// What `block`, a body of `owner`, names and runs.
+fn inside_body(
+	units: ref Vec[ParsedView],
+	at: i64,
+	unit: ref ParsedView,
+	file: ref InsideFile,
+	owner: String,
+	keys: Vec[String],
+	args: ref Vec[FnArg],
+	block: ref Block,
+) -> InsideBody {
+	let mut body = InsideBody {
+		keys: keys,
+		reads: collections::BTreeSet(),
+		methods: collections::BTreeSet(),
+		words: [],
+		runs: inside_local_run(units, at, unit, block),
+	}
+	let (bound, _) = comptime_bound_in(block, args, unit.words)
+	for each in inside_visited(block) {
+		match each {
+			Expr::Variable(name, _) => {
+				let written = unit.text(name)
+				if !bound.contains(written) {
+					body.reads.insert(file.key(unit.unaliased(written)))
+				}
+			},
+			Expr::Path(path, _) => {
+				body.reads.insert(file.key(inside_path(
+					unit,
+					owner,
+					written_path(unit.words, path),
+				)))
+			},
+			Expr::Call { func, .. } => {
+				// `T(…)` runs the constructor `T` declares.
+				let called = called_name(unit.words, func) ?? continue
+				body.reads.insert(file.key(f"{inside_path(unit, owner, called)}::new"))
+				body.reads.insert(file.key(inside_path(unit, owner, called)))
+			},
+			Expr::MethodCall { method, .. } => { body.methods.insert(unit.text(method)) },
+			Expr::SafeMethod { method, .. } => { body.methods.insert(unit.text(method)) },
+			Expr::Dsl { target, package, entry, content, .. } => {
+				if dsl_is_a_value(unit.words, each) {
+					if body.runs == null {
+						body.runs = inside_block_named(unit, target, package, entry)
+					}
+				} else {
+					let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+					words_of(content, words)
+					body.words.push(words)
+				}
+			},
+			else => {},
+		}
+	}
+	return body
+}
+
+// `written`, with `Self` as the type it stands for and the file's alias
+// resolved.
+fn inside_path(unit: ref ParsedView, owner: String, written: String) -> String {
+	if owner.is_empty() {
+		return unit.unaliased(written)
+	}
+	if written == "Self" {
+		return owner.clone()
+	}
+	let method = written.strip_prefix("Self::") ?? return unit.unaliased(written)
+	return f"{owner}::{method}"
+}
+
+// What a `dsl` block names, as written.
+fn inside_block_named(
+	unit: ref ParsedView,
+	target: winnow_grammar::Symbol,
+	package: winnow_grammar::Symbol?,
+	entry: winnow_grammar::Symbol?,
+) -> String {
+	let mut named = unit.text(target)
+	if package != null {
+		named = f"{a_symbols_text(unit.words, package)}::{named}"
+	}
+	if entry != null {
+		named = f"{named}::{a_symbols_text(unit.words, entry)}"
+	}
+	return named
+}
+
+// Every expression of `block`, the conditions of a `match`'s arms too.
+fn inside_visited(block: ref Block) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	for each in visited_in_block(block) {
+		inside_with_guards(each, out)
+	}
+	return out
+}
+
+fn inside_with_guards(each: ref Expr, mut out: Vec[ref Expr]) {
+	out.push(each)
+	match each {
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let guard = arm.guard ?? continue
+				for inner in visited_in_expr(guard) {
+					inside_with_guards(inner, out)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+// The first local `comptime` of `block` whose value is compiled and run,
+// by what it runs.
+fn inside_local_run(
+	units: ref Vec[ParsedView],
+	at: i64,
+	unit: ref ParsedView,
+	block: ref Block,
+) -> String? {
+	for inner in check_visit_blocks_within(block) {
+		for stmt in inner.stmts {
+			match stmt.node {
+				Stmt::Comptime { name, value, .. } => {
+					let run = inside_value_run(units, at, unit, unit.text(name), value) ?? continue
+					return run
+				},
+				else => {},
+			}
+		}
+	}
+	return null
+}
+
+// What the value of the `comptime` `named` runs, or `null` where the compiler
+// folds it itself (`bt_expr`): a call by its name, any other code by `named`.
+fn inside_value_run(
+	units: ref Vec[ParsedView],
+	at: i64,
+	unit: ref ParsedView,
+	named: String,
+	value: ref Expr,
+) -> String? {
+	for each in visited_in_expr(value) {
+		match each {
+			Expr::Call { func, .. } => {
+				if source_asked(unit.words, unit.aliases, each) != null {
+					continue
+				}
+				let called = called_name(unit.words, func) ?? return named.clone()
+				if called == "asset" || inside_variant(units, at, called) {
+					continue
+				}
+				return called
+			},
+			Expr::LitInt { .. } => {},
+			Expr::LitFloat(_, _) => {},
+			Expr::LitBool(_, _) => {},
+			Expr::LitStr { .. } => {},
+			Expr::LitInterpolated { .. } => {},
+			Expr::Tuple(_, _) => {},
+			Expr::Path(_, _) => {},
+			Expr::Variable(_, _) => {},
+			Expr::Unary { .. } => {},
+			Expr::Binary { .. } => {},
+			Expr::If { .. } => {},
+			Expr::ListLit { .. } => {},
+			Expr::Index { .. } => {},
+			Expr::StructLit { .. } => {},
+			Expr::Field { .. } => {},
+			else => return named.clone(),
+		}
+	}
+	return null
+}
+
+// Whether `called` is a variant, `Shade::Odd`, which holds a value and runs
+// nothing.
+fn inside_variant(units: ref Vec[ParsedView], at: i64, called: String) -> bool {
+	let found = called.find("::") ?? return false
+	return bt_variant_of(units, at, called.before(found.start), called.after(found.end))
+}

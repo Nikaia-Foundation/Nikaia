@@ -523,7 +523,7 @@ pub(crate) fn panics_expr(expr: &Expr, items: &[Spanned<Item>], names: &winnow_g
             if facts.placed.contains(&node_key(func)) { reach.places = true; }
             panics_call(expr, func, items, names, own, library, reach);
         },
-        Expr::Dsl { .. } => {
+        Expr::Dsl { .. } if !dsl_is_a_value(names, expr) => {
             reach.unknown = true;
             reaches_every_part(reach);
         },

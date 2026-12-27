@@ -19,7 +19,7 @@ pub fn callee_of(names: &winnow_grammar::InternerContext, expr: &Expr, own: &Led
         Expr::MethodCall { .. } => return Some(Callee::Method),
         Expr::SafeMethod { .. } => return Some(Callee::Method),
         Expr::Spawn { .. } => return Some(Callee::Opaque(None)),
-        Expr::Dsl { .. } => return Some(Callee::Opaque(None)),
+        Expr::Dsl { .. } if !dsl_is_a_value(names, expr) => return Some(Callee::Opaque(None)),
         _ => return None,
     };
     callee_named(names, name, own, library, items)

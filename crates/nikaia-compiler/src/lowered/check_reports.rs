@@ -5,7 +5,7 @@
 pub enum CheckWall {
     Refused { detail: String },
     NoCrossedForm { ty: String, because: String },
-    InsideAnother { outer: String },
+    InsideAnother { outer: String, inner: Option<String> },
     NowhereToBuild,
     DidNotBuild { detail: String },
     Unwritable { dir: String },
@@ -241,8 +241,11 @@ impl CheckState {
                 note = format!("The grammar runs while the program is built, and its result has to be built into the program: {}", because);
                 way_out = String::from("Use a rule whose result is a whole number, a `bool`, text, a list of those, or a `struct` made of those.");
             },
-            CheckWall::InsideAnother { outer } => {
-                message = format!("`{}` would run inside `{}`, which is still running.", entry, outer);
+            CheckWall::InsideAnother { outer, inner } => {
+                message = format!("`{}` would run inside `{}`, which is still running.", nikaia_std::index::or(match inner {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }, || entry.into()), outer);
                 note = String::from("Running a grammar at build time compiles its parser, so one inside another would start the compiler inside itself.");
                 way_out = String::from("Run the inner grammar in a `comptime` of its own, and use its value here.");
             },

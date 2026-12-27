@@ -739,6 +739,23 @@ fn comptime_names_read(
 	words: ref winnow_grammar::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
+	let (bound, called) = comptime_bound_in(body, args, words)
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_block(body, words, named)
+	for name in named {
+		if called.contains(name) || !bound.contains(name) {
+			out.insert(name.clone())
+		}
+	}
+}
+
+/// The names a function's `body` binds, `args` among them, and the functions and
+/// methods it calls by a name.
+fn comptime_bound_in(
+	body: ref Block,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+) -> (collections::BTreeSet[String], collections::BTreeSet[String]) {
 	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 	for arg in args {
 		bound.insert(words.resolve(arg.name).clone())
@@ -775,13 +792,7 @@ fn comptime_names_read(
 			else => {},
 		}
 	}
-	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
-	names_in_block(body, words, named)
-	for name in named {
-		if called.contains(name) || !bound.contains(name) {
-			out.insert(name.clone())
-		}
-	}
+	return (bound, called)
 }
 
 /// The names of `names`, added to `bound`.
@@ -861,11 +872,13 @@ pub fn comptime_value_fn_names(
 /// and `reads` every name the item reads, as words, over-approximately: a
 /// word shared by accident keeps an item more, never one less. `import` marks
 /// a `use` line: it carries nothing a unit without another kept item needs.
+/// `block_over` is the grammar the item's first `dsl` block over one names.
 pub struct ComptimePiece {
 	pub names: Vec[String],
 	pub owner: String,
 	pub reads: collections::BTreeSet[String],
 	pub import: bool,
+	pub block_over: String?,
 }
 
 /// The items of one unit as the reach counts them, in order.
@@ -1060,7 +1073,61 @@ fn comptime_piece(
 			}
 		},
 	}
-	return ComptimePiece { names: names, owner: owner, reads: reads, import: import }
+	return ComptimePiece {
+		names: names,
+		owner: owner,
+		reads: reads,
+		import: import,
+		block_over: comptime_grammar_run_by(item.node, words),
+	}
+}
+
+// The grammar the first `dsl` block over one in `item` names.
+fn comptime_grammar_run_by(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	match item {
+		Item::Fn { body, .. } => {
+			for expr in visited_in_block(body) {
+				match expr {
+					Expr::Dsl {
+						target,
+						..
+					} if dsl_is_a_value(words, expr) => return words.resolve(target).clone(),
+					else => {},
+				}
+			}
+		},
+		Item::Impl { methods, .. } => {
+			for method in methods {
+				return comptime_grammar_run_by(method.node, words) ?? continue
+			}
+		},
+		else => {},
+	}
+	return null
+}
+
+/// **The grammar a build-time run would have to run** (#5434): a `dsl` block
+/// over one that a kept piece holds. The parser of a block is a program of its
+/// own, and one isn't built inside another. A language nobody declares is the
+/// emitter's refusal.
+fn comptime_grammar_reached(
+	pieces: ref Vec[Vec[ComptimePiece]],
+	kept: ref Vec[Vec[bool]],
+) -> String? sync {
+	for (unit, marks) in pieces.iter().zip(kept.iter()) {
+		for (piece, stays) in unit.iter().zip(marks.iter()) {
+			let named = piece.block_over?.clone() ?? continue
+			if stays && pieces.iter().any(fn(all) {
+				all.iter().any(fn(one) { one.names.contains(named) })
+			}) {
+				return named
+			}
+		}
+	}
+	return null
 }
 
 /// **Whether a unit is part of a run** (#4202): it keeps a piece that is not
@@ -2087,10 +2154,25 @@ pub fn comptime_without_foreign(
 	words: ref winnow_grammar::InternerContext,
 	runs: fn(ref String) -> bool sync,
 ) {
+	items.retain(fn(item) {
+		match item.node {
+			Item::Extern { .. } => false,
+			else => true,
+		}
+	})
+	comptime_keeping(items, words, runs)
+}
+
+/// The functions and methods `runs` keeps, by their keys, and everything that
+/// is neither.
+fn comptime_keeping(
+	mut items: Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+	runs: fn(ref String) -> bool sync,
+) {
 	let mut kept: Vec[Spanned[Item]] = []
 	for item in items.drain() {
 		match item.node {
-			Item::Extern { .. } => {},
 			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
 				let owner = f"{a_symbols_text(words, target.name)}::"
 				let whole = methods.len()
@@ -2144,8 +2226,9 @@ fn comptime_runs(
 ) -> bool {
 	match item {
 		Item::Fn { name, .. } => {
+			// A constructor has no name of its own: the ledger files it as `new`.
 			if name == null {
-				return true
+				return runs(f"{owner}new")
 			}
 			return runs(f"{owner}{a_symbols_text(words, name)}")
 		},
@@ -2715,6 +2798,10 @@ fn comptime_computed[H: ComptimeComputeHost](
 			let callee: String = comptime_forbidden_callee(host, here, value, derived) ?? bound
 			return CheckComputed::Forbidden { callee: callee, because: because }
 		},
+	}
+	match comptime_grammar_reached(pieces, kept) {
+		null => {},
+		over => return CheckComputed::NotHere(f"It reaches `dsl {over} {{ … }}`, which runs a grammar, and one build-time program isn't built inside another"),
 	}
 	// **A trait the run left out is no trait of its program** (#4691): a
 	// package's `use` brings the traits its entries name into Rust's scope,

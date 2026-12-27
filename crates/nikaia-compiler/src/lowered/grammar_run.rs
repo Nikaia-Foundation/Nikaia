@@ -15,7 +15,7 @@ impl CheckWall {
         match self {
             CheckWall::Refused { detail } => format!("the parser refused the input: {}", detail),
             CheckWall::NoCrossedForm { ty, .. } => format!("`{}` has no form to build into the program", ty),
-            CheckWall::InsideAnother { outer } => format!("a grammar run inside the run of `{}`", outer),
+            CheckWall::InsideAnother { outer, .. } => format!("a grammar run inside the run of `{}`", outer),
             CheckWall::NowhereToBuild => String::from("no directory to compile the parser in"),
             CheckWall::DidNotBuild { detail } => format!("the parser did not build: {}", detail),
             CheckWall::Unwritable { dir } => format!("the build-time directory {} can't be created or written", dir),
@@ -206,8 +206,8 @@ pub fn grammar_run_shapes_qualified(shapes: &Shapes, package: &str, into: &mut S
 }
 
 pub fn grammar_run_shapes(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, program: &Program, ledger: &Ledger) -> Shapes {
-    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13912| {
-        let (name, entry) = __nikaia_tuple13912;
+    let mut shapes = Shapes { enums: collections::BTreeMap::new(), structs: collections::BTreeMap::new(), constants: ledger.types.iter().filter_map(|__nikaia_tuple13916| {
+        let (name, entry) = __nikaia_tuple13916;
         grammar_run_constant(name, &entry.constant)
     }).collect() };
     grammar_run_shapes_add(names, aliases, program, &mut shapes);

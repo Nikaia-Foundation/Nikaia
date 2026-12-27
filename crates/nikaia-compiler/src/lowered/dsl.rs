@@ -45,6 +45,17 @@ pub(crate) const TEMPLATE: &str = "html";
 // this was written - see `contracts::sync`.
 pub fn is_deferred(target: &str, body: &str) -> bool { target != TEMPLATE && !parameters(body).is_empty() }
 
+pub fn dsl_is_a_value(words: &winnow_grammar::InternerContext, expr: &Expr) -> bool {
+    match expr {
+        Expr::Dsl { target, context, content, .. } => {
+            let context = *context; let target = *target;
+            let named = words.resolve(target);
+            context.is_none() && named != TEMPLATE && !is_deferred(named, content)
+        },
+        _ => false,
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn type_name(parameters: &[String]) -> String {
