@@ -1,0 +1,9 @@
+bounds in tests/a_call_inside_a_lambda_proves_a_derived_bound.nika: 4 indexes, 4 proved; 0 operations, 0 proved
+     7  marks[at]  proved
+    11  marks[at]  proved
+    15  marks[at]  proved
+    19  marks[at]  proved
+  derived  counted: 0 <= at, at <= marks.len(), at < marks.len(), proved at the calls on lines 25
+  derived  kept: 0 <= at, at <= marks.len(), at < marks.len(), proved at the calls on lines 32
+  derived  placed: 0 <= at, at <= marks.len(), at < marks.len(), proved at the calls on lines 30
+  derived  plain: 0 <= at, at <= marks.len(), at < marks.len(), proved at the calls on lines 24

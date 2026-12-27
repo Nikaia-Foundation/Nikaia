@@ -1,0 +1,24 @@
+// Known defect: The handler matches on `error` and reads it afterwards: NK1343 (#5624)
+enum E { Bad, Worse }
+impl Error for E {
+	fn message(ref self) -> String { return "bad" }
+}
+fn t(n: i64) -> i64 throws {
+	if n > 5 { throw E::Bad }
+	return n
+}
+fn twice(f: fn(i64) -> i64 throws) -> i64 throws {
+	let x = f(9) catch {
+		match error {
+			E::Bad => println("is bad"),
+			else => println("other"),
+		}
+		println(error.message())
+		3
+	}
+	return x + 1
+}
+fn main() throws {
+	let f: fn(i64) -> i64 throws = t
+	println(twice(f))
+}

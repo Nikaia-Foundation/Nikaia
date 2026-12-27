@@ -1661,6 +1661,18 @@ fn reached_of(
 				found.extend(through_a_view(func, args, interner, context, own, library, walk))
 			}
 		}
+		// **`o ?? b` is `b` where `o` is null** (ADR-279 D5, #5212): a
+		// parameter of a type that moves. Text is the tiers', which hand out
+		// either kind, and a copy takes nothing.
+		Expr::Coalesce { fallback, .. } => {
+			for name in reached_of(fallback, interner, context, own, library, walk, false) {
+				let of = context.types[name] ?? continue
+				let declared = own.types[of] ?? library.types[of] ?? continue
+				if of != "String" && !declared.copies {
+					found.insert(name)
+				}
+			}
+		}
 		else => {},
 	}
 	return found
@@ -2089,9 +2101,19 @@ fn keeps_expression(
 				keeps_expression(arm.body, interner, holes_of, narrowed, own, library, walk)
 			}
 		}
-		Expr::StructLit { fields, .. } => {
+		Expr::StructLit { name, fields, .. } => {
+			let of = interner.resolve(name)
 			for field in fields {
-				keeps_maybe(field.value, interner, holes_of, context, own, library, walk)
+				let given = field.value ?? continue
+				let at = interner.resolve(field.name)
+				// A `??` a view field is lent takes neither side (#5212).
+				if keeps_a_view_field(of, at, own)
+					&& !keeps_text_field(of, at, own)
+					&& keeps_a_place_or_another(given, interner) {
+					keeps_read_option(given, interner, holes_of, context, own, library, walk)
+				} else {
+					keeps_expression(given, interner, holes_of, context, own, library, walk)
+				}
 			}
 		}
 		Expr::ListRepeat { value, count, .. } => {
@@ -2700,6 +2722,29 @@ fn keep_field_value(
 			)
 		}
 		return
+	}
+	// A `??` over two places is lent side by side (#5212), as an `if`'s arms.
+	if viewing && !keeps_text_field(of, at, own) && keeps_a_place_or_another(value, interner) {
+		match value {
+			Expr::Coalesce { value: first, fallback, .. } => {
+				for side in [first, fallback] {
+					keep_field_value(
+						side,
+						of,
+						at,
+						viewing,
+						interner,
+						holes_of,
+						context,
+						own,
+						library,
+						walk,
+					)
+				}
+				return
+			}
+			else => {}
+		}
 	}
 	let lent = parameter_named(value, interner, context) ?? ""
 	let lent_here = (viewing && keeps_lendable(keeps_place_root(value, interner) ?? "", context))
@@ -3578,6 +3623,24 @@ fn keeps_a_view_field(of: String, field: String, own: ref Ledger) -> bool {
 	return false
 }
 
+// Whether a field of the struct holds text.
+fn keeps_text_field(of: String, field: String, own: ref Ledger) -> bool {
+	let found = own.types[of] ?? return false
+	return found.fields.iter().any(fn(each) { each.name == field && is_text_type(each.ty) })
+}
+
+// **Whether a `??` comes to one place or another** (ADR-views-v5 D5, #5212):
+// `o ?? b`, `o ?? r.part ?? b`, which a field that holds a view is lent
+// (`lent_choice_viewed`).
+fn keeps_a_place_or_another(expr: ref Expr, interner: ref winnow_grammar::InternerContext) -> bool {
+	return match expr {
+		Expr::Coalesce { value, fallback, .. } => keeps_place_root(value, interner) != null
+			&& (keeps_place_root(fallback, interner) != null
+					|| keeps_a_place_or_another(fallback, interner)),
+		else => false,
+	}
+}
+
 // A part of a variant that holds a view which is no text: `Var::One(a)` over
 // `One(ref Part)` (#5209). Text is the tiers' (#5180).
 fn keeps_a_view_part(
@@ -3691,6 +3754,29 @@ fn keeps_lent_ways(
 	walk: ref KeepsWalk,
 	mut found: collections::BTreeSet[String],
 ) {
+	// Either side of a `??` (#5212), as each arm of an `if`.
+	if viewing && !keeps_text_field(of, at, own) && keeps_a_place_or_another(value, interner) {
+		match value {
+			Expr::Coalesce { value: first, fallback, .. } => {
+				for side in [first, fallback] {
+					keeps_lent_ways(
+						side,
+						of,
+						at,
+						viewing,
+						interner,
+						context,
+						own,
+						library,
+						walk,
+						found,
+					)
+				}
+				return
+			}
+			else => {}
+		}
+	}
 	for (each, hides) in keeps_ways_out(
 		value,
 		interner,
@@ -4092,7 +4178,11 @@ fn keeps_read_option(
 	match expr {
 		Expr::Coalesce { value, fallback, .. } => {
 			keeps_expression(value, interner, holes_of, context, own, library, walk)
-			keeps_expression(fallback, interner, holes_of, context, own, library, walk)
+			if keeps_a_place_or_another(expr, interner) {
+				keeps_read_option(fallback, interner, holes_of, context, own, library, walk)
+			} else {
+				keeps_expression(fallback, interner, holes_of, context, own, library, walk)
+			}
 		}
 		else => keeps_expression(expr, interner, holes_of, context, own, library, walk),
 	}

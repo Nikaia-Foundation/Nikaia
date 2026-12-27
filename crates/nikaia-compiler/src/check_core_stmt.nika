@@ -2505,6 +2505,7 @@ fn check_core_stmt_let[H: CheckHost](
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let declared = written_ty(world.words, world.here.aliases, t)
 		check_core_code_wanted(state, world, value, declared)
+		state.parts_a_view_keeps(world, declared, value)
 	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
 	if typed_by_use {
@@ -2756,7 +2757,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// **An element or a field read off a place under a `ref T` is a view of
 	// it** (ADR-views-v5 D5, #613).
 	let mut element_view = 0
-	let mut arms_lent = false
+	let mut lent_by_arms = false
 	if names.len() == 1 && ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let want = written_ty(world.words, world.here.aliases, t)
@@ -2772,6 +2773,7 @@ fn check_core_stmt_let[H: CheckHost](
 		if element_view == 0 && state.lend_choice_beside_null(world, value, want) {
 			// The arms are lent one by one; the `let` itself is not.
 			element_view = 3
+			lent_by_arms = true
 		}
 		// **A choice of places is lent arm by arm** (#5055), as under a field.
 		// Nothing is handed over there (#5061).
@@ -2779,7 +2781,7 @@ fn check_core_stmt_let[H: CheckHost](
 			&& (state.lent_choice_viewed(world, value, found, want) != null
 					|| state.lent_run_choice(world, value, want)) {
 						element_view = 3
-						arms_lent = true
+						lent_by_arms = true
 					}
 		if check_core_stmt_a_run_opened(state, value, found, want) {
 			state.facts.run_option_results.insert(node_key(value))
@@ -2853,13 +2855,13 @@ fn check_core_stmt_let[H: CheckHost](
 		&& found != a_string_type()
 		&& found != Ty::Nullable(a_string_type())
 		&& state.lent_choice_of_places(world, value, found)
-	if lent_choice || arms_lent {
+	if lent_choice || lent_by_arms {
 		check_core_stmt_lent_names(state, world, names)
 	}
 	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
 		check_core_stmt_lent_let(state, world, names, span)
-	} else if lent_choice || arms_lent {
-		// Lent arm by arm above.
+	} else if lent_choice || lent_by_arms {
+		// Lent arm by arm above, so nothing is handed over.
 	} else if over_part == 1 && state.takes_away(world, found) {
 		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
 		// below as a `let` over a place, and nothing is taken out.
@@ -3628,7 +3630,15 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_core_stmt_expects_a_lambda(value) {
 		match value {
-			Expr::Closure { .. } => state.facts.let_lambdas.insert(id, value.clone()),
+			Expr::Closure { .. } => {
+				state.facts.let_lambdas.insert(id, value.clone())
+				state.flow.lambda_lets.insert(node_key(value), CheckLambdaLet {
+					binding: id,
+					span: span.clone(),
+					repeats: state.repeats.len() as i64,
+					branch: state.branch.clone(),
+				})
+			},
 			else => {},
 		}
 		// **A `let` keeps its lambda** (Part I 5.4 C, #2047), so a change it
@@ -5067,6 +5077,9 @@ fn check_core_stmt_assign[H: CheckHost](
 	// against `fn()`.
 	if op == null && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(into) {
 		state.flow.lambda_expected = into.clone()
+	}
+	if op == null && check_core_places_a_view_kept_here(state, world, target, into) {
+		state.parts_a_view_keeps(world, into, value)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
 	if op == null && check_simd_wanted(world, value, into) != null {
@@ -7042,6 +7055,7 @@ fn check_core_stmt_for[H: CheckHost](
 	// (ADR-text-positions-v3 D9, #2523).
 	check_pos_loop_renews(state, world, body)
 	state.scope.push(frame)
+	state.a_made_walk(world, bindings, iter)
 	// **The element of a `for mut` is only borrowed from its list** (D5): a part
 	// of it handed to something that keeps it is `NK1131`, as out of a `let`
 	// over a place (`lent_lets`); the emitter still lends it as a `&mut`.
@@ -8435,6 +8449,7 @@ fn check_core_block[H: CheckHost](
 			state.flow.async_group_frame = state.scope.len() as i64 - 1
 		}
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+		state.a_made_let(world, stmt.node)
 		match stmt.node {
 			Stmt::Let { names, shape, mutable, .. } => if mutable
 				&& names.len() == 1
