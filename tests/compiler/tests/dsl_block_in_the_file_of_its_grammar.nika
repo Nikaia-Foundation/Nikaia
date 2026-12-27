@@ -1,0 +1,102 @@
+// #5434: a grammar's parser is compiled from the file that declares it, without
+// the code of that file that runs a grammar while the program is built, and
+// without what calls it. An action that reaches such code would run a grammar
+// inside its own, which is refused in both spellings (#5432).
+use std::env
+use std::fs
+use std::process
+
+grammar G {
+	entry rule a -> i64 = d:dec[i64](digit+) -> { raised(d) }
+}
+
+grammar H {
+	entry rule b -> i64 = d:dec[i64](digit+) -> { Plain(d).worth() }
+}
+
+fn raised(n: i64) -> i64 {
+	return n + 1
+}
+
+struct Plain { n: i64 }
+
+impl Plain {
+	fn(n: i64) -> Plain {
+		return Plain { n: n }
+	}
+
+	fn worth(ref self) -> i64 {
+		return self.n * 10
+	}
+}
+
+struct Holder { n: i64 }
+
+impl Holder {
+	fn total(ref self) -> i64 throws {
+		return self.n + dsl H { 4 } eod
+	}
+}
+
+trait Worth {
+	fn worth(ref self) -> i64 throws
+}
+
+impl Worth for Holder {
+	fn worth(ref self) -> i64 throws {
+		return dsl G { 6 } eod
+	}
+}
+
+fn one() -> i64 throws {
+	return dsl G { 1 } eod
+}
+
+fn calls_one(raised: i64) -> i64 throws {
+	return one() + raised
+}
+
+fn local() -> i64 {
+	comptime v: i64 = G::a("7")
+	comptime w: i64 = raised(4)
+	return v * 100 + w
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// What the compiler says of a program whose action calls `seven`, which holds
+/// a run of `Inner`: in the file of both, or in one beside it.
+fn refused(tmp: ref fs::Root, seven: String, beside: bool) throws {
+	let at = tmp.path().to_text()
+	let grammars = "grammar Inner {\n\tentry rule n -> i64 = d:dec[i64](digit+) -> { d + 1 }\n}\n\ngrammar Outer {\n\tentry rule m -> i64 = d:dec[i64](digit+) -> { d + seven() }\n}\n\nfn main() throws {\n\tcomptime w: i64 = Outer::m(\"1\")\n\tprintln(f\"{w}\")\n}\n"
+	let one_file = if beside { grammars } else { f"{grammars}\n{seven}" }
+	fs::write("src/main.nika", tmp, one_file)
+	fs::write("src/other.nika", tmp, if beside { seven } else { "" })
+	let out = process::command(toolchain(), ["run"]).dir(at).run()
+	print(out.stdout)
+	print(out.stderr.replace(at, "TMP"))
+}
+
+fn main() throws {
+	println(f"{one()} {calls_one(3)} {local()}")
+	let held = Holder { n: 2 }
+	println(f"{held.total()} {held.worth()} {Plain(5).worth()}")
+
+	let tmp = fs::scratch()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	let block = "fn seven() -> i64 throws {\n\treturn dsl Inner { 7 } eod\n}\n"
+	let local = "fn seven() -> i64 throws {\n\tcomptime v: i64 = Inner::n(\"7\")\n\treturn v\n}\n"
+	refused(tmp, block, false)
+	refused(tmp, local, false)
+	refused(tmp, block, true)
+}
+
+test "a test that runs the grammar stands beside no parser" {
+	let nine = dsl G { 8 } eod
+	assert(nine == 9)
+}

@@ -1,0 +1,16 @@
+error[NK1101]: `Value` takes 1 value before the `;`, but you passed 2.
+   --> tests/grammar_members_value_with_one_too_many.nika:22:65
+    |
+ 22 | 	rule Object[S: Struct](lax: bool) -> S = "{" m:members[S](Key, Value[_](1, 2), ","; unknown: Skip(lax)) "}" -> {
+    |                                                                 ^^^^^^^^^^^^^^
+    |
+    = note: A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12).
+    = help: Give one value for each, by position; an option goes after the `;` by name.
+error[NK1102]: The value for `lax` here is `i64`, but it has to be `bool`.
+   --> tests/grammar_members_value_with_one_too_many.nika:22:65
+    |
+ 22 | 	rule Object[S: Struct](lax: bool) -> S = "{" m:members[S](Key, Value[_](1, 2), ","; unknown: Skip(lax)) "}" -> {
+    |                                                                 ^^^^^^^^^^^^^^
+    |
+    = help: Make it a `bool`, or change the declaration to `i64`.
+2 type errors

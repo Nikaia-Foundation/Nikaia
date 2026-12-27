@@ -1,0 +1,243 @@
+// tools/registry/src/pages.nika
+//
+// **The pages of packages.nikaia-lang.org** (#4613), written from a checkout of
+// the index: a start page with every package, a page for each, the index files
+// themselves under `/index/`, and the website's stylesheet.
+//
+// The index is written by strangers. Every text of it goes through a template's
+// hole, which escapes it. An address in a link is no such hole (ADR-017 D3): it
+// is written only where `html::is_plain` holds for it, and a repository's only
+// where it also begins with `https://`, since another scheme, `javascript:`, runs
+// in the reader's browser. What is no link is text.
+//
+// The search box is Pagefind's own element: `pagefind` runs over the directory
+// written here and adds `/pagefind/` to it (`workflows/pages.yml`). It indexes
+// what stands in a `data-pagefind-body`, the package pages only.
+
+use std::env
+use std::fs
+use std::html
+
+/// Writes the pages of the index's checkout to the directory `out`, which is
+/// made where it is missing. A file already there that no page replaces stays.
+fn pages(index: String, out: String) throws {
+	let packages = packages_in(index.clone())
+	let tool = env::current_main()?.parent()?.parent()?.display() ?? "."
+	let css = "assets/css/nikaia.css"
+	let from = fs::Root::Dir(index)
+	fs::create_dir(out, fs::Root::Anywhere; recursive: true)
+	let to = fs::Root::Dir(out)
+	fs::create_dir("assets/css", to; recursive: true)
+	fs::copy_between(css, fs::Root::Dir(f"{tool}/../../website"), css, to)
+	fs::write("index.html", to, start_page(packages))
+	for file in packages {
+		let name = file.package.name
+		let first: String = name.scalars.take(2).collect()
+		let copied = index_path(name)
+		fs::create_dir(f"index/{first}", to; recursive: true)
+		fs::copy_between(copied, from, f"index/{copied}", to)
+		fs::create_dir(name, to; recursive: true)
+		fs::write(f"{name}/index.html", to, package_page(file, packages))
+	}
+}
+
+/// A row of the start page.
+struct Row {
+	link: html::Raw,
+	version: String,
+	description: String,
+}
+
+/// The start page: the search box, and every package by name.
+fn start_page(packages: ref Vec[IndexFile]) -> String throws {
+	let mut rows: Vec[Row] = []
+	for file in packages {
+		rows.push(Row {
+			link: package_link(file.package.name),
+			version: offered_text(file),
+			description: shown(file).description.clone(),
+		})
+	}
+	let search = html::Raw("<link rel=\"stylesheet\" href=\"/pagefind/pagefind-component-ui.css\">\n<script src=\"/pagefind/pagefind-component-ui.js\" type=\"module\"></script>")
+	let body = dsl html {
+		<h1>Packages</h1>
+		<div class="search">
+		<pagefind-searchbox placeholder="Search the packages"></pagefind-searchbox>
+		<pagefind-filter-dropdown filter="licence" label="Licence"></pagefind-filter-dropdown>
+		</div>
+		<table>
+		<thead><tr><th>Package</th><th>Newest version</th><th>Description</th></tr></thead>
+		<tbody>
+		<for row in :rows><tr><td>{row.link}</td><td>{row.version}</td><td>{row.description}</td></tr>
+		</for></tbody>
+		</table>
+	} eod
+	let top = page_top(
+		"Nikaia packages",
+		"The packages of the Nikaia programming language.",
+		search,
+	)
+	return f"{top}{body}{page_end()}"
+}
+
+/// The newest version offered, in words where there is none.
+fn offered_text(file: ref IndexFile) -> String {
+	return f"{newest_offered(file)?.version ?? "none offered"}"
+}
+
+/// A version as its package's page lists it.
+struct Listed {
+	version: String,
+	nikaia: String,
+	state: String,
+}
+
+/// A dependency as the page lists it: a link where the index has the
+/// package, its name where not.
+struct Needed {
+	link: html::Raw,
+	name: String,
+	range: String,
+	public: String,
+}
+
+/// The page of one package.
+fn package_page(file: ref IndexFile, packages: ref Vec[IndexFile]) -> String throws {
+	let name = file.package.name
+	let newest = shown(file)
+	let version = offered_text(file)
+	let linked = repository_link(newest.repository)
+	let address = if linked == null { newest.repository.clone() } else { "" }
+	let repository = linked ?? html::Raw("")
+	let subdir = newest.subdir ?? ""
+	let inside = if subdir.is_empty() { "" } else { f", in {subdir}" }
+	let owners = file.package.owners.join(", ")
+	let mut needed: Vec[Needed] = []
+	for dependency in newest.dependencies {
+		let known = packages.iter().any(fn(p) { p.package.name == dependency.name })
+		needed.push(Needed {
+			link: if known { package_link(dependency.name) } else { html::Raw("") },
+			name: if known { "" } else { dependency.name.clone() },
+			range: dependency.range.clone(),
+			public: if dependency.public { "yes" } else { "no" },
+		})
+	}
+	if needed.is_empty() {
+		needed.push(Needed { link: html::Raw(""), name: "none", range: "", public: "" })
+	}
+	let mut versions: Vec[Listed] = []
+	for v in file.version.iter().rev() {
+		versions.push(Listed {
+			version: v.version.clone(),
+			nikaia: v.nikaia.clone(),
+			state: state_text(v.state),
+		})
+	}
+	let index = index_link(name)
+	let body = dsl html {
+		<div data-pagefind-body>
+		<h1>{name}</h1>
+		<p>{newest.description}</p>
+		<table>
+		<tbody>
+		<tr><th>Newest version</th><td>{version}</td></tr>
+		<tr><th>Licence</th><td data-pagefind-filter="licence">{newest.licence}</td></tr>
+		<tr><th>Repository</th><td>{repository}{address}{inside}</td></tr>
+		<tr><th>Owners</th><td>{owners}</td></tr>
+		</tbody>
+		</table>
+		<h2>Dependencies</h2>
+		<table>
+		<thead><tr><th>Package</th><th>Range</th><th>Public</th></tr></thead>
+		<tbody>
+		<for d in :needed><tr><td>{d.link}{d.name}</td><td>{d.range}</td><td>{d.public}</td></tr>
+		</for></tbody>
+		</table>
+		<h2>Versions</h2>
+		<table data-pagefind-ignore>
+		<thead><tr><th>Version</th><th>Nikaia</th><th>State</th></tr></thead>
+		<tbody>
+		<for v in :versions><tr><td>{v.version}</td><td>{v.nikaia}</td><td>{v.state}</td></tr>
+		</for></tbody>
+		</table>
+		</div>
+		<p>From the {index}.</p>
+	} eod
+	let top = page_top(f"{name}: a Nikaia package", newest.description, html::Raw(""))
+	return f"{top}{body}{page_end()}"
+}
+
+/// Whether a version is offered, and where it is not, why (D15).
+fn state_text(state: ref State?) -> String {
+	let given = state ?? return "offered"
+	let yanked = given.yanked ?? return f"removed: {given.removed ?? ""}"
+	return f"yanked: {yanked}"
+}
+
+/// A link to a package's page. A package's name is an identifier
+/// (`packages_in`), so it is always plain.
+fn package_link(name: String) -> html::Raw throws {
+	if !html::is_plain(name) {
+		throw Refused { why: f"{name}: no name of a package" }
+	}
+	return html::Raw(f"<a href=\"/{name}/\">{name}</a>")
+}
+
+/// A link to the package's index file, copied to `/index/`.
+fn index_link(name: String) -> html::Raw throws {
+	let path = index_path(name)
+	if !html::is_plain(path) {
+		throw Refused { why: f"{name}: no name of a package" }
+	}
+	return html::Raw(f"<a href=\"/index/{path}\">package's file in the index</a>")
+}
+
+/// The link to a repository, or nothing where its address may not be one.
+fn repository_link(address: String) -> html::Raw? throws {
+	if !address.starts_with("https://") || !html::is_plain(address) {
+		return null
+	}
+	return html::Raw(f"<a href=\"{address}\" rel=\"nofollow noopener\">{address}</a>")
+}
+
+/// What every page begins with: the head, and the bar in the website's classes. The site's own theme lays out its tables and its column and is not
+/// in the repository, so the few rules for them stand in the page.
+fn page_top(title: String, description: String, head: html::Raw) -> String {
+	return dsl html {
+		<!DOCTYPE html>
+		<html lang="en">
+		<head>
+		<meta charset="UTF-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
+		<meta name="color-scheme" content="light dark">
+		<meta name="description" content="{description}">
+		<title>{title}</title>
+		<link rel="stylesheet" href="/assets/css/nikaia.css">
+		<style>
+		body {{ margin: 0; line-height: 1.5; }}
+		.container-lg {{ box-sizing: border-box; padding: 24px 16px 48px; overflow-wrap: anywhere; }}
+		.markdown-body table {{ display: block; overflow-x: auto; border-collapse: collapse; }}
+		.markdown-body th, .markdown-body td {{ padding: 6px 13px; border: 1px solid; text-align: left; }}
+		.search {{ display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }}
+		.search pagefind-searchbox {{ flex: 1 1 280px; }}
+		body {{
+			--pf-text: var(--nk-fg); --pf-text-secondary: var(--nk-fg-muted); --pf-text-muted: var(--nk-fg-muted);
+			--pf-background: var(--nk-bg); --pf-border: var(--nk-border-strong); --pf-hover: var(--nk-surface);
+			--pf-mark: var(--nk-fg); --pf-outline-focus: var(--nk-link);
+		}}
+		</style>
+		{head}
+		</head>
+		<body>
+		<header class="site-header"><div class="site-header-inner">
+		<a class="site-brand" href="/"><span>Nikaia packages</span></a>
+		<nav class="site-header-links"><a href="https://nikaia-lang.org/">nikaia-lang.org</a></nav>
+		</div></header>
+		<div class="page"><main class="container-lg markdown-body">
+	} eod
+}
+
+/// What every page ends with.
+fn page_end() -> String {
+	return "</main></div>\n</body>\n</html>\n"
+}

@@ -330,10 +330,21 @@ pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pa
             return Pattern::Choose { value: value2, arms: arms2 };
         },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
             let key2 = numbers_spanned_pattern(key, st);
+            let value2 = numbers_spanned_pattern(value, st);
             let sep2 = numbers_spanned_pattern(sep, st);
-            return Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key2), value, sep: nikaia_std::block::Boxed::new(sep2), on_null, on_unknown, on_name, fields };
+            let mut on_null2: Option<Spanned<Pattern>> = None;
+            match on_null {
+                Some(one) => { on_null2 = Some(numbers_spanned_pattern(one, st)); },
+                None => { },
+            }
+            let mut on_unknown2: Option<Spanned<Pattern>> = None;
+            match on_unknown {
+                Some(one) => { on_unknown2 = Some(numbers_spanned_pattern(one, st)); },
+                None => { },
+            }
+            return Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key2), value: nikaia_std::block::Boxed::new(value2), sep: nikaia_std::block::Boxed::new(sep2), on_null: nikaia_std::block::Boxed::new(on_null2), on_unknown: nikaia_std::block::Boxed::new(on_unknown2), on_name, fields };
         },
         Pattern::Fold(spec) => {
             let args = numbers_exprs(spec.args, st);

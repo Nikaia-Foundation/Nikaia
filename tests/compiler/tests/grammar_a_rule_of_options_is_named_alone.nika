@@ -1,0 +1,34 @@
+// A rule whose values are all options may be named alone, each option its
+// default, and one that takes nothing may be called with `()`; in a pattern
+// and in a `members` alike (ADR-grammar-syntax-v1 D12, #5678).
+struct Inner {
+	a: i64,
+}
+
+struct Outer {
+	inner: Inner,
+	x: i64 = 0,
+}
+
+grammar J {
+	rule WS = "" -> { }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	entry rule read[T] -> T = Lead Mark() v:Value[T] eof -> { v }
+	rule Lead(n: i64 = 2) = "<"{n} -> { }
+	rule Mark = "@" -> { }
+	rule Null(lax: bool = true) = if(lax) "nil" -> { }
+	rule Skip = digit+ -> { }
+	rule Value[T](lax: bool = true) -> T = match T::kind {
+		I64 => if(lax) d:dec[i64](digit+) -> { d }
+		Struct(_) => if(lax) v:Object[T] -> { v }
+	}
+	rule Object[S: Struct] -> S = "{" m:members[S](Key, Value[_], ","; null: Null, unknown: Skip()) "}" -> {
+		m
+	}
+}
+
+fn main() throws {
+	let read = J::read[Outer]("<<@{\"inner\":{\"a\":1,\"q\":3},\"x\":nil}")
+	println(f"{read.inner.a} {read.x}")
+}

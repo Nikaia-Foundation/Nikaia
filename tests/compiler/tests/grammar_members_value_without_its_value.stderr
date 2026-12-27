@@ -1,0 +1,9 @@
+error[NK1101]: `Value` takes 1 value before the `;`, but none is given.
+   --> tests/grammar_members_value_without_its_value.nika:22:65
+    |
+ 22 | 	rule Object[S: Struct](lax: bool) -> S = "{" m:members[S](Key, Value[_], ","; unknown: Skip(lax)) "}" -> {
+    |                                                                 ^^^^^^^^
+    |
+    = note: A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12).
+    = help: Write `Value(…)` with a value for each.
+1 type error

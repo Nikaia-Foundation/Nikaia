@@ -1,0 +1,114 @@
+# **The pages of packages.nikaia-lang.org, written and deployed** (#4613).
+#
+# Written in the Nikaia repository, `tools/registry/workflows/`, and copied
+# here; `registry -- workflows` there says where the two differ.
+#
+# * *build* writes a page for each package of the index, and Pagefind's search
+#   beside them. It has no secrets and runs nothing of a package: the index's
+#   files are data.
+# * *deploy* alone has Cloudflare's token. It sends what *build* wrote, as
+#   `wrangler.jsonc` in the root says, and runs no `nikaia`.
+#
+# A push made with a workflow's own token starts no workflow, so `merge.yml`
+# starts this one after each merge. The push is for what a person puts on
+# `main`. Of several runs that wait for their turn GitHub keeps the newest, and
+# each deploys the whole index, so none is missing at the end.
+name: pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # The commit of the Nikaia repository the toolchain is built from, the same
+  # as in `check.yml` and `merge.yml`.
+  TOOLCHAIN: c16f317c3149dd499e7647cea6899d8b97c7e48f
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      # Built once for each commit: `merge.yml` saves it, here it is only read.
+      - name: The toolchain from the cache
+        id: cached
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            toolchain
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/nikaia
+          key: toolchain-${{ runner.os }}-${{ env.TOOLCHAIN }}
+      - name: The toolchain's sources
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Nikaia-Foundation/Nikaia
+          ref: ${{ env.TOOLCHAIN }}
+          path: toolchain
+          persist-credentials: false
+      - name: The toolchain built
+        if: steps.cached.outputs.cache-hit != 'true'
+        working-directory: toolchain
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p nikaia
+          target/release/nikaia build --project tools/registry
+
+      - name: The index
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: index
+          persist-credentials: false
+      - name: The pages
+        run: >-
+          toolchain/target/release/nikaia run --project toolchain/tools/registry --
+          pages --index "$PWD/index" --out "$PWD/_site"
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: The search
+        run: npx --yes pagefind@1.6.0 --site _site
+
+      - name: The pages for the next job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site
+          path: _site
+          if-no-files-found: error
+          retention-days: 7
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: The index, for its `wrangler.jsonc`
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: The pages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: site
+          path: _site
+      - name: Deployed to Cloudflare Workers
+        uses: cloudflare/wrangler-action@9acf94ace14e7dc412b076f2c5c20b8ce93c79cd # v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_WORKER_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --assets ./_site --config wrangler.jsonc

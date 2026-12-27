@@ -1,6 +1,7 @@
 no workflows:
 check.yml: missing in the index
 merge.yml: missing in the index
+wrangler.jsonc: missing in the index
 exit 1
 the same:
 exit 0
@@ -25,17 +26,35 @@ exit 1
 no reviewers.toml:
 reviewers.toml: missing in the index
 exit 1
+another wrangler.jsonc:
+wrangler.jsonc: differs from the one written here
+exit 1
 check.yml here:
   pull_request_target: false
   pull_request_review: false
   reads the reviews: false
+  starts the pages: false
   tells the owners: false
   has actions: true
 merge.yml here:
   pull_request_target: false
   pull_request_review: false
   reads the reviews: true
+  starts the pages: true
   tells the owners: true
   secret in the job merge: REGISTRY_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
   has actions: true
+pages.yml here:
+  pull_request_target: false
+  pull_request_review: false
+  reads the reviews: false
+  starts the pages: false
+  tells the owners: false
+  secret in the job deploy: apiToken: ${{ secrets.CLOUDFLARE_WORKER_TOKEN }}
+  secret in the job deploy: accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  has actions: true
 the same toolchain: true
+"name": "nikaia-verified-registry",
+"html_handling": "auto-trailing-slash",
+{ "pattern": "packages.nikaia-lang.org", "custom_domain": true }
+a script: false
