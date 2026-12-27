@@ -1,0 +1,42 @@
+// Known defect: a lazy step's lambda that reads `self` in a `mut self` method takes `self` away (NK1343, #5626)
+
+struct Counts {
+	items: Vec[i64],
+	n: i64,
+}
+
+impl Counts {
+	fn collected(mut self, xs: ref Vec[i64]) -> i64 {
+		let r = xs.iter().map(fn(x) { self.n + x }).collect()
+		self.items.push(1)
+		return r.len() + self.items.len()
+	}
+
+	fn over_its_own(mut self) -> i64 {
+		let r = self.items.iter().map(fn(x) { self.n + x }).collect()
+		self.items.push(1)
+		return r.len() + self.items.len()
+	}
+
+	fn kept(mut self, xs: ref Vec[i64]) -> i64 {
+		let r = xs.iter().map(fn(x) { self.items.len() + x })
+		let k = r.count()
+		self.n += k
+		return self.n
+	}
+
+	fn beside_a_text(mut self, xs: ref Vec[i64], t: String) -> i64 {
+		let r = xs.iter().map(fn(x) { f"{t}{self.n}{x}" })
+		let k = r.count()
+		self.n += k
+		return self.n
+	}
+}
+
+fn main() throws {
+	let mut c = Counts { items: [1, 2], n: 3 }
+	println(f"{c.collected([1, 2])}")
+	println(f"{c.over_its_own()}")
+	println(f"{c.kept([1, 2, 3])}")
+	println(f"{c.beside_a_text([1], "a")}")
+}

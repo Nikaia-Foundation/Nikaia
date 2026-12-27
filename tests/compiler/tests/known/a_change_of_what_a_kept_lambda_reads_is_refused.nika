@@ -1,0 +1,102 @@
+// Known defect: a list changed while a lazy step still borrows it is refused by rustc, not by Nikaia (#5626)
+//
+// A name that keeps a lambda keeps what the lambda reads as it is until the
+// name's last use (Part I 6.6): a lazy step's, a function value's, one read
+// through another name, and one that changes what it captures.
+
+struct Box {
+	items: Vec[i64],
+	n: i64,
+}
+
+fn plain(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn take(keep v: Vec[i64], mut all: Vec[Vec[i64]]) {
+	all.push(v)
+}
+
+fn a_step() throws {
+	let mut held = [4, 5, 6]
+	let read = [0, 1].iter().map(fn(x) { plain(held, 1).wrapping_add(x) })
+	held.clear()
+	println(f"{read.sum()}")
+}
+
+fn a_step_of_a_step(xs: ref Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let first = xs.iter().filter(fn(x) { held.contains(x) })
+	let read = first.map(fn(x) { x + 1 })
+	held.push(1)
+	println(f"{read.sum()}")
+}
+
+fn a_function_value() throws {
+	let mut n = 1
+	let f = fn(x: i64) { n + x }
+	n += 1
+	println(f"{f(1)} {n}")
+}
+
+fn a_new_value() throws {
+	let mut t = f"ab{1}"
+	let f = fn(x: i64) { f"{t}{x}" }
+	t = f"new{2}"
+	println(f"{f(1)} {t}")
+}
+
+fn a_field(xs: ref Vec[i64]) throws {
+	let mut b = Box { items: [1, 2], n: 3 }
+	let read = xs.iter().map(fn(x) { b.items.len() + x })
+	b.items.clear()
+	println(f"{read.sum()} {b.n}")
+}
+
+fn through_a_view(xs: ref Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let v = held[0..]
+	let read = xs.iter().map(fn(x) { v.len() + x })
+	held.clear()
+	println(f"{read.sum()}")
+}
+
+fn in_a_branch(xs: ref Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	if xs.len() > 1 {
+		held.clear()
+	}
+	println(f"{read.sum()}")
+}
+
+fn handed_on(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let mut all: Vec[Vec[i64]] = []
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	take(held, all)
+	println(f"{read.sum()} {all.len()}")
+}
+
+fn read_while_it_changes(xs: ref Vec[i64]) throws {
+	let mut total = 0
+	let sums = xs.iter().map(fn(x) {
+		total += x
+		total
+	})
+	println(f"{total}")
+	println(f"{sums.sum()}")
+}
+
+fn main() throws {
+	let xs = [1, 2]
+	a_step()
+	a_step_of_a_step(xs)
+	a_function_value()
+	a_new_value()
+	a_field(xs)
+	through_a_view(xs)
+	in_a_branch(xs)
+	handed_on(xs)
+	read_while_it_changes(xs)
+}
