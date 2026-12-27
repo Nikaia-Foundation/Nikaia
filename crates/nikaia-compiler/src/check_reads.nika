@@ -781,6 +781,8 @@ impl CheckState {
 			choices: self.branch.clone(),
 			seq: self.read_seq,
 			binding: binding,
+			element: null,
+			target: false,
 		})
 		if binding != null && self.flow.place_clones.len() > 0 {
 			self.a_place_clone_read(binding)
@@ -950,6 +952,7 @@ impl CheckState {
 								binding: local.id,
 								copy_at: -1,
 								node: -1,
+								index: null,
 							})
 						}
 						read_at += 1

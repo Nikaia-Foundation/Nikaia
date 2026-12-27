@@ -3009,13 +3009,13 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(path.as_deref(), || "").to_string());
         let choices = state.branch.copy_owned();
         let binding = state.binding_id(&a_root_segment(&written));
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding, at: span.start as i64, choices });
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding, at: span.start as i64, choices, index: None });
         state.written_at.push((written, span.start as i64, nikaia_std::index::or(binding, || -1)));
     }
     let element = state.an_element_path(world, target, false);
     if path.is_none() && element.is_some() {
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string());
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned() });
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned(), index: state.binding_id(&the_index_of_an_element(&written)) });
     }
     let shared = check_core_stmt_shared(&state, world, target);
     state.a_change_through_a_reading_pointer(world, target, span);
@@ -3039,6 +3039,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() { state.narrowing.target = id_of(target) as i64; }
     let untyped_null = if op.is_none() && check_core_stmt_only_null(&state, world, value) { check_core_stmt_an_untyped_null(&state, world, target) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
     let mut into = check_core_expr(state, world, host, target, span);
+    if op.is_none() { state.a_target_written(target, span); }
     if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
     state.facts.kept_fn_copies.remove(&(id_of(target) as i64));
     state.narrowing.target = saved_target;

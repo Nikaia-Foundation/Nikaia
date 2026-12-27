@@ -5041,6 +5041,7 @@ fn check_core_stmt_assign[H: CheckHost](
 			binding: binding,
 			at: span.start as i64,
 			choices: choices,
+			index: null,
 		})
 		state.written_at.push((written, span.start as i64, binding ?? -1))
 	}
@@ -5054,6 +5055,7 @@ fn check_core_stmt_assign[H: CheckHost](
 			binding: state.binding_id(a_root_segment(written)),
 			at: span.start as i64,
 			choices: state.branch.clone(),
+			index: state.binding_id(the_index_of_an_element(written)),
 		})
 	}
 	// **D3**: an assignment into a parameter says `mut`.
@@ -5103,6 +5105,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
 	let mut into = check_core_expr(state, world, host, target, span)
+	if op == null {
+		state.a_target_written(target, span)
+	}
 	if untyped_null.0 >= 0 {
 		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
 	}

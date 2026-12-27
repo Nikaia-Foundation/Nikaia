@@ -452,7 +452,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             check_core_expr_declared_method(state, expr, receiver);
             check_core_expr_sent(state, args, id_of(receiver) as i64, &read);
             if args.is_empty() && world.words.resolve(method) == "clone" { state.a_clone_seen(world, expr, receiver, &read, span); }
-            if args.is_empty() && world.words.resolve(method) == "len" { state.a_collect_only_counted(world, expr, receiver, span); }
+            if args.is_empty() && world.words.resolve(method) == "len" {
+                state.a_collect_only_counted(world, expr, receiver, span);
+                state.a_length_read(receiver, span);
+            }
             if world.here.given_pushes.contains(&node_key(expr)) && read.is_a_view() && check_core_expr_pushed_cut(state, world, expr, span) { return a_string_type(); }
             if read.is_never() && check_core_expr_a_never_method(&state, world, receiver) { state.facts.never_values.insert(id_of(expr) as i64); }
             read
@@ -641,6 +644,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let read = check_core_index(state, world, host, expr, base, index, span);
+            state.an_element_read(world, expr, span);
             let holder: String = match dotted_path(world, base) {
                 None => String::from("its container"),
                 Some(ref path) => format!("`{}`", path),

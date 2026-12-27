@@ -1063,10 +1063,10 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let read_now = state.flow.read_a_map;
     state.flow.read_a_map = outer;
     if state.nothing_to_fall_back_from(world, value, &left, expr, span) {
-        let (walked, handed) = state.taken_so_far();
+        let before = state.taken_so_far();
         check_core_expr(state, world, host, fallback, span);
-        state.walked.truncate(nikaia_std::count::of(walked));
-        state.handed.truncate(nikaia_std::count::of(handed));
+        state.walked.truncate(nikaia_std::count::of(before.walked));
+        state.handed.truncate(nikaia_std::count::of(before.handed));
         return left;
     }
     let from_a_map = check_core_ops_from_a_map(&state, world, value, read_now);
@@ -1079,7 +1079,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     other = check_core_code_kept(state, world, host, fallback, &other, &check_core_ops_inside(&left), span);
     state.flow.lending_let = false;
     let leaves = state.leaves(world, fallback);
-    state.a_branch_that_leaves(from, leaves, span);
+    state.a_branch_that_leaves(&from, leaves, span);
     let nullable = check_core_ops_nullable(&left);
     let inner = check_core_ops_inside(&left);
     let place = check_core_ops_place(value);
