@@ -2001,13 +2001,23 @@ pub(crate) fn an_option_field(parameter: &str, field: &str, context: &KeepsBody<
 pub(crate) fn a_read_option(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>) -> bool { coalesced_option(expr, interner, context).is_some() }
 
 pub(crate) fn keeps_read_option(expr: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             keeps_expression(value, interner, &mut &mut *holes_of, context, own, library, walk);
-            if keeps_a_place_or_another(expr, interner) { keeps_read_option(fallback, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(fallback, interner, &mut &mut *holes_of, context, own, library, walk); }
+            if keeps_a_place_or_another(expr, interner) { break '__nikaia_again fallback; } else { keeps_expression(fallback, interner, &mut &mut *holes_of, context, own, library, walk); }
         },
         _ => { keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

@@ -2917,6 +2917,10 @@ pub(crate) fn vc_lent_outside(parts: &[Expr], bound: &[String], ask: &VcAsk<'_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    let mut given = given;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match given {
         Expr::If { then_branch, else_branch, .. } => {
             vc_lent_tail(then_branch, ask, out);
@@ -2937,9 +2941,15 @@ pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_,
         Expr::Coalesce { value: left, fallback, .. } => {
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
             vc_lent_ways(left, ask, out);
-            vc_lent_ways(fallback, ask, out);
+            break '__nikaia_again fallback;
         },
         _ => { if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            given = __nikaia_next;
+        }
     }
 }
 
