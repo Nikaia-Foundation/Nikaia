@@ -1,0 +1,39 @@
+struct Maker {
+	from: i64,
+}
+
+impl Maker {
+	fn handle(ref self) -> Shared[i64] {
+		return Shared(self.from + 1)
+	}
+}
+
+fn fresh() -> Shared[i64] {
+	return Shared(2)
+}
+
+fn again() -> Shared[i64] {
+	return fresh()
+}
+
+fn read(n: Shared[i64]) -> String {
+	return f"{n}"
+}
+
+/// A handle a call of the program's own hands back is on the callee's
+/// allocation, so the two have one count (ADR-037 D7): a crossing here makes
+/// the callee's constructor atomic (#5602).
+fn main() throws {
+	let m = fresh()
+	let crossed = async(detached) fn { return f"{m}" }
+	println(crossed.join())
+
+	let written: Shared[i64] = again()
+	println(f"{written}")
+	println(read(again()))
+
+	let c = Maker { from: 6 }
+	let handle = c.handle()
+	let r = async(detached) fn { return f"{handle}" }
+	println(f"{r.join()} {handle}")
+}

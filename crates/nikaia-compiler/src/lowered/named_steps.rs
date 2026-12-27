@@ -46,11 +46,11 @@ impl NamedStepsBound {
     pub(crate) fn empty() -> NamedStepsBound { NamedStepsBound { names: collections::BTreeSet::new(), values: vec![] } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn bind(&mut self, name: String, value: Option<NamedStepsShape>) {
+    pub(crate) fn bind(&mut self, name: String, value: Option<&NamedStepsShape>) {
         self.names.insert(nikaia_std::block::Text::from(name.to_string()));
         match value {
             None => { if !self.values.is_empty() { self.values.push((name, NamedStepsShape { arity: -1, hands_back: false })); } },
-            Some(shape) => { self.values.push((name, shape)); },
+            Some(shape) => { self.values.push((name, *shape)); },
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -153,9 +153,9 @@ pub(crate) fn named_steps_item(words: &winnow_grammar::InternerContext, known: &
         Item::Fn { args, config, body, .. } => {
             for arg in args.iter() {
                 let shape = if arg.mutable { None } else { named_steps_typed(&arg.ty) };
-                bound.bind(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), shape);
+                bound.bind(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), (shape).as_ref());
             }
-            for option in config.iter() { bound.bind(nikaia_std::block::Text::from(words.resolve(option.name).to_string()), named_steps_typed(&option.ty)); }
+            for option in config.iter() { bound.bind(nikaia_std::block::Text::from(words.resolve(option.name).to_string()), (named_steps_typed(&option.ty)).as_ref()); }
             named_steps_block(words, known, spans, &mut bound, &mut *body, span);
         },
         Item::Test { body, .. } => { named_steps_block(words, known, spans, &mut bound, &mut *body, span); },
@@ -186,10 +186,10 @@ pub(crate) fn named_steps_stmt(words: &winnow_grammar::InternerContext, known: &
             if names.len() == 1 && shape.is_empty() { held = if ty.is_none() { named_steps_value(words, known, &bound, &value) } else { named_steps_written(Option::as_ref(ty)) }; }
             for name in names.iter() {
                 let name = *name;
-                bound.bind(nikaia_std::block::Text::from(words.resolve(name).to_string()), match held.as_ref() {
+                bound.bind(nikaia_std::block::Text::from(words.resolve(name).to_string()), (match held.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                });
+                }).as_ref());
             }
         },
         Stmt::Comptime { name, value, .. } => {
@@ -367,7 +367,7 @@ pub(crate) fn named_steps_expr(words: &winnow_grammar::InternerContext, known: &
             for name in params.iter() {
                 let name = *name;
                 let shape = if ((at) as usize) < types.len() { named_steps_written((*unsafe { nikaia_std::proven::read(&types, (at) as usize) }).as_ref()) } else { None };
-                bound.bind(nikaia_std::block::Text::from(words.resolve(name).to_string()), shape);
+                bound.bind(nikaia_std::block::Text::from(words.resolve(name).to_string()), (shape).as_ref());
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             named_steps_block(words, known, spans, bound, &mut *body, span);

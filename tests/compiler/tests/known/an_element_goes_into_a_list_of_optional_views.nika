@@ -1,0 +1,15 @@
+// Known defect: An element pushed into a list of optional views is refused (NK1131) (#5309)
+
+struct P { n: String }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn main() throws {
+	let own = [mk("a")]
+	let mut views: Vec[ref P?] = []
+	views.push(own[0])
+	views.push(null)
+	println(f"{views.len()} {own[0].n}")
+}

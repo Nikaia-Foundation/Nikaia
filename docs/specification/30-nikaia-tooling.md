@@ -588,6 +588,66 @@ Each test runs at the `user-pool` its runtime configuration names (13.3b). `nika
 
 **`--terminates`** ([ADR-termination-v1](adr/adr-termination-v1.md)), on `nikaia build`, `check` and `lower` and on `lower-std`, lists every loop and every recursion by line and whether it ends: **ends**, with the measure that shows it and what found it; **meant to run forever**, for a `while true`, whether or not a `break` or a `return` leaves it; or **unknown**, with the loop or the cycle of calls and the names it changes; and counts each. A loop is a `while` or a `for`; a recursion is a call that can come back to its function, directly or through functions whose bodies the compiler reads. A **measure** is a whole-number term over the names the loop or the recursion changes, or a tuple of such terms compared from the left: it is never below a bound where a turn or a call begins, and every turn, every way back to the loop's head and every recursive call makes it smaller. Nobody writes one: the compiler searches it as it searches an invariant (14.2, under the build's counted budget, with a proposer's candidates where `nikaia prove --propose` runs one), and uses it only when both queries are proved with their certificates; it is kept in `nikaia.proofs` with what found it. A `for` over a range, or over a collection its body does not change, ends without a search. A call inside a loop or a recursion is taken to return; whether it does is asked where the callee is written. No answer refuses the build or warns: the build is the same with or without the flag.
 
+**`--reuse`** ([ADR-views-v5](adr/adr-views-v5.md) D39), on `nikaia build`, `check` and `lower`, lists by line and function each place that builds a list or a tree and says whether it works in the memory of the value it consumes: **reused**, with that value, or **new**, with what stops it - the value is read again and on which line, it is a parameter or lent, the elements made are larger than the ones consumed, no box or list is handed in - and counts both. The program
+
+```nika
+enum Tree {
+    Leaf,
+    Node(Tree, i64, Tree),
+}
+
+fn build(depth: i64) -> Tree {
+    if depth == 0 {
+        return Tree::Leaf
+    }
+    return Tree::Node(build(depth - 1), depth, build(depth - 1))
+}
+
+fn inc(t: Tree) -> Tree {
+    return match t {
+        Tree::Leaf => Tree::Leaf,
+        Tree::Node(l, v, r) => Tree::Node(inc(l), v + 1, inc(r)),
+    }
+}
+
+fn total(t: Tree) -> i64 {
+    return match t {
+        Tree::Leaf => 0,
+        Tree::Node(l, v, r) => total(l) + v + total(r),
+    }
+}
+
+fn once() -> i64 {
+    let t = build(4)
+    let u = inc(t)
+    return total(u)
+}
+
+fn twice() -> i64 {
+    let t = build(4)
+    let u = inc(t)
+    return total(t) + total(u)
+}
+
+fn main() throws {
+    println(f"{once()} {twice()}")
+}
+```
+
+gives
+
+```text
+tree.nika:10: in build, new: a box for `Tree`, no `Tree` is handed in
+tree.nika:10: in build, new: a box for `Tree`, no `Tree` is handed in
+tree.nika:16: in inc, reused: the box of `l`
+tree.nika:16: in inc, reused: the box of `r`
+tree.nika:29: in once, reused: `inc` works in the memory of `t`
+tree.nika:35: in twice, new: `inc` makes a new result, `t` is read again at line 36
+3 reused, 3 new
+```
+
+A function that rebuilds its parameter has two versions (ADR-views-v5 D36), so what its body can reuse is said in the body and which version runs is said at each call: both nodes of `inc` can go into the old boxes, `once` calls that version and `twice` the other one. The places are the two shapes D36 names; a list literal, a map, a text and a box of another kind are not listed. Each file is reported on its own: a call from another file is said in that file, at the call. No answer refuses the build or warns, and the build is the same with or without the flag.
+
 **`--stack`** ([ADR-termination-v1](adr/adr-termination-v1.md)), on the same commands, lists every function by file and line with how deep its recursion can stand on the stack, and counts each class: **A**, not recursive, the function is on no cycle of the calls; **B**, dividing, every way round a cycle of calls at least halves a measure, so the depth grows with its logarithm; **C**, tail recursion, every recursive call is the last thing its function does, with nothing left to compute or to drop after it (the report only names it: the call is lowered as any other); **D**, linear, every way round makes a measure smaller by less, or goes into a part of a value whose type holds itself, and the row names the measure or the type; **E**, unknown, either because no measure of the depth was found or because the cycle may run through a call whose targets are not known, and the row says which of the two. The first class that holds is the function's, and functions that call each other in a cycle share one. A call through a function value goes to every function the program keeps in that place ([ADR-351](adr/adr-351.md)), and a method call whose receiver's type the check did not settle to every method of the package with its name; where what the place holds is not all known, and for a method of a `pub` trait another package may implement, the call may reach any function code outside can call, so a function is **A** only where no cycle can exist; such a row also names the class the function has without the unknown call. A function that pauses keeps its frames on the heap, and its row says so. The report does not see a recursion no function writes, such as dropping, copying or comparing a value whose type holds itself, and gives no size of a frame. As with `--terminates`, no answer refuses the build or warns, and the build is the same with or without the flag.
 
 **`--tree`** ([ADR-check-tree-v1](adr/adr-check-tree-v1.md)) on `nikaia check` takes a folder, `nikaia check --tree FOLDER FILE`, and writes the program's syntax tree into it, as small binary files (D9): one for each source file and an index of them all, written last. `nikaia run tools/check_json.nika -- FOLDER` makes one JSON document of them: `format`, and for each file its functions and its nodes, a parent before its children. A node names its parent (`up`), its role there (`role`: `cond`, `lhs`, `body`), what it is (`part`, `kind`), the name or value it carries, the words and further names written with it (`more`: `pub`, `mut`, an alias), its line and its bytes; an expression also has the parser's number (`node`), the same in every run on the same source. Written types and patterns are nodes too; `test` and `bench` blocks are left out. A program with findings still gets its tree, for one that cannot be parsed nothing is written; findings and exit status are those of a check without the switch. `--walk` may stand beside it and name the same folder: it numbers the same places alike and lists the same functions, so a visit is found in the tree by `file` and `node`, and the tool puts both into one document. `nikaia lower-std --tree FOLDER` writes the same files for the compiler's own package: it parses each of its files and checks and lowers nothing.

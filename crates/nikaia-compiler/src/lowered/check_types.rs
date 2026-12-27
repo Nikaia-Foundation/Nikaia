@@ -38,7 +38,7 @@ pub(crate) fn a_view_of_type(inner: &Ty) -> Option<Ty> {
         Ty::Nullable(held) => {
             let held = nikaia_std::boxed::open(held);
             let viewed = match a_view_of_type(held) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(Ty::Nullable(nikaia_std::block::Boxed::new(viewed)))
+            Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(viewed)))
         },
         Ty::Pointed { .. } => if inner.is_a_view() { Some(inner.clone()) } else { None },
         Ty::Unknown => Some(Ty::Unknown),

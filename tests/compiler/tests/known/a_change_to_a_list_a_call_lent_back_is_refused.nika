@@ -1,0 +1,14 @@
+// Known defect: A list a call lent back is an internal compiler error when it is changed (#5152)
+
+struct In { xs: Vec[i64] }
+
+fn deep(o: In) -> Vec[i64] {
+	return o.xs
+}
+
+fn main() throws {
+	let o = In { xs: [1] }
+	let mut v = deep(o)
+	v.push(3)
+	println(v.len())
+}

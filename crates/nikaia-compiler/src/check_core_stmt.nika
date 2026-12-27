@@ -2439,7 +2439,7 @@ fn check_core_stmt_let[H: CheckHost](
 ) -> Ty sync {
 	let by_use: Ty? = state.flow.let_lambda_use?.clone()
 	state.flow.let_lambda_use = null
-	let typed_by_use = ty == null && by_use != null
+	let typed_by_use = by_use != null
 	// **A `let` over a part of a `mut` place views it, or takes it where the
 	// name is kept** (ADR-views-v5 D23, #1994): neither gives `self.part` away.
 	let over_part = check_core_stmt_over_a_changing_part(
@@ -2513,6 +2513,16 @@ fn check_core_stmt_let[H: CheckHost](
 		match want {
 			Ty::Fn { params, result, is_sync, can_throw, .. } => {
 				state.facts.lambda_params_by_use.insert(id_of(value) as i64, params.clone())
+				// It hands back what the type says: nothing where that is
+				// all (#1321), a `Result` where it `throws` (#1360).
+				state.a_lambda_hands_back_nothing(id_of(value) as i64, result)
+				if can_throw {
+					state.facts.failing_lambdas.insert(id_of(value) as i64)
+				}
+				if ty != null {
+					let t: ref Type = ty ?? return check_core_stmt_unit()
+					state.facts.run_let_types.insert(id_of(value) as i64, t.clone())
+				}
 				if (result?.is_a_view() ?? false) && !check_arguments_names_a_var(want) {
 					state.facts.lending_let_lambdas.insert(id_of(value) as i64, want.clone())
 				}
@@ -2521,11 +2531,6 @@ fn check_core_stmt_let[H: CheckHost](
 				// call is (#1046).
 				if !is_sync {
 					state.facts.run_lambdas.insert(id_of(value) as i64)
-				}
-				// And one whose type says `throws` hands back a `Result`, as
-				// that lambda does (#1360, #5119).
-				if can_throw {
-					state.facts.failing_lambdas.insert(id_of(value) as i64)
 				}
 			},
 			else => {},
@@ -2862,7 +2867,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& found != a_string_type()
 		&& found != Ty::Nullable(a_string_type())
 		&& state.lent_choice_of_places(world, value, found)
-	if lent_choice || arms_lent {
+	if lent_choice || lent_by_arms {
 		check_core_stmt_lent_names(state, world, names)
 	}
 	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
@@ -3050,9 +3055,18 @@ fn check_core_stmt_let[H: CheckHost](
 		// **The annotation is no longer the constructor** (ADR-281 D2).
 		state.constant_fits(world, value, want, span)
 		check_core_stmt_wraps_into_nullable(state, world, host, found, want, value, span)
-		// **The annotation is a use, and a use answers the literal** (ADR-152 D4).
-		let by_use = check_core_literal_by_use(state, world, host, found, want, value, span)
-		let found_used: Ty = by_use ?? found.clone()
+		// **The annotation is a use, and a use answers the literal** (ADR-152
+		// D4), but for a lambda that is only called: code run in place, which
+		// the annotation keeps no more than a `let` without one does (#4870).
+		let answered: Ty? = if typed_by_use {
+			null
+		} else {
+			check_core_literal_by_use(state, world, host, found, want, value, span)
+		}
+		if typed_by_use {
+			state.facts.run_typed_lets.insert(span.start as i64)
+		}
+		let found_used: Ty = answered ?? found.clone()
 		let widened = state.widened_elements(world, found_used, want, value, span)
 		let mut found_kept: Ty = widened ?? found_used.clone()
 		if element_view == 1 || element_view == 3 {
@@ -3659,7 +3673,7 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		state.facts.code_aliases.insert(id, named)
 	}
-	if ty == null
+	if (ty == null || typed_by_use)
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& check_core_stmt_expects_a_lambda(value) {
@@ -5925,7 +5939,59 @@ fn check_core_stmt_a_name_handed_whole(
 			else => {},
 		}
 	}
-	return a_walked_name_handed_whole(world.words, kept, bindings, body)
+	let lending = check_core_stmt_lending_fields(state, world, body)
+	return a_walked_name_handed_whole(world.words, kept, bindings, body, lending)
+}
+
+/// **The fields of the body's literals and `with`s that hold a view**
+/// (ADR-views-v5 D34, #5140), each by its literal's node and its name:
+/// `View { t: t }` over `t: ref Tree` views the loop's element, as
+/// `view_of(t)` does, and the list goes on holding it.
+fn check_core_stmt_lending_fields(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+) -> collections::BTreeSet[(i64, String)] sync {
+	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		let of = match expr {
+			Expr::StructLit { name, .. } => world.words.resolve(name).clone(),
+			Expr::With { base, .. } => check_core_stmt_struct_of(state, world, base) ?? continue,
+			else => continue,
+		}
+		let fields = state.fields_of(world, of) ?? continue
+		for field in fields {
+			let views = match field.ty {
+				Ty::Nullable(inner) => inner.is_a_view(),
+				ty => ty.is_a_view(),
+			}
+			if views {
+				out.insert((node_key(expr), field.name.clone()))
+			}
+		}
+	}
+	return out
+}
+
+/// The struct a `with` is over, read before its body is checked: a name bound
+/// around the loop, or a literal.
+fn check_core_stmt_struct_of(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	base: ref Expr,
+) -> String? sync {
+	return match base {
+		Expr::StructLit { name, .. } => world.words.resolve(name).clone(),
+		Expr::With { base: inner, .. } => check_core_stmt_struct_of(state, world, inner),
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return null
+			match unviewed_type(local.ty) {
+				Ty::Named { name, .. } => name.clone(),
+				else => null,
+			}
+		},
+		else => null,
+	}
 }
 
 /// The positions a call by the name `written` keeps: a function's by its
@@ -7839,6 +7905,10 @@ fn check_core_stmt_value_unused(mut state: CheckState, value: ref Expr) sync {
 /// D2): the `fn` type of the parameter of a function it is first handed to,
 /// in the rest of the block. Its body is then checked, and lowered, as the
 /// same lambda written into that call is.
+///
+/// **One whose `let` writes its type takes that one** (ADR-views-v5 D5,
+/// #4870) where the rest of the block only calls it: it is run in place, and
+/// what it reads is lent, as without the type.
 fn check_core_stmt_lambda_by_use[H: CheckHost](
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -7848,11 +7918,29 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 	at: i64,
 ) -> Ty? sync {
 	let name: String = match stmt {
-		Stmt::Let { names, ty, value, .. } => {
-			if ty != null || names.len() != 1 || !check_core_stmt_an_untyped_lambda(value) {
+		Stmt::Let { names, ty, value, mutable, .. } => {
+			if names.len() != 1 {
 				return null
 			}
-			world.words.resolve(names[0]).clone()
+			let bound: String = world.words.resolve(names[0]).clone()
+			if ty != null {
+				let t: ref Type = ty ?? return null
+				if !check_core_stmt_a_type_run_in_place(t) {
+					return null
+				}
+				if mutable || !check_core_stmt_only_called(world, host, bound, value, block, at) {
+					return null
+				}
+				let written: Ty = written_ty(world.words, world.here.aliases, t)
+				return match written {
+					Ty::Fn { .. } => written.clone(),
+					else => null,
+				}
+			}
+			if !check_core_stmt_an_untyped_lambda(value) {
+				return null
+			}
+			bound
 		},
 		else => return null,
 	}
@@ -7906,7 +7994,9 @@ fn check_core_stmt_lambda_by_name[H: CheckHost](
 /// Whether a statement is `let g = name`, a second name of the lambda `name`.
 fn check_core_stmt_second_name(world: ref CheckWorld, name: String, stmt: ref Stmt) -> bool sync {
 	return match stmt {
-		Stmt::Let { names, mutable, value, .. } => names.len() == 1
+		Stmt::Let { names, shape, ty, mutable, value, .. } => names.len() == 1
+			&& shape.len() == 0
+			&& ty == null
 			&& !mutable
 			&& match value {
 			Expr::Variable(given, _) => world.words.resolve(given) == name,
@@ -7979,6 +8069,54 @@ fn check_core_stmt_lambda_untyped[H: CheckHost](
 		],
 		f"Hand `{name}` to a parameter or a field that declares its type, such as `fn(i64) -> i64`.",
 	))
+}
+
+/// Whether `value` is a lambda and the statements after the one at `at`, which
+/// binds it to `name`, do nothing with it but call it.
+fn check_core_stmt_only_called[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	value: ref Expr,
+	block: ref Block,
+	at: i64,
+) -> bool sync {
+	match value {
+		Expr::Closure { .. } => {},
+		else => return false,
+	}
+	return !check_core_stmt_goes_on(world, host, name, block, at)
+}
+
+/// Whether a lambda of the written type `ty` can be lowered as code run in
+/// place (#4870): not one that hands back a view of what it is given, nor one
+/// that is given code. The language below takes the lifetime of the one, and
+/// the type of the other, from the kept form alone.
+fn check_core_stmt_a_type_run_in_place(ty: ref Type) -> bool sync {
+	let code: ref Code = ty.code ?? return false
+	if !code.result_from.is_empty() {
+		return false
+	}
+	for part in ty.generics {
+		if part.code != null {
+			return false
+		}
+	}
+	let result: ref Type = code.result ?? return true
+	return !check_core_stmt_holds_a_view(result)
+}
+
+/// Whether a written type is a view, or holds one.
+fn check_core_stmt_holds_a_view(ty: ref Type) -> bool sync {
+	if ty.is_view || ty.is_slice {
+		return true
+	}
+	for part in ty.generics {
+		if check_core_stmt_holds_a_view(part) {
+			return true
+		}
+	}
+	return false
 }
 
 /// Whether the rest of the block after `at` hands `name` on, by that name or
@@ -9347,7 +9485,11 @@ fn check_core_view_list_rebound(
 				let mut viewed = false
 				for one in names {
 					let named = f"{world.words.resolve(one)}"
+					// A list of views filled from a list of own text views it
+					// (#4982), so the owner stays bound where it is.
+					let views_it = own_text && check_core_a_list_of_views(state, named)
 					if together.contains(named)
+						&& !views_it
 						&& check_core_a_binding_naming(state, world, named, viewed_ty) {
 						viewed = true
 					}

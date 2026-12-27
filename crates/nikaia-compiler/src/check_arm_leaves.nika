@@ -983,7 +983,12 @@ impl CheckState {
 				Expr::Variable(name, _) => {
 					let taken = self.part_read(read) != null
 						&& self.flow.given_leaves.contains_key(node_key(read))
-					if !taken && names.contains(world.words.resolve(name)) {
+					// Copied out, it is the value (#4981).
+					let copied = self.facts.copied_bindings.contains((
+						id_of(body) as i64,
+						world.words.resolve(name).clone(),
+					))
+					if !taken && !copied && names.contains(world.words.resolve(name)) {
 						self.flow.lent_part_leaves.insert(node_key(read))
 					}
 				},

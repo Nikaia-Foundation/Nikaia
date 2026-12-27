@@ -307,7 +307,7 @@ impl CheckState {
         self.facts.lent_fields.extend(parts);
         self.facts.lent_reads.extend(lent);
         for node in self.choice_nodes(world, value) { self.arm_disagreements.remove(&node); }
-        Some(if nulls > 0 { Ty::Nullable(nikaia_std::block::Boxed::new(view)) } else { view })
+        Some(if nulls > 0 { Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(view)) } else { view })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -569,7 +569,8 @@ impl CheckState {
                 Expr::Variable(name, _) => {
                     let name = *name;
                     let taken = self.part_read(read).is_some() && self.flow.given_leaves.contains_key(&node_key(read));
-                    if !taken && nikaia_std::list::contains(&names, &world.words.resolve(name)) { self.flow.lent_part_leaves.insert(node_key(read)); }
+                    let copied = self.facts.copied_bindings.contains(&(id_of(body) as i64, nikaia_std::block::Text::from(world.words.resolve(name).to_string())));
+                    if !taken && !copied && nikaia_std::list::contains(&names, &world.words.resolve(name)) { self.flow.lent_part_leaves.insert(node_key(read)); }
                 },
                 _ => { },
             }
@@ -593,7 +594,7 @@ impl CheckState {
     pub(crate) fn choice_of_views_and_text(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, only_lent: bool, views_only: bool) -> Option<Ty> {
         if !is_a_choice(value) { return None; }
         let text = a_string_type();
-        let maybe_text = Ty::Nullable(nikaia_std::block::Boxed::placed(a_string_type()));
+        let maybe_text = Ty::Nullable(nikaia_std::block::Boxed::placed_or_constant(a_string_type()));
         let mut views = 0;
         let mut owned = 0;
         let mut absent = false;
@@ -624,7 +625,7 @@ impl CheckState {
             }
         } else { self.note_mixed(world, value, absent); }
         let view = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true };
-        if absent { return Some(Ty::Nullable(nikaia_std::block::Boxed::new(view))); }
+        if absent { return Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(view))); }
         Some(view)
     }
 }
