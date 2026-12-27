@@ -1634,7 +1634,141 @@ fn grammar_types_rule(
 	let again = node_numbers_alts_again(alts)
 	copy.alts = again.alts
 	work.again.extend(again.pairs)
+	copy.read_elsewhere = grammar_types_read_elsewhere(rule, copy.alts, words)
 	return copy
+}
+
+/// **The values of `rule` its copy leaves unread though the rule reads them**
+/// (#5753): the copy keeps the alternatives `kept`, one arm of each `match` on
+/// a kind, and another arm may read what this one does not. A value no arm
+/// reads is not among them, so it is warned of as unused.
+fn grammar_types_read_elsewhere(
+	rule: ref GrammarRule,
+	kept: ref Vec[GrammarAlt],
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[winnow_grammar::Symbol] {
+	let mut elsewhere: Vec[winnow_grammar::Symbol] = []
+	if !grammar_types_chooses(rule.alts) {
+		return elsewhere
+	}
+	let mut written: collections::BTreeSet[String] = collections::BTreeSet()
+	grammar_types_names_in_alts(rule.alts, words, written)
+	let mut here: collections::BTreeSet[String] = collections::BTreeSet()
+	grammar_types_names_in_alts(kept, words, here)
+	for arg in rule.args {
+		let name = words.resolve(arg.name)
+		if written.contains(name) && !here.contains(name) {
+			elsewhere.push(arg.name)
+		}
+	}
+	for option in rule.config {
+		let name = words.resolve(option.name)
+		if written.contains(name) && !here.contains(name) {
+			elsewhere.push(option.name)
+		}
+	}
+	return elsewhere
+}
+
+/// Every name the patterns and the actions of a rule's alternatives mention.
+fn grammar_types_names_in_alts(
+	alts: ref Vec[GrammarAlt],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for alt in alts {
+		grammar_types_names_in(alt.pattern.node, words, out)
+		match alt.action {
+			action => names_in_block(action, words, out),
+			null => {},
+		}
+	}
+}
+
+/// Every name a pattern mentions: a rule's, and those its values, bounds,
+/// guards and folds read (`names_in`).
+fn grammar_types_names_in(
+	pattern: ref Pattern,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				grammar_types_names_in(part.node, words, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				grammar_types_names_in(part.node, words, out)
+			}
+		},
+		Pattern::Bind { pat, .. } => grammar_types_names_in(pat.node, words, out),
+		Pattern::Repeat { pat, .. } => grammar_types_names_in(pat.node, words, out),
+		Pattern::Group(inner) => grammar_types_names_in(inner.node, words, out),
+		Pattern::Counted { pat, low, high, .. } => {
+			grammar_types_names_in(pat.node, words, out)
+			names_in(low, words, out)
+			match high {
+				bound => names_in(bound, words, out),
+				null => {},
+			}
+		},
+		Pattern::Guard { cond, .. } => names_in(cond, words, out),
+		Pattern::Ref { name, args, config, .. } => {
+			out.insert(words.resolve(name).clone())
+			for part in args {
+				grammar_types_names_in(part.node, words, out)
+			}
+			grammar_types_names_in_options(config, words, out)
+		},
+		Pattern::Call { args, config, .. } => {
+			for arg in args {
+				names_in(arg, words, out)
+			}
+			grammar_types_names_in_options(config, words, out)
+		},
+		Pattern::Fold(spec) => {
+			for arg in spec.args {
+				names_in(arg, words, out)
+			}
+			grammar_types_names_in_options(spec.options, words, out)
+			names_in(spec.init, words, out)
+			names_in(spec.step, words, out)
+			match spec.merge {
+				merge => names_in(merge, words, out),
+				null => {},
+			}
+			grammar_types_names_in_options(spec.config, words, out)
+		},
+		Pattern::Choose { arms, .. } => {
+			for arm in arms {
+				grammar_types_names_in_alts(arm.alts, words, out)
+			}
+		},
+		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
+			grammar_types_names_in(key.node, words, out)
+			grammar_types_names_in(value.node, words, out)
+			grammar_types_names_in(sep.node, words, out)
+			for one in [on_null, on_unknown] {
+				let named = one ?? continue
+				grammar_types_names_in(named.node, words, out)
+			}
+		},
+		Pattern::Literal(_) => {},
+		Pattern::Cut => {},
+	}
+}
+
+/// The names the values of a call's options read.
+fn grammar_types_names_in_options(
+	config: ref Vec[ConfigArg],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for option in config {
+		names_in(option.value, words, out)
+	}
 }
 
 /// **The types a copy is made for, and what a value of one holds**: each

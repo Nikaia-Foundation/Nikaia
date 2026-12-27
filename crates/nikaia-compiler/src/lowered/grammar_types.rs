@@ -964,8 +964,104 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
     let again = node_numbers_alts_again(alts);
     copy.alts = again.alts;
     work.again.extend(again.pairs);
+    copy.read_elsewhere = grammar_types_read_elsewhere(rule, &copy.alts, words);
     copy
 }
+
+#[inline(always)]
+pub(crate) fn grammar_types_read_elsewhere(rule: &GrammarRule, kept: &[GrammarAlt], words: &winnow_grammar::InternerContext) -> Vec<winnow_grammar::Symbol> {
+    let mut elsewhere: Vec<winnow_grammar::Symbol> = vec![];
+    if !grammar_types_chooses(&rule.alts) { return elsewhere; }
+    let mut written: collections::BTreeSet<String> = collections::BTreeSet::new();
+    grammar_types_names_in_alts(&rule.alts, words, &mut written);
+    let mut here: collections::BTreeSet<String> = collections::BTreeSet::new();
+    grammar_types_names_in_alts(kept, words, &mut here);
+    for arg in rule.args.iter() {
+        let name = words.resolve(arg.name);
+        if written.contains(nikaia_std::index::as_text(&name)) && !here.contains(nikaia_std::index::as_text(&name)) { elsewhere.push(arg.name); }
+    }
+    for option in rule.config.iter() {
+        let name = words.resolve(option.name);
+        if written.contains(nikaia_std::index::as_text(&name)) && !here.contains(nikaia_std::index::as_text(&name)) { elsewhere.push(option.name); }
+    }
+    elsewhere
+}
+
+pub(crate) fn grammar_types_names_in_alts(alts: &[GrammarAlt], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    for alt in alts.iter() {
+        grammar_types_names_in(&alt.pattern.node, words, out);
+        match &alt.action {
+            Some(action) => { names_in_block(action, words, out); },
+            None => { },
+        }
+    }
+}
+
+pub(crate) fn grammar_types_names_in(pattern: &Pattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
+    match pattern {
+        Pattern::Seq(parts) => { for part in parts.iter() { grammar_types_names_in(&part.node, words, out); } },
+        Pattern::Choice(parts) => { for part in parts.iter() { grammar_types_names_in(&part.node, words, out); } },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
+        Pattern::Counted { pat, low, high, .. } => {
+            let pat = nikaia_std::boxed::open(pat);
+            grammar_types_names_in(&pat.node, words, out);
+            names_in(low, words, out);
+            match high {
+                Some(bound) => { names_in(bound, words, out); },
+                None => { },
+            }
+        },
+        Pattern::Guard { cond, .. } => { names_in(cond, words, out); },
+        Pattern::Ref { name, args, config, .. } => {
+            let name = *name;
+            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            for part in args.iter() { grammar_types_names_in(&part.node, words, out); }
+            grammar_types_names_in_options(config, words, out);
+        },
+        Pattern::Call { args, config, .. } => {
+            for arg in args.iter() { names_in(arg, words, out); }
+            grammar_types_names_in_options(config, words, out);
+        },
+        Pattern::Fold(spec) => {
+            for arg in spec.args.iter() { names_in(arg, words, out); }
+            grammar_types_names_in_options(&spec.options, words, out);
+            names_in(&spec.init, words, out);
+            names_in(&spec.step, words, out);
+            match &spec.merge {
+                Some(merge) => { names_in(merge, words, out); },
+                None => { },
+            }
+            grammar_types_names_in_options(&spec.config, words, out);
+        },
+        Pattern::Choose { arms, .. } => { for arm in arms.iter() { grammar_types_names_in_alts(&arm.alts, words, out); } },
+        Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
+            grammar_types_names_in(&key.node, words, out);
+            grammar_types_names_in(&value.node, words, out);
+            grammar_types_names_in(&sep.node, words, out);
+            for one in [on_null, on_unknown] {
+                let named = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+                grammar_types_names_in(&named.node, words, out);
+            }
+        },
+        Pattern::Literal(_) => { },
+        Pattern::Cut => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn grammar_types_names_in_options(config: &[ConfigArg], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { for option in config.iter() { names_in(&option.value, words, out); } }
 
 #[inline(always)]
 pub(crate) fn grammar_types_held(bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext, work: &GrammarTypesWork) -> Vec<Type> {

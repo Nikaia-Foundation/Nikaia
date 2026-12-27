@@ -1130,11 +1130,11 @@ impl EmitState {
 			if values.len() > 0 {
 				let mut passed: Vec[String] = []
 				for arg in rule.args {
-					let one = emit_text(world, arg.name)
+					let one = emit_rule_value_name(world, rule, arg.name)
 					passed.push(f"{one} = {one}")
 				}
 				for option in rule.config {
-					let one = emit_text(world, option.name)
+					let one = emit_rule_value_name(world, rule, option.name)
 					passed.push(f"{one} = {one}")
 				}
 				taken = f"({values.join(", ")})"
@@ -1177,10 +1177,10 @@ impl EmitState {
 			} else if arg.ty.is_view {
 				written = f"&{written}"
 			}
-			values.push(f"{emit_text(world, arg.name)}: {written}")
+			values.push(f"{emit_rule_value_name(world, rule, arg.name)}: {written}")
 		}
 		for option in rule.config {
-			values.push(f"{emit_text(world, option.name)}: {host.ty_named(walk, option.ty)}")
+			values.push(f"{emit_rule_value_name(world, rule, option.name)}: {host.ty_named(walk, option.ty)}")
 		}
 		return values
 	}
@@ -1525,11 +1525,11 @@ impl EmitState {
 		// does, and the fold hands each on by name.
 		let mut handed: Vec[String] = []
 		for arg in rule.args {
-			let name = emit_text(world, arg.name)
+			let name = emit_rule_value_name(world, rule, arg.name)
 			handed.push(f"{name} = {name}")
 		}
 		for option in rule.config {
-			let name = emit_text(world, option.name)
+			let name = emit_rule_value_name(world, rule, option.name)
 			handed.push(f"{name} = {name}")
 		}
 		let passed = if handed.is_empty() { "" } else { f"({handed.join(", ")})" }
@@ -1758,6 +1758,20 @@ fn stream_one_emitting_fold(
 		}
 	}
 	folds == 1
+}
+
+/// **A value of a rule as the backend's rule names it**: its own name, and one
+/// of the compiler's for a value this copy leaves unread though another copy's
+/// arm reads it (`GrammarRule.read_elsewhere`, #5753). The backend takes no
+/// attribute on a value, and `rustc` calls no name unused that starts with `_`.
+/// The rule's header and each call of it write the same one.
+fn emit_rule_value_name(
+	world: ref EmitWorld,
+	rule: ref GrammarRule,
+	name: winnow_grammar::Symbol,
+) -> String {
+	let written = emit_text(world, name)
+	return if rule.read_elsewhere.contains(name) { f"__wg_unread_{written}" } else { written }
 }
 
 /// **Whether the item of an emitting entry reads a label** (#3197): in a
@@ -2626,10 +2640,11 @@ impl EmitState {
 						ty = f"&{ty}"
 					}
 					let one = members_hold(held, f"{prefix}{at}", field, ty, value, arg.ty.is_view)
-					given.push(f"{emit_text(world, arg.name)} = {one}")
+					given.push(f"{emit_rule_value_name(world, rule, arg.name)} = {one}")
 				}
 				for (at, option) in rule.config.iter().enumerate() {
 					let named = emit_text(world, option.name)
+					let taken = emit_rule_value_name(world, rule, option.name)
 					let mut value: Expr? = null
 					for c in config {
 						if value == null && emit_text(world, c.name) == named {
@@ -2647,12 +2662,12 @@ impl EmitState {
 								one,
 								false,
 							)
-							given.push(f"{named} = {param}")
+							given.push(f"{taken} = {param}")
 						},
 						null => {
 							let mut default = EmitOut::empty()
 							self.emit_grammar_value(world, walk, default, host, option.default)
-							given.push(f"{named} = {default.buf}")
+							given.push(f"{taken} = {default.buf}")
 						},
 					}
 				}

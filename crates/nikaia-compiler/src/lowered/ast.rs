@@ -631,11 +631,12 @@ pub struct GrammarRule {
     pub config: Vec<ConfigParam>,
     pub generics: Vec<GenericParam>,
     pub copied_for: Vec<Type>,
+    pub read_elsewhere: Vec<winnow_grammar::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for GrammarRule {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.is_entry) + nikaia_std::__nikaia_deep_size!(self.is_main) + nikaia_std::__nikaia_deep_size!(self.stream) + nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.ret_type) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.alts) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.copied_for)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.is_entry) + nikaia_std::__nikaia_deep_size!(self.is_main) + nikaia_std::__nikaia_deep_size!(self.stream) + nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.ret_type) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.alts) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.copied_for) + nikaia_std::__nikaia_deep_size!(self.read_elsewhere)
     }
 }
 

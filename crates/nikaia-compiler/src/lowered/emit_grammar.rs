@@ -637,11 +637,11 @@ impl EmitState {
             if !values.is_empty() {
                 let mut passed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 passed.reserve_in(rule.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in rule.args.iter() {
-                    let one = emit_text(world, arg.name);
+                    let one = emit_rule_value_name(world, &rule, arg.name);
                     passed.push_in(format!("{} = {}", one, one), nikaia_std::block::place::Block);
                 }
                 passed.reserve_in(rule.config.iter().size_hint().0, nikaia_std::block::place::Block); for option in rule.config.iter() {
-                    let one = emit_text(world, option.name);
+                    let one = emit_rule_value_name(world, &rule, option.name);
                     passed.push_in(format!("{} = {}", one, one), nikaia_std::block::place::Block);
                 }
                 taken = format!("({})", nikaia_std::block::Text::from(values.join(", ")));
@@ -669,9 +669,9 @@ impl EmitState {
             owned.is_view = false;
             let mut written = host.ty_named(walk, &owned)?;
             if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { written = String::from("&[u8]"); } else if arg.ty.is_view { written = format!("&{}", written); }
-            values.push(format!("{}: {}", emit_text(world, arg.name), written));
+            values.push(format!("{}: {}", emit_rule_value_name(world, rule, arg.name), written));
         }
-        values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_text(world, option.name), host.ty_named(walk, &option.ty)?)); }
+        values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_rule_value_name(world, rule, option.name), host.ty_named(walk, &option.ty)?)); }
         Ok(values)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -792,11 +792,11 @@ impl EmitState {
         };
         let mut handed: Vec<String> = vec![];
         handed.reserve(rule.args.iter().size_hint().0); for arg in rule.args.iter() {
-            let name = emit_text(world, arg.name);
+            let name = emit_rule_value_name(world, rule, arg.name);
             handed.push(format!("{} = {}", name, name));
         }
         handed.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() {
-            let name = emit_text(world, option.name);
+            let name = emit_rule_value_name(world, rule, option.name);
             handed.push(format!("{} = {}", name, name));
         }
         let passed = if handed.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(handed.join(", "))) };
@@ -933,6 +933,11 @@ pub(crate) fn stream_one_emitting_fold(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
     let mut folds = 0;
     for part in parts.iter() { if stream_fold(world, &part.node).is_some() && stream_item_emits(world, &part.node, emitters) { folds += 1; } }
     folds == 1
+}
+
+pub(crate) fn emit_rule_value_name(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, rule: &GrammarRule, name: winnow_grammar::Symbol) -> String {
+    let written = emit_text(world, name);
+    if rule.read_elsewhere.contains(&name) { format!("__wg_unread_{}", written) } else { written }
 }
 
 pub(crate) fn stream_label_used(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, label: &str) -> bool {
@@ -1470,23 +1475,24 @@ impl EmitState {
                     let mut ty = host.ty_named(walk, &owned)?;
                     if arg.ty.is_view && ty == "String" { ty = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { ty = String::from("&[u8]"); } else if arg.ty.is_view { ty = format!("&{}", ty); }
                     let one = members_hold(held, &format!("{}{}", prefix, at), field, ty, value, arg.ty.is_view);
-                    given.push_in(format!("{} = {}", emit_text(world, arg.name), one), nikaia_std::block::place::Block);
+                    given.push_in(format!("{} = {}", emit_rule_value_name(world, &rule, arg.name), one), nikaia_std::block::place::Block);
                 }
                 { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.config.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, option) = __nikaia_item; 
                     let named = emit_text(world, option.name);
+                    let taken = emit_rule_value_name(world, &rule, option.name);
                     let mut value: Option<Expr> = None;
                     for c in config.iter() { if value.is_none() && emit_text(world, c.name) == named { value = Some(c.value.clone()); } }
                     match value {
                         Some(ref one) => {
                             let ty = host.ty_named(walk, &option.ty)?;
                             let param = members_hold(held, &format!("{}_option{}", prefix, at), field, ty, one, false);
-                            given.push_in(format!("{} = {}", named, param), nikaia_std::block::place::Block);
+                            given.push_in(format!("{} = {}", taken, param), nikaia_std::block::place::Block);
                         },
                         None => {
                             let mut default = EmitOut::empty();
                             self.emit_grammar_value(world, walk, &mut default, host, &option.default)?;
-                            given.push_in(format!("{} = {}", named, default.buf), nikaia_std::block::place::Block);
+                            given.push_in(format!("{} = {}", taken, default.buf), nikaia_std::block::place::Block);
                         },
                     }
                 } } } }

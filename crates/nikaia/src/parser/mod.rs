@@ -2964,6 +2964,7 @@ grammar! {
                     config: Vec::new(),
                     generics: Vec::new(),
                     copied_for: Vec::new(),
+                    read_elsewhere: Vec::new(),
                 }
             }
           // **Only an entry streams** (ADR-grammar-typed-read-v2 D7): the items are
@@ -2986,6 +2987,7 @@ grammar! {
                     config: Vec::new(),
                     generics: Vec::new(),
                     copied_for: Vec::new(),
+                    read_elsewhere: Vec::new(),
                 }
             }
           | stream_attr
@@ -3015,6 +3017,7 @@ grammar! {
                     config: values.config,
                     generics: generics.unwrap_or_default(),
                     copied_for: Vec::new(),
+                    read_elsewhere: Vec::new(),
                 }
             }
           | frame:frame_attr?
@@ -3047,6 +3050,7 @@ grammar! {
                     // brackets before its values: `rule Value[T] -> T`.
                     generics: generics.unwrap_or_default(),
                     copied_for: Vec::new(),
+                    read_elsewhere: Vec::new(),
                 }
             }
 
