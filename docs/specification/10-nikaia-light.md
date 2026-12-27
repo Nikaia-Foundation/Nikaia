@@ -3500,7 +3500,10 @@ value of its own, so a view handed to it is refused (`NK1102`), with
 handed to a `keep` parameter, a key or a value written into a container, a
 field, an element, a `let` that renames it, an assignment, and, inside a loop
 or a lambda, the next turn's hand-over of what is already gone; a lambda that
-runs at most once has no next turn (5.4 D). A second use in the **same**
+runs at most once has no next turn (5.4 D). A loop may hand a name or a part
+over each turn where every path from one hand-over to the next gives it a new
+value: one given under an `if` without an `else`, past a `continue`, or in an
+inner loop that may not run is not enough. A second use in the **same**
 statement is refused too. **A use of a name that keeps a lambda is a use of what
 the lambda borrows** (6.6): `held` may not be handed over by `let u = held`
 between `let f = fn(x: i64) { held.len() + x }` and a later `f(1)`, and the

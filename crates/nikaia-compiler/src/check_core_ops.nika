@@ -1747,7 +1747,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 	state.flow.lambda_expected = check_simd_wanted(world, fallback, check_core_ops_inside(left))
 	// **What stands in for a function value is of its type** (#4910).
 	check_core_code_wanted(state, world, fallback, check_core_ops_inside(left))
+	state.may_be_passed_by()
 	let mut other = check_core_expr(state, world, host, fallback, span)
+	state.flow.passed_by.pop()
 	state.flow.lambda_expected = null
 	other = check_core_code_kept(
 		state,

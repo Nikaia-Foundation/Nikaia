@@ -394,40 +394,81 @@ pub struct CheckRepeats {
     pub revived_parts: collections::BTreeSet<String>,
     pub leaves: bool,
     pub opened: i64,
+    pub begins: i64,
     pub held: Vec<CheckHeldTaking>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckRepeats {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.revived) + nikaia_std::__nikaia_deep_size!(self.revived_parts) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.held)
+        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.revived) + nikaia_std::__nikaia_deep_size!(self.revived_parts) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.begins) + nikaia_std::__nikaia_deep_size!(self.held)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckHeldTaking {
-    pub path: String,
-    pub ty: Ty,
-    pub to: String,
-    pub span: Span,
-    pub choices: Vec<(i64, i64)>,
-    pub from: i64,
+    pub taken: CheckTaken,
+    pub again: CheckAgain,
+    pub under: Vec<(i64, i64)>,
+    pub at: i64,
+    pub out: i64,
     pub bound: i64,
-    pub loops: Vec<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckHeldTaking {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.loops)
+        nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.under) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.out) + nikaia_std::__nikaia_deep_size!(self.bound)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CheckAgain {
+    HandedOver,
+    UsedUp,
+    Beside(i64),
+    Handle(i64, String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckAgain {
+    fn heap(&self) -> usize {
+        match self { Self::HandedOver => 0, Self::UsedUp => 0, Self::Beside(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckTurnEvent {
+    pub how: CheckTurn,
+    pub under: Vec<(i64, i64)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTurnEvent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.under)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CheckTurn {
+    Given(String, Option<i64>, Option<i64>),
+    Changed(Option<i64>),
+    Break(i64),
+    Continue(i64),
+    Left,
+    Endless(i64, i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTurn {
+    fn heap(&self) -> usize {
+        match self { Self::Given(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Changed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Break(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Continue(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Left => 0, Self::Endless(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
     }
 }
 
 impl CheckRepeats {
-    pub(crate) fn a_loop(words: &winnow_grammar::InternerContext, frame: i64, opened: i64, body: &Block) -> CheckRepeats {
-        let mut found = CheckRepeats { frame, what: String::from("loop"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened, held: vec![] };
+    pub(crate) fn a_loop(words: &winnow_grammar::InternerContext, frame: i64, opened: i64, begins: i64, body: &Block) -> CheckRepeats {
+        let mut found = CheckRepeats { frame, what: String::from("loop"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened, begins, held: vec![] };
         what_a_loop_does(words, body, &mut found, &vec![]);
         found
     }
-    pub(crate) fn a_lambda(frame: i64) -> CheckRepeats { CheckRepeats { frame, what: String::from("lambda"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened: -1, held: vec![] } }
+    pub(crate) fn a_lambda(frame: i64) -> CheckRepeats { CheckRepeats { frame, what: String::from("lambda"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened: -1, begins: -1, held: vec![] } }
     pub(crate) fn takes_again(&self, path: &str) -> bool { !(self.leaves || self.revives(path)) }
     pub fn revives(&self, path: &str) -> bool { self.revived.contains(nikaia_std::index::as_text(&(a_root_segment(path)))) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_path_revives(part, path) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 }

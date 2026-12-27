@@ -3303,7 +3303,8 @@ pub(crate) fn check_core_stmt_while<H: CheckHost>(state: &mut CheckState, world:
     let at = check_span_at(world, cond, span);
     state.expect_bool(&cond_ty, &at, "A `while` loop repeats while a `bool` is `true`.");
     let depth = state.scope.len() as i64;
-    state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, body));
+    let begins = state.flow.turns.len() as i64;
+    state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body));
     let proved = check_narrow_proved_here(state, world, cond, true);
     state.scope.push(proved);
     state.flow.loops += 1;
@@ -3314,6 +3315,7 @@ pub(crate) fn check_core_stmt_while<H: CheckHost>(state: &mut CheckState, world:
     check_narrow_turn_ends(state);
     state.a_loop_ends(world);
     state.repeats.pop();
+    if a_true_literal(cond) { state.a_turn_event(CheckTurn::Endless(span.start as i64, begins)); }
     check_core_stmt_unit()
 }
 
@@ -4185,7 +4187,8 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     }
     for local in frame.iter() { state.nameable(&local.name, span, "a `for` binding"); }
     let depth = state.scope.len() as i64;
-    state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, body));
+    let begins = state.flow.turns.len() as i64;
+    state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body));
     check_narrow_turn_begins(state, depth);
     check_pos_loop_renews(state, world, body);
     state.scope.push(frame);
@@ -4201,7 +4204,9 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     let findings_before = state.findings.len() as i64;
     state.flow.loops += 1;
     check_core_stmt_body_discarded(state, body);
+    if handler.is_some() { state.may_be_passed_by(); }
     check_core_block(state, world, host, body);
+    if handler.is_some() { state.flow.passed_by.pop(); }
     state.flow.loops -= 1;
     if later.is_some() { check_core_stmt_the_later_read_named(state, world, bindings, body, nikaia_std::index::or(whole.as_deref(), || ""), &nikaia_std::index::or(later, || check_last_walk_unread("").into()), findings_before); }
     let items = (*(&state.scope[nikaia_std::index::at(frame_at)])).copy_owned();
@@ -4226,7 +4231,9 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         state.flow.loops += 1;
         check_core_stmt_resumes(state, world, &over, block, armed, iter, span);
         check_core_stmt_body_discarded(state, block);
+        state.may_be_passed_by();
         check_core_block(state, world, host, block);
+        state.flow.passed_by.pop();
         state.flow.loops -= 1;
         state.scope.pop();
     }
@@ -4411,6 +4418,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             let changes_from = state.flow.changes_bound.len() as i64;
             let assigned = check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span);
             state.lanes_assigned(world, target, (op).as_ref(), value, changes_from);
+            state.an_assignment_made(world, target, op.is_none());
             assigned
         },
         Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),

@@ -137,4 +137,14 @@ error[NK2702]: `s` is a sequence, and you're using it up inside a loop it was de
      = note: A sequence of `i64` makes its elements as they're asked for, so walking it uses it up - and the next time round the loop would use it again, but it's already used up.
      = note: A `Vec` is different: it already holds its elements and can be walked as often as you like.
      = help: Collect it into a list before the loop and walk the list: `let s = s.collect()`.
+error[NK2105]: `c` is taken apart by `match` inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:197:3
+     |
+ 197 | 		match c {
+     |   ^^^^^^^^^
+     |
+     = note: `c` is a `Chain`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `c` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `c.clone()`.
 1 sequence walked a second time

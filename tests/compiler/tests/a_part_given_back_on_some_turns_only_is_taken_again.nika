@@ -186,6 +186,27 @@ fn a_sequence(mut all: Vec[String]) {
 	}
 }
 
+enum Chain {
+	End(i64),
+	Link(String, Chain),
+}
+
+fn by_an_arm(mut all: Vec[String]) {
+	let mut c = Chain::Link("a", Chain::Link("b", Chain::End(7)))
+	for k in 0..<3 {
+		match c {
+			Chain::End(_) => {},
+			Chain::Link(name, next) => {
+				all.push(name)
+				if k == 1 {
+					continue
+				}
+				c = next
+			},
+		}
+	}
+}
+
 fn main() throws {
 	let mut p = P { s: make(1) }
 	let mut w: Vec[String] = [make(1), make(2)]
@@ -203,5 +224,6 @@ fn main() throws {
 	a_whole_name(all)
 	assigned_to_another(all)
 	a_sequence(all)
+	by_an_arm(all)
 	println(f"{all.join(",")} {a_whole_name_in_a_lambda()}")
 }
