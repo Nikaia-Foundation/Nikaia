@@ -1274,7 +1274,7 @@ body {
   text-shadow: 0 0 3px var(--nik-ground), 0 0 8px var(--nik-ground), 0 0 18px var(--nik-ground);
 }
 
-.nik-text h2 {
+.nik-text h1 {
   margin: 0;
   border: 0;
   padding: 0;
@@ -2717,4 +2717,62 @@ details.study-card {
   .home-code.markdown-body pre.diagnostic code,
   .safe-tile .home-code.markdown-body pre.diagnostic,
   .study-used code { font-size: 13px; }
+}
+
+/* The evening by the fire on the home page: the same warm dark in every theme. */
+:root .nik.nik-evening {
+  --nik-ground: #1d0f08;
+  --nik-panel: rgb(38 20 11 / 0.88);
+  --nik-ink: #f7e7cd;
+  --nik-soft: #d8bd9a;
+  --nik-line: rgb(247 231 205 / 0.18);
+  --nik-accent: #ffc98a;
+  --nik-bar: #f0935a;
+}
+
+.nik-evening .nik-stage {
+  height: clamp(420px, min(78vh, 128vw), 860px);
+}
+
+.nik-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 40px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 18px clamp(1rem, 4vw, 3rem) 22px;
+}
+
+.nik-line > div:first-child {
+  flex: 1 1 320px;
+}
+
+.nik-line h2 {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font-size: clamp(1.2rem, 2.4vw, 1.5rem);
+  line-height: 1.2;
+}
+
+.nik-line p {
+  max-width: 62ch;
+  margin-top: 0.4rem;
+}
+
+.nik-line a {
+  color: var(--nik-accent);
+}
+
+/* The buttons keep their place before the room is there. */
+.nik-line #nik-tools {
+  margin: 0 -15px;
+}
+
+.nik-line #nik-tools[hidden] {
+  display: flex !important;
+  visibility: hidden;
 }

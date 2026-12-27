@@ -1,0 +1,12 @@
+error[NK2305]: `text` is changed here, but `written` may point into its data and is used later.
+  --> tests/a_text_changed_under_the_view_of_its_bytes_read_as_text.nika:6:2
+   |
+ 5 | 	let written = text.bytes[1..].text() catch { return }
+   |      ------- `written` is a view into `text`
+ 6 | 	text.push_str("d")
+   |  ^^^^ `text` changes here
+ 7 | 	println(written)
+   |          ------- `written` is used here, after the change
+   |
+   = help: Use `written` before this change, or take a copy of it with `written.clone()` before the change.
+1 change to data a view still to be used may point into

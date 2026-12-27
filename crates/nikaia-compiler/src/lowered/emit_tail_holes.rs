@@ -127,7 +127,7 @@ impl EmitState {
         if holes.is_empty() { return Ok(beside); }
         planned.changed.sort();
         let hole_type = if facts.plain { format!("{}<{}>", self.rust_option(), returned) } else { nikaia_std::block::Text::from(returned.to_string()) };
-        let mut held = EmitTailHoles { on: true, facts: TailHoles { holes: holes, ..facts.clone() }, returned: nikaia_std::block::Text::from(returned.to_string()), filling: true, done: if answers { String::from("break '__nikaia_filled") } else if throws_ { String::from("return Ok(())") } else { String::from("return") }, count: 0, broken: false, hole: 0, placed: EmitOut::empty(), fill: None, lead: None };
+        let mut held = EmitTailHoles { on: true, facts: TailHoles { holes, ..facts.clone() }, returned: nikaia_std::block::Text::from(returned.to_string()), filling: true, done: if answers { String::from("break '__nikaia_filled") } else if throws_ { String::from("return Ok(())") } else { String::from("return") }, count: 0, broken: false, hole: 0, placed: EmitOut::empty(), fill: None, lead: None };
         planned.holes = held.clone();
         planned.open = true;
         if answers { planned.label = String::from("'__nikaia_turn"); }
@@ -412,7 +412,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_tail_hole(&self, walk: &mut EmitWalk, out: &mut EmitOut, boxed: bool, built: &str) {
+    pub(crate) fn emit_tail_hole(&self, walk: &mut EmitWalk, out: &mut EmitOut, boxed: bool, built: &str, end: &str) {
         let within = walk.here_block && built != "new";
         let reused = if boxed && walk.owned_tree { nikaia_std::index::or(self.facts.tree_slots.get(&walk.tail.holes.hole), || -1) } else { -1 };
         if reused >= 0 {
@@ -421,7 +421,7 @@ impl EmitState {
             out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused));
             return;
         }
-        if boxed { out.push(&format!("nikaia_std::block::Boxed::{}{}(", built, if within { "_in" } else { "" })); }
+        if boxed { out.push(&format!("nikaia_std::block::Boxed::{}{}{}(", built, if within { "_in" } else { "" }, end)); }
         out.append(&walk.tail.holes.placed.clone());
         if boxed { out.push(&if within { String::from(", __here)") } else { String::from(")") }); }
     }

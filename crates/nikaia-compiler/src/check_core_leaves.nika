@@ -993,7 +993,13 @@ fn check_core_a_kept_value[H: CheckHost](
 					// **Its first read is a copy too** (#1031): it was still
 					// code run in place when the read was checked, so nothing
 					// marked it, and a second use would read a moved value.
-					if check_core_a_kept_let_lambda(state, world, host, want, params, named, span) {
+					// So is each further read of it in the same list or tuple
+					// (#5663), whose elements are all checked before the first
+					// keeps it.
+					let local: i64 = state.binding(named)?.id ?? -1
+					let is_lambda = state.facts.let_lambdas.contains_key(local)
+					if check_core_a_kept_let_lambda(state, world, host, want, params, named, span)
+						|| is_lambda {
 						state.facts.kept_fn_copies.insert(id_of(value) as i64)
 					}
 				}
@@ -1719,6 +1725,11 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 	if !state.facts.kept_lambdas.contains_key(node_key(closure)) {
 		check_core_a_lambda_kept_at_its_let(state, world, host, want, closure, span)
 		state.facts.let_kept_lambdas.insert(node_key(closure))
+		// **Where it ran before this use, it ran as the kept value it is**
+		// (#5663).
+		for (arg, between) in state.flow.lambda_runs.remove(node_key(closure)) ?? [] {
+			state.a_kept_value_run(arg, between)
+		}
 		state.code_is_kept_as(want, closure)
 		if !state.facts.lambda_params_by_use.contains_key(node_key(closure)) {
 			state.facts.lambda_params_by_use.insert(node_key(closure), params.clone())

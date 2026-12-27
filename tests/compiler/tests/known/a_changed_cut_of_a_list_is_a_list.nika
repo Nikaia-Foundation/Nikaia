@@ -1,0 +1,9 @@
+// Known defect: A cut of a list bound with `let mut` is taken for a text: `push` is refused as `String::push` (#5347)
+
+fn main() throws {
+	let mut o: Vec[i64] = [1, 2, 3]
+	o.push(4)
+	let mut v = o[0..<1]
+	v.push(5)
+	println(f"{v.len()}")
+}
