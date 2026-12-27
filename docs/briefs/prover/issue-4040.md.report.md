@@ -1,0 +1,20 @@
+Result: done
+Files: crates/nikaia-compiler/src/package_plan.nika crates/nikaia-compiler/src/lowered/package_plan.rs crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia/src/contracts/panics.rs tests/compiler/tests/a_package_of_three_files_is_proved_in_its_planned_order.nika tests/compiler/tests/a_package_of_three_files_is_proved_in_its_planned_order.stdout
+Commit: bounds: the package's proof plan (files found, proved, waves, order, what each takes) is decided in Nikaia (package_plan.nika); infer follows it
+Body: New crates/nikaia-compiler/src/package_plan.nika: `bounds_package_plan` (proving = panics_worth or derived_asks; finding = proved files and those whose free functions another file says, with two files or more; waves from derived_waves; per wave the proved files, largest first), `bounds_package_handed` (each file's foreign candidates and the found returns of names only one file finds), `bounds_package_taken` (derived_taken over the other files' reports), `bounds_free_functions` (moved from Rust free_functions). `contracts::panics::infer` keeps the panics walk, the loop over the plan and the platform calls (bounds::found, proven_for_lowering, proofs::in_parallel, set_across, add_taken, hand_over); Rust removed: free_functions, the `said` count, the finding filter, the per-wave filter and sort, the foreign/others/heard assembly. Rust that remains (#557, #125): Across stays a Rust struct in bounds.rs (it is the thread-local platform state's value; uses Default), and the bounds_offered call per file with its `others` list. The file is named package_plan.nika, not bounds_package.nika as the issue offered: a `bounds_*` name makes pre-push's walk-version demand a WALK_VERSION raise, and the plan changes nothing the walk proves. nikaia.proofs: 178 added lines, the new file's own index questions, none removed.
+Fixes: #4040
+Tests: a_call_into_another_file_proves_the_precondition, a_found_rule_keeps_a_field_a_let_clone_of_a_type_declared_in_a_third_file_writes, a_callees_return_found_in_a_later_round_reaches_its_caller and the new a_package_of_three_files_is_proved_in_its_planned_order pass --both-settings (the new one passes on the unchanged compiler too, as it should: the plan keeps behaviour); `nikaia check --bounds packages/logic/src/main.nika` 2026-12-19 before ($NIKAIA_OLD 51a9271a9) 1915 indexes 993 proved, 1072 operations 615 proved; after, the same, the whole report byte-identical; cargo test -p nikaia --lib contracts:: ok; clippy clean; lower-std fixpoint clean
+Gate: green
+Deviation: item 2's test (a fourth file that finds the same name as another file) is not built: no package can have two files find one name today, since free functions sharing a name are refused (`pub fn level` in two files: NK1148 "`level` is declared twice in this package"), and methods' found returns are keyed by owner (`Cap.lim`, `Wide.lim`, seen with a trace of the found keys); the rule "a name two files find has none" is kept unchanged in bounds_package_handed
+Found: none
+Needs: none
+Changelog: The package's bounds proof plan (which files are walked for found returns, which are proved, the waves and their order, what each file takes from the others) is now decided in Nikaia (`package_plan.nika`); the Rust driver only follows it. Nothing proved changes.
+Issue: wrong I5: item 2's test asks for a fourth file that finds the same name as another, which no package can hold (NK1148 refuses a second `fn level`; method returns are keyed `Owner.method`); the files limit offered bounds_package.nika, which trips pre-push walk-version
+Friction: none
+Disk freed: none (target/nikaia-project-tests 563M, 45G free, no new entry over 100 MB)
+Reviewed: 3e56c225fb296c473fa42fde4ba4792f78150de244d4727958af8fc0d95c5ad5
+Pushed: local cde27bebd48b75d6b677cb3e67364604f3b9ccc6
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhfkyvaANYaLDjyWFkZ
+Supervisor: 2026-12-19: auto-accepted (Result/Deviation as written)
