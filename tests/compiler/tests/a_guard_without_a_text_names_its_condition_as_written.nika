@@ -1,0 +1,38 @@
+// Known defect: A guard without a text names its condition in lowered Rust in the parse error (#4897)
+//
+// The message of a failed `if(cond)` names the condition as the source wrote
+// it (Part II 10.8, ADR-grammar-syntax-v1 D14): a property, a cast to a rule's
+// type, a lambda, brackets, a condition over two lines, text with an escape.
+grammar G {
+	entry rule property -> String = s:text(alpha1) if(s.bytes.len() > 2) eof -> { s.clone() }
+	entry rule cast -> i64 = n:Small[i64] eof -> { n }
+	rule Small[T] -> T = d:dec[i64](digit+) if(d as T < 5 as T) -> { d as T }
+	entry rule lambda -> String = s:text(alpha1) if(s.scalars.all(fn(c) { c != 'x' })) eof -> {
+		s.clone()
+	}
+	entry rule lines -> String = s:text(alpha1) if((s.is_empty() || s.bytes.len() > 2)
+			&& s != "a\"b") eof -> { s.clone() }
+	entry rule named -> String = s:text(alpha1) if(s.bytes.len() > 2, "three letters") eof -> {
+		s.clone()
+	}
+}
+
+fn first_line(said: String) -> String {
+	let mut g = String()
+	g.push_str(said.lines().next() ?? "")
+	return g
+}
+
+fn main() throws {
+	println(G::property("ab") catch { first_line(f"{error}") })
+	println(G::property(Bytes("ab".bytes().collect())) catch { first_line(f"{error}") })
+	let cast = G::cast("7") catch {
+		println(first_line(f"{error}"))
+		0
+	}
+	println(cast)
+	println(G::lambda("axb") catch { first_line(f"{error}") })
+	println(G::lines("ab") catch { first_line(f"{error}") })
+	println(G::named("ab") catch { first_line(f"{error}") })
+	println(G::property("abc"))
+}

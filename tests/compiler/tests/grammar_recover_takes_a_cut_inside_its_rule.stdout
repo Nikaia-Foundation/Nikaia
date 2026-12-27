@@ -6,6 +6,7 @@ at most 2 at line 1, column 23
    1 | { let 1; let x; let 3; let 2; }
                              ^
 in stmt
+in item 3
 in block
 refused: 0
 taken: 1 null 2

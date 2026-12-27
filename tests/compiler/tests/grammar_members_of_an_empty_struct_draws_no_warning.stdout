@@ -1,0 +1,6 @@
+read
+the member `a` names no field at line 1, column 4
+   1 | {a:1}
+          ^
+at $
+in read__Empty

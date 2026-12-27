@@ -1686,6 +1686,8 @@ pub enum Pattern {
 	},
 	/// `if(cond)`, `if(cond, "a deeper indentation")`: matches nothing, and
 	/// fails the alternative where `cond` is false (ADR-grammar-syntax-v1 D14).
+	/// `expected` is the text given, or, from the numbering on
+	/// (`node_numbers.nika`), the condition as written in backticks.
 	Guard {
 		cond: Expr,
 		expected: String?,

@@ -584,7 +584,7 @@ impl EmitState {
 			let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, arg_key)
 			let in_an_option = before == "Some("
 				&& self.facts.lent_args.contains(arg_key)
-				&& self.emit_arg_opening(world, callee, null, i) == ""
+				&& self.emit_arg_opening(world, callee, null, i, arg_key) == ""
 			if !made && !in_an_option {
 				continue
 			}
@@ -1050,10 +1050,9 @@ impl EmitState {
 			if hoisted.contains(i) {
 				let mut one = EmitOut::empty()
 				self.emit_code_arg(world, walk, one, host, args[i], depth, flow, scope)
-				lets.push(f"let __nikaia_arg{i} = ")
-				lets.append(one)
-				lets.push("; ")
-				out.push(f"__nikaia_arg{i}")
+				let node = node_key(args[i])
+				let opening = self.emit_code_opening(node)
+				self.emit_arg_bound_ahead(lets, out, one, opening, i, node)
 			} else {
 				self.emit_code_arg(world, walk, out, host, args[i], depth, flow, scope)
 			}
@@ -1079,6 +1078,10 @@ impl EmitState {
 		// **What it takes as a view or `mut` is lent to it** (ADR-views-v5
 		// D2, D20, #1134), as to a named function's parameter.
 		let change = self.facts.mut_args.contains(node)
+		if !change && self.facts.code_option_args.contains_key(node) {
+			self.emit_code_option_arg(world, walk, out, host, arg, depth, flow, scope)
+			return
+		}
 		if change && self.facts.reborrowed_args.contains(node) {
 			out.push("&mut *")
 		} else if change {
@@ -1103,6 +1106,75 @@ impl EmitState {
 			out.push(" }")
 		}
 		out.push(after)
+	}
+
+	/// How a `T?` of its own opens at the `ref T?` of code it is handed to;
+	/// empty at any other parameter.
+	fn emit_code_opening(ref self, node: i64) -> String {
+		let want = self.facts.code_option_args.get(node) ?? return ""
+		return emit_arg_opening_of(want)
+	}
+
+	/// **An argument at a `ref T?` of code** (#5062) is the option of a view,
+	/// as at a named call: `Some(&v)`, `None`, `(o).as_ref()`.
+	fn emit_code_option_arg[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		arg: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if emit_arg_is_null(arg) {
+			out.push("None")
+			return
+		}
+		let node = node_key(arg)
+		let lent = self.facts.lent_args.contains(node) && !self.facts.views_handed_on.contains(node)
+		let (before, after) = emit_leaf_wrapped(self.facts.nullable_args, node)
+		if before != "" {
+			// **A plain value put into the option is lent inside it.**
+			let looser = lent && emit_arg_binds_looser_than_a_borrow(arg)
+			out.push(before)
+			if lent {
+				out.push("&")
+			}
+			if looser {
+				out.push("(")
+			}
+			self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
+			if looser {
+				out.push(")")
+			}
+			out.push(after)
+			return
+		}
+		// **A read of a map or a list, or a name bound to one, is an option
+		// of a view already**, and so is an option handed on as it is: only a
+		// run may be a view of its list there (#5498).
+		let read = self.emit_arg_a_held_read(arg)
+			|| (lent
+					&& (self.emit_arg_a_map_read(arg)
+							|| self.facts.flat_reads.contains(node)
+							|| self.facts.map_gets.contains(node)))
+		let mut how = self.emit_code_opening(node)
+		if self.emit_stmt_a_kept_name(world, walk, arg) {
+			how = ""
+		} else if read || (!lent && how == emit_run_opening()) {
+			how = emit_opening_past_a_read(how)
+		} else if !lent {
+			how = ""
+		}
+		if how != "" {
+			out.push("(")
+		}
+		self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
+		if how != "" {
+			out.push(f"){how}")
+		}
 	}
 
 	/// **A call of a field that holds a function**, written through the field:

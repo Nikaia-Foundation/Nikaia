@@ -265,12 +265,19 @@ pub fn pattern_tokens(p: ref ModelPattern) -> Vec[Tok] {
 			out.push(Tok::Punct("@", false))
 			out.push(Tok::Ident(id.clone()))
 		}
-		ModelPattern::Recover(b, body, sync_) => {
+		ModelPattern::Recover(b, body, sync_, make) => {
 			binding_tokens(out, b)
 			out.push(Tok::Ident("recover"))
 			let mut inner = pattern_tokens(body)
 			inner.push(Tok::Punct(",", false))
 			append(inner, pattern_tokens(sync_))
+			match make {
+				m => {
+					inner.push(Tok::Punct(",", false))
+					append(inner, m)
+				}
+				null => {}
+			}
 			out.push(Tok::Group("(", inner))
 		}
 		ModelPattern::Peek(q, b) => {
