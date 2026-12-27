@@ -1,0 +1,1 @@
+Fact: Tests and the gate | Running `nikaia test --project tests/compiler` with an older binary from `target/bins/` for a fails-before run can rewrite the checked-in `tests/compiler/nikaia.contracts`; one run with the current binary afterwards puts it back (2026-12-27, seen with 4dd836d5bc8f on dfe174ca34).
