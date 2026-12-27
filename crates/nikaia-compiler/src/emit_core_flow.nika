@@ -2653,7 +2653,7 @@ impl EmitState {
 		// box where it names a child's fatal type (`supervised`).
 		let mut handler_takes: String = f"Err({bound}) => "
 		if passing.len() > 0
-			&& (call_callee_name(world.words, world.aliases, guarded_expr) ?? "")
+			&& (call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded_expr) ?? "")
 			== "supervisor::run" {
 			let unless = emit_unless_handed(supervised, "&error")
 			out.push(f"{pad}Err(nikaia_std::supervisor::Stopped::Handed(error)){unless} => {leave} Err(error.into()),\n")
@@ -2844,7 +2844,7 @@ impl EmitState {
 		handler: ref Block,
 	) -> Vec[String] {
 		let mut out: Vec[String] = []
-		let name = call_callee_name(world.words, world.aliases, guarded) ?? return out
+		let name = call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded) ?? return out
 		let mut arriving: Vec[String] = []
 		let own = self.own_contracts.functions.get(name)
 		if own != null {
@@ -3642,7 +3642,7 @@ impl EmitState {
 				}
 				key
 			},
-			else => (call_callee_name(world.words, world.aliases, guarded) ?? return false).clone(),
+			else => (call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded) ?? return false).clone(),
 		}
 		let mut set: Vec[String] = []
 		let own = self.own_contracts.functions.get(name)
@@ -3682,7 +3682,7 @@ impl EmitState {
 		let key: String = match guarded {
 			Expr::MethodCall { receiver, .. } => self.facts.method_callees[node_key(receiver)]?.clone()
 				?? "",
-			else => call_callee_name(world.words, world.aliases, guarded) ?? "",
+			else => call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded) ?? "",
 		}
 		if self.own_contracts.functions.contains_key(key) {
 			return []

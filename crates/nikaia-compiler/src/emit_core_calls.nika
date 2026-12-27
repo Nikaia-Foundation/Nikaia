@@ -2541,6 +2541,7 @@ impl EmitState {
 		let pausing = call_pausing_key(
 			world.words,
 			world.aliases,
+			self.facts.bound_calls,
 			self.own_contracts,
 			world.library,
 			func,
@@ -2581,6 +2582,7 @@ impl EmitState {
 			&& (fails_here || !call_can_fail(
 				world.words,
 				world.aliases,
+				self.facts.bound_calls,
 				self.own_contracts,
 				world.library,
 				self.described,
@@ -2603,7 +2605,11 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = pausing != null && self.closes_a_pausing_cycle(scope.function, pausing ?? "")
+		let boxed = pausing != null && match self.facts.bound_calls.get(node_key(func)) {
+			// Which type's function it is, nothing says here (#5871).
+			key => self.method_closes_a_pausing_cycle(scope.function, type_last_segment(key)),
+			null => self.closes_a_pausing_cycle(scope.function, pausing ?? ""),
+		}
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -2642,6 +2648,7 @@ impl EmitState {
 			let sent = self.emit_call_sent_result(world, walk, host, node_key(func), call_can_fail(
 				world.words,
 				world.aliases,
+				self.facts.bound_calls,
 				self.own_contracts,
 				world.library,
 				self.described,
@@ -2664,12 +2671,12 @@ impl EmitState {
 		}
 		// **A dependency's sum becomes this crate's** (#3007): its `catch`
 		// and its `?` read the sum written here.
-		let written = call_written_name(world.words, func)
-		if written != null {
-			let name = unaliased_in(world.aliases, written ?? "")
-			let mut opened = self.dependency_sum_opened(world, name)
+		let asked = call_asked_name(world.words, world.aliases, self.facts.bound_calls, func)
+			?? ""
+		if asked != "" {
+			let mut opened = self.dependency_sum_opened(world, asked)
 			if opened == "" {
-				opened = self.dependency_sum_opened(world, f"{name}::new")
+				opened = self.dependency_sum_opened(world, f"{asked}::new")
 			}
 			out.push(opened)
 		}
@@ -2689,14 +2696,15 @@ impl EmitState {
 			&& (code_fails || call_can_fail(
 				world.words,
 				world.aliases,
+				self.facts.bound_calls,
 				self.own_contracts,
 				world.library,
 				self.described,
 				func,
 			)) {
 				let mut boxes = code_fails
-				if !boxes && written != null {
-					boxes = self.fails_in_the_box(world, unaliased_in(world.aliases, written ?? ""))
+				if !boxes && asked != "" {
+					boxes = self.fails_in_the_box(world, asked)
 				}
 				if boxes {
 					out.push(self.box_into_channel(world, scope))

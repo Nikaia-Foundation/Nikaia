@@ -640,6 +640,9 @@ pub struct CheckFacts {
 	/// **The method a call resolves to by its receiver's type** (#842), by the
 	/// receiver's node, as the ledger keys it (`Holder::put`).
 	pub method_callees: collections::BTreeMap[i64, String],
+	/// **The trait's function a call on a type parameter goes to** (#5871), by
+	/// the callee's node: `C::empty()` of `[C: Made]` goes to `Made::empty`.
+	pub bound_calls: collections::BTreeMap[i64, String],
 	/// **The struct a field is read from** (#1573), by the node of the
 	/// field's base: the prover carries outside data through `Type.field`.
 	pub field_owners: collections::BTreeMap[i64, String],
@@ -2275,6 +2278,7 @@ impl CheckFacts {
 			std_receivers: collections::BTreeMap(),
 			wide_calls: collections::BTreeMap(),
 			method_callees: collections::BTreeMap(),
+			bound_calls: collections::BTreeMap(),
 			field_owners: collections::BTreeMap(),
 			outside: ProverOutside::nothing(),
 			declared: collections::BTreeMap(),

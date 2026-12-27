@@ -2525,7 +2525,10 @@ fn check_core_stmt_let[H: CheckHost](
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
-	if ty != null && (check_core_stmt_expects_a_lambda(value) || check_simd_a_call(world, value)) {
+	if ty != null
+		&& (check_core_stmt_expects_a_lambda(value)
+			|| check_simd_a_call(world, value)
+			|| check_core_call_asks_its_place(world, value)) {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		state.flow.lambda_expected = written_ty(world.words, world.here.aliases, t)
 	}
@@ -5171,7 +5174,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		state.parts_a_view_keeps(world, into, value)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
-	if op == null && check_simd_wanted(world, value, into) != null {
+	if op == null && check_core_call_wanted(world, value, into) != null {
 		state.flow.lambda_expected = into.clone()
 	}
 	if op == null {
@@ -7640,7 +7643,7 @@ fn check_core_stmt[H: CheckHost](
 					&& check_core_stmt_expects_a_lambda(expr) {
 					wanted.clone()
 				} else {
-					check_simd_wanted(world, expr, state.expected)
+					check_core_call_wanted(world, expr, state.expected)
 				}
 				// **Code it hands back is of that type and kept**, as a
 				// `return`'s is (Part I 5.3, #4910, #5056, #5427).

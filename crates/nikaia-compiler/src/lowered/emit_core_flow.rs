@@ -1332,7 +1332,7 @@ impl EmitState {
         }
         let leave = if flow.breaks_to >= 0 { format!("break '__nikaia_caught_{}", flow.breaks_to) } else { String::from("return") }; #[allow(clippy::redundant_locals)] let passing = passing; #[allow(unused_mut, clippy::redundant_locals)] let mut supervised = supervised;
         let mut handler_takes: String = format!("Err({}) => ", bound); #[allow(clippy::redundant_locals)] let passing = passing; #[allow(unused_mut, clippy::redundant_locals)] let mut supervised = supervised;
-        if !passing.is_empty() && nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded_expr), || "".into()) == "supervisor::run" {
+        if !passing.is_empty() && nikaia_std::index::or(call_callee_name(world.words, world.aliases, &self.facts.bound_calls, guarded_expr), || "".into()) == "supervisor::run" {
             let unless = emit_unless_handed(&supervised, "&error");
             out.push(&format!("{}Err(nikaia_std::supervisor::Stopped::Handed(error)){} => {} Err(error.into()),\n", pad, unless, leave));
             if supervised.is_empty() { handler_takes = format!("Err(nikaia_std::supervisor::Stopped::Escalated({})) => ", bound); }
@@ -1421,7 +1421,7 @@ impl EmitState {
     }
     pub(crate) fn fatal_passing(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, guarded: &Expr, handler: &Block) -> Vec<String> {
         let mut out: Vec<String> = vec![];
-        let name = match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return out };
+        let name = match call_callee_name(world.words, world.aliases, &self.facts.bound_calls, guarded) { Some(__nikaia_value) => __nikaia_value, None => return out };
         let mut arriving: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
         if own.is_some() {
@@ -1813,7 +1813,7 @@ impl EmitState {
                 if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
                 key
             },
-            _ => nikaia_std::block::Text::from(match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false }.to_string()),
+            _ => nikaia_std::block::Text::from(match call_callee_name(world.words, world.aliases, &self.facts.bound_calls, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false }.to_string()),
         };
         let mut set: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
@@ -1844,7 +1844,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "".into()) },
-            _ => nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded), || "".into()),
+            _ => nikaia_std::index::or(call_callee_name(world.words, world.aliases, &self.facts.bound_calls, guarded), || "".into()),
         };
         if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return vec![]; }
         let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
@@ -1881,8 +1881,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple133701| {
-        let (name, spelled) = __nikaia_tuple133701;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple133797| {
+        let (name, spelled) = __nikaia_tuple133797;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

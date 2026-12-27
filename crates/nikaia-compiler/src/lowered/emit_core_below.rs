@@ -413,7 +413,7 @@ impl EmitWalk {
 
 impl EmitState {
     pub(crate) fn options_of(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Vec<ConfigContract> {
-        let name = match call_written_name(world.words, func) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+        let mut __nikaia_slot_0 = None; let name = match *nikaia_std::index::get(&self.facts.bound_calls, &(node_key(func))) { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => match call_written_name(world.words, func) { Some(__nikaia_value) => __nikaia_slot_0.insert(__nikaia_value).as_str(), None => return vec![] } };
         let constructor = format!("{}::new", name);
         if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&name)) {
             let found = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
@@ -433,7 +433,7 @@ impl EmitState {
         match expr {
             Expr::Select(arms, id, _, within, _, raced) => {
                 let within = nikaia_std::boxed::open(within); let id = *id; let raced = *raced;
-                let mut joined: Vec<String> = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, &emit_arm_values(arms));
+                let mut joined: Vec<String> = call_joined_throws(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &emit_arm_values(arms));
                 if raced && self.facts.race_first_ok.contains(&(id.get() as i64)) { joined = vec![String::from("task::AllFailed")]; }
                 if raced && within.is_some() && !nikaia_std::list::contains(&joined, &"task::TimedOut") { joined.push(String::from("task::TimedOut")); }
                 Some(joined)
@@ -476,7 +476,7 @@ impl EmitState {
             },
             Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.caught_callee(world, inner) },
             Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.caught_callee(world, inner) },
-            _ => return call_callee_name(world.words, world.aliases, expr),
+            _ => return call_callee_name(world.words, world.aliases, &self.facts.bound_calls, expr),
         }
     }
     pub(crate) fn caught_channel_is_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
@@ -513,7 +513,7 @@ impl EmitState {
         match each {
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                let key = call_pausing_key(world.words, world.aliases, &self.own_contracts, world.library, func);
+                let key = call_pausing_key(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, func);
                 if key.is_some() { return true; }
             },
             Expr::MethodCall { receiver, .. } => {
@@ -537,7 +537,7 @@ impl EmitState {
         for _ in 0..depth { out.push("    "); }
     }
     pub(crate) fn keeping_callee(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Option<String> {
-        let name = match emit_written_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let name = match call_asked_name(world.words, world.aliases, &self.facts.bound_calls, func) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&name)) {
             if emit_ledger_takes_a_keep(&self.own_contracts, &name) { return Some(name); }
             return None;

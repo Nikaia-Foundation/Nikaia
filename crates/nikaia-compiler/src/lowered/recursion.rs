@@ -239,7 +239,6 @@ pub(crate) fn rec_line(starts: &[i64], at: i64) -> i64 {
 pub(crate) fn rec_plain_type(ty: &str) -> bool { is_whole_number(ty) || ty == "f64" || ty == "f32" || ty == "bool" || ty == "char" || ty == "()" }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, unit: i64, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, inner: &mut collections::BTreeSet<String>) -> RecFunction {
     let mut out = RecFunction { key: String::from(""), unit, at: item.span.start as i64, public: false, params: vec![], types: vec![], fixed: vec![], pauses: false, answers: !answers.is_empty(), drops: String::from(""), sites: vec![], opaque: vec![], loops: vec![] };
     match &item.node {
@@ -281,7 +280,18 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
                 let calls = match called { Some(__nikaia_value) => __nikaia_value, None => return out };
                 let mut met: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for site in walk.sites.iter() { met.insert(nikaia_std::block::Text::from(site.callee.to_string())); }
-                for callee in calls.resolved.iter() { if around.bodies.contains(nikaia_std::index::as_text(&callee)) && !met.contains(nikaia_std::index::as_text(&callee)) { rec_edge(&mut walk, nikaia_std::block::Text::from(callee.to_string())); } }
+                for callee in calls.resolved.iter() {
+                    if around.bodies.contains(nikaia_std::index::as_text(&callee)) && !met.contains(nikaia_std::index::as_text(&callee)) { rec_edge(&mut walk, nikaia_std::block::Text::from(callee.to_string())); }
+                    let (owner, method) = match callee.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if !own.traits.contains_key(nikaia_std::index::as_text(&owner)) { continue; }
+                    for target in nikaia_std::index::or(match *nikaia_std::index::get(&own.implementations, owner) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || collections::BTreeSet::new().into()) {
+                        let answer = format!("{}::{}", target, method);
+                        if around.bodies.contains(nikaia_std::index::as_text(&answer)) && !met.contains(nikaia_std::index::as_text(&answer)) { rec_edge(&mut walk, answer); }
+                    }
+                }
                 for callee in calls.in_a_task.resolved.iter() { if around.bodies.contains(nikaia_std::index::as_text(&callee)) && !met.contains(nikaia_std::index::as_text(&callee)) { rec_edge(&mut walk, nikaia_std::block::Text::from(callee.to_string())); } }
                 for field in calls.fields_called.iter() { if !met.contains(nikaia_std::index::as_text(&field)) { rec_edge(&mut walk, nikaia_std::block::Text::from(field.to_string())); } }
                 if calls.unanswered > walk.by_name && walk.opaque.is_empty() { walk.opaque.push(RecOpaque { said: String::from("a call the checker did not resolve"), at: out.at, value: false }); }

@@ -425,6 +425,18 @@ fn rec_function(
 					if around.bodies.contains(callee) && !met.contains(callee) {
 						rec_edge(walk, callee.clone())
 					}
+					// `C::f()` of a type parameter's bound (#5871) goes to
+					// each type's own.
+					let (owner, method) = callee.rsplit_once("::") ?? continue
+					if !own.traits.contains_key(owner) {
+						continue
+					}
+					for target in own.implementations[owner]?.clone() ?? collections::BTreeSet() {
+						let answer = f"{target}::{method}"
+						if around.bodies.contains(answer) && !met.contains(answer) {
+							rec_edge(walk, answer)
+						}
+					}
 				}
 				for callee in calls.in_a_task.resolved {
 					if around.bodies.contains(callee) && !met.contains(callee) {

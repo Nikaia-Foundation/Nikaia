@@ -149,7 +149,88 @@ fn callee_named(
 	if name == "Shared" || name == "SharedMut" || name == "Locked" {
 		return null
 	}
+	// **A function of a type parameter's bound** (#5871) is asked elsewhere,
+	// as a method through a bound is: the type checker knows which parameter
+	// is meant and files what the call reaches.
+	if functions_of_a_bound(names, name, own, library, items).len() > 0 {
+		return Callee::Method
+	}
 	return Callee::Opaque(name)
+}
+
+/// **What `C::f` of a type parameter `C` may name** (Part I 4.7, #5871): the
+/// ledger's key, `Made::f`, for each bound of a parameter of that name this
+/// file declares whose trait declares `f`, each once; empty for any other name.
+fn functions_of_a_bound(
+	names: ref winnow_grammar::InternerContext,
+	name: String,
+	own: ref Ledger,
+	library: ref Ledger,
+	items: ref Vec[Spanned[Item]],
+) -> Vec[String] {
+	let mut found: Vec[String] = []
+	let (parameter, member) = name.split_once("::") ?? return found
+	if member.contains("::") {
+		return found
+	}
+	for item in items {
+		match item.node {
+			Item::Fn { generics, .. } => functions_a_bound_declares(
+				names,
+				generics,
+				parameter,
+				member,
+				own,
+				library,
+				found,
+			),
+			Item::Impl { generics, bounds, methods, .. } => {
+				functions_a_bound_declares(names, generics, parameter, member, own, library, found)
+				functions_a_bound_declares(names, bounds, parameter, member, own, library, found)
+				for method in methods {
+					match method.node {
+						Item::Fn { generics: inner, .. } => functions_a_bound_declares(
+							names,
+							inner,
+							parameter,
+							member,
+							own,
+							library,
+							found,
+						),
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+/// The same for the bounds of one list of parameters.
+fn functions_a_bound_declares(
+	names: ref winnow_grammar::InternerContext,
+	generics: ref Vec[GenericParam],
+	parameter: String,
+	member: String,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut found: Vec[String],
+) {
+	for generic in generics {
+		if names.resolve(generic.name) != parameter {
+			continue
+		}
+		for bound in generic.bounds {
+			let declared = names.resolve(bound)
+			let methods = own.traits[declared] ?? library.traits[declared] ?? continue
+			let key = f"{declared}::{member}"
+			if methods.contains(member) && !found.contains(key) {
+				found.push(key)
+			}
+		}
+	}
 }
 
 /// **`panic` stops; it does not pause and touches nothing outside the program**

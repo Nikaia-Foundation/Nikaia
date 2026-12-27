@@ -62,7 +62,44 @@ pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, written: Str
     }
     if names_a_variant(names, &name, own, library, items) { return None; }
     if name == "Shared" || name == "SharedMut" || name == "Locked" { return None; }
+    if !functions_of_a_bound(names, &name, own, library, items).is_empty() { return Some(Callee::Method); }
     Some(Callee::Opaque(Some(name)))
+}
+
+pub(crate) fn functions_of_a_bound(names: &winnow_grammar::InternerContext, name: &str, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Vec<String> {
+    let mut found: Vec<String> = vec![];
+    let (parameter, member) = match name.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return found };
+    if member.contains("::") { return found; }
+    for item in items.iter() {
+        match &item.node {
+            Item::Fn { generics, .. } => { functions_a_bound_declares(names, generics, parameter, member, own, library, &mut found); },
+            Item::Impl { generics, bounds, methods, .. } => {
+                functions_a_bound_declares(names, generics, parameter, member, own, library, &mut found);
+                functions_a_bound_declares(names, bounds, parameter, member, own, library, &mut found);
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { generics: inner, .. } => { functions_a_bound_declares(names, inner, parameter, member, own, library, &mut found); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    found
+}
+
+pub(crate) fn functions_a_bound_declares(names: &winnow_grammar::InternerContext, generics: &[GenericParam], parameter: &str, member: &str, own: &Ledger, library: &Ledger, found: &mut Vec<String>) {
+    for generic in generics.iter() {
+        if names.resolve(generic.name) != parameter { continue; }
+        for bound in generic.bounds.iter() {
+            let bound = *bound;
+            let declared = names.resolve(bound);
+            let methods = match *nikaia_std::index::get(&own.traits, declared) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.traits, declared) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+            let key = format!("{}::{}", declared, member);
+            if methods.contains(nikaia_std::index::as_text(&member)) && !nikaia_std::list::contains(&found, &key) { found.push(key); }
+        }
+    }
 }
 
 pub(crate) fn a_stop(name: Option<&str>, code: &collections::BTreeMap<String, bool>) -> bool {

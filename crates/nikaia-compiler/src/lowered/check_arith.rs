@@ -455,9 +455,27 @@ impl CheckState {
             self.flow.unknown_said += 1;
             return;
         }
-        let shown = arith_shown(&written_expression(world.words, expr));
         self.flow.unknown_said += 1;
+        if self.a_function_of_a_parameter(world, expr, span) { return; }
+        let shown = arith_shown(&written_expression(world.words, expr));
         self.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}` is.", shown), vec![String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_function_of_a_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> bool {
+        let segments = match expr {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+                Expr::Path(parts, _) => parts,
+                _ => return false,
+            } },
+            _ => return false,
+        };
+        if segments.len() != 2 { return false; }
+        let parameter: String = format!("{}", world.words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false }));
+        let member: String = format!("{}", world.words.resolve(match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false }));
+        if !self.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) { return false; }
+        self.nothing_says_what_a_parameter_can_do(&parameter, "function", &member, span);
+        true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
