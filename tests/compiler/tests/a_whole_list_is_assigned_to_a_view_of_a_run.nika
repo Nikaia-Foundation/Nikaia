@@ -12,11 +12,12 @@ struct Bag {
 
 impl Bag {
 	fn count(ref self) -> i64 {
+		let all: ref Array[String] = self.items
 		let mut q: ref Array[String]? = null
 		if self.name == "bag" {
 			q = self.items
 		}
-		return q?.len() ?? 0
+		return (q?.len() ?? 0) + all.len()
 	}
 }
 
@@ -84,6 +85,47 @@ fn chosen() throws {
 	println(f"{first.len()} {q.len()} {may?.len() ?? 0} {v.len()} {w.len()}")
 }
 
+struct Part { name: String }
+
+/// A choice of values under a view of one hands nothing over either.
+fn chosen_whole() throws {
+	let a = Part { name: "a" }
+	let b = Part { name: "b" }
+	let p: ref Part = if a.name == "b" { a } else { b }
+	println(f"{p.name} {a.name} {b.name}")
+}
+
+/// A `T?` a test proved not `null` stays where it is.
+fn proved() throws {
+	let bag = Bag { name: "bag", items: [], more: ["x", "y"] }
+	let v: Vec[String]? = ["a"]
+	let mut may: ref Array[String]? = null
+	let mut q: ref Array[String] = bag.items
+	if bag.more != null {
+		may = bag.more
+		q = bag.more
+		let first: ref Array[String]? = bag.more
+		let second: ref Array[String] = bag.more
+		println(f"{first?.len() ?? 0} {second.len()}")
+	}
+	println(f"{may?.len() ?? 0} {q.len()}")
+	if v != null {
+		may = v
+		q = v
+	}
+	println(f"{may?.len() ?? 0} {q.len()} {v?.len() ?? 0}")
+}
+
+/// A `mut` parameter is looked at, and changed once the views are done.
+fn grow(mut v: Vec[i64]) -> i64 {
+	let q: ref Array[i64] = v
+	let mut r: ref Array[i64] = v[0..0]
+	r = v
+	let n = q.len() + r.len()
+	v.push(n)
+	return v.len()
+}
+
 /// Both lists stay the caller's: a name that views a run keeps nothing.
 fn longer(a: Vec[String], b: Vec[String]) -> i64 {
 	let mut q: ref Array[String] = a
@@ -101,4 +143,8 @@ fn main() throws {
 	let a = ["a"]
 	let b = ["b", "c"]
 	println(f"{longer(a, b)} {a.len()} {b.len()}")
+	chosen_whole()
+	proved()
+	let mut v = [1, 2]
+	println(f"{grow(v)} {v[2]}")
 }

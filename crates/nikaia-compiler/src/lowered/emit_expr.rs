@@ -91,6 +91,7 @@ impl EmitState {
         let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&at), || -1);
         if how >= 0 {
             let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two("Some(", ")") } else { emit_two("", "") };
+            if self.facts.run_option_results.contains(&at) && self.emit_expr_run_put_back(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
             match node {
                 Expr::Variable(name, _) => {
                     let name = *name;
@@ -155,6 +156,16 @@ impl EmitState {
         self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)?;
         if at != walk.uncopied && self.facts.kept_fn_copies.contains(&at) && !self.facts.kept_functions.contains_key(&at) { out.push(".clone()"); }
         Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_expr_run_put_back<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+        if out.buf.ends_with("Some(&") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some(&"), || "").to_string()); } else if out.buf.ends_with("Some(") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some("), || "").to_string()); } else { return Ok(false); }
+        out.push("std::convert::identity(");
+        self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+        out.push(&emit_run_opening());
+        Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -319,7 +330,9 @@ impl EmitState {
             out.take_lend();
             out.push("(");
             self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
-            out.push(&format!("){}", emit_run_whole()));
+            let opened = self.facts.lent_reads.contains(&node_key(node));
+            out.push(")");
+            out.push(&if opened { emit_run_opening() } else { emit_run_whole() });
             return Ok(());
         }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;

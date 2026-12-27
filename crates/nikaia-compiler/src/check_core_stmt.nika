@@ -942,6 +942,141 @@ fn check_core_stmt_a_whole_run_viewed(found: ref Ty, want: ref Ty) -> bool sync 
 	}
 }
 
+/// Whether a `let` declares a view of a run, or one that may be absent.
+fn check_core_stmt_a_run_declared(world: ref CheckWorld, ty: ref Type?) -> bool sync {
+	let written = ty ?? return false
+	return match written_ty(world.words, world.here.aliases, written) {
+		Ty::Nullable(run) => slice_element(run) != null,
+		run => slice_element(run) != null,
+	}
+}
+
+/// **A whole list or array assigned to a place that holds a view of a run is
+/// lent** (ADR-views-v5 D11, #5061), as a `let` that declares one lends it:
+/// `q = v`, a `T?` of one, and each arm of a choice. True where nothing is
+/// handed over. The place watches what it is lent (`lent_fields`), and a cut
+/// too: `q = v[0..]` over a `q` that was `null`.
+fn check_core_stmt_a_run_assigned(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+	into: ref Ty,
+) -> bool sync {
+	let run: ref Ty = match into {
+		Ty::Nullable(inner) => inner,
+		else => into,
+	}
+	if slice_element(run) == null {
+		return false
+	}
+	let node = node_key(value)
+	match value {
+		Expr::Index { index: Expr::Range { .. }, .. } => {
+			if check_core_places_a_local_lent(state, world, value) {
+				state.facts.lent_fields.insert(node)
+			}
+			return false
+		},
+		else => {},
+	}
+	if check_core_stmt_a_run_opened(state, value, found, into) {
+		state.facts.run_option_results.insert(node)
+		state.facts.lent_fields.insert(node)
+		return true
+	}
+	if !check_core_stmt_a_name_or_field(value) && !check_core_stmt_a_place(state, value) {
+		return state.lent_run_choice(world, value, into)
+	}
+	if !check_core_stmt_a_whole_run_viewed(found, into) {
+		return false
+	}
+	// A `T?` is opened to the option of a view of the run.
+	let optional = match found {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+	if optional {
+		state.facts.run_option_results.insert(node)
+	}
+	// A map's read is the option of a view already, and a `T?` a test proved
+	// not `null` is read as a view of what it holds.
+	if !state.flow.map_read_sites.contains(node)
+		&& !state.facts.narrowed_reads.contains_key(node) {
+		state.facts.lent_reads.insert(node)
+	}
+	state.facts.lent_fields.insert(node)
+	return true
+}
+
+/// `c.run = v` of a list this body owns, where `run` is a `ref Array[T]`:
+/// refused (`NK1179`).
+fn check_core_stmt_a_run_in_a_field(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	found: ref Ty,
+	into: ref Ty,
+	span: ref Span,
+) -> bool sync {
+	let (base, field) = match target {
+		Expr::Field { base, name, .. } => (node_key(base), name),
+		else => return false,
+	}
+	let run: ref Ty = match into {
+		Ty::Nullable(inner) => inner,
+		else => into,
+	}
+	let held: ref Ty = match found {
+		Ty::Nullable(inner) => inner,
+		else => found,
+	}
+	let owns_it = match held {
+		Ty::Named { name, view, .. } => !view && (name == "Vec" || name == "List"),
+		else => false,
+	}
+	if slice_element(run) == null || !owns_it {
+		return false
+	}
+	let owner: String = state.facts.field_owners.get(base)?.clone() ?? return false
+	state.a_run_this_body_owns(owner, world.words.resolve(field), found.text(), span)
+	return true
+}
+
+/// Whether a read is written as the option of a view of a list or an array,
+/// where the option of a view of its run is wanted (#5061): `m.get(k)`, and a
+/// `T?` a test proved not `null`.
+fn check_core_stmt_a_run_opened(
+	state: ref CheckState,
+	value: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+) -> bool sync {
+	let run: ref Ty = match want {
+		Ty::Nullable(inner) => inner,
+		else => return false,
+	}
+	let node = node_key(value)
+	return match found {
+		Ty::Nullable(held) => state.facts.map_gets.contains(node)
+			&& check_core_stmt_a_list_under_a_run(held, run),
+		else => state.facts.narrowed_reads.contains_key(node)
+			&& check_core_stmt_a_whole_run_viewed(found, run),
+	}
+}
+
+/// Whether a list or an array, or a view of one, holds what a view of a run
+/// views.
+fn check_core_stmt_a_list_under_a_run(held: ref Ty, run: ref Ty) -> bool sync {
+	let item = slice_element(run) ?? return false
+	return match held {
+		Ty::Named { name, args, .. } => (name == ARRAY || name == "Vec" || name == "List")
+			&& args.len() >= 1
+			&& args[0].fits(item),
+		else => false,
+	}
+}
+
 /// A call of a function or a method.
 fn check_core_stmt_a_call(value: ref Expr) -> bool sync {
 	return match value {
@@ -2325,10 +2460,14 @@ fn check_core_stmt_let[H: CheckHost](
 	if dies_here {
 		check_core_stmt_value_unused(state, value)
 	}
-	if over_part == 0 && !a_view_of_self && !ignored_place {
+	// **Nor is one a `let` declares a view of its run** (ADR-views-v5 D11,
+	// #5061): `let q: ref Array[T] = self.items` looks at what it holds.
+	let over_a_run = check_core_stmt_a_name_or_field(value)
+		&& check_core_stmt_a_run_declared(world, ty)
+	if over_part == 0 && !a_view_of_self && !ignored_place && !over_a_run {
 		check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound")
 	}
-	if !ignored_place {
+	if !ignored_place && !over_a_run {
 		check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound")
 	}
 	// **An arm whose part goes to a name the body keeps takes it out of its
@@ -2505,7 +2644,7 @@ fn check_core_stmt_let[H: CheckHost](
 		let key = f"{current}::{world.words.resolve(names[0])}"
 		check_core_places_stored(state, world, host, value, key)
 	}
-	if !ignored_place {
+	if !ignored_place && !over_a_run {
 		state.a_narrowed_read_given_up(value)
 	}
 	// **A name bound to a map read is a view of the map** (#297).
@@ -2582,6 +2721,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// **An element or a field read off a place under a `ref T` is a view of
 	// it** (ADR-views-v5 D5, #613).
 	let mut element_view = 0
+	let mut arms_lent = false
 	if names.len() == 1 && ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let want = written_ty(world.words, world.here.aliases, t)
@@ -2599,8 +2739,15 @@ fn check_core_stmt_let[H: CheckHost](
 			element_view = 3
 		}
 		// **A choice of places is lent arm by arm** (#5055), as under a field.
-		if element_view == 0 && state.lent_choice_viewed(world, value, found, want) != null {
-			element_view = 3
+		// Nothing is handed over there (#5061).
+		if element_view == 0
+			&& (state.lent_choice_viewed(world, value, found, want) != null
+					|| state.lent_run_choice(world, value, want)) {
+						element_view = 3
+						arms_lent = true
+					}
+		if check_core_stmt_a_run_opened(state, value, found, want) {
+			state.facts.run_option_results.insert(node_key(value))
 		}
 	}
 	// **A name bound to `s.bytes` is the view** (ADR-320 D11): nothing is
@@ -2671,12 +2818,12 @@ fn check_core_stmt_let[H: CheckHost](
 		&& found != a_string_type()
 		&& found != Ty::Nullable(a_string_type())
 		&& state.lent_choice_of_places(world, value, found)
-	if lent_choice {
+	if lent_choice || arms_lent {
 		check_core_stmt_lent_names(state, world, names)
 	}
 	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
 		check_core_stmt_lent_let(state, world, names, span)
-	} else if lent_choice {
+	} else if lent_choice || arms_lent {
 		// Lent arm by arm above.
 	} else if over_part == 1 && state.takes_away(world, found) {
 		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
@@ -4912,7 +5059,9 @@ fn check_core_stmt_assign[H: CheckHost](
 	if op == null {
 		// `field = xs` of a `mut xs` gives it away as `let` does (#4432); a
 		// cut's write copies.
-		if !cut_write {
+		let lent_run = check_core_stmt_a_name_or_field(value)
+			&& check_core_stmt_a_whole_run_viewed(found, into)
+		if !cut_write && !lent_run {
 			check_core_a_mut_parameter_given_away(state, world, host, value, span, "assigned")
 		}
 		check_core_a_kept_lambda(state, world, host, into, value, span)
@@ -4994,6 +5143,11 @@ fn check_core_stmt_assign[H: CheckHost](
 	}
 	// **A `let mut` is followed through what straight-line code assigns it**.
 	state.assigned_followed(world, target, op, value)
+	// **A list the body owns does not go into a field that views one** (ADR-179
+	// D2, #5061), as at the literal that makes the struct.
+	if op == null && check_core_stmt_a_run_in_a_field(state, world, target, found, into, span) {
+		return check_core_stmt_unit()
+	}
 	// **What is assigned is given to the place** (ADR-collections-v4 D39).
 	if op == null && !cut_write {
 		// **Into a name that holds a view, a read through a `ref` parameter
@@ -5001,7 +5155,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		let lent = check_core_stmt_a_name(target)
 			&& into.is_a_view()
 			&& state.lent_views_assigned(world, value, found)
-		if lent {
+		if check_core_stmt_a_run_assigned(state, world, value, found, into) {
+			// Nothing is handed over: the list stays, and the name looks at it.
+		} else if lent {
 			found = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
 		} else {
 			let to: String = if check_core_stmt_an_index(target) {

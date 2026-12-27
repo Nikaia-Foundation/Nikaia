@@ -36,6 +36,7 @@ pub(crate) struct KeepsWalk {
     pub(crate) grown: collections::BTreeSet<String>,
     pub(crate) declared_views: collections::BTreeSet<i64>,
     pub(crate) view_lists: collections::BTreeSet<String>,
+    pub(crate) run_views: collections::BTreeSet<String>,
     pub(crate) last_walks: collections::BTreeMap<i64, CheckLastWalk>,
     pub(crate) literals: collections::BTreeMap<String, String>,
     pub(crate) bytes_of: collections::BTreeMap<String, String>,
@@ -45,7 +46,7 @@ pub(crate) struct KeepsWalk {
 
 pub fn uses_in(body: &Block, interner: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger) -> Uses {
     let grown = grown_text_of(interner, body);
-    let mut walk = KeepsWalk { uses: Uses { kept: collections::BTreeSet::new(), passed: vec![] }, aliases: collections::BTreeMap::new(), views: collections::BTreeMap::new(), grown, declared_views: collections::BTreeSet::new(), view_lists: collections::BTreeSet::new(), last_walks: check_last_walks(interner, body), literals: collections::BTreeMap::new(), bytes_of: collections::BTreeMap::new(), held: collections::BTreeMap::new(), parts: collections::BTreeMap::new() };
+    let mut walk = KeepsWalk { uses: Uses { kept: collections::BTreeSet::new(), passed: vec![] }, aliases: collections::BTreeMap::new(), views: collections::BTreeMap::new(), grown, declared_views: collections::BTreeSet::new(), view_lists: collections::BTreeSet::new(), run_views: collections::BTreeSet::new(), last_walks: check_last_walks(interner, body), literals: collections::BTreeMap::new(), bytes_of: collections::BTreeMap::new(), held: collections::BTreeMap::new(), parts: collections::BTreeMap::new() };
     keeps_block_from(body, 0, context.hands_back_its_last || context.returns_a_view, interner, &mut *holes_of, context, own, library, &mut walk);
     walk.uses
 }
@@ -139,6 +140,14 @@ pub(crate) fn keeps_a_taking_walk(stmt: &Spanned<Stmt>, interner: &winnow_gramma
 pub(crate) fn keeps_statement(stmt: &Stmt, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     match stmt {
         Stmt::Assign { target: Expr::Index { index: __nikaia_box0, .. }, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; },
+        Stmt::Assign { target: Expr::Variable(bound, _), op: None, value } if { let bound = *bound; walk.run_views.contains(nikaia_std::index::as_text(&(interner.resolve(bound)))) } => {
+            let bound = *bound;
+            let name: String = nikaia_std::block::Text::from(interner.resolve(bound).to_string());
+            let reached = reached_of(value, interner, context, own, library, &walk, true);
+            alias(nikaia_std::block::Text::from(name.to_string()), &reached, &mut walk.aliases);
+            let viewed = keeps_viewed_of(value, interner, context, own, library, &walk);
+            alias(name, &viewed, &mut walk.views);
+        },
         Stmt::Assign { value, .. } => {
             hand_over(value, interner, &mut &mut *holes_of, context, own, library, walk);
             walk.uses.kept.extend(keeps_viewed_of(value, interner, context, own, library, &walk));
@@ -184,9 +193,10 @@ pub(crate) fn keeps_statement(stmt: &Stmt, interner: &winnow_grammar::InternerCo
                     _ => { },
                 }
                 if names.len() == 1 && keeps_a_list_of_views((ty).as_ref(), interner) { walk.view_lists.insert(nikaia_std::block::Text::from(interner.resolve(*bound).to_string())); } else { walk.view_lists.remove(nikaia_std::index::as_text(&(interner.resolve(*bound)))); }
+                if names.len() == 1 && keeps_a_view_of_a_run((ty).as_ref(), interner) { walk.run_views.insert(nikaia_std::block::Text::from(interner.resolve(*bound).to_string())); } else { walk.run_views.remove(nikaia_std::index::as_text(&(interner.resolve(*bound)))); }
             } } } }
             if ty.is_some() { keeps_lent_into_declared(value, match ty { Some(__nikaia_value) => __nikaia_value, None => return }, interner, context, own, library, &walk.parts, &mut walk.declared_views); }
-            if mutable {
+            if mutable && !keeps_a_view_of_a_run((ty).as_ref(), interner) {
                 for name in reached_of(value, interner, context, own, library, &walk, false) { if !context.lent.contains(nikaia_std::index::as_text(&name)) { walk.uses.kept.insert(nikaia_std::block::Text::from(name.to_string())); } }
                 if names.len() == 1 && walk.grown.contains(nikaia_std::index::as_text(&(interner.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
                     match given_cut_source(value, interner) {
@@ -379,6 +389,11 @@ pub(crate) fn keeps_lent_into_declared(expr: &Expr, ty: &Type, interner: &winnow
 pub(crate) fn keeps_a_list_of_views(ty: Option<&Type>, interner: &winnow_grammar::InternerContext) -> bool {
     let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
     !declared.is_view && !declared.is_nullable && !declared.is_tuple && declared.generics.len() == 1 && unsafe { nikaia_std::proven::read(&declared.generics, (0) as usize) }.is_view && !unsafe { nikaia_std::proven::read(&declared.generics, (0) as usize) }.is_nullable && interner.resolve(declared.name) == "Vec"
+}
+
+pub(crate) fn keeps_a_view_of_a_run(ty: Option<&Type>, interner: &winnow_grammar::InternerContext) -> bool {
+    let declared = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+    declared.is_view && declared.generics.len() == 1 && interner.resolve(declared.name) == ARRAY
 }
 
 #[allow(clippy::too_many_arguments)]

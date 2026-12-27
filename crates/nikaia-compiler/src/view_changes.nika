@@ -4687,7 +4687,7 @@ fn vc_stored_in(
 		Stmt::Let { names, value, .. } => {
 			if top && names.len() == 1 {
 				holder = ask.names.resolve(names[0]).clone()
-				vc_lent_parts(value, ask, parts)
+				vc_lent_part(value, ask, parts)
 			}
 			if !top {
 				for name in names {
@@ -4696,8 +4696,15 @@ fn vc_stored_in(
 			}
 		}
 		Stmt::Assign { target, value, .. } => {
+			// The value itself, where it is lent to a view of a run (#5061).
 			holder = (root_of(ask.names, target) ?? "").clone()
-			vc_lent_parts(value, ask, parts)
+			match value {
+				// `q = m.get(k)` looks at what `m` holds.
+				Expr::MethodCall { receiver, .. } if ask.lent_fields.contains(node_key(value)) => {
+					parts.push(receiver.clone())
+				}
+				else => vc_lent_part(value, ask, parts),
+			}
 		}
 		Stmt::Expr(expr) => {
 			match expr {

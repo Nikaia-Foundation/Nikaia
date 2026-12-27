@@ -2531,7 +2531,7 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
         Stmt::Let { names, value, .. } => {
             if top && names.len() == 1 {
                 holder = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-                vc_lent_parts(value, ask, &mut parts);
+                vc_lent_part(value, ask, &mut parts);
             }
             if !top {
                 for name in names.iter() {
@@ -2542,7 +2542,13 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
         },
         Stmt::Assign { target, value, .. } => {
             holder = nikaia_std::block::Text::from(nikaia_std::index::or(root_of(ask.names, target), || "".into()).to_string());
-            vc_lent_parts(value, ask, &mut parts);
+            match value {
+                Expr::MethodCall { receiver, .. } if ask.lent_fields.contains(&node_key(value)) => {
+                    let receiver = nikaia_std::boxed::open(receiver);
+                    parts.push(receiver.clone());
+                },
+                _ => { vc_lent_part(value, ask, &mut parts); },
+            }
         },
         Stmt::Expr(expr) => {
             match expr {

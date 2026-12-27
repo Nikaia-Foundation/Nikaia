@@ -159,6 +159,10 @@ impl EmitState {
 			} else if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else {
 				emit_two("", "")
 			}
+			if self.facts.run_option_results.contains(at)
+				&& self.emit_expr_run_put_back(world, walk, out, host, node, depth, flow, scope) {
+				return
+			}
 			match node {
 				Expr::Variable(name, _) => {
 					// **A proved view of a value that copies, where the value
@@ -277,6 +281,34 @@ impl EmitState {
 			&& !self.facts.kept_functions.contains_key(at) {
 			out.push(".clone()")
 		}
+	}
+
+	/// **A list's `T?` a test proved not `null`, put back into a `ref Array[T]?`**
+	/// (#5061): the option as it is, opened to the option of a view of the run.
+	/// The `Some(` its slot asked for is already written, and its `)` follows.
+	/// False where nothing asked for one.
+	fn emit_expr_run_put_back[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if out.buf.ends_with("Some(&") {
+			out.buf = (out.buf.strip_suffix("Some(&") ?? "").clone()
+		} else if out.buf.ends_with("Some(") {
+			out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
+		} else {
+			return false
+		}
+		out.push("std::convert::identity(")
+		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+		out.push(emit_run_opening())
+		return true
 	}
 
 	/// A narrowed read of `name`, by the checker's flags in `how`: 1 copied,
@@ -594,12 +626,15 @@ impl EmitState {
 			return
 		}
 		// **A list's `T?` handed back into a `ref Array[T]?`** (#4201): the
-		// same, for the option of a view of the run.
+		// same, for the option of a view of the run. A `T?` place lent there is
+		// opened first (#5061).
 		if self.facts.run_option_results.contains(node_key(node)) {
 			out.take_lend()
 			out.push("(")
 			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
-			out.push(f"){emit_run_whole()}")
+			let opened = self.facts.lent_reads.contains(node_key(node))
+			out.push(")")
+			out.push(if opened { emit_run_opening() } else { emit_run_whole() })
 			return
 		}
 		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
