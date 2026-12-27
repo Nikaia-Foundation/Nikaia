@@ -5830,9 +5830,9 @@ pub(crate) fn prover_movers_change(stmts: &[&Stmt], exprs: &[&Expr], path: &str,
             Expr::MethodCall { receiver, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
-                if on == path { !any_holds_path(args, path, words) } else if !path_within(path, &on) { false } else {
+                if on == path { !any_lends_path(args, path, words) } else if !path_within(path, &on) { false } else {
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, path, words)
+                    prover_lends_receiver(state, program, words, callee) && !any_lends_path(args, path, words)
                 }
             },
             _ => false,
@@ -5852,7 +5852,7 @@ pub(crate) fn prover_list_path_changed(stmt: &Stmt, list: &str, state: &ProverSt
                 let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                 if on == list || !path_within(list, &on) { false } else {
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, list, words)
+                    prover_lends_receiver(state, program, words, callee) && !any_lends_path(args, list, words)
                 }
             },
             _ => false,
@@ -6910,8 +6910,9 @@ pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, state: &
             let callee = match outside_source_named(func, words) { Some(__nikaia_value) => __nikaia_value, None => return expression_says(expr, seek, words) };
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-                let whole = is_variable(arg, base, words) || nikaia_std::index::or(path_of(arg, words), || "".into()) == base;
-                if holds_path(arg, base, words) && (!whole || prover_arg_may_change(state, &callee, i as i64)) { return true; }
+                let given = uncut(arg);
+                let whole = is_variable(given, base, words) || nikaia_std::index::or(path_of(given, words), || "".into()) == base;
+                if holds_path(given, base, words) && (!whole || prover_arg_may_change(state, &callee, i as i64)) { return true; }
             } } } }
             false
         },
@@ -8128,7 +8129,7 @@ pub(crate) fn prover_keeps_rule(stmt: &Stmt, b: &str, owner: &str, paths: &[Stri
                     let receiver = nikaia_std::boxed::open(receiver);
                     let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    if on == b && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_holds_path(args, p, words) } else if on == p { !counted && !any_holds_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, p, words) }
+                    if on == b && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_lends_path(args, p, words) } else if on == p { !counted && !any_lends_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(state, program, words, callee) && !any_lends_path(args, p, words) }
                 },
                 _ => false,
             };

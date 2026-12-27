@@ -15121,12 +15121,12 @@ fn prover_movers_change(
 			Expr::MethodCall { receiver, args, .. } => {
 				let on = path_of(receiver, words) ?? ""
 				if on == path {
-					!any_holds_path(args, path, words)
+					!any_lends_path(args, path, words)
 				} else if !path_within(path, on) {
 					false
 				} else {
 					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-					prover_lends_receiver(state, program, words, callee) && !any_holds_path(
+					prover_lends_receiver(state, program, words, callee) && !any_lends_path(
 						args,
 						path,
 						words,
@@ -15165,7 +15165,7 @@ fn prover_list_path_changed(
 					false
 				} else {
 					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-					prover_lends_receiver(state, program, words, callee) && !any_holds_path(
+					prover_lends_receiver(state, program, words, callee) && !any_lends_path(
 						args,
 						list,
 						words,
@@ -17305,8 +17305,11 @@ fn prover_changes_here(
 			// A path handed whole is lent as a name is (#3159): `cap(self.mask)`
 			// changes `self.mask` only where `cap` takes it `mut`.
 			for (i, arg) in args.iter().enumerate() {
-				let whole = is_variable(arg, base, words) || (path_of(arg, words) ?? "") == base
-				if holds_path(arg, base, words)
+				// So is a cut of it (#5682).
+				let given = uncut(arg)
+				let whole = is_variable(given, base, words)
+					|| (path_of(given, words) ?? "") == base
+				if holds_path(given, base, words)
 					&& (!whole || prover_arg_may_change(state, callee, i as i64)) {
 					return true
 				}
@@ -19540,14 +19543,14 @@ fn prover_keeps_rule(
 					let on = path_of(receiver, words) ?? ""
 					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
 					if on == b && callee.starts_with(f"{owner}::") {
-						!any_holds_path(args, p, words)
+						!any_lends_path(args, p, words)
 					} else if on == p {
 						// A method on the list itself is judged below.
-						!counted && !any_holds_path(args, p, words)
+						!counted && !any_lends_path(args, p, words)
 					} else if !path_within(p, on) {
 						false
 					} else {
-						prover_lends_receiver(state, program, words, callee) && !any_holds_path(
+						prover_lends_receiver(state, program, words, callee) && !any_lends_path(
 							args,
 							p,
 							words,

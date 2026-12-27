@@ -128,6 +128,7 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_gramma
             let key = match shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(nikaia_std::block::Text::from(key.to_string()));
         },
+        Expr::Index { base, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let base = nikaia_std::boxed::open(base); elements_key(shape, base, words) },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             let key = match elements_key(shape, base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };

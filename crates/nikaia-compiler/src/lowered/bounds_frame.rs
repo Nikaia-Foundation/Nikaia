@@ -1180,10 +1180,45 @@ pub(crate) fn fields_forget(names: &collections::BTreeSet<String>, scan: &mut Fi
 }
 
 #[inline(always)]
+pub(crate) fn fields_lent(value: &Expr, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
+    let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
+    items_lent(value, words, &mut places);
+    if places.is_empty() { return; }
+    for part in check_visit_preorder(value) { fields_lent_cut(part, words, scan); }
+    for block in check_visit_expr_blocks(value) { for stmt in block.stmts.iter() { for part in check_visit_stmt(&stmt.node) { fields_lent_cut(part, words, scan); } } }
+}
+
+pub(crate) fn fields_lent_cut(part: &Expr, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
+    let list = match part {
+        Expr::Index { base, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let base = nikaia_std::boxed::open(base); uncut(base) },
+        _ => return,
+    };
+    match list {
+        Expr::Field { base: owner, name, .. } => {
+            let owner = nikaia_std::boxed::open(owner); let name = *name;
+            let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            fields_mark_element(owner, &text, words, scan);
+            fields_lose(&text, scan);
+        },
+        _ => {
+            let inner = match fields_element_of(list, words, &scan) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if scan.recording {
+                scan.changed.insert(nikaia_std::block::Text::from(inner.to_string()));
+                let past = fields_deep_of(list, words, &scan);
+                if past.is_some() { scan.deep.insert(nikaia_std::index::or(past, || "".into())); }
+            }
+            fields_lose(&fields_last(&inner), scan);
+        },
+    }
+}
+
+#[inline(always)]
 pub(crate) fn fields_stmt(stmt: &Stmt, words: &winnow_grammar::InternerContext, scan: &mut FieldsScan) {
     match stmt {
-        Stmt::Let { names, ty, value, .. } => {
+        Stmt::Let { names, ty, value, mutable, mut_names, .. } => {
+            let mutable = *mutable;
             fields_expr(value, words, scan);
+            if mutable || mut_names.contains(&true) { fields_lent(value, words, scan); }
             for n in names.iter() {
                 let n = *n;
                 scan.typed.remove(nikaia_std::index::as_text(&(words.resolve(n))));
@@ -1344,6 +1379,17 @@ pub(crate) fn fields_expr(expr: &Expr, words: &winnow_grammar::InternerContext, 
                     fields_expr(owner, words, scan);
                 },
                 _ => {
+                    match uncut(receiver) {
+                        Expr::Field { base: owner, name, .. } => {
+                            let owner = nikaia_std::boxed::open(owner); let name = *name;
+                            let text = words.resolve(name);
+                            if writes_a_value(called, args.len() as i64).is_some() {
+                                fields_write(text, scan);
+                                fields_mark_element(owner, text, words, scan);
+                            } else if fields_reorders(called) { fields_mark_element(owner, text, words, scan); }
+                        },
+                        _ => { },
+                    }
                     if scan.recording && (!keeps_length(called) || fields_reorders(called) || writes_a_value(called, args.len() as i64).is_some()) {
                         let named = fields_element_of(receiver, words, &scan);
                         if named.is_some() { scan.changed.insert(nikaia_std::block::Text::from(nikaia_std::index::or(named.as_deref(), || "").to_string())); }

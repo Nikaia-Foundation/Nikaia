@@ -1,0 +1,37 @@
+error[NK1300]: `assert(xs[0] == 1)` is not proved: it is not a comparison of whole numbers the prover reads.
+   --> tests/an_assert_of_an_element_ends_at_a_write_through_a_cut.nika:11:2
+    |
+ 11 | 	assert(xs[0] == 1)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(xs[0] == 1)` is not proved: it is not a comparison of whole numbers the prover reads.
+   --> tests/an_assert_of_an_element_ends_at_a_write_through_a_cut.nika:19:2
+    |
+ 19 | 	assert(xs[0] == 1)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(xs[0] == 1)` is not proved: it is not a comparison of whole numbers the prover reads.
+   --> tests/an_assert_of_an_element_ends_at_a_write_through_a_cut.nika:26:2
+    |
+ 26 | 	assert(xs[0] == 1)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(xs[0] == 1)` is not proved: it is not a comparison of whole numbers the prover reads.
+   --> tests/an_assert_of_an_element_ends_at_a_write_through_a_cut.nika:33:2
+    |
+ 33 | 	assert(xs[0] == 1)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+4 type errors

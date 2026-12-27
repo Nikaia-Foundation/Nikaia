@@ -309,7 +309,8 @@ fn shape_of(
 }
 
 /// **The key of the elements of `expr`, a list**: a root's name, an alias's
-/// key, and `key[]` for an element of a list of lists.
+/// key, and `key[]` for an element of a list of lists. A cut's elements are
+/// the list's own (#5682).
 fn elements_key(
 	shape: ref BodyShape,
 	expr: ref Expr,
@@ -324,6 +325,7 @@ fn elements_key(
 			let key = shape.aliases.get(name) ?? return null
 			return key.clone()
 		},
+		Expr::Index { base, index: Expr::Range { .. }, .. } => elements_key(shape, base, words),
 		Expr::Index { base, .. } => {
 			let key = elements_key(shape, base, words) ?? return null
 			f"{key}[]"
