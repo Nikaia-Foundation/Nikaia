@@ -70,7 +70,7 @@ pub fn trust_analyse_package(package: ref Vec[ref Parsed], library: ref compiler
 pub fn trust_analyse_package_checked(
 	package: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 ) -> Trust {
 	return trust_join(package, -1, library, checked)
 }
@@ -80,7 +80,7 @@ pub fn trust_analyse_package_checked(
 pub fn trust_analyse_checked(
 	parsed: ref Parsed,
 	library: ref compiler::Ledger,
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 ) -> Trust {
 	return trust_join([parsed], -1, library, checked)
 }
@@ -101,8 +101,8 @@ pub fn trust_analyse_in(
 fn trust_checked(
 	package: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
-) -> Vec[check::Checked] {
-	let (_, checked, _) = contracts::infer_package_with(package, [], [], [], library, true, false)
+) -> Vec[Checked] {
+	let (_, checked, _) = infer_package_with(package, [], [], [], library, true, false)
 	return checked
 }
 
@@ -112,7 +112,7 @@ fn trust_join(
 	package: ref Vec[ref Parsed],
 	own: i64,
 	library: ref compiler::Ledger,
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 ) -> Trust {
 	let mut reasons: Vec[TrustReason] = []
 	let mut roots: Vec[TrustRoot] = []

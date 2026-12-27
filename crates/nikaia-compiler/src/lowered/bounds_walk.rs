@@ -6847,7 +6847,7 @@ pub(crate) fn bounding_read_changed(expr: &Expr, changed: &BoundsChanged, words:
         },
         _ => { },
     }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_children(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { bounding_read_changed(part, changed, words) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_children(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |part| { bounding_read_changed(part, changed, words) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn bounding_compared_sides<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, lhs: &Expr, rhs: &Expr, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<(i64, i64)> {
@@ -13161,7 +13161,7 @@ pub(crate) fn bounding_heights_through(context: &mut BoundsContext, bodies: &[&S
         let mut asked = settled.copy_owned();
         let mut open_bodies: Vec<&Spanned<Item>> = vec![];
         let mut open_keys: Vec<String> = vec![];
-        for (body, key) in bodies.iter().zip(keys.iter()) {
+        for (body, key) in bodies.iter().copied().zip(keys.iter()) {
             if settled.get(nikaia_std::index::as_text(&key)).and_then(|__nikaia_it| __nikaia_it.range.as_ref()).as_ref().and_then(|__nikaia_it| __nikaia_it.hi).is_some() { continue; }
             let first = match match heights.get(nikaia_std::index::as_text(&key)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

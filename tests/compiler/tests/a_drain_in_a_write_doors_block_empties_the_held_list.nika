@@ -1,0 +1,23 @@
+// `drain` on a field of what `Locked::update` lends its block empties the list
+// and leaves it held (ADR-views-v5 D5, #4183): the block's `mut` parameter is
+// the lock's, so nothing is moved out of it.
+
+struct Found { names: Vec[Vec[i64]], n: i64 }
+
+fn main() throws {
+	let held = Locked(Found { names: [[1], [2]], n: 0 })
+	let mut names: Vec[Vec[i64]] = []
+	held.update(fn(mut found) {
+		names = found.names.drain().collect()
+		found.n = names.len()
+	})
+	println(f"{names.len()} {held.get().names.len()} {held.get().n}")
+
+	let list = Locked([3, 4, 5])
+	let mut taken: Vec[i64] = []
+	list.update(fn(mut xs) {
+		taken = xs.drain().collect()
+		xs.push(6)
+	})
+	println(f"{taken.len()} {list.get().len()}")
+}
