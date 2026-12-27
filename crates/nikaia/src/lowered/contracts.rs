@@ -534,7 +534,7 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
         let mut found = self.found_out();
         #[allow(unused_mut)] let (published, mut proofs) = panics_preconditions(ats, ledger, self.units, self.library, &found.checked, self.parallel);
         self.found.update(|held| { (*held).moved_in(&mut found); });
-        self.summaries.update(|kept| { (*kept).keep(ledger, &mut proofs); });
+        self.summaries.update(|kept| { (*kept).keep(&mut proofs); });
         self.ended("requires", started);
         published
     }

@@ -802,7 +802,7 @@ impl compiler::LedgerInferHost for InferHost {
 			self.parallel,
 		)
 		self.found.update(fn(mut held) { held.moved_in(found) })
-		self.summaries.update(fn(mut kept) { kept.keep(ledger, proofs) })
+		self.summaries.update(fn(mut kept) { kept.keep(proofs) })
 		self.ended("requires", started)
 		return published
 	}

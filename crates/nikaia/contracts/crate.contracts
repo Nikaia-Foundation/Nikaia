@@ -738,6 +738,16 @@ touches = []
 throws = []
 signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger]) -> compiler::BoundsFound"
 
+# What a proof taken in place of a walk had counted, counted again
+# (`NIKAIA_PROVER_COUNTS`).
+[fn."prove::count_walk"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(counts: ref compiler::HandedCounts)"
+
 # Whether `text` reads back as a condition over `names`
 # (ADR-prover-stated-facts-v1 D3).
 [fn."prove::reads_back"]

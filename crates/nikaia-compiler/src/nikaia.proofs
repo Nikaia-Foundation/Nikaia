@@ -3943,7 +3943,6 @@ trace 49ABj2n73UBfRI0GOGAGhHG8pP45=/e8wq1aA?=f
 4=wD=Uay%lvT+Xjk!P/*y1jdNsS`D.f66%e2QGmS proved R(h3,h32,c1:1:0:1)
 4?8%bZ[FD0qRvu%P-zL8mVjtSsxNOEhk$8m(4*PT refuted b10.000
 4?9lkVzCcg+B[fIS`+X~)sA))~i4cy*(ktIYPdP# refuted b12.610
-trace 4?J~Rk@oxd8fd8bxZrr{j`KCB7k^]HN?=/6V*!.C
 4?pbCy=3!(56gb4uSQ3N@FzkNM%fg){-YzkdWH@G proved R(h6,h19,c1:1:0:1)
 4?q]^eK[)epw7F5UeBsrQO}!RGLx8VVvy1t?:k^H proved S0[R(h6)|R(h5,h7,c1:1:0:1)]
 4?xRn^=9L/!IS[SnJ_r!qrhE:layJqL-^Zsf@qy) proved R(h3,h6,c1:1:0:1)
@@ -14498,7 +14497,6 @@ X@X%-*(KTv-F+N@mcn2[Ot#6Ri[Zse5s^PzjN:_Z proved R(h15,h39,c1:1:0:1)
 X@skaz4#Cnxx4AM0P7{R:nV0rq7WMTmu{p/pG^`x refuted d0,3,0,-1,0
 X@tF`I=Qy8Lf.ULRhtZ3TI7BIIJ]DI`@]tEce2DX proved R(h0,h34,c1:1:0:1)
 XA[:twwc?__wv8xQS/(Pd%-vr(I*bdfP05l@=`aP proved R(h2,h30,c1:1:0:1)
-XAhsp*`io0CCUg^3MGMjsb7ATE}FmHN-_Zjq]wA~ proved R(h2,h4,c0:1:1:1)
 XAm#k*Gd{9rxgdz0eMFaULvhShLtM[u-ua^-OoDF proved R(h0,h3,c1:1:0:1)
 XApGx?4ouQK(lI#GV!b/i4u:wG-dnwMHBIOhu/rr proved R(h3,h11,h13,c2:1:0:1,c1:1:3:1)
 XB.^k!w^6$qeX`imaKb}ZVVvcKB0*vW./F[5O6?O proved R(h0,h4,h9,c0:1:2:1,c1:1:3:1)
@@ -22637,7 +22635,6 @@ rPSS:OakZ#@#+{=r@XCpvUMZB[/qqIeGJe8@5g]2 proved R(h3,h15,h19,c0:1:2:1,c1:1:3:1)
 trace rPpEn5!qa9V/M*Gzbut:mCMnQ4nk%Ca:b1%lmHZ}
 rQ$iMM48Jq_~tj}og{5EUnWHPuC}m2~rn3cT=9*/ proved R(h7,h11,c1:1:0:1)
 rQED1e0(at+ySG3hmxv?Fg/XGa0W%=JP?tTGGP0- proved R(h10,h15,h20,c0:1:2:1,c1:1:3:1)
-rQMXOm/!.n]*dK?4zU_)2aK{hEERWnqophWH^aN7 invariant check_walk_files.nika:WalkFiles/rules/found/63deaa74d967b845ff2a2d20f1bdd9d30d5d88752c515fce95882291bfa8bcfd length|kinds|places|1|0
 rQS%S)W-HOa9po[kyT_wSGmCOyWT(J1pGjBKV9Gg proved R(h11,h28,c1:1:0:1)
 rQ^hPCTffhbaFp=EAooevM]v*]W$l2DHZ^(Jkze- proved R(h20,h24,c0:1:1:1)
 rQdrx7YEiqfbv-`Pb)+VkdG$:S/59!*s:nH*sW_Z proved S0[R(h6,h15,c1:1:0:1)|R(h5,h16,c0:1:1:1)]
@@ -23236,7 +23233,6 @@ tJ@4T)b}sjmYMYyaBhKMw8AJ/w%TNV6:mM!1ulN^ proved S0[R(h1,h4,h10,c2:1:0:1,c1:1:3:1
 tJaG90T8xmim@O9]~1?w@Z=9w7ur%OR@s/k87.{j unknown fourier-motzkin-3+sv-1
 tJ~y{{pz^#1zsc9]K!9!3!^f$roBCwS}nhU)Sae8 proved R(h5,h43,c1:1:0:1)
 tKO73%ewCqiXpcQ9^_BfFUyy]fYb){WG]=$[(e#x proved S2[R(h72,h23,c1:1:0:1)|S15[R(h72,h54,c1:1:0:1)|R(h8,h24,h56,c2:1:1:1,c0:1:3:1)]]
-tKPHc-_/_mdP$v#CF6fBUdPGY~9k{A^Pq{SqOEJU invariant check_walk_files.nika:WalkFiles/rules/proven/63deaa74d967b845ff2a2d20f1bdd9d30d5d88752c515fce95882291bfa8bcfd length|kinds|places|1|0
 tKeYy_+zs?Lm(}4+83rKE(18g4Ln?5bD%%4TT3T0 proved R(h13,h44,c1:1:0:1)
 tKrz_{6DUk4]DgzuY4g~1t(:?8JniHKP-8J56DG3 proved R(h8,h14,h19,c1:1:0:1,c3:1:2:1)
 trace tKsSBQZ-5hamW^n)E:k:EJFAzU)Aawiia$Xo8e}5

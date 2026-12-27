@@ -1872,17 +1872,20 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: String) -> bool {
 	let mut asked: Vec[String] = []
 	let mut used: Vec[String] = []
 	let mut traced: Vec[String] = []
+	let mut missed: Vec[String] = []
 	let mut named = false
 	for line in recorded.lines() {
 		if line == "r 3" {
 			named = true
 			continue
 		}
-		let missed = line.strip_prefix("m ")
-		if missed != null {
-			if proofs_book_holds(book, missed ?? "") {
+		let lacked = line.strip_prefix("m ")
+		if lacked != null {
+			let key = lacked ?? ""
+			if proofs_book_holds(book, key) {
 				return false
 			}
+			missed.push(key.clone())
 			continue
 		}
 		let trace = line.strip_prefix("t ")
@@ -1920,6 +1923,10 @@ pub fn proofs_keep_recorded(mut t: ProofsThread, recorded: String) -> bool {
 	}
 	for trace in traced {
 		book.traced.insert(trace.clone())
+	}
+	// What is kept over this answer rests on their absence too.
+	for key in missed {
+		book.missed.insert(key.clone())
 	}
 	return true
 }

@@ -2423,6 +2423,17 @@ mod grammar_types_lowered {
 pub use grammar_types_lowered::*;
 
 #[allow(unsafe_code)]
+mod handed_proof_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/handed_proof.rs");
+}
+#[allow(unused_imports)]
+pub use handed_proof_lowered::*;
+
+#[allow(unsafe_code)]
 mod integers_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4267,6 +4278,10 @@ pub mod grammar_types {
     #[allow(unused_imports)]
     pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, members_rule_name, members_value_as, GrammarTypesAsked};
 }
+pub mod handed_proof {
+    #[allow(unused_imports)]
+    pub use super::{HandedCounts, handed_counts, HandedWalk, handed_walk, HandedWhole, HandedProof, HandedAsked, handed_holds};
+}
 pub mod integers {
     #[allow(unused_imports)]
     pub use super::{Integer, integer, integer_of_count, integer_as_count};
@@ -4731,6 +4746,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(handed_proof_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4794,4 +4810,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6b42aab43477504dafc8fde731b718b05fb62030c5140c1d4e35924425b55712";
+pub const LOWERED_DIGEST: &str = "1fb256abf2d45a315ac5614db8ed2d0ac1386ddb78cecc33ecd8f8cddfa42397";

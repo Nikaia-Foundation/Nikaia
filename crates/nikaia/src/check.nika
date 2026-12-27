@@ -880,6 +880,11 @@ impl compiler::CheckWalkedPasses for Host {
 		)
 		let ledgers = [self.own, self.library]
 		let claims: collections::BTreeSet[(i64, i64)] = facts.claims.keys().cloned().collect()
+		// The ledger's proof of this parse, where it answers (#5143).
+		match panics_handed(self.parsed, self.own, self.library, claims, comptimes) {
+			null => {},
+			proved => return proved,
+		}
 		let proved = prove::prove(
 			self.parsed,
 			self.own,

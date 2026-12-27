@@ -16,6 +16,9 @@ pub struct ProveLedgered {
 	pub published: collections::BTreeMap[String, Published],
 	pub asked: collections::BTreeSet[String],
 	pub summaries: collections::BTreeMap[String, Ensured],
+	/// The whole proof, for the unit's check (`handed_proof.nika`); `null`
+	/// for an answer read from the user cache, which holds the rest alone.
+	pub whole: HandedWhole?,
 }
 
 /// **The package's ledger by the words that reach its functions** (ADR-100 D8,
@@ -218,6 +221,7 @@ pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
 		published: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
 		summaries: collections::BTreeMap(),
+		whole: null,
 	}
 	let mut published: String = ""
 	let mut p = Published::nothing()
@@ -402,6 +406,7 @@ test "a file's proof for the ledger reads back as it was written" {
 		published: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
 		summaries: collections::BTreeMap(),
+		whole: null,
 	}
 	let mut stated = Published::nothing()
 	stated.requires.push("i < xs.len()")

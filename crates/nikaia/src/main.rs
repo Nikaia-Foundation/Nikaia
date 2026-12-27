@@ -1573,6 +1573,10 @@ fn prover_counts() {
             "prover: {runs} calls run for claims, {second} claims asked a second time, {divisors} divisors asked, {loop_claims} claims asked through a loop with {loop_queries} loop queries, {searched} invariants searched, {read} read from nikaia.proofs, {unfound} searches found none, {outside} invariants searched outside a build, {} units walked through loops",
             nikaia::bounds::walked_through_loops()
         );
+        eprintln!(
+            "handed: {} of the ledger's proofs taken by the check",
+            nikaia::prove::handed_total()
+        );
     }
 }
 
