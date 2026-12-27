@@ -1,0 +1,171 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/lowering/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+3 steps red: nikaia test of the changed tests, scripts and areas; nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets
+
+nikaia test of the changed tests, scripts and areas
+running 24 tests
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_list_moved_deep_in_a_statement_is_not_dropped_again" (tests/a_list_moved_deep_in_a_statement_is_not_dropped_again.nika) ... ok
+program "a_list_of_views_handed_on_on_one_path_ends_on_the_others" (tests/a_list_of_views_handed_on_on_one_path_ends_on_the_others.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... FAILED
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_judge_reports_a_wrong_model" (tests/solver_judge_reports_a_wrong_model.nika) ... ok
+program "solver_milestones_names_a_lost_file" (tests/solver_milestones_names_a_lost_file.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_split_keeps_a_family_together" (tests/solver_split_keeps_a_family_together.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+
+failures:
+
+--- program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika)
+standard output (- expected, + printed):
+  lowered.rs names a digest: true
++ it is the committed set's: false
+- it is the committed set's: true
+
+test result: FAILED. 23 passed; 1 failed
+
+nikaia run scripts/ledgers.nika -- --check
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+tests/language: build failed
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+tests/page-examples: build failed
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+warning: the build cache could not be updated: failed to create cache directory /tmp/nikaia-scratch-10364-0-230174711/tests/page-examples/target/nikaia/cache/07: No space left on device (os error 28)
+Error: making /tmp/nikaia-scratch-10364-0-230174711/tests/page-examples/target/nikaia/publish: /tmp/nikaia-scratch-10364-0-230174711/tests/page-examples/target/nikaia/publish: No space left on device (os error 28)
+(the work gate not run: it needs the log of a green check)
+
+cargo clippy --all-targets
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+error: failed to write to `/home/user/Nikaia/target/debug/build/nikaia-compiler/d785fc0f22844619/out/rmetaPVfMDk/full.rmeta`: No space left on device (os error 28)
+
+error: could not compile `nikaia-compiler` (lib) due to 1 previous error
+
+3 steps red: nikaia test of the changed tests, scripts and areas; nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+2f912384b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+204fa53f68 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e06996e873 Known defect: a value that holds a list of views is not ended at its last use
+ac25cc0a3a The list-of-views test writes its range with the end excluded
+65fcede509 Merge origin/develop into develop
+cfaa0f48d7 A list moved deep in a statement is not dropped again after it (E0382)
+54f8bad7d6 Known defect: a list moved deep in a statement is dropped again after it (E0382)
+606f43420d Merge origin/develop into develop
+2b135037dc Merge origin/develop into develop
+
+Briefs and reports of this batch (docs/briefs/lowering/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/lowering/issue-5592.md
+/home/user/Nikaia/docs/briefs/lowering/issue-5592.md.report.md
+docs/briefs/lowering/qa/qa-task.md
+docs/briefs/lowering/qa/qa-task.md.report.md
