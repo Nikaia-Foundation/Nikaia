@@ -1,0 +1,75 @@
+// The binding of a walk over the fields of a field's type stands at a field of
+// that type (#5826): its default, its value, its type and its name, whatever
+// the types beside it are.
+struct Deep {
+	c: i64 = 9,
+	t: String = "t",
+}
+
+struct In {
+	a: i64 = 4,
+	word: String = "w",
+	deep: Deep,
+}
+
+struct Other {
+	on: bool = true,
+}
+
+struct Out {
+	one: In,
+	two: Other,
+	n: i64 = 7,
+}
+
+fn count[T: Struct](_value: T) -> i64 {
+	let mut n = 0
+	for _ in T::fields {
+		n += 1
+	}
+	return n
+}
+
+fn show[T: Struct](value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				println(f"{p.name} holds {count(p.of(value))}")
+				for q in s::fields {
+					comptime own = q.name
+					comptime both = f"{p.name}.{q.name}"
+					match q.ty::kind {
+						I64 => {
+							let d = q.default ?? 0
+							println(f"{both} {d + q.of(p.of(value))}")
+						},
+						Text => match q.default {
+							null => println(own),
+							text => println(f"{own} {text} {q.of(p.of(value))}"),
+						},
+						Struct(t) => {
+							println(f"{own} holds {count(q.of(p.of(value)))}, {p.name} {count(p.of(value))}")
+							for r in t::fields {
+								match r.ty::kind {
+									I64 => println(f"{both}.{r.name} {r.default ?? 0}"),
+									else => println(f"{both}.{r.name}"),
+								}
+							}
+						},
+						else => println(both),
+					}
+				}
+			},
+			I64 => println(f"{p.name} {(p.default ?? 0) + p.of(value)}"),
+			else => println(p.name),
+		}
+	}
+}
+
+fn main() throws {
+	show(Out {
+		one: In { a: 1, word: "x", deep: Deep { c: 1, t: "y" } },
+		two: Other { on: false },
+		n: 2,
+	})
+}

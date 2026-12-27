@@ -120,6 +120,29 @@ pub struct CheckUnrolling {
 	pub inner: FieldContract?,
 }
 
+/// **A loop inside the turn of another one** (ADR-304 D8), over the fields of a
+/// type that turn holds or over the same ones again, met by a walk that stands
+/// at none of them: each is a walk of its own.
+pub struct CheckInnerLoop {
+	/// The node of what the loop walks.
+	pub at: i64,
+	/// The inner loop it stands in, `-1` where it is in none.
+	pub within: i64,
+	/// The type whose fields it walks, as written.
+	pub on: String,
+	pub fields: Vec[FieldContract],
+}
+
+/// The inner loop a walk is in.
+pub struct CheckInnerPlace {
+	/// The node of what the loop walks.
+	pub at: i64,
+	/// A loop of a turn of its own stands in it, `for u in U::fields`, and
+	/// the walk is in that one.
+	pub left: bool,
+	pub turn: CheckUnrolling?,
+}
+
 /// **The copy of a function with `comptime` parameters a walk is in**
 /// (ADR-333 D3): the function, the copy's suffix and what each `comptime`
 /// parameter came to there.
@@ -245,7 +268,26 @@ pub struct CheckFlow {
 	/// **The walked parameter behind a name**, in a function that walks
 	/// several (ADR-304 D4): a loop's `field` over `T::fields`, and the `s` of
 	/// an arm `Struct(s)` of a `match` on `T::kind`, are `T`'s.
+	///
+	/// `$inner` for the binding of a loop over the fields of a type a turn
+	/// holds, `q` of `for q in p.ty::fields`, whose turn is in `inner_turns`.
 	pub turn_bindings: collections::BTreeMap[String, String],
+	/// **The type an arm's name stands for**, as written, where the `match` is
+	/// on the kind of a type a turn holds (ADR-type-kinds-v1 D4): the `s` of
+	/// `Struct(s)` in a `match` on `p.ty::kind`; `""` where no turn says it.
+	pub held_types: collections::BTreeMap[String, String],
+	/// **Where this walk of the body stands in its inner loops**
+	/// (ADR-304 D8), by the node of what the loop walks.
+	pub inner_at: collections::BTreeMap[i64, CheckUnrolling],
+	/// The inner loops this walk met without a place in them.
+	pub inner_found: Vec[CheckInnerLoop],
+	/// The turn of each binding that is `$inner`; none where it has none.
+	pub inner_turns: collections::BTreeMap[String, CheckUnrolling],
+	/// The innermost inner loop around the walk, `null` outside of one.
+	pub inner_loop: CheckInnerPlace?,
+	/// What the loops around the walk go through the turns of, as
+	/// `CheckUnrolling.walks` names it.
+	pub turns_open: collections::BTreeSet[String],
 	/// This walk is one unit harvesting another's call sites (ADR-304 D2).
 	pub harvesting: bool,
 	/// **The names of the types the grammar rule's copy was made for**
@@ -1102,6 +1144,12 @@ impl CheckFlow {
 			value_copy: null,
 			fn_copy: null,
 			turn_bindings: collections::BTreeMap(),
+			held_types: collections::BTreeMap(),
+			inner_at: collections::BTreeMap(),
+			inner_found: [],
+			inner_turns: collections::BTreeMap(),
+			inner_loop: null,
+			turns_open: collections::BTreeSet(),
 			harvesting: harvesting,
 			copied_for: collections::BTreeSet(),
 			inside_a_comptime: false,

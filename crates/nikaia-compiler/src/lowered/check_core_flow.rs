@@ -2241,7 +2241,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let mut single: String = String::from("");
     if task.is_none() && !guarded.unanswered && guarded.thrown.len() == 1 { for name in guarded.thrown.iter() { if name != "?" && !throws_given(name) { single = nikaia_std::block::Text::from(name.to_string()); } } }
     let guarded_at = id_of(guarded_expr) as i64;
-    match state.flow.unrolling {
+    match check_core_turn_here(&state) {
         Some(ref turn) => { state.facts.turn_errors.insert(format!("{} {}", guarded_at, check_turn_named(turn)), single); },
         None => { if single != "" { state.facts.caught_errors.insert(guarded_at, single); } },
     }
