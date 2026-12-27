@@ -83,6 +83,22 @@ reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T) -> String"
 
+[fn."is_under"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["ks: borrowed", "open: borrowed"]
+signature = "(ks: ref Vec[String], open: String) -> bool"
+
+[fn."name_under"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["ks: borrowed", "open: borrowed"]
+signature = "(ks: ref Vec[String], open: String) -> String"
+
 [fn."parent"]
 sync = "inferred"
 panics = false

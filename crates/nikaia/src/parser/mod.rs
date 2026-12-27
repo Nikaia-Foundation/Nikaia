@@ -865,6 +865,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         spreads.clone(),
     );
     let numbered = nikaia_compiler::node_numbers::node_numbers_items(
+        input,
         program.items,
         0,
         weight_words,
@@ -2966,6 +2967,7 @@ grammar! {
                     config: Vec::new(),
                     generics: Vec::new(),
                     copied_for: Vec::new(),
+                    unread: Vec::new(),
                 }
             }
           // **Only an entry streams** (ADR-grammar-typed-read-v2 D7): the items are
@@ -2988,6 +2990,7 @@ grammar! {
                     config: Vec::new(),
                     generics: Vec::new(),
                     copied_for: Vec::new(),
+                    unread: Vec::new(),
                 }
             }
           | stream_attr
@@ -3017,6 +3020,7 @@ grammar! {
                     config: values.config,
                     generics: generics.unwrap_or_default(),
                     copied_for: Vec::new(),
+                    unread: Vec::new(),
                 }
             }
           | frame:frame_attr?
@@ -3049,6 +3053,7 @@ grammar! {
                     // brackets before its values: `rule Value[T] -> T`.
                     generics: generics.unwrap_or_default(),
                     copied_for: Vec::new(),
+                    unread: Vec::new(),
                 }
             }
 
