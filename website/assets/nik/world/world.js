@@ -1,0 +1,437 @@
+// One landscape for one program: its mountains, on the plain its networks of
+// tracks and machines, over them its rainbows. What stands where comes from the
+// program's tree; this file knows no program.
+import * as THREE from "../../js/vendor/three-0.187.0.min.js";
+import { heightsOf, mesh, aired, clearTo, LEVEL as FLOOR, GRAIN_SIZE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
+import { film } from "./film.js";
+import { stuff } from "./stuff.js";
+import { plant as spotsOf, forest } from "./trees.js";
+import { sunlight } from "./sunlight.js";
+import { meadow } from "./meadow.js";
+import { laying, ballast } from "./ground.js";
+import { landmarks } from "./landmarks.js";
+import { bridges } from "./bridges.js";
+import { hairTexture } from "../nik-parts.js";
+import { DAY, NIGHT, toSun, shared, isDark, LIT, trails, sizes, wake } from "./parts.js";
+import { shapes } from "./shapes.js";
+import { settle, SCALE, GATE, FENCE } from "./network.js";
+import { plant, opName, shown } from "./plant.js";
+import { play } from "./play.js";
+import { checking, BESIDE } from "./check.js";
+import { tallies } from "./monitor.js";
+import { story as telling } from "./story.js";
+import { run as bound, BOUND } from "./run.js";
+
+Object.assign(NIGHT, { hemi: 3.1, power: 1.75, open: 1.15, exposure: 1.4 }); DAY.done = 0xc8a06c; NIGHT.done = 0xc49a66;
+// Everything of the page this file touches is called `nik-…`.
+const $ = (id) => document.getElementById(`nik-${id}`);
+const ask = new URLSearchParams(location.search), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const small = navigator.deviceMemory < 4, HAND = matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const turn = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const SIZE = 0.2, FEET = 2.5 * SIZE, SHELLS = 28;
+const near = (name) => new URL(name, import.meta.url);
+const breath = () => new Promise((r) => setTimeout(r));
+const need = async (name) => { const a = await fetch(near(name)); if (!a.ok) throw new Error(`${name}: ${a.status}`); return a; };
+const bar = (k) => { $("bar").value = k; };
+
+const raise = (data, cells) => new Promise((done, fail) => {
+  const worker = new Worker(near("grow.js"), { type: "module" });
+  worker.onmessage = ({ data: land }) => { worker.terminate(); land.field.heightAt = heightsOf(land.field); done(land); };
+  worker.onerror = (e) => { worker.terminate(); fail(new Error(`grow.js: ${e.message ?? "could not be loaded"}`)); };
+  worker.postMessage({ data, cells, toSun: { x: toSun.x, y: toSun.y, z: toSun.z } });
+});
+
+export async function open(section) {
+  const canvas = $("world"), { default: program } = await import(`./programs/${section.dataset.world}.js`);
+  const model = need("../nik.glb.gz").then((a) => new Response(a.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+  // One program, or two states of the same one. The land is made for the last: the one that runs.
+  const versions = [await program.load(async (name) => (await need(name)).json())].flat(), { land: data, tree, given } = versions.at(-1);
+  const settled = settle(tree.functions);
+  let { nets } = settled, all = Object.values(nets), entry = nets[given.start];
+  data.plain = settled.plain;
+  for (const node of data.nodes) if (Object.hasOwn(nets, data.functions[node.fn].name)) node.bare = true;
+  let told = "";
+  // The counters on top are what the screens at the gates say, added up.
+  const tally = (rows) => {
+    if (!$("counts") || told === String(rows)) return; told = String(rows);
+    $("counts").replaceChildren(...rows.map(([name, all, ok, watched, broken, single]) => { const d = document.createElement("div"), bit = (n, word, tag) => (n ? ` <span><${tag}>${n} ${word}</${tag}></span>` : ""); d.innerHTML = `<dt>${name}</dt><dd class="n">${ok + watched}/${all}</dd><dd class="s">${single ? `<span><b>${ok} proved</b></span>${bit(watched, "guarded", "i")}${bit(broken, "broken", "i")}` : `<span><b>${ok < all ? ok : "all"} fit</b></span>`}</dd>`; return d; }));
+  };
+  bar(0.15);
+  const { map, field, shape, noise } = await raise(data, program.cells[small ? 0 : 1]), { plain } = map;
+  bar(0.5);
+  const high = (x, z) => field.heightAt(x, z), WIDE = Math.max(plain.x1 - plain.x0, plain.z1 - plain.z0), MOST = WIDE * 1.9 + 60;
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(38, 1, 0.3, 900);
+  const grain = new THREE.Data3DTexture(noise, GRAIN_SIZE, GRAIN_SIZE, GRAIN_SIZE);
+  grain.wrapS = grain.wrapT = grain.wrapR = THREE.RepeatWrapping;
+  grain.magFilter = THREE.LinearFilter; grain.minFilter = THREE.LinearMipmapLinearFilter; grain.generateMipmaps = grain.needsUpdate = true;
+  const reel = film(THREE, renderer, shared), sheets = stuff(THREE, renderer, small ? 512 : 1024);
+
+  // One along each row of gates, a spur to each gate.
+  function lanesOf(all) {
+    const lane = (from, to) => ({ ridge: Array.from({ length: 12 }, (_, i) => { const x = mix(from[0], to[0], i / 11), z = mix(from[1], to[1], i / 11); return [x, z, high(x, z)]; }) });
+    const out = [], rows = Map.groupBy ? Map.groupBy(all, (n) => Math.round(n.ox)) : all.reduce((m, n) => m.set(Math.round(n.ox), [...(m.get(Math.round(n.ox)) || []), n]), new Map()), south = plain.z1 + 0.8, heads = [];
+    for (const row of rows.values()) {
+      const x = row[0].ox - 3.1, first = Math.min(...row.map((n) => n.at(0, n.gate[1])[1])) - 1.5; heads.push(x);
+      out.push(lane([x, first], [x, south])); for (const n of row) { const z = n.at(0, n.gate[1] + BESIDE)[1]; out.push(lane([x, z], [n.ox - 1, z])); }
+    }
+    out.push(heads.length > 1 ? lane([Math.min(...heads), south], [Math.max(...heads), south]) : lane([heads[0], south], [heads[0] - 0.4, south + 4]));
+    return out;
+  }
+  // The program itself comes in from outside: the first function has a piece of track before its gate.
+  function entered(s, start) { const net = s.nets[start]; net.tracks.push({ kind: "main", pts: [[-8, net.gate[1]], net.gate] }); return s; }
+  // ---- what the networks do to the ground: one picture for each state of the program
+  const laidWide = WIDE + 24, settles = versions.map((v) => entered(v === versions.at(-1) ? settled : settle(v.tree.functions), v.given.start)), nets_ = settles.map((s) => Object.values(s.nets));
+  const lanes = lanesOf(all), beds = nets_.map((n) => laying(THREE, n, lanes, laidWide, small || HAND, SCALE));
+  Object.assign(shared, { laid: { value: beds[0] }, laidWide: { value: laidWide }, gravelMap: sheets.gravel });
+  const free_ = (x, z, d) => x < plain.x0 - d || x > plain.x1 + d || z < plain.z0 - d || z > plain.z1 + d;
+  const spots = spotsOf(field, program.trees[small ? 0 : 1]).filter(([x, , z]) => free_(x, z, 2.5));
+  const woods = forest(THREE, renderer, shared, LIT, spots, small), shade = sunlight(THREE, renderer, shared, map, field, shape.light, spots);
+  const ground = new THREE.Mesh(mesh(THREE, shape), new THREE.ShaderMaterial({ uniforms: { ...shared, snowLine: { value: 10.5 }, grain: { value: grain }, rockMap: sheets.rock, turfMap: sheets.turf, snowMap: sheets.snow }, vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT }));
+  ground.frustumCulled = false;
+  const plants = meadow(THREE, shared, LIT, { value: grain }, sheets.rock, small);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }));
+  sky.frustumCulled = false; sky.renderOrder = 9;
+  bar(0.6); await breath();
+
+  const coat = { hairs: { value: hairTexture(THREE) }, pixel: { value: 0.002 } };
+  const { things, make } = landmarks(THREE, map, field, shared, LIT), { kit } = bridges(THREE, map, field, shared, LIT);
+  const forms = shapes(THREE), props = new THREE.Group();
+  // ---- which rainbow a result rides back on, and how far its triangles have turned
+  const turned = { value: V(1e4, 1e4, 0) }, drift = { value: 0 };
+  const point_ = (dt) => { const on = live_() && run.riding, k = turned.value; if (!calm) drift.value += dt * 0.55; if (on && (k.z <= 0 || k.x === on.id)) k.set(on.id, on.flat, calm ? 1 : Math.min(1, k.z + dt * 1.4)); else k.z = calm ? 0 : Math.max(0, k.z - dt * 1.4); if (k.z <= 0 && !on) k.set(1e4, 1e4, 0); };
+  const live_ = () => !stuck && (!story || story.runs);
+  // ---- the networks and their machines
+  const LIFT = 0.12;
+  const heap = ballast(THREE, shared, sheets, LIT);
+  function build({ land, tree, contracts, checks, given, kinds = [], more, walk }, settled) {
+    const { nets } = settled, all = Object.values(nets), entry = nets[given.start], group = new THREE.Group(); props.add(group);
+    const works = plant(THREE, { make, forms, settled, contracts, checks, small, ballast: heap, rows: tallies(land, checks, kinds, more) }); group.add(works.group);
+    // ---- the calls: from each bridgehead a rainbow to the gate of the called one
+    const strip = kit.lists(), bows = new Map(), landed = new Map(), carpets = new Map();
+    for (const slot of works.slots) if (slot.is === "bow") {
+      const name = slot.node.kids[0].name, to = nets[name], n = landed.get(name) || 0; landed.set(name, n + 1);
+      const [x, z] = slot.net.at(slot.x, slot.z), [X, Z] = to.at(FENCE - 3.2, to.gate[1]), foot = { x: X, y: FLOOR + 0.01 + LIFT, z: Z };
+      if (!carpets.has(name)) carpets.set(name, { id: -1 - carpets.size, line: kit.carpet(foot, to.at(GATE, 0)[0], LIFT, strip, -1 - carpets.size) });
+      const flat = carpets.get(name);
+      bows.set(slot, { line: [...kit.rainbow({ x, z }, foot, strip, n, bows.size), ...flat.line.slice(1)], to, name, id: bows.size, flat: flat.id });
+    }
+    if (bows.size) {
+      const bow = kit.band(strip);
+      // The bows are there, but quiet: what rides over them must be seen.
+      bow.material = new THREE.ShaderMaterial({ uniforms: { ...shared, turned, drift }, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: bow.material.vertexShader.replace("push*(1.+far*1.1)", "push*(.6+far*.5)"), fragmentShader: bow.material.fragmentShader.replace("min(a,.95)*", "min(a,.95)*.5*").replace("c=c*(.62", "c=c*(.75") });
+      bow.renderOrder = 2; group.add(bow);
+    }
+    const run = play({ THREE, make, kit, forms, works, nets, tree, given, bows, high }), { claim } = run; group.add(run.group);
+    return { group, settled, nets, all, entry, works, run, claim, stuck: claim && !claim.holds, tour: checking({ walk, THREE, works, entry, FLOOR, SCALE, claim, south: plain.z1 + 0.8 }), codes: new Map(land.nodes.map((n) => [n.id, n])) };
+  }
+  const made = [];
+  for (const v of versions) { made.push(build(v, settles[made.length])); bar(0.6 + 0.2 * made.length / versions.length); await breath(); }
+  let works, run, claim, stuck, tour, codes, shows = -1;
+  const swap = (v) => { if (v === shows) return; made.forEach((m, i) => { m.group.visible = i === v; }); shared.laid.value = beds[v]; ({ nets, all, entry, works, run, claim, stuck, tour, codes } = made[v]); tally(works.screens.sum()); shows = v; };
+  swap(0);
+  // ---- the footpaths, where only Nik walks
+  const paths = trails({ ...map, order: lanes }, field, sheets);
+
+  // ---- what is not proved keeps a guard: the nearest boxes are manned
+  const men = [];
+  const guards = Math.max(...made.map((m) => m.works.open.length));
+  if (guards) { const { marmots } = await import("./marmot.js"), marmot = marmots(THREE, shared, LIT, coat, make); for (let i = 0; i < Math.min(3, guards); i++) { const man = marmot(); man.whole.scale.setScalar(0.62); props.add(man.whole); men.push(man); } }
+  const manned = () => { const list = works.open.map((s) => { const [x, z] = s.net.at(s.x - s.w / 2 + 0.3, s.z - 0.55); return { x, z, d: (x - at.target.x) ** 2 + (z - at.target.z) ** 2 }; }).sort((a, b) => a.d - b.d); men.forEach((m, i) => { m.idle = !list[i]; if (list[i]) m.whole.position.set(list[i].x, FLOOR + 0.03, list[i].z); }); };
+  // ---- those who wait for their chapters
+  const waiting = [];
+  if (program.beings) {
+    const { cast } = await import("../cast.js"), some = cast(THREE);
+    const wait = (name, x, z, s, pose, to) => { const one = some[name], g = one.group; g.position.set(x, high(x, z), z); g.scale.setScalar(s); g.rotation.y = to; g.userData.casts = true; props.add(g); one.pose(pose, 0, 0); waiting.push([one, pose]); };
+    const { ox, h } = entry, w = entry.w * SCALE, z = entry.oz + h * SCALE;
+    wait("tablet", ox + w * 0.35, z + 4.5, 1.5, "reading", 0.2); wait("crab", ox + w * 0.55, z + 4.2, 1.5, "draw", 0); wait("dragon", ox + w * 0.75, z + 5, 1.6, "sleep", -0.4); wait("egg", ox + w * 0.9, z + 4.2, 1.5, "glow", 0);
+  }
+  bar(0.85); await breath();
+
+  scene.add(sky, ground, woods.group, plants.group, paths, ...things, props);
+  scene.traverse(({ material }) => { if (material?.isMeshStandardMaterial) aired(material, shared); });
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 2), sun = new THREE.DirectionalLight(0xffffff, 2);
+  sun.position.copy(toSun); scene.add(hemi, sun);
+  const nik = await wake(await model, scene, SIZE);
+  shared.reached.value.set(map.order.length, 0, 0); shared.since.value.setScalar(9); shared.hazeFar.value = clearTo(200);
+  bar(0.95);
+
+  function dress() {
+    const look = isDark() ? NIGHT : DAY;
+    for (const key in look) if (shared[key]?.value?.isColor) shared[key].value.setHex(look[key]);
+    shared.sunColour.value.multiplyScalar(look.power); shared.skyLight.value.multiplyScalar(look.open);
+    reel.exposure.value = look.exposure; shared.stars.value = look.stars;
+    hemi.color.setHex(look.sky); hemi.groundColor.setHex(look.earth); hemi.intensity = look.hemi * look.open; sun.color.setHex(look.sunColour); sun.intensity = look.power * Math.PI;
+  }
+  dress();
+  new MutationObserver(dress).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  // ---- the places to look from
+  const tall = () => canvas.clientWidth < canvas.clientHeight, wideBy = () => (tall() ? 1.45 : 1);
+  // So far off that a field of this size is in the picture.
+  const frameOf = (w, d, pitch) => { const f = 2 * Math.tan((camera.fov * Math.PI) / 360), r = canvas.clientWidth / Math.max(1, canvas.clientHeight); return Math.max(w / (f * r), (d * Math.sin(pitch) + 2) / f) + (d / 2) * Math.cos(pitch); };
+  const midst = (n) => { const [x, z] = n.at((n.w - 2) / 2, n.h / 2); return V(x, FLOOR, z); };
+  const SLOPE = 0.62, one = all.length === 1, whole = () => ({ target: midst(entry).add(V(tall() ? 1.5 : 0, 0.4, 0)), dist: frameOf((entry.w * SCALE + 4.6) * (tall() ? 0.95 : 1), entry.h * SCALE + 3, 0.5), yaw: tall() ? 0.5 : -0.24, pitch: tall() ? 0.5 : 0.42 });
+  const VIEWS = {
+    world: { look: () => one ? whole() : all.length < 5 ? { target: V((plain.x0 + plain.x1) / 2, 0, (plain.z0 + plain.z1) / 2 + (tall() ? 1 : 0.6)), dist: frameOf(plain.x1 - plain.x0 - (tall() ? 4 : 2), plain.z1 - plain.z0 + (tall() ? 4 : 0), 0.82), yaw: tall() ? 0 : -0.1, pitch: 0.82 } : { target: V((plain.x0 + plain.x1) / 2, 0, 6), dist: frameOf(plain.x1 - plain.x0 + 14, plain.z1 - plain.z0 + 6, 0.85), yaw: 0, pitch: 0.85 } },
+    gate: { look: () => { if (claim) { const a = claim.yard.x - 1.1, b = claim.slot.x + 1.4, [x, z] = claim.net.at((a + b) / 2, claim.yard.z - 0.7); return { target: V(x, FLOOR + 0.45, z), dist: frameOf((b - a) * SCALE * (tall() ? 0.68 : 0.9), 1, 0.5), yaw: tall() ? -0.72 : 0.1, pitch: tall() ? 0.55 : 0.5 }; } const [x, z] = entry.at(tall() ? -0.6 : 1, entry.gate[1]); return { target: V(x, FLOOR + 0.6, z), dist: 7.5 * wideBy(), yaw: 0.3, pitch: 0.42 }; } },
+    machines: { look: () => one ? whole() : ({ target: tour.eye.clone(), dist: 6.6 * wideBy(), yaw: 0.12, pitch: SLOPE }) },
+    run: { look: () => one ? whole() : ({ target: at.target.clone(), dist: at.dist, yaw: at.yaw, pitch: at.pitch }) },
+  };
+  let saying = "", saidAt = -9, now = 0;
+  // A sentence stands long enough to be read, however fast the machines work.
+  const say = (line, must) => { if (!line || line === saying || (!must && now - saidAt < 2)) return; saying = line; saidAt = now; $("say").textContent = line; };
+  let shows_ = false, view = "world", follow = false, flight = null, hop = null, first = true;
+  const at = {}, eye = V(), body = { p: V(), heading: 0, bounds: 0, go: 0 }; let story = null;
+  Object.assign(at, VIEWS.world.look());
+  const seen = (s, out) => out.set(s.target.x + Math.sin(s.yaw) * Math.cos(s.pitch) * s.dist, s.target.y + Math.sin(s.pitch) * s.dist, s.target.z + Math.cos(s.yaw) * Math.cos(s.pitch) * s.dist);
+  // In the air he flies in front of the camera, a little to the right.
+  const aloft = (out) => { const e = camera.matrixWorld.elements, w = tall() ? 1.6 : all.length > 1 && all.length < 5 ? 4.6 : -4.2; return out.copy(camera.position).addScaledVector(tmp.set(-e[8], -e[9], -e[10]), 15).addScaledVector(tmp.set(e[0], e[1], e[2]), w).addScaledVector(tmp.set(e[4], e[5], e[6]), tall() ? -2 : -3.1); };
+  function go(name, jump = calm) {
+    const to = VIEWS[name].look();
+    section.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === name));
+    $("from").hidden = true; $("code").hidden = true;
+    const was = view; view = name; follow = name === "run" && !one; flight = null; hold = null;
+    if (name !== was) { if ((name === "machines" && !(shows_ && tour.done)) || name === "gate" && !shows_) tour.begin(); if (name === "gate") tour.step(0, true); if (one && name === "run") run.again(); }
+    if (name === "machines") Object.assign(to, VIEWS.machines.look());
+    if (jump) { if (follow) chase(0, true); else Object.assign(at, to); hop = null; return; }
+    fly(to, !follow, name === "gate" ? 2.8 : 5.5);
+  }
+  function fly(to, moves = true, most = 5.5) {
+    hop = { from: body.p.clone(), t: 0, last: 1 };
+    const from = { ...at, target: at.target.clone() }, long = Math.hypot(from.target.distanceTo(to.target), Math.abs(Math.log(to.dist / from.dist)) * 30);
+    hop.last = clamp(1.6 + long * 0.045, 2, most);
+    if (moves) flight = { from, to, t: 0, last: hop.last };
+  }
+  // The camera goes with what runs: its target is that thing plus a distance
+  // that only ever changes softly.
+  let hold = null;
+  const focus = V(), was = V(), tmp = V(), tmp2 = V(), tmp3 = V(), q = new THREE.Quaternion();
+  function chase(dt, jump = false) {
+    const s = run.shot(focus); s.dist *= wideBy();
+    if (!hold || jump) { hold = { off: at.target.clone().sub(focus), v: V(), dist: 0, yaw: 0, pitch: 0 }; if (jump) { hold.off.set(0, 0, 0); Object.assign(at, { dist: s.dist, yaw: s.yaw, pitch: s.pitch }); } }
+    else if (focus.distanceTo(was) > 1.2) hold.off.add(was).sub(focus);
+    was.copy(focus);
+    for (let left = dt; left > 0; left -= 0.02) {
+      const h = Math.min(left, 0.02), w = 1.7, soft = (x, v, to) => (w * w * (to - x) - 2 * w * v) * h;
+      for (const c of ["x", "y", "z"]) { hold.v[c] += soft(hold.off[c], hold.v[c], 0); hold.off[c] += hold.v[c] * h; }
+      hold.dist += soft(at.dist, hold.dist, s.dist); at.dist += hold.dist * h;
+      hold.yaw += (w * w * turn(at.yaw, s.yaw) - 2 * w * hold.yaw) * h; at.yaw += hold.yaw * h;
+      hold.pitch += soft(at.pitch, hold.pitch, s.pitch); at.pitch += hold.pitch * h;
+    }
+    at.target.copy(focus).add(hold.off);
+  }
+  let pose = "";
+  const wear = (name) => { if (pose !== name) { for (const k in nik.poses) nik.poses[k].visible = k === name; pose = name; } };
+  function moveNik(dt) {
+    const b = nik.body; b.rotation.order = "YXZ";
+    const want = tmp3; let turnTo = body.heading, looks = null, fly = false, speed = 0;
+    const from = story?.nik ?? (view === "run" ? run.nik : view === "world" && !one ? null : tour.nik);
+    if (!from) { aloft(want); fly = true; turnTo = at.yaw + Math.PI - 0.35; }
+    else {
+      want.copy(from.p); want.y = Math.max(high(want.x, want.z), FLOOR + 0.02) + (from.air || 0) * 1.3; if (from.air > 0.1) fly = true;
+      const d = Math.hypot(want.x - body.p.x, want.z - body.p.z);
+      if (!hop && dt && d > 0.004) { speed = Math.min(d / dt, 6); turnTo = Math.atan2(want.x - body.p.x, want.z - body.p.z); }
+      looks = speed > 0.25 ? null : from.looks; if (speed <= 0.25) speed = 0;
+    }
+    if (looks) {
+      // He sits side on to the eye, so one sees his face, and turns his head to the thing.
+      const to = Math.atan2(looks.x - want.x, looks.z - want.z), lens = Math.atan2(camera.position.x - want.x, camera.position.z - want.z), off = turn(lens, to);
+      turnTo = lens + clamp(off, -1.0, 1.0);
+    }
+    if (hop) {
+      hop.t = Math.min(1, hop.t + dt / hop.last);
+      const k = ease(hop.t), far_ = hop.from.distanceTo(want), p = hop.from.clone().lerp(want, k); p.y += Math.sin(k * Math.PI) * Math.min(10, far_ * 0.14); p.y = Math.max(p.y, high(p.x, p.z));
+      if (far_ > 1.5 && k < 0.985) fly = true; tmp.subVectors(p, body.p); if (fly && tmp.lengthSq() > 1e-5) turnTo = Math.atan2(tmp.x, tmp.z);
+      want.copy(p); if (hop.t >= 1) hop = null;
+    }
+    const gone = want.distanceTo(body.p); body.p.copy(want);
+    body.heading += turn(body.heading, turnTo) * (dt && !first ? 1 - Math.exp(-dt * 7) : 1);
+    b.position.copy(body.p); b.position.y += FEET;
+    if (fly) {
+      wear("glide"); nik.move("glide", dt || 0.016);
+      b.rotation.set(0.35, body.heading, Math.sin(now * 0.9) * 0.05); nik.poses.glide.rotation.x = 0.35; nik.bend("glide_neck", "x", -0.35); nik.bend("glide_head", "x", -0.6);
+    } else if (speed) {
+      wear("run"); const size = clamp(speed / 2.2, 0.45, 1); body.bounds += gone / SIZE / (BOUND * size); body.go = mix(body.go, 1, 1 - Math.exp(-dt * 8));
+      bound(nik, body.bounds, body.go, size, now); b.rotation.set(0, body.heading, 0);
+    } else {
+      body.go = 0; wear("sit"); nik.move("sit", dt || 0.016); b.rotation.set(0, body.heading, 0);
+      const goal = looks ?? camera.position, side = turn(body.heading, Math.atan2(goal.x - body.p.x, goal.z - body.p.z)), rise = Math.atan2(goal.y - body.p.y - 1, Math.hypot(goal.x - body.p.x, goal.z - body.p.z));
+      nik.bend("sit_head", "y", clamp(side, -0.8, 0.8)); nik.bend("sit_head", "x", -clamp(rise, -0.4, 0.75) * 0.8);
+      // Startled he leans back, his head goes up and his eyes stay open.
+      const jolt = from?.startled ? 1 : 0; if (jolt || body.jolt) { body.jolt = jolt; nik.bend("sit_spine", "x", -0.4 * jolt); nik.bend("sit_neck", "x", -0.3 * jolt); }
+      b.updateMatrixWorld(true);
+      for (const { eye: e, pose: owner } of nik.eyes) if (owner === "sit") { e.getWorldQuaternion(q).invert(); e.getWorldPosition(tmp); tmp.subVectors(goal, tmp).normalize().applyQuaternion(q); if (tmp.z < 0.8) { const w = Math.hypot(tmp.x, tmp.y) || 1; tmp.set(tmp.x / w * 0.6, tmp.y / w * 0.6, 0.8); } e.material.uniforms.gaze.value.copy(tmp); e.material.uniforms.closed.value = !jolt && (now % 4.3) > 4.12 ? 1 : 0; }
+    }
+    first = false; shared.nik.value.set(b.position.x, b.position.y - FEET, b.position.z);
+    b.updateMatrixWorld(true);
+  }
+
+  // ---- names over the fields
+  const names = one ? [] : all.map((n) => { const e = document.createElement("span"); e.textContent = n.name; $("names").append(e); const p = midst(n); p.y += 2.5; return { e, p, w: 0, h: 0, much: n.w * n.h }; }).sort((a, b) => b.much - a.much);
+  function nameThem() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, put = [];
+    if (view !== "world" && !flight) { for (const n of names) n.e.style.opacity = 0; return; }
+    for (const n of names) {
+      tmp.copy(n.p).project(camera); n.w ||= n.e.offsetWidth; n.h ||= n.e.offsetHeight;
+      const x = (tmp.x + 1) * w / 2, y = (1 - tmp.y) * h / 2, box = [x - n.w / 2 - 3, y - n.h - 2, x + n.w / 2 + 3, y + 2];
+      const ok = tmp.z < 1 && box[0] > 4 && box[2] < w - 4 && box[1] > 4 && box[3] < h - 4 && put.every((p) => box[2] < p[0] || box[0] > p[2] || box[3] < p[1] || box[1] > p[3]);
+      if (ok) { put.push(box); n.e.style.transform = `translate(${Math.round(x - n.w / 2)}px,${Math.round(y - n.h)}px)`; }
+      n.e.style.opacity = ok ? 1 : 0;
+    }
+  }
+
+  // ---- size
+  let ratio = Math.min(devicePixelRatio || 1, HAND ? 1.75 : 2);
+  if (ask.has("ratio")) ratio = +ask.get("ratio");
+  function fit() {
+    const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+    renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); reel.size(Math.round(w * ratio), Math.round(h * ratio));
+    camera.aspect = w / h; camera.fov = w < h ? 46 : 38; camera.updateProjectionMatrix(); sizes.value = (h * ratio) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    for (const n of names) n.w = n.h = 0;
+  }
+  let share = HAND ? program.grass ?? 0.6 : 1;
+  // From afar fewer layers of fur look the same.
+  let combed = 0, thick = 0;
+  const comb = (layers = thick) => { thick = layers; const n = Math.round(layers * Math.min(1, Math.max(0.4, 9 / camera.position.distanceTo(nik.body.position)))); if (Math.abs(n - combed) > 1 || n === thick && n !== combed) nik.comb(combed = n); };
+  plants.thin(share); comb(HAND && program.grass ? 14 : Math.round(mix(14, SHELLS, share)));
+  const steps = [() => { ratio = Math.min(ratio, 1.5); }, () => { plants.thin(Math.min(0.3, share * 0.7)); comb(16); }, () => { reel.rich = false; }, () => { ratio = Math.min(ratio, 1); }, () => { ratio = 0.75; }];
+  let first_ = true;
+  new ResizeObserver(() => { fit(); if (!first_) frame(0); first_ = false; if (!flight && !touched && view !== "run") Object.assign(at, VIEWS[view].look()); }).observe(canvas);
+  fit();
+
+  // The running program and the eye that follows it go at one fixed pace.
+  const PACE = program.pace ?? 4.5, GOES = Math.ceil(PACE), EACH = PACE / GOES;
+  let rested = 0, idle = 0, ran = 0;
+  const LASTS = { world: 9, gate: 6, machines: 70, run: 100 };
+  function frame(dt) {
+    now += dt; shared.time.value = now;
+    if (flight) {
+      flight.t = Math.min(1, flight.t + dt / flight.last);
+      const k = ease(flight.t), { from, to } = flight;
+      at.target.lerpVectors(from.target, to.target, k); at.dist = Math.exp(mix(Math.log(from.dist), Math.log(to.dist), k)); at.yaw = from.yaw + turn(from.yaw, to.yaw) * k; at.pitch = mix(from.pitch, to.pitch, k);
+      if (flight.t >= 1) flight = null;
+    }
+    // Seen alone, the one line first is looked at, then runs, then rests, in turn.
+    if (one && view === "machines" && tour.round > 0 && !touched) go("run", false);
+    if (one && view === "run" && run.rounds > 0 && !touched && (rested += dt) > 3) { rested = 0; go("machines", false); }
+    // Whoever looked round by hand and lets go is taken along again.
+    if (story && touched && !fingers.size && (idle += dt) > 12) { touched = false; idle = 0; story.auto = true; go(story.runs ? "run" : ["see", "end"].includes(story.phase) ? "world" : "gate"); }
+    story?.step(dt);
+    // Left alone, the page shows one after the other: the land, its gate, Nik on
+    // the checker's way, and the program running.
+    if (shows_ && !flight && !hop) {
+      if (touched) { if (!fingers.size && (idle += dt) > 12) { touched = false; idle = 0; go(view); } }
+      else if ((rested += dt) > LASTS[view] || (view === "run" && run.rounds > ran)) { rested = 0; go({ world: "gate", gate: "machines", machines: "run", run: "world" }[view]); ran = run.rounds; }
+    }
+    const live = !stuck && (view === "run" || (view === "world" && !one));
+    if (!stuck && (live || !one) && (!story || story.runs)) for (let i = 0; i < GOES; i++) { run.step(dt * EACH); if (follow) chase(dt * EACH); }
+    if (view === "machines" || view === "gate") { if (!hop) tour.step(dt, view === "gate"); if (view === "machines" && !flight && !touched && !one) { const k = 1 - Math.exp(-dt * 2.2); at.target.lerp(tour.eye, k); } }
+    seen(at, eye); eye.y = Math.max(eye.y, high(eye.x, eye.z) + 0.8);
+    const close = Math.max(0.3, Math.min(14, (at.dist - 20) * 0.12)); if (Math.abs(close - camera.near) > 0.02) { camera.near = close; camera.updateProjectionMatrix(); }
+    camera.position.copy(eye); camera.lookAt(at.target); camera.updateMatrixWorld();
+    if (story?.line) say(story.line, true); else if (view === "world") say(program.world, true); else if (view === "run") { say(run.line); const where = run.from || (all.length < 5 ? run.frames().map((F) => F.net.name).join(" › ") : ""); $("from").textContent = where; $("from").hidden = one || !where; } else { say(tour.line, true); const where = view === "machines" ? tour.place : ""; if (where) $("from").textContent = where; $("from").hidden = !where; };
+    const on = live && run.frames().at(-1); if (on) { on.trail.at(on.s, tmp); shared.rider.value.set(tmp.x, tmp.y + 0.3, tmp.z, 1); } else shared.rider.value.w = 0;
+    { const close_ = clamp((34 - at.dist) / 12, 0, 1); shared.gaze.value.set(at.target.x, at.target.z, Math.max(2.5, at.dist * 0.5), close_); }
+    if (live) run.draw(); else run.rest(tour);
+    for (const net of all) { const i = works.screens.find(net.name); if (i >= 0) works.screens.show(i, view === "machines" ? tour.seen(net) : null); }
+    tally(works.screens.sum());
+    works.moving.done(); moveNik(dt); point_(dt);
+    const pixel = ((2 * Math.tan((camera.fov * Math.PI) / 360)) / (canvas.clientHeight * renderer.getPixelRatio())) / SIZE;
+    nik.pixel.value = coat.pixel.value = pixel;
+    if (men.length) manned();
+    comb();
+    for (const man of men) { const d = camera.position.distanceTo(man.whole.position); man.whole.visible = d < 60 && !man.idle; man.live(now, d); }
+    for (const [one, name] of waiting) one.pose(name, name === "sleep" || name === "glow" ? now : 1, now);
+    woods.sort(camera); plants.move(camera, high(camera.position.x, camera.position.z));
+    shade.draw(scene, at.target);
+    reel.take(scene, camera, camera.position.distanceTo(nik.body.position));
+    nameThem();
+  }
+
+  // ---- moving freely
+  let touched = false; const R = WIDE / 2 + 20;
+  const fingers = new Map();
+  const free = () => { idle = 0; flight = null; follow = false; touched = true; if (story) story.auto = false; };
+  const pan = (dx, dy) => { const k = (at.dist * 2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight, s = Math.sin(at.yaw), c = Math.cos(at.yaw); at.target.x = clamp(at.target.x - (dx * c + dy * s) * k, -R, R); at.target.z = clamp(at.target.z + (dx * s - dy * c) * k, -R, R); at.target.y = mix(at.target.y, high(at.target.x, at.target.z) + 1, 0.12); };
+  const spin = (dx, dy) => { at.yaw -= dx * 0.005; at.pitch = clamp(at.pitch + dy * 0.004, 0.03, 1.5); };
+  const zoom = (k) => { at.dist = clamp(at.dist * k, 2, MOST); };
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey }); });
+  canvas.addEventListener("pointermove", (e) => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y;
+    if (Math.hypot(e.clientX - f.sx, e.clientY - f.sy) < 5 && fingers.size < 2) return;
+    free();
+    if (fingers.size === 2) { const o = [...fingers.values()].find((x) => x !== f), was = Math.hypot(f.x - o.x, f.y - o.y), is = Math.hypot(e.clientX - o.x, e.clientY - o.y); zoom(was / Math.max(is, 1)); pan(dx / 2, dy / 2); }
+    else if (f.pan) pan(dx, dy); else spin(dx, dy);
+    f.x = e.clientX; f.y = e.clientY; f.far = true;
+  });
+  const ray = new THREE.Raycaster(), point = new THREE.Vector2();
+  function tap(x, y) {
+    const r = canvas.getBoundingClientRect(); point.set(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2);
+    ray.setFromCamera(point, camera);
+    // Along the ray, as high as the machines are: the first one it meets.
+    const { origin: o, direction: d } = ray.ray; let slot = null;
+    for (let y = 1.6 * SCALE + FLOOR; !slot && y >= FLOOR - 0.01; y -= 0.1) { const k = (y - o.y) / d.y; if (k > 0) slot = works.find(o.x + d.x * k, o.z + d.z * k); }
+    $("code").hidden = !slot;
+    if (slot) { const told = tour.about(slot, landOf(slot)); $("line").textContent = landOf(slot).code || told.code; $("what").textContent = told.text; }
+  }
+  const landOf = (slot) => { let n = slot.node; while (n && !codes.get(n.id)?.code) n = slot.net.all.get(n.up); return codes.get(n?.id) ?? { code: "" }; };
+  const up = (e) => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); if (e.type === "pointerup" && f && !f.far && !fingers.size) tap(e.clientX, e.clientY); };
+  canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up); canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  // The wheel scrolls the page, until the landscape has been clicked.
+  canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") canvas.blur(); });
+  canvas.addEventListener("wheel", (e) => { if (document.activeElement !== canvas && !e.ctrlKey) return; e.preventDefault(); free(); zoom(Math.exp(clamp(e.deltaY, -120, 120) * 0.0016)); }, { passive: false });
+  canvas.addEventListener("keydown", (e) => {
+    const k = { ArrowLeft: () => spin(-20, 0), ArrowRight: () => spin(20, 0), ArrowUp: () => pan(0, 40), ArrowDown: () => pan(0, -40), "+": () => zoom(0.85), "=": () => zoom(0.85), "-": () => zoom(1.18) }[e.key];
+    if (k) { e.preventDefault(); free(); k(); }
+  });
+  for (const b of section.querySelectorAll("[data-view]")) b.addEventListener("click", () => {
+    touched = shows_ = false; let to = b.dataset.view;
+    if (story) { if (to === "run" || (to === "gate" && !story.runs)) { to = story.ask(); if (!to) return; } else story.auto = false; }
+    go(to);
+  });
+  $("shut").addEventListener("click", () => { $("code").hidden = true; });
+
+  // For a picture of a later moment the program runs on without being drawn.
+  const skip = (sec) => { if (stuck || (story && !story.runs)) return; for (let t = 0; t < sec; t += 1 / 30) { run.step(1 / 30); if (follow) chase(1 / 30); } };
+  if (ask.has("t")) { view = "run"; skip(Math.max(0, +ask.get("t") - 6)); view = "world"; }
+  if (ask.has("t") && one) { view = "run"; }
+  go(VIEWS[ask.get("view")] ? ask.get("view") : one ? "machines" : "world", true);
+  if (ask.has("t")) skip(Math.min(6, +ask.get("t")));
+  if (ask.has("stop")) { tour.stand(+ask.get("stop")); Object.assign(at, VIEWS.machines.look()); }
+  if (ask.has("rest")) for (let t = 0; t < +ask.get("rest"); t += 1 / 30) { tour.step(1 / 30, view === "gate"); moveNik(1 / 30); }
+  if (ask.has("rest") && !one && view === "machines") at.target.copy(tour.eye);
+  // Refused and put right, both are here: then the page tells how one becomes the other.
+  if (made.length > 1 && claim && !claim.holds) {
+    const screen = V(), stage = {
+      go, swap, get view() { return view; }, get flying() { return !!(flight || hop); },
+      hop: (last) => { hop = { from: body.p.clone(), t: 0, last }; },
+      fly: (slot) => { const [x, z] = slot.net.at(slot.x - 0.3, slot.z); const to = { target: V(x, FLOOR + 0.5, z), dist: 6.2 * wideBy(), yaw: 0.12, pitch: 0.5 }; if (calm) Object.assign(at, to); else fly(to); },
+      beside: (slot) => { const [x, z] = slot.net.at(slot.x - 1.15, slot.z + 1.9), [X, Z] = slot.net.at(slot.x, slot.z - 0.6); return { p: V(x, FLOOR, z), looks: V(X, FLOOR + 0.7, Z) }; },
+      behind: () => { made[0].run.wrongAt(screen); return { p: V(screen.x + 0.55, FLOOR, screen.z + 0.05), looks: V(screen.x - 0.3, FLOOR + 0.5, screen.z - 0.2) }; },
+      /** Where on the screen the flag lies when it is pushed so far. */
+      spot: (k) => { const was = claim.k; claim.k = k; made[0].run.wrongAt(screen); claim.k = was; screen.project(camera); const w = canvas.clientWidth, h = canvas.clientHeight, x = (screen.x + 1) * w / 2, y = (1 - screen.y) * h / 2; return { x, y, on: screen.z < 1 && x > 0 && x < w && y > 0 && y < h }; },
+    };
+    story = telling({ made, stage, button: $("push"), calm, op: opName, shown }); $("push").hidden = true;
+    if (!ask.has("view")) story.start(); else { story.auto = false; story.start(); }
+  }
+  else if (!one && !calm && !ask.has("view")) shows_ = true;
+  frame(0); frame(0.02);
+  let near_ = true; new IntersectionObserver(([e]) => { near_ = e.isIntersecting; }).observe(canvas);
+  let last = 0, slow = 0, count = 0;
+  const tick = (ms) => {
+    if (ask.has("still")) return;
+    requestAnimationFrame(tick);
+    const dt = Math.min(0.05, (ms - last) / 1000);
+    if (document.hidden || !near_) { last = ms; return; }
+    if (count++ > 20 && !ask.has("ratio")) { slow = slow * 0.95 + (ms - last) * 0.05; if (slow > 34 && steps.length && count % 40 === 0) { steps.shift()(); fit(); slow = 20; } }
+    last = ms; frame(calm && !flight && !hop && view !== "run" && !story ? 0 : dt);
+  };
+  requestAnimationFrame(tick);
+  // For pictures: one frame of one place, at a moment that is given.
+  window.world = { renderer, scene, go: (name) => { touched = false; go(name, true); frame(0); frame(0.02); }, frame, at, camera, THREE, skip, body, get run() { return run; }, get works() { return works; }, get nets() { return nets; }, get tour() { return tour; }, get claim() { return claim; }, get view() { return view; }, story, info: () => renderer.info.render };
+}
