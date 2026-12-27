@@ -673,7 +673,7 @@ impl EmitState {
             let mut written = host.ty_named(walk, &owned)?;
             if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { written = String::from("&[u8]"); } else if arg.ty.is_view { written = format!("&{}", written); }
             values.push(format!("{}: {}", emit_value_name(world, rule, arg.name), written));
-        }
+        } ::core::mem::drop(taken);
         values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_value_name(world, rule, option.name), host.ty_named(walk, &option.ty)?)); }
         Ok(values)
     }
@@ -1343,7 +1343,7 @@ impl EmitState {
                     };
                     if self.is_boxed_field(&owner, &field) { given = format!("nikaia_std::block::Boxed::new{}({})", self.boxed_field_end(&owner, &field), given); }
                     built_fields.push_in(format!("{}: {}", escaped_name(&field), given), nikaia_std::block::place::Block);
-                }
+                } ::core::mem::drop(defaults);
                 out.push(&format!("{} {{ {} }} }}\n", escaped_name(&owner), nikaia_std::block::Text::from(built_fields.join(", "))));
                 out.push(&format!("\n        rule {}_all{} -> {} =\n", rule, params, filled));
                 out.push(&format!("          all:fold({}_one{}, || {{ let none: {} = {}; none }}, ", rule, passed, filled, emit_members_tuple(&nothing)));
@@ -1507,7 +1507,7 @@ impl EmitState {
                             given.push_in(format!("{} = {}", emit_value_name(world, &rule, option.name), default.buf), nikaia_std::block::place::Block);
                         },
                     }
-                } } } }
+                } } } } ::core::mem::drop(rule);
                 return Ok(format!("{}({})", callee, nikaia_std::block::Text::from(given.join(", "))));
             },
             Pattern::Ref { args, .. } => {

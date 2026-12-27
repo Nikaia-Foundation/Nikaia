@@ -1,0 +1,44 @@
+// An element is reached through its whole list, so a change of one element's
+// field is refused while a view of another element's field is used (#5282).
+// What is allowed is in `a_field_is_changed_under_a_view_of_another_field`.
+struct P { name: String, l: Vec[i64], n: i64 }
+
+fn mk(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	g.push_str("!")
+	return g
+}
+
+fn made() -> Vec[P] {
+	return [P { name: mk("a"), l: [], n: 1 }, P { name: mk("b"), l: [5], n: 0 }]
+}
+
+fn grow(mut l: Vec[i64]) { l.push(2) }
+
+fn by_a_method() throws {
+	let mut ps = made()
+	let x = ps[1].name
+	ps[0].l.push(1)
+	println(f"{ps.len()} {x}")
+}
+
+fn by_an_assignment() throws {
+	let mut ps = made()
+	let x = ps[1].name
+	ps[0].n = 3
+	println(f"{ps.len()} {x}")
+}
+
+fn by_a_call() throws {
+	let mut ps = made()
+	let x = ps[1].name
+	grow(ps[0].l)
+	println(f"{ps.len()} {x}")
+}
+
+fn main() throws {
+	by_a_method()
+	by_an_assignment()
+	by_a_call()
+}

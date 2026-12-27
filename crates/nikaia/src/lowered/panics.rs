@@ -118,7 +118,7 @@ pub fn panics_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], proved_as:
         let facts = panics_facts(checked, at, nikaia_std::index::or(found.proofs.get(&at), || &unproved), true);
         panics_walk(unit, &facts, &ledger, library, &mut graph);
     } } } }
-    compiler::bounds_package_heights(ledger, &found.founds);
+    compiler::bounds_package_heights(ledger, &found.founds); ::core::mem::drop(walked); ::core::mem::drop(found);
     compiler::panics_settle(&graph, ledger);
 }
 
@@ -191,7 +191,7 @@ pub(crate) fn panics_find(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, h
             let foreign = compiler::bounds_package_foreign(offered, offers, besides, at);
             let reads = compiler::bounds_package_reads(&said, besides, &founds, at);
             bounds_set_across(*(&walking[nikaia_std::index::at(at)]), &panics_across(foreign, None, reads));
-        }
+        } ::core::mem::drop(said);
         let again: Vec<(i64, compiler::BoundsFound)> = proofs::in_parallel(&woken, |at| { (at, panics_found(package, hashed, at)) });
         for (at, one) in again.iter() {
             let at = *at;

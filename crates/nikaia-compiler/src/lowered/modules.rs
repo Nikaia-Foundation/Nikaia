@@ -1147,7 +1147,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
             let mut pause = pause.clone();
             pause.unit = unsafe { nikaia_std::proven::add::<i64>(unit, from) };
             pauses.insert(nikaia_std::block::Text::from(name.to_string()), pause);
-        }
+        } ::core::mem::drop(noted);
         own_checked_from = None;
         if std_alone && units == own_units { own_checked_from = Some(from); }
         absorb_own(&mut contracts, &renamed, &own);

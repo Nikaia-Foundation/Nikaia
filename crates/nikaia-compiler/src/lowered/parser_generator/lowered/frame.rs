@@ -235,14 +235,14 @@ pub fn frame_check<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, _
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let rule = nikaia_std::index::or(find_rule(g, name), || (*(&g.rules[0])).clone().into());
             match *nikaia_std::index::get(&out.bounded, name) {
-                Some(other) => { if ::core::convert::AsRef::<str>::as_ref(&(other)) != ::core::convert::AsRef::<str>::as_ref(&(boundary)) && uses_frame_end(&rule, &user_rules) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` writes `frame_end` but is reached from two frames with different boundaries ({} via one, {} via `{}`); a rule that names its frame's boundary is part of one frame's format", name, debug_str(other), debug_str(&boundary), frame_name) }, &"frame_check")); } },
+                Some(other) => { if ::core::convert::AsRef::<str>::as_ref(&(other)) != ::core::convert::AsRef::<str>::as_ref(&(boundary)) && uses_frame_end(&rule, &user_rules) { ::core::mem::drop(consuming); return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` writes `frame_end` but is reached from two frames with different boundaries ({} via one, {} via `{}`); a rule that names its frame's boundary is part of one frame's format", name, debug_str(other), debug_str(&boundary), frame_name) }, &"frame_check")); } },
                 None => { out.bounded.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(boundary.to_string())); },
             }
             if unchecked.contains(nikaia_std::index::as_text(&frame_name)) || !contains_name(&consuming, name) { continue; }
             let cx = FrameCx { frame: nikaia_std::block::Text::from(frame_name.to_string()), boundary: nikaia_std::block::Text::from(boundary.to_string()), user_rules: user_rules.copy_owned(), literal_rules: lits.copy_owned(), builtins: builtins.copy_owned(), has_user_ws };
             check_rule(&rule, *name == frame_name, &cx)?;
         }
-    }
+    } ::core::mem::drop(lits);
     for rule in g.rules.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if !out.bounded.contains_key(nikaia_std::index::as_text(&rule.name)) && uses_frame_end(rule, &user_rules) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` writes `frame_end`, but no `#[frame]` rule reaches it, so there is no boundary for it to stand for", rule.name) }, &"frame_check")); }

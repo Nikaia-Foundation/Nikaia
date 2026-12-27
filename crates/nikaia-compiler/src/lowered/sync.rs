@@ -324,7 +324,7 @@ pub(crate) fn declared_by(trait_name: Option<&winnow_grammar::Symbol>, method: &
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || FnContract::empty());
-        if !entry.sync_claim.is_sync() { node.reach.calls.insert(declared); }
+        if !entry.sync_claim.is_sync() { ::core::mem::drop(entry); node.reach.calls.insert(declared); }
     }
 }
 

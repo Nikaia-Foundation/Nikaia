@@ -338,7 +338,7 @@ impl ProverState {
             let mut asked_through = scope.loops.copy_owned();
             asked_through.extend(scope.around.iter().cloned());
             if loop_reads(&arena, &base, nikaia_std::index::or(claim, || 0), &asked_through) {
-                let through = self.through_loops(arena, &scope, nikaia_std::index::or(claim, || 0), base, &mut *ask);
+                ::core::mem::drop(asked_through); let through = self.through_loops(arena, &scope, nikaia_std::index::or(claim, || 0), base, &mut *ask);
                 if through.is_some() {
                     scope.facts.push(nikaia_std::index::or(claim, || 0));
                     outcome.held = ClaimHeld::ProvedThrough(nikaia_std::index::or(through, || "".into()));

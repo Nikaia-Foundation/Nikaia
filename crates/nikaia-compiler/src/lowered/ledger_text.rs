@@ -85,7 +85,7 @@ pub fn contract_text(ledger: &Ledger, notes: &Notes) -> String {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
-        for line in left.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("# {}\n", line)); }; }
+        for line in left.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("# {}\n", line)); }; } ::core::mem::drop(about); ::core::mem::drop(left);
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("[fn.\"{}\"]\n", name)); };
         out.push_str(&function_text(name, contract));
     }

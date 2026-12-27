@@ -1,0 +1,10 @@
+// An integer literal in a `u64` field is a `u64`, past the range of an `i32`
+// and of an `i64`, in decimal and in hex (#3946).
+pub struct C { hi: u64 }
+
+fn main() throws {
+	println(C { hi: 7 }.hi)
+	println(C { hi: 5000000000 }.hi)
+	println(C { hi: 0x07fffffe07fffffe }.hi)
+	println(C { hi: 18446744073709551615 }.hi)
+}

@@ -1,0 +1,7 @@
+// `??` on an element of a list of nullables would take it out of the list
+// (#5318).
+fn main() throws {
+	let mut os: Vec[Vec[i64]?] = [[7, 8], null]
+	os.push([1])
+	println(f"{(os[0] ?? []).len()}")
+}

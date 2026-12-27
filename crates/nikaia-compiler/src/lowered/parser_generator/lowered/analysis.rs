@@ -711,7 +711,7 @@ pub(crate) fn find_cycles_dfs<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
                 }
             } else if !visited.contains(nikaia_std::index::as_text(&v)) { find_cycles_dfs(v, adj, visited, stack, on_stack, cycles); }
         }
-    };
+    }; ::core::mem::drop(neighbors);
     on_stack.remove(nikaia_std::index::as_text(&u));
     stack.pop();
 }

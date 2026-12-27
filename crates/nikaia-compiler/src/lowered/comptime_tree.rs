@@ -1885,7 +1885,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
             for (piece, stays) in (*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).iter().zip((*unsafe { nikaia_std::proven::read(&kept, (at) as usize) }).iter().copied()) { if stays { held.extend(piece.names.iter().cloned()); } }
         }
         (*own).traits.retain(|declared, _| { held.contains(nikaia_std::index::as_text(&declared)) });
-    }
+    } ::core::mem::drop(pieces);
     let program = match comptime_driven(host, &reached, entry, &derived, &packages, ty) {
         ComptimeDriven::Program(program) => program,
         ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),

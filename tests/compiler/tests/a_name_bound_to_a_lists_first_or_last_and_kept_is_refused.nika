@@ -1,0 +1,61 @@
+// Known defect: a name bound to a list's `first()` or `last()` and then kept as a `T?` of its own is NK1343 (#4604)
+//
+// The name is a view of what the list keeps, as a name bound to its `get` is
+// (Part I 3.5), so each place that keeps it is refused where it stands: a
+// `let`, a field, an assignment, a `push` and a `return`.
+
+use std::collections
+
+struct Kept {
+	s: String?,
+}
+
+struct Person {
+	name: String,
+}
+
+fn handed_back(ys: ref Vec[String]) -> String? {
+	let s = ys.first()
+	return s
+}
+
+fn main() throws {
+	let ys: Vec[String] = [f"{1}"]
+	let first = ys.first()
+	let a: String? = first
+	let last = ys.last()
+	let b: String? = last
+	let got = ys.get(0)
+	let c: String? = got
+	let kept = Kept { s: first }
+	println(kept.s ?? "-")
+	let mut d: String? = null
+	d = last
+	let mut all: Vec[String?] = []
+	all.push(ys.first())
+	all.push(last)
+	let people = [Person { name: f"{2}" }]
+	let one = people.first()
+	let e: Person? = one
+	let rows: Vec[(String, i64)] = [(f"{3}", 4)]
+	let row = rows.last()
+	let g: (String, i64)? = row
+	let chosen = if ys.len() > 1 { ys.last() } else { null }
+	let h: String? = chosen
+	let or_null = ys.first() ?? null
+	let i: String? = or_null
+	let maybe: Vec[String]? = [f"{5}"]
+	let reached = maybe?.first()
+	let j: String? = reached
+	let k: String? = maybe?.last()
+	let mut set: collections::BTreeSet[String] = collections::BTreeSet()
+	set.insert(f"{6}")
+	let least = set.first()
+	let l: String? = least
+	let m: String? = set.last()
+	println(handed_back(ys) ?? "-")
+	println(all.len())
+	println(f"{a ?? "-"}{b ?? "-"}{c ?? "-"}{d ?? "-"}{h ?? "-"}{i ?? "-"}{j ?? "-"}{k ?? "-"}{l ?? "-"}{m ?? "-"}")
+	println(e?.name ?? "-")
+	println(g?.1 ?? 0)
+}

@@ -75,7 +75,7 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
         let at = line_column(lines, shown.span.start);
         line = at.0;
         column = at.1;
-    }
+    } ::core::mem::drop(labels);
     let mut gutter: i64 = 1;
     for one in placed.iter() {
         let digits = format!("{}", one.line).as_bytes().len() as i64;

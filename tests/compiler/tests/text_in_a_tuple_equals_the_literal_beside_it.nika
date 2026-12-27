@@ -1,0 +1,21 @@
+// Tuples are compared part by part, text of its own with a literal as well:
+// a pair and a list of pairs (#4594), a tuple written in place (#4856).
+fn own(a: String) -> String { return a + "!" }
+
+fn pairs_of_text() throws {
+	let pair: (String, String) = (own("a"), own("b"))
+	println(f"{pair == ("a!", "b!")} {pair == ("a!", "c!")}")
+	let mut pairs: Vec[(String, String)] = []
+	pairs.push((own("a"), own("b")))
+	println(f"{pairs == [("a!", "b!")]} {pairs == [("a!", "c!")]}")
+}
+
+fn written_in_place() throws {
+	let b = (1, own("x")) == (1, "x!")
+	println(f"{b} {(1, own("x")) == (1, "y!")}")
+}
+
+fn main() throws {
+	pairs_of_text()
+	written_in_place()
+}
