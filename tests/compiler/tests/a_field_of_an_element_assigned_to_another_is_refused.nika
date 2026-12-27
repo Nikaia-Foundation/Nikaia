@@ -1,0 +1,9 @@
+// A field of a list's element given a field of an element would take that one
+// out of the list (#5368).
+struct P { a: String, b: String }
+
+fn main() throws {
+	let mut ps: Vec[P] = [P { a: f"a{1}", b: f"b{1}" }]
+	ps[0].a = ps[0].b
+	println(ps[0].a)
+}
