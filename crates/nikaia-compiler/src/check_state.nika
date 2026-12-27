@@ -332,6 +332,10 @@ pub struct CheckPendingCoalesce {
 	/// The `NK1131` of each side that is part of a list's element (#4597),
 	/// said where the `??` is taken.
 	pub elements: Vec[CheckFinding],
+	/// **A fallback made here goes into a slot** where the `??` is lent
+	/// (ADR-279 D7, #4627): `true` for text, `false` for any other value, and
+	/// `null` where the fallback is a place, or a `??` lent with this one.
+	pub made: bool?,
 }
 
 /// **A name of owned text beside a `+`** (ADR-081, #1324): its buffer is

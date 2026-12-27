@@ -163,7 +163,10 @@ pub fn vc_analyse(ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn vc_coalesced(facts: &CheckFacts) -> collections::BTreeSet<i64> {
     let mut ids: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    ids.extend(facts.lent_coalesces.keys().copied());
+    for (id, opened) in facts.lent_coalesces.iter() {
+        let id = *id;
+        if opened != ".clone()" { ids.insert(id); }
+    }
     ids.extend(facts.view_coalesces.iter().cloned());
     ids.extend(facts.text_view_fallbacks.iter().cloned());
     ids.extend(facts.lent_list_reads.iter().cloned());
@@ -1521,6 +1524,25 @@ pub(crate) fn vc_handed_view(at: &Span, arg: &Expr, views: &[VcView], ask: &VcAs
     }
 }
 
+pub(crate) fn vc_fallback_view(at: &Span, name: &str, fallback: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
+    match fallback {
+        Expr::Coalesce { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
+        _ => if vc_is_a_place(fallback) { vc_place_view(at, name, fallback, outer, ask) } else { None },
+    }
+}
+
+pub(crate) fn vc_from_either(name: &str, left: &Expr, fallback: &Expr, lends_both: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    if !lends_both { return None; }
+    let read: &Expr = match left {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
+        _ => left,
+    };
+    let one = match root_of(ask.names, read) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let other = match root_of(ask.names, fallback) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if one == other { return None; }
+    Some(format!("`{}` is a view into `{}` or `{}`", name, one, other))
+}
+
 pub(crate) fn vc_sure(view: Option<VcView>) -> Option<VcView> {
     let one = match view { Some(__nikaia_value) => __nikaia_value, None => return None };
     if one.unsure { return None; }
@@ -1776,19 +1798,25 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
         Expr::Coalesce { value: left, fallback, .. } => {
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, left, outer, ask); }
+            let beside = if ask.coalesced.contains(&(id_of(value) as i64)) { vc_fallback_view(at, name, fallback, outer, ask) } else { None };
+            let both = beside.is_some();
             match left {
                 Expr::MethodCall { .. } | Expr::SafeMethod { .. } => {
                     let other = match fallback {
                         Expr::MethodCall { .. } | Expr::SafeMethod { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
-                        _ => None,
+                        _ => beside,
                     };
-                    return vc_either_view(vc_got_view(at, name, left, outer, ask), other);
+                    let mut view = match vc_either_view(vc_got_view(at, name, left, outer, ask), other) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    view.from = nikaia_std::index::or(vc_from_either(name, left, fallback, both, ask), || view.from.into());
+                    return Some(view);
                 },
                 Expr::Unsafe(_, _) => { return vc_view_of(at, name, left, outer, ask); },
                 _ => { },
             }
             if !ask.coalesced.contains(&(id_of(value) as i64)) && !ask.coalesced.contains(&(id_of(fallback) as i64)) { return None; }
-            return vc_place_view(at, name, left, outer, ask);
+            let mut view = match vc_either_view(vc_place_view(at, name, left, outer, ask), beside) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            view.from = nikaia_std::index::or(vc_from_either(name, left, fallback, both, ask), || view.from.into());
+            return Some(view);
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);

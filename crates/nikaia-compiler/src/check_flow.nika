@@ -378,6 +378,9 @@ pub struct CheckFlow {
 	/// (#827), and while a call argument does: a list element past a jump is
 	/// bound as a view of it.
 	pub lending_let: bool,
+	/// The value a plain, untyped `let` of one name binds, by its id: a `??`
+	/// over part of a list's element is a view there (ADR-279 D5, #4627).
+	pub let_value: i64,
 	/// Every read of a map, by the expression's id (ADR-collections-v4 D26).
 	pub map_read_sites: collections::BTreeSet[i64],
 	/// The bindings a `let` made of a map read (#297), by binding.
@@ -1067,6 +1070,7 @@ impl CheckFlow {
 			writing_index: false,
 			read_a_map: false,
 			lending_let: false,
+			let_value: -1,
 			map_read_sites: collections::BTreeSet(),
 			map_views: collections::BTreeSet(),
 			list_gets: collections::BTreeSet(),

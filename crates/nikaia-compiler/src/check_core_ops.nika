@@ -1243,16 +1243,15 @@ fn check_core_ops_behind_a_view(
 	}
 }
 
-/// Whether anything in `value` is a call.
-fn check_core_ops_calls(value: ref Expr) -> bool sync {
-	return visited_in_expr(value).iter().any(fn(each) {
-		match each {
-			Expr::Call { .. } => true,
-			Expr::MethodCall { .. } => true,
-			Expr::SafeMethod { .. } => true,
-			else => false,
-		}
-	})
+/// Whether `value` is a `??` that may still be lent.
+fn check_core_ops_a_pending(state: ref CheckState, value: ref Expr) -> bool sync {
+	let key = id_of(value) as i64
+	return state.flow.pending_coalesces.iter().any(fn(one) { one.key == key })
+}
+
+/// How an option of `held` is opened where it is lent (ADR-279 D5).
+fn check_core_ops_opening(held: ref Ty) -> String sync {
+	return if check_core_ops_plain_text(held) { ".as_deref()" } else { ".as_ref()" }
 }
 
 /// Whether `value` is a field, or a field of a field, of a list's element.
@@ -1665,6 +1664,7 @@ fn check_core_ops_coalesce[H: CheckHost](
 	state.flow.read_a_map = false
 	let lending = state.flow.lending_let
 	state.flow.lending_let = false
+	let bound_by_let = state.flow.let_value == id_of(expr) as i64
 	let left = check_core_expr(state, world, host, value, span)
 	check_core_ops_a_boxed_move(state, world, value, left)
 	let read_now = state.flow.read_a_map
@@ -1850,6 +1850,20 @@ fn check_core_ops_coalesce[H: CheckHost](
 					} else {
 						state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_ref()")
 					}
+					// **A value made on the way to the jump goes into a slot**
+					// (#4627): `x ?? made() ?? return` is a view of either.
+					if check_core_ops_a_coalesce(fallback)
+						&& !check_core_ops_a_map_read_past_a_jump(state, world, fallback)
+						&& !other.is_a_view()
+						&& moves(other)
+						&& a_view_of_type(inner) != null
+						&& check_core_ops_same_or_open(inner, other) {
+						state.facts.slot_fallbacks.insert(
+							id_of(expr) as i64,
+							check_core_ops_plain_text(inner),
+						)
+						state.flow.in_a_slot.insert(id_of(expr) as i64)
+					}
 					return a_view_of_type(inner) ?? inner
 				}
 	// **Text behind a field that is a view is read, never taken** (#735):
@@ -1883,7 +1897,34 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **A name on the left of `??` is taken where the answer is kept and lent
 	// where it is only read** (ADR-279 D5).
 	if place {
-		let opened: String? = state.a_coalesce_that_may_lend(world, value, left, fallback, other)
+		let mut opened: String? = state.a_coalesce_that_may_lend(
+			world,
+			value,
+			left,
+			fallback,
+			other,
+		)
+		// **Part of a list's element is lent beside a value made here too**
+		// (ADR-279 D7, #4627): the value goes into a slot, so a view of it
+		// lives as long as the answer. So it is beside another `??` that may
+		// lend, which is lent with it.
+		let in_an_element = nullable
+			&& !leaves
+			&& !jumps_at_the_end(fallback)
+			&& state.takes_away(world, inner.unseen())
+			&& check_core_ops_in_a_list_element(state, value)
+		let mut made: bool? = null
+		if opened == null
+			&& in_an_element
+			&& !inner.is_a_view()
+			&& check_core_ops_same_or_open(inner, other) {
+			if check_core_ops_a_pending(state, fallback) {
+				opened = check_core_ops_opening(inner)
+			} else if made_in_the_call(fallback) {
+				opened = check_core_ops_opening(inner)
+				made = check_core_ops_plain_text(inner)
+			}
+		}
 		if opened != null {
 			state.flow.pending_coalesces.push(CheckPendingCoalesce {
 				key: id_of(expr) as i64,
@@ -1905,12 +1946,19 @@ fn check_core_ops_coalesce[H: CheckHost](
 					other,
 					span,
 				),
+				made: made,
 			})
+			if bound_by_let && in_an_element {
+				let view = a_view_of_type(inner)
+				if view != null && state.a_pending_coalesce_is_lent(expr) {
+					return view ?? inner
+				}
+			}
 		} else {
 			// **Part of a list's element is moved only past a fallback that
-			// comes to a value** (#4597): past a jump, and past a call that
-			// fails or pauses, the lowering's `match` copies it.
-			let refused: Vec[CheckFinding] = if leaves || check_core_ops_calls(fallback) {
+			// comes to a value** (#4597): past a jump, the lowering's `match`
+			// copies it.
+			let refused: Vec[CheckFinding] = if leaves || jumps_at_the_end(fallback) {
 				[]
 			} else {
 				state.elements_given_to_a_coalesce(world, value, left, fallback, other, span)

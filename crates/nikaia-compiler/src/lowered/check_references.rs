@@ -56,6 +56,17 @@ impl CheckState {
         if found < 0 { return false; }
         let pending = self.flow.pending_coalesces.remove(nikaia_std::count::of(found));
         self.facts.lent_coalesces.insert(pending.key, check_reference_opened(&pending.opened));
+        if pending.made.is_some() {
+            self.facts.slot_fallbacks.insert(pending.key, nikaia_std::index::or(pending.made, || false));
+            self.flow.in_a_slot.insert(pending.key);
+        }
+        match given {
+            Expr::Coalesce { fallback, .. } => {
+                let fallback = nikaia_std::boxed::open(fallback);
+                let chained = self.a_pending_coalesce_is_lent(fallback);
+            },
+            _ => { },
+        }
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

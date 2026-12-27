@@ -2417,6 +2417,13 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 	}
 	state.flow.lending_let = !mutable
+	// **A `??` over part of a list's element, bound by a plain `let`, is a view
+	// of it** (ADR-279 D5, #4627): a `let` alone keeps nothing.
+	state.flow.let_value = if !mutable && ty == null && names.len() == 1 && shape.len() == 0 {
+		id_of(value) as i64
+	} else {
+		-1
+	}
 	// **Another name for a `null` nothing has typed yet** (#5237) says no type
 	// either: the two names share the question, and a use of one answers it.
 	let same_null = if ty == null && names.len() == 1 && shape.len() == 0 {

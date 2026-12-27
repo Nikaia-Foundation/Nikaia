@@ -1558,6 +1558,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         state.flow.views_wanted = check_core_stmt_items_viewed(&written_ty(world.words, world.here.aliases, t), value);
     }
     state.flow.lending_let = !mutable;
+    state.flow.let_value = if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() { id_of(value) as i64 } else { -1 };
     let same_null = if ty.is_none() && names.len() == 1 && shape.is_empty() { check_core_stmt_an_untyped_null(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
     let mut found = check_core_expr(state, world, host, value, span);
     if names.len() == 1 { state.a_field_of_views_taken(value, &found); }
