@@ -1,0 +1,8 @@
+// Known defect: An element handed to a text parameter of the function itself fails in rustc (NK1343, mismatched types) (#4878)
+fn over(m: ref Vec[String], at: String) -> String {
+	let next = m.first() ?? return at
+	return over(m, next)
+}
+fn main() throws {
+	println(over([], "b"))
+}

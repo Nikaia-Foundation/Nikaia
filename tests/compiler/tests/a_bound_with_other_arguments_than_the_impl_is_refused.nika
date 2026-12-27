@@ -30,7 +30,7 @@ fn fill[S: Store[String]](mut s: S) {
 }
 
 trait Kept[T: Clone] {
-	fn put(mut self, item: T) sync
+	fn put(mut self, keep item: T) sync
 	fn count(self) -> i64 sync
 }
 
@@ -39,7 +39,7 @@ struct Shelf[T] {
 }
 
 impl Kept[T] for Shelf[T] {
-	fn put(mut self, item: T) sync {
+	fn put(mut self, keep item: T) sync {
 		self.items.push(item)
 	}
 

@@ -1,0 +1,25 @@
+error[NK1102]: This lambda can fail, but `fn(i64) -> i64 sync` says the code it names never fails.
+   --> tests/code_that_can_fail_is_refused_where_a_field_is_given_it.nika:28:2
+    |
+ 28 | 	let two = one with { run: fn(x) { boom(x) } }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A function type without `throws` cannot fail, so a lambda that can is not of that type.
+    = help: Write `fn(i64) -> i64 sync throws` as the type, or handle the failure inside the lambda with `… catch { … }`.
+error[NK1102]: This lambda can fail, but `fn(i64) -> i64 sync` says the code it names never fails.
+   --> tests/code_that_can_fail_is_refused_where_a_field_is_given_it.nika:30:2
+    |
+ 30 | 	let all = All { all: [fn(x) { boom(x) }] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A function type without `throws` cannot fail, so a lambda that can is not of that type.
+    = help: Write `fn(i64) -> i64 sync throws` as the type, or handle the failure inside the lambda with `… catch { … }`.
+error[NK1102]: This lambda can fail, but `fn(i64) -> i64 sync` says the code it names never fails.
+   --> tests/code_that_can_fail_is_refused_where_a_field_is_given_it.nika:31:2
+    |
+ 31 | 	let more = all with { all: [fn(x) { x }, fn(x) { boom(x) }] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A function type without `throws` cannot fail, so a lambda that can is not of that type.
+    = help: Write `fn(i64) -> i64 sync throws` as the type, or handle the failure inside the lambda with `… catch { … }`.
+3 type errors

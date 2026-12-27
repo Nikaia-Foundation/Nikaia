@@ -228,14 +228,15 @@ impl Pool {
             seen: std::sync::atomic::AtomicI64::new(crate::rt::io::generation()),
         });
         for n in 0..threads {
-            let mine = pool.clone();
             // **Detached, and no handle is kept.** A worker leaves when
             // `close` is called, and ADR-297 D6's drain is about the *tasks*
             // rather than about the threads — `block_on` has already waited for
             // the work by the time anything closes this.
-            let started = std::thread::Builder::new()
-                .name(format!("nikaia-task-{n}"))
-                .spawn(move || mine.work(n));
+            let name = format!("nikaia-task-{n}");
+            let started = crate::rt::stack::spawn(&name, || {
+                let mine = pool.clone();
+                move || mine.work(n)
+            });
             if started.is_err() {
                 // A machine that will not give us a thread is a machine this
                 // program runs on with fewer of them. Refusing to start would
@@ -610,6 +611,8 @@ impl Pool {
     fn wait(&self, limit: std::time::Duration) {
         // A worker about to park empties standard output (ADR-output-buffering-v1 D3.1).
         crate::io::out_point();
+        // And gives back what a deep call took of its stack.
+        crate::rt::stack::rest();
         // **Its own queue is looked at under the shared lock**, which a pinned
         // push takes before it rings: so the push is seen here, or its bell
         // finds this thread waiting.

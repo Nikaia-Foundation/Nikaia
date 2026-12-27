@@ -95,6 +95,7 @@ signature = "(n: i64) -> i64"
 [fn."comptime_fib"]
 sync = "inferred"
 panics = true
+reaches = ["stack"]
 touches = []
 inferred = ["!(n < 2) || result == n"]
 signature = "(n: i64) -> i64"

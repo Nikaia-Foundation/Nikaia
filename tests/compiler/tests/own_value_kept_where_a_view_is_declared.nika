@@ -69,7 +69,6 @@ fn main() throws {
 	let mut options: Vec[(ref Arm)?] = []
 	options.push(find())
 	let mut named: collections::BTreeMap[i64, ref Arm] = collections::BTreeMap()
-	let value = make()
-	named.insert(1, value)
+	named.insert(1, make())
 	println(out.len() + trees.len() + pairs.len() + options.len() + named.len())
 }

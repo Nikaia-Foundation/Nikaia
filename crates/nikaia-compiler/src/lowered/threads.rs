@@ -14,6 +14,12 @@ pub enum Going {
     Ours,
     Foreign,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Going {
+    fn heap(&self) -> usize {
+        match self { Self::Ours => 0, Self::Foreign => 0 }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Refusal {
@@ -21,12 +27,24 @@ pub enum Refusal {
     Count,
     Said,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Refusal {
+    fn heap(&self) -> usize {
+        match self { Self::Lock => 0, Self::Count => 0, Self::Said => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Crossing {
     May,
     MayNot { part: String, at: Option<String>, why: Refusal },
     Undecided { part: String },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Crossing {
+    fn heap(&self) -> usize {
+        match self { Self::May => 0, Self::MayNot { part, at, why } => nikaia_std::__nikaia_deep_size!(*part) + nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*why), Self::Undecided { part } => nikaia_std::__nikaia_deep_size!(*part) }
+    }
 }
 
 impl Crossing {
@@ -106,8 +124,19 @@ impl<'a, 'a1> Walking<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for Walking<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.into)
+    }
+}
 
 pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut collections::BTreeSet<String>, depth: i64) -> Crossing {
+    let mut ty = ty;
+    let mut depth = depth;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, i64) = '__nikaia_again: { return {
     if depth == 0 { return Crossing::Undecided { part: ty.text() }; }
     match ty {
         Ty::Unknown | Ty::OpenInteger => Crossing::Undecided { part: String::from("?") },
@@ -117,9 +146,16 @@ pub(crate) fn crossing_walk(ty: &Ty, walking: &Walking<'_, '_>, seen: &mut colle
         Ty::Var { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Fn { .. } => Crossing::Undecided { part: ty.text() },
         Ty::Seq { .. } => Crossing::Undecided { part: ty.text() },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); crossing_walk(inner, walking, seen, depth - 1) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again (inner, depth - 1) },
         Ty::Tuple(parts) => all_of(parts, walking, seen, depth),
         Ty::Named { name, args, .. } => named_crossing(ty, name, args, walking, seen, depth),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next.0;
+            depth = __nikaia_next.1;
+        }
     }
 }
 

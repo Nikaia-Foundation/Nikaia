@@ -9,6 +9,12 @@ pub(crate) struct CheckFnKey {
     pub(crate) keeps: Vec<bool>,
     pub(crate) tail: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckFnKey {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.tail)
+    }
+}
 
 pub(crate) fn check_fn_read(on: &str) -> Option<CheckFnKey> {
     let after = match on.strip_prefix("fn") { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -439,6 +445,12 @@ pub(crate) struct CheckFnGiven {
     pub(crate) key: String,
     pub(crate) fields: Vec<FieldContract>,
     pub(crate) unknown: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckFnGiven {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.unknown)
+    }
 }
 
 pub(crate) fn check_fn_no_function() -> CheckFnGiven { CheckFnGiven { key: String::from(""), fields: vec![], unknown: None } }

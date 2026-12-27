@@ -279,14 +279,17 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
         }
     }
     let mut prefixes: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for (key, _) in world.library.functions.iter() { check_walked_prefix_into(key, &mut prefixes); }
-    for (key, _) in world.library.types.iter() { check_walked_prefix_into(key, &mut prefixes); }
+    let mut last = "";
+    for (key, _) in world.library.functions.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
+    for (key, _) in world.library.types.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
     for prefix in prefixes.iter() { if !world.library.types.contains_key(nikaia_std::index::as_text(&prefix)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", prefix)))) && prefix != "scalar" && !check_numeric(prefix) { state.std_modules.insert(nikaia_std::block::Text::from(prefix.to_string())); } }
 }
 
-pub(crate) fn check_walked_prefix_into(key: &str, prefixes: &mut collections::BTreeSet<String>) {
-    let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
-    prefixes.insert(nikaia_std::block::Text::from({ let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string()));
+pub(crate) fn check_walked_prefix_into<'r>(key: &'r str, last: &'r str, prefixes: &mut collections::BTreeSet<String>) -> &'r str {
+    let cut = match nikaia_std::text::find_first(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return last };
+    let prefix = { let __nikaia_at = (cut.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } };
+    if prefix != last { prefixes.insert(nikaia_std::block::Text::from(prefix.to_string())); }
+    prefix
 }
 
 pub(crate) fn check_walked_payload_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
@@ -365,6 +368,12 @@ pub struct CheckWalkedProved {
     pub outside: collections::BTreeMap<(i64, String), OutsideIndex>,
     pub raw_paths: collections::BTreeMap<i64, RawPathCheck>,
     pub summaries: collections::BTreeMap<String, Ensured>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalkedProved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.summaries)
+    }
 }
 
 pub trait CheckWalkedPasses {
@@ -514,6 +523,12 @@ pub fn check_walked_with_described(library: &mut Ledger, described: &Ledger) {
 pub enum CheckMultiLock {
     Reading,
     Writing,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckMultiLock {
+    fn heap(&self) -> usize {
+        match self { Self::Reading => 0, Self::Writing => 0 }
+    }
 }
 
 impl CheckMultiLock {

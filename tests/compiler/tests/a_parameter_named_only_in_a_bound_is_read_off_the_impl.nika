@@ -8,7 +8,7 @@
 use std::collections
 
 trait Store[T] {
-	fn put(mut self, item: T) sync
+	fn put(mut self, keep item: T) sync
 	fn count(self) -> i64 sync
 	fn first(self) -> T sync
 }
@@ -18,7 +18,7 @@ struct Shelf[T] {
 }
 
 impl Store[T] for Shelf[T: Clone] {
-	fn put(mut self, item: T) sync {
+	fn put(mut self, keep item: T) sync {
 		self.items.push(item)
 	}
 

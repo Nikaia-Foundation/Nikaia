@@ -1,0 +1,226 @@
+error[NK1300]: `assert(b >= 0; message: "need")`, the precondition of `need`, is not proved: one call does not prove it.
+   --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:33:2
+    |
+ 33 | 	assert(b >= 0; message: "need")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "assign_if")` is not proved: nothing before it shows it.
+   --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:51:2
+    |
+ 51 | 	assert(n >= 0; message: "assign_if")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "let_catch")` is not proved: nothing before it shows it.
+   --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:63:2
+    |
+ 63 | 	assert(n >= 0; message: "let_catch")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "match_head in")` is not proved: nothing before it shows it.
+   --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:77:4
+    |
+ 77 | 			assert(n >= 0; message: "match_head in")
+    |    ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "match_head after")` is not proved: nothing before it shows it.
+   --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:81:2
+    |
+ 81 | 	assert(n >= 0; message: "match_head after")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "if_head in")` is not proved: nothing before it shows it.
+   --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:93:3
+    |
+ 93 | 		assert(n >= 0; message: "if_head in")
+    |   ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "if_head after")` is not proved: nothing before it shows it.
+   --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:95:2
+    |
+ 95 | 	assert(n >= 0; message: "if_head after")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "while_head in")` is not proved: nothing before it shows it; no invariant found for the loop that changes `k` carries it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:108:3
+     |
+ 108 | 		assert(n >= 0; message: "while_head in")
+     |   ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "while_head after")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:111:2
+     |
+ 111 | 	assert(n >= 0; message: "while_head after")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "for_head in")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:123:3
+     |
+ 123 | 		assert(n >= 0; message: "for_head in")
+     |   ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "for_head after")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:126:2
+     |
+ 126 | 	assert(n >= 0; message: "for_head after")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "guard in")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:149:4
+     |
+ 149 | 			assert(n >= 0; message: "guard in")
+     |    ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "guard after")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:153:2
+     |
+ 153 | 	assert(n >= 0; message: "guard after")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(r.end >= 0; message: "literal")` is not proved: `r.end` is not a whole number the prover reads.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:164:2
+     |
+ 164 | 	assert(r.end >= 0; message: "literal")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(xs.len() == 3; message: "list_bound_again")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:176:2
+     |
+ 176 | 	assert(xs.len() == 3; message: "list_bound_again")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(r.at >= 0; message: "field")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:188:2
+     |
+ 188 | 	assert(r.at >= 0; message: "field")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(s == "a"; message: "text")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:200:2
+     |
+ 200 | 	assert(s == "a"; message: "text")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(n >= 0; message: "turns")` is not proved: nothing before it shows it; no invariant found for the loop that changes `k`, `n`, `y` carries it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:217:2
+     |
+ 217 | 	assert(n >= 0; message: "turns")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(r.at == 1; message: "if_method")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:224:3
+     |
+ 224 | 		assert(r.at == 1; message: "if_method")
+     |   ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(r.at == 1; message: "match_method")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:232:4
+     |
+ 232 | 			assert(r.at == 1; message: "match_method")
+     |    ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(r.at == 1; message: "while_method")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:241:3
+     |
+ 241 | 		assert(r.at == 1; message: "while_method")
+     |   ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(xs.len() == 3; message: "if_list")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:248:3
+     |
+ 248 | 		assert(xs.len() == 3; message: "if_list")
+     |   ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(xs.len() == 3; message: "while_list in")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:255:3
+     |
+ 255 | 		assert(xs.len() == 3; message: "while_list in")
+     |   ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(xs.len() == 3; message: "while_list after")` is not proved: nothing before it shows it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:257:2
+     |
+ 257 | 	assert(xs.len() == 3; message: "while_list after")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(k >= 0; message: "small")`, the precondition of `small`, is not proved: one call does not prove it.
+    --> tests/a_change_inside_a_statement_is_unknown_to_the_claims_after_it.nika:261:2
+     |
+ 261 | 	assert(k >= 0; message: "small")
+     |  ^^^^^^
+     |
+     = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+     = note: `nikaia check --asserts` lists every claim and why it is not proved.
+     = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+25 type errors

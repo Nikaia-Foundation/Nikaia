@@ -1,0 +1,52 @@
+// What a list no name holds keeps may be read in the statement, bound by a
+// `let` and copied, and a part that views a parameter is handed back as the
+// view it is (#5563). A method of the program's own named `first` hands back
+// what it made.
+struct Made { name: String, n: i64 }
+struct Token { name: String }
+struct Pile { made: Vec[Made] }
+
+impl Pile {
+	fn first(ref self) -> Made? { return Made { name: f"p{self.made.len()}", n: 1 } }
+}
+
+fn names(n: i64) -> Vec[String] { return [f"a{n}"] }
+
+fn mades(n: i64) -> Vec[Made] { return [Made { name: f" m{n} ", n: n }] }
+
+fn maybe(n: i64) -> Made? { return Made { name: f"o{n}", n: n } }
+
+fn tokens(s: ref String) -> Vec[Token] { return [Token { name: s }] }
+
+fn copied(n: i64) -> String { return names(n)[0].clone() }
+
+fn copied_through(n: i64) -> String { return mades(n).first()?.name?.trim()?.clone() ?? "" }
+
+fn moved(n: i64) -> String { return maybe(n)?.name ?? "" }
+
+fn popped(n: i64) -> String {
+	let mut all = mades(n)
+	return all.pop()?.name ?? ""
+}
+
+fn a_view(s: ref String) -> String { return tokens(s)[0].name }
+
+fn a_cut(s: ref String) -> String { return tokens(s)[0].name.trim() }
+
+fn a_view_through(s: ref String) -> String { return tokens(s).first()?.name?.trim() ?? "" }
+
+fn of_a_pile(n: i64) -> String {
+	let pile = Pile { made: mades(n) }
+	return pile.first()?.name ?? ""
+}
+
+fn main() throws {
+	println(names(1)[0])
+	println(mades(2).first()?.name?.trim() ?? "none")
+	let through = mades(3).first()?.name ?? ""
+	println(through.trim())
+	println(f"{copied(4)} {copied_through(5)} {moved(6)} {popped(7)}")
+	let s = f" t{names(1).len()} "
+	println(f"[{a_view(s)}] [{a_cut(s)}] [{a_view_through(s)}]")
+	println(of_a_pile(8))
+}

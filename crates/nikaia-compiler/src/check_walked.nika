@@ -438,11 +438,13 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 	// The distinct prefixes first and the tests after, because there are a
 	// few dozen modules and some thousand keys.
 	let mut prefixes: collections::BTreeSet[String] = collections::BTreeSet()
+	// The keys come in order, so one module's stand together.
+	let mut last = ""
 	for (key, _) in world.library.functions {
-		check_walked_prefix_into(key, prefixes)
+		last = check_walked_prefix_into(key, last, prefixes)
 	}
 	for (key, _) in world.library.types {
-		check_walked_prefix_into(key, prefixes)
+		last = check_walked_prefix_into(key, last, prefixes)
 	}
 	for prefix in prefixes {
 		// `scalar` and the number types are types the language has, not
@@ -457,10 +459,19 @@ fn check_walked_seed(mut state: CheckState, world: ref CheckWorld) sync {
 	}
 }
 
-/// The part of a key before its first `::`, where it has one.
-fn check_walked_prefix_into(key: String, mut prefixes: collections::BTreeSet[String]) {
-	let cut = key.find("::") ?? return
-	prefixes.insert(key.before(cut.start).clone())
+/// The part of a key before its first `::`, where it has one and it is not
+/// `last`, the one added before it; the one added last is handed back.
+fn check_walked_prefix_into(
+	key: String,
+	last: String,
+	mut prefixes: collections::BTreeSet[String],
+) -> String {
+	let cut = key.find("::") ?? return last
+	let prefix = key.before(cut.start)
+	if prefix != last {
+		prefixes.insert(prefix.clone())
+	}
+	return prefix
 }
 
 /// **What one variant declares it carries**, by position, in whichever file

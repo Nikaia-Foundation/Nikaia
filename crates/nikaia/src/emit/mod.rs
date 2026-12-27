@@ -23,7 +23,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // It emits a [`SourceMap`] alongside the code, because a transpiler that only
 // emits code can only be told about errors in a file nobody wrote (ADR-300).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use anyhow::Result;
 
@@ -746,7 +746,8 @@ struct Emitter<'p> {
     give_ups: crate::view_changes::GiveUps,
     /// **The counters `bounds::proven` already found never negative**, by
     /// where the body stands (`bounds::body_key`, `Proven::nonnegative_locals`).
-    nonnegative_bodies: HashMap<crate::bounds::BodyKey, HashSet<String>>,
+    nonnegative_bodies:
+        std::collections::BTreeMap<(u32, u32, i64), std::collections::BTreeSet<String>>,
     /// **Which checks there are and which are proved**, for the order a
     /// block's statements are written in (ADR-379).
     order_proofs: nikaia_compiler::emit_order::EmitOrderProofs,
@@ -847,7 +848,7 @@ impl<'p> Emitter<'p> {
             build: &build,
             seeds: &seeds_of,
             results: tables.results,
-            nonnegative_locals: std::cell::RefCell::new(HashMap::new()),
+            nonnegative_locals: std::cell::RefCell::new(Default::default()),
         };
         let own_methods = match tables.own_methods {
             Some(given) => std::borrow::Cow::Borrowed(given),
@@ -1017,7 +1018,9 @@ struct ContractsHost<'a> {
     seeds: &'a seeds::Seeds,
     // The package's, where it was made once (`PackageTables::results`).
     results: Option<&'a nikaia_compiler::views::ResultPackage>,
-    nonnegative_locals: std::cell::RefCell<HashMap<crate::bounds::BodyKey, HashSet<String>>>,
+    nonnegative_locals: std::cell::RefCell<
+        std::collections::BTreeMap<(u32, u32, i64), std::collections::BTreeSet<String>>,
+    >,
 }
 
 impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
@@ -1059,7 +1062,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     ) -> nikaia_compiler::emit_contracts::EmitContractsProven {
         // **The ledger's proof of the unit, where it asked the same**
         // (ADR-prover-loops-v1 D16), else proved here.
-        let proven = crate::bounds::proven_taken(
+        let proven = crate::bounds_taken(
             self.parsed,
             self.beside,
             facts,
@@ -1067,10 +1070,10 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         );
         *self.nonnegative_locals.borrow_mut() = proven.nonnegative_locals;
         nikaia_compiler::emit_contracts::EmitContractsProven {
-            indices: proven.indices.into_iter().collect(),
-            arithmetic: proven.arithmetic.into_iter().collect(),
-            negations: proven.negations.into_iter().collect(),
-            conversions: proven.conversions.into_iter().collect(),
+            indices: proven.indices,
+            arithmetic: proven.arithmetic,
+            negations: proven.negations,
+            conversions: proven.conversions,
             calls: proven.calls,
             loops: proven.kani_loops,
             derived: proven.derived,

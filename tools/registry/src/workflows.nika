@@ -4,6 +4,9 @@
 // (ADR-registry-1 D3). They are kept in `tools/registry/workflows/`, where a
 // change to them is reviewed and tested, and copied to the index by hand; a
 // copy that went its own way is what this finds.
+//
+// `reviewers.toml` is the index's own, in its root: which accounts it names is
+// not compared, only that it is there and is such a list (D5, #5525).
 
 use std::env
 use std::fs
@@ -37,8 +40,26 @@ fn workflows_differ(index: String) -> Vec[String] throws {
 			lines.push(f"{name}: in the index, and not written here")
 		}
 	}
+	let said = reviewers_differ(index) ?? ""
+	if !said.is_empty() {
+		lines.push(said)
+	}
 	lines.sort()
 	return lines
+}
+
+/// What is wrong with the index's `reviewers.toml`; null where it is a list of
+/// accounts, an empty one too.
+fn reviewers_differ(index: String) -> String? throws {
+	let root = fs::Root::Dir(index.clone())
+	if !fs::exists("reviewers.toml", root) {
+		return "reviewers.toml: missing in the index"
+	}
+	reviewers_read(fs::read_to_string("reviewers.toml", root)) catch {
+		let why = f"{error}".lines().next() ?? ""
+		return f"reviewers.toml: {why}"
+	}
+	return null
 }
 
 /// The files below a directory, by their path from it.
