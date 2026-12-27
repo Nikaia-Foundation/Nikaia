@@ -1,11 +1,11 @@
 // tools/registry/src/search.nika
 //
-// **Finding a package in a checkout of the index** (#4613): `search WORD`
-// names each package whose name or description holds the word. The packages of
-// a checkout and the version a reader is shown are read here for the pages
-// (`pages.nika`) too, which write the list of all packages (#5881): a static
-// host lists no directory, so a client without a checkout reads that one file
-// (ADR-registry-1 D13).
+// **Finding a package in the index** (#4613), in a checkout of it or in the
+// list of its packages: `search WORD` names each package whose name or
+// description holds the word. The packages of a checkout and the version a
+// reader is shown are read here for the pages (`pages.nika`) too, which write
+// the list of all packages (#5881): a static host lists no directory, so a
+// client without a checkout reads that one file (ADR-registry-1 D13).
 
 use std::fs
 use std::text
@@ -40,6 +40,31 @@ fn listed(packages: ref Vec[IndexFile]) -> PackageList throws {
 /// The list written, as `toml` spells it: `package = []` where it is empty.
 fn list_write(list: PackageList) -> String sync {
 	return toml::write(list)
+}
+
+/// The list in the file at a path, or the refusal with the path before it. The
+/// file comes from a server: a name and a version are printed as they stand,
+/// so each is checked to be one.
+fn list_at(path: String) -> PackageList throws {
+	let text = fs::read_to_string(path, fs::Root::Anywhere)
+	return list_read(text) catch { throw Refused { why: f"{path}: {error}" } }
+}
+
+/// The list read, or the first thing in the text that is not one.
+fn list_read(text: String) -> PackageList throws {
+	let list = toml::read[PackageList](text)
+	for each in list.package {
+		if !is_identifier(each.name) {
+			throw Refused { why: f"{each.name}: no name of a package" }
+		}
+		let version = each.version ?? continue
+		if semver(version) == null {
+			throw Refused {
+				why: f"{each.name}: version {version} is not in semver's spelling",
+			}
+		}
+	}
+	return list
 }
 
 /// Every package of the index's checkout, sorted by name. A package's file is
@@ -91,20 +116,20 @@ fn newest(file: ref IndexFile) -> ref Version throws {
 		?? throw Refused { why: f"{file.package.name}: the package has no version" }
 }
 
-/// A line for each package of the index whose name or description holds
-/// `word`, in any case, sorted by name: the name, the newest version offered
-/// and the description, whose control characters are escaped: a description is
-/// written by strangers, and a terminal acts on an escape sequence.
-fn search(word: String, index: String) -> Vec[String] throws {
+/// A line for each package of the list whose name or description holds
+/// `word`, in any case, in the list's order: the name, the newest version
+/// offered and the description, whose control characters are escaped: a
+/// description is written by strangers, and a terminal acts on an escape
+/// sequence.
+fn search(word: String, list: ref PackageList) -> Vec[String] {
 	let wanted = word.to_lowercase()
 	let mut lines: Vec[String] = []
-	for file in packages_in(index) {
-		let description = shown(file).description
-		if !file.package.name.contains(wanted) && !description.to_lowercase().contains(wanted) {
+	for each in list.package {
+		if !each.name.contains(wanted) && !each.description.to_lowercase().contains(wanted) {
 			continue
 		}
-		let version = newest_offered(file)?.version ?? "(no version offered)"
-		lines.push(f"{file.package.name} {version}: {text::escape_control(description)}")
+		let version = each.version ?? "(no version offered)"
+		lines.push(f"{each.name} {version}: {text::escape_control(each.description)}")
 	}
 	return lines
 }
