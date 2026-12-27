@@ -484,7 +484,6 @@ packages/yaml/tests/bounds.nika NK1350 1
 packages/yaml/tests/facade.nika NK1350 1
 scripts/agent.nika NK1308 3
 scripts/drive.nika NK1308 7
-scripts/drive.nika NK1350 5
 scripts/gate.nika NK1308 1
 scripts/pre-push.nika NK1308 1
 tests/build-time/src/build_time.nika NK1261 2

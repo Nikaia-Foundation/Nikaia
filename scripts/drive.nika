@@ -9636,7 +9636,7 @@ fn drive_briefs_gone(dir: String) throws {
 		["-c", "echo \"claude-$(id -u)/$(pwd -P | sed 's/[^a-zA-Z0-9]/-/g')\""],
 	).run().stdout.trim().clone()
 	let base = f"{tmp}/{below}"
-	let lane_abs = drive_abs(dir)
+	let lane_root = fs::Root::Dir(drive_abs(dir))
 	let mut entries: Vec[String] = []
 	for entry in fs::read_dir(".", drive_here().join(dir)) {
 		let text = entry.to_text()
@@ -9644,7 +9644,8 @@ fn drive_briefs_gone(dir: String) throws {
 		entries.push(names[names.len() - 1].clone())
 	}
 	let mut briefs: i64 = 0
-	let mut paths: Vec[String] = []
+	// What goes, each named below its root: the lane's files and the sessions'.
+	let mut paths: Vec[(fs::Root, String)] = []
 	for name in entries {
 		let n = (name.strip_prefix("issue-") ?? "").strip_suffix(".md") ?? ""
 		let mut digits = n != ""
@@ -9672,16 +9673,18 @@ fn drive_briefs_gone(dir: String) throws {
 		if id == "" { id = drive_json_field(drive_read(f"{brief}.run.json"), "session_id") }
 		let mut safe = id != ""
 		for c in id.scalars { if !c.is_ascii_hexdigit() && c != '-' { safe = false } }
-		if safe { paths.push(f"{base}/{id}") }
+		if safe { paths.push((fs::Root::Dir(base.clone()), id)) }
 		for suffix in ["", ".posted", ".running", ".session", ".run.json", ".commits", ".report.md", ".debrief.md"] {
-			paths.push(f"{lane_abs}/{name}{suffix}")
+			paths.push((lane_root.clone(), f"{name}{suffix}"))
 		}
-		for suffix in [".report.md", ".debrief.md"] { paths.push(f"{lane_abs}/issue-{n}{suffix}") }
+		for suffix in [".report.md", ".debrief.md"] {
+			paths.push((lane_root.clone(), f"issue-{n}{suffix}"))
+		}
 		// The reports of earlier runs: `<brief>.run*.report.md`, `<stem>.run*.report.md`.
 		for other in entries {
 			if other.ends_with(".report.md")
 				&& (other.starts_with(f"{name}.run") || other.starts_with(f"issue-{n}.run")) {
-				paths.push(f"{lane_abs}/{other}")
+				paths.push((lane_root.clone(), other.clone()))
 			}
 		}
 		briefs += 1
@@ -9689,10 +9692,10 @@ fn drive_briefs_gone(dir: String) throws {
 	let mut mb: i64 = 0
 	if paths.len() > 0 {
 		let mut bytes: i64 = 0
-		for p in paths {
-			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
-			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
-			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+		for (root, p) in paths {
+			if !(fs::exists(p.clone(), root.clone()) catch { false }) { continue }
+			bytes += fs::size(p.clone(), root.clone()) catch { 0 }
+			fs::remove(p.clone(), root.clone(); recursive: true) catch {}
 		}
 		mb = drive_mb(bytes)
 	}
