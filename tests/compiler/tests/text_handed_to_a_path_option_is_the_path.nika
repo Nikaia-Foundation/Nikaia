@@ -1,0 +1,67 @@
+// Known defect: text handed to an option of type `ref fs::Path` reaches rustc (#4887)
+// Text stands wherever a path is asked (ADR-319 D2), at an option as at a
+// parameter: a literal, a name, a field, a call's result, an `f"…"` and a
+// branch, to an option that is lent, owned or a `fs::Path?`, of a function and
+// of a method. A `fs::Path` handed there stays what it is.
+use std::fs
+
+struct Held {
+	name: String,
+}
+
+impl Held {
+	fn asked(ref self; at: ref fs::Path = "x") -> String {
+		return f"{self.name} {at.display()}"
+	}
+}
+
+fn made(n: i64) -> String {
+	return f"made{n}"
+}
+
+fn lent(at: ref fs::Path = "x") -> String {
+	return f"lent {at.display()}"
+}
+
+fn maybe(at: ref fs::Path? = null) -> String {
+	let there = at ?? return "none"
+	return f"maybe {there.display()}"
+}
+
+fn kept(at: fs::Path = "x") -> fs::Path {
+	return at
+}
+
+fn kept_maybe(at: fs::Path? = null) -> fs::Path? {
+	return at
+}
+
+fn main() throws {
+	let s = made(1)
+	let held = Held { name: made(2) }
+	println(lent())
+	println(lent(at: "y"))
+	println(lent(at: s))
+	println(lent(at: held.name))
+	println(lent(at: made(3)))
+	println(lent(at: f"{s}.bak"))
+	println(lent(at: s.trim()))
+	println(lent(at: if s == "y" { "y" } else { "z" }))
+	println(held.asked())
+	println(held.asked(at: "y"))
+	println(held.asked(at: s))
+	println(maybe())
+	println(maybe(at: "y"))
+	println(maybe(at: s))
+	println(maybe(at: made(4)))
+	println(kept(at: "y").display())
+	println(kept(at: made(5)).display())
+	println((kept_maybe(at: "y") ?? "none").display())
+	println((kept_maybe(at: made(6)) ?? "none").display())
+	let path = kept(at: "a/b")
+	println(lent(at: path))
+	println(held.asked(at: path))
+	println(maybe(at: path))
+	println(maybe(at: kept_maybe(at: path)))
+	println(s)
+}

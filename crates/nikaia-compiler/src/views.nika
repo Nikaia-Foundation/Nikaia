@@ -32,6 +32,7 @@
 // carries the view keeps carrying it.
 
 use std::collections
+use std::text
 
 /// One naked view parameter, and the place its view ends up.
 pub struct Stored {
@@ -2137,8 +2138,14 @@ fn method_of(asked: ref Asked, on: ref Ty, method: winnow_grammar::Symbol) -> Si
 	if owner == "" {
 		return null
 	}
-	let key = f"{owner}::{asked.names.resolve(method)}"
-	let contract = asked.own.functions[key] ?? asked.library.functions[key] ?? return null
+	let named = asked.names.resolve(method)
+	let key = f"{owner}::{named}"
+	// Text's methods stand under `str`: `s.strip_prefix("a")`.
+	let of_text = if owner == "String" { f"str::{named}" } else { key.clone() }
+	let contract = asked.own.functions[key]
+		?? asked.library.functions[key]
+		?? asked.library.functions[of_text]
+		?? return null
 	let signature = contract.signature?.clone() ?? return null
 	if !signature.takes_a_receiver() {
 		return null
@@ -2236,13 +2243,36 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 			}
 			Ty::Named { name: "Vec", args: [type_made(asked, here, items[0])], view: false }
 		},
+		Expr::Tuple(parts, _) => {
+			let mut types: Vec[Ty] = []
+			for part in parts {
+				types.push(type_made(asked, here, part))
+			}
+			Ty::Tuple(types)
+		},
+		// The value where there is one: `a ?? b` has the type of `a`.
+		Expr::Coalesce { value: first, .. } => match type_made(asked, here, first) {
+			Ty::Nullable(inner) => inner.clone(),
+			whole => whole,
+		},
+		// Text joined of its holes is text of its own.
+		Expr::LitInterpolated { .. } => Ty::Named { name: "String", args: [], view: false },
 		Expr::ListRepeat { value: item, .. } => Ty::Named {
 			name: "Vec",
 			args: [type_made(asked, here, item)],
 			view: false,
 		},
 		Expr::Field { base, name, .. } => {
-			let owner = made_name(type_made(asked, here, base))
+			let of = type_made(asked, here, base)
+			match of {
+				// `pair.0`, a part of a tuple.
+				Ty::Tuple(parts) => {
+					let at = text::parse_i64(asked.names.resolve(name)) ?? return Ty::Unknown
+					return parts.get(at)?.clone() ?? Ty::Unknown
+				},
+				else => {},
+			}
+			let owner = made_name(of)
 			let declared = asked.own.types[owner]
 				?? asked.library.types[owner]
 				?? return Ty::Unknown
@@ -2264,6 +2294,11 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 				Ty::Named { name, args, .. } => {
 					if (name == "Vec" || name == "Array") && !args.is_empty() {
 						return args[0].clone()
+					}
+					// A map answers a value that may be absent.
+					let map = name.rsplit("::").next() ?? ""
+					if (map == "HashMap" || map == "BTreeMap") && args.len() == 2 {
+						return Ty::Nullable(args.get(1)?.clone() ?? return Ty::Unknown)
 					}
 					Ty::Unknown
 				},

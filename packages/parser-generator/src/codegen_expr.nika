@@ -163,10 +163,11 @@ pub fn set_binding(pattern: ref ModelPattern, new_binding: String?) -> ModelPatt
 		)
 		ModelPattern::Group(_, alts) => ModelPattern::Group(new_binding, alts.clone())
 		ModelPattern::Lit(_, lit) => ModelPattern::Lit(new_binding, lit.clone())
-		ModelPattern::Recover(_, body, sync_) => ModelPattern::Recover(
+		ModelPattern::Recover(_, body, sync_, make) => ModelPattern::Recover(
 			new_binding,
 			body.clone(),
 			sync_.clone(),
+			make?.clone(),
 		)
 		ModelPattern::Until(_, p, limit) => ModelPattern::Until(
 			new_binding,
@@ -603,10 +604,11 @@ pub fn substitute_pattern(
 			subst,
 			type_subst,
 		))
-		ModelPattern::Recover(b, body, sync_) => ModelPattern::Recover(
+		ModelPattern::Recover(b, body, sync_, make) => ModelPattern::Recover(
 			b?.clone(),
 			substitute_pattern(body, subst, type_subst),
 			substitute_pattern(sync_, subst, type_subst),
+			make?.clone(),
 		)
 		ModelPattern::Until(b, inner, limit) => ModelPattern::Until(
 			b?.clone(),
@@ -647,7 +649,7 @@ pub fn get_inner_binding(pattern: ref ModelPattern) -> String? {
 		ModelPattern::Plus(inner) => get_inner_binding(inner)
 		ModelPattern::Bounded(inner, _, _, _) => get_inner_binding(inner)
 		ModelPattern::SpanBinding(inner, _) => get_inner_binding(inner)
-		ModelPattern::Recover(b, _, _) => b?.clone()
+		ModelPattern::Recover(b, _, _, _) => b?.clone()
 		ModelPattern::Until(b, _, _) => b?.clone()
 		ModelPattern::Peek(_, b) => b?.clone()
 		ModelPattern::Count(b, _) => b?.clone()
@@ -2398,9 +2400,9 @@ impl Codegen {
 					[("input_ty", input_ty), ("commit", commit)],
 				)
 			}
-			ModelPattern::Recover(_, body, sync_) => return self.with_covering(
+			ModelPattern::Recover(_, body, sync_, make) => return self.with_covering(
 				false,
-				fn(mut c) { c.recover_parser(body, sync_, is_lexical) },
+				fn(mut c) { c.recover_parser(body, sync_, make, is_lexical) },
 			)
 			// Unbound, what `peek` matched is never read either. What lookahead
 			// matched lies past where it stops: checked in full wherever it
@@ -2489,11 +2491,14 @@ impl Codegen {
 	}
 
 	// `recover(body, sync)`: the body, or - when it fails - a skip to the
-	// synchronization point and the point itself.
+	// synchronization point and the point itself. With `make`, the closure of
+	// `recover(body, sync, |e, at| …)`, the value of a failed body is what it
+	// returns (`rt::recover_with`).
 	fn recover_parser(
 		mut self,
 		body: ref ModelPattern,
 		sync_: ref ModelPattern,
+		make: ref Vec[Tok]?,
 		is_lexical: bool,
 	) -> Vec[Tok] {
 		let body_parser = self.generate_parser_expr(body, is_lexical, false)
@@ -2506,11 +2511,50 @@ impl Codegen {
 		let skip = self.edge(skip_to, null)
 		// Which failures of the body it recovers from (recover.nika), and
 		// whether the fast pass keeps the cut stash (`rt::recorded_commit`).
+		let cuts = recover_cuts(self.grammar_, body)
+		let noted = cuts && tells_apart(self.grammar_, body)
+		let kept = bool_lit(self.generic_ctx)
+		match make {
+			// The body a second time, over the diagnosing engine's error: an
+			// alias in the closure's block stands for the rule's `__WgEr`,
+			// which the body's code names. The closure is called where
+			// `input` is the parse's, as in an action, and through a function
+			// whose bound gives its parameters their types.
+			m => {
+				let recovers = if noted {
+					"NotedCuts"
+				} else if cuts {
+					"Cuts"
+				} else {
+					"Backtracks"
+				}
+				return q("
+					::winnow_grammar::rt::recover_with(
+						#body_parser,
+						|#input: &mut #input_ty| -> ::winnow::Result<_, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> {
+							#[allow(dead_code, non_camel_case_types)]
+							type __WgEr = ::winnow_grammar::ParseError;
+							(#body_parser).parse_next(#input)
+						},
+						#skip,
+						#sync_parser,
+						|__error, __range, #input: &#input_ty| {
+							let _ = #input;
+							::winnow_grammar::rt::made_by(#make, __error, __range)
+						},
+						::winnow_grammar::rt::Recovers::#recovers,
+						#books,
+						#rule,
+					)
+				", [("body_parser", body_parser), ("input", ident(self.input_ident)), ("input_ty", self.input_ty()), ("skip", skip), ("sync_parser", sync_parser), ("make", expr_toks(m)), ("recovers", ident(recovers)), ("books", kept), ("rule", str_lit(self.current_rule))])
+			}
+			null => {}
+		}
 		let mut recover = "recover_recording"
 		let mut books: Vec[Tok] = []
-		if recover_cuts(self.grammar_, body) {
-			recover = if tells_apart(self.grammar_, body) { "recover_noted" } else { "recover_cut" }
-			books = q("#kept,", [("kept", bool_lit(self.generic_ctx))])
+		if cuts {
+			recover = if noted { "recover_noted" } else { "recover_cut" }
+			books = q("#kept,", [("kept", kept)])
 		}
 		return q("
 			::winnow_grammar::rt::#recover(

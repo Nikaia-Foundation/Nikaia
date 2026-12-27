@@ -249,6 +249,7 @@ fn check_core_call_lent(
 		}
 		let taken = check_core_call_taken_by_code(state, world, params[i], found[i])
 		state.facts.handed_as.insert(id_of(given) as i64, taken)
+		check_core_call_into_an_option(state, given, params[i])
 		if params[i].is_a_view()
 			&& !found[i].is_a_view()
 			&& !check_core_call_opaque(found[i])
@@ -269,6 +270,27 @@ fn check_core_call_lent(
 		}
 	}
 	check_core_call_copies_ahead(state, world, changed, args, found)
+}
+
+/// **An argument at a `ref T?` of code goes in as the option of a view**
+/// (#5062), as at a named function's: `Some(&v)`, `None`, `(o).as_ref()`.
+fn check_core_call_into_an_option(mut state: CheckState, given: ref Expr, want: ref Ty) sync {
+	let inner = match want {
+		Ty::Nullable(inner) => inner,
+		else => return,
+	}
+	if !inner.is_a_view() {
+		return
+	}
+	state.facts.code_option_args.insert(id_of(given) as i64, want.clone())
+	let a_run = match inner {
+		Ty::Named { name, .. } => name == "Vec",
+		Ty::Pointed { slice, .. } => slice,
+		else => false,
+	}
+	if a_run {
+		state.facts.run_option_args.insert(id_of(given) as i64, true)
+	}
 }
 
 /// How a `mut` parameter takes `given`: written `&mut`, or lent on as the
@@ -417,7 +439,7 @@ fn check_core_call_kept[H: CheckHost](
 		// (ADR-351 D1, D3): the union the ledger settled for that place.
 		let key = f"{current}::{name}"
 		let a_param = check_core_call_a_param_of(world, current, name)
-		check_core_args_code_called(state, current, name, !is_sync)
+		check_core_args_code_called(state, current, name, node_key(func), !is_sync)
 		if !fails {
 			check_core_args_a_sure_call(state, current, key)
 		}
@@ -649,6 +671,24 @@ fn check_core_call_a_parameter(state: ref CheckState, name: String) -> bool sync
 		CheckKind::Parameter => true,
 		else => false,
 	}
+}
+
+// **The parameter of the function walked whose code `name` holds here**: the
+// parameter itself, a second name of it (`let g = f`, #5290), or the name an
+// arm of a `match` over it binds (#1117). Empty where a binding of its own
+// holds the code, also one of the parameter's name (#5739).
+fn check_core_call_parameter_of(state: ref CheckState, name: String) -> String sync {
+	let local: CheckLocal = state.binding(name) ?? return ""
+	let matched = state.flow.code_parts.get(local.id)
+	if matched != null {
+		return matched?.clone() ?? ""
+	}
+	// A `mut` parameter has no mark that it was written without the word.
+	if check_core_call_a_parameter(state, name)
+		|| state.facts.mut_parameters.contains_key(local.id) {
+		return state.code_origin(name)
+	}
+	return ""
 }
 
 // A `let mut` name of code handed to a `mut` parameter of this package's own
@@ -1144,7 +1184,7 @@ fn check_core_call_unresolved[H: CheckHost](
 				// its own type is what is said (#5660); a lambda a `let` bound
 				// is met by its body.
 				if state.current != null && !state.facts.let_lambdas.contains_key(id) {
-					check_core_args_code_called(state, current, name, !is_sync)
+					check_core_args_code_called(state, current, name, node_key(func), !is_sync)
 				}
 				// The call is the parameter's place in the throws graph.
 				if can_throw && state.current != null {

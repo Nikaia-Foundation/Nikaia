@@ -5,8 +5,14 @@
 // package, the parameters it lies in, and whether it is smaller there, by two
 // sizes. Values are trees (Part I 4: a type holds its parts), so what is
 // strictly inside is smaller. What a function of the package hands back is
-// followed into its body. Asked by `--terminates` and `--stack` alone: a
-// build's graph (`recursion.nika`) needs none of it.
+// followed into its body, and so is what it puts into a `mut` parameter
+// (#5581). Asked by `--terminates` and `--stack` alone: a build's graph
+// (`recursion.nika`) needs none of it.
+//
+// **What a name holds only ever gets less known**: a statement that puts
+// something into it joins what was put there, one that takes something out
+// changes nothing, and branches join. So a body is read in its order, and a
+// loop's again until nothing changes.
 
 use std::collections
 
@@ -42,16 +48,41 @@ comptime PART_NEVER: i64 = -1
 /// s::fields`): `f.of(value)` is a part of `value`.
 comptime PART_FIELD: i64 = -2
 
+/// What one name holds, by its place in `PartsWalk::slots`.
+struct PartsSlot {
+	parts: Vec[RecPart],
+	/// The names whose value it may be a place in: what is put into it is put
+	/// into them.
+	roots: collections::BTreeSet[i64],
+	/// Whether anything can be put into it: it or a root is `mut`.
+	grows: bool,
+	/// The parameter it is, `-1` none.
+	param: i64,
+}
+
+/// **What is put into a value**: `adds` what each thing put straight into it
+/// is of the parameters, `sized` whether it may be larger after it while no
+/// higher, `lost` whether nothing is known of it any more.
+struct PartsEffect {
+	adds: Vec[RecPart],
+	sized: bool,
+	lost: bool,
+}
+
 /// What the walk of one body carries.
 struct PartsWalk {
 	/// Of each parameter, whether it is never `null`, and whether it is a
 	/// struct or an enum of the package, never `null`.
 	there: Vec[bool],
 	built: Vec[bool],
-	/// Names the body assigns to: nothing is known of them.
-	moved: collections::BTreeSet[String],
 	/// Names it binds anywhere, parameters among them.
 	locals: collections::BTreeSet[String],
+	/// What each name in scope holds; the lowest place less has become known
+	/// of since a loop asked.
+	slots: Vec[PartsSlot],
+	lowest: i64,
+	/// Of each parameter, what the body puts into it.
+	effects: Vec[PartsEffect],
 	lambdas: i64,
 	/// What every value handed back so far is.
 	returned: Vec[RecPart],
@@ -66,6 +97,8 @@ struct PartsAround {
 	index: collections::BTreeMap[String, i64],
 	/// What each function hands back of its parameters, by its number.
 	summaries: Vec[Vec[RecPart]],
+	/// What each puts into its parameters.
+	effects: Vec[Vec[PartsEffect]],
 	/// The whole numbers the package names (`comptime`).
 	constants: collections::BTreeMap[String, i64],
 	/// Whether every `clone` copies: the package writes none of its own.
@@ -73,8 +106,8 @@ struct PartsAround {
 }
 
 /// **The parts every call of the package hands on**, into `graph`: found only
-/// where a recursion is. A summary starts as "hands nothing back" and only
-/// loses parts; who calls a function whose summary changed is walked again,
+/// where a recursion is. A summary starts as "hands nothing back" and "puts
+/// nothing in" and only loses parts; who calls a function whose summary changed is walked again,
 /// so a function that calls itself is taken by what its other ways give.
 pub fn recursion_parts(
 	mut graph: RecGraph,
@@ -91,6 +124,7 @@ pub fn recursion_parts(
 	let mut around = PartsAround {
 		index: collections::BTreeMap(),
 		summaries: [],
+		effects: [],
 		constants: parts_constants(programs, words),
 		copies: !graph.functions.iter().any(fn(f) { f.key.ends_with("::clone") }),
 	}
@@ -122,6 +156,7 @@ pub fn recursion_parts(
 		}
 		around.index.insert(key, k)
 		around.summaries.push(parts_never())
+		around.effects.push([])
 		callers.push([])
 		calls.push(collections::BTreeMap())
 		limits.push([])
@@ -167,6 +202,11 @@ pub fn recursion_parts(
 			}
 			if !parts_same(before, now) && k >= 0 && k < around.summaries.len() {
 				around.summaries[k] = now
+				todo.extend(callers.get(k)?.clone() ?? [])
+			}
+			let old: Vec[PartsEffect] = around.effects.get(k)?.clone() ?? []
+			if !parts_effects_same(old, walk.effects) && k >= 0 && k < around.effects.len() {
+				around.effects[k] = walk.effects.clone()
 				todo.extend(callers.get(k)?.clone() ?? [])
 			}
 		}
@@ -312,6 +352,9 @@ fn parts_best(one: ref Vec[RecPart], other: ref Vec[RecPart]) -> Vec[RecPart] {
 /// What is strictly inside a value that is `on`: smaller by its size, and by
 /// its height too where it is a field or the payload of a variant (`deeper`).
 fn parts_within(on: ref Vec[RecPart], deeper: bool) -> Vec[RecPart] {
+	if parts_leaves(on) {
+		return parts_never()
+	}
 	let mut out: Vec[RecPart] = []
 	for part in on {
 		if part.of < 0 {
@@ -401,8 +444,10 @@ fn parts_function(
 	let mut walk = PartsWalk {
 		there: [],
 		built: [],
-		moved: collections::BTreeSet(),
 		locals: collections::BTreeSet(),
+		slots: [],
+		lowest: 0,
+		effects: [],
 		lambdas: 0,
 		returned: parts_never(),
 		emits: false,
@@ -412,14 +457,13 @@ fn parts_function(
 	match item {
 		Item::Fn { receiver, args, config, body, ret_type, .. } => {
 			let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-			rec_names(body, words, bound, walk.moved)
+			let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
+			rec_names(body, words, bound, moved)
 			walk.locals.extend(bound)
-			let mut env: collections::BTreeMap[String, Vec[RecPart]] = collections::BTreeMap()
+			let mut env: collections::BTreeMap[String, i64] = collections::BTreeMap()
 			if receiver != null {
 				let on = receiver ?? return walk
-				if !on.is_mut {
-					env.insert("self", parts_whole(0))
-				}
+				parts_parameter(walk, env, "self", on.is_mut)
 				walk.there.push(true)
 				walk.built.push(own.types.contains_key(owner))
 			}
@@ -430,9 +474,7 @@ fn parts_function(
 				if named.is_empty() {
 					named = ty.clone()
 				}
-				if !arg.mutable && !walk.moved.contains(named) {
-					env.insert(named.clone(), parts_whole(walk.there.len()))
-				}
+				parts_parameter(walk, env, named.clone(), arg.mutable)
 				let ours = own.types.contains_key(ty)
 				walk.locals.insert(named)
 				walk.there.push(!arg.ty.is_nullable && (ours || library.types.contains_key(ty)))
@@ -479,17 +521,528 @@ fn parts_whole(k: i64) -> Vec[RecPart] {
 	return [RecPart { of: k, size: PART_KEPT, height: PART_KEPT }]
 }
 
-/// A name bound to a value that is `given` of the parameters.
+/// The next parameter, by the name the body reads it with.
+fn parts_parameter(
+	mut walk: PartsWalk,
+	mut env: collections::BTreeMap[String, i64],
+	name: String,
+	mutable: bool,
+) {
+	let k = walk.effects.len()
+	env.insert(name, walk.slots.len())
+	walk.slots.push(PartsSlot {
+		parts: parts_whole(k),
+		roots: collections::BTreeSet(),
+		grows: mutable,
+		param: k,
+	})
+	walk.effects.push(parts_nothing())
+}
+
+/// A name bound to a value that is `given` of the parameters, and may be a
+/// place in what `roots` hold.
 fn parts_bind(
-	walk: ref PartsWalk,
-	mut env: collections::BTreeMap[String, Vec[RecPart]],
+	mut walk: PartsWalk,
+	mut env: collections::BTreeMap[String, i64],
 	name: String,
 	given: ref Vec[RecPart],
+	roots: ref collections::BTreeSet[i64],
+	mutable: bool,
 ) {
-	if given.is_empty() || parts_leaves(given) || walk.moved.contains(name) {
-		env.remove(name)
+	let grows = mutable || roots.iter().any(fn(root) { walk.slots.get(root)?.grows ?? false })
+	env.insert(name, walk.slots.len())
+	walk.slots.push(PartsSlot {
+		parts: given.clone(),
+		roots: roots.clone(),
+		grows: grows,
+		param: -1,
+	})
+}
+
+/// What the name `name` holds now.
+fn parts_held(
+	walk: ref PartsWalk,
+	env: ref collections::BTreeMap[String, i64],
+	name: String,
+) -> Vec[RecPart] {
+	let at = env.get(name) ?? return []
+	return walk.slots.get(at)?.parts?.clone() ?? []
+}
+
+fn parts_nothing() -> PartsEffect {
+	return PartsEffect { adds: parts_never(), sized: false, lost: false }
+}
+
+fn parts_unknown() -> PartsEffect {
+	return PartsEffect { adds: parts_never(), sized: true, lost: true }
+}
+
+/// Something that is `given` put into a value, beside what it holds.
+fn parts_added(given: Vec[RecPart]) -> PartsEffect {
+	return PartsEffect { adds: given, sized: true, lost: false }
+}
+
+fn parts_idle(effect: ref PartsEffect) -> bool {
+	return !effect.sized && !effect.lost && parts_leaves(effect.adds)
+}
+
+fn parts_effects_same(one: ref Vec[PartsEffect], other: ref Vec[PartsEffect]) -> bool {
+	if one.len() != other.len() {
+		return one.is_empty() && other.iter().all(fn(effect) { parts_idle(effect) })
+	}
+	return one.iter().zip(other.iter()).all(fn(pair) {
+		let (a, b) = pair
+		a.sized == b.sized && a.lost == b.lost && parts_same(a.adds, b.adds)
+	})
+}
+
+/// **Something is put into the value `on` stands for**: straight into a name
+/// it joins what the name holds; into a place in it, whatever is as high as
+/// the name may have become higher.
+fn parts_change(
+	mut walk: PartsWalk,
+	on: ref Expr,
+	effect: ref PartsEffect,
+	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) {
+	if parts_idle(effect) {
+		return
+	}
+	let mut straight = -1
+	let mut sized = false
+	match on {
+		Expr::Variable(name, _) => straight = env.get(words.resolve(name)) ?? return,
+		Expr::Field { name, .. } => match parts_field_holds(words.resolve(name), "", own, library) {
+			PARTS_HOLDS_NUMBER => return,
+			PARTS_HOLDS_PLAIN => sized = true,
+			else => {},
+		},
+		else => {},
+	}
+	let mut todo: Vec[i64] = []
+	let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
+	parts_lent(on, env, program, words, facts, own, library, around, lent)
+	todo.extend(lent)
+	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+	while !todo.is_empty() {
+		let at = todo.pop() ?? return
+		if !seen.insert(at) || at < 0 || at >= walk.slots.len() {
+			continue
+		}
+		todo.extend(walk.slots[at].roots.clone())
+		if !walk.slots[at].grows {
+			continue
+		}
+		let mut put = effect.clone()
+		if sized {
+			put = PartsEffect { adds: parts_never(), sized: true, lost: false }
+		} else if at != straight && !parts_leaves(effect.adds) {
+			put = parts_unknown()
+		}
+		let before = walk.slots[at].parts.clone()
+		let mut now = if put.lost { [] } else { parts_joined(before, put.adds) }
+		if put.sized {
+			now = parts_unsized(now)
+		}
+		if !parts_same(before, now) {
+			walk.slots[at].parts = now
+			walk.lowest = walk.lowest.min(at)
+		}
+		let param = walk.slots[at].param
+		if param >= 0 && param < walk.effects.len() {
+			// What it was replaced by may be larger than it was.
+			walk.effects[param] = PartsEffect {
+				adds: parts_joined(walk.effects[param].adds, put.adds),
+				sized: true,
+				lost: walk.effects[param].lost || put.lost,
+			}
+		}
+	}
+}
+
+/// The same where its size is not known any more.
+fn parts_unsized(on: ref Vec[RecPart]) -> Vec[RecPart] {
+	if parts_leaves(on) {
+		return parts_never()
+	}
+	let mut out: Vec[RecPart] = []
+	for part in on {
+		if part.height > PART_NONE {
+			out.push(RecPart { of: part.of, size: PART_NONE, height: part.height })
+		}
+	}
+	return out
+}
+
+/// What a field of some name may hold: a number, a `bool` or a `scalar`; no
+/// struct (a text, a list of numbers); the type asked for, never `null`; more.
+comptime PARTS_HOLDS_NUMBER: i64 = 0
+comptime PARTS_HOLDS_PLAIN: i64 = 1
+comptime PARTS_HOLDS_TYPE: i64 = 2
+comptime PARTS_HOLDS_MORE: i64 = 3
+
+/// **What the fields called `name` hold, over every type that has one**: which
+/// type a place is of is not asked. Of a value of the type `wanted`, where one
+/// is named, a field of another declared type is not meant.
+fn parts_field_holds(name: String, wanted: String, own: ref Ledger, library: ref Ledger) -> i64 {
+	let mut most = -1
+	for ledger in [own, library] {
+		for (_, contract) in ledger.types {
+			for field in contract.fields {
+				if field.name == name {
+					most = most.max(parts_type_holds(field.ty, wanted, own))
+				}
+			}
+			for variant in contract.variants {
+				for field in variant.holds {
+					if field.name == name {
+						most = most.max(parts_type_holds(field.ty, wanted, own))
+					}
+				}
+			}
+		}
+	}
+	return if most < 0 { PARTS_HOLDS_MORE } else { most }
+}
+
+fn parts_type_holds(ty: ref Ty, wanted: String, own: ref Ledger) -> i64 {
+	match ty {
+		Ty::Named { name, args, .. } => {
+			if is_whole_number(name) || name == "f64" || name == "f32" || name == "bool"
+				|| name == "scalar" {
+				return PARTS_HOLDS_NUMBER
+			}
+			if !wanted.is_empty() && name == wanted {
+				return PARTS_HOLDS_TYPE
+			}
+			if !wanted.is_empty() && args.is_empty() && own.types.contains_key(name) {
+				return PARTS_HOLDS_NUMBER
+			}
+		},
+		else => {},
+	}
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	rec_type_names(ty.text(), named)
+	let plain = !named.is_empty() && named.iter().all(fn(one) {
+		match one {
+			"String" => true,
+			"str" => true,
+			"Bytes" => true,
+			"Vec" => true,
+			"ref" => true,
+			"f64" => true,
+			"f32" => true,
+			"bool" => true,
+			"scalar" => true,
+			else => is_whole_number(one),
+		}
+	})
+	return if plain { PARTS_HOLDS_PLAIN } else { PARTS_HOLDS_MORE }
+}
+
+/// The enum or struct of the package a value is written out as, where nothing
+/// in it is one: such a value is as low as its type can be. Empty for any
+/// other.
+fn parts_lowest(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+) -> String {
+	let written = match value {
+		Expr::Path(segments, _) => written_path(words, segments),
+		Expr::Call { func, .. } => called_name(words, func) ?? return "",
+		else => return "",
+	}
+	let owner = rec_owner(written)
+	let contract = own.types.get(owner) ?? return ""
+	for variant in contract.variants {
+		if f"{owner}::{variant.name}" == written {
+			let plain = variant.holds.iter().all(fn(field) {
+				parts_type_holds(field.ty, "", own) <= PARTS_HOLDS_PLAIN
+			})
+			return if plain { owner } else { "" }
+		}
+	}
+	return ""
+}
+
+/// **What an assignment `target = value` puts where**: another number for a
+/// number changes nothing, and a variant that holds no struct is no higher
+/// than what stood in its place.
+fn parts_assign(
+	mut walk: PartsWalk,
+	target: ref Expr,
+	value: ref Expr,
+	given: ref Vec[RecPart],
+	op: bool,
+	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) {
+	let mut effect = parts_unknown()
+	match target {
+		Expr::Variable(name, _) => {
+			if !op {
+				effect = PartsEffect { adds: given.clone(), sized: false, lost: false }
+			}
+			parts_change(walk, target, effect, env, program, words, facts, own, library, around)
+			// It may be a place in the new value from here on.
+			let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
+			parts_lent(value, env, program, words, facts, own, library, around, lent)
+			let at = env.get(words.resolve(name)) ?? return
+			if at < 0 || at >= walk.slots.len() {
+				return
+			}
+			for root in lent {
+				if root != at && walk.slots[at].roots.insert(root) {
+					walk.lowest = walk.lowest.min(at)
+				}
+			}
+			return
+		},
+		Expr::Index { base, .. } => {
+			if !op {
+				effect = parts_added(given.clone())
+			}
+			parts_change(walk, base, effect, env, program, words, facts, own, library, around)
+			return
+		},
+		Expr::Field { name, .. } => {
+			let wanted = parts_lowest(value, words, own)
+			if !wanted.is_empty()
+				&& parts_field_holds(words.resolve(name), wanted, own, library)
+				<= PARTS_HOLDS_TYPE {
+				effect = PartsEffect { adds: parts_never(), sized: true, lost: false }
+			}
+		},
+		else => {},
+	}
+	parts_change(walk, target, effect, env, program, words, facts, own, library, around)
+}
+
+/// **The names whose value `expr` may be a place in**, by their slots. A
+/// function that hands back more than a number may hand back a place in what
+/// it was handed.
+fn parts_lent(
+	expr: ref Expr,
+	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+	mut out: collections::BTreeSet[i64],
+) {
+	match expr {
+		Expr::Variable(name, _) => {
+			out.insert(env.get(words.resolve(name)) ?? return)
+		},
+		Expr::Index { base, .. } => {
+			parts_lent(base, env, program, words, facts, own, library, around, out)
+		},
+		// A number read out of a value is a copy.
+		Expr::Field { base, name, .. } => {
+			if parts_field_holds(words.resolve(name), "", own, library) > PARTS_HOLDS_NUMBER {
+				parts_lent(base, env, program, words, facts, own, library, around, out)
+			}
+		},
+		Expr::Binary { .. } => {},
+		Expr::Unary { .. } => {},
+		Expr::Cast { .. } => {},
+		Expr::Range { .. } => {},
+		Expr::Closure { .. } => {},
+		Expr::LitInterpolated { .. } => {},
+		Expr::Call { args, .. } => {
+			match callee_of(words, expr, own, library, program.items) {
+				null => {},
+				Callee::Own(key) => if !parts_result_holds(key, own, library) { return },
+				Callee::Library { key, .. } => if !parts_result_holds(key, own, library) { return },
+				else => {},
+			}
+			for arg in args {
+				parts_lent(arg, env, program, words, facts, own, library, around, out)
+			}
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let key = facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+			if !key.is_empty() && !parts_result_holds(key, own, library) {
+				return
+			}
+			let called = words.resolve(method)
+			if parts_of_std(key, around) && parts_moves_out(called)
+				|| called == "clone" && around.copies {
+				return
+			}
+			parts_lent(receiver, env, program, words, facts, own, library, around, out)
+			for arg in args {
+				parts_lent(arg, env, program, words, facts, own, library, around, out)
+			}
+		},
+		else => {
+			for child in check_visit_children(expr) {
+				parts_lent(child, env, program, words, facts, own, library, around, out)
+			}
+			for block in panics_blocks(expr) {
+				parts_lent_block(block, env, words, out)
+			}
+		},
+	}
+}
+
+/// Every name a block reads: what it hands back may lie in any of them.
+fn parts_lent_block(
+	block: ref Block,
+	env: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[i64],
+) {
+	for stmt in block.stmts {
+		for expr in check_visit_stmt(stmt.node) {
+			match expr {
+				Expr::Variable(name, _) => {
+					out.insert(env.get(words.resolve(name)) ?? continue)
+				},
+				else => {},
+			}
+		}
+		for inside in check_visit_stmt_blocks(stmt.node) {
+			parts_lent_block(inside, env, words, out)
+		}
+	}
+}
+
+/// Whether what a function hands back may hold more than a number or a text.
+fn parts_result_holds(key: String, own: ref Ledger, library: ref Ledger) -> bool {
+	let contract = own.functions.get(key) ?? library.functions.get(key) ?? return true
+	let signature = contract.signature ?? return true
+	let result = signature.result ?? return false
+	return parts_type_holds(result, "", own) > PARTS_HOLDS_PLAIN
+}
+
+/// The methods of `std` that take what they hand back out of the receiver.
+fn parts_moves_out(method: String) -> bool {
+	return match method {
+		"drain" => true,
+		"pop" => true,
+		"remove" => true,
+		"swap_remove" => true,
+		else => false,
+	}
+}
+
+/// **What a method of `std` that changes its receiver puts into it**: nothing
+/// where it takes out or orders, what it is handed where it adds.
+fn parts_method_puts(key: String, handed: ref Vec[RecHanded]) -> PartsEffect {
+	let method = key.after(key.rfind("::")?.end ?? return parts_unknown())
+	if rec_owner(key) == "String" {
+		return PartsEffect { adds: parts_never(), sized: true, lost: false }
+	}
+	if parts_moves_out(method) {
+		return parts_nothing()
+	}
+	let first = match method {
+		"clear" => return parts_nothing(),
+		"truncate" => return parts_nothing(),
+		"retain" => return parts_nothing(),
+		"sort" => return parts_nothing(),
+		"sort_by" => return parts_nothing(),
+		"sort_by_key" => return parts_nothing(),
+		"swap" => return parts_nothing(),
+		"reverse" => return parts_nothing(),
+		"dedup" => return parts_nothing(),
+		"reserve" => return parts_nothing(),
+		"push" => 1,
+		"extend" => 1,
+		"fill" => 1,
+		// Behind the place or the length.
+		"insert" => if rec_owner(key) == "Vec" { 2 } else { 1 },
+		"resize" => 2,
+		else => return parts_unknown(),
+	}
+	let mut all = parts_never()
+	for k in first..<handed.len() {
+		all = parts_joined(all, handed.get(k)?.parts?.clone() ?? [])
+	}
+	return parts_added(all)
+}
+
+/// **What a call puts into its arguments** `args`, a method's receiver first:
+/// a function of the package what its body does, one of a library what its
+/// `mut` parameters say, code nobody can name anything.
+fn parts_put(
+	mut walk: PartsWalk,
+	key: String,
+	args: ref Vec[ref Expr],
+	handed: ref Vec[RecHanded],
+	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) {
+	for k in 0..<args.len() {
+		let effect = parts_put_into(key, k, handed, own, library, around)
+		parts_change(walk, args[k], effect, env, program, words, facts, own, library, around)
+	}
+}
+
+/// What a call of `key` puts into its argument `k`.
+fn parts_put_into(
+	key: String,
+	k: i64,
+	handed: ref Vec[RecHanded],
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) -> PartsEffect {
+	if around.index.contains_key(key) {
+		let of = around.effects.get(around.index.get(key) ?? -1) ?? return parts_unknown()
+		let found = of.get(k) ?? return parts_nothing()
+		return PartsEffect {
+			adds: parts_through_call(found.adds, handed),
+			sized: found.sized,
+			lost: found.lost,
+		}
+	}
+	let contract = own.functions.get(key) ?? library.functions.get(key) ?? return parts_unknown()
+	let said = contract.signature ?? return parts_unknown()
+	let (named, _) = said.params.get(k) ?? return parts_unknown()
+	// The ledger writes a changed receiver as `mutates`.
+	if !said.mutable.contains(named) && !(k == 0 && contract.mutates) {
+		return parts_nothing()
+	}
+	return if k == 0 && parts_of_std(key, around) {
+		parts_method_puts(key, handed)
 	} else {
-		env.insert(name, given.clone())
+		parts_unknown()
+	}
+}
+
+/// **Where the ways of a branch meet**: of each name what every way left it.
+fn parts_meet(mut after: Vec[PartsSlot], way: ref Vec[PartsSlot], count: i64) {
+	if after.is_empty() {
+		after.extend(way.iter().take(count).cloned())
+		return
+	}
+	for k in 0..<after.len() {
+		let other = way.get(k) ?? return
+		if !parts_same(after[k].parts, other.parts) {
+			after[k].parts = parts_joined(after[k].parts, other.parts)
+		}
+		after[k].roots.extend(other.roots.clone())
 	}
 }
 
@@ -497,7 +1050,7 @@ fn parts_bind(
 fn parts_block(
 	mut walk: PartsWalk,
 	block: ref Block,
-	env: ref collections::BTreeMap[String, Vec[RecPart]],
+	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	facts: ref CheckFacts,
@@ -525,20 +1078,23 @@ fn parts_block(
 					holes_of,
 				)
 				let given = if names.len() == 1 { given } else { parts_within(given, false) }
+				let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
+				parts_lent(value, here, program, words, facts, own, library, around, lent)
 				for k in 0..<names.len() {
-					let name = words.resolve(names[k]).clone()
-					// What a `mut` name holds later, its methods may have put there.
-					if mutable || (mut_names.get(k) ?? false) {
-						here.remove(name)
-					} else {
-						parts_bind(walk, here, name, given)
-					}
+					parts_bind(
+						walk,
+						here,
+						words.resolve(names[k]).clone(),
+						given,
+						lent,
+						mut_names.get(k) ?? mutable,
+					)
 				}
 			},
 			Stmt::Comptime { name, .. } => {
 				here.remove(words.resolve(name))
 			},
-			Stmt::Assign { target, value, .. } => {
+			Stmt::Assign { target, op, value } => {
 				parts_expr(
 					walk,
 					target,
@@ -551,7 +1107,32 @@ fn parts_block(
 					around,
 					holes_of,
 				)
-				parts_expr(walk, value, here, program, words, facts, own, library, around, holes_of)
+				let given = parts_expr(
+					walk,
+					value,
+					here,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+				parts_assign(
+					walk,
+					target,
+					value,
+					given,
+					op != null,
+					here,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
+				)
 			},
 			Stmt::For { bindings, mutable, mut_names, iter, body, handler, caught, .. } => {
 				let given = parts_expr(
@@ -566,33 +1147,47 @@ fn parts_block(
 					around,
 					holes_of,
 				)
-				let mut inside = here.clone()
+				let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
+				parts_lent(iter, here, program, words, facts, own, library, around, lent)
 				let mut turn = parts_within(given, false)
 				if parts_walks_fields(iter, words) {
 					turn = [RecPart { of: PART_FIELD, size: PART_NONE, height: PART_NONE }]
 				} else if bindings.len() == 1 && parts_numbered(iter, words) {
 					turn = given
 				}
-				for k in 0..<bindings.len() {
-					let name = words.resolve(bindings[k]).clone()
-					if mutable || (mut_names.get(k) ?? false) {
-						inside.remove(name)
-					} else {
-						parts_bind(walk, inside, name, turn)
+				let floor = walk.slots.len()
+				let mut lowest = walk.lowest
+				let mut again = true
+				while again {
+					walk.lowest = floor
+					let mut inside = here.clone()
+					for k in 0..<bindings.len() {
+						parts_bind(
+							walk,
+							inside,
+							words.resolve(bindings[k]).clone(),
+							turn,
+							lent,
+							mut_names.get(k) ?? mutable,
+						)
 					}
+					parts_block(
+						walk,
+						body,
+						inside,
+						program,
+						words,
+						facts,
+						own,
+						library,
+						around,
+						holes_of,
+					)
+					again = walk.lowest < floor
+					lowest = lowest.min(walk.lowest)
+					walk.slots.truncate(floor)
 				}
-				parts_block(
-					walk,
-					body,
-					inside,
-					program,
-					words,
-					facts,
-					own,
-					library,
-					around,
-					holes_of,
-				)
+				walk.lowest = lowest
 				if handler != null {
 					let mut failed = here.clone()
 					if caught != null {
@@ -614,8 +1209,40 @@ fn parts_block(
 				}
 			},
 			Stmt::While { cond, body } => {
-				parts_expr(walk, cond, here, program, words, facts, own, library, around, holes_of)
-				parts_block(walk, body, here, program, words, facts, own, library, around, holes_of)
+				let floor = walk.slots.len()
+				let mut lowest = walk.lowest
+				let mut again = true
+				while again {
+					walk.lowest = floor
+					parts_expr(
+						walk,
+						cond,
+						here,
+						program,
+						words,
+						facts,
+						own,
+						library,
+						around,
+						holes_of,
+					)
+					parts_block(
+						walk,
+						body,
+						here,
+						program,
+						words,
+						facts,
+						own,
+						library,
+						around,
+						holes_of,
+					)
+					again = walk.lowest < floor
+					lowest = lowest.min(walk.lowest)
+					walk.slots.truncate(floor)
+				}
+				walk.lowest = lowest
 			},
 			Stmt::Return(value) => {
 				if value != null {
@@ -687,19 +1314,20 @@ fn parts_numbered(iter: ref Expr, words: ref winnow_grammar::InternerContext) ->
 /// **The names a pattern binds**, each a part of the value matched, which is
 /// `on`; `bound` those of this pattern, met again in an alternative.
 fn parts_pattern(
-	walk: ref PartsWalk,
+	mut walk: PartsWalk,
 	pattern: ref MatchPattern,
 	on: ref Vec[RecPart],
+	roots: ref collections::BTreeSet[i64],
 	kind: bool,
 	words: ref winnow_grammar::InternerContext,
-	mut env: collections::BTreeMap[String, Vec[RecPart]],
+	mut env: collections::BTreeMap[String, i64],
 	mut bound: collections::BTreeSet[String],
 ) {
 	match pattern {
 		MatchPattern::Path(segments) => {
 			// A bare name is the value itself.
 			if segments.len() == 1 {
-				parts_named(walk, words.resolve(segments.first() ?? return), on, env, bound)
+				parts_named(walk, words.resolve(segments.first() ?? return), on, roots, env, bound)
 			}
 		},
 		MatchPattern::Tuple { path, parts } => {
@@ -714,13 +1342,13 @@ fn parts_pattern(
 				}
 			}
 			for part in parts {
-				parts_pattern(walk, part, inside, kind, words, env, bound)
+				parts_pattern(walk, part, inside, roots, kind, words, env, bound)
 			}
 		},
 		MatchPattern::Named { fields, .. } => {
 			let inside = parts_within(on, true)
 			for field in fields {
-				parts_pattern(walk, field.pat, inside, false, words, env, bound)
+				parts_pattern(walk, field.pat, inside, roots, false, words, env, bound)
 			}
 		},
 		MatchPattern::List(parts) => {
@@ -732,10 +1360,11 @@ fn parts_pattern(
 						walk,
 						words.resolve(name),
 						if parts.len() > 1 { inside } else { on },
+						roots,
 						env,
 						bound,
 					),
-					else => parts_pattern(walk, part, inside, false, words, env, bound),
+					else => parts_pattern(walk, part, inside, roots, false, words, env, bound),
 				}
 			}
 		},
@@ -744,7 +1373,7 @@ fn parts_pattern(
 		},
 		MatchPattern::Or(alternatives) => {
 			for one in alternatives {
-				parts_pattern(walk, one, on, kind, words, env, bound)
+				parts_pattern(walk, one, on, roots, kind, words, env, bound)
 			}
 		},
 		else => {},
@@ -753,17 +1382,18 @@ fn parts_pattern(
 
 /// A name of a pattern: in each alternative that binds it, what it is there.
 fn parts_named(
-	walk: ref PartsWalk,
+	mut walk: PartsWalk,
 	name: String,
 	on: ref Vec[RecPart],
-	mut env: collections::BTreeMap[String, Vec[RecPart]],
+	roots: ref collections::BTreeSet[i64],
+	mut env: collections::BTreeMap[String, i64],
 	mut bound: collections::BTreeSet[String],
 ) {
 	let mut given = on.clone()
 	if bound.contains(name) {
-		given = parts_joined(on, env.get(name)?.clone() ?? [])
+		given = parts_joined(on, parts_held(walk, env, name))
 	}
-	parts_bind(walk, env, name.clone(), given)
+	parts_bind(walk, env, name.clone(), given, roots, false)
 	bound.insert(name.clone())
 }
 
@@ -791,6 +1421,9 @@ fn parts_of_std(key: String, around: ref PartsAround) -> bool {
 /// What a method of `std` hands out of a value that is `on`: a copy, a cut or
 /// a walk of it, or one of its elements.
 fn parts_method(method: String, on: ref Vec[RecPart]) -> Vec[RecPart] {
+	if parts_leaves(on) {
+		return parts_never()
+	}
 	return match method {
 		"clone" => on.clone(),
 		"iter" => on.clone(),
@@ -806,6 +1439,11 @@ fn parts_method(method: String, on: ref Vec[RecPart]) -> Vec[RecPart] {
 		"last" => parts_within(on, false),
 		"get" => parts_within(on, false),
 		"find" => parts_within(on, false),
+		// Taken out of it, not copied.
+		"drain" => on.clone(),
+		"pop" => parts_within(on, false),
+		"remove" => parts_within(on, false),
+		"swap_remove" => parts_within(on, false),
 		else => [],
 	}
 }
@@ -819,7 +1457,13 @@ fn parts_called(
 ) -> Vec[RecPart] {
 	let at = around.index.get(key) ?? return []
 	let summary: ref Vec[RecPart] = around.summaries.get(at) ?? return []
-	if parts_leaves(summary) {
+	return parts_through_call(summary, handed)
+}
+
+/// What is `summary` of a callee's parameters, of the caller's: the arguments
+/// are `handed`.
+fn parts_through_call(summary: ref Vec[RecPart], handed: ref Vec[RecHanded]) -> Vec[RecPart] {
+	if parts_leaves(summary) || handed.iter().any(fn(arg) { parts_leaves(arg.parts) }) {
 		return parts_never()
 	}
 	let mut out: Vec[RecPart] = []
@@ -859,12 +1503,14 @@ fn parts_field(name: String, on: ref Vec[RecPart]) -> Vec[RecPart] {
 	return parts_within(on, !name.starts_with(fn(c) { c >= '0' && c <= '9' }))
 }
 
-/// One argument, walked: a lambda is run with parts of the receiver, `given`.
+/// One argument, walked: a lambda is run with parts of the receiver, `given`,
+/// that lie in what `lent` holds, and as often as the callee likes.
 fn parts_argument(
 	mut walk: PartsWalk,
 	arg: ref Expr,
 	given: ref Vec[RecPart],
-	env: ref collections::BTreeMap[String, Vec[RecPart]],
+	lent: ref collections::BTreeSet[i64],
+	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	facts: ref CheckFacts,
@@ -874,13 +1520,41 @@ fn parts_argument(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> RecHanded {
 	match arg {
-		Expr::Closure { params, body, .. } => {
-			let mut inside = env.clone()
-			for name in params {
-				parts_bind(walk, inside, words.resolve(name).clone(), given)
-			}
+		Expr::Closure { params, mutable, body, .. } => {
+			let floor = walk.slots.len()
+			let mut lowest = walk.lowest
+			let mut again = true
 			walk.lambdas = walk.lambdas.saturating_add(1)
-			parts_block(walk, body, inside, program, words, facts, own, library, around, holes_of)
+			while again {
+				walk.lowest = floor
+				let mut inside = env.clone()
+				for name in params {
+					parts_bind(
+						walk,
+						inside,
+						words.resolve(name).clone(),
+						given,
+						lent,
+						mutable.contains(name),
+					)
+				}
+				parts_block(
+					walk,
+					body,
+					inside,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
+					holes_of,
+				)
+				again = walk.lowest < floor
+				lowest = lowest.min(walk.lowest)
+				walk.slots.truncate(floor)
+			}
+			walk.lowest = lowest
 			walk.lambdas = walk.lambdas.saturating_sub(1)
 			return RecHanded { parts: [], whole: null }
 		},
@@ -895,7 +1569,7 @@ fn parts_argument(
 fn parts_expr(
 	mut walk: PartsWalk,
 	expr: ref Expr,
-	env: ref collections::BTreeMap[String, Vec[RecPart]],
+	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	facts: ref CheckFacts,
@@ -905,11 +1579,12 @@ fn parts_expr(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Vec[RecPart] {
 	let none: Vec[RecPart] = []
+	let nowhere: collections::BTreeSet[i64] = collections::BTreeSet()
 	match expr {
-		Expr::Variable(name, _) => return env.get(words.resolve(name))?.clone() ?? [],
+		Expr::Variable(name, _) => return parts_held(walk, env, words.resolve(name)),
 		Expr::TypeArgument(ty, _) => {
 			if ty.generics.is_empty() {
-				return env.get(words.resolve(ty.name))?.clone() ?? []
+				return parts_held(walk, env, words.resolve(ty.name))
 			}
 			return []
 		},
@@ -1148,6 +1823,8 @@ fn parts_expr(
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
 			parts_expr(walk, cond, env, program, words, facts, own, library, around, holes_of)
+			let start = walk.slots.clone()
+			let mut after: Vec[PartsSlot] = []
 			let given = parts_block(
 				walk,
 				then_branch,
@@ -1160,7 +1837,11 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			parts_meet(after, walk.slots, start.len())
+			walk.slots = start.clone()
 			if else_branch == null {
+				parts_meet(after, start, start.len())
+				walk.slots = after
 				return []
 			}
 			let other = parts_block(
@@ -1175,6 +1856,8 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			parts_meet(after, walk.slots, start.len())
+			walk.slots = after
 			return parts_joined(given, other)
 		},
 		Expr::Match { value, arms, .. } => {
@@ -1197,16 +1880,21 @@ fn parts_expr(
 					if segments.len() == 2
 						&& words.resolve(segments.last() ?? return []) == "kind" {
 						kind = true
-						on = env.get(words.resolve(segments.first() ?? return []))?.clone() ?? []
+						on = parts_held(walk, env, words.resolve(segments.first() ?? return []))
 					}
 				},
 				else => {},
 			}
+			let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
+			parts_lent(value, env, program, words, facts, own, library, around, lent)
+			let start = walk.slots.clone()
+			let mut after: Vec[PartsSlot] = []
 			let mut out = parts_never()
 			for arm in arms {
+				walk.slots = start.clone()
 				let mut inside = env.clone()
 				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
-				parts_pattern(walk, arm.pattern, on, kind, words, inside, bound)
+				parts_pattern(walk, arm.pattern, on, lent, kind, words, inside, bound)
 				if arm.guard != null {
 					parts_expr(
 						walk,
@@ -1234,17 +1922,21 @@ fn parts_expr(
 					holes_of,
 				)
 				out = parts_joined(out, given)
+				parts_meet(after, walk.slots, start.len())
 			}
+			walk.slots = if after.is_empty() { start } else { after }
 			return out
 		},
 		Expr::Call { func, args, config, .. } => {
 			let mut handed: Vec[RecHanded] = []
+			let mut called: String = ""
 			parts_expr(walk, func, env, program, words, facts, own, library, around, holes_of)
 			for arg in args {
 				handed.push(parts_argument(
 					walk,
 					arg,
 					none,
+					nowhere,
 					env,
 					program,
 					words,
@@ -1260,6 +1952,7 @@ fn parts_expr(
 					walk,
 					option.value,
 					none,
+					nowhere,
 					env,
 					program,
 					words,
@@ -1272,18 +1965,45 @@ fn parts_expr(
 			}
 			walk.calls.insert(node_key(expr), handed.clone())
 			match func {
-				Expr::Variable(name, _) => {
-					if walk.locals.contains(words.resolve(name)) {
-						return []
-					}
-				},
+				Expr::Variable(name, _) => called = words.resolve(name),
 				else => {},
 			}
-			let callee = callee_of(words, expr, own, library, program.items) ?? return []
-			return match callee {
-				Callee::Own(name) => parts_called(name, handed, around),
-				else => [],
+			// `null` for a value built: nothing is put into what it is made of.
+			let callee = callee_of(words, expr, own, library, program.items)
+			let code = walk.locals.contains(called)
+			let mut given: Vec[RecPart] = []
+			let mut key: String = ""
+			let mut built = false
+			match callee {
+				null => built = !code,
+				Callee::Own(name) => if !code {
+					given = parts_called(name, handed, around)
+					key = name.clone()
+				},
+				Callee::Library { key: name, .. } => if !code { key = name.clone() },
+				else => {},
 			}
+			let stops = called == "assert" || called == "assume" || called == "panic"
+			if !built && !stops {
+				let mut given_to: Vec[ref Expr] = []
+				for arg in args {
+					given_to.push(arg)
+				}
+				parts_put(
+					walk,
+					key,
+					given_to,
+					handed,
+					env,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
+				)
+			}
+			return given
 		},
 		Expr::MethodCall { receiver, method, args, config, .. } => {
 			return parts_method_call(
@@ -1329,6 +2049,7 @@ fn parts_expr(
 				walk,
 				expr,
 				none,
+				nowhere,
 				env,
 				program,
 				words,
@@ -1386,7 +2107,7 @@ fn parts_method_call(
 	method: String,
 	args: ref Vec[Expr],
 	config: ref Vec[ConfigArg],
-	env: ref collections::BTreeMap[String, Vec[RecPart]],
+	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	facts: ref CheckFacts,
@@ -1402,12 +2123,17 @@ fn parts_method_call(
 	if known && rec_hands_parts(method) {
 		given = if parts_numbered(receiver, words) { on.clone() } else { parts_within(on, false) }
 	}
+	let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
+	parts_lent(receiver, env, program, words, facts, own, library, around, lent)
 	let mut handed = [RecHanded { parts: on.clone(), whole: null }]
+	let mut given_to: Vec[ref Expr] = [receiver]
 	for arg in args {
+		given_to.push(arg)
 		handed.push(parts_argument(
 			walk,
 			arg,
 			given,
+			lent,
 			env,
 			program,
 			words,
@@ -1423,6 +2149,7 @@ fn parts_method_call(
 			walk,
 			option.value,
 			given,
+			lent,
 			env,
 			program,
 			words,
@@ -1434,6 +2161,21 @@ fn parts_method_call(
 		)
 	}
 	walk.calls.insert(node_key(expr), handed.clone())
+	if !facts.compares_outside.contains(id_of(receiver) as i64) {
+		parts_put(
+			walk,
+			key,
+			given_to,
+			handed,
+			env,
+			program,
+			words,
+			facts,
+			own,
+			library,
+			around,
+		)
+	}
 	if around.index.contains_key(key) {
 		return parts_called(key, handed, around)
 	}

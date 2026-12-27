@@ -257,7 +257,7 @@ impl KeepWalk {
 			// A lookahead goes back when it matches, too.
 			ModelPattern::Peek(q, _) => self.one(q, back, back)
 			ModelPattern::Not(q) => self.one(q, back, back)
-			ModelPattern::Recover(_, body, sync_) => {
+			ModelPattern::Recover(_, body, sync_, _) => {
 				let outer = self.recovers
 				self.recovers = true
 				self.one(body, after, back)

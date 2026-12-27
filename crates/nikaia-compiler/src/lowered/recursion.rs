@@ -1029,6 +1029,14 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
         } } } }
         for limit in limits.iter().copied().rev().take(nikaia_std::count::of(REC_LIMITS_MOST)) { if limit < 0 && (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("down"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{} - ({})", name, limit))); } }
     }
+    for k in 0..function.params.len() as i64 {
+        let ty = match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }).to_string());
+        if !nikaia_std::index::or(function.fixed.get::<usize>(nikaia_std::count::of(k)).copied(), || false) && !name.is_empty() && !is_whole_number(ty) && !rec_plain_type(ty) && !rec_shared(ty, own) {
+            out.push(rec_form(String::from("inside"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string())));
+            out.push(rec_form(String::from("height"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
+        }
+    }
     out
 }
 
