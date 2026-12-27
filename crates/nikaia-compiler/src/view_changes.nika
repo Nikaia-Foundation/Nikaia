@@ -2903,6 +2903,7 @@ fn vc_handed_view(
 
 /// The view a lent `??` is where its left side is `null` (#4627): of the place
 /// it falls back to, or what the `??` it falls back to views.
+/// `let q = o ?? b` over a `ref` changes with `b` as it does with `o` (#5212).
 fn vc_fallback_view(
 	at: ref Span,
 	name: String,
@@ -2912,7 +2913,7 @@ fn vc_fallback_view(
 ) -> VcView? {
 	return match fallback {
 		Expr::Coalesce { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
-		else => if vc_is_a_place(fallback) {
+		else => if vc_is_a_place(fallback) || ask.lent_fields.contains(node_key(fallback)) {
 			vc_place_view(at, name, fallback, outer, ask)
 		} else {
 			null
@@ -2959,26 +2960,6 @@ fn vc_named_view(name: String, views: ref Vec[VcView]) -> VcView? {
 		return null
 	}
 	return views[held].clone()
-}
-
-/// The view the fallback of a `??` is where the answer looks at it (#5212):
-/// `let q = o ?? b` over a `ref` changes with `b` as it does with `o`.
-fn vc_lent_fallback_view(
-	at: ref Span,
-	name: String,
-	fallback: ref Expr,
-	views: ref Vec[VcView],
-	ask: ref VcAsk,
-) -> VcView? {
-	return match fallback {
-		Expr::Coalesce { .. } => vc_view_of(at, name, fallback, views, ask),
-		else => {
-			if !ask.lent_fields.contains(node_key(fallback)) {
-				return null
-			}
-			vc_place_view(at, name, fallback, views, ask)
-		},
-	}
 }
 
 /// The view a value is that is one of two: it points into what either does.
@@ -3427,7 +3408,8 @@ fn vc_view_of(
 			}
 			// **And into the place it falls back to** (ADR-279 D7, #4627): `m[k]
 			// ?? other` lends `other` where it stands, for as long as the answer.
-			let beside = if ask.coalesced.contains(id_of(value) as i64) {
+			let beside = if ask.coalesced.contains(id_of(value) as i64)
+				|| ask.coalesced.contains(id_of(fallback) as i64) {
 				vc_fallback_view(at, name, fallback, outer, ask)
 			} else {
 				null
@@ -3458,8 +3440,7 @@ fn vc_view_of(
 				&& !ask.coalesced.contains(id_of(fallback) as i64) {
 				return null
 			}
-			let other = beside ?? vc_lent_fallback_view(at, name, fallback, outer, ask)
-			let mut view = vc_either_view(vc_place_view(at, name, left, outer, ask), other)
+			let mut view = vc_either_view(vc_place_view(at, name, left, outer, ask), beside)
 				?? return null
 			view.from = vc_from_either(name, left, fallback, both, ask) ?? view.from
 			return view

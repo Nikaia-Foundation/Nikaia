@@ -1,0 +1,22 @@
+# The Rust half of the json bench (#2498): `serde_json` with a derived reader,
+# which Nikaia's typed read is counted against, each program a binary of its
+# own (docs/measuring.md). A workspace of its own, so that its dependencies
+# stay out of the repository's `Cargo.lock`; `bench.nika` builds it.
+[package]
+name = "json-bench"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+# The same as the Nikaia programs' `[build.x86_64-linux]` in `bench.nika`.
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+incremental = false
+
+[workspace]

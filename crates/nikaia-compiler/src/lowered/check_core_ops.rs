@@ -1691,7 +1691,7 @@ pub(crate) fn check_core_ops_lambda_tail_wrapped<H: CheckHost>(state: &mut Check
     check_core_call_variables_in(&want, &mut vars);
     if !vars.is_empty() { return; }
     let returns: Vec<CheckLambdaReturn> = state.flow.last_lambda_returns.copy_owned();
-    for one in returns.iter() {
+    for one in returns {
         if one.ty.is_never() || check_function_is_nullable(&one.ty) { continue; }
         for value in one.value.iter() { check_function_wrap_tail(state, world, host, &one.ty, &want, value, &one.at); }
     }

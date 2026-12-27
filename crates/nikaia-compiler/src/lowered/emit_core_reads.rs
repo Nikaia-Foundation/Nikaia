@@ -306,8 +306,11 @@ impl EmitState {
             let name = format!("__nikaia_held_{}", walk.held.len() as i64);
             out.push(&format!("let {} = ", name));
             if in_an_option { out.push(&before); }
+            let element = in_an_option && emit_arg_an_element(arg);
+            if element { out.push("("); }
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
-            if in_an_option && emit_arg_names_a_place(arg) && !self.facts.kept_functions.contains_key(&key) { out.push(".clone()"); }
+            if element { out.push(")"); }
+            if in_an_option && (element || emit_arg_names_a_place(arg)) && !self.facts.kept_functions.contains_key(&key) { out.push(".clone()"); }
             if in_an_option {
                 out.push(&after);
                 walk.held_options.insert(key);

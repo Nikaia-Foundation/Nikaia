@@ -1677,7 +1677,7 @@ pub(crate) fn vc_handed_view(at: &Span, arg: &Expr, views: &[VcView], ask: &VcAs
 pub(crate) fn vc_fallback_view(at: &Span, name: &str, fallback: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
     match fallback {
         Expr::Coalesce { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
-        _ => if vc_is_a_place(fallback) { vc_place_view(at, name, fallback, outer, ask) } else { None },
+        _ => if vc_is_a_place(fallback) || ask.lent_fields.contains(&node_key(fallback)) { vc_place_view(at, name, fallback, outer, ask) } else { None },
     }
 }
 
@@ -1703,16 +1703,6 @@ pub(crate) fn vc_named_view(name: &str, views: &[VcView]) -> Option<VcView> {
     let held = vc_last_named(views, name);
     if held < 0 { return None; }
     Some((*unsafe { nikaia_std::proven::read(&views, (held) as usize) }).clone())
-}
-
-pub(crate) fn vc_lent_fallback_view(at: &Span, name: &str, fallback: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
-    match fallback {
-        Expr::Coalesce { .. } => vc_view_of(at, name, fallback, views, ask),
-        _ => {
-            if !ask.lent_fields.contains(&node_key(fallback)) { return None; }
-            vc_place_view(at, name, fallback, views, ask)
-        },
-    }
 }
 
 pub(crate) fn vc_either_view(first: Option<VcView>, second: Option<VcView>) -> Option<VcView> {
@@ -1962,7 +1952,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
         Expr::Coalesce { value: left, fallback, .. } => {
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, left, outer, ask); }
-            let beside = if ask.coalesced.contains(&(id_of(value) as i64)) { vc_fallback_view(at, name, fallback, outer, ask) } else { None };
+            let beside = if ask.coalesced.contains(&(id_of(value) as i64)) || ask.coalesced.contains(&(id_of(fallback) as i64)) { vc_fallback_view(at, name, fallback, outer, ask) } else { None };
             let both = beside.is_some();
             match left {
                 Expr::MethodCall { .. } | Expr::SafeMethod { .. } => {
@@ -1978,8 +1968,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
                 _ => { },
             }
             if !ask.coalesced.contains(&(id_of(value) as i64)) && !ask.coalesced.contains(&(id_of(fallback) as i64)) { return None; }
-            let other = nikaia_std::index::or_maybe(beside, || vc_lent_fallback_view(at, name, fallback, outer, ask));
-            let mut view = match vc_either_view(vc_place_view(at, name, left, outer, ask), other) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut view = match vc_either_view(vc_place_view(at, name, left, outer, ask), beside) { Some(__nikaia_value) => __nikaia_value, None => return None };
             view.from = nikaia_std::index::or(vc_from_either(name, left, fallback, both, ask), || view.from.into());
             return Some(view);
         },

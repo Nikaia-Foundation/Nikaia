@@ -1,0 +1,36 @@
+// A `sync` function that calls code read out of a value is refused where the
+// type of that code lets it pause (ADR-277 D6), also where the name it is bound
+// to is that of a `sync` parameter, of a `sync` function or `panic` (#5660).
+fn quick(x: i64) -> i64 sync { return x }
+
+fn applied(n: i64, f: fn(i64) -> i64 sync) -> i64 sync { return f(n) }
+
+fn walked(n: i64, fs: Vec[fn(i64) -> i64]) -> i64 sync {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn like_a_parameter(n: i64, f: fn(i64) -> i64 sync, fs: Vec[fn(i64) -> i64]) -> i64 sync {
+	let mut sum = applied(n, f)
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn like_a_function(n: i64, fs: Vec[fn(i64) -> i64]) -> i64 sync {
+	let mut sum = 0
+	for quick in fs { sum += quick(n) }
+	return sum
+}
+
+fn like_panic(n: i64, fs: Vec[fn(i64) -> i64]) -> i64 sync {
+	let mut sum = 0
+	for panic in fs { sum += panic(n) }
+	return sum
+}
+
+fn main() throws {
+	let mut fs: Vec[fn(i64) -> i64] = []
+	fs.push(fn(x) { x + 1 })
+	println(f"{walked(1, fs)} {like_a_parameter(1, quick, fs)} {like_a_function(1, fs)} {like_panic(1, fs)}")
+}

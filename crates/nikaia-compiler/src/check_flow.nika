@@ -192,6 +192,10 @@ pub struct CheckFlow {
 	/// handed over says, code apart.
 	pub filled_bound: collections::BTreeMap[String, Ty],
 	pub filled_given: collections::BTreeMap[String, Ty],
+	/// The types a call's brackets give its parameters, in order, while its
+	/// arguments are measured (`check_core_call_bracket_wants`, #5568); empty
+	/// for a call without them.
+	pub bracket_wants: Vec[Ty],
 	/// **The type arguments a method call names**, `p.cast[U]()` (Part I 5,
 	/// #3610): set where the call is checked, taken by the contract's
 	/// binding of the method's own type parameters.
@@ -1061,6 +1065,7 @@ impl CheckFlow {
 			call_written: "",
 			filled_bound: collections::BTreeMap(),
 			filled_given: collections::BTreeMap(),
+			bracket_wants: [],
 			method_types: [],
 			call_expected: [],
 			method_passed: collections::BTreeMap(),
