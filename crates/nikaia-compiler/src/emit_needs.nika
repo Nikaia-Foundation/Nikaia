@@ -87,7 +87,6 @@ fn answers_rust_text(written: String, args: i64) -> bool {
 /// `uses_std` and the rest are per-file facts, and the preamble is written
 /// once - so they are joined here rather than guessed at from the entry.
 pub struct EmitNeeds {
-	pub uses_grammar: bool,
 	pub driver: bool,
 	pub uses_std: bool,
 	/// Kap 7.1: a function here declares `throws`, so the error surface is
@@ -114,7 +113,6 @@ impl EmitNeeds {
 	/// A program that needs nothing yet: what `join` starts from.
 	pub fn none() -> EmitNeeds {
 		return EmitNeeds {
-			uses_grammar: false,
 			driver: false,
 			uses_std: false,
 			fails: false,
@@ -148,7 +146,6 @@ impl EmitNeeds {
 			}
 		}
 		return EmitNeeds {
-			uses_grammar: !grammars.is_empty(),
 			driver: emit_uses_driver(world, grammars),
 			uses_std: uses_std,
 			fails: fails,
@@ -161,7 +158,6 @@ impl EmitNeeds {
 		let mut traits = self.foreign_traits.clone()
 		traits.extend(other.foreign_traits.clone())
 		return EmitNeeds {
-			uses_grammar: self.uses_grammar || other.uses_grammar,
 			driver: self.driver || other.driver,
 			uses_std: self.uses_std || other.uses_std,
 			fails: self.fails || other.fails,
@@ -180,9 +176,6 @@ impl EmitNeeds {
 			if kani {
 				out.push_str(EMIT_PROGRAM_KANI_FEATURES)
 			}
-		}
-		if self.uses_grammar {
-			out.push_str("use winnow_grammar::grammar;\n")
 		}
 		if self.driver {
 			out.push_str("use winnow_grammar::rt::Parallelism;\n")
@@ -337,6 +330,9 @@ fn emit_needs_abort_rows(
 /// stands too (`a + b + c`, both sums start at `a`) is left out: a failure
 /// there is not known to be the proved one's.
 fn emit_needs_proved(rust: String, checks: ref Vec[EmitCheck]) -> String {
+	if checks.is_empty() {
+		return "proofs: \"\",\nproved: &[\n],\n"
+	}
 	let mut unproved: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	for check in checks {
 		if !check.proved {
