@@ -223,6 +223,13 @@ pub(crate) fn is_a_list_type(ty: &Ty) -> bool {
     }
 }
 
+pub(crate) fn is_a_tuple_type(ty: &Ty) -> bool {
+    match ty.unseen() {
+        Ty::Tuple(ref parts) => !parts.is_empty(),
+        _ => false,
+    }
+}
+
 pub(crate) fn is_a_collection_type(ty: &Ty) -> bool {
     if is_a_list_type(ty) { return true; }
     match ty.unseen() {

@@ -3,6 +3,10 @@
 
 pub fn tuple_part_name(start: i64) -> String { format!("__nikaia_part·{}", start) }
 
+pub fn is_a_tuple_part(name: &str) -> bool { name.starts_with("__nikaia_part·") }
+
+pub const TUPLE_ASSIGNED: &str = "A tuple on the left of `=`";
+
 pub fn tuple_part(name: winnow_grammar::Symbol, place: Expr) -> Expr { Expr::Call { func: nikaia_std::block::Boxed::new(Expr::Variable(name, node_id::NodeId::parsed())), args: vec![place], config: vec![], id: node_id::NodeId::parsed() } }
 
 pub fn assigns_a_tuple(stmt: &Stmt) -> bool {

@@ -98,7 +98,14 @@ impl CheckState {
 			Expr::Variable(name, _) => world.words.resolve(name).starts_with("__nikaia_tuple"),
 			else => false,
 		}
-		let what = if a_lambda_s { "A lambda's parameter" } else { "A `let`" }
+		// A tuple on the left of `=` is this `let` over its parts' names
+		// (ADR-tuple-assignment-v1 D1), and is named as what was written.
+		let assigned = names.iter().any fn(n) { is_a_tuple_part(world.words.resolve(n)) }
+		let what: String = if a_lambda_s {
+			"A lambda's parameter"
+		} else if assigned { TUPLE_ASSIGNED.clone() } else {
+			"A `let`"
+		}
 		let mut parts = binds_tuple_parts(found, names.len())
 		if shape.len() == 0 {
 			let refused = self.a_tuple_pattern_that_does_not_fit(found, names.len(), what, span)
@@ -237,12 +244,17 @@ impl CheckState {
 		span: ref Span,
 	) -> bool sync {
 		let what: String = self.binds_no_tuple_of(found, width) ?? return false
+		let help: String = if site == TUPLE_ASSIGNED {
+			"Write as many positions as the tuple has parts; `_` drops one."
+		} else {
+			"Bind one name and read the value from it, or write as many names as the tuple has parts."
+		}
 		self.findings.push(check_refusal(
 			"NK1283",
 			span,
 			f"{site} takes {width} parts apart, but the value is {what}.",
 			["A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many."],
-			"Bind one name and read the value from it, or write as many names as the tuple has parts.",
+			help,
 		))
 		return true
 	}
@@ -254,6 +266,9 @@ impl CheckState {
 				if parts.len() > 0 && parts.len() != width {
 					return f"a tuple of {parts.len()}"
 				}
+			},
+			Ty::OpenInteger => {
+				return "a number"
 			},
 			Ty::Named { name, .. } => {
 				if self.structs.contains_key(name)

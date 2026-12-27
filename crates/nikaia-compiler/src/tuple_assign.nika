@@ -16,6 +16,14 @@ pub fn tuple_part_name(start: i64) -> String {
 	return f"__nikaia_part·{start}"
 }
 
+/// Whether a name of a `let` is one the rewrite gave a part.
+pub fn is_a_tuple_part(name: String) -> bool {
+	return name.starts_with("__nikaia_part·")
+}
+
+/// What a finding calls the `let` of a tuple on the left of `=`.
+pub comptime TUPLE_ASSIGNED: ref String = "A tuple on the left of `=`"
+
 /// A position that is a place, with the name its part is bound to.
 pub fn tuple_part(name: winnow_grammar::Symbol, place: Expr) -> Expr {
 	return Expr::Call {

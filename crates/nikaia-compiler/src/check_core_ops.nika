@@ -243,9 +243,10 @@ fn check_core_ops_index(value: ref Expr) -> bool sync {
 	}
 }
 
-/// A list, a map, a set, a `text::Pos`, or a `struct` or an `enum` this unit declares.
+/// A list, a map, a set, a tuple, a `text::Pos`, or a `struct` or an `enum` this unit declares.
 fn check_core_ops_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	return is_a_collection_type(ty)
+		|| is_a_tuple_type(ty)
 		|| declared_with_no_arithmetic(world.here, ty) != null
 		|| is_a_text_position(ty)
 }

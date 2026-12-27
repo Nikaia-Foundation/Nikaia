@@ -4692,7 +4692,7 @@ pub mod trust {
 }
 pub mod tuple_assign {
     #[allow(unused_imports)]
-    pub use super::{tuple_part_name, tuple_part, assigns_a_tuple, tuple_assignment};
+    pub use super::{tuple_part_name, is_a_tuple_part, TUPLE_ASSIGNED, tuple_part, assigns_a_tuple, tuple_assignment};
 }
 pub mod ty {
     #[allow(unused_imports)]
@@ -4821,4 +4821,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "21adf7a3764f2cc3a7ef1f7b91823b0f2ee7514e3c14c63be5197d01f9f81b76";
+pub const LOWERED_DIGEST: &str = "c5b2cc67b92aecd3fc97a057ba476cb7fb2f9c90e8376ef9463b862f1acb8589";
