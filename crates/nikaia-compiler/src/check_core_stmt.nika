@@ -2300,7 +2300,11 @@ fn check_core_stmt_let[H: CheckHost](
 ) -> Ty sync {
 	let by_use: Ty? = state.flow.let_lambda_use?.clone()
 	state.flow.let_lambda_use = null
-	let typed_by_use = ty == null && by_use != null
+	// **A choice between lambdas is of its first use's type** (ADR-lambdas-v2
+	// D5, #5262), and kept as a `let` that writes that type keeps it.
+	let chosen_by_use = ty == null && by_use != null && check_core_code_a_choice(value)
+	let typed_by_use = ty == null && by_use != null && !chosen_by_use
+	let chosen_as: Ty = if chosen_by_use { by_use?.clone() ?? Ty::Unknown } else { Ty::Unknown }
 	// **A `let` over a part of a `mut` place views it, or takes it where the
 	// name is kept** (ADR-views-v5 D23, #1994): neither gives `self.part` away.
 	let over_part = check_core_stmt_over_a_changing_part(
@@ -2357,7 +2361,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A choice of function values is of the type written, or of the one its
 	// arms come to** (#4910).
 	if ty == null {
-		check_core_code_wanted(state, world, value, Ty::Unknown)
+		check_core_code_wanted(state, world, value, chosen_as)
 	} else {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let declared = written_ty(world.words, world.here.aliases, t)
@@ -2459,7 +2463,7 @@ fn check_core_stmt_let[H: CheckHost](
 		else => false,
 	}
 	if ty == null && !a_lambda {
-		found = check_core_code_kept(state, world, host, value, found, Ty::Unknown, span)
+		found = check_core_code_kept(state, world, host, value, found, chosen_as, span)
 	}
 	// **A declared function bound without a type** (#582): called through
 	// the name with its parameters by value, as a parameter of function type
@@ -7577,7 +7581,8 @@ fn check_core_stmt_value_unused(mut state: CheckState, value: ref Expr) sync {
 /// (#997), as an empty list takes its element type from its first (ADR-135
 /// D2): the `fn` type of the parameter of a function it is first handed to,
 /// in the rest of the block. Its body is then checked, and lowered, as the
-/// same lambda written into that call is.
+/// same lambda written into that call is. **A choice between lambdas** takes
+/// it from the first use that says it whole (ADR-lambdas-v2 D5, #5262).
 fn check_core_stmt_lambda_by_use[H: CheckHost](
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -7586,16 +7591,20 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 	block: ref Block,
 	at: i64,
 ) -> Ty? sync {
-	let name: String = match stmt {
+	let (name, choice) = match stmt {
 		Stmt::Let { names, ty, value, .. } => {
-			if ty != null || names.len() != 1 || !check_core_stmt_an_untyped_lambda(value) {
+			if ty != null || names.len() != 1 {
 				return null
 			}
-			world.words.resolve(names[0]).clone()
+			let choice = check_core_stmt_an_untyped_choice(value)
+			if !choice && !check_core_stmt_an_untyped_lambda(value) {
+				return null
+			}
+			(world.words.resolve(names[0]).clone(), choice)
 		},
 		else => return null,
 	}
-	return check_core_stmt_lambda_by_name(state, world, host, name, block, at)
+	return check_core_stmt_lambda_by_name(state, world, host, name, choice, block, at)
 }
 
 /// The `fn` type the rest of the block after `at` first hands the lambda
@@ -7605,12 +7614,19 @@ fn check_core_stmt_lambda_by_name[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	name: String,
+	choice: bool,
 	block: ref Block,
 	at: i64,
 ) -> Ty? sync {
 	let mut i = at + 1
 	while i < block.stmts.len() as i64 {
-		let around = CheckAhead { block: block, from: at, until: i }
+		let around = CheckAhead {
+			block: block,
+			from: at,
+			until: i,
+			choice: choice,
+			returns: true,
+		}
 		let found: Ty? = check_core_stmt_handed_to(
 			state,
 			world,
@@ -7630,6 +7646,7 @@ fn check_core_stmt_lambda_by_name[H: CheckHost](
 				world,
 				host,
 				check_core_stmt_let_name(world, block.stmts[i].node),
+				choice,
 				block,
 				i,
 			)
@@ -7853,6 +7870,89 @@ fn check_core_stmt_types_written(
 		&& types.iter().all fn(t) { t != null }
 }
 
+/// Whether `value` is a choice a lambda in it leaves without a type (#5262):
+/// one that names a parameter it writes no type of, or that names none.
+fn check_core_stmt_an_untyped_choice(value: ref Expr) -> bool sync {
+	return check_core_code_a_choice(value) && check_core_stmt_untyped_arms(value).len() > 0
+}
+
+/// The lambdas a value comes to that write no type.
+fn check_core_stmt_untyped_arms(value: ref Expr) -> Vec[ref Expr] sync {
+	let mut out: Vec[ref Expr] = []
+	for arm in check_core_code_arms(value) {
+		match arm {
+			Expr::Closure { params, types, .. } => {
+				if !check_core_stmt_types_written(params, types) {
+					out.push(arm)
+				}
+			},
+			else => out.extend(check_core_stmt_untyped_arms(arm)),
+		}
+	}
+	return out
+}
+
+/// The values a choice comes to, through the choices in its arms.
+fn check_core_stmt_choice_ends(value: ref Expr) -> Vec[ref Expr] sync {
+	let mut out: Vec[ref Expr] = []
+	for arm in check_core_code_arms(value) {
+		if check_core_code_a_choice(arm) {
+			out.extend(check_core_stmt_choice_ends(arm))
+		} else {
+			out.push(arm)
+		}
+	}
+	return out
+}
+
+/// **A choice between lambdas that no use types is refused where it stands**
+/// (Part I 5.3, ADR-lambdas-v2 D5, #5262): its arms are two closures below,
+/// and only a function type makes them one value. `NK1245` names the first
+/// argument.
+fn check_core_stmt_choice_untyped(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	span: ref Span,
+) sync {
+	let (name, first) = match stmt {
+		Stmt::Let { names, ty, value, .. } => {
+			if ty != null
+				|| names.len() != 1
+				|| !check_core_stmt_an_untyped_choice(value)
+				|| check_core_stmt_choice_ends(value).len() < 2 {
+				return
+			}
+			let mut first = String()
+			for arm in check_core_stmt_untyped_arms(value) {
+				match arm {
+					Expr::Closure { params, .. } => {
+						if first.is_empty() && params.len() > 0 {
+							first = world.words.resolve(params.first() ?? continue).clone()
+						}
+					},
+					else => {},
+				}
+			}
+			(world.words.resolve(names[0]).clone(), first)
+		},
+		else => return,
+	}
+	if first.is_empty() {
+		return
+	}
+	state.findings.push(check_refusal(
+		"NK1245",
+		span,
+		f"The compiler can't tell what type `{first}` is.",
+		[
+			f"`{first}` is an argument of a lambda `{name}` chooses, and no use of `{name}` says its type: it is never handed to a place of a function type that is known here (Part I 5.3).",
+			"What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.",
+		],
+		f"Write the type of `{name}`, such as `let {name}: fn(i64) -> i64 = …`.",
+	))
+}
+
 /// Whether `value` is a lambda that names parameters.
 fn check_core_stmt_an_untyped_lambda(value: ref Expr) -> bool sync {
 	return match value {
@@ -7871,19 +7971,183 @@ fn check_core_stmt_handed_to[H: CheckHost](
 	name: String,
 	stmt: ref Stmt,
 ) -> Ty? sync {
-	for expr in check_visit_stmt(stmt) {
+	let nodes = check_visit_stmt(stmt)
+	for expr in nodes {
 		let found: Ty? = check_core_stmt_handed_in(state, world, host, around, name, expr)
 		if found != null {
 			return found
 		}
 	}
+	if around.choice {
+		let found: Ty? = check_core_stmt_given_to(state, world, around, name, stmt)
+		if found != null {
+			return found
+		}
+	}
 	for inner in check_visit_stmt_blocks(stmt) {
+		let within = CheckAhead {
+			block: around.block,
+			from: around.from,
+			until: around.until,
+			choice: around.choice,
+			returns: around.returns
+				&& !(around.choice && check_core_stmt_a_lambdas_body(nodes, inner)),
+		}
 		for each in inner.stmts {
-			let found: Ty? = check_core_stmt_handed_to(state, world, host, around, name, each.node)
+			let found: Ty? = check_core_stmt_handed_to(state, world, host, within, name, each.node)
 			if found != null {
 				return found
 			}
 		}
+	}
+	return null
+}
+
+/// Whether `block` is the body of a lambda among `nodes`: a `return` in it is
+/// the lambda's.
+fn check_core_stmt_a_lambdas_body(nodes: ref Vec[ref Expr], block: ref Block) -> bool sync {
+	let first = block.stmts.first()?.span?.start ?? return false
+	return nodes.iter().any fn(node) {
+		match node {
+			Expr::Closure { body, .. } => body.stmts.iter().take(1).any(fn(each) {
+				each.span.start == first
+			}),
+			else => false,
+		}
+	}
+}
+
+/// The `fn` type of the place a statement itself gives the choice `name` to
+/// (Part I 2.4, #5262): the function's result, a `let` that writes its type
+/// or a place assigned.
+fn check_core_stmt_given_to(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	around: ref CheckAhead,
+	name: String,
+	stmt: ref Stmt,
+) -> Ty? sync {
+	return match stmt {
+		Stmt::Return(value) => {
+			if !around.returns {
+				return null
+			}
+			let place: Ty = state.expected?.clone() ?? return null
+			check_core_stmt_code_at(world, place, value ?? return null, name)
+		},
+		Stmt::Expr(value) => {
+			if state.flow.tail_value != id_of(value) as i64 {
+				return null
+			}
+			let place: Ty = state.expected?.clone() ?? return null
+			check_core_stmt_code_at(world, place, value, name)
+		},
+		Stmt::Let { ty, value, .. } => {
+			let place = written_ty(world.words, world.here.aliases, ty ?? return null)
+			check_core_stmt_code_at(world, place, value, name)
+		},
+		Stmt::Assign { target, op, value, .. } => {
+			if op != null || !check_core_stmt_code_names(world, value, name) {
+				return null
+			}
+			let place: Ty = check_core_stmt_target_ahead(state, world, around, target)
+				?? return null
+			check_core_stmt_code_at(world, place, value, name)
+		},
+		else => null,
+	}
+}
+
+/// The type of the place an assignment writes, read ahead: a name keeps the
+/// type its `let` gave it, so only another `let` of it in the statement read
+/// leaves open which of the two is meant.
+fn check_core_stmt_target_ahead(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	around: ref CheckAhead,
+	target: ref Expr,
+) -> Ty? sync {
+	return match target {
+		Expr::Variable(n, _) => {
+			let name: String = world.words.resolve(n).clone()
+			let whole = around.block.stmts.get(around.until) ?? return null
+			if check_core_stmt_lets_again(world, whole.node, name) {
+				return null
+			}
+			check_core_stmt_bound_before(state, world, around, name)
+		},
+		else => check_core_stmt_ahead(state, world, around, target),
+	}
+}
+
+/// Whether a `let` in `stmt`, or in a block it holds, binds `name`.
+fn check_core_stmt_lets_again(world: ref CheckWorld, stmt: ref Stmt, name: String) -> bool sync {
+	let here = match stmt {
+		Stmt::Let { names, .. } => names.iter().any fn(n) { world.words.resolve(n) == name },
+		else => false,
+	}
+	return here || check_visit_stmt_blocks(stmt).iter().any fn(inner) {
+		inner.stmts.iter().any fn(each) { check_core_stmt_lets_again(world, each.node, name) }
+	}
+}
+
+/// Whether `value` comes to `name`, itself or in what holds it.
+fn check_core_stmt_code_names(world: ref CheckWorld, value: ref Expr, name: String) -> bool sync {
+	return check_visit_preorder(value).iter().any(fn(e) { check_core_stmt_names(world, e, name) })
+		|| check_core_code_arms(value).iter().any(
+			fn(arm) { check_core_stmt_code_names(world, arm, name) },
+		)
+}
+
+/// The whole `fn` type a place of type `want` says of `name` in `value`: the
+/// name itself, an arm of a choice, an element of a list or a part of a tuple.
+fn check_core_stmt_code_at(
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	name: String,
+) -> Ty? sync {
+	let place: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	if !holds_kept_code(place) {
+		return null
+	}
+	if check_core_stmt_names(world, value, name) {
+		return if a_function_type(place) && check_core_code_told(place) { place } else { null }
+	}
+	for arm in check_core_code_arms(value) {
+		let found: Ty? = check_core_stmt_code_at(world, place, arm, name)
+		if found != null {
+			return found
+		}
+	}
+	match value {
+		Expr::ListLit { items, .. } => match place {
+			Ty::Named { args, .. } => {
+				let element = args.first() ?? return null
+				for item in items {
+					let found: Ty? = check_core_stmt_code_at(world, element, item, name)
+					if found != null {
+						return found
+					}
+				}
+			},
+			else => {},
+		},
+		Expr::Tuple(parts, _) => match place {
+			Ty::Tuple(wants) => {
+				for (part, each) in parts.iter().zip(wants.iter()) {
+					let found: Ty? = check_core_stmt_code_at(world, each, part, name)
+					if found != null {
+						return found
+					}
+				}
+			},
+			else => {},
+		},
+		else => {},
 	}
 	return null
 }
@@ -7926,7 +8190,10 @@ fn check_core_stmt_handed_in[H: CheckHost](
 		// ADR-lambdas-v2 D5, #5119), where the receiver's type can be read
 		// ahead of the call.
 		Expr::MethodCall { receiver, method, args, .. } => {
-			if !args.iter().any fn(arg) { check_core_stmt_names(world, arg, name) } {
+			if !args.iter().any fn(arg) {
+				check_core_stmt_names(world, arg, name)
+					|| around.choice && check_core_stmt_code_names(world, arg, name)
+			} {
 				return null
 			}
 			let on: Ty = check_core_stmt_ahead(state, world, around, receiver) ?? return null
@@ -7957,7 +8224,8 @@ fn check_core_stmt_handed_in[H: CheckHost](
 				}
 				if named {
 					let want: Ty? = check_core_stmt_code_field(state, world, written, field)
-					if want != null {
+					let whole = !around.choice || check_core_code_told(want?.clone() ?? Ty::Unknown)
+					if want != null && whole {
 						return want
 					}
 				}
@@ -7995,6 +8263,12 @@ struct CheckAhead {
 	block: ref Block,
 	from: i64,
 	until: i64,
+	/// Whether the `let` binds a choice between lambdas (#5262): its type is
+	/// written below, so a use says it whole or not at all, and each place
+	/// that would keep a lambda says it.
+	choice: bool,
+	/// Whether a `return` read here is the function's own, not a lambda's.
+	returns: bool,
 }
 
 /// Whether `arg` is the name `name` and nothing more.
@@ -8042,6 +8316,13 @@ fn check_core_stmt_code_wanted(
 			found = want.clone()
 		}
 	}
+	if around.choice && found == null {
+		for (arg, want) in args.iter().zip(expected.iter()) {
+			if found == null && check_core_stmt_code_names(world, arg, name) {
+				found = check_core_stmt_code_at(world, want, arg, name)
+			}
+		}
+	}
 	let code: Ty = found ?? return null
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	if on != null {
@@ -8052,6 +8333,10 @@ fn check_core_stmt_code_wanted(
 		if held != null {
 			bind(want, held ?? Ty::Unknown, bound)
 		}
+	}
+	if around.choice {
+		let kept = check_core_args_code_bound(state, world, code, bound)
+		return if check_core_code_told(kept) { kept } else { null }
 	}
 	let whole = substitute(code, bound)
 	let settled = match whole {
@@ -8186,6 +8471,17 @@ fn check_core_stmt_bound_ahead(
 	if check_core_stmt_binds_again(world, around.block.stmts[around.until].node, name) {
 		return null
 	}
+	return check_core_stmt_bound_before(state, world, around, name)
+}
+
+/// The type a name has before the statement `around` ends at.
+fn check_core_stmt_bound_before(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	around: ref CheckAhead,
+	name: String,
+) -> Ty? sync {
+	return null if around.until < 0 || around.until >= around.block.stmts.len()
 	let mut at = around.until - 1
 	while at > around.from {
 		return null if at < 0 || at >= around.block.stmts.len()
@@ -8198,7 +8494,13 @@ fn check_core_stmt_bound_ahead(
 					if ty != null {
 						return written_ty(world.words, world.here.aliases, ty ?? return null)
 					}
-					let before = CheckAhead { block: around.block, from: around.from, until: at }
+					let before = CheckAhead {
+						block: around.block,
+						from: around.from,
+						until: at,
+						choice: around.choice,
+						returns: around.returns,
+					}
 					return check_core_stmt_ahead(state, world, before, value)
 				}
 			},
@@ -8264,6 +8566,7 @@ fn check_core_block[H: CheckHost](
 			state.flow.async_group = -1 - block.stmts[0].span.start as i64
 			state.flow.async_group_frame = state.scope.len() as i64 - 1
 		}
+		let said_before = state.findings.len() as i64
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
 		match stmt.node {
 			Stmt::Let { names, shape, mutable, .. } => if mutable
@@ -8282,6 +8585,9 @@ fn check_core_block[H: CheckHost](
 		}
 		if !typed_by_use {
 			check_core_stmt_lambda_untyped(state, world, host, stmt.node, stmt.span, block, at)
+			if state.findings.len() as i64 == said_before {
+				check_core_stmt_choice_untyped(state, world, stmt.node, stmt.span)
+			}
 		}
 		// **What the statement changed**, for a task's window (D8, #3026).
 		state.flow.statement_changes.insert(

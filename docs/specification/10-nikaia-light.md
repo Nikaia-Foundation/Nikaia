@@ -2521,7 +2521,9 @@ names.
   known function type the lambda is handed to, written in place or bound by `let`:
   a parameter, or a field of a struct literal (`let g = fn(x) { 5 }` then
   `H { f: g }` with `f: fn(i64) -> i64`). These are uses as 2.4 lists them;
-  where none says a type, `NK1245` names the argument ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D5)
+  where none says a type, `NK1245` names the argument ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D5).
+  An `if` or a `match` between lambdas bound by `let` takes its type the same way,
+  from the function's result, a `let` that writes its type and an assignment too
 * **A lambda that names none takes none**, so `fn { ... }` is the zero-argument
   form, which is what `.or_insert_with fn { Stats(0) }` takes
 

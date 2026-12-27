@@ -95,6 +95,19 @@ pub(crate) fn check_core_args_is_lambda(arg: &Expr, expected: &[Ty], at: i64) ->
 pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty, bound: &collections::BTreeMap<String, Ty>) {
     if !check_core_code_a_choice(arg) { return; }
     match want {
+        Ty::Fn { .. } => {
+            let code = check_core_args_code_bound(&state, world, want, bound);
+            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+        },
+        _ => { check_core_code_wanted(state, world, arg, want); },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_args_code_bound(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
+    match want {
         Ty::Fn { params, result, is_sync, can_throw, spelled } => {
             let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
             let mut handed: Vec<Ty> = vec![];
@@ -107,17 +120,13 @@ pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckW
                 };
                 handed.push(if copied { own } else { told });
             }
-            let mut code = Ty::Fn { params: handed, result: nikaia_std::block::Boxed::new(None), is_sync, can_throw, spelled: spelled.clone() };
-            if result.is_some() {
-                let back = substitute(nikaia_std::index::or(result, || &Ty::Unknown), bound);
-                code = match code {
-                    Ty::Fn { params: own, .. } => Ty::Fn { params: own, result: nikaia_std::block::Boxed::new(Some(back)), is_sync, can_throw, spelled: spelled.clone() },
-                    _ => code,
-                };
-            }
-            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+            let back: Option<Ty> = match result {
+                None => None,
+                Some(one) => Some(substitute(one, bound)),
+            };
+            Ty::Fn { params: handed, result: nikaia_std::block::Boxed::new(back), is_sync, can_throw, spelled: spelled.clone() }
         },
-        _ => { check_core_code_wanted(state, world, arg, want); },
+        _ => substitute(want, bound),
     }
 }
 

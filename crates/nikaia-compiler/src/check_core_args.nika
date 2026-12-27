@@ -157,6 +157,28 @@ fn check_core_args_code_wanted(
 		return
 	}
 	match want {
+		Ty::Fn { .. } => {
+			let code = check_core_args_code_bound(state, world, want, bound)
+			if check_core_code_told(code) {
+				check_core_code_wanted(state, world, arg, code)
+			} else {
+				check_core_code_wanted(state, world, arg, Ty::Unknown)
+			}
+		},
+		else => check_core_code_wanted(state, world, arg, want),
+	}
+}
+
+/// The function type `want` with what `bound` says of its type parameters:
+/// one that is a parameter of the code itself is handed by value where it is
+/// a copy. Any other type is only substituted.
+fn check_core_args_code_bound(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+) -> Ty sync {
+	return match want {
 		Ty::Fn { params, result, is_sync, can_throw, spelled } => {
 			let mut handed: Vec[Ty] = []
 			for p in params {
@@ -168,33 +190,19 @@ fn check_core_args_code_wanted(
 				}
 				handed.push(if copied { own } else { told })
 			}
-			let mut code = Ty::Fn {
+			let back: Ty? = match result {
+				null => null,
+				one => substitute(one, bound),
+			}
+			Ty::Fn {
 				params: handed,
-				result: null,
+				result: back,
 				is_sync: is_sync,
 				can_throw: can_throw,
 				spelled: spelled.clone(),
 			}
-			if result != null {
-				let back = substitute(result ?? Ty::Unknown, bound)
-				code = match code {
-					Ty::Fn { params: own, .. } => Ty::Fn {
-						params: own,
-						result: back,
-						is_sync: is_sync,
-						can_throw: can_throw,
-						spelled: spelled.clone(),
-					},
-					else => code,
-				}
-			}
-			if check_core_code_told(code) {
-				check_core_code_wanted(state, world, arg, code)
-			} else {
-				check_core_code_wanted(state, world, arg, Ty::Unknown)
-			}
 		},
-		else => check_core_code_wanted(state, world, arg, want),
+		else => substitute(want, bound),
 	}
 }
 
