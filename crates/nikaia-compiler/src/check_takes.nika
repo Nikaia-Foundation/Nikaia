@@ -1360,21 +1360,25 @@ impl CheckState {
 		self.a_handle_pending(name, node, "", false, true, taken)
 	}
 
-	/// `P { a }` over a handle, which no read stands for: the struct literal
-	/// `node` and its field `name`.
+	/// `P { a }` over a handle: the struct literal `node` and its field
+	/// `name`, read under `key` (`field_key`). That read is its own, so only
+	/// one made after it is a later use.
 	fn a_handle_stored_by_name(
 		ref mut self,
 		name: String,
 		ty: ref Ty,
 		node: i64,
+		key: i64,
 		whole: ref Span,
 	) sync {
+		let found = self.flow.read_index.get((key, whole.start as i64)) ?? return
+		let seq = self.reads_on_paths.get(found)?.seq ?? return
 		let taken = CheckTaken {
 			path: name.clone(),
 			ty: ty.clone(),
 			from: whole.start as i64,
 			at: whole.end as i64,
-			seq: -1,
+			seq: seq,
 			choices: self.branch.clone(),
 			until: null,
 			to: "",

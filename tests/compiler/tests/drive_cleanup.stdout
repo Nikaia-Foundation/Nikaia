@@ -31,6 +31,7 @@ bins of another commit: false
 issue-1.md: false
 issue-1.md.posted: false
 issue-1.md.run.json: false
+issue-1.md.commits: false
 issue-1.md.report.md: false
 issue-1.md.run2.report.md: false
 issue-1.debrief.md: false

@@ -201,6 +201,7 @@ fn check_core_expr[H: CheckHost](
 	if state.flow.tails.on {
 		tail_walked(state, expr, ty)
 	}
+	state.a_made_value_noted(world, expr, ty)
 	if step >= 0 {
 		check_steps_leave(state, step, ty)
 	}

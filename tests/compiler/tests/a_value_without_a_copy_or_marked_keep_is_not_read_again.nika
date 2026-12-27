@@ -1,0 +1,34 @@
+// Known defect: a File handed to a function that builds a value that stays is copied, which it has no copy for: NK1343 (#5651)
+//
+// ADR-views-v5 D5 hands a copy to a function that only puts its parameter
+// into a value that stays in it. A `fs::File` has no copy (Part I 4.7), so the
+// caller's later read is NK2105. So it is after a trait's method whose
+// signature marks the parameter `keep` (D2), whatever the impl does with it.
+use std::fs
+
+struct E { name: String }
+struct Pair { a: E, n: i64 }
+struct Holds { f: fs::File }
+
+trait H { fn ask(self, keep e: E) -> i64 }
+struct A { n: i64 }
+impl H for A {
+	fn ask(self, keep e: E) -> i64 {
+		let p = Pair { a: e, n: self.n }
+		return p.a.name.bytes.len() + p.n
+	}
+}
+
+fn hold(f: fs::File) -> i64 throws {
+	let h = Holds { f: f }
+	return 1
+}
+
+fn main() throws {
+	let mut f = fs::open("never_there.txt", fs::Root::Anywhere; write: true)
+	println(hold(f))
+	f.flush()
+	let e = E { name: "abc" }
+	println(A { n: 1 }.ask(e))
+	println(e.name)
+}

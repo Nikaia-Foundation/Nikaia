@@ -7,9 +7,9 @@
 //
 // Reads every `docs/briefs/**/*.debrief.md` not listed in
 // `docs/briefs/facts-reviewed.txt` and prints, per debrief, its `Fact:` lines
-// (the debrief's question (6), `Fact: <section> | <line>`) and, from debriefs
-// written before that question, the lines that name a facts file; a
-// `knowledge: <section> | <fact>` answer (question (5), or the `Issue:` field
+// (`Fact: <section> | <line>`, what `scripts/agent.nika` asks after the run)
+// and, from debriefs written before it asked that, the lines that name a facts
+// file; a `knowledge: <section> | <fact>` answer (in the debrief, or the `Issue:` field
 // of the report beside the debrief, #2002) counts as `Fact: <section> | <fact>`. The
 // supervisor takes what holds into `docs/builder-facts-lookup.md` (Core only
 // for a trap of every run) and runs `--mark`, which appends the debriefs shown
@@ -42,8 +42,8 @@ fn facts_reviewed() -> Vec[String] throws {
 	return out
 }
 
-// The `knowledge: <section> | <fact>` answers in LINE (the debrief's question
-// (5), or a report's `Issue:` field), each as `Fact: <section> | <fact>`: an
+// The `knowledge: <section> | <fact>` answers in LINE (of the debrief,
+// or a report's `Issue:` field), each as `Fact: <section> | <fact>`: an
 // answer runs to the next `;` (#2002).
 fn facts_knowledge(line: String) -> Vec[String] {
 	let mut out: Vec[String] = []
@@ -101,7 +101,10 @@ fn facts_place(section: String) -> (String, i64) throws {
 				let mut j = i + 1
 				// A heading ends the section; a wrapped line that starts with
 				// `#N]` does not (#2002).
-				while j < lines.len() && !lines[j].starts_with("# ") && !lines[j].starts_with("## ") && !lines[j].starts_with("### ") {
+				while j < lines.len()
+					&& !lines[j].starts_with("# ")
+					&& !lines[j].starts_with("## ")
+					&& !lines[j].starts_with("### ") {
 					if lines[j].trim() != "" { end = j }
 					j = j + 1
 				}

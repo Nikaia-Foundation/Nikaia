@@ -6587,10 +6587,24 @@ fn held_receiver(
 		Expr::Field { base, .. } => held_receiver(base, whole, viewed, ask, out),
 		Expr::Index { base, .. } => held_receiver(base, whole, viewed, ask, out),
 		else => {
-			if viewed && node_key(at) != whole && emit_read_a_call(at) {
+			if viewed && node_key(at) != whole && (emit_read_a_call(at) || makes_text_here(at)) {
 				out.insert(node_key(at))
 			}
 		},
+	}
+}
+
+// **An `f"…"` and a `+` make a text for the statement**, as a call's result
+// is made (the emitter's `emit_core_a_concatenation`): only text is added and
+// then viewed by a method.
+fn makes_text_here(at: ref Expr) -> bool {
+	return match at {
+		Expr::LitInterpolated { .. } => true,
+		Expr::Binary { op, .. } => match op {
+			BinaryOp::Add => true,
+			else => false,
+		},
+		else => false,
 	}
 }
 
@@ -6992,21 +7006,21 @@ fn method_origins(
 			unaliased,
 		)))
 		|| (keeping == null && !on_std && owned_by_every_method(ask.own, ask.own_methods, method)) {
-		let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
-		let mut position = 0
-		for arg in args {
-			let mut stored = origins_of(arg, ask, holes_of, unaliased, walk)
-			for root in lent_method_roots(method, position, receiver, arg, ask, walk) {
-				let no_callee: String = ""
-				stored.insert((root, no_callee))
+			let mut each: Vec[collections::BTreeSet[(i64, String)]] = []
+			let mut position = 0
+			for arg in args {
+				let mut stored = origins_of(arg, ask, holes_of, unaliased, walk)
+				for root in lent_method_roots(method, position, receiver, arg, ask, walk) {
+					let no_callee: String = ""
+					stored.insert((root, no_callee))
+				}
+				each.push(stored)
+				position += 1
 			}
-			each.push(stored)
-			position += 1
+			origins_of(receiver, ask, holes_of, unaliased, walk)
+			stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
+			return out
 		}
-		origins_of(receiver, ask, holes_of, unaliased, walk)
-		stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
-		return out
-	}
 	// **Only what the result is from is a source** (#1390): where every
 	// method by that name names its result's sources (`returns = "from self"`,
 	// `-> T from self`, Part III 13.5), a key handed to `m.get(key)` is not
@@ -9206,6 +9220,17 @@ fn untethered_variant(func: ref Expr, asked: ref UntetheredAsk, ask: ref BufferA
 	return variant.clone()
 }
 
+// Whether `func` builds a variant of an `enum`: `Var::One` of `Var::One(a)`.
+fn untethered_builds_a_variant(func: ref Expr, ask: ref BufferAsk) -> bool {
+	let named = match func {
+		Expr::Path(segments, _) => joined_segments(segments, ask.names),
+		else => return false,
+	}
+	let (owner, variant) = named.rsplit_once("::") ?? return false
+	let declared = ask.own.types[owner] ?? ask.library.types[owner] ?? return false
+	return declared.variants.iter().any(fn(one) { one.name == variant })
+}
+
 fn untethered_block(
 	block: ref Block,
 	asked: ref UntetheredAsk,
@@ -9331,9 +9356,11 @@ fn untethered_let(
 		Expr::ListLit { .. } => true,
 		Expr::ListRepeat { .. } => true,
 		Expr::StructLit { .. } | Expr::With { .. } => true,
+		// A tuple written here, whose part a view of the result looks at (#5214).
+		Expr::Tuple(..) => true,
 		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
 		Expr::Call { func, .. } => untethered_made_by(func, ask)
-			|| untethered_variant(func, asked, ask) != null,
+			|| untethered_builds_a_variant(func, ask),
 		else => false,
 	}
 	if owned {
@@ -9581,8 +9608,14 @@ fn untethered_made_by(func: ref Expr, ask: ref BufferAsk) -> bool {
 	}
 	let signature = contract.signature ?? return false
 	let result = signature.result ?? return false
-	return match result {
-		Ty::Named { view, .. } => !view && !a_struct_of_views(result, ask),
+	// So is the `T?` a call made (#5212): its view is the option's part. Text
+	// is the tiers'.
+	let made: ref Ty = match result {
+		Ty::Nullable(inner) => if is_text_type(inner) { return false } else { inner },
+		else => result,
+	}
+	return match made {
+		Ty::Named { view, .. } => !view && !a_struct_of_views(made, ask),
 		else => false,
 	}
 }
@@ -9689,7 +9722,16 @@ fn untethered_lent(
 	walk: ref UntetheredWalk,
 	mut out: Vec[String],
 ) {
-	for tail in untethered_tails(value) {
+	for tail in untethered_places(value, ask) {
+		match tail {
+			// Either side of a `??` (#5212): `Holds { p: o ?? b }`.
+			Expr::Coalesce { value: left, fallback, .. } => {
+				untethered_lent(left, ask, walk, out)
+				untethered_lent(fallback, ask, walk, out)
+				continue
+			}
+			else => {}
+		}
 		let root = untethered_root(tail, ask, walk) ?? continue
 		if walk.owned.contains(root) {
 			out.push(root)
@@ -9723,6 +9765,38 @@ fn untethered_tails(value: ref Expr) -> Vec[ref Expr] {
 		Expr::Match { arms, .. } => {
 			for arm in arms {
 				out.extend(untethered_tails(arm.body))
+			}
+		}
+		else => out.push(value),
+	}
+	return out
+}
+
+// `untethered_tails`, and where an arm hands on what it binds, the place its
+// `match` is over (#5214): `x` of `match o { Own::One(x) => x, .. }` is of `o`.
+fn untethered_places(value: ref Expr, ask: ref BufferAsk) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return [value]
+			for block in [then_branch, otherwise] {
+				let tail = tail_value_of(block) ?? continue
+				out.extend(untethered_places(tail, ask))
+			}
+		}
+		Expr::Block(block, _) => {
+			let tail = tail_value_of(block) ?? return out
+			out.extend(untethered_places(tail, ask))
+		}
+		Expr::Match { value: over, arms, .. } => {
+			for arm in arms {
+				let mut bound: Vec[String] = []
+				frame_pattern_names(arm.pattern, ask.names, bound)
+				for tail in untethered_places(arm.body, ask) {
+					out.push(if bound.contains(root_of(ask.names, tail) ?? "") { over } else {
+						tail
+					})
+				}
 			}
 		}
 		else => out.push(value),

@@ -245,6 +245,13 @@ pub(crate) fn emit_arg_opening_plain(ty: &Ty) -> String {
 
 pub(crate) fn emit_arg_names_a_place(arg: &Expr) -> bool { matches!(arg, Expr::Variable(_, _) | Expr::Field { .. }) }
 
+pub(crate) fn emit_arg_an_element(arg: &Expr) -> bool {
+    match arg {
+        Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); !matches!(index, Expr::Range { .. }) },
+        _ => false,
+    }
+}
+
 pub(crate) fn emit_arg_through_index(arg: &Expr) -> bool {
     let mut arg = arg;
     loop {
@@ -276,6 +283,11 @@ pub(crate) fn emit_arg_is_text_literal(arg: &Expr) -> bool { matches!(arg, Expr:
 pub(crate) fn emit_arg_made_a_path(wraps: &collections::BTreeMap<i64, FactWrap>, node: i64) -> bool {
     let how = match wraps.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return false };
     matches!(how, FactWrap::Path)
+}
+
+pub(crate) fn emit_arg_widened(wraps: &collections::BTreeMap<i64, FactWrap>, node: i64) -> bool {
+    let how = match wraps.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    matches!(how, FactWrap::Widen(_) | FactWrap::WidenSome(_) | FactWrap::Unsigned(_))
 }
 
 pub(crate) fn emit_arg_function_key(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> Option<String> {
@@ -739,8 +751,10 @@ impl EmitState {
         }
         let either = !lend && !change && !emit_arg_is_null(arg) && !self.emit_arg_of_no_own_method(method_callee) && self.either_param(world, callee, i) && !self.emit_arg_only_read(world, callee, method_callee, i) && !self.facts.mixed_choices.contains(&node_key(arg));
         let lent_option = lend && before == "Some(" && self.emit_arg_opening(world, callee, method_callee, i) == "";
-        let copy_in = lent_option && emit_arg_names_a_place(arg) && !self.facts.kept_functions.contains_key(&node_key(arg));
-        if lent_option || lent_path { out.push("&"); }
+        let text_in = lent_option && self.facts.lent_text_views.contains(&node);
+        let copy_in = lent_option && !text_in && (emit_arg_names_a_place(arg) || emit_arg_an_element(arg)) && !self.facts.kept_functions.contains_key(&node_key(arg));
+        let lent_wide = lend && !lent_path && emit_arg_widened(&self.facts.nullable_args, node) && self.emit_arg_opening(world, callee, method_callee, i) == "";
+        if lent_option || lent_path || lent_wide { out.push("&"); }
         if !count { out.push(&before); }
         let owner_key = nikaia_std::index::or(match method_callee {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -793,7 +807,7 @@ impl EmitState {
             has_how = false;
             how = String::from("");
         }
-        if lent_option { lend = false; }
+        if lent_option || lent_wide { lend = false; }
         if has_how { lend = false; }
         if !lend && !change && !self.emit_arg_calls_itself(&scope.function, callee) && self.emit_arg_code_handed_on(world, &scope.function, callee, i, arg) { lend = true; }
         if !lend && !change && walk.dyn_code && !self.emit_arg_calls_itself(&walk.keep_function, callee) && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { lend = true; }
@@ -836,7 +850,7 @@ impl EmitState {
             }
         }
         let boxed_alone = pointer == 0 && !count && self.facts.boxed_reads.contains(&node);
-        let held = has_how && how != "" && !boxed_alone || lent_whole;
+        let held = has_how && how != "" && !boxed_alone || lent_whole || copy_in && emit_arg_an_element(arg);
         if held { out.push("("); }
         if pointer == 3 { out.push("&"); } else if pointer == 4 { out.push("&mut "); }
         if count {
@@ -869,7 +883,7 @@ impl EmitState {
         }
         if kept_here { out.push(")"); }
         if slotted != "" { out.push(&format!("; &{} }}", slotted)); }
-        if lend && self.facts.lent_text_views.contains(&node) { out.push(".as_str()"); }
+        if text_in || lend && self.facts.lent_text_views.contains(&node) { out.push(".as_str()"); }
         if lend_run { out.push("[..]"); }
         if keeps_bytes { out.push(")"); }
         if either { out.push(")"); }

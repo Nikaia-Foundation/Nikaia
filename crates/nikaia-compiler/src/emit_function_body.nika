@@ -186,6 +186,8 @@ impl EmitState {
 			caught_sum: null,
 			caught_member: null,
 			caught_boxed: [],
+			caught_slot: 0,
+			caught_name: "",
 			bound: "",
 			changed: [],
 			tasks_channel: "",

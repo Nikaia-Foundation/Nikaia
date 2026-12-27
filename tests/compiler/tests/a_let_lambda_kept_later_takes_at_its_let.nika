@@ -1,0 +1,55 @@
+// A lambda an untyped `let` bound and a later use keeps takes what it captures
+// at the `let` (#5545): a read after the `let` is `NK2101`, wherever the use
+// that keeps it stands.
+struct Held { code: fn(i64) -> i64 }
+
+fn a_typed_let() throws {
+	let s = [1, 2]
+	let g = fn(x: i64) { x + s.len() }
+	println(s.len())
+	let h: fn(i64) -> i64 = g
+	println(h(1))
+}
+
+fn a_field() throws {
+	let s = [1, 2]
+	let code = fn(x: i64) { x + s.len() }
+	println(s.len())
+	let h = Held { code }
+	println(h.code(1))
+}
+
+fn a_list() throws {
+	let s = [1, 2]
+	let g = fn(x: i64) { x + s.len() }
+	println(s.len())
+	let mut all: Vec[fn(i64) -> i64] = []
+	all.push(g)
+	println(all.len())
+}
+
+fn a_second_name() throws {
+	let s = [1, 2]
+	let g = fn(x: i64) { x + s.len() }
+	let k = g
+	println(s.len())
+	let h: fn(i64) -> i64 = k
+	println(h(1))
+}
+
+fn a_let_in_a_loop() throws {
+	let s = [1, 2]
+	for i in 0..<2 {
+		let g = fn(x: i64) { x + s.len() }
+		let h: fn(i64) -> i64 = g
+		println(h(i))
+	}
+}
+
+fn main() throws {
+	a_typed_let()
+	a_field()
+	a_list()
+	a_second_name()
+	a_let_in_a_loop()
+}

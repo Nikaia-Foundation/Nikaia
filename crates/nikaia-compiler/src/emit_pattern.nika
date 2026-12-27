@@ -522,6 +522,32 @@ impl EmitState {
 	) sync throws {
 		let called = emit_text(world, name)
 		if called == "list" && generics.len() == 0 && args.len() == 2 {
+			// **A list of the values a typed read builds** (#2495) reads each
+			// item by a marker rule, whose name on a failure's stack says
+			// which item it was (`emit_item_rules`).
+			let item_rule = match args[0].node {
+				Pattern::Ref { name: item, args: none, .. } => if none.len() == 0 {
+					emit_text(world, item)
+				} else {
+					""
+				},
+				Pattern::Call { name: item, .. } => emit_text(world, item),
+				else => "",
+			}
+			match walk.grammar_rule_types.get(item_rule)?.clone() {
+				ty => if walk.grammar_typed.contains_key(item_rule) {
+					walk.grammar_items.insert(item_rule.clone())
+					out.push(f"{emit_typed_list_rule()}<{ty}>(first = {emit_first_marker()}")
+					self.emit_pattern(world, walk, out, host, args[0])
+					out.push(f", item = {emit_item_marker()}")
+					self.emit_pattern(world, walk, out, host, args[0])
+					out.push(", sep = ")
+					self.emit_pattern(world, walk, out, host, args[1])
+					out.push(")")
+					return
+				},
+				null => {},
+			}
 			// The template rule `list(item, sep)` lowers to (Part II 10.8).
 			out.push("__nikaia_list")
 			// The element type is the item rule's where this grammar

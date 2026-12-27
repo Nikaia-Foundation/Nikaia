@@ -962,7 +962,7 @@ pub(crate) fn lg_sorted_places(held: &[LgHeld], places: &[i64]) -> Vec<i64> {
     out.sort_by(|&a, &b| {
         let order = lg_form_cmp(&(&held[nikaia_std::index::at(a)]).form, &(&held[nikaia_std::index::at(b)]).form);
         if order != 0 { return std::cmp::Ord::cmp(&order, &0); }
-        std::cmp::Ord::cmp(&(&held[nikaia_std::index::at(b)]).constant, &(&held[nikaia_std::index::at(a)]).constant)
+        std::cmp::Ord::cmp(&unsafe { nikaia_std::proven::read(&held, (b) as usize) }.constant, &unsafe { nikaia_std::proven::read(&held, (a) as usize) }.constant)
     });
     out
 }

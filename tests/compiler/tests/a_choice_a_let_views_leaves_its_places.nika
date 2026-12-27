@@ -1,0 +1,46 @@
+// A `let` that declares a view of a choice is lent each arm (ADR-views-v5 D5),
+// so the places stay, and a local built as a variant or a tuple moves into the
+// caller's keep where the result views it (ADR-tether-v1 D23).
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+}
+
+struct Whole {
+	o: ref Own,
+}
+
+enum Own {
+	One(Part),
+	Two(i64),
+}
+
+fn read_again(c: bool) -> i64 {
+	let a = Part { n: [1] }
+	let b = Part { n: [1, 2] }
+	let p: ref Part = if c { a } else { b }
+	return p.n.len() * 100 + a.n.len() * 10 + b.n.len()
+}
+
+fn a_variant(k: i64) -> Whole {
+	let o = Own::One(Part { n: [k, k] })
+	return Whole { o: o }
+}
+
+fn a_tuple(k: i64) -> Holds {
+	let t = (Part { n: [k, k, k] }, 2)
+	return Holds { p: t.0 }
+}
+
+fn main() throws {
+	println(f"{read_again(true)} {read_again(false)}")
+	match a_variant(1).o {
+		Own::One(x) => println(x.n.len()),
+		Own::Two(k) => println(k),
+	}
+	println(a_tuple(1).p.n.len())
+}

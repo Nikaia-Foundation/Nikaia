@@ -318,7 +318,7 @@ pub(crate) fn sv_encode_row(book: &mut SvBook, row: &SvRow, l: u32, s: i64, doma
         places.push_in(i, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    places.sort_by_key(|&p| { -*(&weights[nikaia_std::index::at(p)]) });
+    places.sort_by_key(|&p| { -*unsafe { nikaia_std::proven::read(&weights, (p) as usize) } });
     let mut ws: Vec<i64> = vec![];
     ws.reserve(places.iter().size_hint().0); for p in places.iter() {
         let p = *p;

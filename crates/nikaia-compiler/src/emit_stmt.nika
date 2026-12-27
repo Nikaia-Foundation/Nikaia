@@ -450,7 +450,7 @@ impl EmitState {
 		// expression, and a grammar reads better when its actions do not push
 		// the pattern three lines apart. Whether it fits is decided by
 		// rendering it, not by guessing from the shape.
-		if block.stmts.len() == 1 && opening == null {
+		if block.stmts.len() == 1 && opening == null && scope.caught_slot != 1 {
 			// **A try that is thrown away leaves nothing behind**: the keeps
 			// it declared (ADR-tether-v1 D10) are declared again by the rendering
 			// that is kept - `println(d())` alone in `main` lost its keep.
@@ -528,6 +528,8 @@ impl EmitState {
 		if walk.turn_lives {
 			out.push(f"{inner_pad}let _nikaia_lives = nikaia_std::block::Lives::start();\n")
 		}
+		// Where a box the block holds is, statement by statement (#5333).
+		let mut caught = scope.caught_slot
 		let mut pos = 0
 		while pos < order.len() {
 			let i = order[pos]
@@ -538,6 +540,7 @@ impl EmitState {
 			// lets the optimiser drop the bounds checks of every read below
 			// that it can see is in range.
 			if i < last
+				&& scope.caught_slot != 1
 				&& pos + 1 < order.len()
 				&& order[pos + 1] == i + 1
 				&& emit_filled_at_once(
@@ -657,18 +660,36 @@ impl EmitState {
 			let here = tail.at(i, last)
 			walk.async_keeps = i < last
 			let st = out.mark()
-			self.emit_stmt(
-				world,
-				walk,
-				out,
-				host,
-				block.stmts[i].node,
-				block.stmts[i].span,
-				deeper,
-				here,
-				flow,
-				scope,
-			)
+			if scope.caught_slot == 1 {
+				caught = self.emit_caught_stmt(
+					world,
+					walk,
+					out,
+					host,
+					block,
+					block.stmts[i],
+					order,
+					pos,
+					deeper,
+					here,
+					flow,
+					scope,
+					caught,
+				)
+			} else {
+				self.emit_stmt(
+					world,
+					walk,
+					out,
+					host,
+					block.stmts[i].node,
+					block.stmts[i].span,
+					deeper,
+					here,
+					flow,
+					scope,
+				)
+			}
 			out.record(block.stmts[i].span, st)
 			// **The value of a block that waits for cells at its end** is
 			// taken before the waits; the cells the last statement asked for
@@ -1842,7 +1863,11 @@ impl EmitState {
 			if mut_word != "" {
 				out.push("#[allow(unused_mut)] ")
 			}
-			out.push(f"let {pattern} = ")
+			// A set taken out of the tuple whose type a lookup says (ADR-285
+			// D43) has it written: `(collections::HashSet<i64, _>, _)`.
+			let typed: String = self.facts.number_lets[at]?.clone() ?? ""
+			let annotation: String = if typed.starts_with("(") { f": {typed}" } else { "" }
+			out.push(f"let {pattern}{annotation} = ")
 			let (before, after) = emit_around(self.facts.nullable_sites.get(at))
 			out.push(before)
 			// **Out of a place, the tuple is lent** (#465).
@@ -3847,10 +3872,20 @@ impl EmitState {
 				let takes_the_step = !byte_walk || self.emit_sum_holds_a_line_too_long(own)
 				if timed && own != "" && self.emit_sum_holds_a_read_failed(own) && takes_the_step {
 					opening = f"let {name}: {self.sum_root()}{own} = {name}.into();"
-					inside = scope.clone() with { caught_sum: own }
+					inside = scope.clone() with { caught_sum: own, caught_slot: 0 }
 				} else {
-					opening = f"let {name}: std::boxed::Box<dyn std::error::Error> = {name}.into();"
-					inside = scope.clone() with { caught_sum: "", caught_boxed: [named.clone()] }
+					// A handler that pauses holds the box where it can
+					// leave it (#5333), as a call's does.
+					let slotted = self.emit_caught_pauses(world, walk, host, block)
+						&& !emit_caught_is_its_own(world, named, block)
+					let local = if slotted { "__nikaia_caught" } else { name }
+					opening = f"let {local}: std::boxed::Box<dyn std::error::Error> = {name}.into();"
+					inside = scope.clone() with {
+						caught_sum: "",
+						caught_boxed: [named.clone()],
+						caught_slot: if slotted { 1 } else { 0 },
+						caught_name: if slotted { named.clone() } else { "" },
+					}
 				}
 			} else if name != "_" {
 				// **A step that throws one error the program declares hands

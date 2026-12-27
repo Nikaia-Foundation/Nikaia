@@ -282,7 +282,7 @@ impl WalkWords {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn wv_beside(has_main: bool) -> BoundsBeside { BoundsBeside { names: collections::BTreeSet::new(), called: collections::BTreeSet::new(), declared: collections::BTreeSet::new(), reached: collections::BTreeSet::new(), has_main, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), constructors: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), frames: collections::BTreeMap::new(), changing_receivers: collections::BTreeSet::new(), changing_params: collections::BTreeMap::new() } }
+pub(crate) fn wv_beside(has_main: bool) -> BoundsBeside { BoundsBeside { names: collections::BTreeSet::new(), called: collections::BTreeSet::new(), declared: collections::BTreeSet::new(), reached: collections::BTreeSet::new(), has_main, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), constructors: collections::BTreeMap::new(), field_types: collections::BTreeMap::new(), frames: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), changing_receivers: collections::BTreeSet::new(), changing_params: collections::BTreeMap::new() } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -333,6 +333,15 @@ pub(crate) fn wv_pick(entry: &WalkEntry, from: &BoundsBeside, out: &mut BoundsBe
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return };
+            let derived = from.derived.get(nikaia_std::index::as_text(&key));
+            if derived.is_some() {
+                let frame = match match derived {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return };
+                words.add_all(&frame.rests);
+                out.derived.insert(nikaia_std::block::Text::from(key.to_string()), frame);
+            }
             out.frames.insert(key, of);
             return;
         },

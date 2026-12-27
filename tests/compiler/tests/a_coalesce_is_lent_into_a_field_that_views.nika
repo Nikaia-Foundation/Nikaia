@@ -1,0 +1,130 @@
+// Known defect: a `??` between a value and a name is refused in a field that holds a view (#5212)
+//
+// `o ?? b` over two places is a view of what `o` holds, else of `b`, where the
+// position holds a view (ADR-views-v5 D5), and neither is taken.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+struct May {
+	p: ref Part?,
+}
+
+struct Two {
+	o: Part?,
+	b: Part,
+}
+
+enum Var {
+	One(ref Part),
+	Off,
+}
+
+fn part(k: i64) -> Part? {
+	if k > 5 {
+		return null
+	}
+	let mut n: Vec[i64] = []
+	for i in 0..<k {
+		n.push(i)
+	}
+	return Part { n: n }
+}
+
+fn of_locals() -> i64 {
+	let o: Part? = Part { n: [1] }
+	let b = Part { n: [1, 2] }
+	let h = Holds { p: o ?? b, k: 1 }
+	return h.p.n.len() * 100 + b.n.len() * 10 + (if o == null { 1 } else { 0 })
+}
+
+fn of_parameters(o: Part?, b: Part) -> i64 {
+	let h = Holds { p: o ?? b, k: 1 }
+	return h.p.n.len()
+}
+
+fn of_places(two: Two) -> i64 {
+	let h = Holds { p: two.o ?? two.b, k: 1 }
+	return h.p.n.len()
+}
+
+fn of_a_chain(k: i64) -> i64 {
+	let first = part(k)
+	let second = part(k - 3)
+	let b = Part { n: [] }
+	let h = Holds { p: first ?? second ?? b, k: 1 }
+	return h.p.n.len()
+}
+
+fn may_be_null(k: i64) -> bool {
+	let first = part(9)
+	let second = part(k)
+	let h = May { p: first ?? second }
+	return h.p == null && first == null
+}
+
+fn into_an_option(k: i64) -> i64 {
+	let first = part(k)
+	let b = Part { n: [1, 2] }
+	let h = May { p: first ?? b }
+	let p = h.p ?? return -1
+	return p.n.len()
+}
+
+fn into_a_variant(k: i64) -> i64 {
+	let first = part(k)
+	let b = Part { n: [1, 2] }
+	let v = Var::One(first ?? b)
+	return match v {
+		Var::One(p) => p.n.len(),
+		Var::Off => b.n.len(),
+	}
+}
+
+fn under_a_let(k: i64) -> i64 {
+	let first = part(k)
+	let b = Part { n: [1, 2] }
+	let q: ref Part = first ?? b
+	return q.n.len() * 10 + b.n.len()
+}
+
+fn assigned(k: i64) -> i64 {
+	let first = part(k)
+	let b = Part { n: [1, 2] }
+	let mut h = Holds { p: b, k: 1 }
+	h.p = first ?? b
+	return h.p.n.len()
+}
+
+fn handed_back(o: Part?, b: Part) -> Holds {
+	return Holds { p: o ?? b, k: 1 }
+}
+
+// The function's own values move into the caller's keep (ADR-tether-v1 D23).
+fn made_here(k: i64) -> Holds {
+	let first = part(k)
+	let b = Part { n: [1, 2] }
+	return Holds { p: first ?? b, k: k }
+}
+
+fn main() throws {
+	println(of_locals())
+	let b = Part { n: [1, 2] }
+	let one = part(1)
+	println(f"{of_parameters(one, b)} {of_parameters(part(9), b)} {b.n.len()} {one == null}")
+	println(f"{of_places(Two { o: part(3), b: Part { n: [1] } })} {of_places(Two { o: null, b: Part { n: [1] } })}")
+	println(f"{of_a_chain(4)} {of_a_chain(7)} {of_a_chain(9)}")
+	println(f"{may_be_null(1)} {may_be_null(8)}")
+	println(f"{into_an_option(4)} {into_an_option(9)}")
+	println(f"{into_a_variant(4)} {into_a_variant(9)}")
+	println(f"{under_a_let(4)} {under_a_let(9)}")
+	println(f"{assigned(4)} {assigned(9)}")
+	println(f"{handed_back(one, b).p.n.len()} {handed_back(null, b).p.n.len()}")
+	println(f"{made_here(4).p.n.len()} {made_here(9).p.n.len()}")
+}

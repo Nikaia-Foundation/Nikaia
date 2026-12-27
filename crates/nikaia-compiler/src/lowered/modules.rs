@@ -374,7 +374,7 @@ pub fn shown_paths(paths: &[String], shown_as: Option<&str>) -> Vec<String> {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into())
-        } else { nikaia_std::block::Text::from((*(&paths[nikaia_std::index::at(at)])).to_string()) }
+        } else { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&paths, (at) as usize) }).to_string()) }
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
@@ -1113,8 +1113,8 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
         let from = group.0;
         let to = group.1;
         if from < 0 || to <= from || to > packages.len() as i64 { continue; }
-        if (*(&packages[nikaia_std::index::at(from)])).is_some() { continue; }
-        let units = to - from;
+        if (*unsafe { nikaia_std::proven::read(&packages, (from) as usize) }).is_some() { continue; }
+        let units = unsafe { nikaia_std::proven::sub::<i64>(to, from) };
         let renamed = match renames.get::<usize>(nikaia_std::count::of(from)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         own_groups += 1;
         let mut beside: Vec<i64> = vec![];
@@ -1124,7 +1124,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
         beyond.reserve_in(noted.column.beyond.iter().size_hint().0, nikaia_std::block::place::Block); for one in noted.column.beyond.iter() {
             let at = one.0;
             if at < 0 || at >= units { continue; }
-            beyond.push_in((at + from, one.1.clone()), nikaia_std::block::place::Block);
+            beyond.push_in((unsafe { nikaia_std::proven::add::<i64>(at, from) }, one.1.clone()), nikaia_std::block::place::Block);
         }
         for (method, all) in noted.column.keepers.iter() {
             let mut placed: collections::BTreeMap<String, Vec<KeepsKeeper>> = collections::BTreeMap::new();
@@ -1134,7 +1134,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
                     let unit = keeper.unit;
                     if unit < 0 || unit >= units { continue; }
                     let mut keeper = keeper.clone();
-                    keeper.unit = unit + from;
+                    keeper.unit = unsafe { nikaia_std::proven::add::<i64>(unit, from) };
                     moved.push(keeper);
                 }
                 placed.insert(nikaia_std::block::Text::from(parameter.to_string()), moved);
@@ -1145,7 +1145,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
             let unit = pause.unit;
             if unit < 0 || unit >= units { continue; }
             let mut pause = pause.clone();
-            pause.unit = unit + from;
+            pause.unit = unsafe { nikaia_std::proven::add::<i64>(unit, from) };
             pauses.insert(nikaia_std::block::Text::from(name.to_string()), pause);
         }
         own_checked_from = None;
