@@ -1,0 +1,51 @@
+// A `??` lent into a field that views (ADR-views-v5 D5, #5212) looks at both its
+// sides, so a change of either while the field is used is refused; a fallback
+// that is made there lends nothing, and one a kept answer took is gone.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+fn part(k: i64) -> Part? {
+	if k > 5 {
+		return null
+	}
+	return Part { n: [k] }
+}
+
+fn fallback_changed() -> i64 {
+	let o = part(9)
+	let mut b = Part { n: [1] }
+	let h = Holds { p: o ?? b, k: 1 }
+	b.n.push(3)
+	return h.p.n.len()
+}
+
+fn parameter_beside_a_local(o: Part?) -> i64 {
+	let mut b = Part { n: [1] }
+	let q = o ?? b
+	b.n.push(3)
+	return q.n.len()
+}
+
+fn made(o: Part?) -> i64 {
+	let own = part(9)
+	let h = Holds { p: own ?? Part { n: [3] }, k: 1 }
+	return h.p.n.len()
+}
+
+fn taken() -> i64 {
+	let o = part(9)
+	let b = Part { n: [1] }
+	let q = o ?? b
+	return q.n.len() + b.n.len()
+}
+
+fn main() throws {
+	println(fallback_changed() + parameter_beside_a_local(null) + made(null) + taken())
+}

@@ -1113,20 +1113,7 @@ fn check_core_places_assigned_lent(
 	given: ref Ty,
 	want: ref Ty,
 ) -> Ty? sync {
-	let a_field = match target {
-		Expr::Field { .. } => true,
-		else => false,
-	}
-	let held: Ty = match want {
-		Ty::Nullable(inner) => inner.clone(),
-		else => want.clone(),
-	}
-	// A run this body owns is no value for a field that views one (ADR-179 D2).
-	if !a_field
-		|| !held.is_a_view()
-		|| slice_element(held) != null
-		|| state.inside_an_action != null
-		|| !check_core_places_kept_here(state, world, target) {
+	if !check_core_places_a_view_kept_here(state, world, target, want) {
 		return null
 	}
 	let chosen = state.lent_choice_viewed(world, value, given, want)
@@ -1161,6 +1148,30 @@ fn check_core_places_assigned_lent(
 		state.facts.lent_reads.insert(key)
 	}
 	return lent
+}
+
+/// Whether an assignment to `target`, of type `want`, gives a value of this
+/// body the view a field of it holds.
+fn check_core_places_a_view_kept_here(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	want: ref Ty,
+) -> bool sync {
+	let a_field = match target {
+		Expr::Field { .. } => true,
+		else => false,
+	}
+	let held: Ty = match want {
+		Ty::Nullable(inner) => inner.clone(),
+		else => want.clone(),
+	}
+	// A run this body owns is no value for a field that views one (ADR-179 D2).
+	return a_field
+		&& held.is_a_view()
+		&& slice_element(held) == null
+		&& state.inside_an_action == null
+		&& check_core_places_kept_here(state, world, target)
 }
 
 /// Whether a place is a part of a value a `let` of this body holds: not of a
@@ -1271,6 +1282,10 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	} else if init.value != null {
 		let made: ref Expr = init.value ?? return true
 		check_core_code_wanted(state, world, made, field_ty)
+	}
+	if init.value != null {
+		let v: ref Expr = init.value ?? return true
+		state.parts_a_view_keeps(world, field_ty, v)
 	}
 	let mut given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
@@ -1640,6 +1655,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 		for held in declared {
 			if held.name == field {
 				check_core_code_wanted(state, world, v, held.ty)
+				state.parts_a_view_keeps(world, held.ty, v)
 			}
 		}
 	}

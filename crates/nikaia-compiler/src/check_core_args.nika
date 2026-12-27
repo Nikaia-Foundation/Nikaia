@@ -682,6 +682,10 @@ fn check_core_args_other[H: CheckHost](
 		state.discarded.insert(id_of(arg) as i64)
 		state.discarded.insert(id_of(check_peeled(arg)) as i64)
 	}
+	// A variant's part that holds a view (#5214), as a struct's field.
+	if at < expected.len() as i64 && callee == null {
+		state.parts_a_view_keeps(world, expected[at], arg)
+	}
 	// **A choice between lambdas the callee keeps is of its type** (#5056), as
 	// in a variant's part, which no contract describes.
 	if at < expected.len() as i64
@@ -1910,16 +1914,14 @@ fn check_core_list_literal[H: CheckHost](
 	}
 	check_core_args_lent_elements(state, world, declared, items, walked)
 	check_core_args_copied_elements(state, world, declared, items, walked)
-	let mut at = 0
-	for item in items {
-		let handed = check_core_stmt_lent_in(state, world, item, walked[at])
+	for (item, found) in items.iter().zip(walked.iter()) {
+		let handed = check_core_stmt_lent_in(state, world, item, found)
 		state.hands_over(world, item, handed, "put into a list", span)
-		check_core_places_store_handle(state, world, item, walked[at])
-		check_core_places_store_run(state, item, walked[at])
-		if check_core_places_a_handle(walked[at]) {
-			state.a_handle_handed_on(world, item, walked[at], span)
+		check_core_places_store_handle(state, world, item, found)
+		check_core_places_store_run(state, item, found)
+		if check_core_places_a_handle(found) {
+			state.a_handle_handed_on(world, item, found, span)
 		}
-		at += 1
 	}
 	// **A list with a `null` in it is a list of `T?`** (#312).
 	let mut a_null = false
@@ -1931,10 +1933,8 @@ fn check_core_list_literal[H: CheckHost](
 	}
 	if a_null {
 		let mut arms: Vec[CheckArm] = []
-		let mut i = 0
-		for item in items {
-			arms.push(CheckArm { tail: item, ty: walked[i].clone() })
-			i += 1
+		for (item, found) in items.iter().zip(walked.iter()) {
+			arms.push(CheckArm { tail: item, ty: found.clone() })
 		}
 		let met = state.arms_meet_at_null(world, arms)
 		if met != null {

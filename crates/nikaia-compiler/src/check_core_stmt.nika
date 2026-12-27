@@ -2366,6 +2366,7 @@ fn check_core_stmt_let[H: CheckHost](
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let declared = written_ty(world.words, world.here.aliases, t)
 		check_core_code_wanted(state, world, value, declared)
+		state.parts_a_view_keeps(world, declared, value)
 	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
 	if typed_by_use {
@@ -2617,6 +2618,7 @@ fn check_core_stmt_let[H: CheckHost](
 	// **An element or a field read off a place under a `ref T` is a view of
 	// it** (ADR-views-v5 D5, #613).
 	let mut element_view = 0
+	let mut lent_by_arms = false
 	if names.len() == 1 && ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let want = written_ty(world.words, world.here.aliases, t)
@@ -2632,10 +2634,12 @@ fn check_core_stmt_let[H: CheckHost](
 		if element_view == 0 && state.lend_choice_beside_null(world, value, want) {
 			// The arms are lent one by one; the `let` itself is not.
 			element_view = 3
+			lent_by_arms = true
 		}
 		// **A choice of places is lent arm by arm** (#5055), as under a field.
 		if element_view == 0 && state.lent_choice_viewed(world, value, found, want) != null {
 			element_view = 3
+			lent_by_arms = true
 		}
 	}
 	// **A name bound to `s.bytes` is the view** (ADR-320 D11): nothing is
@@ -2711,8 +2715,8 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part {
 		check_core_stmt_lent_let(state, world, names, span)
-	} else if lent_choice {
-		// Lent arm by arm above.
+	} else if lent_choice || lent_by_arms {
+		// Lent arm by arm above, so nothing is handed over.
 	} else if over_part == 1 && state.takes_away(world, found) {
 		// **Only read, it is a view of the part** (ADR-views-v5 D23): lent
 		// below as a `let` over a place, and nothing is taken out.
@@ -4920,6 +4924,9 @@ fn check_core_stmt_assign[H: CheckHost](
 	// against `fn()`.
 	if op == null && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(into) {
 		state.flow.lambda_expected = into.clone()
+	}
+	if op == null && check_core_places_a_view_kept_here(state, world, target, into) {
+		state.parts_a_view_keeps(world, into, value)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
 	if op == null && check_simd_wanted(world, value, into) != null {
