@@ -567,6 +567,9 @@ fn check_program_turns[H: CheckHost](
 		if listing.contains(walker) {
 			turns.extend(check_functions_turns(state, walker, one_type))
 		}
+		if handed.contains(walker) {
+			turns.extend(check_fn_result_turns(state, world.words, item, walker, one_type))
+		}
 	}
 	for turn in turns {
 		let (walker, one_type) = (turn.walks.clone(), turn.on.clone())

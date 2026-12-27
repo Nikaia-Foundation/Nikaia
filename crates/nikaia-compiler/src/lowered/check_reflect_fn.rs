@@ -607,6 +607,84 @@ pub(crate) fn check_fn_asked(state: &CheckState, world: &CheckWorld<'_, '_, '_, 
     None
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_fn_result_fields(state: &mut CheckState, ty: &str, span: &Span) -> Option<Ty> {
+    let owner = match ty.strip_suffix("::result") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let bounds: Vec<String> = nikaia_std::index::or(match state.type_parameters.get(nikaia_std::index::as_text(&owner)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    if !nikaia_std::list::contains(&bounds, &"Fn") {
+        state.a_function_type_lists_no_fields(ty, span);
+        return Some(Ty::Unknown);
+    }
+    let held: Option<String> = match state.flow.fn_copy.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if held.is_some() && !state.walks_fields.contains_key(nikaia_std::index::as_text(&(format!("$struct {}", ty)))) {
+        let current: String = nikaia_std::index::or(match state.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        let walked: String = nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&current)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        let on = check_walk_part(&walked, nikaia_std::index::or(held.as_deref(), || ""), owner);
+        let result = check_fn_result_of(&state, &on);
+        if result != "" && nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&result)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()) != "Struct" {
+            state.a_result_without_fields(ty, &on, &result, span);
+            return Some(Ty::Unknown);
+        }
+    }
+    Some(Ty::Named { name: String::from("Vec"), args: vec![Ty::Named { name: String::from("meta::Field"), args: vec![], view: false }], view: false })
+}
+
+pub(crate) fn check_fn_result_of(state: &CheckState, on: &str) -> String {
+    let parts: Vec<String> = nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&(format!("{}::result", on)))) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into());
+    nikaia_std::index::or(match parts.first() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into())
+}
+
+pub(crate) fn check_fn_result_turns(state: &CheckState, words: &winnow_grammar::InternerContext, item: &Item, walker: &str, on: &str) -> Vec<CheckUnrolling> {
+    let mut out: Vec<CheckUnrolling> = vec![];
+    let body = match item {
+        Item::Fn { body, .. } => body,
+        _ => return out,
+    };
+    let walks = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { check_fn_asks_result(words, expr, walker) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let result = check_fn_result_of(state, on);
+    if !walks || nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&result)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into()) != "Struct" { return out; }
+    for field in nikaia_std::index::or(match state.facts.type_fields.get(nikaia_std::index::as_text(&result)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![].into()) { out.push(CheckUnrolling { walks: format!("{}::result", walker), on: nikaia_std::block::Text::from(result.to_string()), field: field.clone(), inner: None }); }
+    out
+}
+
+pub(crate) fn check_fn_asks_result(words: &winnow_grammar::InternerContext, expr: &Expr, walker: &str) -> bool {
+    match expr {
+        Expr::Path(segments, _) if segments.len() == 3 => {
+            let member = words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) });
+            words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }) == walker && words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && (member == "fields" || member == "kind")
+        },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_fn_open_type(state: &CheckState, ty: &str) -> bool {
     if state.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { return true; }
     let owner = match ty.strip_suffix("::result") { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -681,6 +759,20 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn no_function_for_fn(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, parameter: &str, arg: &Expr, span: &Span) { self.findings.push(check_refusal("NK1164", span, format!("`{}` needs a `Fn` here, but `{}` isn't one.", key, arith_shown(&written_expression(world.words, arg))), vec![format!("`[{}: Fn]` asks for a function whose parameters can be read while building: a lambda, or a function named directly.", parameter)], Some(String::from("Pass a lambda, or a function by its name.")))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_result_without_fields(&mut self, ty: &str, on: &str, result: &str, span: &Span) {
+        let named: String = nikaia_std::index::or(match check_fn_read(on).map(|__nikaia_it| __nikaia_it.name).as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        let function = if named == "" { check_fn_shown_text(on) } else { named };
+        let back = if result == "()" { String::from("nothing") } else { format!("`{}`", result) };
+        self.findings.push(check_refusal("NK1171", span, format!("`{}::fields` needs a function that returns a struct, but `{}` returns {}.", ty, function, back), vec![String::from("A type has `::fields` only where it is a struct.")], Some(format!("Pass a function that returns a struct, or ask first: `match {}::kind {{ Struct(s) => …, else => … }}`.", ty))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_function_type_lists_no_fields(&mut self, ty: &str, span: &Span) { self.findings.push(check_refusal("NK1171", span, format!("You can't reach `{}::fields` here: nothing says that `{}` is a struct.", ty, ty), vec![String::from("A `Fn(…)` arm is handed any function type, and only a struct has fields.")], Some(format!("Ask first: `match {}::kind {{ Struct(s) => …, else => … }}`, and use `s::fields` inside it.", ty)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_function_of_untold_types(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, arg: &Expr, span: &Span) {
