@@ -879,9 +879,10 @@ impl EmitState {
             }
             return Ok(());
         }
-        let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda;
+        let jumps = jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback);
+        let slotted = self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !self.facts.mut_view_reads.contains_key(&node_key(node)) && (!jumps || self.emit_flow_opened(node) != "");
         let fails = !slotted && (self.branch_can_fail(world, node_key(node), fallback) || self.task_pauses(world, fallback) || self.emit_flow_runs_given_code(world, fallback, scope) || leaves_expr(fallback, &mut |e| { false }, &mut prover_no_holes, true));
-        if jumps_at_the_end(fallback) || emit_flow_never_returns(world, &self.facts, fallback) || fails {
+        if (jumps || fails) && !slotted {
             if self.facts.mut_view_reads.contains_key(&node_key(node)) {
                 match value {
                     Expr::Field { .. } | Expr::Variable(..) => {
@@ -944,9 +945,42 @@ impl EmitState {
             out.push(" }");
             return Ok(());
         }
+        if self.facts.unmade_fallbacks.contains(&node_key(node)) && (slotted || !self.facts.lent_coalesces.contains_key(&node_key(node))) {
+            out.push("match ");
+            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            out.push(&self.emit_flow_opened(node));
+            out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }");
+            return Ok(());
+        }
+        if slotted {
+            let slot = emit_flow_new_slot(walk);
+            let text = nikaia_std::index::or(self.facts.slot_fallbacks.get(&node_key(node)), || false);
+            out.push("match ");
+            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            out.push(&self.emit_flow_opened(node));
+            if text {
+                out.push(&format!(" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {}.insert(", slot));
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(").as_str() }");
+            } else {
+                out.push(&format!(" {{ Some(__nikaia_value) => __nikaia_value, None => &*{}.insert(", slot));
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(") }");
+            }
+            return Ok(());
+        }
         if self.facts.lent_coalesces.contains_key(&node_key(node)) {
             let opened = self.emit_flow_opened(node);
             let maybe = self.facts.optional_fallbacks.contains(&node_key(node));
+            if !maybe && opened != ".clone()" && self.facts.lent_coalesces.contains_key(&node_key(fallback)) {
+                out.push("match ");
+                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                out.push(&opened);
+                out.push(" { Some(__nikaia_value) => __nikaia_value, None => ");
+                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
+                out.push(" }");
+                return Ok(());
+            }
             out.push(&if maybe { String::from("nikaia_std::index::or_maybe(") } else { String::from("nikaia_std::index::or(") });
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
             out.push(&opened);
@@ -974,28 +1008,6 @@ impl EmitState {
                 self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
             }
             out.push(")");
-            return Ok(());
-        }
-        if self.facts.unmade_fallbacks.contains(&node_key(node)) {
-            out.push("match ");
-            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-            out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }");
-            return Ok(());
-        }
-        if self.facts.slot_fallbacks.contains_key(&node_key(node)) && walk.statements_open > 0 && !flow.in_lambda {
-            let slot = emit_flow_new_slot(walk);
-            let text = nikaia_std::index::or(self.facts.slot_fallbacks.get(&node_key(node)), || false);
-            out.push("match ");
-            self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-            if text {
-                out.push(&format!(" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {}.insert(", slot));
-                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
-                out.push(").as_str() }");
-            } else {
-                out.push(&format!(" {{ Some(__nikaia_value) => __nikaia_value, None => &*{}.insert(", slot));
-                self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)?;
-                out.push(") }");
-            }
             return Ok(());
         }
         let bare = a_number(fallback) || emit_flow_a_simd_call(world, fallback) || self.emit_flow_a_declared_variant(world, fallback) || self.emit_flow_a_declared_constructor(world, fallback) || emit_flow_a_struct_written(fallback) || emit_flow_a_lit_str(fallback) && self.facts.view_fallbacks.contains(&node_key(fallback)) || self.facts.view_coalesces.contains(&node_key(node)) || self.facts.word_fallbacks.contains(&node_key(node));
@@ -1851,8 +1863,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple130462| {
-        let (name, spelled) = __nikaia_tuple130462;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple131463| {
+        let (name, spelled) = __nikaia_tuple131463;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

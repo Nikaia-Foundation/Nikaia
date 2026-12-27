@@ -36,7 +36,7 @@ fn handler() -> String {
 }
 
 fn keeper() -> String {
-	return "\nstruct Keep {\n    held: Vec[fn(i64) -> i64 sync]\n}\n\nimpl H for Keep {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync {\n        let n = self.held.len()\n        self.held.push(known)\n        return n\n    }\n}\n"
+	return "\nstruct Keep {\n    held: Vec[fn(i64) -> i64 sync]\n}\n\nimpl H for Keep {\n    fn ask(ref mut self, keep known: fn(i64) -> i64 sync) -> i64 sync {\n        let n = self.held.len()\n        self.held.push(known)\n        return n\n    }\n}\n"
 }
 
 fn asks() -> String {
@@ -135,7 +135,8 @@ fn main() throws {
 	let pure = moved(nikaia, tmp, "paused", f"{pure()}{steps()}", f"{paused()}{steps()}")
 	held(nikaia, tmp, "paused", ["build", "--deny-warnings"], "paused", pure)
 	held(nikaia, tmp, "paused", ["build", "--deny-warnings"], "paused", pure)
-	let ran = moved(nikaia, tmp, "column", f"{handler()}{asks()}", f"{handler()}{keeper()}{asks()}")
+	let marked = handler().replace("known: fn", "keep known: fn")
+	let ran = moved(nikaia, tmp, "column", f"{handler()}{asks()}", f"{marked}{keeper()}{asks()}")
 	held(nikaia, tmp, "column", ["build", "--deny-warnings"], "column", ran)
 	held(nikaia, tmp, "column", ["build", "--deny-warnings"], "column", ran)
 

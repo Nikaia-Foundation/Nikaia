@@ -6,6 +6,8 @@
 // values through ([`EngineFailure`]) and re-exports both types; what they
 // mean is decided here.
 
+use std::text
+
 /// What the grammar engine says of a failed parse, as it says it.
 pub struct EngineFailure {
 	/// The rendered message: the headline, the line with its caret, the notes.
@@ -20,6 +22,9 @@ pub struct EngineFailure {
 	pub found: String?,
 	/// The text of a `fail`, or of an action that failed.
 	pub message: String?,
+	/// The rules the parse was in, the innermost first, and `item 3` for the
+	/// third item of a repetition: what `said` ends with, `in` before each.
+	pub stack: Vec[String],
 	/// The headline of a byte that is not UTF-8, where one ended the parse.
 	pub not_text: String?,
 }
@@ -86,7 +91,89 @@ impl ParseError {
 
 /// The engine's failure as the type a program names.
 pub fn parse_failed(failure: EngineFailure) -> ParseError {
+	if failure.stack.iter().any(fn(frame) { compilers_rule(frame) }) {
+		let told = said_of_the_value(failure.said, failure.stack)
+		return ParseError { failure: Shared(failure with { said: told }) }
+	}
 	return ParseError { failure: Shared(failure) }
+}
+
+// **The message of a failed typed read** (ADR-grammar-typed-read-v2 D3, D5,
+// #2495): where in the value the parse was, `at $.contacts[1].mail`, in front
+// of the program's own rules; the rules the compiler wrote are left out, and
+// so is the number of a repetition of one.
+fn said_of_the_value(said: String, stack: ref Vec[String]) -> String {
+	let mut listed = ""
+	let mut kept = ""
+	let mut inside_ours = false
+	for frame in stack {
+		listed = f"{listed}\nin {frame}"
+		let ours = compilers_rule(frame)
+		if !ours && !(inside_ours && frame.starts_with("item ")) {
+			kept = f"{kept}\nin {frame}"
+		}
+		inside_ours = ours
+	}
+	let before = said.strip_suffix(listed) ?? return said.clone()
+	return f"{before}{value_path(stack)}{kept}"
+}
+
+// Whether the compiler wrote the rule, not the program.
+fn compilers_rule(frame: String) -> bool {
+	return frame.starts_with("__nikaia_") || frame.starts_with("NIKAIA_")
+}
+
+// **The path of the value being read**, from the marker rules around each
+// member's value and each list item (`emit_grammar.nika`): nothing where the
+// parse was in no struct and no list. An item's number is the repetition's
+// around it, which counts from 1 behind the first item. Where the engine lost
+// that number, the path ends at the list rather than name a wrong item.
+fn value_path(stack: ref Vec[String]) -> String {
+	let mut path = ""
+	let mut around = ""
+	for frame in stack.iter().rev() {
+		if path == "" && a_step(frame) {
+			path = "\nat $"
+		}
+		if frame.starts_with("NIKAIA_FIRST__") {
+			path = f"{path}[0]"
+		} else if frame.starts_with("NIKAIA_ITEM__") {
+			let number = around.strip_prefix("item ") ?? return path
+			path = f"{path}[{number}]"
+		} else if frame.starts_with("NIKAIA_FIELD_") {
+			path = f"{path}.{member_named(frame)}"
+		}
+		around = frame
+	}
+	return path
+}
+
+// Whether a rule reads a struct's members, or a member or an item of a list.
+fn a_step(frame: String) -> bool {
+	return ["__nikaia_members_", "NIKAIA_FIRST__", "NIKAIA_ITEM__", "NIKAIA_FIELD_"].iter()
+		.any(fn(ours) { frame.starts_with(ours) })
+}
+
+// The member a marker rule is named for (`emit_field_marker`): behind the
+// first `__`, each character that is no letter or digit as its number between
+// two `_`.
+fn member_named(frame: String) -> String {
+	let mark = frame.find("__") ?? return ""
+	let mut name = ""
+	let mut number = ""
+	let mut in_number = false
+	for c in frame.after(mark.end).scalars {
+		if c != '_' {
+			if in_number { number.push(c) } else { name.push(c) }
+		} else {
+			if in_number {
+				name.push(numbered(number))
+				number = ""
+			}
+			in_number = !in_number
+		}
+	}
+	return name
 }
 
 // The engine's texts, in the message's order.
@@ -104,4 +191,13 @@ fn expected_part(text: String) -> Expected {
 	let literal = opened.strip_suffix("`") ?? return Expected::Rule(text.clone())
 	if literal.is_empty() { return Expected::Rule(text.clone()) }
 	return Expected::Literal(literal.clone())
+}
+
+// The character a marker rule writes as its number.
+fn numbered(digits: String) -> scalar {
+	let code = text::parse_i64(digits) ?? return '?'
+	if code >= 0 && code <= 0x10FFFF && (code < 0xD800 || code > 0xDFFF) {
+		return scalar::from(code)
+	}
+	return '?'
 }

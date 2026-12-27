@@ -949,7 +949,12 @@ impl EmitState {
             }
             let pattern = emit_stmt_tuple_pattern(&bound, shape);
             if mut_word != "" { out.push("#[allow(unused_mut)] "); }
-            out.push(&format!("let {} = ", pattern));
+            let typed: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.number_lets, &at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            let annotation: String = if typed.starts_with('(') { format!(": {}", typed) } else { String::from("") };
+            out.push(&format!("let {}{} = ", pattern, annotation));
             let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
             out.push(&before);
             if mut_word == "" && self.facts.lent_lets.contains(&at) { out.push("&"); }

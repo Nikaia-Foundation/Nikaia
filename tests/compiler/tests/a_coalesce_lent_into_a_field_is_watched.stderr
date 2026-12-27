@@ -13,7 +13,7 @@ error[NK2305]: `b` is changed here, but `q` may point into its data and is used 
    --> tests/a_coalesce_lent_into_a_field_is_watched.nika:32:2
     |
  31 | 	let q = o ?? b
-    |      - `q` is a view into `o`
+    |      - `q` is a view into `o` or `b`
  32 | 	b.n.push(3)
     |  ^ `b` changes here
  33 | 	return q.n.len()

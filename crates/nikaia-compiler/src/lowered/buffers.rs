@@ -4463,7 +4463,7 @@ pub(crate) fn held_receiver(at: &Expr, whole: i64, viewed: bool, ask: &BufferAsk
         },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, viewed); },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, viewed); },
-        _ => { if viewed && node_key(at) != whole && emit_read_a_call(at) { out.insert(node_key(at)); } },
+        _ => { if viewed && node_key(at) != whole && (emit_read_a_call(at) || makes_text_here(at)) { out.insert(node_key(at)); } },
     }
 } };
         #[allow(unused_assignments)]
@@ -4471,6 +4471,14 @@ pub(crate) fn held_receiver(at: &Expr, whole: i64, viewed: bool, ask: &BufferAsk
             at = __nikaia_next.0;
             viewed = __nikaia_next.1;
         }
+    }
+}
+
+pub(crate) fn makes_text_here(at: &Expr) -> bool {
+    match at {
+        Expr::LitInterpolated { .. } => true,
+        Expr::Binary { op, .. } => matches!(op, BinaryOp::Add),
+        _ => false,
     }
 }
 

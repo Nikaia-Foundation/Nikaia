@@ -250,6 +250,14 @@ pub(crate) fn a_number_asked_for_two_types(name: &str, element: bool, first: &st
     check_refusal("NK1200", at, message, notes, Some(help))
 }
 
+pub(crate) fn a_set_number_asked_for_two_types(name: &str, made: &str, first: &str, second: &str, at: &Span) -> CheckFinding {
+    let message = format!("You're using the elements of `{}` as `{}`s and here as `{}`s.", name, first, second);
+    let part = nikaia_std::text::find_first(&name, &".");
+    let help = if part.is_none() { format!("Declare its type, `let {}: collections::{}[{}] = …`, and convert with `as` where the other one is needed.", name, made, first) } else { format!("Write the type of the tuple on its `let`, with `collections::{}[{}]` for `{}`, and convert with `as` where the other one is needed.", made, first, name) };
+    let notes: Vec<String> = vec![String::from("A number takes its type from how it's used, and these uses want two different types.")];
+    check_refusal("NK1200", at, message, notes, Some(help))
+}
+
 pub(crate) fn a_map_number_asked_for_two_types(name: &str, keys: bool, other: &str, first: &str, second: &str, at: &Span) -> CheckFinding {
     let mut part: &'static str = "values";
     let mut written: String = format!("{}, {}", other, first);
