@@ -1,0 +1,44 @@
+// What such a lambda hands back takes the type its `let` writes (#4870).
+
+struct Tree { n: i64 }
+
+fn wide(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { if x > 1 { 3000000000 } else { 1 } }
+	return code(1 + tree.n)
+}
+
+fn literal(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(_x) { 2000000000 }
+	return code(tree.n) * 2
+}
+
+fn printed(tree: Tree) throws {
+	let code: fn(i64) -> i64? = fn(_x) { null }
+	println(f"{code(tree.n) ?? 4}")
+	let word: fn(i64) -> String = fn(_x) { "ab" }
+	println(word(tree.n))
+	let drops: fn(i64) = fn(x) { x + tree.n }
+	drops(1)
+}
+
+fn inside(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	let twice: fn(i64) -> i64 = fn(x) { code(code(x)) }
+	return twice(1)
+}
+
+fn over(list: ref Vec[i64], tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	let mut sum = 0
+	for x in list {
+		sum += code(x)
+	}
+	return sum
+}
+
+fn main() throws {
+	println(f"{wide(Tree { n: 2 })} {literal(Tree { n: 2 })}")
+	printed(Tree { n: 2 })
+	println(f"{inside(Tree { n: 2 })}")
+	println(f"{over([1, 2], Tree { n: 2 })}")
+}

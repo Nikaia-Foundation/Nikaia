@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1848 (Draft)
+**Version:** 0.0.1851 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -587,6 +587,66 @@ Each test runs at the `user-pool` its runtime configuration names (13.3b). `nika
 **`--bounds`** ([#389](https://github.com/Nikaia-Foundation/Nikaia/issues/389)) is the same report for the checks the compiler writes itself: every index into a list and every `+`, `-` and `*` that `--checks` may remove the check of ([ADR-prover-checks-v2](adr/adr-prover-checks-v2.md)), and every `/` and `%` on whole numbers whose divisor is not a literal, whose check no setting drops ([ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D4, D12), by line, *proved* or *checked*, and for a checked one the shape that stopped the walk - a field, a list of lists, a product of two unknowns, a call's result, or no fact on what it reads - with the issue that would supply it. Where it is a parameter a private function's callers do not bound, the row names the claim that failed, the first call that does not prove it and what that call lacks ([ADR-prover-found-facts-v1](adr/adr-prover-found-facts-v1.md) D14). It reports what the build proves, whatever `checks` says. An index that data from outside the program reaches gets an `outside` line as well, with the source of the value: proved, with the guard that proves it, or refused, `NK1302` ([ADR-prover-refusals-v1](adr/adr-prover-refusals-v1.md) D10); so does a `/`, `%`, `+`, `-` or `*` that such data reaches, proved or checked, a site `NK1303` refuses once it is switched on (D7, D8). An operation written `wrapping_*`, `saturating_*` or `checked_*` is never one. It names where the next fact pays off; it does not prove the fact would be enough.
 
 **`--terminates`** ([ADR-termination-v1](adr/adr-termination-v1.md)), on `nikaia build`, `check` and `lower` and on `lower-std`, lists every loop and every recursion by line and whether it ends: **ends**, with the measure that shows it and what found it; **meant to run forever**, for a `while true`, whether or not a `break` or a `return` leaves it; or **unknown**, with the loop or the cycle of calls and the names it changes; and counts each. A loop is a `while` or a `for`; a recursion is a call that can come back to its function, directly or through functions whose bodies the compiler reads. A **measure** is a whole-number term over the names the loop or the recursion changes, or a tuple of such terms compared from the left: it is never below a bound where a turn or a call begins, and every turn, every way back to the loop's head and every recursive call makes it smaller. Nobody writes one: the compiler searches it as it searches an invariant (14.2, under the build's counted budget, with a proposer's candidates where `nikaia prove --propose` runs one), and uses it only when both queries are proved with their certificates; it is kept in `nikaia.proofs` with what found it. A `for` over a range, or over a collection its body does not change, ends without a search. A call inside a loop or a recursion is taken to return; whether it does is asked where the callee is written. No answer refuses the build or warns: the build is the same with or without the flag.
+
+**`--reuse`** ([ADR-views-v5](adr/adr-views-v5.md) D39), on `nikaia build`, `check` and `lower`, lists by line and function each place that builds a list or a tree and says whether it works in the memory of the value it consumes: **reused**, with that value, or **new**, with what stops it - the value is read again and on which line, it is a parameter or lent, the elements made are larger than the ones consumed, no box or list is handed in - and counts both. The program
+
+```nika
+enum Tree {
+    Leaf,
+    Node(Tree, i64, Tree),
+}
+
+fn build(depth: i64) -> Tree {
+    if depth == 0 {
+        return Tree::Leaf
+    }
+    return Tree::Node(build(depth - 1), depth, build(depth - 1))
+}
+
+fn inc(t: Tree) -> Tree {
+    return match t {
+        Tree::Leaf => Tree::Leaf,
+        Tree::Node(l, v, r) => Tree::Node(inc(l), v + 1, inc(r)),
+    }
+}
+
+fn total(t: Tree) -> i64 {
+    return match t {
+        Tree::Leaf => 0,
+        Tree::Node(l, v, r) => total(l) + v + total(r),
+    }
+}
+
+fn once() -> i64 {
+    let t = build(4)
+    let u = inc(t)
+    return total(u)
+}
+
+fn twice() -> i64 {
+    let t = build(4)
+    let u = inc(t)
+    return total(t) + total(u)
+}
+
+fn main() throws {
+    println(f"{once()} {twice()}")
+}
+```
+
+gives
+
+```text
+tree.nika:10: in build, new: a box for `Tree`, no `Tree` is handed in
+tree.nika:10: in build, new: a box for `Tree`, no `Tree` is handed in
+tree.nika:16: in inc, reused: the box of `l`
+tree.nika:16: in inc, reused: the box of `r`
+tree.nika:29: in once, reused: `inc` works in the memory of `t`
+tree.nika:35: in twice, new: `inc` makes a new result, `t` is read again at line 36
+3 reused, 3 new
+```
+
+A function that rebuilds its parameter has two versions (ADR-views-v5 D36), so what its body can reuse is said in the body and which version runs is said at each call: both nodes of `inc` can go into the old boxes, `once` calls that version and `twice` the other one. The places are the two shapes D36 names; a list literal, a map, a text and a box of another kind are not listed. Each file is reported on its own: a call from another file is said in that file, at the call. No answer refuses the build or warns, and the build is the same with or without the flag.
 
 **`--stack`** ([ADR-termination-v1](adr/adr-termination-v1.md)), on the same commands, lists every function by file and line with how deep its recursion can stand on the stack, and counts each class: **A**, not recursive, the function is on no cycle of the calls; **B**, dividing, every way round a cycle of calls at least halves a measure, so the depth grows with its logarithm; **C**, tail recursion, every recursive call is the last thing its function does, with nothing left to compute or to drop after it (the report only names it: the call is lowered as any other); **D**, linear, every way round makes a measure smaller by less, or goes into a part of a value whose type holds itself, and the row names the measure or the type; **E**, unknown, either because no measure of the depth was found or because the cycle may run through a call whose targets are not known, and the row says which of the two. The first class that holds is the function's, and functions that call each other in a cycle share one. A call through a function value goes to every function the program keeps in that place ([ADR-351](adr/adr-351.md)), and a method call whose receiver's type the check did not settle to every method of the package with its name; where what the place holds is not all known, and for a method of a `pub` trait another package may implement, the call may reach any function code outside can call, so a function is **A** only where no cycle can exist; such a row also names the class the function has without the unknown call. A function that pauses keeps its frames on the heap, and its row says so. The report does not see a recursion no function writes, such as dropping, copying or comparing a value whose type holds itself, and gives no size of a frame. As with `--terminates`, no answer refuses the build or warns, and the build is the same with or without the flag.
 
@@ -2548,7 +2608,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1150` | a `match` arm written `_`: the catch-all arm is `else`, and `_` is the **ignore pattern**, for a value that arrived. Raised by the parser. |
 | `NK1151` | a `match` that does not cover every case. An **enum** is complete when every variant is named; anything else needs `else`, and `bool` is complete with `true` and `false`. A `match` over a `catch`'s `error` is complete when every non-fatal type in its set is covered; where the set holds `"?"` or an unreplaced `from(p)` it needs `else`. Where a callee's set grew, the message names the new type and the call that brings it in, from the ledger diff ([ADR-357](adr/adr-357.md)). A bare name catches and covers, and so does a pattern of the scrutinee's struct whose every field is a binding, `_` or left to `..` (`Point { x, .. }`). Where the scrutinee's type is not known, nothing is claimed (C.4). |
 | `NK1152` | a build-time body the rule forbids: a callee that can **pause**, or whose touch set is anything but the build's own parameters. Distinct from `NK1127`, which says *this compiler cannot evaluate it*, and from `NK1244`, a run the rule let start that stopped by itself. The rule is two ledger columns and not a list of allowed functions. It also refuses a Nikaia dependency whose ledger disagrees with what this build derives from its sources, naming the package and both answers; a call into a dependency without sources; and a call that reaches a Rust crate's function, other than `std`'s, directly or through the functions it calls. The same code carries the **step budget**, the **memory bound** and the **call depth**: a build-time run that takes more turns of a loop and calls than its budget, holds more bytes than its bound, or recurses past the depth, is refused, naming the `comptime`, the bound and the call path (Part II 10.2).  |
-| `NK1153` | an **empty list** whose element type nothing ever says: `[]` carries none, so it takes one from the first use that needs one. Asked once the whole body has been walked, and only where nothing at all uses the name; a use this checker cannot read a type out of is left to the language below (C.4). The same code refuses a map made without an annotation that nothing writes into or types ([ADR-285](adr/adr-285.md) D43). |
+| `NK1153` | an **empty list** whose element type nothing ever says: `[]` carries none, so it takes one from the first use that needs one. Asked once the whole body has been walked, and only where nothing at all uses the name; a use this checker cannot read a type out of is left to the language below (C.4). The same code refuses a map made without an annotation that nothing writes into or types, and such a set that nothing puts an element into or asks for one ([ADR-285](adr/adr-285.md) D43). |
 | `NK1154` | two elements of one list literal that do not agree: two types with no common type (Part I, 2.2), or a number beside something that is not one. The message names the two types, or the kind (*a number* beside *text*) where an element has no type yet. Once per literal, and the only code said about it: the place the list goes into, `let v: Vec[f64] = [1.0, 2]`, is not refused again. |
 | `NK1155` | the alternatives of an `|` pattern bind different names. Every alternative binds the same set. Recursive, so an `|` inside a tuple's part is the same refusal one level down. |
 | `NK1156` | a `use std::…` whose last segment is a **type**: a `use` names a module and brings no name in, for `std` as for a package. Where the type lives in a module the help names that module — `use std::fs` and `fs::Mapped` — and a type keyed without one needs no line at all (Part I, 1.3). A ledger key is a type's when its entries are called on a value (`self`), and a module's when they are not. A module nothing describes is `NK1186`'s question. |
@@ -2657,7 +2717,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1261` | is **retired** and not reused: `ref` outside an `extern "C"` declaration is refused, not warned about ([ADR-views-v5](adr/adr-views-v5.md) D4). |
 | `NK1262` | an `int` in an `extern "C"` signature or a described Rust contract, where the other side reads the bits; the help names `i64` ([ADR-285](adr/adr-285.md) D38). |
 | `NK1263` | (**hint**) a claim that the result summary of a function in another package, read from a path, would decide: the fact it would give and the `assert` on the result that would make it part of that function's contract ([ADR-359](adr/adr-359.md) D4). |
-| `NK1264` | an impl of a trait from another package keeps a parameter the trait method's column does not: the trait method, the parameter, the statement that keeps it, and that only the trait's package widens the column ([ADR-277](adr/adr-277.md) D17). Also an impl in any package that keeps a view, or a value that moves, its trait method lends, at the parameter; a value that copies is never asked for ([ADR-views-v5](adr/adr-views-v5.md) D2). |
+| `NK1264` | an impl of a trait from another package keeps a parameter the trait method's column does not: the trait method, the parameter, the statement that keeps it, and that only the trait's package widens the column ([ADR-277](adr/adr-277.md) D17). Also an impl in any package that keeps a view, or a value that moves, code included, its trait method lends, at the parameter; a value that copies is never asked for ([ADR-views-v5](adr/adr-views-v5.md) D2). |
 | `NK1265` | (a warning) the `keeps` column of a `pub` trait method changed, in either direction: the parameter and the impl that changed it, until the ledger is committed ([ADR-277](adr/adr-277.md) D17). |
 | `NK1266` | (a warning) a C library a package names has no static archive on this machine, or one that needs a library its `.pc` file does not name, so the whole program links dynamically: the package, the library and the archive not found or the symbol it lacks; `[build] link = "dynamic"` chooses that link and silences it ([ADR-static-link-v1](adr/adr-static-link-v1.md) D2, D3). |
 | `NK1273` | a parameter of `main` that no word can be: a type other than `int`, a fixed-width integer, `f64`, `bool`, `String`, one of these behind `?`, or a last subject parameter of `Vec[T]` of one of them; a required subject after a subject of type `T?`; any parameter of `main` on a target with no command line (Part I 5.5, [ADR-cli-v1](adr/adr-cli-v1.md) D2). |

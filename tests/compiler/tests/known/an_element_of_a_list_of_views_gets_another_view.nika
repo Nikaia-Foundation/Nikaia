@@ -1,0 +1,11 @@
+// Known defect: An element of a list of views cannot be given another view (NK1105) (#5296)
+
+struct P { n: String }
+
+fn main() throws {
+	let own = [P { n: "a" }, P { n: "b" }]
+	let mut views: Vec[ref P] = []
+	views.push(own[0])
+	views[0] = own[1]
+	println(views[0].n)
+}

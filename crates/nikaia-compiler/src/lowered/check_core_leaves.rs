@@ -248,7 +248,7 @@ pub(crate) fn check_core_leaves_a_deep_element_handed_back<H: CheckHost>(state: 
     };
     if ty.is_a_view() || !state.does_not_copy(world, &held) { return; }
     let what = written_expression(world.words, value);
-    check_core_leaves_an_element_refused(state, &held, &written_expression(world.words, list), &written_expression(world.words, element), &what, part, false, &check_span_at(world, value, span));
+    check_core_leaves_an_element_refused(state, &held, &written_expression(world.words, list), &written_expression(world.words, element), &what, part, check_reference_nullable(&ty), &check_span_at(world, value, span));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -500,7 +500,9 @@ pub(crate) fn check_core_a_kept_value<H: CheckHost>(state: &mut CheckState, worl
                         check_core_a_kept_function(state, world, host, params, is_sync, can_throw, false, value, span);
                         return;
                     }
-                    if check_core_a_kept_let_lambda(state, world, host, want, params, &named, span) { state.facts.kept_fn_copies.insert(id_of(value) as i64); }
+                    let local: i64 = nikaia_std::index::or(state.binding(&named).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+                    let is_lambda = state.facts.let_lambdas.contains_key(&local);
+                    if check_core_a_kept_let_lambda(state, world, host, want, params, &named, span) || is_lambda { state.facts.kept_fn_copies.insert(id_of(value) as i64); }
                 },
                 Expr::Path(segments, _) => {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1001,8 +1003,9 @@ pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState,
     let local = match state.binding(named) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let closure: Expr = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return false }.clone();
     if !state.facts.kept_lambdas.contains_key(&node_key(&closure)) {
-        check_core_a_kept_lambda(state, world, host, want, &closure, span);
+        check_core_a_lambda_kept_at_its_let(state, world, host, want, &closure, span);
         state.facts.let_kept_lambdas.insert(node_key(&closure));
+        for (arg, between) in nikaia_std::index::or(state.flow.lambda_runs.remove(&node_key(&closure)), || vec![].into()) { state.a_kept_value_run(arg, between); }
         state.code_is_kept_as(want, &closure);
         if !state.facts.lambda_params_by_use.contains_key(&node_key(&closure)) { state.facts.lambda_params_by_use.insert(node_key(&closure), params.copy_owned()); }
     }
@@ -1014,6 +1017,44 @@ pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState,
     }
     for name in names.iter() { let removed = state.run_code.remove(nikaia_std::index::as_text(&name)); }
     was_run
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_a_lambda_kept_at_its_let<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, want: &Ty, closure: &Expr, span: &Span) {
+    let bound: Option<CheckLambdaLet> = match state.flow.lambda_lets.get(&node_key(closure)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    let made = match bound { Some(__nikaia_value) => __nikaia_value, None => {
+        check_core_a_kept_lambda(state, world, host, want, closure, span);
+        return;
+    } };
+    let mut depth: i64 = 0;
+    let mut before: Option<i64> = None;
+    for frame in state.scope.iter() {
+        depth = unsafe { nikaia_std::proven::add::<i64>(depth, 1) };
+        before = Some(match frame.iter().position(|local| { local.id == made.binding }).map(|at| at as i64) { Some(__nikaia_value) => __nikaia_value, None => continue });
+        break;
+    }
+    let mut frames: Vec<Vec<CheckLocal>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    while state.scope.len() > ((depth) as usize) { frames.push_in(match state.scope.pop() { Some(__nikaia_value) => __nikaia_value, None => break }, nikaia_std::block::place::Block); }
+    let mut last = nikaia_std::index::or(state.scope.pop(), || vec![].into());
+    let mut locals: Vec<CheckLocal> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let floor = nikaia_std::index::or(before, || (last.len() as i64).into());
+    while (last.len() as i64) > floor { locals.push_in(match last.pop() { Some(__nikaia_value) => __nikaia_value, None => break }, nikaia_std::block::place::Block); }
+    state.scope.push(last);
+    let mut repeats: Vec<CheckRepeats> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    while (state.repeats.len() as i64) > made.repeats { repeats.push_in(match state.repeats.pop() { Some(__nikaia_value) => __nikaia_value, None => break }, nikaia_std::block::place::Block); }
+    let branch = state.branch.copy_owned();
+    state.branch = made.branch.copy_owned();
+    check_core_a_kept_lambda(state, world, host, want, closure, &made.span);
+    state.branch = branch;
+    while !repeats.is_empty() { state.repeats.push(match repeats.pop() { Some(__nikaia_value) => __nikaia_value, None => break }); }
+    let mut whole = nikaia_std::index::or(state.scope.pop(), || vec![].into());
+    while !locals.is_empty() { whole.push(match locals.pop() { Some(__nikaia_value) => __nikaia_value, None => break }); }
+    state.scope.push(whole);
+    while !frames.is_empty() { state.scope.push(match frames.pop() { Some(__nikaia_value) => __nikaia_value, None => break }); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1182,8 +1223,36 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_lambda_wholes(state: &mut CheckState, id: i64, frame: &[CheckLocal]) {
+    let key = lambda_wholes_key(id);
+    let mut wholes = nikaia_std::index::or(match state.facts.whole_arms.get(&key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || collections::BTreeMap::new().into());
+    for local in frame.iter() {
+        let number = local.open_number;
+        if number.is_some() && local.ty.is_open() {
+            state.open_number_arm(nikaia_std::index::or(number, || 0), key, nikaia_std::block::Text::from(local.name.to_string()));
+            continue;
+        }
+        let of = match &local.ty {
+            Ty::Named { name, args, .. } => if args.is_empty() && is_whole_number(name) { nikaia_std::block::Text::from(name.to_string()) } else { String::from("") },
+            Ty::Unknown => continue,
+            _ => String::from(""),
+        };
+        let was = match wholes.get(nikaia_std::index::as_text(&local.name)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if was.is_some() && nikaia_std::index::or(was.as_deref(), || "") != of { wholes.insert(nikaia_std::block::Text::from(local.name.to_string()), String::from("")); } else if was.is_none() { wholes.insert(nikaia_std::block::Text::from(local.name.to_string()), of); }
+    }
+    if !wholes.is_empty() { state.facts.whole_arms.insert(key, wholes); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, given: &[Ty], promised: &CheckPromises, span: &Span) -> (Ty, bool) {
+pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, id: i64, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, given: &[Ty], promised: &CheckPromises, span: &Span) -> (Ty, bool) {
     let mut frame: Vec<CheckLocal> = vec![];
     let mut at: i64 = 0;
     frame.reserve(params.iter().size_hint().0); for p in params.iter() {
@@ -1198,6 +1267,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
         frame.push(local);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
+    check_core_lambda_wholes(state, id, &frame);
     state.flow.at_a_std_lambda = false;
     let first = if !frame.is_empty() { unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id } else { -1 };
     let depth = state.scope.len() as i64;
@@ -1316,7 +1386,7 @@ pub(crate) fn check_core_reads_an_element_by_name(state: &CheckState, receiver: 
 
 pub(crate) fn check_core_lambda_lent(ty: &Ty) -> Ty {
     match ty {
-        Ty::Nullable(item) => { let item = nikaia_std::boxed::open(item); Ty::Nullable(nikaia_std::block::Boxed::new(item.as_a_view())) },
+        Ty::Nullable(item) => { let item = nikaia_std::boxed::open(item); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(item.as_a_view())) },
         _ => ty.as_a_view(),
     }
 }
@@ -1390,7 +1460,7 @@ pub(crate) fn check_core_lambda_some_at_plain_ends(state: &mut CheckState, retur
     if !nullable { return result; }
     if tail_plain { for value in block_tail(body) { state.some_at_the_tails(value); } }
     for one in returns.iter() { if !check_function_is_nullable(&one.ty) && check_core_lambda_plain(&one.ty) { for value in one.value.iter() { state.some_at_the_tails(value); } } }
-    Ty::Nullable(nikaia_std::block::Boxed::new(held))
+    Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(held))
 }
 
 pub(crate) fn check_core_lambda_plain(ty: &Ty) -> bool { wholly_known(ty) && !check_core_lambda_a_unit(ty) && !check_function_is_nullable(ty) }

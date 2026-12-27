@@ -1,0 +1,9 @@
+true
+x
+true
+true
+x
+exit 0
+
+exit 1
+error[NK2105]: You're using `i.name`, but `i` was passed to `held`, which keeps it.

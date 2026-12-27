@@ -5,7 +5,7 @@
 // this was written - see `contracts::sync`.
 pub(crate) fn check_spread_value<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &'r Expr) -> Option<&'r Expr> {
     match expr {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); if args.len() == 1 && spread_written_word(world.words, func) { Some(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); if args.len() == 1 && spread_written_word(world.words, func) { Some(&&*unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { None } },
         _ => None,
     }
 }

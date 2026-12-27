@@ -81,6 +81,8 @@ impl EmitState {
     pub(crate) fn emit_function_body<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, key: &str, channel: &str, counts_steps: bool, skip_free_at_exit: bool) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         walk.keep_function = nikaia_std::block::Text::from(key.to_string());
         walk.kept_names.clear();
+        walk.hulled_lets.clear();
+        walk.lent_names = vec![];
         let framed = walk.async_body_ret.is_some();
         let framing: String = match walk.async_body_ret {
             None => String::new(),
@@ -95,7 +97,7 @@ impl EmitState {
         }
         walk.nonnegative.insert(nikaia_std::block::Text::from(key.to_string()), locals);
         let flow = EmitFlow { can_throw: throws_, ..EmitFlow::plain() };
-        let scope = EmitScope { origin: nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), function: nikaia_std::block::Text::from(key.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), caught_sum: None, caught_member: None, caught_boxed: vec![], bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] };
+        let scope = EmitScope { origin: nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), function: nikaia_std::block::Text::from(key.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), caught_sum: None, caught_member: None, caught_boxed: vec![], caught_slot: 0, caught_name: String::from(""), bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] };
         let tail = if returns_value { EmitTail::Return } else { EmitTail::Statement };
         #[allow(unused_mut)] let mut first: Vec<String> = walk.either_prelude.copy_owned();
         walk.either_prelude = vec![];
@@ -158,6 +160,8 @@ impl EmitState {
                 if binds { out.push("let __nikaia_value = "); } else { out.push("Ok("); }
             }
             self.emit_stmt(world, walk, out, host, &stmt.node, &stmt.span, depth + 1, &here, flow, &scope)?;
+            let renamed = host.given_up_renamed(stmt.span.start as i64);
+            if renamed.is_some() { self.emit_stmt_lend_rename(walk, out, st, stmt.span.start as i64, nikaia_std::index::or(renamed, || -1)); }
             if wrap { if binds { out.push(&format!(";\n{}Ok(__nikaia_value)", inner_pad)); } else { out.push(")"); } }
             out.record(&stmt.span, st);
             if ending { out.push(" };"); }
@@ -165,6 +169,7 @@ impl EmitState {
             self.emit_view_list_drops(out, stmt.span.start as i64);
             self.emit_view_list_rebinds(out, stmt.span.start as i64);
             self.emit_unwalked_after(out, stmt.span.start as i64);
+            self.emit_stmt_lent_moves(walk, out, stmt.span.start as i64);
             out.push("\n");
             if framed && i < last && (walk.async_rests.len() as i64) > base {
                 let line = emit_async_line(&walk.async_gates);

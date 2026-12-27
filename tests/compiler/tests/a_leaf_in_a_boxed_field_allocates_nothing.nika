@@ -1,0 +1,81 @@
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+enum Shape {
+	Empty,
+	Wrap { inner: Shape, size: i64 },
+}
+
+fn depth(tree: ref Tree) -> i64 {
+	return match tree {
+		Tree::Leaf => 0,
+		Tree::Node(left, right) => {
+			let a = depth(left)
+			let b = depth(right)
+			if a > b { a + 1 } else { b + 1 }
+		},
+	}
+}
+
+// A leaf that comes from a call is a constant as well.
+fn leaf(some: bool) -> Tree {
+	return if some { Tree::Leaf } else { Tree::Node(Tree::Leaf, Tree::Leaf) }
+}
+
+// Every leaf becomes a node: the constant's place is filled, not written over.
+fn grown(tree: Tree) -> Tree {
+	return match tree {
+		Tree::Leaf => Tree::Node(Tree::Leaf, Tree::Leaf),
+		Tree::Node(left, right) => Tree::Node(grown(left), grown(right)),
+	}
+}
+
+// And back: a node with two leaves becomes a leaf.
+fn cut(tree: Tree, levels: i64) -> Tree {
+	return match tree {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(left, right) => if levels == 0 {
+			Tree::Leaf
+		} else {
+			Tree::Node(cut(left, levels - 1), cut(right, levels - 1))
+		},
+	}
+}
+
+fn sizes(shape: ref Shape) -> i64 {
+	return match shape {
+		Shape::Empty => 0,
+		Shape::Wrap { inner, size } => size + sizes(inner),
+	}
+}
+
+fn main() throws {
+	let before = mem::allocations()
+	let tree = Tree::Node(Tree::Node(Tree::Leaf, Tree::Leaf), Tree::Leaf)
+	let after = mem::allocations()
+	println(f"allocations for a tree of two nodes: {after - before}")
+	println(f"depth {depth(tree)}")
+
+	let from_calls = Tree::Node(leaf(true), leaf(false))
+	println(f"depth {depth(from_calls)}")
+	let copy = from_calls.clone()
+	let big = grown(grown(from_calls))
+	println(f"depth {depth(big)}, the copy {depth(copy)}, equal {big == copy}")
+	let small = cut(big, 1)
+	println(f"depth {depth(small)}")
+
+	let shape = Shape::Wrap { inner: Shape::Wrap { inner: Shape::Empty, size: 2 }, size: 3 }
+	println(f"sizes {sizes(shape)}")
+
+	// Built and dropped in a turn of a loop.
+	let mut total = 0
+	for i in 0..<3 {
+		let turn = Tree::Node(Tree::Node(Tree::Leaf, leaf(i == 1)), Tree::Leaf)
+		total += depth(turn)
+	}
+	println(f"total {total}")
+}

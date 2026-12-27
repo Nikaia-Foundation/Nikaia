@@ -2,10 +2,11 @@
 # ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
-index 870
-overflow 909
+index 829
+overflow 886
 division 3
 pub-field 0
+file ast.nika 0 1 0 0
 file bounds_body.nika 0 13 0 0
 file bounds_derived.nika 13 27 0 0
 file bounds_frame.nika 2 1 0 0
@@ -15,8 +16,8 @@ file bounds_reasons.nika 0 1 0 0
 file bounds_report.nika 1 3 0 0
 file bounds_rules.nika 9 16 0 0
 file bounds_shape.nika 0 1 0 0
-file bounds_walk.nika 98 132 2 0
-file buffers.nika 2 1 0 0
+file bounds_walk.nika 98 134 2 0
+file buffers.nika 2 2 0 0
 file build_eval.nika 11 0 0 0
 file cexport.nika 24 0 0 0
 file cexport_java.nika 28 21 0 0
@@ -24,7 +25,7 @@ file cexport_mirror.nika 2 0 0 0
 file cexport_model.nika 1 1 0 0
 file cexport_node.nika 16 0 0 0
 file cexport_python.nika 15 0 0 0
-file check_arguments.nika 13 6 0 0
+file check_arguments.nika 8 6 0 0
 file check_arith.nika 2 5 0 0
 file check_arm_leaves.nika 5 3 0 0
 file check_attributes.nika 0 1 0 0
@@ -44,7 +45,7 @@ file check_core_leaves.nika 1 0 0 0
 file check_core_method.nika 1 0 0 0
 file check_core_ops.nika 2 2 0 0
 file check_core_places.nika 4 3 0 0
-file check_core_stmt.nika 20 28 0 0
+file check_core_stmt.nika 20 27 0 0
 file check_crossings.nika 1 0 0 0
 file check_declared.nika 1 3 0 0
 file check_decls.nika 2 0 0 0
@@ -57,7 +58,7 @@ file check_items.nika 1 0 0 0
 file check_lambdas.nika 1 0 0 0
 file check_may_fail.nika 1 0 0 0
 file check_name_in_text.nika 0 2 0 0
-file check_narrow.nika 6 2 0 0
+file check_narrow.nika 5 2 0 0
 file check_numbers3.nika 1 0 0 0
 file check_numbers4.nika 3 7 0 0
 file check_overflow.nika 1 0 0 0
@@ -77,7 +78,7 @@ file check_walks.nika 3 2 0 0
 file check_widen.nika 2 1 0 0
 file check_words.nika 1 1 0 0
 file comptime_driver.nika 0 8 0 0
-file comptime_tree.nika 10 2 0 0
+file comptime_tree.nika 9 2 0 0
 file constructs.nika 0 1 0 0
 file copy_run.nika 15 8 0 0
 file crossing.nika 1 0 0 0
@@ -90,7 +91,7 @@ file emit_core_below.nika 3 3 0 0
 file emit_core_calls.nika 10 1 0 0
 file emit_core_flow.nika 1 5 0 0
 file emit_core_leaves.nika 0 4 0 0
-file emit_core_match.nika 1 27 0 0
+file emit_core_match.nika 1 26 0 0
 file emit_core_places.nika 0 4 0 0
 file emit_core_reads.nika 2 14 0 0
 file emit_expr.nika 0 1 0 0
@@ -111,21 +112,21 @@ file escapes.nika 3 2 0 0
 file findings.nika 1 0 0 0
 file fix.nika 6 1 0 0
 file fixed.nika 4 2 0 0
-file fmt.nika 40 32 0 0
+file fmt.nika 32 31 0 0
 file fold_bound.nika 0 8 0 0
 file foreign.nika 0 3 0 0
 file grammar_decode.nika 5 1 0 0
 file integers.nika 0 7 0 0
-file keeps.nika 5 6 0 0
+file keeps.nika 4 6 0 0
 file ledger.nika 4 3 0 0
 file ledger_defaults.nika 5 0 0 0
 file ledger_items.nika 4 1 0 0
 file locks.nika 0 1 0 0
 file lsp.nika 0 6 0 0
-file maps.nika 12 1 0 0
+file maps.nika 9 1 0 0
 file migrate_print_throws.nika 10 10 0 0
 file migrate_views3.nika 30 13 0 0
-file modules.nika 15 8 0 0
+file modules.nika 13 4 0 0
 file named_steps.nika 5 0 0 0
 file node_numbers.nika 0 1 0 0
 file order.nika 1 3 0 0
@@ -141,9 +142,9 @@ file paths.nika 1 1 0 0
 file project_batch.nika 1 4 0 0
 file project_check.nika 0 31 0 0
 file project_drive.nika 4 4 0 0
-file project_features.nika 28 14 0 0
-file project_members.nika 4 2 0 0
-file project_tests.nika 9 7 0 0
+file project_features.nika 21 14 0 0
+file project_members.nika 3 2 0 0
+file project_tests.nika 5 6 0 0
 file proofs_answers.nika 1 17 0 0
 file prove_run.nika 0 1 0 0
 file prove_terms.nika 1 0 0 0
@@ -161,9 +162,9 @@ file specbook.nika 0 4 0 0
 file spelling.nika 9 7 0 0
 file sync.nika 0 1 0 0
 file sysroot_cache.nika 8 0 0 0
-file sysroot_package.nika 14 28 0 0
+file sysroot_package.nika 8 10 0 0
 file template.nika 5 4 0 0
-file tether.nika 3 3 0 0
+file tether.nika 2 2 0 0
 file text_tiers.nika 15 33 0 0
 file threads.nika 0 3 0 0
 file throws.nika 3 1 0 0
@@ -174,6 +175,6 @@ file trust.nika 12 2 0 0
 file ty.nika 3 1 0 0
 file type_rules.nika 1 0 0 0
 file types.nika 1 0 0 0
-file view_changes.nika 11 0 0 0
+file view_changes.nika 10 0 0 0
 file views.nika 1 18 0 0
 file wait_order.nika 5 2 0 0

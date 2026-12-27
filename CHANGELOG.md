@@ -8,6 +8,39 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1851] — 2026-12-27
+
+**A struct literal lends and keeps as a call does; a Shared value has one count over a package's files**
+- A struct literal keeps the inner local it lends, as a call does (#5140, #5190); a field by its name alone and a `with` lend as the written-out literal does (#4862, #4864, #4865), and the shorthand is refused after a move as the written-out field is (#4940).
+- A `Shared` field has one count over the files of a package, through a keep, a task and a handle a call hands back (#5447, #5602).
+- Views: a whole list or array assigned to a view of a run is lent (#5061); a list literal under a declared list of views lends its elements (#4984), and a list of views filled by a method keeps what it views (#4982); a value may get another name or an empty value while a view of it is read (#4942, #4941).
+- What leaves a function: a text given to a `ref String` field, an optional local put into a ref field and a payload an arm binds travel with the returned value (#4871, #4872, #5198, #5200, #5292, #5294).
+- Moves and keeps: a text moves into a struct while its bytes are read (#4866), a struct lent into several values is no hand-over (#4863), a part of a part leaves its parameter kept and one that copies keeps none (#4867, #4868), the bytes of an optional text are kept on every way out (#4869), a match steps along a list of a recursive type (#4875).
+- Lambdas: a typed one that is only called runs in place (#4870); one bound by an untyped `let` and kept as a function value that may pause is called by its own name, NK2202 in a `sync` function (#5663).
+- A struct literal may be read at the head of a `match`, `if`, `while` or `for`, and a failing `?.` call reaches its `catch` (#5063); a `comptime` may run a grammar in any function, method or test (#5014); a variant without values in a boxed field needs no box (#4768).
+- `nikaia check --reuse` shows which functions reuse the memory of what they consume (#4762).
+
+## [0.0.1850] — 2026-12-27
+
+**The compiler itself builds in minutes again; code read out of values, sets and trait methods fit where they were internal errors**
+- A container's size walk stays a function of its own, so an optimized build of the compiler no longer spends 20 minutes in one part of it (#5747).
+- A `sync` function calls code read out of a list, a map, a field or a call's result (#5660); a call through code whose type cannot fail no longer makes its caller fail (NK2605, #5650).
+- A trait method takes a struct from its caller only where an impl keeps it past the call (#5651, #5529); an impl that keeps code its trait lends is refused with NK1264, as for data (#5580).
+- `xs[i].field ?? made()` lends the field where the answer is only read, and is NK1131 where it is kept (#4627).
+- A set takes its element type from the first `insert`, `contains` or `remove` that says one; one nothing types is NK1153 (#4614). An argument is held to the type a call's brackets name for its parameter: NK1102, or into its `T?` (#5568).
+- Text tiers: a list or a map put into a field by the shorthand is linked to it as by its name written out; text read out of a container of views is a view where the container was made empty or is lent; a view of an f-string kept in a `let` holds the text first (#4608).
+- A failed typed read says where in the value it failed, `at $.contacts[0].mail` (#2495); a benchmark counts a typed JSON read against serde_json (#2498).
+
+## [0.0.1849] — 2026-12-27
+
+**More bounds proved across files and inside lambdas; a field that holds a view takes what a match or ?? lends**
+- A call inside a lambda proves its callee's bounds, and the indexes inside a lambda are proved from what holds where it is made (#5218); a list keeps its proved length over a call of a function in another file that only writes its elements (#5217).
+- An index is no longer proved by the function whose name a code parameter happens to have (#5217).
+- A field that holds a view takes `o ?? b` and what a `match` arm binds, each lent out of its place (#5212, #5214).
+- A lambda bound by a `let` takes what it captures at that `let`; a read in between is NK2101 at the read (#5545). A lambda that hands back a view of what it made is refused with NK1104 at the value (#5489).
+- A `catch` handler that reads `error` and then pauses keeps it across the pause, in a `for` loop's own `catch` too (#5333).
+- `nikaia test` no longer fails now and then with "the settings disagree" where a `pub` function names a private type (#5625).
+
 ## [0.0.1848] — 2026-12-27
 
 **Checking a package takes half the time; recursions run as loops or on a stack that grows**

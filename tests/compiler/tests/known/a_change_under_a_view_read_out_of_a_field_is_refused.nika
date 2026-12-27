@@ -1,0 +1,17 @@
+// Known defect: Changing a value under a view read out of another view's field ends in NK1343 instead of NK2305 (#5141)
+
+struct Tree {
+	n: i64,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn main() throws {
+	let mut a = Tree { n: 1 }
+	let v = View { t: a }
+	let w = View { t: v.t }
+	a.n = 5
+	println(w.t.n)
+}

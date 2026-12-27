@@ -35,12 +35,12 @@ exit 0, steps run: 25, on origin: nothing
   clippy with -j: 1
 == a name with the hour
 QUEUE-MERGED one <lane one> (already in HEAD): 0 reports
-PACKAGE <package 24.12: regenerate the expected output, the logic ledgers and the badges> was found green by the whole check before: not checked again
+PACKAGE <package 24.12: regenerate the expected output, the logic ledgers and the badges> was found green by the package's check before: not checked again
 PACKAGE-GREEN 24.12-11h <package 24.12: regenerate the expected output, the logic ledgers and the badges>: not pushed (--no-push)
 exit 0, steps run: 0, on origin: nothing
 == again, with the push
 QUEUE-MERGED one <lane one> (already in HEAD): 0 reports
-PACKAGE <package 24.12: regenerate the expected output, the logic ledgers and the badges> was found green by the whole check before: not checked again
+PACKAGE <package 24.12: regenerate the expected output, the logic ledgers and the badges> was found green by the package's check before: not checked again
 PACKAGE-PUSHED 24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>: queue/24.12, checked/24.12 and checked-at/24.12
 exit 0, steps run: 0, on origin: checked-at/24.12 <checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>> checked/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges> queue/24.12 <package 24.12: regenerate the expected output, the logic ledgers and the badges>
 the mark: checked package <package 24.12: regenerate the expected output, the logic ledgers and the badges> <base>
@@ -78,7 +78,7 @@ PACKAGE <Merge develop into the package> green, the whole check
 PACKAGE-WAITS 24.12 <Merge develop into the package>: green, but the push was refused: refused: checked-at/24.12 (hook declined), checked/24.12 (atomic push failure), queue/24.12 (atomic push failure)
 exit 3, steps run: 25, on origin: checked-at/24.12 <checked package <repair> <base>> checked/24.12 <repair> queue/24.12 <repair>
 == again, green before
-PACKAGE <Merge develop into the package> was found green by the whole check before: not checked again
+PACKAGE <Merge develop into the package> was found green by the package's check before: not checked again
 PACKAGE-PUSHED 24.12 <Merge develop into the package>: queue/24.12, checked/24.12 and checked-at/24.12
 exit 0, steps run: 0, on origin: checked-at/24.12 <checked package <Merge develop into the package> <beside 1>> checked/24.12 <Merge develop into the package> queue/24.12 <Merge develop into the package>
 == a conflict in a source file
@@ -103,3 +103,25 @@ built: 4 packages, the expected output: expected
 == the branch is not HEAD's
 PACKAGE-REFUSED 24.12: queue/24.12 is at <Merge queue/three into develop>, which HEAD does not hold; merge it or take another name
 exit 2, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+== a script, its test and documents
+PACKAGE 24.12-2 <a script>: the scripts check
+PACKAGE <a script> green, the scripts check
+PACKAGE-GREEN 24.12-2 <a script>: not pushed (--no-push)
+exit 0, steps run: 6, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+cargo build -q --profile fast -p nikaia
+cargo build -q --profile fast -p nikaia
+nikaia run scripts/pre-push.nika -- push --since refs/remotes/origin/develop --only badges,version,lowered-digest,derived,walk-version
+nikaia run scripts/check-adr-refs.nika
+nikaia test --filter tool --filter lowered_digest_names_its_set --filter tool_runs --filter agent_ --filter batch_ --filter drive_
+nikaia run scripts/warnings.nika -- scripts/tool.nika tests/compiler/tests/tool_runs.nika
+== the script's test red
+PACKAGE 24.12-2 <the script again>: the scripts check
+LOCAL RED nikaia test of the changed tests, scripts and areas
+PACKAGE-RED 24.12-2 <the script again>: nikaia test of the changed tests, scripts and areas
+exit 1, steps run: 6, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>
+== a file of a package deleted beside it
+QUEUE regenerated: nothing changed
+PACKAGE 24.12-2 <package 24.12-2: regenerate the expected output, the logic ledgers and the badges>: the whole check
+PACKAGE <package 24.12-2: regenerate the expected output, the logic ledgers and the badges> green, the whole check
+PACKAGE-GREEN 24.12-2 <package 24.12-2: regenerate the expected output, the logic ledgers and the badges>: not pushed (--no-push)
+exit 0, steps run: 26, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked/24.12 <Merge queue/three into develop> queue/24.12 <Merge queue/three into develop>

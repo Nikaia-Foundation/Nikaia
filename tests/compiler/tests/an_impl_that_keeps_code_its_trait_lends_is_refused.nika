@@ -1,0 +1,37 @@
+// #5580, ADR-views-v5 D2: a trait's signature fixes `keep` for every
+// implementation, for code as for data. `Keep` stores the function it is
+// handed, where `H` lends it: NK1264 at `known`. `Hand`, which puts it into a
+// list the caller sent, keeps it as well. `Run`, which only calls it, is
+// accepted.
+trait H {
+	fn ask(mut self, known: fn(i64) -> i64 sync) -> i64 sync
+}
+
+struct Keep { held: Vec[fn(i64) -> i64 sync] }
+impl H for Keep {
+	fn ask(mut self, known: fn(i64) -> i64 sync) -> i64 sync {
+		self.held.push(known)
+		return self.held.len()
+	}
+}
+
+struct Run { base: i64 }
+impl H for Run {
+	fn ask(mut self, known: fn(i64) -> i64 sync) -> i64 sync { return known(self.base) }
+}
+
+trait Into { fn put(self, known: fn(i64) -> i64 sync, mut out: Vec[fn(i64) -> i64 sync]) sync }
+
+struct Hand { n: i64 }
+impl Into for Hand {
+	fn put(self, known: fn(i64) -> i64 sync, mut out: Vec[fn(i64) -> i64 sync]) sync {
+		out.push(known)
+	}
+}
+
+fn main() throws {
+	let mut k = Keep { held: [] }
+	println(k.ask(fn(x) { x + 1 }))
+	let mut r = Run { base: 1 }
+	println(r.ask(fn(x) { x + 1 }))
+}

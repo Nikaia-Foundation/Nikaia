@@ -49,6 +49,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_value_among_views(&mut self, made: &Ty, span: &Span) {
+        let name = made.text();
+        self.findings.push(check_refusal("NK1154", span, format!("This list is declared to hold views of `{}`, but one element is a `{}` made here, which nothing else holds.", name, name), vec![String::from("A view needs a value that lives on beside the list.")], Some(String::from("Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn an_empty_list_with_no_element_type(&mut self, name: &str, span: &Span) {
         if self.flow.empty_nulls.contains(&(span.start as i64)) {
             self.a_null_with_no_type(name, span);
@@ -60,15 +66,20 @@ impl CheckState {
             None => None,
         }, || "".into());
         let is_one = if hull == "" { "is" } else { "holds" };
-        let what = if is_map { "a map" } else { "an empty list" };
-        let short = if is_map { "map" } else { "list" };
-        let bare = if is_map { "collections::HashMap[String, i64]" } else { "Vec[i64]" };
-        let empty = if is_map { "collections::HashMap()" } else { "[]" };
-        let listed = if hull == "" { nikaia_std::either_text::either(bare) } else { nikaia_std::either_text::either(format!("{}[{}]", hull, bare)) };
-        let made = if hull == "" { nikaia_std::either_text::either(empty) } else { nikaia_std::either_text::either(format!("{}({})", hull, empty)) };
+        let made_as: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.empty_types, &(span.start as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        let is_set = a_set_type(&made_as);
+        let what = if is_map { "a map" } else if is_set { "a set" } else { "an empty list" };
+        let short = if is_map { "map" } else if is_set { "set" } else { "list" };
+        let bare = if is_map { format!("collections::{}[String, i64]", made_as) } else if is_set { format!("collections::{}[i64]", made_as) } else { String::from("Vec[i64]") };
+        let empty = if is_map || is_set { format!("collections::{}()", made_as) } else { String::from("[]") };
+        let listed = if hull == "" { nikaia_std::either_text::either(&bare) } else { nikaia_std::either_text::either(format!("{}[{}]", hull, bare)) };
+        let made = if hull == "" { empty } else { format!("{}({})", hull, empty) };
         let meant = if is_map { "the types you mean" } else { "the element type you mean" };
         let first = if is_map { "entry" } else { "element" };
-        let note: String = if is_map { String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.") } else { String::from("An empty list gets its element type from how it's used, and it isn't used here.") };
+        let note: String = if is_map { String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.") } else if is_set { String::from("A set gets its element type from what is put into it or looked up in it, and nothing here says one.") } else { String::from("An empty list gets its element type from how it's used, and it isn't used here.") };
         if self.flow.taken_apart.contains(&(span.start as i64)) {
             let part = if name == "_" { String::from("The part `_` drops") } else { format!("`{}`", name) };
             self.findings.push(check_refusal("NK1153", span, format!("{} is {}, and nothing says what it holds.", part, what), vec![note], Some(format!("Give the {} a first {}, or bind the tuple to one name and write its type on that `let`, with `{}` (or {}) for the {}.", short, first, bare, meant, short))));

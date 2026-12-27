@@ -1,0 +1,24 @@
+// Known defect: a `catch` handler that reads `error` and then calls code handed in draws NK1343 (#5333)
+enum E { Bad }
+
+impl Error for E {
+	fn message(ref self) -> String { return "bad" }
+}
+
+fn t(n: i64) -> i64 throws {
+	if n > 5 { throw E::Bad }
+	return n
+}
+
+fn twice(f: fn(i64) -> i64 throws) -> i64 throws {
+	let x = f(9) catch {
+		println(error.message())
+		f(2)
+	}
+	return x + 1
+}
+
+fn main() throws {
+	let f: fn(i64) -> i64 throws = t
+	println(twice(f))
+}

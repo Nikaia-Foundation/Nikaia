@@ -1,0 +1,14 @@
+// Known defect: a field of a list's element before `??` with a call as the fallback is an internal compiler error (#4627)
+struct Row {
+	cells: Vec[i64]?,
+}
+
+fn spare() -> Vec[i64] {
+	return [2, 3]
+}
+
+fn main() throws {
+	let rows = [Row { cells: [1] }]
+	let cells = rows[0].cells ?? spare()
+	println(cells.len())
+}

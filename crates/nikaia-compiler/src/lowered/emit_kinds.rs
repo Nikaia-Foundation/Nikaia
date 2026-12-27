@@ -255,23 +255,24 @@ pub struct EmitFlow {
     pub breaks_to: i64,
     pub subject_copies: bool,
     pub returns_out: bool,
+    pub looks: bool,
     pub value_to: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitFlow {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.can_throw) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.caught_named) + nikaia_std::__nikaia_deep_size!(self.in_a_place) + nikaia_std::__nikaia_deep_size!(self.arms_are_statements) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.handled_here) + nikaia_std::__nikaia_deep_size!(self.in_lambda) + nikaia_std::__nikaia_deep_size!(self.widen) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.in_loop) + nikaia_std::__nikaia_deep_size!(self.breaks_to) + nikaia_std::__nikaia_deep_size!(self.subject_copies) + nikaia_std::__nikaia_deep_size!(self.returns_out) + nikaia_std::__nikaia_deep_size!(self.value_to)
+        nikaia_std::__nikaia_deep_size!(self.can_throw) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.caught_named) + nikaia_std::__nikaia_deep_size!(self.in_a_place) + nikaia_std::__nikaia_deep_size!(self.arms_are_statements) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.handled_here) + nikaia_std::__nikaia_deep_size!(self.in_lambda) + nikaia_std::__nikaia_deep_size!(self.widen) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.in_loop) + nikaia_std::__nikaia_deep_size!(self.breaks_to) + nikaia_std::__nikaia_deep_size!(self.subject_copies) + nikaia_std::__nikaia_deep_size!(self.returns_out) + nikaia_std::__nikaia_deep_size!(self.looks) + nikaia_std::__nikaia_deep_size!(self.value_to)
     }
 }
 
 impl EmitFlow {
-    pub fn plain() -> EmitFlow { EmitFlow { can_throw: false, caught: false, caught_named: false, in_a_place: false, arms_are_statements: false, statement: -1, handled_here: false, in_lambda: false, widen: false, inferred: false, in_loop: false, breaks_to: -1, subject_copies: false, returns_out: false, value_to: -1 } }
+    pub fn plain() -> EmitFlow { EmitFlow { can_throw: false, caught: false, caught_named: false, in_a_place: false, arms_are_statements: false, statement: -1, handled_here: false, in_lambda: false, widen: false, inferred: false, in_loop: false, breaks_to: -1, subject_copies: false, returns_out: false, looks: false, value_to: -1 } }
     pub(crate) fn inside_a_loop(self) -> EmitFlow { EmitFlow { in_loop: true, ..self } }
     pub fn guarded(self) -> EmitFlow { EmitFlow { caught: true, ..self } }
     pub(crate) fn joined_here(self) -> EmitFlow { EmitFlow { caught: true, handled_here: true, ..self } }
     pub fn place(self) -> EmitFlow { EmitFlow { in_a_place: true, ..self } }
     pub fn handling(self, named: bool) -> EmitFlow { EmitFlow { caught_named: named, ..self } }
-    pub(crate) fn at(self, statement: i64) -> EmitFlow { EmitFlow { statement: statement, ..self } }
+    pub(crate) fn at(self, statement: i64) -> EmitFlow { EmitFlow { statement, ..self } }
     pub(crate) fn refused_at(&self) -> Option<i64> {
         if self.statement < 0 { return None; }
         Some(self.statement)
@@ -288,6 +289,8 @@ pub struct EmitScope {
     pub caught_sum: Option<String>,
     pub caught_member: Option<String>,
     pub caught_boxed: Vec<String>,
+    pub caught_slot: i64,
+    pub caught_name: String,
     pub bound: String,
     pub changed: Vec<winnow_grammar::Symbol>,
     pub tasks_channel: String,
@@ -298,11 +301,11 @@ pub struct EmitScope {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitScope {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with)
+        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.caught_slot) + nikaia_std::__nikaia_deep_size!(self.caught_name) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with)
     }
 }
 
 impl EmitScope {
-    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] } }
+    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], caught_slot: 0, caught_name: String::from(""), bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] } }
 }
 

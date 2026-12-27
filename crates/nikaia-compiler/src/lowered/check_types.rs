@@ -38,7 +38,7 @@ pub(crate) fn a_view_of_type(inner: &Ty) -> Option<Ty> {
         Ty::Nullable(held) => {
             let held = nikaia_std::boxed::open(held);
             let viewed = match a_view_of_type(held) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(Ty::Nullable(nikaia_std::block::Boxed::new(viewed)))
+            Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(viewed)))
         },
         Ty::Pointed { .. } => if inner.is_a_view() { Some(inner.clone()) } else { None },
         Ty::Unknown => Some(Ty::Unknown),
@@ -457,6 +457,11 @@ pub(crate) fn wholly_known(ty: &Ty) -> bool {
 pub(crate) fn a_map_type(name: &str) -> bool {
     let last = type_last_segment(name);
     last == "HashMap" || last == "BTreeMap" || last == "Map"
+}
+
+pub(crate) fn a_set_type(name: &str) -> bool {
+    let last = type_last_segment(name);
+    last == "HashSet" || last == "BTreeSet"
 }
 
 pub(crate) fn is_a_literal_other_than(expr: &Expr, kind: &str) -> bool {

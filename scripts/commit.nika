@@ -1,7 +1,17 @@
-// The commit from the report: one message form for every builder.
+// A commit of exactly the named files.
 //
-//     nikaia run scripts/commit.nika -- [--dry-run] [--push] REPORT
+//     nikaia run scripts/commit.nika -- [--dry-run] [--partial FILE] MESSAGE FILE...
+//     nikaia run scripts/commit.nika -- [--dry-run] REPORT
 //
+// **The message form** (owner, 2026-12-27: a builder writes no report fields)
+// is what a builder uses: MESSAGE is the whole commit message (subject, then
+// after an empty line whatever else it says), taken as written, and the files
+// follow. `--partial FILE` is `Partial:` below. Nothing is written but the
+// commit and, where `NIKAIA_COMMITS` names a file (`agent.nika` sets it for a
+// run), its sha as a line there, from which `agent.nika` writes the report's
+// `Pushed:`, `Commit:` and `Files:`.
+//
+// **The report form** takes the message from the fields of a report.
 // REPORT is `<brief>.report.md` with `Files:` (paths, space-separated) and
 // `Commit:` (subject), plus `Changelog:`, and optionally `Body:` (one paragraph after the subject) and any
 // number of `Fixes: #N[, #M]` and `Part: #N` lines (#3646). REPORT lies below
@@ -14,10 +24,9 @@
 // and leaves the commit local: it writes `Pushed: local <sha>` into the report
 // and prints `committed <sha8> local` (owner, 2026-10-31: the driver runs the
 // whole suite on builders' commits and pushes them when it is green).
-// `--push` also pushes `origin develop` fast-forward only (no rebase), writes
-// `Pushed: <sha>` (or `rejected`) and prints `committed <sha8> pushed|rejected`;
-// a rejected push prints `PUSH REJECTED <sha>` first. `--dry-run` prints the
-// message only.
+// It never pushes: only a checked package reaches `develop`. An option it does
+// not know, `--push` too, is refused before anything is committed.
+// `--dry-run` prints the message only.
 //
 // **Only the listed files** (#1792): the commit is made through a private
 // index read from HEAD (`GIT_INDEX_FILE`), so a file another agent staged is
@@ -421,36 +430,65 @@ fn commit_report_root(path: String) -> fs::Root {
     return fs::Root::Dir(".")
 }
 
+// Adds SHA to the run's list of commits (`NIKAIA_COMMITS`), once.
+fn commit_record(sha: String) throws {
+    let list = env::var("NIKAIA_COMMITS") ?? ""
+    if list == "" { return }
+    let before = if fs::exists(list, fs::Root::Anywhere) { fs::read_to_string(list, fs::Root::Anywhere) } else { "" }
+    if before.contains(sha) { return }
+    fs::write(list, fs::Root::Anywhere, f"{before}{sha}\n")
+}
+
 fn main() throws {
     let mut args: Vec[String] = []
     for a in cli::args() { args.push(a) }
     let mut dry = false
-    let mut push = false
-    let mut path: String = ""
-    for i in 1..<args.len() {
+    let mut parts: Vec[String] = []
+    let mut words: Vec[String] = []
+    let mut i = 1
+    while i < args.len() {
         if args[i] == "--dry-run" {
             dry = true
-        } else if args[i] == "--push" {
-            push = true
+        } else if args[i] == "--partial" && i + 1 < args.len() {
+            parts.push(args[i + 1].clone())
+            i += 1
+        } else if args[i].starts_with("--") {
+            println(f"REFUSED: no option {args[i]}; this script commits locally and never pushes (a package goes to its queue branch, docs/supervisor.md)")
+            process::exit(2)
         } else {
-            path = args[i].clone()
+            words.push(args[i].clone())
         }
+        i += 1
     }
-    if path == "" {
-        println("usage: nikaia run scripts/commit.nika -- [--dry-run] [--push] REPORT")
+    // A message and at least one file, else one REPORT.
+    let direct = words.len() > 1 || (words.len() == 1 && parts.len() > 0)
+    if words.len() == 0 {
+        println("usage: nikaia run scripts/commit.nika -- [--dry-run] [--partial FILE] MESSAGE FILE...")
+        println("       nikaia run scripts/commit.nika -- [--dry-run] REPORT")
         println(commit_where_reports())
         process::exit(2)
     }
+    let path = if direct { "" } else { words[0].clone() }
     let place = commit_report_root(path)
-    let report = fs::read_to_string(path, place) catch {
-        println(f"REFUSED: cannot read the report {path}: {error.message()}")
-        println(commit_where_reports())
-        process::exit(1)
+    let report = if direct { "" } else {
+        fs::read_to_string(path, place) catch {
+            println(f"REFUSED: cannot read the report {path}: {error.message()}")
+            println(commit_where_reports())
+            process::exit(1)
+        }
+    }
+    let msg = if direct { words[0].trim().clone() } else { commit_message(report) }
+    let subject = if direct { msg.split("\n").collect()[0].trim().clone() } else { commit_field(report, "Commit:") }
+    let mut named: Vec[String] = []
+    for f in commit_field(report, "Files:").split(" ") { named.push(f.clone()) }
+    for f in words.iter().skip(1) { named.push(f.clone()) }
+    for f in commit_field(report, "Partial:").split(" ") {
+        parts.push(f.clone())
     }
     let mut files: Vec[String] = []
     // A listed path reaches git as an argument, so one that reads as an
     // option is refused (ADR-raw-sinks-1 D18).
-    for f in commit_field(report, "Files:").split(" ") {
+    for f in named {
         if f == "" { continue }
         if !process::is_operand(f) {
             println(f"REFUSED: {f} reads as an option, not as a path")
@@ -459,7 +497,7 @@ fn main() throws {
         files.push(f.clone())
     }
     let mut partial: Vec[String] = []
-    for f in commit_field(report, "Partial:").split(" ") {
+    for f in parts {
         if f == "" || f == "none" { continue }
         if !process::is_operand(f) {
             println(f"REFUSED: {f} reads as an option, not as a path")
@@ -467,18 +505,21 @@ fn main() throws {
         }
         partial.push(f.clone())
     }
-    if (files.len() == 0 && partial.len() == 0) || commit_field(report, "Commit:") == "" {
-        println("REFUSED: the report has no Files: or Commit:")
+    if (files.len() == 0 && partial.len() == 0) || subject == "" {
+        println(if direct { "REFUSED: the commit message is empty" } else { "REFUSED: the report has no Files: or Commit:" })
         process::exit(1)
     }
     let why = commit_check(files, partial)
-    let earlier = if why == "" { "" } else { commit_earlier(commit_field(report, "Commit:"), files, partial) }
+    let earlier = if why == "" { "" } else { commit_earlier(subject, files, partial) }
     if !process::is_operand(earlier) {
         println(f"REFUSED: git named the earlier commit {earlier}, which reads as an option")
         process::exit(1)
     }
     if earlier != "" {
-        if !dry { commit_put_pushed(place, path, report, f"local {earlier}") }
+        if !dry {
+            commit_record(earlier)
+            if !direct { commit_put_pushed(place, path, report, f"local {earlier}") }
+        }
         println(f"already committed {commit_git(["rev-parse", "--short=8", earlier.clone()])} local")
         return
     }
@@ -490,7 +531,6 @@ fn main() throws {
     changed.extend(partial.clone())
     let note = commit_unmarked_rules(report, changed)
     if note != "" { println(note) }
-    let msg = commit_message(report)
     let others = commit_others(files, partial)
     let reviewed = commit_reviewed(files, partial)
     if dry {
@@ -499,7 +539,7 @@ fn main() throws {
             println("hunks of the listed sources (each must be yours: a file with another agent's hunk goes under Partial: with only yours staged):")
             for h in hunks { println(h) }
         }
-        commit_put_field(place, path, report, "Reviewed:", reviewed)
+        if !direct { commit_put_field(place, path, report, "Reviewed:", reviewed) }
         if files.len() > 0 { println(f"git add {files.join(" ")}") }
         if partial.len() > 0 { println(f"staged hunks of {partial.join(" ")}") }
         if others.len() > 0 { println(f"left staged, not committed: {others.join(" ")}") }
@@ -564,13 +604,7 @@ fn main() throws {
     if others.len() > 0 { println(f"left staged, not committed: {others.join(" ")}") }
     let sha = commit_git(["rev-parse", "HEAD"])
     let short = commit_git(["rev-parse", "--short=8", "HEAD"])
-    if !push {
-        commit_put_pushed(place, path, report, f"local {sha}")
-        println(f"committed {short} local")
-        return
-    }
-    let pushed = process::command("git", ["push", "origin", "HEAD:develop"]).run().ok
-    commit_put_pushed(place, path, report, if pushed { sha.clone() } else { "rejected" })
-    if !pushed { println(f"PUSH REJECTED {sha}") }
-    println(f"committed {short} {if pushed { "pushed" } else { "rejected" }}")
+    commit_record(sha)
+    if !direct { commit_put_pushed(place, path, report, f"local {sha}") }
+    println(f"committed {short} local")
 }

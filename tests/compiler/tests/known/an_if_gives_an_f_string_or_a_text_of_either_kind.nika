@@ -1,0 +1,16 @@
+// Known defect: An `if` with an f-string in one branch and the text a function gave in the other is an internal compiler error (NK1343) (#5248)
+
+fn mark(name: String) -> String {
+	if name == "a" {
+		return f"r_{name}"
+	}
+	return name
+}
+
+fn main() throws {
+	for word in ["a", "b"] {
+		let old = mark(word)
+		let shown: String? = if word == "b" { f"<{old}>" } else { old }
+		println(shown ?? "none")
+	}
+}

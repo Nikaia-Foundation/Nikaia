@@ -1360,21 +1360,25 @@ impl CheckState {
 		self.a_handle_pending(name, node, "", false, true, taken)
 	}
 
-	/// `P { a }` over a handle, which no read stands for: the struct literal
-	/// `node` and its field `name`.
+	/// `P { a }` over a handle: the struct literal `node` and its field
+	/// `name`, read under `key` (`field_key`). That read is its own, so only
+	/// one made after it is a later use.
 	fn a_handle_stored_by_name(
 		ref mut self,
 		name: String,
 		ty: ref Ty,
 		node: i64,
+		key: i64,
 		whole: ref Span,
 	) sync {
+		let found = self.flow.read_index.get((key, whole.start as i64)) ?? return
+		let seq = self.reads_on_paths.get(found)?.seq ?? return
 		let taken = CheckTaken {
 			path: name.clone(),
 			ty: ty.clone(),
 			from: whole.start as i64,
 			at: whole.end as i64,
-			seq: -1,
+			seq: seq,
 			choices: self.branch.clone(),
 			until: null,
 			to: "",
@@ -3986,7 +3990,7 @@ pub fn a_taking_text_walk(
 	if !owned {
 		return false
 	}
-	return a_walked_name_handed_whole(words, kept, bindings, body)
+	return a_walked_name_handed_whole(words, kept, bindings, body, collections::BTreeSet())
 }
 
 /// **The parameters each function of the file keeps, by their positions**
@@ -4084,7 +4088,7 @@ fn kept_params_found(
 				if arg.mutable || arg.ty.is_view || now.contains(at) {
 					continue
 				}
-				if a_name_handed_on(words, kept, [arg.name], body, false) {
+				if a_name_handed_on(words, kept, [arg.name], body, false, collections::BTreeSet()) {
 					now.push(at)
 				}
 			}
@@ -4107,14 +4111,16 @@ fn kept_params_found(
 /// #3811): the loop takes the element and gives away that part of it. A body
 /// that only reads its elements, or lends them (`p.age`, `show(p)`,
 /// `p == q`), is as well served lent, and what it builds from them may view
-/// the list.
+/// the list. Nor does a field in `lending`, which holds a view of what it is
+/// given (`check_core_stmt_lending_fields`, #5140).
 pub fn a_walked_name_handed_whole(
 	words: ref winnow_grammar::InternerContext,
 	kept: ref collections::BTreeMap[String, Vec[i64]],
 	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
+	lending: ref collections::BTreeSet[(i64, String)],
 ) -> bool {
-	return a_name_handed_on(words, kept, bindings, body, true)
+	return a_name_handed_on(words, kept, bindings, body, true, lending)
 }
 
 /// `a_walked_name_handed_whole`, where `returns` says whether a `return`
@@ -4128,6 +4134,7 @@ fn a_name_handed_on(
 	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
 	returns: bool,
+	lending: ref collections::BTreeSet[(i64, String)],
 ) -> bool {
 	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 	for b in bindings {
@@ -4163,12 +4170,16 @@ fn a_name_handed_on(
 			Expr::Tuple(items, _) => items.iter().any(fn(item) {
 				walked_one_of(words, item, names, returns)
 			}),
-			Expr::StructLit { fields, .. } => fields.iter().any(fn(field) {
-				match field.value {
-					null => names.contains(words.resolve(field.name)),
-					value => walked_one_of(words, value, names, returns),
-				}
-			}),
+			Expr::StructLit { fields, .. } => walked_in_a_field(
+				words,
+				node_key(expr),
+				fields,
+				names,
+				returns,
+				lending,
+			),
+			Expr::With { base, fields, .. } => walked_one_of(words, base, names, returns)
+				|| walked_in_a_field(words, node_key(expr), fields, names, returns, lending),
 			else => false,
 		}
 		if handed {
@@ -4306,6 +4317,27 @@ fn walked_names_bound(
 			names.remove(words.resolve(name))
 		}
 	}
+}
+
+/// Whether a field of the literal or `with` at `node` takes one of `names`.
+/// One in `lending` holds a view of what it is given and takes nothing.
+fn walked_in_a_field(
+	words: ref winnow_grammar::InternerContext,
+	node: i64,
+	fields: ref Vec[FieldInit],
+	names: ref collections::BTreeSet[String],
+	returns: bool,
+	lending: ref collections::BTreeSet[(i64, String)],
+) -> bool {
+	return fields.iter().any(fn(field) {
+		if lending.contains((node, words.resolve(field.name).clone())) {
+			return false
+		}
+		return match field.value {
+			null => names.contains(words.resolve(field.name)),
+			value => walked_one_of(words, value, names, returns),
+		}
+	})
 }
 
 /// Whether an argument at one of the positions a callee keeps is one of

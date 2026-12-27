@@ -47,7 +47,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "76.0"
+pub comptime WALK_VERSION: ref String = "92.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -1304,6 +1304,7 @@ fn bp_context(
 	}
 	let tall = tall_types(program, ledgers, words)
 	let mut context = BoundsContext {
+		alone: null,
 		lengths: facts.std_lengths,
 		sized: facts.sized_lengths,
 		char_codes: facts.char_codes,
@@ -1533,7 +1534,9 @@ fn bp_rules_again(
 				rules_held_keep(context, walked.held, walked.held_reads)
 				rules_checked_keep(context, walked.checked)
 				derived_renote(context.around, walked, fresh)
-				let mut part = if fresh { BoundsAllProven::none() } else { parts.get(k)?.clone() ?? BoundsAllProven::none() }
+				let mut part = if fresh { BoundsAllProven::none() } else {
+					parts.get(k)?.clone() ?? BoundsAllProven::none()
+				}
 				bp_add(part, walked)
 				bp_opened(part, walked, context.around.rules_open)
 				parts.insert(k, part)

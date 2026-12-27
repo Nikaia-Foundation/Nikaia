@@ -1,0 +1,56 @@
+// A list assigned to a name declared a view of a run is not changed while the
+// name is used: `NK2305` (ADR-views-v5 D9, D11, #5061), whether the name was
+// `null` before, the assignment stands in a branch, or a choice lent it.
+use std::collections
+
+fn whole() throws {
+	let mut v = [1, 2, 3]
+	let mut q: ref Array[i64]? = null
+	q = v
+	v.push(4)
+	println(f"{q?.len() ?? 0}")
+}
+
+fn in_a_branch() throws {
+	let mut v = [1, 2, 3]
+	let w = [1]
+	let mut q: ref Array[i64] = w
+	if v.len() > 2 {
+		q = v
+	}
+	v.push(4)
+	println(f"{q.len()}")
+}
+
+fn a_cut() throws {
+	let mut v = [1, 2, 3]
+	let mut q: ref Array[i64]? = null
+	q = v[0..]
+	v.push(4)
+	println(f"{q?.len() ?? 0}")
+}
+
+fn chosen() throws {
+	let mut v = [1]
+	let w = [1, 2]
+	let q: ref Array[i64] = if v.len() > 1 { w } else { v }
+	v.push(3)
+	println(f"{q.len()}")
+}
+
+fn of_a_map() throws {
+	let mut m: collections::HashMap[String, Vec[i64]] = collections::HashMap()
+	m.insert("a", [1, 2])
+	let mut q: ref Array[i64]? = null
+	q = m.get("a")
+	m.insert("b", [1])
+	println(f"{q?.len() ?? 0}")
+}
+
+fn main() throws {
+	whole()
+	in_a_branch()
+	a_cut()
+	chosen()
+	of_a_map()
+}

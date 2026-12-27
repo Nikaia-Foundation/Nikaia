@@ -182,8 +182,162 @@ impl CheckState {
 		if nulls == 0 || lent.len() == 0 {
 			return false
 		}
+		// The walk of changes watches what the name looks at (`vc_lent_ways`).
+		self.facts.lent_fields.extend(lent.clone())
 		self.facts.lent_reads.extend(lent)
 		return true
+	}
+
+	/// **What an arm binds out of a place is a part of that place** (ADR-views-v5
+	/// D5, #5214): where a choice goes into a position that holds a view, `x` of
+	/// `match o { Own::One(x) => x, else => a }` is lent out of `o`, so the
+	/// `match` is over a view of `o`. Asked before the choice is walked;
+	/// `check_core_flow_match` lends what it is over. Text is the tiers'.
+	fn parts_a_view_keeps(
+		ref mut self,
+		world: ref CheckWorld,
+		want: ref Ty,
+		value: ref Expr,
+	) sync {
+		let wanted: ref Ty = match want {
+			Ty::Nullable(inner) => inner,
+			else => want,
+		}
+		if !wanted.is_a_view() || is_text_type(wanted) {
+			return
+		}
+		self.parts_handed_on(world, value, collections::BTreeMap(), [])
+	}
+
+	/// `parts_a_view_keeps` of one value: `standing` holds the names arms bind
+	/// out of a place outside the choice, each with the arms it came through,
+	/// and `gone` the names that end within the choice.
+	fn parts_handed_on(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		standing: ref collections::BTreeMap[String, Vec[(i64, i64, String)]],
+		gone: ref Vec[String],
+	) sync {
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				let otherwise = else_branch ?? return
+				self.parts_of_a_block(world, then_branch, standing, gone)
+				self.parts_of_a_block(world, otherwise, standing, gone)
+			},
+			Expr::Block(block, _) => self.parts_of_a_block(world, block, standing, gone),
+			Expr::Match { value: over, arms, .. } => {
+				let root = place_root_of(world, over) ?? ""
+				let through: Vec[(i64, i64, String)] = standing.get(root)?.clone() ?? []
+				let stands = root != ""
+					&& (through.len() > 0
+							|| (!gone.contains(root) && (root == "self" || self.binding(root) != null)))
+				for arm in arms {
+					let mut bound: Vec[String] = []
+					frame_pattern_names(arm.pattern, world.words, bound)
+					let mut within = standing.clone()
+					let mut ended = gone.clone()
+					for name in bound {
+						within.remove(name)
+						if stands {
+							let mut chain = through.clone()
+							chain.push((node_key(over), node_key(arm.body), name.clone()))
+							within.insert(name.clone(), chain)
+						} else {
+							ended.push(name.clone())
+						}
+					}
+					self.parts_handed_on(world, arm.body, within, ended)
+				}
+			},
+			else => {
+				let root = place_root_of(world, value) ?? return
+				let chain = standing.get(root) ?? return
+				let leaf = node_key(value)
+				self.flow.place_parts.insert(leaf)
+				for (over, body, name) in chain {
+					let mut held: Vec[(i64, i64, String)] = self.flow.arm_parts
+						.get(over)
+						?.clone()
+						?? []
+					held.push((leaf, body, name.clone()))
+					self.flow.arm_parts.insert(over, held)
+				}
+			},
+		}
+	}
+
+	/// `parts_handed_on` of a block's value: what its own `let`s bind is gone
+	/// when it ends.
+	fn parts_of_a_block(
+		ref mut self,
+		world: ref CheckWorld,
+		block: ref Block,
+		standing: ref collections::BTreeMap[String, Vec[(i64, i64, String)]],
+		gone: ref Vec[String],
+	) sync {
+		let tail = tail_value_of(block) ?? return
+		let mut within = standing.clone()
+		let mut ended = gone.clone()
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, .. } => {
+					for symbol in names {
+						let name = world.words.resolve(symbol)
+						within.remove(name)
+						ended.push(name.clone())
+					}
+				},
+				else => {},
+			}
+		}
+		self.parts_handed_on(world, tail, within, ended)
+	}
+
+	/// **Whether a view keeps a part an arm of this `match` binds** (#5214): a
+	/// part that is a view already looks elsewhere, and says nothing of the
+	/// place the `match` is over.
+	fn a_match_a_view_keeps(
+		ref mut self,
+		world: ref CheckWorld,
+		over: ref Expr,
+		typed: ref Ty,
+		arms: ref Vec[MatchArm],
+	) -> bool sync {
+		let handed: Vec[(i64, i64, String)] = self.flow.arm_parts.get(node_key(over))?.clone()
+			?? return false
+		let mut kept = false
+		for arm in arms {
+			let body = node_key(arm.body)
+			let parts = check_core_flow_arm_pattern_parts(self, world, arm.pattern, typed, arm.body)
+			for (leaf, of, name) in handed {
+				if of != body || !self.flow.place_parts.contains(leaf) {
+					continue
+				}
+				let a_view = match parts.get(name) {
+					Ty::Nullable(inner) => inner.is_a_view(),
+					null => false,
+					part => part.is_a_view(),
+				}
+				if a_view {
+					self.flow.place_parts.remove(leaf)
+				} else {
+					self.flow.viewed_parts.insert((body, name.clone()))
+					kept = true
+				}
+			}
+		}
+		return kept
+	}
+
+	/// A `match` whose subject could not be lent hands on nothing of it.
+	fn a_match_lends_nothing(ref mut self, over: ref Expr) sync {
+		let handed: Vec[(i64, i64, String)] = self.flow.arm_parts.get(node_key(over))?.clone()
+			?? return
+		for (leaf, body, name) in handed {
+			self.flow.place_parts.remove(leaf)
+			self.flow.viewed_parts.remove((body, name.clone()))
+		}
 	}
 
 	/// **A choice going into a position that holds a view is lent arm by arm**
@@ -192,7 +346,9 @@ impl CheckState {
 	/// is. An arm that is a view already goes in as it is, `null` stays
 	/// `None`. The view the whole is then, or null where the rule has nothing
 	/// to say: an arm makes its value, or names one that is gone when the
-	/// choice ends. Text is the tiers' (ADR-text-representation-v2 D13).
+	/// choice ends. A name an arm binds is a part of the place its `match` is
+	/// over (#5214). **So is `o ?? b` over two places** (#5212): a view of what
+	/// `o` holds, else of `b`. Text is the tiers' (ADR-text-representation-v2 D13).
 	fn lent_choice_viewed(
 		ref mut self,
 		world: ref CheckWorld,
@@ -204,7 +360,11 @@ impl CheckState {
 			Expr::Block(_, _) => true,
 			else => false,
 		}
-		if !a_block && !is_a_choice(value) {
+		let a_coalesce = match value {
+			Expr::Coalesce { .. } => true,
+			else => false,
+		}
+		if !a_block && !a_coalesce && !is_a_choice(value) {
 			return null
 		}
 		let (wanted, optional) = match want {
@@ -215,8 +375,10 @@ impl CheckState {
 			return null
 		}
 		let mut lent: Vec[i64] = []
+		let mut parts: Vec[i64] = []
 		let mut nulls = 0
 		let mut whole: Ty? = null
+		let mut coalesces: Vec[ref Expr] = []
 		let leaves = self.value_leaves(world, value)
 		for leaf in leaves {
 			if ends_in_null(check_peeled(leaf)) {
@@ -224,19 +386,38 @@ impl CheckState {
 				continue
 			}
 			// A block's own value has the type the whole has.
-			let alone = a_block && leaves.len() == 1
-			let ty = self.arm_type_of(leaf) ?? if alone { found.clone() } else { return null }
+			let alone = (a_block || a_coalesce) && leaves.len() == 1
+			let mut ty = self.arm_type_of(leaf) ?? if alone { found.clone() } else { return null }
+			let opened = self.coalesced_places(world, leaf)
+			// A `??` that may still come to `null` is the option of the view.
+			if opened.len() > 0 && optional {
+				match ty {
+					Ty::Nullable(inner) => {
+						nulls += 1
+						ty = inner.clone()
+					},
+					else => {},
+				}
+			}
 			let viewed = a_view_of_type(ty) ?? return null
 			if is_text_type(viewed) || !viewed.fits(wanted) {
 				return null
 			}
 			whole = viewed
+			let a_part = self.flow.place_parts.contains(node_key(leaf))
 			if ty.is_a_view() {
+				if a_part && dotted_path(world, leaf) == place_root_of(world, leaf) {
+					parts.push(node_key(leaf))
+				}
+				continue
+			}
+			if opened.len() > 0 {
+				coalesces.push(leaf)
 				continue
 			}
 			let placed = check_core_places_a_local_lent(self, world, leaf)
 				|| check_core_stmt_element_view(self, world, leaf, ty, want) == 1
-			if !placed || !self.names_what_stands_here(world, leaf) {
+			if !a_part && (!placed || !self.names_what_stands_here(world, leaf)) {
 				return null
 			}
 			// A parameter the function lends is the reference already below.
@@ -248,15 +429,134 @@ impl CheckState {
 		if nulls > 0 && !optional {
 			return null
 		}
+		for one in coalesces {
+			self.a_coalesce_is_viewed(world, one)
+		}
 		// By both: the first writes the `&`, the second tells the walk of changes
 		// what the field looks at (`vc_lent_ways`).
 		self.facts.lent_fields.extend(lent.clone())
+		self.facts.lent_fields.extend(parts)
 		self.facts.lent_reads.extend(lent)
 		// The arms meet as the view, so they do not disagree.
 		for node in self.choice_nodes(world, value) {
 			self.arm_disagreements.remove(node)
 		}
 		return if nulls > 0 { Ty::Nullable(view) } else { view }
+	}
+
+	/// **The places a `??` that may be lent comes to** (ADR-279 D5, #5212): the
+	/// left side and the fallback, or those of the `??` it falls back to. Empty
+	/// where it is not one, or a side of it is gone when the choice ends.
+	fn coalesced_places(ref self, world: ref CheckWorld, value: ref Expr) -> Vec[ref Expr] sync {
+		let (left, fallback) = match value {
+			Expr::Coalesce { value: left, fallback, .. } => (left, fallback),
+			else => return [],
+		}
+		if !self.a_coalesce_waits(value) || !self.names_what_stands_here(world, left) {
+			return []
+		}
+		let mut out: Vec[ref Expr] = [left]
+		match fallback {
+			Expr::Coalesce { .. } => {
+				let rest = self.coalesced_places(world, fallback)
+				if rest.len() == 0 {
+					return []
+				}
+				out.extend(rest)
+			},
+			// A variant that holds nothing is a constant (ADR-279 D7).
+			Expr::Path(_, _) => {},
+			else => {
+				if !self.names_what_stands_here(world, fallback) {
+					return []
+				}
+				out.push(fallback)
+			},
+		}
+		return out
+	}
+
+	/// **A `??` whose answer a view keeps lends both its sides** (#5212), and
+	/// the walk of changes watches each.
+	fn a_coalesce_is_viewed(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		let (left, fallback) = match value {
+			Expr::Coalesce { value: left, fallback, .. } => (left, fallback),
+			else => return,
+		}
+		self.a_pending_coalesce_opened(value)
+		self.facts.lent_fields.insert(node_key(left))
+		match fallback {
+			Expr::Coalesce { .. } => self.a_coalesce_is_viewed(world, fallback),
+			Expr::Path(_, _) => {},
+			// One that may be `null` is opened as the left side is.
+			else => if self.facts.optional_fallbacks.contains(node_key(value)) {
+				self.facts.lent_fields.insert(node_key(fallback))
+			} else {
+				self.a_fallback_is_lent(world, fallback)
+			},
+		}
+	}
+
+	/// **A place after `??` that a view keeps is lent where it stands**: by a
+	/// `&`, which a parameter the function lends is below already.
+	fn a_fallback_is_lent(ref mut self, world: ref CheckWorld, fallback: ref Expr) sync {
+		let key = node_key(fallback)
+		self.facts.lent_fields.insert(key)
+		if self.a_lent_parameter(world, fallback) {
+			self.facts.view_fallbacks.insert(key)
+		} else {
+			self.facts.lent_reads.insert(key)
+		}
+	}
+
+	/// **A choice of whole lists or arrays, under a view of a run, is lent arm
+	/// by arm** (ADR-views-v5 D5, D11, #5061), as `lent_choice_viewed` lends one
+	/// of values of the view's own type. False where an arm makes its value, or
+	/// names one that is gone when the choice ends.
+	fn lent_run_choice(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		want: ref Ty,
+	) -> bool sync {
+		let (run, optional) = match want {
+			Ty::Nullable(inner) => (inner.clone(), true),
+			else => (want.clone(), false),
+		}
+		if slice_element(run) == null || !is_a_choice(value) {
+			return false
+		}
+		let mut lent: Vec[i64] = []
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) {
+				if !optional {
+					return false
+				}
+				continue
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if ty.is_a_view() {
+				if !ty.fits(run) {
+					return false
+				}
+				continue
+			}
+			if !check_core_stmt_a_whole_run_viewed(ty, run)
+				|| !check_arm_is_a_place(leaf)
+				|| !self.names_what_stands_here(world, leaf) {
+				return false
+			}
+			lent.push(node_key(leaf))
+		}
+		if lent.len() == 0 {
+			return false
+		}
+		self.facts.lent_fields.extend(lent.clone())
+		self.facts.lent_reads.extend(lent)
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		return true
 	}
 
 	/// Whether every way `value` comes out is a place this body was lent: a
@@ -683,7 +983,12 @@ impl CheckState {
 				Expr::Variable(name, _) => {
 					let taken = self.part_read(read) != null
 						&& self.flow.given_leaves.contains_key(node_key(read))
-					if !taken && names.contains(world.words.resolve(name)) {
+					// Copied out, it is the value (#4981).
+					let copied = self.facts.copied_bindings.contains((
+						id_of(body) as i64,
+						world.words.resolve(name).clone(),
+					))
+					if !taken && !copied && names.contains(world.words.resolve(name)) {
 						self.flow.lent_part_leaves.insert(node_key(read))
 					}
 				},
@@ -2019,6 +2324,17 @@ fn arm_leaves_a_text_literal(leaf: ref Expr) -> bool {
 	return match check_peeled(leaf) {
 		Expr::LitStr { .. } => true,
 		else => false,
+	}
+}
+
+/// The name a place is read from: `o` of `o`, `o.part` and `o[i].part`; null
+/// where `value` is no place.
+fn place_root_of(world: ref CheckWorld, value: ref Expr) -> String? sync {
+	return match value {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		Expr::Field { base, .. } => place_root_of(world, base),
+		Expr::Index { base, .. } => place_root_of(world, base),
+		else => null,
 	}
 }
 

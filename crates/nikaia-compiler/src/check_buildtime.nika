@@ -119,6 +119,19 @@ impl CheckState {
 		))
 	}
 
+	/// `NK1154` of a declared list of views (ADR-views-v5 D5, #4984): one
+	/// element is a value made in the list, which no name holds.
+	fn a_made_value_among_views(ref mut self, made: ref Ty, span: ref Span) sync {
+		let name = made.text()
+		self.findings.push(check_refusal(
+			"NK1154",
+			span,
+			f"This list is declared to hold views of `{name}`, but one element is a `{name}` made here, which nothing else holds.",
+			["A view needs a value that lives on beside the list."],
+			"Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`.",
+		))
+	}
+
 	/// `NK1153`: an empty list whose element type nothing ever says
 	/// ([ADR-135](../../docs/specification/adr/adr-135.md) D2).
 	///
@@ -144,16 +157,27 @@ impl CheckState {
 		// **What a hull holds** (#3774): the type to write names the hull.
 		let hull: String = self.flow.empty_hulls[span.start as i64]?.clone() ?? ""
 		let is_one = if hull == "" { "is" } else { "holds" }
-		let what = if is_map { "a map" } else { "an empty list" }
-		let short = if is_map { "map" } else { "list" }
-		let bare = if is_map { "collections::HashMap[String, i64]" } else { "Vec[i64]" }
-		let empty = if is_map { "collections::HashMap()" } else { "[]" }
+		// **So is a set** nothing gives an element (D43, #4614).
+		let made_as: String = self.flow.empty_types[span.start as i64]?.clone() ?? ""
+		let is_set = a_set_type(made_as)
+		let what = if is_map { "a map" } else if is_set { "a set" } else { "an empty list" }
+		let short = if is_map { "map" } else if is_set { "set" } else { "list" }
+		let bare = if is_map {
+			f"collections::{made_as}[String, i64]"
+		} else if is_set {
+			f"collections::{made_as}[i64]"
+		} else {
+			"Vec[i64]"
+		}
+		let empty = if is_map || is_set { f"collections::{made_as}()" } else { "[]" }
 		let listed = if hull == "" { bare } else { f"{hull}[{bare}]" }
 		let made = if hull == "" { empty } else { f"{hull}({empty})" }
 		let meant = if is_map { "the types you mean" } else { "the element type you mean" }
 		let first = if is_map { "entry" } else { "element" }
 		let note = if is_map {
 			"A map gets its key and value types from what is written into it, and nothing is written into it here."
+		} else if is_set {
+			"A set gets its element type from what is put into it or looked up in it, and nothing here says one."
 		} else {
 			"An empty list gets its element type from how it's used, and it isn't used here."
 		}

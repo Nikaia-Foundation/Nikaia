@@ -946,13 +946,14 @@ fn a_hand_over_under_a_view_is_nk2305() {
 }
 
 /// D6: `push` keeps its value (`keeps = ["value"]`); the receiver shifts the
-/// index by one.
+/// index by one. `y` is text of its own: a literal is lent to a list of views.
 #[test]
 fn a_push_under_a_view_is_nk2305() {
     let source = format!(
         "{LONGEST}pub fn both() -> String {{
     let x = \"ab\"
-    let y = \"short\"
+    let mut y = String()
+    y.push_str(\"short\")
     let r = longest(x, y)
     let mut v: Vec[String] = []
     v.push(y)

@@ -220,10 +220,81 @@ fn emit_stmt_turn_mark(value: ref Expr) -> String {
 	return f"__nikaia_mark·{node_key(value)}"
 }
 
+/// **Whether a value leaves its type to where it goes**: `[]`, `null`, a
+/// type's own maker (`collections::BTreeMap()`, `Slot::Empty`), and what is put
+/// together of one. A choice is open where any of its values is.
+fn emit_stmt_leaves_type_open(world: ref EmitWorld, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::LitNull(_) => true,
+		Expr::ListLit { items, .. } => {
+			items.len() == 0 || emit_stmt_any_type_open(world, items)
+		},
+		Expr::ListRepeat { value, .. } => emit_stmt_leaves_type_open(world, value),
+		Expr::Tuple(parts, _) => emit_stmt_any_type_open(world, parts),
+		Expr::Path(..) => true,
+		Expr::Call { func, .. } => {
+			let callee = emit_callee_text(world, func) ?? ""
+			callee.split("::").any(fn(part) { starts_with_a_capital(part) })
+		},
+		Expr::StructLit { fields, .. } => {
+			let mut open = false
+			for field in fields {
+				let given = field.value ?? continue
+				open = open || emit_stmt_leaves_type_open(world, given)
+			}
+			open
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return false
+			emit_stmt_block_type_open(world, then_branch) || emit_stmt_block_type_open(
+				world,
+				otherwise,
+			)
+		},
+		Expr::Match { arms, .. } => {
+			let mut open = false
+			for arm in arms {
+				open = open || emit_stmt_leaves_type_open(world, arm.body)
+			}
+			open
+		},
+		Expr::Block(block, _) => emit_stmt_block_type_open(world, block),
+		else => false,
+	}
+}
+
+fn emit_stmt_any_type_open(world: ref EmitWorld, values: ref Vec[Expr]) -> bool sync {
+	return values.iter().any(fn(one) { emit_stmt_leaves_type_open(world, one) })
+}
+
+fn emit_stmt_block_type_open(world: ref EmitWorld, block: ref Block) -> bool sync {
+	let tail = tail_value_of(block) ?? return false
+	return emit_stmt_leaves_type_open(world, tail)
+}
+
 /// The operator of an assignment: `+` for `+=`, nothing for `=`.
 fn emit_stmt_op_text(op: ref BinaryOp?) -> String {
 	let given = op ?? return ""
 	return f"{binary_op(given)}="
+}
+
+/// The variable an assignment gives a whole new value, "" for a place.
+fn emit_stmt_assigned(world: ref EmitWorld, target: ref Expr) -> String {
+	return match target {
+		Expr::Variable(name, _) => emit_text(world, name),
+		else => "",
+	}
+}
+
+/// `name` stands for a new binding from here on (`EmitWalk.lent_names`).
+fn emit_stmt_unlent(mut walk: EmitWalk, name: String) {
+	let mut left: Vec[EmitLent] = []
+	for lent in walk.lent_names {
+		if lent.name != name {
+			left.push(lent.clone())
+		}
+	}
+	walk.lent_names = left
 }
 
 impl EmitState {
@@ -242,7 +313,13 @@ impl EmitState {
 			else => return false,
 		}
 		let at = walk.kept_names.get(name) ?? return false
-		let found = self.facts.declared.get(node_key(arg)) ?? return true
+		return self.emit_stmt_bound_at(node_key(arg), at)
+	}
+
+	/// Whether the use noted under `key` names what the `let` at `at` binds;
+	/// one the checker noted nothing for is taken to.
+	fn emit_stmt_bound_at(ref self, key: i64, at: i64) -> bool {
+		let found = self.facts.declared.get(key) ?? return true
 		return match found {
 			CheckDeclared::Binding(id) => {
 				let (span, _) = self.facts.bound_at.get(id) ?? return true
@@ -250,6 +327,88 @@ impl EmitState {
 			},
 			else => true,
 		}
+	}
+
+	/// Whether the read of `name` noted under `key` is one of a name lent at
+	/// its `let` (`EmitWalk.lent_names`).
+	fn emit_stmt_lent_here(ref self, walk: ref EmitWalk, name: String, key: i64) -> bool {
+		for lent in walk.lent_names {
+			if lent.name == name && self.emit_stmt_bound_at(key, lent.at) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// **A variable given another name while a view of it is still read**
+	/// (ADR-views-v5 D5, D9, #4942): `let other = team` just written since
+	/// `start` becomes `let other = &team`, and the move waits for the
+	/// statement at `due`. A `let` written otherwise is left as it is.
+	fn emit_stmt_lend_rename(
+		ref self,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		start: i64,
+		at: i64,
+		due: i64,
+	) {
+		if start < 0 || start > out.buf.bytes.len() {
+			return
+		}
+		let written: String = out.buf.bytes[start..].text() catch { return }
+		let ending = written.find(" = ") ?? return
+		let head = written.before(ending.start)
+		let taken = written.after(ending.end)
+		if !head.starts_with("let ") || !taken.ends_with(";") {
+			return
+		}
+		let read = taken.trim_end_matches(";")
+		let opened = read.starts_with("(*") && read.ends_with(")")
+		let source = if opened {
+			read.trim_start_matches("(*").trim_end_matches(")")
+		} else {
+			read
+		}
+		if !manifest_an_identifier(source) || walk.kept_names.contains_key(source) {
+			return
+		}
+		let bound = head.trim_start_matches("let ").trim_start_matches("mut ")
+		let typed = bound.find(":")?.start
+		let name = if typed == null { bound } else { bound.before(typed ?? return) }
+		if !manifest_an_identifier(name) {
+			return
+		}
+		let moved = f"{head} = {source};"
+		// A name moved later may be read only after its move.
+		let quiet = if due < 0 { "" } else { "#[allow(unused_variables)] " }
+		let lend = f"{quiet}let {name} = &{read};"
+		walk.lent_names.push(EmitLent { name: name.clone(), at: at, due: due, moved: moved })
+		out.rewrite_from(start, lend)
+	}
+
+	/// The moves that waited for the statement at `at` (`emit_stmt_lend_rename`).
+	fn emit_stmt_lent_moves(ref self, mut walk: EmitWalk, mut out: EmitOut, at: i64) {
+		let mut left: Vec[EmitLent] = []
+		for lent in walk.lent_names {
+			if lent.due == at {
+				out.push(f" {lent.moved}")
+			} else {
+				left.push(lent.clone())
+			}
+		}
+		walk.lent_names = left
+	}
+
+	/// **What opens a `T?` of its own put into a `ref T?` field** (#4290):
+	/// nothing where `name` is a kept buffer's view in its `Some` already
+	/// (#4871), which goes into the field as it is.
+	fn emit_stmt_field_opening(ref self, walk: ref EmitWalk, name: String, key: i64) -> String? {
+		let opened = self.facts.opened_fields.get(key)?.clone() ?? return null
+		let at = walk.kept_names.get(name) ?? return opened
+		if walk.hulled_lets.contains(at) && self.emit_stmt_bound_at(key, at) {
+			return ""
+		}
+		return opened
 	}
 
 	/// A block, with `opening` (one line) written before its statements where
@@ -400,6 +559,7 @@ impl EmitState {
 		opening: String?,
 	) sync throws {
 		let kept = walk.kept_names.clone()
+		let lent = walk.lent_names.clone()
 		self.emit_stmt_block_written(
 			world,
 			walk,
@@ -413,6 +573,7 @@ impl EmitState {
 			opening,
 		)
 		walk.kept_names = kept
+		walk.lent_names = lent
 	}
 
 	/// The statements of a block as they are written.
@@ -442,7 +603,7 @@ impl EmitState {
 		// expression, and a grammar reads better when its actions do not push
 		// the pattern three lines apart. Whether it fits is decided by
 		// rendering it, not by guessing from the shape.
-		if block.stmts.len() == 1 && opening == null {
+		if block.stmts.len() == 1 && opening == null && scope.caught_slot != 1 {
 			// **A try that is thrown away leaves nothing behind**: the keeps
 			// it declared (ADR-tether-v1 D10) are declared again by the rendering
 			// that is kept - `println(d())` alone in `main` lost its keep.
@@ -520,6 +681,8 @@ impl EmitState {
 		if walk.turn_lives {
 			out.push(f"{inner_pad}let _nikaia_lives = nikaia_std::block::Lives::start();\n")
 		}
+		// Where a box the block holds is, statement by statement (#5333).
+		let mut caught = scope.caught_slot
 		let mut pos = 0
 		while pos < order.len() {
 			let i = order[pos]
@@ -530,6 +693,7 @@ impl EmitState {
 			// lets the optimiser drop the bounds checks of every read below
 			// that it can see is in range.
 			if i < last
+				&& scope.caught_slot != 1
 				&& pos + 1 < order.len()
 				&& order[pos + 1] == i + 1
 				&& emit_filled_at_once(
@@ -649,18 +813,41 @@ impl EmitState {
 			let here = tail.at(i, last)
 			walk.async_keeps = i < last
 			let st = out.mark()
-			self.emit_stmt(
-				world,
-				walk,
-				out,
-				host,
-				block.stmts[i].node,
-				block.stmts[i].span,
-				deeper,
-				here,
-				flow,
-				scope,
-			)
+			if scope.caught_slot == 1 {
+				caught = self.emit_caught_stmt(
+					world,
+					walk,
+					out,
+					host,
+					block,
+					block.stmts[i],
+					order,
+					pos,
+					deeper,
+					here,
+					flow,
+					scope,
+					caught,
+				)
+			} else {
+				self.emit_stmt(
+					world,
+					walk,
+					out,
+					host,
+					block.stmts[i].node,
+					block.stmts[i].span,
+					deeper,
+					here,
+					flow,
+					scope,
+				)
+			}
+			let renamed = host.given_up_renamed(block.stmts[i].span.start as i64)
+			if renamed != null {
+				let at = block.stmts[i].span.start as i64
+				self.emit_stmt_lend_rename(walk, out, st, at, renamed ?? -1)
+			}
 			out.record(block.stmts[i].span, st)
 			// **The value of a block that waits for cells at its end** is
 			// taken before the waits; the cells the last statement asked for
@@ -700,6 +887,7 @@ impl EmitState {
 			if walk.turn_lives {
 				self.emit_stmt_region_resets(out, block, block.stmts[i].span.start as i64)
 			}
+			self.emit_stmt_lent_moves(walk, out, block.stmts[i].span.start as i64)
 			out.push("\n")
 			pos += 1
 		}
@@ -1566,13 +1754,13 @@ impl EmitState {
 				let place_mut = if emit_stmt_replaced(plan, at) { "mut " } else { "" }
 				let put_at = put.replace(".put_viewed(", ".put_viewed_at(")
 				written = f"{written} let ({mut_word}{local}, {place_mut}__place_{at}) = {put_at}{local});"
-				continue
-			}
-			if plan.optional_puts.contains(at) {
+			} else if plan.optional_puts.contains(at) {
+				// Viewed in its `Some` from here on, as one put at its `let`.
+				walk.hulled_lets.insert(at)
 				written = f"{written} let {mut_word}{local} = ({local}{emit_stmt_put_inside(put)};"
-				continue
+			} else {
+				written = f"{written} let {mut_word}{local} = {put}{local});"
 			}
-			written = f"{written} let {mut_word}{local} = {put}{local});"
 		}
 		return written
 	}
@@ -1637,7 +1825,7 @@ impl EmitState {
 		let key = self.keep_plan_key(walk, function) ?? return null
 		let plan = self.keep_plans.get(key) ?? return null
 		let keep = plan.reputs.get(at) ?? return null
-		return emit_stmt_put_call(keep, false)
+		return emit_stmt_put_call(keep, plan.opaque_puts.contains(at))
 	}
 
 	/// Whether the assignment at `at` puts a value that may be `null` (#5131).
@@ -1668,7 +1856,9 @@ impl EmitState {
 			let hull = self.written_name(world, crossings, walk.trusting, "Shared", count)
 			return f": {hull}<{shared}"
 		}
-		if kept || self.facts.text_bytes_typed_lets.contains(at) {
+		if kept
+			|| self.facts.text_bytes_typed_lets.contains(at)
+			|| self.facts.run_typed_lets.contains(at) {
 			return ""
 		}
 		// A list in a C library's place: its owner is the declaration's, which
@@ -1834,7 +2024,11 @@ impl EmitState {
 			if mut_word != "" {
 				out.push("#[allow(unused_mut)] ")
 			}
-			out.push(f"let {pattern} = ")
+			// A set taken out of the tuple whose type a lookup says (ADR-285
+			// D43) has it written: `(collections::HashSet<i64, _>, _)`.
+			let typed: String = self.facts.number_lets[at]?.clone() ?? ""
+			let annotation: String = if typed.starts_with("(") { f": {typed}" } else { "" }
+			out.push(f"let {pattern}{annotation} = ")
 			let (before, after) = emit_around(self.facts.nullable_sites.get(at))
 			out.push(before)
 			// **Out of a place, the tuple is lent** (#465).
@@ -2008,6 +2202,7 @@ impl EmitState {
 				null
 			}
 			if kept.optional {
+				walk.hulled_lets.insert(at)
 				out.push(f"let {mut_word}{local} = (")
 			} else if either_keep != null {
 				out.push(f"let {mut_word}{local} = nikaia_std::either_text::put_either(&{either_keep ?? ""}, ")
@@ -2057,6 +2252,7 @@ impl EmitState {
 			// A text or bytes buffer is viewed in it, as a view of its own
 			// type is: `Some(&**t)`.
 			if hulled {
+				walk.hulled_lets.insert(at)
 				let viewed = (kept.put ?? "").contains(".put_viewed") && either_keep == null
 				let view = if viewed { f"&**{local}" } else { local.clone() }
 				out.push(f" let {mut_word}{local} = Some({view});")
@@ -2459,7 +2655,15 @@ impl EmitState {
 		if reput_place != null {
 			out.push("(")
 		}
+		// The new binding is written by its name, and its value may still
+		// read the old one, lent or not (#4942).
+		let lent = walk.lent_names.clone()
+		let bound_anew = if rebound != null { emit_stmt_assigned(world, target) } else { "" }
+		if bound_anew != "" {
+			emit_stmt_unlent(walk, bound_anew)
+		}
 		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
+		walk.lent_names = lent
 		if reput_place != null {
 			out.push(f", __place_{reput_place ?? 0})")
 		}
@@ -2475,8 +2679,28 @@ impl EmitState {
 		} else {
 			""
 		}
+		// **A new binding whose value names no type takes the old one's**
+		// (ADR-views-v5 D9, #4941): `team = []` under a view of `team` is a
+		// `let` of its own, and `vec![]` alone tells Rust no item type.
+		let mut anew: String? = null
+		if rebound != null && op == null && emit_stmt_leaves_type_open(world, value) {
+			match target {
+				Expr::Variable(name, _) => {
+					let text = emit_text(world, name)
+					anew = if self.emit_stmt_lent_here(walk, text, node_key(target)) {
+						f"(*{self.emit_stmt_local(text)})"
+					} else {
+						self.emit_stmt_local(text)
+					}
+				},
+				else => {},
+			}
+		}
 		if op == null {
 			out.push(" = ")
+			if anew != null {
+				out.push("{ let __nikaia_anew = ")
+			}
 		} else if grown != "" {
 			out.push(".push_str_in(")
 		} else if spanned != "" {
@@ -2742,7 +2966,14 @@ impl EmitState {
 		if bound_first {
 			out.push("; __nikaia_value }")
 		}
+		if anew != null {
+			let old = anew ?? ""
+			out.push(f"; if false {{ let _ = [&{old}, &__nikaia_anew]; }} __nikaia_anew }}")
+		}
 		out.push(";")
+		if bound_anew != "" {
+			emit_stmt_unlent(walk, bound_anew)
+		}
 	}
 
 	/// **`xs[a..<b] = src` copies `src`'s items into the cut**
@@ -3839,10 +4070,20 @@ impl EmitState {
 				let takes_the_step = !byte_walk || self.emit_sum_holds_a_line_too_long(own)
 				if timed && own != "" && self.emit_sum_holds_a_read_failed(own) && takes_the_step {
 					opening = f"let {name}: {self.sum_root()}{own} = {name}.into();"
-					inside = scope.clone() with { caught_sum: own }
+					inside = scope.clone() with { caught_sum: own, caught_slot: 0 }
 				} else {
-					opening = f"let {name}: std::boxed::Box<dyn std::error::Error> = {name}.into();"
-					inside = scope.clone() with { caught_sum: "", caught_boxed: [named.clone()] }
+					// A handler that pauses holds the box where it can
+					// leave it (#5333), as a call's does.
+					let slotted = self.emit_caught_pauses(world, walk, host, block)
+						&& !emit_caught_is_its_own(world, named, block)
+					let local = if slotted { "__nikaia_caught" } else { name }
+					opening = f"let {local}: std::boxed::Box<dyn std::error::Error> = {name}.into();"
+					inside = scope.clone() with {
+						caught_sum: "",
+						caught_boxed: [named.clone()],
+						caught_slot: if slotted { 1 } else { 0 },
+						caught_name: if slotted { named.clone() } else { "" },
+					}
 				}
 			} else if name != "_" {
 				// **A step that throws one error the program declares hands
@@ -4874,7 +5115,7 @@ impl EmitState {
 			if self.facts.fused_maps.contains(node_key(iter)) {
 				walk.fused.insert(node_key(iter))
 			}
-			self.emit_expr(world, walk, out, host, iter, depth, flow, scope)
+			self.emit_core_head(world, walk, out, host, iter, depth, flow, scope)
 		}
 	}
 

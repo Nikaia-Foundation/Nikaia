@@ -1,0 +1,37 @@
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+   --> tests/a_shorthand_field_reads_its_name_as_the_written_field.nika:26:2
+    |
+ 26 | 	let w = user with { p }
+    |  ^
+    |
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+   --> tests/a_shorthand_field_reads_its_name_as_the_written_field.nika:34:2
+    |
+ 34 | 	return Seat::Taken { p }
+    |  ^
+    |
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p` again, but it was bound to `q` by a `let`.
+   --> tests/a_shorthand_field_reads_its_name_as_the_written_field.nika:40:2
+    |
+ 40 | 	let w = User { p, n: 1 }
+    |  ^
+    |
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+   --> tests/a_shorthand_field_reads_its_name_as_the_written_field.nika:48:2
+    |
+ 48 | 	let w = Look { p }
+    |  ^
+    |
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+

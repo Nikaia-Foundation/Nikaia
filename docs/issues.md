@@ -161,8 +161,8 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
     decision (I6). No item needs GitHub (dispatch a workflow, set a secret
     or label): such a step is the supervisor's, a `Supervisor:` line after
     *Done when*, which does not wait for it; a builder meeting one in an
-    older issue builds the rest, reports `Result: done` when that holds,
-    names the step in `Comment: #N <text>` and judges `broke I9` (#2019). A
+    older issue builds the rest, says at the end which step is left, and the
+    issue is judged `broke I9` (#2019). A
     changed default or lowering level names where it is set 
     (`sysroot::tools_build`), the crate's limiting ADRs (ADR-218) and the `it`
     tests lowering with no flag.
@@ -179,7 +179,7 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
   * The work area's facts: a `Facts: <section>, ...` line naming the topic
     sections of `docs/builder-facts-lookup.md` (CI and caches, Ledger and
     bounds proofs, ...) the builder starts from; an issue of a new area names
-    none and the first debrief opens one.
+    none and the first run's facts open one.
   * Limits it runs into: caps (`most_facts()`), silently trimmed sets. A change
     to a pass every build runs names the time before (command, file, wall or
     user, commit) and per-body recomputation it multiplies; one limit over
@@ -198,7 +198,8 @@ Before filing, run `nikaia run scripts/issue-check.nika -- --body - < FILE` (or
   one is recorded with its fix, and the run builds the rest).
 
 ## How a run judges its issue
-A builder answers in its report what the issue lacked, answers joined by `;`:
+After the run `agent.nika` asks the builder what the issue lacked; nothing
+of this stands in the builder's instructions. The answers, joined by `;`:
 `Issue: complete` (the bare word; a note for the issue is a `Comment: #N
 <text>` line), `Issue: broke I<n>: <what>` (a rule asks for it, the issue
 lacks it), `Issue: rules-gap: <what>` (no rule asks for it; the supervisor

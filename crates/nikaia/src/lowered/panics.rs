@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use compiler::{BtHost as _, CheckHost as _, CheckTreeHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectCheckProjectHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct PanicsPackage<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub(crate) walking: Vec<&'a Parsed>,
     pub(crate) units: &'a1 [&'a1 Parsed],
@@ -173,7 +173,7 @@ pub(crate) fn panics_find(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, h
                 None => one.clone(),
                 Some(old) => compiler::bounds_found_meet(old, one),
             };
-            { let __nikaia_stored = Some(met); (founds)[nikaia_std::index::at(at)] = __nikaia_stored; }
+            { let __nikaia_stored = Some(met); unsafe { nikaia_std::proven::write(&mut *founds, (at) as usize, __nikaia_stored) }; }
         }
     }
     let said = compiler::bounds_package_said_once(&founds);
@@ -256,7 +256,7 @@ pub(crate) fn panics_proved(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>,
 pub(crate) fn panics_walked_itself(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, at: i64) -> bool { proofs::walk_unit(*(&package.walking[nikaia_std::index::at(at)])) == proofs::walk_unit(*(&package.units[nikaia_std::index::at(at)])) }
 
 pub(crate) fn panics_summed<'k>(package: &'k PanicsPackage<'k, 'k, 'k, 'k, 'k, 'k, 'k>, at: i64, __keep: &'k nikaia_std::tether::Keep) -> &'k compiler::CheckFacts {
-    (*(&package.summed[nikaia_std::index::at(at)])).get(|| {
+    (*(&package.summed[(at) as usize])).get(|| {
         let mut summed = panics_checked(package.checked, at, (__keep).put(compiler::CheckFacts::empty())).clone();
         summed.summaries = panics_summaries(package, at, &summed);
         summed
@@ -270,7 +270,7 @@ pub(crate) fn panics_summaries(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '
             Some(kept) => { if panics_kept_holds(package, at, kept, facts) { return kept.summaries.copy_owned(); } },
         }
     }
-    panics_ledger_proof(*(&package.walking[nikaia_std::index::at(at)]), facts, package.own, package.library).summaries
+    panics_ledger_proof(*(&package.walking[(at) as usize]), facts, package.own, package.library).summaries
 }
 
 pub(crate) fn panics_kept_holds(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, at: i64, kept: &KeptProof, facts: &compiler::CheckFacts) -> bool {
@@ -280,7 +280,7 @@ pub(crate) fn panics_kept_holds(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, 
         None => { return false; },
         Some(ref changed) => { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { kept.asked.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; } },
     }
-    let unit = *(&package.walking[nikaia_std::index::at(at)]);
+    let unit = *(&package.walking[(at) as usize]);
     let mut comptimes = panics_comptimes(unit, facts);
     let results = &kept.comptimes.outside.results;
     if compiler::outside_alike_where_named(results, &comptimes.outside.results, &comptimes.method_callees, &mut || { panics_words(unit) }) { comptimes.outside.results = results.copy_owned(); }

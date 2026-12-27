@@ -1,0 +1,24 @@
+// An enum with a variant that holds a list does not copy (#4868): a function
+// that hands such a part back or a fresh value keeps its parameter, one field
+// deep and several.
+
+enum Kind { A, B(Vec[String]) }
+struct In { kind: Kind, name: String }
+struct Out { i: In }
+
+fn kind(i: In, given: bool) -> Kind {
+	return if given { i.kind } else { Kind::A }
+}
+
+fn deep(o: Out, given: bool) -> Kind {
+	return if given { o.i.kind } else { Kind::A }
+}
+
+fn main() throws {
+	let i = In { kind: Kind::B(["b"]), name: "x" }
+	println(kind(i, true) == Kind::A)
+	println(i.name)
+	let o = Out { i: In { kind: Kind::A, name: "y" } }
+	println(deep(o, true) == Kind::A)
+	println(o.i.name)
+}

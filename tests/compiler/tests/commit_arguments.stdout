@@ -1,0 +1,26 @@
+exit 0: hunks of the listed sources (each must be yours: a file with another agent's hunk goes under Partial: with only yours staged):
+  a.txt new file
+git add a.txt
+a subject (#7)
+exit 0: committed SHA8 local
+a subject (#7)
+
+Why it is so.
+
+Co-Authored-By: Test <t@example.com>
+
+
+a.txt
+b.txt
+again:
+exit 0: already committed SHA8 local
+exit 1: REFUSED: a.txt is unchanged
+exit 1: REFUSED: the commit message is empty
+options:
+exit 2: REFUSED: no option --push; this script commits locally and never pushes (a package goes to its queue branch, docs/supervisor.md)
+exit 2: REFUSED: no option --partial; this script commits locally and never pushes (a package goes to its queue branch, docs/supervisor.md)
+partial:
+exit 0: committed SHA8 local
+x
+mine
+recorded: a subject (#7), only my hunk

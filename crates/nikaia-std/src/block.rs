@@ -33,10 +33,10 @@
 pub use task_block::kani_thread_start;
 pub use task_block::text::{format, join, repeat, replace, replacen, to_lowercase, to_uppercase};
 pub use task_block::{
-    AllocError, Allocator, BLOCK, Block, Boxed, Classes, Counting, Entered, Housed, InRegion, List,
-    Lives, Place, Text, Turn, TurnMark, Where, count, count_nothing_outside, enter, extend, full,
-    hand_over, held, here, leftover, list, outside, place, push, raw_alloc, raw_free, region,
-    region_reset, reserve, take_over, turn_mark, turn_reset, zeroed_list,
+    AllocError, Allocator, BLOCK, Block, Boxed, Classes, Constants, Counting, Entered, Housed,
+    InRegion, List, Lives, Place, Text, Turn, TurnMark, Where, count, count_nothing_outside, enter,
+    extend, full, hand_over, held, here, leftover, list, outside, place, push, raw_alloc, raw_free,
+    region, region_reset, reserve, take_over, turn_mark, turn_reset, zeroed_list,
 };
 
 use std::cell::Cell;
@@ -353,13 +353,19 @@ impl DeepSize for Text {
     }
 }
 
+// **A container's walk is never inlined**: a struct's `heap` is the sum of its
+// fields' (`emit_item.nika`), and with one loop per field in one function LLVM's
+// work on that sum grows with every field: with the checker's
+// `CheckFacts` the compiler took 26 minutes to build, and 4 without.
 impl<T: DeepSize> DeepSize for Vec<T> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         self.capacity() * std::mem::size_of::<T>() + self.iter().map(DeepSize::heap).sum::<usize>()
     }
 }
 
 impl<T: DeepSize> DeepSize for List<T> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         let own = if self.is_outside() {
             self.capacity() * std::mem::size_of::<T>()
@@ -371,6 +377,7 @@ impl<T: DeepSize> DeepSize for List<T> {
 }
 
 impl<T: DeepSize> DeepSize for std::collections::VecDeque<T> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         self.capacity() * std::mem::size_of::<T>() + self.iter().map(DeepSize::heap).sum::<usize>()
     }
@@ -397,10 +404,14 @@ impl<T: DeepSize + ?Sized> DeepSize for Box<T> {
     }
 }
 
-/// **A box of a recursive type weighs as `Box` does** (ADR-327 D16).
-impl<T: DeepSize> DeepSize for Boxed<T> {
+/// **A box of a recursive type weighs as `Box` does** (ADR-327 D16); a
+/// constant in its place weighs nothing (ADR-246 D6).
+impl<T: DeepSize, const C: bool> DeepSize for Boxed<T, C> {
     fn heap(&self) -> usize {
-        std::mem::size_of::<T>() + T::heap(self)
+        match self.is_constant() {
+            true => 0,
+            false => std::mem::size_of::<T>() + T::heap(self),
+        }
     }
 }
 
@@ -445,6 +456,7 @@ impl<F: ?Sized> DeepSize for crate::func::Kept<F> {
 /// **`std`'s own map** (`collections::HashMap`): its table as hashbrown's
 /// layout sizes it (`runtime/table.nika`), and what its keys and values hold.
 impl<K: DeepSize, V: DeepSize, S> DeepSize for crate::map::HashMap<K, V, S> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         self.outside_size() + self.iter().map(|(k, v)| k.heap() + v.heap()).sum::<usize>()
     }
@@ -480,6 +492,7 @@ fn std_table_size<T>(capacity: usize) -> usize {
 }
 
 impl<K: DeepSize, V: DeepSize, S> DeepSize for std::collections::HashMap<K, V, S> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         std_table_size::<(K, V)>(self.capacity())
             + self.iter().map(|(k, v)| k.heap() + v.heap()).sum::<usize>()
@@ -487,12 +500,14 @@ impl<K: DeepSize, V: DeepSize, S> DeepSize for std::collections::HashMap<K, V, S
 }
 
 impl<K: DeepSize, S> DeepSize for std::collections::HashSet<K, S> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         std_table_size::<K>(self.capacity()) + self.iter().map(DeepSize::heap).sum::<usize>()
     }
 }
 
 impl<K: DeepSize, V: DeepSize> DeepSize for std::collections::BTreeMap<K, V> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         self.iter()
             .map(|(k, v)| std::mem::size_of::<(K, V)>() + k.heap() + v.heap())
@@ -501,6 +516,7 @@ impl<K: DeepSize, V: DeepSize> DeepSize for std::collections::BTreeMap<K, V> {
 }
 
 impl<K: DeepSize> DeepSize for std::collections::BTreeSet<K> {
+    #[inline(never)]
     fn heap(&self) -> usize {
         self.iter()
             .map(|k| std::mem::size_of::<K>() + k.heap())

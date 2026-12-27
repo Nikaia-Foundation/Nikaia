@@ -300,6 +300,9 @@ pub struct EmitFlow {
 	/// the body is a closure of its own, so a `return` there hands its value
 	/// out as `Ok(Some(value))`, and the `for` returns it after the parse.
 	pub returns_out: bool,
+	/// **A pattern that only looks, over a boxed field the arm opens itself**
+	/// (#4875): what it would move out of the box it binds by `ref`.
+	pub looks: bool,
 	/// **A `return` gives the value of a block** (ADR-function-reflection-v1
 	/// D3): the lambda of `f.call(service) fn(p) { … }` is written where it
 	/// stands, so its `return` leaves the labelled block of this node, not
@@ -325,6 +328,7 @@ impl EmitFlow {
 			breaks_to: -1,
 			subject_copies: false,
 			returns_out: false,
+			looks: false,
 			value_to: -1,
 		}
 	}
@@ -384,6 +388,11 @@ pub struct EmitScope {
 	/// handler over the box, and an arm's own binding in a `match error`'s
 	/// catch-all. A `throw` of one passes the box on as it is.
 	pub caught_boxed: Vec[String],
+	/// **Where the caught box is while its handler pauses** (#5333): 0 in the
+	/// name itself, else in a local each read takes it out of
+	/// (`emit_core_caught.nika`), and the name it is read by.
+	pub caught_slot: i64,
+	pub caught_name: String,
 	pub bound: String,
 	pub changed: Vec[winnow_grammar::Symbol],
 	/// **The channel a group's tasks fail in** (ADR-346 D7), and the
@@ -412,6 +421,8 @@ impl EmitScope {
 			caught_sum: null,
 			caught_member: null,
 			caught_boxed: [],
+			caught_slot: 0,
+			caught_name: "",
 			bound: "",
 			changed: [],
 			tasks_channel: "",

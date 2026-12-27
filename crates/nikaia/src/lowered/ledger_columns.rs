@@ -24,7 +24,7 @@ pub fn locks_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &c
     compiler::locks_infer(ledger, &views, library, resolved, stored, &mut |unit, expr| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(unit)]), expr)) });
 }
 
-pub fn sync_check(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::Violation> { compiler::sync_violations(&parsed.view(), own, library, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }) }
+pub fn sync_check(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) -> Vec<compiler::Violation> { compiler::sync_violations(&parsed.view(), own, library, resolved, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }) }
 
 pub fn sync_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) -> compiler::ModulesNoted {
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
@@ -57,8 +57,8 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7568| {
-        let (key, _) = __nikaia_tuple7568; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7720| {
+        let (key, _) = __nikaia_tuple7720; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -137,8 +137,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple12128| {
-                let (p, _) = __nikaia_tuple12128;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple12280| {
+                let (p, _) = __nikaia_tuple12280;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -186,13 +186,27 @@ pub fn block_mentions(parsed: &Parsed, block: &compiler::Block, name: &str) -> b
     found.contains(nikaia_std::index::as_text(&name))
 }
 
-pub fn sharing_analyse_program(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>) -> compiler::Sharing {
-    let moves = match facts {
+pub fn sharing_analyse_program(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>) -> compiler::Sharing { sharing_analyse_beside(parsed, own, library, crossings_are_possible, facts, &collections::BTreeSet::new()) }
+
+pub fn sharing_analyse_beside(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>, outside: &collections::BTreeSet<String>) -> compiler::Sharing {
+    let asked = compiler::Asked { names: &parsed.interner, own, library };
+    compiler::sharing_of(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, sharing_moves(facts), outside)
+}
+
+pub(crate) fn sharing_moves(facts: Option<&compiler::CheckFacts>) -> compiler::SharingMoves {
+    match facts {
         None => compiler::sharing_moves_unknown(),
         Some(known) => compiler::sharing_moves_of(known),
-    };
-    let asked = compiler::Asked { names: &parsed.interner, own, library };
-    compiler::sharing_of(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, moves)
+    }
+}
+
+pub fn sharing_outside_of(units: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: &[&compiler::CheckFacts]) -> collections::BTreeSet<String> {
+    let mut files = units.iter().zip(facts.iter()).map(move |__nikaia_tuple16136| {
+        let (parsed, known) = __nikaia_tuple16136;
+        let asked = compiler::Asked { names: &parsed.interner, own, library };
+        compiler::sharing_slots(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, compiler::sharing_moves_of(known))
+    }).collect::<Vec<_>>();
+    compiler::sharing_outside(&mut files, crossings_are_possible)
 }
 
 pub fn sharing_analyse(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::Decision> { sharing_analyse_program(parsed, own, library, true, None).decisions }
@@ -205,8 +219,10 @@ pub fn sharing_infer(ledger: &mut compiler::Ledger, parsed: &Parsed, library: &c
     }
 }
 
-pub fn sharing_report(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>) -> String {
-    let mut out = compiler::sharing_report(&sharing_analyse_program(parsed, own, library, crossings_are_possible, facts));
+pub fn sharing_report(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>) -> String { sharing_report_beside(parsed, own, library, crossings_are_possible, facts, &collections::BTreeSet::new()) }
+
+pub fn sharing_report_beside(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: Option<&compiler::CheckFacts>, outside: &collections::BTreeSet<String>) -> String {
+    let mut out = compiler::sharing_report(&sharing_analyse_beside(parsed, own, library, crossings_are_possible, facts, outside));
     match facts {
         None => { },
         Some(known) => { out.push_str(&compiler::box_sites_report(&known.box_sites)); },
@@ -342,7 +358,7 @@ pub(crate) fn keep_given_up(parsed: &Parsed, ledger: &compiler::Ledger, library:
     let no_positions: collections::BTreeMap<i64, Vec<(String, compiler::Expr)>> = collections::BTreeMap::new();
     let no_callees: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
     let not_handed: collections::BTreeMap<i64, compiler::HandedAs> = collections::BTreeMap::new();
-    let asked = compiler::VcAsk { names: &parsed.interner, aliases: &parsed.aliases, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, view_holders: &none, entries: &none, read_copies: &none, walks: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, callees: &no_callees, lent_args: &none, read_ahead: &none, handed_as: &not_handed, copied: &none };
+    let asked = compiler::VcAsk { names: &parsed.interner, aliases: &parsed.aliases, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, view_holders: &none, entries: &none, read_copies: &none, walks: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, callees: &no_callees, lent_args: &none, read_ahead: &none, copied_views: &none, handed_as: &not_handed, copied: &none };
     compiler::vc_analyse(&asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }).give_ups.kept
 }
 

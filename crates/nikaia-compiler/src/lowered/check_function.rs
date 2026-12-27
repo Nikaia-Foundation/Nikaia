@@ -490,6 +490,16 @@ pub(crate) fn check_function_kept_names(world: &CheckWorld<'_, '_, '_, '_, '_, '
                     }
                 }
             },
+            Expr::With { base, fields, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                leaving.push(base);
+                for field in fields.iter() {
+                    match &field.value {
+                        None => { out.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string())); },
+                        Some(given) => { leaving.push(given); },
+                    }
+                }
+            },
             Expr::ListLit { items, .. } => { leaving.reserve(items.iter().size_hint().0); for item in items.iter() { leaving.push(item); } },
             Expr::Tuple(parts, _) => { leaving.reserve(parts.iter().size_hint().0); for part in parts.iter() { leaving.push(part); } },
             Expr::Coalesce { value, fallback, .. } => {
@@ -1395,6 +1405,7 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
                     state.narrowed_reads_given_back(value);
                     if !expected.is_a_view() { state.a_proved_base_given_back(world, value, &shown); }
                 }
+                if !tail_view && !expected.is_a_view() { for leaf in state.value_leaves(world, value) { state.a_text_bytes_kept(world, leaf); } }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
                 if result.is_none() { result = state.array_literal(world, &shown, expected, value, span); }
                 if result.is_none() { result = state.tuple_literal(world, &shown, expected, value); }
@@ -1669,7 +1680,18 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.scope.pop();
     let lists = state.flow.empty_lists.copy_owned();
     state.flow.empty_lists = outer_lists;
-    for (_, held) in lists.iter() { state.an_empty_list_with_no_element_type(&held.0, &held.1); }
+    for (at, held) in lists.iter() {
+        let at = *at;
+        let of_text: Option<String> = match *nikaia_std::index::get(&state.flow.text_sets, &at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if of_text.is_some() {
+            state.facts.number_lets.insert(at, nikaia_std::index::or(of_text, || "".into()));
+            continue;
+        }
+        state.an_empty_list_with_no_element_type(&held.0, &held.1);
+    }
     check_function_channel_items(state);
     state.flow.channel_ends = outer_ends;
     state.flow.channel_items = outer_items;

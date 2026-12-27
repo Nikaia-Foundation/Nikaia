@@ -1,0 +1,48 @@
+/// A task made of a value whose type `src/shared_count_beside.nika` declares.
+pub fn shared_count_in_a_task() -> String throws {
+	let t = SharedCountTree { name: "b", n: Shared(2) }
+	let r = async(detached) fn { return f"{t.name} {t.n}" }
+	return r.join()
+}
+
+/// Two handles on one allocation, one filled here and one counted there.
+pub fn shared_count_bumped() -> i64 {
+	let all = SharedCountHits { hits: SharedMut(0) }
+	shared_count_bump(all)
+	shared_count_bump(all)
+	return all.hits.get()
+}
+
+struct SharedCountView {
+	of: ref SharedCountTree,
+}
+
+/// The value goes into a keep, which any thread may drop.
+pub fn shared_count_in_a_keep() -> String {
+	let first = shared_count_made("a")
+	let mut held = SharedCountView { of: first }
+	if held.of.name == "a" {
+		let t = shared_count_made("b")
+		held = SharedCountView { of: t }
+	}
+	return held.of.name.clone()
+}
+
+/// Nothing crosses in either file.
+pub fn shared_count_read() -> String {
+	let t = SharedCountTree { name: "c", n: Shared(3) }
+	let made = shared_count_made("d")
+	return f"{t.name} {t.n} {made.name} {made.n}"
+}
+
+impl SharedCountApart {
+	fn text(ref self) -> String {
+		return f"{self.n}"
+	}
+}
+
+/// An `impl` beside its type's file reads the field that file counts.
+pub fn shared_count_by_a_method() -> String {
+	let t = shared_count_apart()
+	return t.text()
+}

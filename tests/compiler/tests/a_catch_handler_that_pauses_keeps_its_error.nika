@@ -1,0 +1,163 @@
+// **A handler that runs code handed in keeps its error over the pause**
+// (#5333): the box is not `Send`, so it leaves the handler after its last
+// read, and crosses each pause before that as an error crosses a task's
+// boundary. A type of this program comes back as itself, for a `match` and a
+// `throw`.
+enum E {
+	Bad,
+	Worse(i64),
+}
+
+impl Error for E {
+	fn message(ref self) -> String {
+		return match self {
+			E::Bad => "bad",
+			E::Worse(n) => f"worse {n}",
+		}
+	}
+}
+
+fn t(n: i64) -> i64 throws {
+	if n == 6 {
+		throw E::Bad
+	}
+	if n > 6 {
+		throw E::Worse(n)
+	}
+	return n
+}
+
+// No pause: the box stays in the name.
+fn read_only(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		println(error.message())
+		1
+	}
+}
+
+fn guarded_sum(f: fn(i64) -> i64 throws) -> i64 throws {
+	return (f(3) + f(9)) catch {
+		println(f"{f(1)} {error.message()}")
+		f(1) + f(2)
+	}
+}
+
+fn asked(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		if f(1) == 1 && error.message() == "worse 9" {
+			f(3)
+		} else {
+			f(4)
+		}
+	}
+}
+
+fn matched(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		println(f(2))
+		match error {
+			E::Worse(n) if f(n - 8) == 1 => f(n - 5),
+			E::Worse(n) => n,
+			else => f(3),
+		}
+	}
+}
+
+fn named_rest(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		match error {
+			E::Bad => f(1),
+			e => {
+				println(e.message())
+				println(f(2))
+				throw e
+			},
+		}
+	}
+}
+
+fn looped(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		let mut i = 0
+		while f(i) < 2 && error.message() != "bad" {
+			println(f"{f(i)} {error}")
+			i += 1
+		}
+		i
+	}
+}
+
+fn nested(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		let y = f(6) catch {
+			println(error.message())
+			f(1)
+		}
+		println(error.message())
+		f(y)
+	}
+}
+
+fn dropped(f: fn(i64) -> i64 throws) -> i64 throws {
+	f(9) catch {
+		println(error.message())
+		println(f(2))
+		println(error.message())
+	}
+	return 5
+}
+
+fn thrown_on(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		println(f(2))
+		if f(1) == 1 {
+			throw error
+		}
+		f(3)
+	}
+}
+
+// A name of its own takes over from the box.
+fn renamed(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(9) catch {
+		println(f(1))
+		let error = f"{f(2)} {error.message()}"
+		println(f"{f(3)} {error}")
+		f(4)
+	}
+}
+
+// What reaches the caller is still the program's own type.
+fn passed_on(f: fn(i64) -> i64 throws) -> String throws {
+	let n = named_rest(f) catch {
+		return match error {
+			E::Worse(n) => f"still worse {n}",
+			else => "lost",
+		}
+	}
+	return f"{n}"
+}
+
+fn thrown(f: fn(i64) -> i64 throws) -> String throws {
+	let n = thrown_on(f) catch {
+		return match error {
+			E::Worse(n) => f"still worse {n}",
+			else => "lost",
+		}
+	}
+	return f"{n}"
+}
+
+fn main() throws {
+	let f: fn(i64) -> i64 throws = t
+	println(read_only(f))
+	println(guarded_sum(f))
+	println(asked(f))
+	println(matched(f))
+	println(passed_on(f))
+	println(looped(f))
+	println(nested(f))
+	println(dropped(f))
+	println(thrown(f))
+	println(renamed(f))
+}

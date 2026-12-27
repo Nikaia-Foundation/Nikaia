@@ -47,6 +47,10 @@ node_modules/
 # lock (#2797).
 /benches/yaml/*/target/
 /benches/yaml/*/nikaia.lock
+# The json bench's programs, likewise (#2498).
+/benches/json/*/target/
+/benches/json/*/nikaia.lock
+/benches/json/target/
 # The lowering bench is a project built in place (#2871): its lock and
 # ledgers are committed and checked by `scripts/ledgers.nika`.
 /benches/lowering/target/
