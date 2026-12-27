@@ -3292,6 +3292,8 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 			owns_its_text(name) && name != "to_string"
 		}
 		Expr::Field { base, .. } => views_a_temporary(base, ask, walk),
+		// So is an element of the list a call hands back, `names(n)[0]` (#5574).
+		Expr::Index { base, .. } => views_a_temporary(base, ask, walk),
 		Expr::Try(inner, _) => views_a_temporary(inner, ask, walk),
 		else => false,
 	}
