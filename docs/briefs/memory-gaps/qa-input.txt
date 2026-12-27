@@ -1,0 +1,135 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/memory-gaps/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+..........iii.....................................................................ii... 854/2828
+....................................................................................... 941/2828
+....................................................................................... 1028/2828
+...........................................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+............ 1115/2828
+....................................................................................... 1202/2828
+....................................................................................... 1289/2828
+...........................................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+............................................ 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+...................i................................................................... 1724/2828
+...............................................................test number_methods::low_bits_at_every_cpu_level has been running for over 60 seconds
+..test project::a_cpu_level_reaches_rustc has been running for over 60 seconds
+...................... 1811/2828
+....................................................................................... 1898/2828
+...................................................... 1952/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2040/2828
+........................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+............................................... 2127/2828
+....................................................................................... 2214/2828
+....................................test shipped_ledger::the_crate_ledger_example_runs has been running for over 60 seconds
+..test simd::a_character_splats_into_byte_lanes has been running for over 60 seconds
+test simd::every_operation_at_every_cpu_level has been running for over 60 seconds
+................................................. 2301/2828
+....................................................................................... 2388/2828
+....................................................................................... 2475/2828
+....................................................................................... 2562/2828
+....................................................................................... 2649/2828
+......................................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+................................................. 2736/2828
+........................................................test tools_below::the_users_cargo_home_is_read has been running for over 60 seconds
+............................... 2823/2828
+.....
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (17124) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (19649) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_local_assigned_again_travels_with_the_returned_view.nika:41: for i in 0..k {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_local_assigned_again_travels_with_the_returned_view.nika:49: for _ in 0..k { t = grow(t) }
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_local_assigned_again_travels_with_the_returned_view.nika:54: for i in 0..k { t = Tree { n: look(t) + i } }
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2814 passed; 2 failed; 12 ignored; 0 measured; 7 filtered out; finished in 911.79s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 393 files counted
+  crates/nikaia-compiler/src/prove_kept.nika NK1350: 1, the census says 0
+    crates/nikaia-compiler/src/prove_kept.nika:301  NK1350  `text` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+714b1ee8da Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+50f35204ca Merge develop into the lane memory-gaps
+c739ae0c32 Merge develop into the lane memory-gaps
+3a2e119a68 Merge develop into the lane memory-gaps
+f31b907c48 Merge develop into the lane memory-gaps
+b18fe623f1 Merge develop into the lane memory-gaps
+627e003a4c Merge develop into the lane memory-gaps
+124eda4ea8 Merge develop into the lane memory-gaps
+cc2c0dd928 Merge the keep of a lent struct literal into the lane memory-gaps
+f3651966e2 A struct literal keeps the inner local it lends
+3cef7db01e Merge the QA repairs into the lane memory-gaps
+3fda5afddc Merge develop into the lane memory-gaps
+b5c233ac1f Tests follow the lambda that runs in place and the literal a list of views lends
+89e230ae78 tests/specification: the baselines with the block check --reuse added
+1ff466aab0 docs/supervisor: the lane memory-gaps
+8ae8c9d774 Merge develop into the lane memory-gaps
+bd42e6d98d Merge develop into the lane memory-gaps
+144faa89cb Merge develop into the lane memory-gaps
+b9312e7c49 Merge develop into the lane memory-gaps
+475bd50318 Two known defects found with the boxed leaves
+11612cdfa5 A variant without values in a boxed field needs no box
+9510697fb6 Three known defects of lists and tuples of views
+98c343a96b A list literal under a declared list of views lends its elements
+dc94f4a188 Six known defects of lists of views and rebound views
+c3e00d98d3 A list of views filled by a method keeps what it views
+3d051c6e7a A number a match arm binds no longer counts as a part of the parameter
+487464e668 The ownership matrix's script writes its programs as they stand again
+ee93447ae0 Known defects found while building a second name under a view
+c5378e44bf A value may get another name while a view of it is still read
+38288a3358 Known defects of #5239 and #5242
+187b9be827 An empty value is given to a variable under a view of its old value
+7c031f1d89 Known defect of #5215
+12c600be83 A match steps along a list of a recursive type
+60a9262b5b Known defects of #5198, #5199 and #5200
+b3f84658e7 A local text given to a `ref String` field travels with the returned value
+9c9819021d An optional local put into a returned value's ref field is lent once
+e8bbd71ad9 Known defects of #5185 and #5190: a typed lambda that takes a function, a name bound again
+eede7019d9 A typed lambda that is only called runs in place and reads a parameter
+75bf9797dc The bytes of an optional text are kept on every way out
+1d8fd512f8 keeps: a part whose declared type copies keeps no parameter
+50013722aa Known defect: a change to a list a call lent back
+bcf5fb2ce1 A part of a part leaves its parameter kept
+d977a79aca Known tests: a struct moved under a view of its field, a text changed under its collected pieces
+128bc00fe6 A text moves into a struct while its bytes are still read
+8da94a6d02 A known test for a list of numbers lent to a ref field
+bd9f6f8486 A struct lent into the ref fields of several values is no hand-over
+07bcfb0bbb Three known defects of views in literals and `with`
+9f1bf1d34c The shorthand field is refused after a move as the written-out field is
+1e1341482d A field by its name alone and a `with` lend as the written-out literal does (#4862, #4864, #4865)
+651d291ee9 Merge develop into queue/memory-gaps, generated files made again
+08e95aff21 nikaia check --reuse shows which functions reuse the memory of what they consume (ADR-views-v5 D38)
+e215e9c416 A known test for a struct tree rebuilt into new boxes
+
+Briefs and reports of this batch (docs/briefs/memory-gaps/unpushed.txt, untracked working files):
+docs/briefs/memory-gaps/qa/qa-task.md
+docs/briefs/memory-gaps/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md
+/home/user/Nikaia/docs/briefs/memory-gaps/issue-5140.md.report.md
