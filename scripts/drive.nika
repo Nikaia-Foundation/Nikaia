@@ -60,8 +60,7 @@
 // `--wip-after RESULT FIXES N`, `--found-issue DIR NAME N FOUND NEEDS`,
 // `--found-issues DIR NAME N` (REPORT on stdin), `--found-alike FOUND` (the open
 // Founds on stdin, drive_found_alike), `--found-moved DIR` (labels and body on
-// stdin, drive_found_moved), `--queue-first NUMBERS FOUNDS PENDING` (each
-// comma-separated, BATCH on stdin, drive_queue_first), `--queue-cut NUMBERS`
+// stdin, drive_found_moved), `--queue-cut NUMBERS`
 // (comma-separated, BATCH on stdin, drive_queue_cut_first),
 // `--improve-issue NAME N [DIR]` (REPORT on stdin), `--improve-plan NAME N REPORT EXISTING`, `--time-up` (drive_time_up: `up` or `not up`), `--time-up DIR` (drive_time_check: `up`, `starts` or why not), `--pickup DIR` (drive_pickup).
 //
@@ -88,9 +87,10 @@
 //                                 issue (`ready` or `decision`, and this
 //                                 lane's label; `FILED #N <brief>`, or `DUP
 //                                 #N <brief>` when open issue #N holds the
-//                                 same Found; drive_found_file), which runs
-//                                 before the lane's other issues
-//                                 (drive_queue_first); the report's
+//                                 same Found; drive_found_file), queued at the
+//                                 end of the bug lane's batch, whose
+//                                 session puts it with the open issues of
+//                                 its cause; the report's
 //                                 `Issue:`, `Needs:` and `Friction:` points
 //                                 are not filed (owner, 2026-11-20: too
 //                                 many improvement issues); the supervisor
@@ -4348,13 +4348,39 @@ fn drive_autostash_settle(cause: String) throws {
 		let index = dir + ".rs"
 		let within = dir + "/"
 		if !generated.iter().any(fn(p) { p == index || p.starts_with(within) }) { continue }
-		let added = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=A", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		let added = process::command(
+			"git",
+			[
+				"diff",
+				"--name-only",
+				"--no-renames",
+				"--diff-filter=A",
+				"HEAD",
+				"--",
+				"./" + dir,
+				"./" + index,
+			],
+		).run().stdout.trim().clone()
 		for path in added.split("\n") {
 			if path != "" { process::command("git", ["rm", "-q", "-f", "--", "./" + path]).run() }
 		}
-		let changed = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=MD", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		let changed = process::command(
+			"git",
+			[
+				"diff",
+				"--name-only",
+				"--no-renames",
+				"--diff-filter=MD",
+				"HEAD",
+				"--",
+				"./" + dir,
+				"./" + index,
+			],
+		).run().stdout.trim().clone()
 		for path in changed.split("\n") {
-			if path != "" && !generated.iter().any(fn(p) { p == path }) { generated.push(path.clone()) }
+			if path != "" && !generated.iter().any(fn(p) { p == path }) {
+				generated.push(path.clone())
+			}
 		}
 	}
 	let mut take: Vec[String] = ["checkout", "HEAD", "--"]
@@ -11076,44 +11102,10 @@ fn drive_queue_add(batch: String, numbers: Vec[String]) -> String {
 	return f"{text}\n"
 }
 
-// BATCH with each of NUMBERS not yet in it added: those in FOUNDS (issues
-// filed from a `Found:`) before the first `#N` line of PENDING (the issues
-// still waiting for their run) that is no Found, so what the runs found is
-// built before the lane's other issues (owner, 2026-12-23), the others at the
-// end (drive_queue_add).
-fn drive_queue_first(
-	batch: String,
-	numbers: Vec[String],
-	founds: Vec[String],
-	pending: Vec[String],
-) -> String {
-	let mut ahead: Vec[String] = []
-	let mut head: Vec[String] = []
-	let mut tail: Vec[String] = []
-	let mut have: Vec[String] = []
-	for l in batch.split("\n") {
-		let w = l.trim().clone()
-		if w == "" { continue }
-		let words: Vec[String] = w.split(" ").collect()
-		have.push(words[0].clone())
-		let n = (words[0].strip_prefix("#") ?? "").clone()
-		if tail.len() > 0 || (pending.contains(n.clone()) && !founds.contains(n)) {
-			tail.push(l.clone())
-		} else {
-			head.push(l.clone())
-		}
-	}
-	for n in numbers {
-		if founds.contains(n.clone()) && !have.contains(f"#{n}") { ahead.push(n.clone()) }
-	}
-	let first = drive_queue_add(head.join("\n"), ahead)
-	return drive_queue_add(first + tail.join("\n"), numbers)
-}
-
 // BATCH with the `#N` lines of CUT (the issues whose run was cut off,
 // drive_cut_off) first, in their order: such a run left its half of the work
 // uncommitted in the checkout, and every merge has to lay it aside until the
-// issue is finished, so it goes before a lane's Founds as well.
+// issue is finished, so it goes before everything else.
 fn drive_queue_cut_first(batch: String, cut: Vec[String]) -> String {
 	let mut head: Vec[String] = []
 	let mut tail: Vec[String] = []
@@ -12039,8 +12031,7 @@ fn drive_queued_sync(dir: String, area: String) throws {
 
 // The newest ready issues of AREA filed from a `Found:` that LIST (its 100
 // oldest ready issues) does not hold, as further records of LIST: a lane with
-// more ready issues than one page would never see its new Founds, which run
-// first (drive_queue_first).
+// more ready issues than one page would never see its new Founds.
 fn drive_queue_new_founds(area: String, list: String) -> String throws {
 	let got = process::command(
 		"gh",
@@ -12069,7 +12060,8 @@ fn drive_queue_new_founds(area: String, list: String) -> String throws {
 }
 
 // drive_queue without the flags: prunes DIR/batch.txt and adds AREA's ready
-// issues, those filed from a `Found:` first (drive_queue_first).
+// issues at its end; the order in between is the lane's session's (owner,
+// 2026-12-27: issues of one cause are built together, new ones do not go first).
 fn drive_queue_issues(dir: String, area: String) throws {
 	drive_queue_prune(dir)
 	let repo = drive_repo()
@@ -12139,11 +12131,7 @@ fn drive_queue_issues(dir: String, area: String) throws {
 	if numbers.len() == 0 && cut.len() == 0 { return }
 	let path = f"{dir}/batch.txt"
 	let old = drive_read(path)
-	let mut founds: Vec[String] = []
-	for (n, body) in bodies {
-		if body.starts_with(drive_found_prefix()) { founds.push(n.clone()) }
-	}
-	let new = drive_queue_cut_first(drive_queue_first(old, numbers, founds, pending), cut)
+	let new = drive_queue_cut_first(drive_queue_add(old, numbers), cut)
 	if new == old || new == "" { return }
 	fs::write(path, drive_here(), new.clone())
 	let before = drive_queue_add(old, [])
@@ -13078,21 +13066,6 @@ fn main() throws {
 		let moved = lines.len() > 1
 			&& drive_found_moved(args[2], lines[0].clone(), lines[1].clone())
 		println(if moved { "relabelled" } else { "stays" })
-		return
-	}
-	if args.len() == 5 && args[1] == "--queue-first" {
-		let mut lists: Vec[Vec[String]] = []
-		for i in 2..<5 {
-			let mut list: Vec[String] = []
-			for n in args[i].split(",") { list.push(n.clone()) }
-			lists.push(list)
-		}
-		print(drive_queue_first(
-			drive_stdin(),
-			lists[0].clone(),
-			lists[1].clone(),
-			lists[2].clone(),
-		))
 		return
 	}
 	if args.len() == 3 && args[1] == "--queue-cut" {
