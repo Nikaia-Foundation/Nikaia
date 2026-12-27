@@ -1,8 +1,8 @@
 built once: exit 0
 --- src/main.nika
-bounds in src/main.nika: 2 indexes, 1 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
+bounds in src/main.nika: 2 indexes, 2 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
      7  out[2]  proved
-     9  out[1]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+     9  out[1]  proved
 --- src/log.nika
 bounds in src/log.nika: 0 indexes, 0 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
 --- src/table.nika

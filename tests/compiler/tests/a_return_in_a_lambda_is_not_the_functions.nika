@@ -1,0 +1,21 @@
+/// A `return` in a lambda leaves the lambda, not the function around it
+/// (#5218): what `last` is found to return (ADR-prover-found-facts-v1 D4) is
+/// read off its own `return`, so `marks[at]` stays checked.
+fn last(n: i64) -> i64 {
+	let zeros: Vec[i64] = [n].iter().map(fn(x) {
+		if x > 0 {
+			return 0
+		}
+		return 1
+	}).collect()
+	return n - zeros.len()
+}
+
+fn read(n: i64) -> i64 {
+	let marks = [4, 5, 6]
+	return marks[last(n)]
+}
+
+fn main() throws {
+	println(f"{read(3)}")
+}

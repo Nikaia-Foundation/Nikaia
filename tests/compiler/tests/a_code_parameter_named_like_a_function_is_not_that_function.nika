@@ -1,0 +1,48 @@
+/// A call of a parameter that holds code runs what the caller handed, not
+/// the file's function of the same name (ADR-prover-found-facts-v1 D12): in
+/// `run(least: fn(...))`, `least(marks)` returned 900 and `marks[at]` was
+/// proved by what the function `least` returns, so the read past the end was
+/// not checked. The same holds of what it may write: `marked` keeps the
+/// length, the code handed for it clears the list. `let first = first(xs)`
+/// runs the function, before the name is bound, and stays proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn rows(title: String, text: String) throws {
+	let tmp = fs::scratch()
+	fs::write("shadow.nika", tmp, text)
+	let out = process::command(
+		toolchain(),
+		["check", "--bounds", "shadow.nika"]).dir(tmp.path().to_text()).env("NIKAIA_FRESH_WALKS",
+			"1").run()
+	println(f"{title}: exit {out.code}")
+	for line in out.stdout.lines() {
+		let at = line.find("  marks[") ?? continue
+		let row = line.after(at.start).trim()
+		println(f"  {(row.split(":").next() ?? "").trim()}")
+	}
+}
+
+fn main() throws {
+	rows(
+		"what it returns",
+		"fn least(marks: ref Vec[i64]) -> i64 {\n\treturn 0\n}\n\nfn far(marks: ref Vec[i64]) -> i64 {\n\treturn 900\n}\n\nfn run(least: fn(ref Vec[i64]) -> i64 sync) -> i64 {\n\tlet marks = [1, 2, 3]\n\tlet at = least(marks)\n\treturn marks[at]\n}\n\nfn main() throws {\n\tprintln(f\"{least([1])} {run(far)}\")\n}\n",
+	)
+	rows(
+		"what it writes",
+		"fn marked(mut marks: Vec[i64], at: i64) {\n\tmarks[at] = 1\n}\n\nfn cleared(mut marks: Vec[i64], _at: i64) {\n\tmarks.clear()\n}\n\nfn run(marked: fn(mut Vec[i64], i64) sync) -> i64 {\n\tlet mut marks = [0, 0, 0]\n\tmarked(marks, 1)\n\treturn marks[0]\n}\n\nfn main() throws {\n\tlet mut other = [0, 0, 0]\n\tmarked(other, 1)\n\tprintln(f\"{run(cleared)} {other[0]}\")\n}\n",
+	)
+	rows(
+		"named after its call",
+		"fn first(marks: ref Vec[i64]) -> i64 {\n\treturn 0\n}\n\nfn main() throws {\n\tlet marks = [1, 2, 3]\n\tlet first = first(marks)\n\tprintln(f\"{marks[first]}\")\n}\n",
+	)
+}

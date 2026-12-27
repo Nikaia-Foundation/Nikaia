@@ -48,7 +48,7 @@ pub fn recursion_graph_of(units: &[&Parsed], sources: &[&str], paths: &[String],
 // this was written - see `contracts::sync`.
 pub fn recursion_order(units: &[&Parsed]) -> Vec<i64> {
     let mut order: Vec<i64> = (nikaia_std::range::span(0, units.len() as i64)).collect::<Vec<_>>();
-    order.sort_by_key(|&at| { -((&units[nikaia_std::index::at(at)]).program.items.len() as i64) });
+    order.sort_by_key(|&at| { unsafe { nikaia_std::proven::neg::<i64>((&units[nikaia_std::index::at(at)]).program.items.len() as i64) } });
     order
 }
 

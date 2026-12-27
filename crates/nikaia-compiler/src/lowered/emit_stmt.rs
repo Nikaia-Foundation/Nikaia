@@ -253,7 +253,7 @@ impl EmitState {
             if opening.is_some() { out.push(&format!("{{ {} }}", nikaia_std::index::or(opening.as_deref(), || ""))); } else { out.push("{ }"); }
             return Ok(());
         }
-        if block.stmts.len() == 1 && opening.is_none() {
+        if block.stmts.len() == 1 && opening.is_none() && scope.caught_slot != 1 {
             let declared = walk.preluded.copy_owned();
             let bound = nikaia_std::block::Text::from(walk.async_bound.to_string());
             let fell = nikaia_std::block::Text::from(walk.async_fell.to_string());
@@ -297,10 +297,11 @@ impl EmitState {
         let lives = walk.turn_lives;
         walk.turn_lives = self.emit_stmt_takes_regions(block, &order);
         if walk.turn_lives { out.push(&format!("{}let _nikaia_lives = nikaia_std::block::Lives::start();\n", inner_pad)); }
+        let mut caught = scope.caught_slot;
         let mut pos: i64 = 0;
         while ((pos) as usize) < order.len() {
             let i = *unsafe { nikaia_std::proven::read(&order, (pos) as usize) };
-            if i < last && ((unsafe { nikaia_std::proven::add::<i64>(pos, 1) }) as usize) < order.len() && *unsafe { nikaia_std::proven::read(&order, (nikaia_std::proven::add::<i64>(pos, 1)) as usize) } == unsafe { nikaia_std::proven::add::<i64>(i, 1) } && emit_filled_at_once(world, &self.own_contracts, world.own_methods, &(&block.stmts[nikaia_std::index::at(i)]).node, &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }.node) {
+            if i < last && scope.caught_slot != 1 && ((unsafe { nikaia_std::proven::add::<i64>(pos, 1) }) as usize) < order.len() && *unsafe { nikaia_std::proven::read(&order, (nikaia_std::proven::add::<i64>(pos, 1)) as usize) } == unsafe { nikaia_std::proven::add::<i64>(i, 1) } && emit_filled_at_once(world, &self.own_contracts, world.own_methods, &(&block.stmts[nikaia_std::index::at(i)]).node, &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }.node) {
                 let args = emit_resize_args(&(&block.stmts[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(i, 1) })]).node);
                 if args.len() == 2 {
                     let mut declared = EmitOut::empty();
@@ -341,7 +342,7 @@ impl EmitState {
             let here = tail.at(i, last);
             walk.async_keeps = i < last;
             let st = out.mark();
-            self.emit_stmt(world, walk, out, host, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, deeper, &here, flow, scope)?;
+            if scope.caught_slot == 1 { caught = self.emit_caught_stmt(world, walk, out, host, block, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }, &order, pos, deeper, &here, flow, scope, caught)?; } else { self.emit_stmt(world, walk, out, host, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, deeper, &here, flow, scope)?; }
             out.record(&unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.span, st);
             let ending = i == last && (walk.async_rests.len() as i64) > rests;
             if ending && here.is_value() {
@@ -1908,10 +1909,12 @@ impl EmitState {
                 let takes_the_step = !byte_walk || self.emit_sum_holds_a_line_too_long(&own);
                 if timed && own != "" && self.emit_sum_holds_a_read_failed(&own) && takes_the_step {
                     opening = Some(format!("let {}: {}{} = {}.into();", name, self.sum_root(), own, name));
-                    inside = EmitScope { caught_sum: Some(own), ..scope.clone() };
+                    inside = EmitScope { caught_sum: Some(own), caught_slot: 0, ..scope.clone() };
                 } else {
-                    opening = Some(format!("let {}: std::boxed::Box<dyn std::error::Error> = {}.into();", name, name));
-                    inside = EmitScope { caught_sum: Some(String::from("")), caught_boxed: vec![nikaia_std::block::Text::from(named.to_string())], ..scope.clone() };
+                    let slotted = self.emit_caught_pauses(world, &walk, host, &block) && !emit_caught_is_its_own(world, &named, &block);
+                    let local = if slotted { "__nikaia_caught" } else { &name };
+                    opening = Some(format!("let {}: std::boxed::Box<dyn std::error::Error> = {}.into();", local, name));
+                    inside = EmitScope { caught_sum: Some(String::from("")), caught_boxed: vec![nikaia_std::block::Text::from(named.to_string())], caught_slot: if slotted { 1 } else { 0 }, caught_name: if slotted { nikaia_std::block::Text::from(named.to_string()) } else { String::from("") }, ..scope.clone() };
                 }
             } else if name != "_" {
                 let single = nikaia_std::index::or(self.facts.single_step_errors.get(&at), || "");

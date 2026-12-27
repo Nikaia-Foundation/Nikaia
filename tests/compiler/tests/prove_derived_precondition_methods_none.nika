@@ -19,7 +19,7 @@ impl A {
 		return self.arms[at] * 2
 	}
 
-	// Called inside a lambda too: derives nothing.
+	// Called inside a lambda too, with a number nothing bounds: derives nothing.
 	fn late(ref self, at: i64) -> i64 {
 		return self.arms[at]
 	}

@@ -1,0 +1,22 @@
+// Known defect: The handler is around a call that takes a kept function value: NK1343 (#5624)
+enum E { Bad }
+impl Error for E {
+	fn message(ref self) -> String { return "bad" }
+}
+fn say() throws { println("x") }
+fn t(n: i64) -> i64 throws {
+	if n > 6 { throw E::Bad }
+	return n
+}
+fn run(f: fn(i64) -> i64 throws) -> i64 throws {
+	println("y")
+	return f(9)
+}
+fn main() throws {
+	let f: fn(i64) -> i64 throws = t
+	let r = run(f) catch {
+		println(f"out: {error.message()}")
+		0
+	}
+	println(r)
+}

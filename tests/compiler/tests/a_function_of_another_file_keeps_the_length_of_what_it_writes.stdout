@@ -1,0 +1,17 @@
+two calls: exit 0
+  5  marks[0]  proved
+  2  marks[at]  proved
+  derived  marked: 0 <= at, at <= marks.len(), at < marks.len(), proved at the calls in the package's other files
+a loop: exit 0
+  6  marks[0]  proved
+  2  marks[at]  proved
+  derived  marked: 0 <= at, at <= marks.len(), at < marks.len(), proved at the calls in the package's other files
+cleared: exit 0
+  4  marks[0]  checked
+cleared through a third file: exit 0
+  4  marks[0]  checked
+cleared by a method: exit 0
+  4  marks[0]  checked
+a method: exit 0
+  5  walk.marks[1]  proved
+  7  walk.marks[2]  checked

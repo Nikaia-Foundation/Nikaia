@@ -387,8 +387,11 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_read(&mut self, expr: &Expr, path: &str, span: &Span) {
-        let key = (id_of(expr) as i64, span.start as i64);
+    pub(crate) fn a_read(&mut self, expr: &Expr, path: &str, span: &Span) { self.a_read_at(id_of(expr) as i64, path, span); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_at(&mut self, node: i64, path: &str, span: &Span) {
+        let key = (node, span.start as i64);
         if self.flow.read_index.contains_key(&key) { return; }
         self.read_seq = self.read_seq + 1;
         self.flow.read_index.insert(key, self.reads_on_paths.len() as i64);

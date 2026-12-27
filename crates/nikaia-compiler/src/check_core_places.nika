@@ -148,10 +148,17 @@ fn check_core_places_given[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	value: ref Expr?,
+	key: i64,
 	field: String,
 	span: ref Span,
 ) -> Ty sync {
 	if value == null {
+		// **The shorthand reads the name** (ADR-118 D1, #4940), as `P { a: a }`
+		// does: after a value handed over it is refused, and a clone before it
+		// is not the last use.
+		if state.binding_view(field) != null {
+			state.a_read_at(key, field, span)
+		}
 		// **The field types an empty list or a `null` its shorthand names**
 		// (ADR-135 D2, #5237), as `P { a: a }` does.
 		let at = check_core_expr_empty_list(state, field)
@@ -925,7 +932,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	if check_core_places_a_handle(given) {
 		if value == null {
 			state.facts.stored_handle_fields.insert((id_of(expr) as i64, field.clone()))
-			state.a_handle_stored_by_name(field, given, id_of(expr) as i64, span)
+			state.a_handle_stored_by_name(field, given, id_of(expr) as i64, key, span)
 		} else {
 			let v: ref Expr = value ?? return true
 			check_core_places_store_handle(state, world, v, given)
@@ -1114,20 +1121,7 @@ fn check_core_places_assigned_lent(
 	given: ref Ty,
 	want: ref Ty,
 ) -> Ty? sync {
-	let a_field = match target {
-		Expr::Field { .. } => true,
-		else => false,
-	}
-	let held: Ty = match want {
-		Ty::Nullable(inner) => inner.clone(),
-		else => want.clone(),
-	}
-	// A run this body owns is no value for a field that views one (ADR-179 D2).
-	if !a_field
-		|| !held.is_a_view()
-		|| slice_element(held) != null
-		|| state.inside_an_action != null
-		|| !check_core_places_kept_here(state, world, target) {
+	if !check_core_places_a_view_kept_here(state, world, target, want) {
 		return null
 	}
 	let chosen = state.lent_choice_viewed(world, value, given, want)
@@ -1162,6 +1156,30 @@ fn check_core_places_assigned_lent(
 		state.facts.lent_reads.insert(key)
 	}
 	return lent
+}
+
+/// Whether an assignment to `target`, of type `want`, gives a value of this
+/// body the view a field of it holds.
+fn check_core_places_a_view_kept_here(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	want: ref Ty,
+) -> bool sync {
+	let a_field = match target {
+		Expr::Field { .. } => true,
+		else => false,
+	}
+	let held: Ty = match want {
+		Ty::Nullable(inner) => inner.clone(),
+		else => want.clone(),
+	}
+	// A run this body owns is no value for a field that views one (ADR-179 D2).
+	return a_field
+		&& held.is_a_view()
+		&& slice_element(held) == null
+		&& state.inside_an_action == null
+		&& check_core_places_kept_here(state, world, target)
 }
 
 /// Whether a place is a part of a value a `let` of this body holds: not of a
@@ -1273,7 +1291,11 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		let made: ref Expr = init.value ?? return true
 		check_core_code_wanted(state, world, made, field_ty)
 	}
-	let mut given = check_core_places_given(state, world, host, init.value, field, span)
+	if init.value != null {
+		let v: ref Expr = init.value ?? return true
+		state.parts_a_view_keeps(world, field_ty, v)
+	}
+	let mut given = check_core_places_given(state, world, host, init.value, key, field, span)
 	state.flow.lambda_expected = null
 	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
 	if init.value != null {
@@ -1641,10 +1663,11 @@ fn check_core_places_a_with_field[H: CheckHost](
 		for held in declared {
 			if held.name == field {
 				check_core_code_wanted(state, world, v, held.ty)
+				state.parts_a_view_keeps(world, held.ty, v)
 			}
 		}
 	}
-	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
+	let mut given: Ty = check_core_places_given(state, world, host, init.value, key, field, span)
 	state.flow.lambda_expected = null
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")

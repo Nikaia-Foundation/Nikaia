@@ -1,0 +1,52 @@
+// A lambda an untyped `let` bound and a later use keeps takes what it captures
+// at the `let` (#5545): nothing reads it in between here, or the name has a
+// new value by then, so each of these runs.
+fn no_read_between() throws {
+	let s = [1, 2]
+	let g = fn(x: i64) { x + s.len() }
+	let h: fn(i64) -> i64 = g
+	println(h(1))
+}
+
+fn kept_in_a_loop() throws {
+	let s = [1, 2]
+	let g = fn(x: i64) { x + s.len() }
+	for i in 0..<2 {
+		let h: fn(i64) -> i64 = g
+		println(h(i))
+	}
+}
+
+fn a_new_value_between() throws {
+	let mut s = [1, 2]
+	let g = fn(x: i64) { x + s.len() }
+	s = [4, 5, 6]
+	let h: fn(i64) -> i64 = g
+	println(s.len())
+	println(h(1))
+}
+
+fn a_new_binding_between() throws {
+	let s = [1, 2]
+	let g = fn(x: i64) { x + s.len() }
+	let s = "ab"
+	let h: fn(i64) -> i64 = g
+	println(s)
+	println(h(1))
+}
+
+fn a_copy_is_read_between() throws {
+	let n = 7
+	let g = fn(x: i64) { x + n }
+	println(n)
+	let h: fn(i64) -> i64 = g
+	println(h(1))
+}
+
+fn main() throws {
+	no_read_between()
+	kept_in_a_loop()
+	a_new_value_between()
+	a_new_binding_between()
+	a_copy_is_read_between()
+}
