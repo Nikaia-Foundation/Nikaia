@@ -1,0 +1,106 @@
+// A place assigned to a field that holds a view (ADR-views-v5 D5, #5211) is not
+// changed or handed over while the struct is used (D9), and a value that ends
+// before the struct does is not lent: one made in the assignment, one of a
+// function that assigns to its `mut` parameter or to `self`.
+
+struct Part { n: Vec[i64] }
+
+struct Holds { p: ref Part, k: i64 }
+
+impl Holds {
+	fn renew(mut self) {
+		let b = Part { n: [1, 2] }
+		self.p = b
+	}
+}
+
+fn changed() -> i64 {
+	let a = Part { n: [1] }
+	let mut b = Part { n: [1, 2] }
+	let mut h = Holds { p: a, k: 1 }
+	h.p = b
+	b.n.push(3)
+	return h.p.n.len()
+}
+
+fn changed_on_the_next_turn() -> i64 {
+	let a = Part { n: [1] }
+	let mut b = Part { n: [1, 2] }
+	let mut h = Holds { p: a, k: 1 }
+	for i in 0..<3 {
+		b.n.push(i)
+		h.p = b
+	}
+	return h.p.n.len()
+}
+
+fn handed_over() -> i64 {
+	let a = Part { n: [1] }
+	let b = Part { n: [1, 2] }
+	let mut all: Vec[Part] = []
+	let mut h = Holds { p: a, k: 1 }
+	h.p = b
+	all.push(b)
+	return h.p.n.len() + all.len()
+}
+
+fn either(c: bool) -> i64 {
+	let a = Part { n: [1] }
+	let mut b = Part { n: [1, 2] }
+	let mut h = Holds { p: a, k: 1 }
+	h.p = if c { b } else { a }
+	b.n.push(3)
+	return h.p.n.len()
+}
+
+fn made() -> i64 {
+	let a = Part { n: [1] }
+	let mut h = Holds { p: a, k: 1 }
+	h.p = Part { n: [1, 2] }
+	return h.p.n.len()
+}
+
+fn into_a_parameter(mut h: Holds) {
+	let b = Part { n: [1, 2] }
+	h.p = b
+}
+
+fn into_a_parameters_elements(mut hs: Vec[Holds]) {
+	let b = Part { n: [1, 2] }
+	for mut h in hs {
+		h.p = b
+	}
+}
+
+fn in_a_loop_that_changes() -> i64 {
+	let a = Part { n: [1] }
+	let mut b = Part { n: [1, 2] }
+	let mut hs = [Holds { p: a, k: 1 }]
+	for mut h in hs {
+		h.p = b
+	}
+	b.n.push(3)
+	return hs[0].p.n.len()
+}
+
+fn the_literal_in_a_loop_that_changes() -> i64 {
+	let a = Part { n: [1] }
+	let mut b = Part { n: [1, 2] }
+	let mut hs = [Holds { p: a, k: 1 }]
+	for mut h in hs {
+		h = Holds { p: b, k: 2 }
+	}
+	b.n.push(3)
+	return hs[0].p.n.len()
+}
+
+fn main() throws {
+	let a = Part { n: [1] }
+	let mut h = Holds { p: a, k: 1 }
+	h.renew()
+	into_a_parameter(h)
+	println(changed() + changed_on_the_next_turn() + handed_over() + either(true))
+	println(made() + in_a_loop_that_changes() + the_literal_in_a_loop_that_changes())
+	let mut hs = [Holds { p: a, k: 1 }]
+	into_a_parameters_elements(hs)
+}

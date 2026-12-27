@@ -16,6 +16,12 @@ impl<'a> AsciiClass<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for AsciiClass<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ranges)
+    }
+}
 
 pub const DIGIT: AsciiClass = AsciiClass { ranges: &[(48, 57)] };
 

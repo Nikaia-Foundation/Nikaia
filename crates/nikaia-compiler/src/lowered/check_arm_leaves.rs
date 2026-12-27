@@ -162,6 +162,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn chosen_from_what_is_lent(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        for leaf in self.value_leaves(world, value) { if !ends_in_null(check_peeled(leaf)) && !self.a_lent_parameter(world, leaf) && !self.a_place_of_a_lent_parameter(world, leaf) { return false; } }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn names_what_stands_here(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> bool {
         match place {
             Expr::Variable(symbol, _) => {
@@ -510,7 +516,10 @@ impl CheckState {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); is_text_type(inner) },
             _ => false,
         };
-        if a_text && (is_a_choice(value) || check_arm_leaves_a_block(value)) { return; }
+        if a_text && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+            for leaf in self.value_leaves(world, value) { self.a_made_element_in_an_arm(world, leaf, ty, to, span); }
+            return;
+        }
         match value {
             Expr::If { then_branch, else_branch, .. } => {
                 if else_branch.is_some() { for block in [then_branch, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }] { self.hands_over_in(world, block, ty, to, span); } }
@@ -525,7 +534,10 @@ impl CheckState {
                 return;
             },
             Expr::Match { arms, .. } => {
-                for each in arms.iter() { self.hands_over_read_at(world, &each.body, ty, to, span, read_at); }
+                for each in arms.iter() {
+                    if self.a_made_element_in_an_arm(world, &each.body, ty, to, span) { continue; }
+                    self.hands_over_read_at(world, &each.body, ty, to, span, read_at);
+                }
                 return;
             },
             Expr::Coalesce { value: left, .. } => {
@@ -608,9 +620,16 @@ impl CheckState {
         if block.stmts.is_empty() { return; }
         let read_at = unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.span.start as i64;
         match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
-            Stmt::Expr(value) => { self.hands_over_read_at(world, value, ty, to, span, read_at); },
+            Stmt::Expr(value) => { if !self.a_made_element_in_an_arm(world, value, ty, to, span) { self.hands_over_read_at(world, value, ty, to, span, read_at); } },
             _ => { },
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_element_in_an_arm(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> bool {
+        if !to.starts_with("bound to") || !takes_a_made_list(value) { return false; }
+        let at = check_span_at(world, value, span);
+        self.an_element_given_away(world, value, ty, "handed on by an arm", &at)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -965,6 +984,35 @@ pub(crate) fn arm_is_a_written_integer(arm: &Expr) -> bool { matches!(check_peel
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn comptime_text_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr) -> bool {
+        let wanted: &Ty = match want {
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); held },
+            _ => want,
+        };
+        if !a_plain_string(wanted) || self.flow.expected_either { return false; }
+        let leaves = self.value_leaves(world, value);
+        let mut names: Vec<i64> = vec![];
+        let mut literals: Vec<&Expr> = vec![]; #[allow(clippy::redundant_locals)] let leaves = leaves;
+        for leaf in leaves { if self.a_comptime_text(world, leaf) { names.push(node_key(leaf)); } else if arm_leaves_a_text_literal(leaf) { literals.push(leaf); } else { return false; } }
+        if names.is_empty() { return false; }
+        self.facts.owned_texts.extend(names);
+        for literal in literals.iter() {
+            let literal = *literal;
+            self.text_literal(world, wanted, literal, true);
+        }
+        true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_comptime_text(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, leaf: &Expr) -> bool {
+        match leaf {
+            Expr::Variable(symbol, _) => { let symbol = *symbol; self.check_arguments_a_comptime(world, Some(leaf)) && a_plain_str_view(&match self.lookup(world.words.resolve(symbol)) { Some(__nikaia_value) => __nikaia_value, None => return false }) },
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn expect_kept_moved(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: Option<&Expr>, keeper: &str, span: &Span, at: &Span, what: &str, message: &mut impl ::core::ops::FnMut(&str, &str) -> String) {
         let pushed = self.findings.len() as i64;
@@ -982,6 +1030,8 @@ impl CheckState {
             let whole = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             if what == "returns" && self.an_owned_parameter_handed_back(world, found, want, whole) { return; }
             at = check_span_at(world, whole, span);
+            if what == "returns" && self.comptime_text_handed_back(world, want, whole) { return; }
+            if what == "returns" && !want.is_a_view() { self.elements_handed_back(world, found, want, whole, keeper, span, &mut *message); }
             if found.is_open() { arms = self.arms_to_ask(world, whole); }
         }
         if arms.is_empty() {
@@ -1005,6 +1055,7 @@ impl CheckState {
         for asked in arms.iter() {
             let arm = match asked.tail { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut ty = nikaia_std::index::or(self.text_literal(world, want, arm, true), || nikaia_std::index::or(self.tuple_literal(world, &asked.ty, want, arm), || asked.ty.clone().into()).into());
+            if what == "returns" && self.comptime_text_handed_back(world, want, arm) { ty = a_string_type(); }
             if ty.is_open() && arm_is_a_written_integer(arm) && self.no_integer_is(world, want) { ty = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
             if what == "field" { self.flow.field_either = mixed; }
             if what == "let" && check_core_stmt_element_view(self, world, arm, &ty, want) == 1 {

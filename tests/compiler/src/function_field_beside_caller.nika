@@ -4,7 +4,7 @@ fn beside_grow(mut t: String) sync {
 
 /// Hands names bound to literals to function fields of structs another file
 /// declares: each is text of its own (#4963).
-pub fn function_field_beside() -> String throws {
+pub fn function_field_beside() -> String {
 	let step = BesideStep { change: fn(mut t) { beside_grow(t) } }
 	let mut name = "ab"
 	step.change(name)

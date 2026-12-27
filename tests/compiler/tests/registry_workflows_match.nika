@@ -3,7 +3,10 @@
 // missing, or is not written there. And what the workflows there have to be
 // (ADR-registry-1 D3, D5): none runs on `pull_request_target`, the check names
 // no secret, only the job `merge` names the registry's key, every action is
-// pinned to a whole commit, and both build the same toolchain.
+// pinned to a whole commit, and both build the same toolchain. #5525: the
+// index's `reviewers.toml` is compared in its form and not in its names, and no
+// review starts a run, which would be of the pull request's own workflow. The
+// owners `check` names are read from its output.
 use std::env
 use std::fs
 use std::process
@@ -70,6 +73,9 @@ fn described(workflows: ref fs::Root, name: String) throws {
 	let text = fs::read_to_string(name, workflows)
 	println(f"{name} here:")
 	println(f"  pull_request_target: {text.contains("pull_request_target")}")
+	println(f"  pull_request_review: {text.contains("pull_request_review")}")
+	println(f"  reads the reviews: {text.contains("--reviews")}")
+	println(f"  tells the owners: {text.contains("^owners: ")}")
 	let mut job = "none"
 	let mut in_jobs = false
 	let mut uses = 0
@@ -111,6 +117,11 @@ fn main() throws {
 	let dir = tmp.path().display()
 	copy_tool(repo, tmp)
 	fs::create_dir("index", tmp)
+	let template = fs::read_to_string(
+		"tools/registry/workflows/reviewers.toml",
+		fs::Root::Dir(repo.clone()),
+	)
+	fs::write("index/reviewers.toml", tmp, template)
 	compared(dir, nikaia, "no workflows")
 	fs::create_dir("index/.github/workflows", tmp; recursive: true)
 	fs::write("index/.github/workflows/check.yml", tmp, "name: check\n")
@@ -124,6 +135,15 @@ fn main() throws {
 	fs::write("index/.github/workflows/merge.yml", tmp, "name: merge\n")
 	fs::write("index/.github/workflows/more.yaml", tmp, "name: more\n")
 	compared(dir, nikaia, "one too many")
+	fs::remove("index/.github/workflows/more.yaml", tmp)
+	fs::write("index/reviewers.toml", tmp, "reviewers = [\"grace\", \"linus\"]\n")
+	compared(dir, nikaia, "other reviewers")
+	fs::write("index/reviewers.toml", tmp, "reviewers = \"grace\"\n")
+	compared(dir, nikaia, "reviewers that are no list")
+	fs::write("index/reviewers.toml", tmp, "")
+	compared(dir, nikaia, "no reviewers named")
+	fs::remove("index/reviewers.toml", tmp)
+	compared(dir, nikaia, "no reviewers.toml")
 
 	let workflows = fs::Root::Dir(f"{repo}/tools/registry/workflows")
 	described(workflows, "check.yml")

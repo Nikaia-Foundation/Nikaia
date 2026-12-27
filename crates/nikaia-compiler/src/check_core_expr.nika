@@ -199,6 +199,9 @@ fn check_core_expr[H: CheckHost](
 		state.a_value_of_no_known_type(world, expr, span)
 	}
 	state.a_made_value_noted(world, expr, ty)
+	if state.flow.tails.on {
+		tail_walked(state, expr, ty)
+	}
 	if step >= 0 {
 		check_steps_leave(state, step, ty)
 	}

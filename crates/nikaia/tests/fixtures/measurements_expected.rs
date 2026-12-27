@@ -55,7 +55,7 @@ impl<'a> Reading<'a> {
 #[automatically_derived]
 impl<'a> nikaia_std::block::DeepSize for Reading<'a> {
     fn heap(&self) -> usize {
-        0 + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.temp)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.temp)
     }
 }
 

@@ -660,7 +660,7 @@ impl EmitState {
         let cleaned = self.cleaned_types.contains(nikaia_std::index::as_text(&owner));
         if cleaned { out.push(&format!("{}::new(", emit_cleaned(host.overlaps_user_code()))); }
         out.push(&format!("{} {{ ", owner));
-        let boxed_built: &'static str = if self.facts.placed_in_turn.contains(&node_key(node)) { "turned" } else if self.facts.placed_in_block.contains(&node_key(node)) { "placed" } else { "new" };
+        let boxed_built: String = if self.facts.placed_in_turn.contains(&node_key(node)) { String::from("turned") } else if self.facts.placed_in_block.contains(&node_key(node)) { String::from("placed") } else { String::from("new") };
         let mut i = 0;
         let trusting = walk.trusting;
         for field in fields.iter() {
@@ -678,6 +678,11 @@ impl EmitState {
             let (around_before, around_after) = self.emit_place_around(node, &plain)?;
             let kept = emit_place_kept_box(&self.facts.boxes_kept, (field.value).as_ref());
             let boxed = self.is_boxed_field(&owner, &plain) && !kept;
+            if self.emit_tail_is_hole(&walk, (field.value).as_ref()) {
+                out.push(": ");
+                self.emit_tail_hole(walk, out, boxed, &boxed_built);
+                continue;
+            }
             let mut before = nikaia_std::block::Text::from(around_before.to_string());
             let mut after = nikaia_std::block::Text::from(around_after.to_string());
             if boxed && walk.here_block && boxed_built != "new" {
@@ -737,6 +742,11 @@ impl EmitState {
                 if opened != "" { put = format!("({}){}", named, opened); } else if self.facts.lent_fields.contains(&key) { put = format!("&{}", named); }
                 if self.facts.kept_byte_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) { put = format!("nikaia_std::bytes::Bytes::from({})", named); }
                 if self.facts.kept_fn_fields.contains(&(node_key(node), nikaia_std::block::Text::from(plain.to_string()))) || self.facts.stored_handle_fields.contains(&(node_key(node), plain)) { put = format!("{}.clone()", named); }
+                let fit: Option<FactCodeFit> = match self.facts.fitted_code_fields.get(&(node_key(node), emit_text(world, field.name))) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                if fit.is_some() { put = format!("{{ let __nikaia_kept = {}; {} }}", put, emit_fitted_kept(fit.as_ref().unwrap(), fit.as_ref().unwrap().optional, host.overlaps_user_code())); }
                 out.push(&format!(": {}{}{}", before, put, after));
             }
         }

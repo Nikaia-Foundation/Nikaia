@@ -10,6 +10,12 @@ pub enum CheckCalc {
     Field(String, String, String),
     Text(Vec<String>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCalc {
+    fn heap(&self) -> usize {
+        match self { Self::Compare(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Bind(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Operator(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::Join(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Field(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Text(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckStep {
@@ -22,6 +28,12 @@ pub struct CheckStep {
     pub ty: String,
     pub calc: Vec<(i64, CheckCalc)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckStep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.up) + nikaia_std::__nikaia_deep_size!(self.pass) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.calc)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckSteps {
@@ -31,6 +43,12 @@ pub struct CheckSteps {
     pub visits: collections::BTreeMap<i64, i64>,
     pub at: i64,
     pub last: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckSteps {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.visits) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.last)
+    }
 }
 
 impl CheckSteps {
@@ -173,6 +191,12 @@ pub struct CheckWalk {
     pub made: CheckSteps,
     pub proving: Option<CheckProving>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.made_for) + nikaia_std::__nikaia_deep_size!(self.worker) + nikaia_std::__nikaia_deep_size!(self.began) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.proving)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckProof {
@@ -185,6 +209,12 @@ pub struct CheckProof {
     pub asked: i64,
     pub solver: i64,
     pub proved: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckProof {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.up) + nikaia_std::__nikaia_deep_size!(self.pass) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.solver) + nikaia_std::__nikaia_deep_size!(self.proved)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -199,6 +229,12 @@ pub struct CheckProving {
     pub visits: collections::BTreeMap<(i64, i64), i64>,
     pub at: i64,
     pub last: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckProving {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.began) + nikaia_std::__nikaia_deep_size!(self.gathers) + nikaia_std::__nikaia_deep_size!(self.searched) + nikaia_std::__nikaia_deep_size!(self.through_loops) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.visits) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.last)
+    }
 }
 
 impl CheckProving {
@@ -300,6 +336,12 @@ pub struct CheckWalks {
     pub at: fs::Root,
     pub files: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalks {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.files)
+    }
+}
 
 pub(crate) fn check_walks_begun(at: &fs::Root, index: &str) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {
     if fs::exists(std::path::Path::new(&(index)), at)? {
@@ -325,6 +367,12 @@ pub struct CheckWalked {
     pub source: String,
     pub units: Vec<i64>,
     pub functions: CheckTreeFunctions,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.functions)
+    }
 }
 
 impl CheckWalks {

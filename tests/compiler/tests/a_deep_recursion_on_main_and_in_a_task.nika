@@ -1,0 +1,77 @@
+// ADR-recursion-depth-v1 D6 (#4795): a walk of a one-sided tree of millions of
+// levels that names the result of its call, so it is no loop. It fits on
+// `main` and in a task, at one user thread and at more, where it ended the
+// program at 8 MiB and 2 MiB before. The memory the calls took goes back to the
+// system once the thread waits. The tree's own end walks it call by call too.
+use std::fs
+use std::text
+use std::time
+
+struct Node {
+	value: i64,
+	next: Node?,
+}
+
+fn sum(of: ref Node) -> i64 {
+	let next = of.next ?? return of.value
+	let below = sum(next)
+	return of.value + below
+}
+
+fn built(levels: i64) -> Node {
+	let mut top = Node { value: 0, next: null }
+	for k in 1..levels { // the end included
+		top = Node { value: k, next: top }
+	}
+	return top
+}
+
+fn summed(levels: i64) -> i64 {
+	return sum(built(levels))
+}
+
+fn counted(levels: i64) -> i64 {
+	if levels == 0 {
+		return 0
+	}
+	let below = counted(levels - 1)
+	return 1 + below
+}
+
+/// A line of the process's status, in MiB.
+fn used(named: String) -> i64 throws {
+	for line in fs::read_to_string("/proc/self/status", fs::Root::Anywhere).lines() {
+		if line.starts_with(named) {
+			return (text::parse_i64(line.split_whitespace().skip(1).next() ?? "0") ?? 0) / 1024
+		}
+	}
+	return 0
+}
+
+fn main() throws {
+	// Only calls, since what the heap keeps of a tree is its own, and first, since
+	// the peak is the whole process's. The smallest frame is 16 bytes (aarch64) and
+	// one user thread runs the tasks in turn, so the peak is at least 91 MiB.
+	let before = used("VmRSS")
+	let both = (async counted(4_000_000), async counted(6_000_000))
+	println(both.0 + both.1)
+	println(f"deep in tasks: {used("VmHWM") - before > 60}")
+	// Giving it back takes the pool's threads a while.
+	let mut turns = 0
+	while used("VmRSS") - before >= 50 && turns < 500 {
+		time::sleep(10.millis())
+		turns += 1
+	}
+	println(f"given back: {turns < 500}")
+
+	let tree = built(10_000_000)
+	let before = used("VmRSS")
+	println(sum(tree))
+	let peak = used("VmHWM")
+	time::sleep(1.millis())
+	println(f"deep on main: {peak - before > 200}")
+	println(f"given back: {used("VmRSS") - before < 50}")
+
+	let both = (async summed(2_000_000), async summed(10))
+	println(both.0 + both.1)
+}

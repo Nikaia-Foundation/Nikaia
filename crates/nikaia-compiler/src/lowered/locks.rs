@@ -13,11 +13,23 @@ pub struct BodyCalls {
     pub unresolved: bool,
     pub fields_called: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BodyCalls {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.fields_called)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Reaches {
     pub itself: Lock,
     pub callees: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reaches {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.itself) + nikaia_std::__nikaia_deep_size!(self.callees)
+    }
 }
 
 #[inline(always)]
@@ -199,6 +211,12 @@ pub struct Locking {
     pub functions: collections::BTreeMap<String, Lock>,
     pub fields: collections::BTreeMap<String, Lock>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Locking {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
+}
 
 pub fn locking(itself: &collections::BTreeMap<String, Lock>, callees: &collections::BTreeMap<String, collections::BTreeSet<String>>, declared: &collections::BTreeSet<String>, library: &Ledger, own: &Ledger) -> Locking {
     let mut touches = itself.copy_owned();
@@ -311,6 +329,12 @@ pub(crate) struct Components {
     pub(crate) stack: Vec<String>,
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Components {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
 }
 
 pub(crate) fn callees_first(graph: &collections::BTreeMap<String, Reaches>, library: &Ledger) -> Vec<Vec<String>> {
