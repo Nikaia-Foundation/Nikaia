@@ -1,0 +1,42 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/registry/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 4 more than the census in 360 files counted
+  scripts/drive.nika NK1350: 9, the census says 5
+    scripts/drive.nika:3931  NK1350  `bin` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:3960  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:4009  NK1350  `exe` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7004  NK1350  `p` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7077  NK1350  `head` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7278  NK1350  `changed` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7286  NK1350  `changed` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:8641  NK1350  `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:12935  NK1350  `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+a5d0ec4492 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5b27c2f46e The rules `members` names are called with values, as any rule is
+7a30493ab7 drive: a killed unproved check runs again alone, as a killed clippy does (Part of #5079)
+75215b6cc8 unproved: a check that fails without a refusal prints its exit code and peak memory
+8841bb856d known: a_tuple_of_literals_bound_by_let_is_handed_to_a_comparing_parameter.nika passes, moved into tests/
+d28b30f318 ledgers: regenerate for the tree under test
+72cf43ddc5 Merge origin/develop into the registry lane
+e82f9a3fd5 A grammar's parser stands beside no code that runs a grammar (#5434)
+1d208a87ea ADR-grammar-typed-read-v2: members hands values to its rules, a wrong count of types is refused
+ff306086bf ADR-raw-sinks-1 D2: what html::escape returned is proved at html::Raw
+e27eaa6add Merge origin/develop into the registry lane
+6fa872e5b5 registry: packages.nikaia-lang.org is built and deployed from the index
+c16f317c31 registry: a page per package, and search in the index
+75bd85f238 std: a template's hole takes text a value owns
+
+Briefs and reports of this batch (docs/briefs/registry/unpushed.txt, untracked working files):
+docs/briefs/registry/qa/qa-task.md
+docs/briefs/registry/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/registry/issue-5678.md
+/home/user/Nikaia/docs/briefs/registry/issue-5678.md.report.md

@@ -1,0 +1,1 @@
+Fact: Core | A red step in a lane may already be fixed on `origin/develop` after the lane's last merge, so run `git fetch origin develop` and `git log HEAD..origin/develop -- FILE` before editing (5532301481, 2026-12-27).
