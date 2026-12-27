@@ -163,7 +163,8 @@ fn next_nothing() -> Next {
 }
 
 fn next_anything() -> Next {
-	return Next { bytes: byte_set_of([0, 255]), end: true }
+	let all: u64 = 0xFFFFFFFFFFFFFFFF
+	return Next { bytes: ByteSet { w0: all, w1: all, w2: all, w3: all }, end: true }
 }
 
 impl Next {

@@ -32,7 +32,7 @@ for f in "$out"/tests/*.rs "$out"/benches/*.rs "$out"/benches/shared/*.rs "$out"
 	# A grammar in a `macro_rules!` (`grammar $name`) is no grammar yet: such
 	# a file keeps the macro.
 	grep -q 'grammar \$' "$f" && continue
-	(cd "$here" && "$nk" run -- transplant "$f") > "$f.new"
+	(cd "$here/cli" && "$nk" run -- transplant "$f") > "$f.new"
 	mv "$f.new" "$f"
 done
 cd "$out"
