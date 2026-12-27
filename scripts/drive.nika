@@ -2863,6 +2863,15 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 	}
 }
 
+// Whether a red step's output SAID says a signal ended a program of it: then
+// the step runs again alone, and that run decides. scripts/unproved.nika runs
+// its checks itself and names only the exit code, -1 for any signal: the check
+// of the compiler's sources was killed so in two checks for a mark (3.8 GB,
+// 2026-12-27). A crash of its own comes back alone and is red there.
+fn drive_killed_beside(said: String) -> bool {
+	return said.contains("signal: 9, SIGKILL") || said.contains("nikaia check failed (exit -1,")
+}
+
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
 // them out. One the kernel killed for want of memory (SIGKILL) is not red:
 // it goes to ALONE, to run again once the others are done (clippy was killed
@@ -2879,7 +2888,7 @@ fn drive_beside_judged(mut reds: ref Vec[(String, String)], mut alone: ref Vec[(
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		if b.name == "perfgate" { drive_drop_incremental("target/release", "the perf gate") }
-		if !ok && said.contains("signal: 9, SIGKILL") {
+		if !ok && drive_killed_beside(said) {
 			drive_log(f"LOCAL {b.title} killed by the kernel beside the other steps: runs again alone")
 			alone.push((b.title.clone(), b.command.clone()))
 			continue
@@ -11611,6 +11620,10 @@ fn main() throws {
 		// EXIT is the absolute path drive_waiter_start wrote, below the
 		// working directory: joined again under its root (ADR-raw-sinks-1 D18).
 		drive_ci_wait(args[2], args[3], drive_abs(args[4]), on)
+		return
+	}
+	if args.len() == 2 && args[1] == "--killed-beside" {
+		println(if drive_killed_beside(drive_stdin()) { "again alone" } else { "red" })
 		return
 	}
 	if args.len() == 2 && args[1] == "--docs-only" {
