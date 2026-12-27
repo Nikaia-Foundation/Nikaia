@@ -1645,17 +1645,19 @@ impl EmitState {
 		// else { return 100 }` left the closure, and 100 became the value. **And
 		// one that calls code handed in** (#5286), whose `.await?` is the
 		// function's as well.
+		let jumps = jumps_at_the_end(fallback) || emit_flow_never_returns(world, self.facts, fallback)
+		// A chain that ends in a jump needs its slot only where its left side
+		// is lent here (#4627): a map's read is a view on every way.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
-			&& !flow.in_lambda
+			&& !self.facts.mut_view_reads.contains_key(node_key(node))
+			&& (!jumps || self.emit_flow_opened(node) != "")
 		let fails = !slotted
 			&& (self.branch_can_fail(world, node_key(node), fallback)
 					|| self.task_pauses(world, fallback)
 					|| self.emit_flow_runs_given_code(world, fallback, scope)
 					|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true))
-		if jumps_at_the_end(fallback)
-			|| emit_flow_never_returns(world, self.facts, fallback)
-			|| fails {
+		if (jumps || fails) && !slotted {
 			// **A `let mut` of a `mut` place is a mutable view of the entry**
 			// (#816): `get_mut`, and the answer is the `&mut` itself.
 			if self.facts.mut_view_reads.contains_key(node_key(node)) {
@@ -1779,6 +1781,40 @@ impl EmitState {
 			out.push(" }")
 			return
 		}
+		// **One a test proved is never made** (#4761): what the left side
+		// holds may then outlive this pass. A left side the `??` lends is
+		// opened as for the slot (#4627).
+		if self.facts.unmade_fallbacks.contains(node_key(node))
+			&& (slotted || !self.facts.lent_coalesces.contains_key(node_key(node))) {
+			out.push("match ")
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			out.push(self.emit_flow_opened(node))
+			out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }")
+			return
+		}
+		// **A value made here beside a view goes into a slot** (#1256): the
+		// slot is declared before the statement and filled only on `None`, so
+		// the fallback runs only then, is not copied, and outlives the `??`.
+		// Text answers `&str` whether the left holds `&str` or `&String`. A
+		// left side the `??` lends is opened first (#4627). A lambda's
+		// statement declares its slot inside the lambda.
+		if slotted {
+			let slot = emit_flow_new_slot(walk)
+			let text = self.facts.slot_fallbacks.get(node_key(node)) ?? false
+			out.push("match ")
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			out.push(self.emit_flow_opened(node))
+			if text {
+				out.push(f" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {slot}.insert(")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(").as_str() }")
+			} else {
+				out.push(f" {{ Some(__nikaia_value) => __nikaia_value, None => &*{slot}.insert(")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(") }")
+			}
+			return
+		}
 		// **A `??` whose answer is only read lends its left side** (ADR-279 D5): the
 		// option is opened (`.as_deref()` for text, `.as_ref()` for the rest) and
 		// the fallback is a view of what it names.
@@ -1786,6 +1822,18 @@ impl EmitState {
 			let opened = self.emit_flow_opened(node)
 			// A fallback that may be `null` is opened as the left side is (#5212).
 			let maybe = self.facts.optional_fallbacks.contains(node_key(node))
+			// **Beside another `??` lent with it** (#4627), a view already,
+			// whose slot no closure borrows.
+			if !maybe && opened != ".clone()"
+				&& self.facts.lent_coalesces.contains_key(node_key(fallback)) {
+				out.push("match ")
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				out.push(opened)
+				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(" }")
+				return
+			}
 			out.push(if maybe { "nikaia_std::index::or_maybe(" } else { "nikaia_std::index::or(" })
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 			out.push(opened)
@@ -1822,36 +1870,6 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 			}
 			out.push(")")
-			return
-		}
-		// **One a test proved is never made** (#4761): what the left side
-		// holds may then outlive this pass.
-		if self.facts.unmade_fallbacks.contains(node_key(node)) {
-			out.push("match ")
-			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-			out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }")
-			return
-		}
-		// **A value made here beside a view goes into a slot** (#1256): the
-		// slot is declared before the statement and filled only on `None`, so
-		// the fallback runs only then, is not copied, and outlives the `??`.
-		// Text answers `&str` whether the left holds `&str` or `&String`.
-		if self.facts.slot_fallbacks.contains_key(node_key(node))
-			&& walk.statements_open > 0
-			&& !flow.in_lambda {
-			let slot = emit_flow_new_slot(walk)
-			let text = self.facts.slot_fallbacks.get(node_key(node)) ?? false
-			out.push("match ")
-			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-			if text {
-				out.push(f" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {slot}.insert(")
-				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-				out.push(").as_str() }")
-			} else {
-				out.push(f" {{ Some(__nikaia_value) => __nikaia_value, None => &*{slot}.insert(")
-				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-				out.push(") }")
-			}
 			return
 		}
 		// Kap 3.5. `into()` because the fallback is written as the value it stands

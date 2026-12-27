@@ -682,6 +682,7 @@ pub(crate) fn number_list_element(ty: &Ty) -> Option<String> {
     match ty {
         Ty::Named { name, args, .. } => {
             if (name == "Vec" || name == "Array") && !args.is_empty() { return integer_named(unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
+            if a_set_type(name) && args.len() == 1 { return integer_named(&value_of_a_copy(unsafe { nikaia_std::proven::read(&args, (0) as usize) })); }
             if a_map_type(name) && args.len() == 2 { return integer_named(&value_of_a_copy(unsafe { nikaia_std::proven::read(&args, (1) as usize) })); }
             return None;
         },

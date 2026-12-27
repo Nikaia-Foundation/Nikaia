@@ -1,0 +1,64 @@
+// A typed read that fails says where in the value it was: the members and the
+// list items being read, as a path after the excerpt, and none of the rules
+// the compiler wrote (Part II 10.8, ADR-grammar-typed-read-v2 D3, #2495).
+use std::meta
+@meta::Attribute(field)
+pub struct Name { value: String, }
+fn wire(f: meta::Field) -> String? {
+	return f.attribute(Name)?.value ?? f.name
+}
+struct Mail { addr: String, size: i64 = 0, }
+struct Contact { name: String, @Name("e-mail_1") mail: Mail, }
+struct Book { owner: String, contacts: Vec[Contact], }
+grammar J {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Value[T] eof -> { v }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Text => "\"" s:text(Ch*) "\"" -> { s }
+		List(A) => "[" xs:list(Value[A], ",") "]" -> { xs }
+		Struct(_) => v:Object[T] -> { v }
+	}
+	rule Object[S: Struct] -> S =
+		"{" => m:members[S](Key, Value[_], ","; name: wire) "}" -> { m }
+}
+// A list in a grammar that takes no type is no value's: no path.
+grammar Plain {
+	rule WS = "" -> { }
+	entry rule sums -> i64 = "[" xs:list(Num, ",") "]" eof -> { xs.len() }
+	rule Num -> i64 = d:dec[i64](digit+) -> { d }
+}
+fn book(input: String) throws {
+	let b: Book = J::read[Book](input) catch {
+		println(f"{error}\n")
+		return
+	}
+	println(b.owner)
+}
+fn rows(input: String) throws {
+	let all: Vec[Vec[i64]] = J::read[Vec[Vec[i64]]](input) catch {
+		println(f"{error}\n")
+		return
+	}
+	println(f"{all.len()}")
+}
+fn main() throws {
+	// A member of the struct itself, and one no field has.
+	book("{\"owner\":4}")
+	book("{\"ownr\":\"a\"}")
+	// In the first item of a list: its member, a struct in it, a field of
+	// that one that is missing, and what follows a value.
+	book("{\"contacts\":[{\"name\":5}]}")
+	book("{\"contacts\":[{\"name\":\"x\",\"e-mail_1\":7}]}")
+	book("{\"contacts\":[{\"name\":\"x\",\"e-mail_1\":{\"addr\":\"m\",\"size\":z}}]}")
+	book("{\"contacts\":[{\"name\":\"x\",\"e-mail_1\":{\"size\":1}}]}")
+	book("{\"contacts\":[{\"name\":\"x\"")
+	// The numbers of lists of lists.
+	rows("[[1,2,x]]")
+	rows("[[1,2],[x]]")
+	rows("[[1,2],x]")
+	rows("[[1,2],[3]]")
+	Plain::sums("[1,2,x]") catch { println(f"{error}") }
+}

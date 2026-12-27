@@ -1,0 +1,59 @@
+// A list or a map lent before goes into a field written by the shorthand (#4608).
+//
+// `N { names }` is `N { names: names }`: the list or the map a name holds is
+// linked to the field, so its text is of the field's kind
+// (ADR-text-representation-v2 D16).
+use std::collections
+
+struct ByName {
+	names: collections::BTreeMap[String, i64],
+}
+
+struct Views {
+	names: collections::BTreeMap[String, ref String],
+}
+
+struct Words {
+	words: Vec[String],
+}
+
+struct Said {
+	text: String?,
+}
+
+fn count(names: ref collections::BTreeMap[String, i64]) -> i64 {
+	return names.get("k") ?? 0
+}
+
+fn listed(words: ref Vec[String]) -> i64 {
+	return words.len()
+}
+
+fn read(names: ref collections::BTreeMap[String, ref String]) -> Said {
+	return Said { text: names.get("k") }
+}
+
+fn main() throws {
+	let mut names: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	names.insert("k", 7)
+	let by = ByName { names }
+	println(count(by.names))
+
+	let mut words: Vec[String] = Vec()
+	words.push("a")
+	words.push("b")
+	let held = Words { words }
+	println(listed(held.words))
+	println(held.words[1])
+
+	let mut names: collections::BTreeMap[String, ref String] = collections::BTreeMap()
+	names.insert("k", "v")
+	println(read(names).text ?? "-")
+	let views = Views { names }
+	println(read(views.names).text ?? "-")
+
+	// A literal's name goes in by the shorthand as before.
+	let text = "t"
+	let said = Said { text }
+	println(said.text ?? "-")
+}

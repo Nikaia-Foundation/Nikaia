@@ -369,6 +369,17 @@ fn emit_arg_names_a_place(arg: ref Expr) -> bool {
 	}
 }
 
+/// Whether the argument is one element, `xs[i]`, not a part `xs[a..<b]`.
+fn emit_arg_an_element(arg: ref Expr) -> bool {
+	return match arg {
+		Expr::Index { index, .. } => match index {
+			Expr::Range { .. } => false,
+			else => true,
+		},
+		else => false,
+	}
+}
+
 /// Whether the argument is a place that goes through an index: `xs[i]`,
 /// `b.xs[i]`, `xs[i].inner`.
 fn emit_arg_through_index(arg: ref Expr) -> bool {
@@ -424,6 +435,16 @@ fn emit_arg_made_a_path(wraps: ref collections::BTreeMap[i64, FactWrap], node: i
 	let how = wraps.get(node) ?? return false
 	return match how {
 		FactWrap::Path => true,
+		else => false,
+	}
+}
+
+/// Whether the argument at `node` is a number converted into the type its slot
+/// names (`FactWrap::Widen`, in an option too, and `FactWrap::Unsigned`).
+fn emit_arg_widened(wraps: ref collections::BTreeMap[i64, FactWrap], node: i64) -> bool {
+	let how = wraps.get(node) ?? return false
+	return match how {
+		FactWrap::Widen(_) | FactWrap::WidenSome(_) | FactWrap::Unsigned(_) => true,
 		else => false,
 	}
 }
@@ -1379,10 +1400,19 @@ impl EmitState {
 		let lent_option = lend
 			&& before == "Some("
 			&& self.emit_arg_opening(world, callee, method_callee, i) == ""
+		// Text of its own beside a view (#1498) is lent as one there instead.
+		let text_in = lent_option && self.facts.lent_text_views.contains(node)
 		let copy_in = lent_option
-			&& emit_arg_names_a_place(arg)
+			&& !text_in
+			&& (emit_arg_names_a_place(arg) || emit_arg_an_element(arg))
 			&& !self.facts.kept_functions.contains_key(node_key(arg))
-		if lent_option || lent_path {
+		// **A number widened for a lent type variable** the call's brackets
+		// name (#5568) is lent as made: `&i64::from(n)`, `&Some(i64::from(n))`.
+		let lent_wide = lend
+			&& !lent_path
+			&& emit_arg_widened(self.facts.nullable_args, node)
+			&& self.emit_arg_opening(world, callee, method_callee, i) == ""
+		if lent_option || lent_path || lent_wide {
 			out.push("&")
 		}
 		// **A count's wrap goes inside `count::of`** (ADR-285 D15): a narrower
@@ -1496,7 +1526,7 @@ impl EmitState {
 			has_how = false
 			how = ""
 		}
-		if lent_option {
+		if lent_option || lent_wide {
 			lend = false
 		}
 		if has_how {
@@ -1634,7 +1664,9 @@ impl EmitState {
 		// **A boxed field is its own parentheses** (`(*code.result)`,
 		// ADR-246 D2): a second pair around it is `unused_parens`.
 		let boxed_alone = pointer == 0 && !count && self.facts.boxed_reads.contains(node)
-		let held = (has_how && how != "" && !boxed_alone) || lent_whole
+		let held = (has_how && how != "" && !boxed_alone)
+			|| lent_whole
+			|| (copy_in && emit_arg_an_element(arg))
 		if held {
 			out.push("(")
 		}
@@ -1742,7 +1774,7 @@ impl EmitState {
 		// **Text of its own lent where a type variable holds a view of text**
 		// (ADR-views-v5 D12, #1498): `&o.as_str()`, the `&str` beside the
 		// literal's `&"p"`.
-		if lend && self.facts.lent_text_views.contains(node) {
+		if text_in || (lend && self.facts.lent_text_views.contains(node)) {
 			out.push(".as_str()")
 		}
 		// **A run beside a cut** (#5288): `&&ys[..]`.
