@@ -1174,6 +1174,10 @@ impl EmitState {
 					out.push("nikaia_std::index::shrunk(")
 					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
 					out.push(")")
+				} else if self.facts.tree_opens.contains_key(at) {
+					// **Out of a box the arm fills again** (ADR-views-v5 D36,
+					// #4983): the box itself stays.
+					out.push(self.facts.tree_opens.get(at) ?? "")
 				} else if self.facts.boxes_opened_at.contains(at) {
 					// **A box the arm left shut is opened where it is handed
 					// on** (#4763): `ins(l, k)` on the branch that does not put

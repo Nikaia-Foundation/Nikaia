@@ -148,7 +148,7 @@ pub(crate) fn reuse_call(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
     let node = node_key(expr);
     let note = match facts.reuse_notes.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return };
     if facts.tree_takes.contains_key(&node) || reuse_a_part(view, arms, expr) { return; }
-    if !facts.owned_args.contains(&node) {
+    if !facts.owned_args.contains(&node) && !note.taken {
         let read = if note.read >= 0 { format!(" at line {}", walk.line(note.read)) } else { String::from("") };
         walk.said(note.at, &around.owner, false, &format!("`{}` makes a new result, {}{}", note.key, note.why, read));
         return;

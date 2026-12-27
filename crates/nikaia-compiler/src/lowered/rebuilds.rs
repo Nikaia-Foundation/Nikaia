@@ -413,7 +413,7 @@ impl CheckState {
                 Some(result) => result == taken,
             },
         };
-        self.facts.reuse_notes.insert(node, CheckReuseNote { at: span.start as i64, key: nikaia_std::block::Text::from(key.to_string()), whose, why, read: -1, larger: old > 0 && made > old, r#unsized: !rebuilds_a_tree(contract) && !alike && (old == 0 || made == 0) });
+        self.facts.reuse_notes.insert(node, CheckReuseNote { at: span.start as i64, key: nikaia_std::block::Text::from(key.to_string()), whose, why, read: -1, taken: false, larger: old > 0 && made > old, r#unsized: !rebuilds_a_tree(contract) && !alike && (old == 0 || made == 0) });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

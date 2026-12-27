@@ -708,8 +708,8 @@ impl EmitState {
             return Ok(());
         }
         let boxed_in = boxed_here && walk.here_block && boxed_built != "new";
-        let reused = if boxed_here && walk.owned_tree { nikaia_std::index::or(self.facts.tree_slots.get(&node_key(arg)), || -1) } else { -1 };
-        if reused >= 0 { out.push("{ let __nikaia_fresh = "); } else if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in{}(", boxed_built, boxed_end)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}{}(", boxed_built, boxed_end)); }
+        let reused = if boxed_here && walk.owned_tree { nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.tree_boxes.get(&node_key(arg)), || "").to_string()) } else { String::from("") };
+        if reused != "" { out.push("{ let __nikaia_fresh = "); } else if boxed_in { out.push(&format!("nikaia_std::block::Boxed::{}_in{}(", boxed_built, boxed_end)); } else if boxed_here { out.push(&format!("nikaia_std::block::Boxed::{}{}(", boxed_built, boxed_end)); }
         let node = node_key(arg);
         if i == 0 && self.facts.lookup_keys.contains(&node) {
             let looser = emit_arg_binds_looser_than_a_borrow(arg);
@@ -900,10 +900,7 @@ impl EmitState {
         if run_after { out.push(&emit_run_whole()); }
         let copied = copies && !lend && !change && !self.facts.kept_args.contains(&node);
         if duplicate || copied { out.push(".clone()"); }
-        if reused >= 0 && constant {
-            let place = if boxed_built == "turned" { "Turn" } else if boxed_built == "placed" { "Block" } else { "Outside" };
-            out.push(&format!("; __nikaia_part{}.refilled(__nikaia_fresh, nikaia_std::block::place::{}) }}", reused, place));
-        } else if reused >= 0 { out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused)); } else if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
+        if reused != "" && constant { out.push(&format!("; {} }}", emit_box_refilled(&reused, boxed_built))); } else if reused != "" { out.push(&format!("; *{} = __nikaia_fresh; {} }}", reused, reused)); } else if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
         Ok(())
     }
     pub(crate) fn emit_arg_a_held_read(&self, arg: &Expr) -> bool {

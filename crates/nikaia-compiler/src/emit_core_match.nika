@@ -2303,6 +2303,11 @@ impl EmitState {
 				out.push("#[allow(unreachable_patterns)] ")
 			}
 			let key = node_key(arm.body)
+			// **And one of a function that takes its tree by value** (#4983).
+			if self.facts.tree_moved.contains(key) {
+				self.emit_moved_arm(world, walk, out, host, arm, depth.wrapping_add(1), flow, scope)
+				continue
+			}
 			// **An arm of an owned version that works in the boxes of its tree**
 			// (ADR-views-v5 D36, #577).
 			if self.facts.tree_arms.contains_key(key)
