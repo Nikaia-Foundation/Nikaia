@@ -3334,8 +3334,15 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 	}
 }
 
+// Whether SAID tells of a step the kernel ended: Cargo's words, or those of
+// scripts/unproved.nika, whose killed check leaves no signal number.
+fn drive_killed(said: String) -> bool {
+	return said.contains("signal: 9, SIGKILL") ||
+		said.contains("nikaia check was ended by a signal")
+}
+
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
-// them out. One the kernel killed for want of memory (SIGKILL) is not red:
+// them out. One the kernel killed for want of memory (drive_killed) is not red:
 // it goes to ALONE, to run again once the others are done (clippy was killed
 // beside the workspace tests three times on 2026-12-26, green each time alone).
 fn drive_beside_judged(
@@ -3354,7 +3361,7 @@ fn drive_beside_judged(
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		if b.name == "perfgate" { drive_drop_incremental("target/release", "the perf gate") }
-		if !ok && said.contains("signal: 9, SIGKILL") {
+		if !ok && drive_killed(said) {
 			drive_log(f"LOCAL {b.title} killed by the kernel beside the other steps: runs again alone")
 			alone.push((b.title.clone(), b.command.clone()))
 			continue
@@ -6575,9 +6582,10 @@ fn drive_check_run(body: String, log: String) -> String throws {
 fn drive_check_judge(code: String, out: String) -> (String, String) throws {
 	if code.starts_with("stopped: ") { return ("incomplete", code) }
 	if code == "0" && drive_tail(out.trim(), 1).trim() == "CHECK green" { return ("green", "") }
-	for l in ["No space left on device", "Cannot allocate memory", "signal: 9, SIGKILL"] {
+	for l in ["No space left on device", "Cannot allocate memory"] {
 		if out.contains(l) { return ("incomplete", l.clone()) }
 	}
+	if drive_killed(out) { return ("incomplete", "a step ended by a signal") }
 	let mut red: String = ""
 	let mut next = false
 	for l in out.split("\n") {
