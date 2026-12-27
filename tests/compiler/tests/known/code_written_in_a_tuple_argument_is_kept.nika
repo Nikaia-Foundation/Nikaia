@@ -1,0 +1,86 @@
+// Known defect: a lambda or a function's name written in a tuple argument whose part is code gives NK1343 (#5738)
+
+struct Base { b: i64 }
+
+impl Base {
+	fn paired(ref self, pair: (fn(i64) -> i64 sync, i64)) -> i64 {
+		let (f, k) = pair
+		return f(self.b) + k
+	}
+}
+
+fn add(x: i64) -> i64 sync { return x + 4 }
+
+fn adder(k: i64) -> fn(i64) -> i64 sync { return fn(x) { x + k } }
+
+fn paired(n: i64, pair: (fn(i64) -> i64 sync, i64)) -> i64 {
+	let (f, k) = pair
+	return f(n) + k
+}
+
+fn pausing(n: i64, pair: (fn(i64) -> i64, i64)) -> i64 {
+	let (f, k) = pair
+	return f(n) + k
+}
+
+fn failing(n: i64, pair: (fn(i64) -> i64 throws, i64)) -> i64 throws {
+	let (f, k) = pair
+	return f(n) + k
+}
+
+fn maybe(n: i64, pair: (fn(i64) -> i64 sync, i64)?) -> i64 {
+	let (f, k) = pair ?? return 0
+	return f(n) + k
+}
+
+fn nested(n: i64, pair: ((fn(i64) -> i64 sync, i64), i64)) -> i64 {
+	let (inner, k) = pair
+	let (f, j) = inner
+	return f(n) + j + k
+}
+
+fn listed(n: i64, pair: (Vec[fn(i64) -> i64 sync], i64)) -> i64 {
+	let (fs, k) = pair
+	let mut sum = k
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn counted(pair: (fn(ref String) -> i64 sync, i64)) -> i64 {
+	let (f, k) = pair
+	return f("abc") + k
+}
+
+fn both(a: (fn(i64) -> i64 sync, i64), b: (i64, fn(i64) -> i64 sync)) -> i64 {
+	let (f, k) = a
+	let (j, g) = b
+	return f(k) + g(j)
+}
+
+fn main() throws {
+	let k = 4
+	let base = Base { b: 1 }
+	let yes = base.b == 1
+	println(f"lambda {paired(1, (fn(x) { x + 4 }, 100))}")
+	println(f"capture {paired(1, (fn(x) { x + k }, 100))}")
+	println(f"name {paired(1, (add, 100))}")
+	println(f"value {paired(1, (adder(4), 100))}")
+	let bound = fn(x) { x + k }
+	println(f"bound {paired(1, (bound, 100))}")
+	println(f"choice inside {paired(1, (if yes { add } else { fn(x) { x } }, 100))}")
+	println(f"choice {paired(1, if yes { (add, 100) } else { (fn(x) { x }, 7) })}")
+	println(f"pausing {pausing(1, (fn(x) { x + 4 }, 100))} {pausing(1, (add, 100))} {pausing(1, (adder(4), 100))}")
+	println(f"failing {failing(1, (fn(x) { x + 4 }, 100))} {failing(1, (add, 100))}")
+	println(f"maybe {maybe(1, (fn(x) { x + 4 }, 100))} {maybe(1, null)}")
+	println(f"nested {nested(1, ((fn(x) { x + 4 }, 50), 50))}")
+	println(f"listed {listed(1, ([fn(x) { x + 4 }, add], 95))}")
+	println(f"text {counted((fn(s) { s.scalars.count() }, 102))}")
+	println(f"both {both((fn(x) { x + 4 }, 1), (96, add))}")
+	println(f"method {base.paired((fn(x) { x + 4 }, 100))} {base.paired((add, 100))}")
+	let mut pairs: Vec[(fn(i64) -> i64 sync, i64)] = []
+	pairs.push((fn(x) { x + 4 }, 100))
+	pairs.push((add, 100))
+	for (f, j) in pairs { println(f"pushed {f(1) + j}") }
+	let code = fn(p: (fn(i64) -> i64 sync, i64)) { paired(1, p) }
+	println(f"code {code((fn(x) { x + 4 }, 100))} {code((add, 100))}")
+}
