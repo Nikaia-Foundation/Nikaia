@@ -4503,21 +4503,14 @@ fn rules_checked_fresh(got: ref RulesChecked, context: ref BoundsContext) -> boo
 }
 
 /// **What the walks of a body failed, kept for the bodies after** (#2396):
-/// into `context.around.checked`, where an entry whose walk read a field
-/// bound or a list-returning function that changed since is dropped.
+/// into `context.around.checked`. An entry whose walk read a field bound or
+/// a list-returning function that changed since stays: the lookup in
+/// `rules_check_once` takes it only while `rules_checked_fresh` holds, so it
+/// hits again once what it read is back as it was (#5609).
 fn rules_checked_keep(
 	mut context: BoundsContext,
 	found: ref collections::BTreeMap[String, RulesChecked],
 ) {
-	let mut stale: Vec[String] = []
-	for (key, got) in context.around.checked {
-		if !rules_checked_fresh(got, context) {
-			stale.push(key.clone())
-		}
-	}
-	for key in stale {
-		context.around.checked.remove(key)
-	}
 	for (key, failed) in found {
 		context.around.checked.insert(key.clone(), failed.clone())
 	}

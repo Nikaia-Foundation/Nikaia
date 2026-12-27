@@ -2558,12 +2558,7 @@ pub(crate) fn rules_checked_fresh(got: &RulesChecked, context: &BoundsContext) -
     true
 }
 
-pub(crate) fn rules_checked_keep(context: &mut BoundsContext, found: &collections::BTreeMap<String, RulesChecked>) {
-    let mut stale: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (key, got) in context.around.checked.iter() { if !rules_checked_fresh(got, &context) { stale.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
-    for key in stale.iter() { context.around.checked.remove(nikaia_std::index::as_text(&key)); }
-    for (key, failed) in found.iter() { context.around.checked.insert(nikaia_std::block::Text::from(key.to_string()), failed.clone()); }
-}
+pub(crate) fn rules_checked_keep(context: &mut BoundsContext, found: &collections::BTreeMap<String, RulesChecked>) { for (key, failed) in found.iter() { context.around.checked.insert(nikaia_std::block::Text::from(key.to_string()), failed.clone()); } }
 
 pub(crate) fn rules_held_keep(context: &mut BoundsContext, held: &collections::BTreeMap<String, Vec<BoundsRule>>, reads: &collections::BTreeMap<String, collections::BTreeSet<i64>>) {
     for (of, holding) in held.iter() {
