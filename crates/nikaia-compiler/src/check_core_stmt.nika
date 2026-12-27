@@ -7775,13 +7775,30 @@ fn check_core_stmt[H: CheckHost](
 			// a turn of another one to leave it alone (#4711).
 			let headed = check_core_walk_headed(state, world, iter)
 			let before = state.flow.turn_bindings.clone()
-			if headed != "" {
-				for name in bindings {
-					state.flow.turn_bindings.insert(
-						world.words.resolve(name).clone(),
-						headed.clone(),
-					)
-				}
+			let turns_before = state.flow.inner_turns.clone()
+			let open_before = state.flow.turns_open.clone()
+			let place_before: CheckInnerPlace? = state.flow.inner_loop?.clone()
+			let names: Vec[String] = bindings.iter().map(fn(name) {
+				world.words.resolve(name).clone()
+			}).collect()
+			let turned = check_core_walked_turns(state, world, iter, headed)
+			match check_core_inner_walk(state, world, iter, turned) {
+				null => {
+					if turned != "" {
+						state.flow.turns_open.insert(turned.clone())
+					}
+					for name in names {
+						if headed == "" {
+							state.flow.turn_bindings.remove(name)
+						} else {
+							state.flow.turn_bindings.insert(name.clone(), headed.clone())
+						}
+					}
+					if place_before != null && check_core_outer_walk(world, iter) {
+						state.flow.inner_loop = place_before.clone() with { left: true }
+					}
+				},
+				on => check_core_inner_enter(state, names, iter, on.clone()),
 			}
 			let walked = check_core_stmt_for(
 				state,
@@ -7799,6 +7816,9 @@ fn check_core_stmt[H: CheckHost](
 				span,
 			)
 			state.flow.turn_bindings = before
+			state.flow.inner_turns = turns_before
+			state.flow.turns_open = open_before
+			state.flow.inner_loop = place_before
 			walked
 		},
 		Stmt::Return(value) => check_core_stmt_return(state, world, host, value, span),

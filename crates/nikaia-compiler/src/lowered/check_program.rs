@@ -350,6 +350,14 @@ pub(crate) fn check_program_walk_copy<H: CheckHost>(state: &mut CheckState, worl
     }
 }
 
+pub(crate) fn check_program_inner_note(place: &CheckUnrolling) -> String {
+    if check_fn_is_key(&place.on) || check_functions_is_params(&place.on) {
+        let function = nikaia_std::block::Text::from(place.on.replace("()", ""));
+        return format!("The loop inside it was going through the parameters of `{}`, at the parameter `{}`.", function, place.field.name);
+    }
+    format!("The loop inside it was going through the fields of `{}`, at the field `{}`.", place.on, place.field.name)
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
@@ -384,6 +392,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
     } ::core::mem::drop(listing); ::core::mem::drop(beside);
     for turn in turns.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
+        let (turn, places) = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         let (walker, one_type) = (nikaia_std::block::Text::from(turn.walks.to_string()), nikaia_std::block::Text::from(turn.on.to_string()));
         let field = turn.field.clone();
         let inner: String = nikaia_std::index::or(match turn.inner.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
@@ -396,12 +405,32 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         };
         state.flow.unrolling = Some(turn.clone());
+        for (at, place) in places.iter() {
+            let at = *at;
+            state.flow.inner_at.insert(at, place.clone());
+        }
         check_program_walk_copy(state, world, host, home, &item, span);
         state.flow.unrolling = outer;
+        state.flow.inner_at.clear();
+        let mut found = state.flow.inner_found.copy_owned();
+        state.flow.inner_found.clear();
+        found.reverse();
+        let last = nikaia_std::index::or(places.last().map(|__nikaia_it| __nikaia_it.0), || -1);
+        let mut asked: collections::BTreeSet<i64> = collections::BTreeSet::new();
+        for inner_loop in found.iter() {
+            if inner_loop.within != last || !asked.insert(inner_loop.at) { continue; }
+            let mut each = inner_loop.fields.copy_owned();
+            each.reverse();
+            for one in each.iter() {
+                let mut further = places.copy_owned();
+                further.push((inner_loop.at, CheckUnrolling { walks: if check_functions_is_params(&inner_loop.on) { String::from("$params") } else { String::from("$inner") }, on: nikaia_std::block::Text::from(inner_loop.on.to_string()), field: one.clone(), inner: None }));
+                waiting.push_in((turn.clone(), further), nikaia_std::block::place::Block);
+            }
+        }
         let mut already: collections::BTreeSet<(String, u32)> = collections::BTreeSet::new();
         let mut at: i64 = 0;
         while at < before {
-            already.insert((nikaia_std::block::Text::from((&state.findings[(at) as usize]).code.to_string()), unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.span.start));
+            already.insert((nikaia_std::block::Text::from((&state.findings[nikaia_std::index::at(at)]).code.to_string()), unsafe { nikaia_std::proven::read(&state.findings, (at) as usize) }.span.start));
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         let isenum = state.enums.contains_key(nikaia_std::index::as_text(&one_type));
@@ -426,6 +455,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             let mut found = (*(&state.findings[nikaia_std::index::at(next)])).clone();
             if !already.contains(&(nikaia_std::block::Text::from(found.code.to_string()), found.span.start)) {
                 found.notes.push(nikaia_std::block::Text::from(said.to_string()));
+                for (_, place) in places.iter() { found.notes.push(check_program_inner_note(place)); }
                 fresh.push_in(found, nikaia_std::block::place::Block);
             }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };

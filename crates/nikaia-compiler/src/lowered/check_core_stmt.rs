@@ -4526,14 +4526,27 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             let armed = *armed; let caught = *caught; let mutable = *mutable;
             let headed = check_core_walk_headed(&state, world, iter);
             let before = state.flow.turn_bindings.copy_owned();
-            if headed != "" {
-                for name in bindings.iter() {
-                    let name = *name;
-                    state.flow.turn_bindings.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::block::Text::from(headed.to_string()));
-                }
+            let turns_before = state.flow.inner_turns.copy_owned();
+            let open_before = state.flow.turns_open.copy_owned();
+            let place_before: Option<CheckInnerPlace> = match state.flow.inner_loop.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            let names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bindings.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |name| { nikaia_std::block::Text::from(world.words.resolve(*name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let turned = check_core_walked_turns(&state, world, iter, &headed); #[allow(clippy::redundant_locals)] let names = names;
+            match check_core_inner_walk(&state, world, iter, &turned) {
+                None => {
+                    if turned != "" { state.flow.turns_open.insert(nikaia_std::block::Text::from(turned.to_string())); }
+                    for name in names.iter() { if headed == "" { state.flow.turn_bindings.remove(nikaia_std::index::as_text(&name)); } else { state.flow.turn_bindings.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(headed.to_string())); } }
+                    if place_before.is_some() && check_core_outer_walk(world, iter) { state.flow.inner_loop = Some(CheckInnerPlace { left: true, ..place_before.as_ref().unwrap().clone() }); }
+                },
+                Some(ref on) => { check_core_inner_enter(state, &names, iter, &nikaia_std::block::Text::from(on.to_string())); },
             }
             let walked = check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), armed, span);
             state.flow.turn_bindings = before;
+            state.flow.inner_turns = turns_before;
+            state.flow.turns_open = open_before;
+            state.flow.inner_loop = place_before;
             walked
         },
         Stmt::Return(value) => check_core_stmt_return(state, world, host, (value).as_ref(), span),

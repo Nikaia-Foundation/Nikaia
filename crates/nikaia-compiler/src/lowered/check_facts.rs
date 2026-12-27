@@ -228,6 +228,7 @@ pub struct CheckFacts {
     pub walk: CheckSteps,
     pub comptime_values: collections::BTreeMap<i64, (String, String)>,
     pub turn_comptime_values: collections::BTreeMap<String, (String, String)>,
+    pub turn_comptime_reads: collections::BTreeMap<i64, Vec<String>>,
     pub member_names: collections::BTreeMap<String, Vec<Option<String>>>,
     pub dsl_values: collections::BTreeMap<i64, (String, String)>,
     pub dsl_refused: collections::BTreeMap<i64, String>,

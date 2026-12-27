@@ -3891,7 +3891,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 		}
 	}
 	let guarded_at = id_of(guarded_expr) as i64
-	match state.flow.unrolling {
+	match check_core_turn_here(state) {
 		turn => {
 			state.facts.turn_errors.insert(f"{guarded_at} {check_turn_named(turn)}", single)
 		},

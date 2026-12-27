@@ -242,10 +242,14 @@ pub struct CheckFacts {
 	pub walk: CheckSteps,
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
-	/// `"<start>:<type>:<field>"`, as `comptime_values` has it; and one inside
-	/// a copy of a function with a `comptime` parameter (#4105), once per copy:
+	/// `"<start>:<type>:<field>"`, with `:<type>:<field>` once more for each
+	/// further binding it reads (`turn_comptime_reads`), as `comptime_values`
+	/// has it; and one inside a copy of a function with a `comptime` parameter (#4105), once per copy:
 	/// by `"<start>:<suffix>"`.
 	pub turn_comptime_values: collections::BTreeMap[String, (String, String)],
+	/// The bindings whose field such a `comptime` reads, by its start: its key
+	/// names the type and the field of each, in this order.
+	pub turn_comptime_reads: collections::BTreeMap[i64, Vec[String]],
 	/// The wire name of each field a `members[S](..; name: f)` reads, `null`
 	/// for one it leaves unread (ADR-grammar-typed-read-v2 D4): by
 	/// `"<start>:<S>"`, the call's place.
@@ -2190,6 +2194,7 @@ impl CheckFacts {
 			walk: CheckSteps::off(),
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
+			turn_comptime_reads: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
 			dsl_refused: collections::BTreeMap(),

@@ -88,6 +88,33 @@ impl nikaia_std::block::DeepSize for CheckUnrolling {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckInnerLoop {
+    pub at: i64,
+    pub within: i64,
+    pub on: String,
+    pub fields: Vec<FieldContract>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckInnerLoop {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckInnerPlace {
+    pub at: i64,
+    pub left: bool,
+    pub turn: Option<CheckUnrolling>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckInnerPlace {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.left) + nikaia_std::__nikaia_deep_size!(self.turn)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckValueCopy {
     pub function: String,
@@ -181,6 +208,12 @@ pub struct CheckFlow {
     pub value_copy: Option<CheckValueCopy>,
     pub fn_copy: Option<String>,
     pub turn_bindings: collections::BTreeMap<String, String>,
+    pub held_types: collections::BTreeMap<String, String>,
+    pub inner_at: collections::BTreeMap<i64, CheckUnrolling>,
+    pub inner_found: Vec<CheckInnerLoop>,
+    pub inner_turns: collections::BTreeMap<String, CheckUnrolling>,
+    pub inner_loop: Option<CheckInnerPlace>,
+    pub turns_open: collections::BTreeSet<String>,
     pub harvesting: bool,
     pub copied_for: collections::BTreeSet<String>,
     pub inside_a_comptime: bool,
