@@ -19,6 +19,10 @@ pub(crate) fn is_a_parameter(name: &str, params: &collections::BTreeSet<String>)
 }
 
 pub(crate) fn collect_names(expr: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, names: &mut collections::BTreeSet<String>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -49,33 +53,33 @@ pub(crate) fn collect_names(expr: &Expr, words: &winnow_grammar::InternerContext
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             collect_names(lhs, words, &mut &mut *holes_of, names);
-            collect_names(rhs, words, &mut &mut *holes_of, names);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); collect_names(expr, words, &mut &mut *holes_of, names); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); collect_names(inner, words, &mut &mut *holes_of, names); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); collect_names(inner, words, &mut &mut *holes_of, names); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); collect_names(inner, words, &mut &mut *holes_of, names); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); collect_names(expr, words, &mut &mut *holes_of, names); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); collect_names(base, words, &mut &mut *holes_of, names); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); collect_names(base, words, &mut &mut *holes_of, names); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             collect_names(base, words, &mut &mut *holes_of, names);
-            collect_names(index, words, &mut &mut *holes_of, names);
+            break '__nikaia_again index;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             collect_names(start, words, &mut &mut *holes_of, names);
-            collect_names(end, words, &mut &mut *holes_of, names);
+            break '__nikaia_again end;
         },
         Expr::Tuple(parts, _) => { each_name(parts, words, &mut &mut *holes_of, names); },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             collect_names(value, words, &mut &mut *holes_of, names);
-            collect_names(fallback, words, &mut &mut *holes_of, names);
+            break '__nikaia_again fallback;
         },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); collect_names(expr, words, &mut &mut *holes_of, names); },
-        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); collect_names(cond, words, &mut &mut *holes_of, names); },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); break '__nikaia_again cond; },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             collect_names(value, words, &mut &mut *holes_of, names);
@@ -88,7 +92,7 @@ pub(crate) fn collect_names(expr: &Expr, words: &winnow_grammar::InternerContext
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             collect_names(value, words, &mut &mut *holes_of, names);
-            collect_names(count, words, &mut &mut *holes_of, names);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => { each_name(items, words, &mut &mut *holes_of, names); },
         Expr::With { base, fields, .. } => {
@@ -99,6 +103,12 @@ pub(crate) fn collect_names(expr: &Expr, words: &winnow_grammar::InternerContext
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); collect_maybe((value).as_ref(), words, &mut &mut *holes_of, names); },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { collect_names(&arm.value, words, &mut &mut *holes_of, names); } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

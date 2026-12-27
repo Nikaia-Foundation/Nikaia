@@ -22,11 +22,23 @@ pub struct SvStream {
     pub(crate) failed: i64,
     pub(crate) why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvStream {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.reading) + nikaia_std::__nikaia_deep_size!(self.keep) + nikaia_std::__nikaia_deep_size!(self.done) + nikaia_std::__nikaia_deep_size!(self.rich) + nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.dead) + nikaia_std::__nikaia_deep_size!(self.room) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.touched) + nikaia_std::__nikaia_deep_size!(self.odd_in) + nikaia_std::__nikaia_deep_size!(self.refuted) + nikaia_std::__nikaia_deep_size!(self.failed) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvRich {
     pub(crate) query: SvQuery,
     pub(crate) checker: SvChecker,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRich {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.query) + nikaia_std::__nikaia_deep_size!(self.checker)
+    }
 }
 
 pub(crate) fn sv_stream() -> SvStream { SvStream { on: false, reading: false, keep: 0, done: 0, rich: None, atoms: 0, place: vec![], words: vec![], dead: 0, room: 0, value: vec![], touched: vec![], odd_in: vec![], refuted: false, failed: -1, why: String::from("") } }
@@ -35,6 +47,12 @@ pub(crate) fn sv_stream() -> SvStream { SvStream { on: false, reading: false, ke
 pub struct SvInputs {
     pub(crate) clauses: SvClauses,
     pub(crate) xors: Vec<SvXor>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvInputs {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.xors)
+    }
 }
 
 pub(crate) fn sv_stream_query(clauses: Vec<Vec<u32>>, xors: Vec<SvXor>) -> SvQuery {

@@ -28,6 +28,9 @@ pub struct ProjectDriveLowered {
 	pub rust: String,
 	pub sources: Vec[fs::Path],
 	pub notes: String,
+	/// The warnings measured against the committed ledger
+	/// (`ProjectLowerOut::moved`).
+	pub moved: String,
 	pub header: String?,
 	pub python: String?,
 	pub node: String?,
@@ -455,6 +458,19 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 			writes,
 			project_drive_crate_root(host, crate_build && at == 0),
 		)
+		// **What changed against the committed ledger is refused where the run
+		// denies warnings** (Part III 13.2, #5585), before that ledger is
+		// written over: of each package whose ledger this build writes, and of
+		// the entry where its warnings are said (below). A file outside any
+		// project has no committed ledger: the one of its last run is a cache's.
+		let answers = if at == 0 { !tests_a_package && host.shown_as() == null } else { writes }
+		if answers {
+			let about: String? = if at == 0 { null } else { member.name.clone() }
+			match project_check_denied_said(lowered.moved, about) {
+				null => {},
+				why => throw ProjectDriveRefusal::Refused(why),
+			}
+		}
 		// **The libraries this package names, and how it finds them**
 		// (ADR-324 D2-D4): both ways before anything is linked, and the
 		// flags from `pkg-config` before `cargo` runs. Its own sources are
@@ -536,7 +552,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		// so one built alone says none either.
 		if at == 0 {
 			if !tests_a_package {
-				host.eprint(lowered.notes)
+				host.eprint(f"{lowered.moved}{lowered.notes}")
 			}
 			header = lowered.header?.clone()
 			python = lowered.python?.clone()

@@ -83,10 +83,10 @@ error[NK1102]: This value is an `Arm?` whose content is its own, but `push` keep
     |
     = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
 error[NK1102]: This value is an `Arm` of its own, but `insert` keeps it where a view of an `Arm` is declared.
-   --> tests/own_value_kept_where_a_view_is_declared.nika:73:18
+   --> tests/own_value_kept_where_a_view_is_declared.nika:72:18
     |
- 73 | 	named.insert(1, value)
-    |                  ^^^^^
+ 72 | 	named.insert(1, make())
+    |                  ^^^^^^
     |
     = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
 13 type errors

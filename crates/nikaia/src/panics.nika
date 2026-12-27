@@ -39,7 +39,7 @@ struct PanicsPackage {
 /// What the package's proof found: each unit's proof, where it was proved,
 /// and what its functions are found to return.
 struct PanicsProofs {
-	proofs: collections::BTreeMap[i64, bounds::Proven],
+	proofs: collections::BTreeMap[i64, compiler::BoundsAllProven],
 	founds: Vec[compiler::BoundsFound?],
 }
 
@@ -89,7 +89,7 @@ pub fn panics_infer(
 		reaches: collections::BTreeMap(),
 	}
 	// The first round: every check left out.
-	let unproved = bounds::Proven::default()
+	let unproved = compiler::BoundsAllProven::none()
 	let mut walked: Vec[Vec[String]] = []
 	for (at, unit) in units.iter().enumerate() {
 		let facts = panics_facts(checked, at, unproved, false)
@@ -111,7 +111,6 @@ pub fn panics_infer(
 		kept,
 		worth,
 	)
-	bounds::passes_said()
 	for (at, unit) in units.iter().enumerate() {
 		let facts = panics_facts(checked, at, found.proofs.get(at) ?? unproved, true)
 		panics_walk(unit, facts, ledger, library, graph)
@@ -152,7 +151,7 @@ fn panics_walk(
 fn panics_facts(
 	checked: ref Vec[check::Checked],
 	at: i64,
-	proven: ref bounds::Proven,
+	proven: ref compiler::BoundsAllProven,
 	asked: bool,
 ) -> compiler::PanicFacts {
 	let empty = compiler::CheckFacts::empty()
@@ -238,19 +237,30 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	let mut founds: Vec[compiler::BoundsFound?] = walking.iter().map(fn(_) { null }).collect()
 	for (at, unit) in walking.iter().enumerate() {
 		let foreign = compiler::bounds_package_foreign(offered, offers, besides, at)
-		bounds::set_across(unit, foreign, null, collections::BTreeMap())
+		bounds_set_across(unit, panics_across(foreign, null, collections::BTreeMap()))
 	}
 	if plan.finding.is_empty() && plan.proved.is_empty() {
 		return PanicsProofs { proofs: collections::BTreeMap(), founds: founds }
 	}
 	// **The package's ledger hashed once** for every unit's questions
 	// (#4224): it does not change while the package is proved.
-	let hashed = bounds::Hashed::of(package.own, package.library, walking)
+	let hashed = BoundsHashed::of(package.own, package.library, walking)
 	if !plan.finding.is_empty() {
 		panics_find(package, hashed, offered, offers, besides, plan.finding, founds)
 	}
 	let proofs = panics_prove(package, hashed, offered, besides, plan)
+	bounds_passes_said(hashed.passes)
 	return PanicsProofs { proofs: proofs, founds: founds }
+}
+
+/// What a file's walk is handed of the package's other files, before their
+/// calls proved anything of its functions.
+fn panics_across(
+	foreign: Vec[compiler::DerivedFunction],
+	own: compiler::BoundsFound?,
+	returns: collections::BTreeMap[String, compiler::BoundsReturns],
+) -> Across {
+	return Across { foreign: foreign, taken: collections::BTreeMap(), own: own, returns: returns }
 }
 
 /// **What each file's functions return, found before any file is proved**
@@ -259,7 +269,7 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 /// than walking it again; the questions stay in the walked file's book.
 fn panics_find(
 	package: ref PanicsPackage,
-	hashed: ref bounds::Hashed,
+	hashed: ref BoundsHashed,
 	offered: ref Vec[Vec[compiler::DerivedFunction]],
 	offers: ref compiler::BoundsOffers,
 	besides: ref Vec[ref compiler::BoundsBeside],
@@ -296,7 +306,7 @@ fn panics_find(
 		for at in woken {
 			let foreign = compiler::bounds_package_foreign(offered, offers, besides, at)
 			let reads = compiler::bounds_package_reads(said, besides, founds, at)
-			bounds::set_across(walking[at], foreign, null, reads)
+			bounds_set_across(walking[at], panics_across(foreign, null, reads))
 		}
 		let again: Vec[(i64, compiler::BoundsFound)] = proofs::in_parallel(
 			woken,
@@ -314,7 +324,7 @@ fn panics_find(
 	for (at, unit) in walking.iter().enumerate() {
 		let foreign = compiler::bounds_package_foreign(offered, offers, besides, at)
 		let reads = compiler::bounds_package_reads(said, besides, founds, at)
-		bounds::set_across(unit, foreign, founds[at]?.clone(), reads)
+		bounds_set_across(unit, panics_across(foreign, founds[at]?.clone(), reads))
 	}
 }
 
@@ -325,11 +335,11 @@ fn panics_find(
 /// none is removed.
 fn panics_prove(
 	package: ref PanicsPackage,
-	hashed: ref bounds::Hashed,
+	hashed: ref BoundsHashed,
 	offered: ref Vec[Vec[compiler::DerivedFunction]],
 	besides: ref Vec[ref compiler::BoundsBeside],
 	plan: ref compiler::BoundsPlan,
-) -> collections::BTreeMap[i64, bounds::Proven] {
+) -> collections::BTreeMap[i64, compiler::BoundsAllProven] {
 	let walking = package.walking
 	let mut reports: Vec[collections::BTreeMap[String, Vec[String]]?] = walking.iter().map(fn(_) {
 		null
@@ -338,7 +348,7 @@ fn panics_prove(
 		null
 	}).collect()
 	let mut narrowed: Vec[i64] = walking.iter().map(fn(_) { 0 }).collect()
-	let mut proofs: collections::BTreeMap[i64, bounds::Proven] = collections::BTreeMap()
+	let mut proofs: collections::BTreeMap[i64, compiler::BoundsAllProven] = collections::BTreeMap()
 	while true {
 		let woken = compiler::bounds_package_settle(
 			offered,
@@ -353,9 +363,9 @@ fn panics_prove(
 			break
 		}
 		for at in woken {
-			bounds::add_taken(walking[at], taken[at]?.clone() ?? collections::BTreeMap())
+			bounds_add_taken(walking[at], taken[at]?.clone() ?? collections::BTreeMap())
 		}
-		let proved: Vec[(i64, bounds::Proven)] = proofs::in_parallel(
+		let proved: Vec[(i64, compiler::BoundsAllProven)] = proofs::in_parallel(
 			woken,
 			fn(at) { (at, panics_proved(package, hashed, at)) },
 		)
@@ -397,12 +407,12 @@ fn panics_ledgers(
 /// What file `at`'s walks over fields and returns find.
 fn panics_found(
 	package: ref PanicsPackage,
-	hashed: ref bounds::Hashed,
+	hashed: ref BoundsHashed,
 	at: i64,
 ) -> compiler::BoundsFound {
 	let published = panics_published(package, at)
 	return proofs::in_unit(at, fn() {
-		bounds::found(
+		bounds_found_or_kept(
 			package.walking[at],
 			panics_beside(package, at),
 			panics_summed(package, at),
@@ -418,13 +428,13 @@ fn panics_found(
 /// proof rather than proving the unit a second time.
 fn panics_proved(
 	package: ref PanicsPackage,
-	hashed: ref bounds::Hashed,
+	hashed: ref BoundsHashed,
 	at: i64,
-) -> bounds::Proven {
+) -> compiler::BoundsAllProven {
 	let walked = package.walking[at]
 	let published = panics_published(package, at)
 	let proven = proofs::in_unit(at, fn() {
-		bounds::proven_for_lowering(
+		bounds_for_lowering(
 			walked,
 			panics_beside(package, at),
 			panics_summed(package, at),
@@ -438,10 +448,10 @@ fn panics_proved(
 	// the tests as functions is the same source read again.
 	match panics_named(package.proved_as, at) {
 		null => {},
-		tested => bounds::hand_over(walked, tested),
+		tested => bounds_hand_over(walked, tested),
 	}
 	if !panics_walked_itself(package, at) {
-		bounds::hand_over(walked, package.units[at])
+		bounds_hand_over(walked, package.units[at])
 	}
 	return proven
 }
@@ -553,8 +563,8 @@ fn panics_ledger_proof(
 	facts: ref compiler::CheckFacts,
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
-) -> prove::Proved {
-	return prove::prove_unrun(
+) -> compiler::ProveLedgered {
+	return prove::for_the_ledger(
 		unit,
 		own,
 		library,
@@ -578,11 +588,11 @@ pub fn panics_preconditions(
 	let empty = compiler::CheckFacts::empty()
 	// A worker's book holds one unit's answers, which are kept with it
 	// (`prove_kept.nika`, ADR-100 D8).
-	let told = bounds::ledgers_told(ledger, library, parallel)
+	let told = bounds_ledgers_told(ledger, library, parallel)
 	let one_proved = fn(at: i64) {
 		let facts = panics_checked(checked, at, empty)
 		proofs::in_unit(at, fn() {
-			bounds::required(
+			bounds_required(
 				units[at],
 				at,
 				ledger,
@@ -593,8 +603,12 @@ pub fn panics_preconditions(
 			)
 		})
 	}
-	let proved: Vec[prove::Proved] = if parallel { proofs::in_parallel(ats, one_proved) } else {
+	let proved: Vec[compiler::ProveLedgered] = if parallel { proofs::in_parallel(ats, one_proved) } else {
 		ats.iter().map(one_proved).collect()
+	}
+	match told {
+		null => {},
+		ledgers => bounds_passes_said(ledgers.passes),
 	}
 	let round = kept.next
 	kept.next = round.wrapping_add(1)

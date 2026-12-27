@@ -61,11 +61,31 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let at = node_key(node)
+		// **A self call at the function's end starts its body again** (#4761).
+		if walk.tail.open
+			&& self.emit_tail_again(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
 		// **A copy of a run no program could tell from its original**
 		// (ADR-views-v5 D35, #4059): a view of the run.
 		let run: String = (self.facts.run_views.get(at) ?? "").clone()
 		if run != "" {
 			self.emit_run_view(world, walk, out, host, node, run, depth, flow, scope)
+			return
+		}
+		// **Code that does less than its place's type allows** (ADR-277 D7,
+		// #5427) is a kept closure of that type's shape around the value.
+		let fit: FactCodeFit? = self.facts.fitted_code.get(at)?.clone()
+		if fit != null && walk.fitting != at {
+			let around = walk.fitting
+			walk.fitting = at
+			out.push("{ let __nikaia_kept = ")
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			walk.fitting = around
+			let optional = fit.optional
+				|| self.facts.wrapped.contains_key(at)
+				|| self.facts.some_tails.contains(at)
+			out.push(f"; {emit_fitted_kept(fit, optional, host.overlaps_user_code())} }}")
 			return
 		}
 		// **A weighed condition** (ADR-370 D3): `c`, with the side it is
@@ -313,7 +333,8 @@ impl EmitState {
 	/// given up where the read hands it to something that keeps it, 16
 	/// written through (a path, ADR-382), 64 a view of a value that copies
 	/// read where the value is wanted (#1291), 128 text read through a
-	/// reference to the option (#3730), 256 text compared. A `path` of fields is not the
+	/// reference to the option (#3730), 256 text compared, 512 a list put back
+	/// as the option of a view of its run (#5498). A `path` of fields is not the
 	/// caller's to give up: what it hands on is a copy.
 	fn emit_expr_narrowed(ref self, mut out: EmitOut, name: EmitOut, how: i64, path: bool) sync {
 		let copied = how % 2 == 1
@@ -369,7 +390,10 @@ impl EmitState {
 		// **Put back into an option, it stays the option it is**: the wrap
 		// the slot asked for is already written, and its `)` follows.
 		let option = self.rust_option()
-		let lent = if copied || other { f"{option}::as_ref(&" } else { f"{option}::as_deref(&" }
+		let a_run = (how / 512) % 2 == 1
+		let lent = if (copied || other) && !a_run { f"{option}::as_ref(&" } else {
+			f"{option}::as_deref(&"
+		}
 		// **The base of `b.xs`, `b[i]` or `b.m()` leaves what stands before
 		// it to the whole** (#3815): the `&` of `&b.xs` lends the field.
 		let base = out.begins_a_postfix()
@@ -382,7 +406,7 @@ impl EmitState {
 			}
 			if out.buf.ends_with("Some(") {
 				out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
-				if text_reference && !out.buf.ends_with("&") {
+				if (text_reference || (a_reference && a_run)) && !out.buf.ends_with("&") {
 					out.push(f"{option}::as_deref(")
 				} else if a_reference {
 					out.push(f"{option}::as_ref(")
@@ -637,6 +661,14 @@ impl EmitState {
 			out.push("::core::convert::AsRef::<str>::as_ref(&*")
 			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")
+			return
+		}
+		// **A view of a list, as the run a declared `ref Vec[T]` is** (#5498).
+		if self.facts.list_views_slotted.contains(node_key(node)) {
+			out.take_lend()
+			out.push("&(")
+			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+			out.push(")[..]")
 			return
 		}
 		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
@@ -2191,6 +2223,12 @@ impl EmitState {
 		// (`copied_args`).
 		if self.facts.copied_views.contains(at) && !self.facts.copied_args.contains(at) {
 			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
+			return
+		}
+		// **A `comptime` text handed back is made the caller's own** where it
+		// stands, as a literal is (ADR-text-representation-v2 D4, #4698).
+		if self.facts.owned_texts.contains(at) && self.facts.comptime_names.contains(text) {
+			out.push(f"String::from({self.emit_expr_read_name(world, name, node)})")
 			return
 		}
 		out.push(self.emit_expr_read_name(world, name, node))

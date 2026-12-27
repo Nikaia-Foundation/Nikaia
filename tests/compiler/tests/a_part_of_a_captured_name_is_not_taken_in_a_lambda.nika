@@ -1,0 +1,24 @@
+// A part of a name a lambda captures is not taken out in it: the lambda may
+// run more than once, and the name is another function's (#4697, NK2105).
+struct Slot {
+	proof: Vec[i64],
+	kept: Vec[i64],
+}
+
+fn twice(f: fn()) {
+	f()
+	f()
+}
+
+fn moved(mut outer: Slot) {
+	twice(fn() {
+		outer.kept = outer.proof
+		outer.proof = []
+	})
+}
+
+fn main() throws {
+	let mut s = Slot { proof: [1, 2], kept: [] }
+	moved(s)
+	println(s.kept.len())
+}

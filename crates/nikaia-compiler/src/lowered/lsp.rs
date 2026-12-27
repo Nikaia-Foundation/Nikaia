@@ -113,6 +113,12 @@ pub trait LspHost {
 pub enum LspRefusal {
     Framing(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LspRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Framing(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl LspRefusal {
     pub fn message(&self) -> String {

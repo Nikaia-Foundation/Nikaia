@@ -138,6 +138,7 @@
 #![allow(
     unused_unsafe,
     clippy::if_same_then_else,
+    clippy::needless_bool,
     clippy::match_single_binding,
     clippy::blocks_in_conditions,
     clippy::get_first,
@@ -224,6 +225,9 @@
     clippy::should_implement_trait,
     clippy::deref_addrof,
     clippy::needless_lifetimes,
+    // An option of a view of a list is written `.map(|run| &run[..])` whether
+    // it holds a `&Vec<T>` or a `&[T]` (#5498).
+    clippy::redundant_slicing,
     unreachable_patterns
 )]
 

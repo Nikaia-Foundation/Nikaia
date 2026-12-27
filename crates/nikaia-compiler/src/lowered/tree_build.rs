@@ -12,6 +12,12 @@ pub enum Postfix {
     IndexFrom(Expr, winnow_grammar::Symbol),
     With(Vec<FieldInit>, u32),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Postfix {
+    fn heap(&self) -> usize {
+        match self { Self::Field(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::SafeField(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::SafeMethod(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Method(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::TypedMethod(f0, f1, f2, f3) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2) + nikaia_std::__nikaia_deep_size!(*f3), Self::Index(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::IndexFrom(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::With(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
+}
 
 pub fn split_mut(params: &[(bool, winnow_grammar::Symbol)]) -> (Vec<winnow_grammar::Symbol>, Vec<winnow_grammar::Symbol>) {
     let mut names: Vec<winnow_grammar::Symbol> = vec![];

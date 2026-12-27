@@ -1,0 +1,83 @@
+kept: a first build --deny-warnings: exit 0
+kept: build --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of kept is unchanged: true
+kept: build --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of kept is unchanged: true
+kept: run --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of kept is unchanged: true
+kept: run --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of kept is unchanged: true
+kept: build: exit 0
+  warning[NK1208]: `add` asks more of its callers than the committed ledger says.
+  the ledger of kept is unchanged: false
+kept: build --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of kept is unchanged: true
+kept: run --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of kept is unchanged: true
+kept: build: exit 0
+  warning[NK1208]: `add` asks more of its callers than the committed ledger says.
+  the ledger of kept is unchanged: false
+kept: build --deny-warnings: exit 0
+  the ledger of kept is unchanged: false
+kept: run --deny-warnings: exit 0
+  held 1
+  the ledger of kept is unchanged: false
+paused: a first build --deny-warnings: exit 0
+paused: build --deny-warnings: exit 1
+  error[NK2211]: `one` could not pause before, and now it can.
+  = note: `--deny-warnings` makes this warning an error.
+  error[NK2119]: `par_iter` 1 of `total` ran in pieces on the cores, and now runs one task per element: a lambda of it can pause.
+  = note: `--deny-warnings` makes this warning an error.
+  2 other errors
+  the ledger of paused is unchanged: true
+paused: build --deny-warnings: exit 1
+  error[NK2211]: `one` could not pause before, and now it can.
+  = note: `--deny-warnings` makes this warning an error.
+  error[NK2119]: `par_iter` 1 of `total` ran in pieces on the cores, and now runs one task per element: a lambda of it can pause.
+  = note: `--deny-warnings` makes this warning an error.
+  2 other errors
+  the ledger of paused is unchanged: true
+column: a first build --deny-warnings: exit 0
+column: build --deny-warnings: exit 1
+  error[NK1265]: the trait method `H::ask` keeps `known` now, and the committed ledger says it runs it.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of column is unchanged: true
+column: build --deny-warnings: exit 1
+  error[NK1265]: the trait method `H::ask` keeps `known` now, and the committed ledger says it runs it.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of column is unchanged: true
+user: build: exit 0
+user: build --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: this is the contract of the package `dep`, which this build depends on.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of dep is unchanged: true
+user: build --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: this is the contract of the package `dep`, which this build depends on.
+  = note: `--deny-warnings` makes this warning an error.
+  1 type error
+  the ledger of dep is unchanged: true
+alone: run --deny-warnings: exit 0, held 0
+alone: run --deny-warnings: exit 0, held 1

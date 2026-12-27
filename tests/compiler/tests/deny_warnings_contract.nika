@@ -1,0 +1,166 @@
+// #5585, Part III 13.2: `--deny-warnings` refuses the warnings measured
+// against the committed `nikaia.contracts` too (`NK1208`, `NK1265`, `NK2211`,
+// `NK2119`). `build` and `run` fail on the first run and on the second, the
+// ledger stays as it was committed, and a lowering the cache holds from a build
+// without the switch hides nothing. The new ledger committed, the build passes.
+use std::env
+use std::fs
+use std::process
+
+fn entry() -> String {
+	return "\nfn main() throws {\n    let mut all: Vec[Vec[u8]] = []\n    let p: Vec[u8] = [1]\n    add(all, p)\n    println(f\"held {all.len()}\")\n}\n"
+}
+
+fn lent_source() -> String {
+	return "pub fn add(mut into: Vec[Vec[u8]], piece: Vec[u8]) sync {\n    if piece.len() > 90 {\n        into.clear()\n    }\n}\n"
+}
+
+fn kept_source() -> String {
+	return "pub fn add(mut into: Vec[Vec[u8]], piece: Vec[u8]) sync {\n    into.push(piece)\n}\n"
+}
+
+fn pure() -> String {
+	return "fn step(n: i64) -> i64 {\n    return n * 2\n}\n"
+}
+
+fn paused() -> String {
+	return "use std::time\n\nfn step(n: i64) -> i64 {\n    time::sleep(1.millis())\n    return n * 2\n}\n"
+}
+
+fn steps() -> String {
+	return "\npub fn one(n: i64) -> i64 {\n    return step(n)\n}\n\nfn total(xs: ref Vec[i64]) -> i64 {\n    let doubled: Vec[i64] = xs.par_iter().map(fn(x) { step(x) + 1 }).collect()\n    return doubled.len()\n}\n\nfn main() throws {\n    println(one(total([1, 2, 3])))\n}\n"
+}
+
+fn handler() -> String {
+	return "pub trait H {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync\n}\n\nstruct Run {\n    base: i64\n}\n\nimpl H for Run {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync {\n        return known(self.base)\n    }\n}\n"
+}
+
+fn keeper() -> String {
+	return "\nstruct Keep {\n    held: Vec[fn(i64) -> i64 sync]\n}\n\nimpl H for Keep {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync {\n        let n = self.held.len()\n        self.held.push(known)\n        return n\n    }\n}\n"
+}
+
+fn asks() -> String {
+	return "\nfn main() throws {\n    let mut r = Run { base: 1 }\n    println(r.ask(fn(n) { n + 1 }))\n}\n"
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The findings, the switch's note, the tally and what the program printed.
+fn shown(label: String, out: ref process::Output) throws {
+	println(f"{label}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("warning[")
+			|| line.starts_with("error[")
+			|| line.contains("--deny-warnings")
+			|| line.contains("this build depends on")
+			|| line.contains(" error")
+			|| line.starts_with("held ")
+		{
+			println(f"  {line.trim()}")
+		}
+	}
+}
+
+/// One run of `nikaia` in the package at `at`, and whether it left the
+/// committed ledger `kept` in `about` as it was.
+fn held(
+	nikaia: String,
+	tmp: ref fs::Root,
+	at: String,
+	args: ref Vec[String],
+	about: String,
+	kept: String,
+) throws {
+	let dir = f"{tmp.path().to_text()}/{at}"
+	shown(f"{at}: {args.join(" ")}", process::command(nikaia, args.clone()).dir(dir).run())
+	let now = fs::read_to_string(f"{about}/nikaia.contracts", tmp)
+	println(f"  the ledger of {about} is unchanged: {now == kept}")
+}
+
+fn package(tmp: ref fs::Root, name: String, more: String, source: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{more}",
+	)
+	fs::write(f"{name}/src/main.nika", tmp, source)
+}
+
+/// The package `name` built from `before`, its ledger committed, then `after`.
+fn moved(
+	nikaia: String,
+	tmp: ref fs::Root,
+	name: String,
+	before: String,
+	after: String,
+) -> String throws {
+	package(tmp, name, "", before)
+	let dir = f"{tmp.path().to_text()}/{name}"
+	shown(
+		f"{name}: a first build --deny-warnings",
+		process::command(nikaia, ["build", "--deny-warnings"]).dir(dir).run(),
+	)
+	fs::write(f"{name}/src/main.nika", tmp, after)
+	return fs::read_to_string(f"{name}/nikaia.contracts", tmp)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let old = moved(nikaia, tmp, "kept", f"{lent_source()}{entry()}", f"{kept_source()}{entry()}")
+	for verb in ["build", "run"] {
+		for _ in 0..<2 {
+			held(nikaia, tmp, "kept", [verb.clone(), "--deny-warnings"], "kept", old)
+		}
+	}
+	// Without the switch it is a warning, and the build writes the ledger.
+	held(nikaia, tmp, "kept", ["build"], "kept", old)
+	// The cache holds that lowering now; the old ledger put back is asked again.
+	fs::write("kept/nikaia.contracts", tmp, old.clone())
+	held(nikaia, tmp, "kept", ["build", "--deny-warnings"], "kept", old)
+	held(nikaia, tmp, "kept", ["run", "--deny-warnings"], "kept", old)
+	// The new ledger committed acknowledges the change.
+	held(nikaia, tmp, "kept", ["build"], "kept", old)
+	held(nikaia, tmp, "kept", ["build", "--deny-warnings"], "kept", old)
+	held(nikaia, tmp, "kept", ["run", "--deny-warnings"], "kept", old)
+
+	// `NK2211` and `NK2119`, and `NK1265`.
+	let pure = moved(nikaia, tmp, "paused", f"{pure()}{steps()}", f"{paused()}{steps()}")
+	held(nikaia, tmp, "paused", ["build", "--deny-warnings"], "paused", pure)
+	held(nikaia, tmp, "paused", ["build", "--deny-warnings"], "paused", pure)
+	let ran = moved(nikaia, tmp, "column", f"{handler()}{asks()}", f"{handler()}{keeper()}{asks()}")
+	held(nikaia, tmp, "column", ["build", "--deny-warnings"], "column", ran)
+	held(nikaia, tmp, "column", ["build", "--deny-warnings"], "column", ran)
+
+	// A package the program depends on by path, whose ledger its build writes.
+	package(tmp, "dep", "", f"{lent_source()}")
+	package(
+		tmp,
+		"user",
+		"\n[dependencies]\ndep = { path = \"../dep\" }\n",
+		"fn main() throws {\n    let mut all: Vec[Vec[u8]] = []\n    dep::add(all, [1])\n    println(f\"held {all.len()}\")\n}\n",
+	)
+	let dir = f"{tmp.path().to_text()}/user"
+	shown("user: build", process::command(nikaia, ["build"]).dir(dir).run())
+	let lent = fs::read_to_string("dep/nikaia.contracts", tmp)
+	fs::write("dep/src/main.nika", tmp, f"{kept_source()}")
+	held(nikaia, tmp, "user", ["build", "--deny-warnings"], "dep", lent)
+	held(nikaia, tmp, "user", ["build", "--deny-warnings"], "dep", lent)
+
+	// A file outside any project has no committed ledger, so nothing of its
+	// last run refuses it.
+	for body in [lent_source(), kept_source()] {
+		fs::write("alone.nika", tmp, f"{body}{entry()}")
+		let out = process::command(nikaia, ["run", "--deny-warnings", "alone.nika"]).dir(
+			tmp.path().to_text(),
+		).run()
+		println(f"alone: run --deny-warnings: exit {out.code}, {out.stdout.trim()}")
+	}
+}

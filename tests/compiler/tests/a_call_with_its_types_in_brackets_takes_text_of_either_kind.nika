@@ -1,0 +1,68 @@
+// Known defect: A text literal for a parameter that the brackets of a call name as `String` is an internal compiler error (#5305)
+// `B` named `String` in the brackets is the text the argument is, a view or
+// text of its own, as in the call without brackets (ADR-type-kinds-v1 D9).
+
+fn made[A, B](_b: B) -> Vec[A] {
+	let all: Vec[A] = []
+	return all
+}
+
+fn kept[A, B](b: B) -> Vec[B] {
+	let all: Vec[A] = []
+	let mut out: Vec[B] = []
+	if all.len() == 0 {
+		out.push(b)
+	}
+	return out
+}
+
+fn listed[A, B](b: Vec[B]) -> i64 {
+	let all: Vec[A] = []
+	return all.len() + b.len()
+}
+
+fn optional[A, B](b: B?) -> i64 {
+	let all: Vec[A] = []
+	if b == null {
+		return all.len()
+	}
+	return 1
+}
+
+fn both[A, B](_x: B, _y: B) -> i64 {
+	let all: Vec[A] = []
+	return all.len()
+}
+
+fn run[A, B](b: B, f: fn(B) -> i64) -> i64 {
+	let all: Vec[A] = []
+	return all.len() + f(b)
+}
+
+fn grown() -> String {
+	let mut s = String()
+	s.push_str(" own ")
+	return s
+}
+
+struct Named {
+	name: String,
+}
+
+fn main() throws {
+	println(f"literal {made[i64, String]("x").len()}")
+	let word = "x"
+	println(f"a name {made[i64, String](word).len()} {kept[i64, String](word)[0]}")
+	let named = Named { name: "n" }
+	println(f"a field {made[i64, String](named.name).len()}")
+	let own = grown()
+	println(f"a cut {made[i64, String](own.trim()).len()} {kept[i64, String](own.trim())[0]}")
+	println(f"a list {listed[i64, String](["a", "b"])}")
+	println(f"in a list {made[i64, Vec[String]](["a"]).len()}")
+	println(f"in a tuple {made[i64, (String, i64)](("a", 3000000000)).len()}")
+	println(f"optional {optional[i64, String]("x")} {optional[i64, String](null)}")
+	println(f"two {both[i64, String]("x", "y")} {both[i64, String]("x", grown())}")
+	println(f"code {run[i64, String]("abc", fn(s) { s.bytes.len() })}")
+	println(f"own {made[i64, String](grown()).len()} {kept[i64, String](own)[0]}")
+	println(f"nothing {made[i64, String?](null).len()} {made[i64, Vec[String]]([]).len()}")
+}

@@ -7,11 +7,23 @@ pub struct SvSpan {
     pub(crate) size: u32,
     pub(crate) room: u32,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSpan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.size) + nikaia_std::__nikaia_deep_size!(self.room)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvLists<T> {
     pub(crate) items: Vec<T>,
     pub(crate) spans: Vec<SvSpan>,
+}
+#[automatically_derived]
+impl<T> nikaia_std::block::DeepSize for SvLists<T> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.spans)
+    }
 }
 
 impl<T: Clone> SvLists<T> {
@@ -95,6 +107,12 @@ impl<T: Clone> SvLists<T> {
 pub struct SvClauses {
     pub(crate) words: Vec<u32>,
     pub(crate) ends: Vec<u32>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvClauses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.ends)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

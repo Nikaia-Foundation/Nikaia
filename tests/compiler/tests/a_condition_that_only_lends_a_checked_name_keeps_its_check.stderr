@@ -1,0 +1,36 @@
+error[NK1101]: `fs::exists` takes 2 arguments, but you passed 1.
+   --> tests/a_condition_that_only_lends_a_checked_name_keeps_its_check.nika:22:5
+    |
+ 22 | 	if process::is_operand(dir) && fs::exists(dir) {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's declared as `fs::exists(path: fs::Path, root: fs::Root) -> bool`.
+    = help: It takes `path: fs::Path`, `root: fs::Root`. The root is either `fs::Root::Dir(store)`, which keeps the path inside `store`, or `fs::Root::Anywhere`, which checks nothing and says so where a reviewer will look.
+error[NK2105]: `dir` is put into a list inside a loop, but it was declared outside it.
+   --> tests/a_condition_that_only_lends_a_checked_name_keeps_its_check.nika:40:3
+    |
+ 40 | 		process::command("ls", ["x", dir]).run()
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `dir` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `dir.clone()`.
+error[NK1101]: `fs::exists` takes 2 arguments, but you passed 1.
+   --> tests/a_condition_that_only_lends_a_checked_name_keeps_its_check.nika:47:6
+    |
+ 47 | 		if process::is_operand(a) && fs::exists(a) { args.push(a.clone()) }
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's declared as `fs::exists(path: fs::Path, root: fs::Root) -> bool`.
+    = help: It takes `path: fs::Path`, `root: fs::Root`. The root is either `fs::Root::Dir(store)`, which keeps the path inside `store`, or `fs::Root::Anywhere`, which checks nothing and says so where a reviewer will look.
+warning[NK1308]: `wrong` reaches the start of an argument of `process::command`, which the program may read as an option, and it comes from outside the program.
+   --> tests/a_condition_that_only_lends_a_checked_name_keeps_its_check.nika:56:3
+    |
+ 56 | 		process::command("ls", ["x", wrong]).run()
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `wrong` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`; an option can name a program to run or a file to write: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` before it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Check it where it arrives: `if !process::is_operand(wrong) { process::exit(2) }` refuses a leading `-` and `/`, after which it is proved; or, where it names a file, pass it as `"./" + wrong` or as the path of a root it is joined under (`root.join(wrong).path().to_text()`), which start with text the program wrote. If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+2 type errors

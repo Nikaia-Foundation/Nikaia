@@ -2649,7 +2649,8 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	let mut beside: Vec[DriveBeside] = []
 	// Theirs go last in the report, whenever they end.
 	let mut late: Vec[(String, String)] = []
-	let mut again: Vec[(String, String)] = []
+	// Those the kernel killed beside the others, run again alone at the end.
+	let mut alone: Vec[(String, String)] = []
 	if whole || drive_unproved_touched(paths) {
 		drive_log("LOCAL unproved checks")
 		beside.push(drive_beside_start(
@@ -2732,7 +2733,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
 		)
 		while check.try_wait() == null {
-			drive_beside_judged(late, beside, again)
+			drive_beside_judged(late, alone, beside)
 			process::command("sleep", ["1"]).run()
 		}
 		let (ok, text) = drive_step_end("ledgers", check)
@@ -2758,10 +2759,10 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		drive_judged(reds, "nikaia run scripts/workgate.nika", work.ok || (work.code == 2 && !whole), said, drive_tail(said, 60), began)
 	}
 	while beside.len() > 0 {
-		drive_beside_judged(late, beside, again)
+		drive_beside_judged(late, alone, beside)
 		if beside.len() > 0 { process::command("sleep", ["1"]).run() }
 	}
-	for (title, command) in again { drive_plain(late, title.clone(), command.clone()) }
+	for (title, command) in alone { drive_plain(late, title.clone(), command.clone()) }
 	for red in late { reds.push(red) }
 	return reds
 }
@@ -2843,35 +2844,30 @@ fn drive_step_end(name: String, mut step: process::Child) -> (bool, String) thro
 }
 
 // A step that runs beside others: its NAME (drive_step_start), its TITLE in
-// the report, its command, when it began, and the process.
+// the report, when it began, and the process.
 struct DriveBeside {
 	name: String,
 	title: String,
-	command: String,
 	began: i64,
 	step: process::Child,
+	command: String,
 }
 
 fn drive_beside_start(name: String, title: String, command: String) -> DriveBeside throws {
 	return DriveBeside {
 		name: name.clone(),
 		title: title,
-		command: command.clone(),
 		began: drive_now(),
 		step: drive_step_start(name, command),
+		command: command.clone(),
 	}
 }
 
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
-// them out. One in which the kernel killed a process (SIGKILL: the steps side
-// by side ran out of memory) is not judged: it goes to AGAIN, its title and
-// command, to run alone when the others have ended. A script's own child that
-// was killed shows as its exit -1 alone (scripts/unproved.nika's check).
-fn drive_beside_judged(
-	mut reds: ref Vec[(String, String)],
-	mut beside: ref Vec[DriveBeside],
-	mut again: ref Vec[(String, String)],
-) throws {
+// them out. One the kernel killed for want of memory (SIGKILL) is not red:
+// it goes to ALONE, to run again once the others are done (clippy was killed
+// beside the workspace tests three times on 2026-12-26, green each time alone).
+fn drive_beside_judged(mut reds: ref Vec[(String, String)], mut alone: ref Vec[(String, String)], mut beside: ref Vec[DriveBeside]) throws {
 	let mut i = 0
 	while i < beside.len() {
 		if beside[i].step.try_wait() == null {
@@ -2883,10 +2879,12 @@ fn drive_beside_judged(
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		if b.name == "perfgate" { drive_drop_incremental("target/release", "the perf gate") }
-		let killed = said.contains("(signal: 9, SIGKILL") || said.contains("nikaia check failed, exit -1:")
+		// A script's own child that was killed shows as its exit -1 alone
+		// (scripts/unproved.nika's check).
+		let killed = said.contains("signal: 9, SIGKILL") || said.contains("nikaia check failed, exit -1:")
 		if !ok && killed {
-			drive_log(f"LOCAL KILLED {b.title} ({drive_now() - b.began} s): it runs again, alone")
-			again.push((b.title.clone(), b.command.clone()))
+			drive_log(f"LOCAL {b.title} killed by the kernel beside the other steps: runs again alone")
+			alone.push((b.title.clone(), b.command.clone()))
 			continue
 		}
 		drive_judged(reds, b.title, ok, said, drive_tail(said, 60), b.began)
