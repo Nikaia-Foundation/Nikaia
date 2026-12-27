@@ -4082,7 +4082,7 @@ fn lent_out_of_an_arm(
 ) {
 	for origin in origins {
 		let found = walk.sources[origin] ?? continue
-		let path = found.path.clone()
+		let path = found.path
 		if path.len() > walk.path.len() && a_prefix(walk.path, path) {
 			escape(origin.clone(), Escape::Outer(name.clone()), walk)
 		}
@@ -8310,13 +8310,13 @@ fn note_made_struct(id: (i64, String), name: String, node: i64, mut walk: Buffer
 // D23): `g(Pair { a: x, b: y })` handing back `Pair { a: p.b, b: p.a }` points
 // into what the struct's views point into, so the struct may end with the
 // statement. Not where the result may view the struct itself, `ref Pair`.
-fn a_loan_of_views(name: ref String, result: ref Ty, ask: ref BufferAsk) -> bool {
+fn a_loan_of_views(name: String, result: ref Ty, ask: ref BufferAsk) -> bool {
 	return made_of_views(name, ask, []) && !views_a_struct(result, ask, [])
 }
 
 // Whether every field of the struct `name` is a view or a number, or a struct
 // of such: it owns nothing a view could point into.
-fn made_of_views(name: ref String, ask: ref BufferAsk, seen: ref Vec[String]) -> bool {
+fn made_of_views(name: String, ask: ref BufferAsk, seen: ref Vec[String]) -> bool {
 	let found = ask.own.types[name] ?? ask.library.types[name] ?? return false
 	if found.fields.is_empty() || found.variants.len() > 0 || seen.contains(name) {
 		return false
@@ -10217,20 +10217,20 @@ fn untethered_let(
 }
 
 // The local a place starts from: `o` of `o.w`.
-fn untethered_local(place: ref String) -> String {
+fn untethered_local(place: String) -> String {
 	let (local, _) = place.split_once(".") ?? return place.clone()
 	return local.clone()
 }
 
 // Notes that the statement at `at` takes a view of `place`.
-fn untethered_taken(place: ref String, at: i64, mut walk: UntetheredWalk) {
+fn untethered_taken(place: String, at: i64, mut walk: UntetheredWalk) {
 	let bound = source_at(walk.lets[untethered_local(place)] ?? return)
 	walk.taken.push((bound, place.clone(), at))
 }
 
 // **The local a view handed back points into moves into the caller's keep**:
 // whole, or, where it holds a view itself, only the part looked at (#5499).
-fn untethered_anchor(place: ref String, at: i64, ask: ref BufferAsk, mut walk: UntetheredWalk) {
+fn untethered_anchor(place: String, at: i64, ask: ref BufferAsk, mut walk: UntetheredWalk) {
 	let local = untethered_local(place)
 	let source = walk.lets[local]?.clone() ?? return
 	let ty = noted_type(walk.here, local)
@@ -10264,7 +10264,7 @@ fn part_puts(
 	for place in held.places {
 		parts.insert(owned_part(place, held.ty, ask) ?? return false)
 	}
-	let local = held.name.clone()
+	let local = held.name
 	let mut after = -1
 	let mut late = false
 	for block in check_visit_blocks_within(body) {

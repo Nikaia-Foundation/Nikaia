@@ -57,10 +57,10 @@ impl EmitState {
     pub(crate) fn is_constant_box_field(&self, owner: &str, field: &str) -> bool {
         let parts: Vec<&str> = owner.split("::").collect::<Vec<_>>();
         if parts.len() >= 2 {
-            let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }).to_string());
+            let ty = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) };
             if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) {
                 let variant = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
-                return self.is_constant_box(&ty, &boxed_member(variant, -1, field));
+                return self.is_constant_box(ty, &boxed_member(variant, -1, field));
             }
         } ::core::mem::drop(parts);
         self.is_constant_box(owner, field)

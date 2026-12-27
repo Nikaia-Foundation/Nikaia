@@ -75,7 +75,7 @@ impl EmitState {
 	fn is_constant_box_field(ref self, owner: String, field: String) -> bool {
 		let parts: Vec[String] = owner.split("::").collect()
 		if parts.len() >= 2 {
-			let ty = parts[parts.len() - 2].clone()
+			let ty = parts[parts.len() - 2]
 			if self.facts.boxed_members.contains_key(ty) {
 				let variant = parts[parts.len() - 1]
 				return self.is_constant_box(ty, boxed_member(variant, -1, field))

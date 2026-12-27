@@ -554,7 +554,7 @@ fn declared_field_type(ty: String, field: String, asked: ref Asked) -> Ty? {
 
 // The name with the `&` a view writes in front of it taken off.
 fn without_a_view(ty: String) -> String {
-	let mut out: String = ""
+	let mut out: String = String(capacity: ty.bytes.len())
 	let mut leading = true
 	for c in ty.scalars {
 		if leading && c == '&' {
@@ -979,14 +979,14 @@ impl Slots {
 	/// **This slot's value goes into a keep** (ADR-037 D6, D7, #5447), which
 	/// holds it as a value any thread may drop: a crossing found, in every
 	/// build.
-	pub fn keeps(ref mut self, function: String, value: String, why: ref String) {
+	pub fn keeps(ref mut self, function: String, value: String, why: String) {
 		self.kept.push((slot(function, value), why.clone()))
 		self.force(function, value, why.clone(), null)
 	}
 
 	/// Only what goes into a keep forces a count: nothing else crosses.
 	fn only_keeps_force(ref mut self) {
-		let kept = self.kept.clone()
+		let kept = self.kept
 		self.forced = kept.iter().map(fn((key, why)) {
 			return Forced { key: key.clone(), why: why.clone(), fallback: null }
 		}).collect()
@@ -2216,7 +2216,7 @@ fn kept_reason(what: String) -> String {
 
 // The value itself, by what it is made by: a struct literal, a list of them,
 // or a call of this package's, whose result's allocation is the callee's.
-fn a_value_is_kept(value: ref Expr, why: ref String, asked: ref Asked, mut walk: SharingWalk) {
+fn a_value_is_kept(value: ref Expr, why: String, asked: ref Asked, mut walk: SharingWalk) {
 	match value {
 		Expr::StructLit { name, .. } => a_keep_reaches(
 			plain_type(asked.names.resolve(name)),
@@ -2250,7 +2250,7 @@ fn a_value_is_kept(value: ref Expr, why: ref String, asked: ref Asked, mut walk:
 
 // Every field a type reaches that holds a `Shared`, noted as well, so that
 // `--sharing` lists it.
-fn a_keep_reaches(ty: ref Ty, why: ref String, asked: ref Asked, mut walk: SharingWalk) {
+fn a_keep_reaches(ty: ref Ty, why: String, asked: ref Asked, mut walk: SharingWalk) {
 	for (field, held) in shared_fields(ty, asked, walk) {
 		walk.slots.note(FIELDS, field, held, true, false)
 		walk.slots.keeps(FIELDS, field, why)
@@ -3102,7 +3102,7 @@ fn sharing_arguments(
 	for at in 0..<args.len() {
 		let arg = args[at]
 		if putting {
-			let callee = called.callee?.clone() ?? ""
+			let callee = called.callee ?? ""
 			if walk.moves.put_arguments.contains(f"{callee}#{at}") {
 				a_value_is_kept(arg, kept_reason(f"what `{callee}` is given here"), asked, walk)
 			}

@@ -1529,7 +1529,7 @@ fn check_handed_c_lost_maybe(
 /// `callee` is no function of the file.
 fn check_handed_c_parameter(
 	world: ref CheckWorld,
-	callee: ref String,
+	callee: String,
 	at: i64,
 ) -> (String, bool, bool)? {
 	for item in world.here.items {
@@ -1560,7 +1560,7 @@ fn check_handed_c_lent(world: ref CheckWorld, callee: String, at: i64) -> bool {
 }
 
 /// Whether `method` grows a list (ADR-c-boundary-v2 D18).
-fn check_handed_c_grows(method: ref String) -> bool sync {
+fn check_handed_c_grows(method: String) -> bool sync {
 	return [
 		"push", "insert", "reserve", "reserve_exact", "extend", "extend_from_slice", "resize",
 		"append",

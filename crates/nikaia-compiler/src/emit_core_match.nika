@@ -2643,7 +2643,7 @@ impl EmitState {
 }
 
 /// A pattern that binds one of its own parts and nothing else (#4875).
-fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: ref String) -> String {
+fn emit_match_only(world: ref EmitWorld, pattern: ref MatchPattern, name: String) -> String {
 	let mut out: String = ""
 	match pattern {
 		MatchPattern::Tuple { path, parts } => {

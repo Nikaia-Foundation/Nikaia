@@ -4185,7 +4185,7 @@ impl EmitState {
 		checks: ref Vec[PreconditionCheck],
 		params: ref Vec[String],
 		args: ref Vec[FnArg],
-		ret: ref String,
+		ret: String,
 	) -> (String, bool, bool, Vec[String], Vec[String]) sync {
 		let proven = self.kani ?? return ("", false, true, [], [])
 		let mut wholes: Vec[String] = []

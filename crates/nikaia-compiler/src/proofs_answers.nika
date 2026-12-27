@@ -2301,7 +2301,7 @@ pub fn proofs_book_render(book: ref ProofsBook) -> PbRendered {
 fn proofs_book_keeps(
 	book: ref ProofsBook,
 	asked: ref collections::BTreeSet[String],
-	key: ref String,
+	key: String,
 ) -> bool {
 	return asked.contains(key) || (book.held?.contains(key) ?? false)
 }

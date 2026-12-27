@@ -8011,7 +8011,7 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 				}
 				let written: Ty = written_ty(world.words, world.here.aliases, t)
 				return match written {
-					Ty::Fn { .. } => written.clone(),
+					Ty::Fn { .. } => written,
 					else => null,
 				}
 			}

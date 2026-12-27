@@ -4675,7 +4675,7 @@ pub(crate) fn check_core_stmt_lambda_by_use<H: CheckHost>(state: &CheckState, wo
                 if check_core_stmt_changed_in_use(world, bound, value, block, at) { return None; }
                 let written: Ty = written_ty(world.words, world.here.aliases, t);
                 return match written {
-                    Ty::Fn { .. } => Some(written.clone()),
+                    Ty::Fn { .. } => Some(written),
                     _ => None,
                 };
             }

@@ -791,7 +791,7 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		def: ref GrammarDef,
-		name: ref String,
+		name: String,
 		bytes: bool,
 	) sync throws {
 		// A grammar with readers is written in a module of its own (`emit_grammar`).

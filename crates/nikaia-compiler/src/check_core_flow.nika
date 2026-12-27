@@ -2321,7 +2321,7 @@ fn check_core_flow_arm[H: CheckHost](
 	typed: ref Ty,
 	lendable: bool,
 	through_the_reference: bool,
-	mut_subject: ref String?,
+	mut_subject: String?,
 	choice: i64,
 	taken: i64,
 	span: ref Span,
@@ -2794,7 +2794,7 @@ fn check_core_flow_retaken(
 fn check_core_flow_still_the_subject(
 	state: CheckState,
 	first: i64,
-	root: ref String,
+	root: String,
 	changed_from: i64,
 ) -> bool sync {
 	let mut pending: collections::BTreeSet[i64] = collections::BTreeSet()
@@ -2829,7 +2829,7 @@ fn check_core_flow_still_the_subject(
 fn check_core_flow_binds_directly(
 	world: ref CheckWorld,
 	pattern: ref MatchPattern,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	match pattern {
 		MatchPattern::Tuple { parts, .. } => {
@@ -2855,7 +2855,7 @@ fn check_core_flow_binds_directly(
 fn check_core_flow_is_the_name(
 	world: ref CheckWorld,
 	pattern: ref MatchPattern,
-	name: ref String,
+	name: String,
 ) -> bool sync {
 	return match pattern {
 		MatchPattern::Path(one) => one.len() == 1 && world.words.resolve(one[0]) == name,
@@ -2894,7 +2894,7 @@ fn check_core_flow_caught(
 fn check_core_flow_part_matched(
 	mut state: CheckState,
 	value: ref Expr,
-	subject: ref String,
+	subject: String,
 	arms: i64,
 ) sync {
 	let key = id_of(value) as i64

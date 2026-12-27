@@ -896,7 +896,7 @@ fn vc_last_named(views: ref Vec[VcView], name: String) -> i64 {
 /// What the variable `name` views, by all it was given: a struct built over
 /// two places, or a list two were put into, looks at both (#5208).
 fn vc_all_named(name: String, views: ref Vec[VcView]) -> VcView? {
-	let last = vc_named_view(name, views) ?? return null
+	let last = vc_named_view(name, views)?.clone() ?? return null
 	if last.pointer || last.exclusive || last.lent_only || last.looped {
 		return last
 	}
@@ -2094,7 +2094,7 @@ fn vc_walk_part(
 		Expr::Variable(other, _) => if ask.walks.contains(node) {
 			vc_sure(vc_place_view(at, name, given, outer, ask))
 		} else {
-			vc_sure(vc_named_view(ask.names.resolve(other), outer))
+			vc_sure(vc_named_view(ask.names.resolve(other), outer)?.clone())
 		},
 		Expr::Field { base, .. } => {
 			if !ask.walks.contains(node) {
@@ -3433,10 +3433,10 @@ fn vc_handed_view(
 	ask: ref VcAsk,
 ) -> VcView? {
 	return match arg {
-		Expr::Variable(name, _) => vc_named_view(ask.names.resolve(name), views),
+		Expr::Variable(name, _) => vc_named_view(ask.names.resolve(name), views)?.clone(),
 		// `e ?? ""` hands what `e` views.
 		Expr::Coalesce { value: Expr::Variable(name, _), fallback, .. } => vc_either_view(
-			vc_named_view(ask.names.resolve(name), views),
+			vc_named_view(ask.names.resolve(name), views)?.clone(),
 			vc_sure(vc_handed_view(at, fallback, views, ask)),
 		),
 		else => vc_view_of(at, "", arg, views, ask),
@@ -3496,12 +3496,12 @@ fn vc_sure(view: VcView?) -> VcView? {
 	return one
 }
 
-fn vc_named_view(name: String, views: ref Vec[VcView]) -> VcView? {
+fn vc_named_view(name: String, views: Vec[VcView]) -> VcView? {
 	let held = vc_last_named(views, name)
 	if held < 0 {
 		return null
 	}
-	return views[held].clone()
+	return views[held]
 }
 
 /// The view a value is that is one of two: it points into what either does.
@@ -4611,13 +4611,13 @@ fn vc_entry_held(
 			if !holes && ask.read_copies.contains(node) {
 				return null
 			}
-			vc_named_view(root_of(ask.names, part) ?? "", views)
+			vc_named_view(root_of(ask.names, part) ?? "", views)?.clone()
 		},
 		Expr::Field { .. } | Expr::Index { .. } => {
 			if !holes && !ask.lent_args.contains(node) {
 				return null
 			}
-			vc_named_view(root_of(ask.names, part) ?? "", views)
+			vc_named_view(root_of(ask.names, part) ?? "", views)?.clone()
 				?? vc_entry_view(at, "", part, views, ask)
 		},
 		else => vc_sure(vc_view_of(at, "", part, views, ask)),
@@ -4860,7 +4860,7 @@ fn vc_loop_view(
 	match iter {
 		Expr::Variable(name, _) => {
 			// A walk bound before the loop reads what it walks in it.
-			let bound = vc_sure(vc_named_view(ask.names.resolve(name), outer))
+			let bound = vc_sure(vc_named_view(ask.names.resolve(name), outer)?.clone())
 			match bound {
 				null => {}
 				one => {
@@ -5466,7 +5466,7 @@ fn vc_returns(block: ref Block, param: String, ask: ref VcAsk) -> bool {
 
 /// The first statement from `from` on that names `name`.
 fn vc_used_after(
-	block: ref Block,
+	block: Block,
 	from: i64,
 	name: String,
 	ask: ref VcAsk,
@@ -5474,7 +5474,7 @@ fn vc_used_after(
 ) -> Span? {
 	for k in from..<block.stmts.len() {
 		if vc_mentions_stmt(block.stmts[k].node, name, ask, holes_of) {
-			return block.stmts[k].span.clone()
+			return block.stmts[k].span
 		}
 		// A `let` of the same name: what follows reads that one.
 		match block.stmts[k].node {
@@ -5513,7 +5513,7 @@ fn vc_read_after(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> (Span?, bool) {
 	if !whole {
-		return (vc_used_after(block, from, name, ask, holes_of), false)
+		return (vc_used_after(block, from, name, ask, holes_of)?.clone(), false)
 	}
 	for k in from..<block.stmts.len() {
 		match vc_next_in(block.stmts[k].node, name, ask, holes_of) {
@@ -6115,7 +6115,7 @@ fn vc_block_from(
 		// A view of a block around this one is used later here, or where that
 		// block goes on.
 		for v in 0..<views.len() {
-			let name = views[v].name.clone()
+			let name = views[v].name
 			if !views[v].lent_only {
 				let around = if v < own_from && !leaves { outer[v].used?.clone() } else { null }
 				let whole = !views[v].exclusive && !views[v].pointer
@@ -6258,7 +6258,7 @@ fn vc_block_from(
 		let from = if leaves { own_from } else { 0 }
 		vc_renames_closed(block, j, from, views, renames, ask, holes_of, walk)
 		for made in vc_rename_of(stmt, ask, walk) {
-			if vc_still_read(block, j, from, views, made.name.clone(), true, ask, holes_of) {
+			if vc_still_read(block, j, from, views, made.name, true, ask, holes_of) {
 				renames.push(made)
 			}
 		}
@@ -6360,7 +6360,7 @@ fn vc_still_read(
 		if starts && (view.pointer || view.lent_only || view.exclusive || view.writes) {
 			continue
 		}
-		if vc_used_after(block, j + 1, view.name.clone(), ask, holes_of) != null {
+		if vc_used_after(block, j + 1, view.name, ask, holes_of) != null {
 			return true
 		}
 	}
@@ -6428,8 +6428,8 @@ fn vc_binds(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
 fn vc_assigned_within(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
 	for inner in check_visit_stmt_blocks(stmt) {
 		for each in inner.stmts {
-			if vc_gives_whole(each.node, name.clone(), ask)
-				|| vc_assigned_within(each.node, name.clone(), ask) {
+			if vc_gives_whole(each.node, name, ask)
+				|| vc_assigned_within(each.node, name, ask) {
 				return true
 			}
 		}
@@ -6587,7 +6587,7 @@ fn vc_arm_view(
 	}
 	match value {
 		Expr::Variable(other, _) => {
-			let mut view = vc_named_view(ask.names.resolve(other), outer) ?? return null
+			let mut view = vc_named_view(ask.names.resolve(other), outer)?.clone() ?? return null
 			if !view.entry {
 				return null
 			}

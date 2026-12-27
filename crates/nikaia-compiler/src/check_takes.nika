@@ -997,13 +997,13 @@ impl CheckState {
 		let root = a_root_segment(name)
 		finding.labels = [
 			CheckLabel {
-				span: span.clone(),
+				span: span,
 				word: root.clone(),
 				text: f"`{name}` is handed over here",
 				main: true,
 			},
 			CheckLabel {
-				span: used.made.clone(),
+				span: used.made,
 				word: used.name.clone(),
 				text: f"the lambda bound here reads `{root}`",
 				main: false,

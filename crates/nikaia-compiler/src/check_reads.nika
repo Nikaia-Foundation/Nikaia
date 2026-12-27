@@ -946,7 +946,7 @@ impl CheckState {
 		if self.scope.len() == 0 || handed_from < 0 {
 			return
 		}
-		let frame = self.scope[self.scope.len() - 1].clone()
+		let frame = self.scope[self.scope.len() - 1]
 		for local in frame {
 			if !self.flow.in_place_parts.contains(local.id) {
 				continue

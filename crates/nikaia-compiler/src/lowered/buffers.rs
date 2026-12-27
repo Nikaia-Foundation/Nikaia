@@ -2533,8 +2533,8 @@ pub(crate) fn a_bare_field(ty: &Ty, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, 
 pub(crate) fn lent_out_of_an_arm(name: &str, origins: &collections::BTreeSet<(i64, String)>, walk: &mut BufferWalk) {
     for origin in origins.iter() {
         let found = match *nikaia_std::index::get(&walk.sources, origin) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let path = found.path.copy_owned();
-        if (path.len() as i64) > walk.path.len() as i64 && a_prefix(&walk.path, &path) { escape(origin.clone(), Escape::Outer(nikaia_std::block::Text::from(name.to_string())), walk); }
+        let path = &found.path;
+        if (path.len() as i64) > walk.path.len() as i64 && a_prefix(&walk.path, path) { escape(origin.clone(), Escape::Outer(nikaia_std::block::Text::from(name.to_string())), walk); }
     }
 }
 
@@ -6696,7 +6696,7 @@ pub(crate) fn untethered_anchor(place: &str, at: i64, ask: &BufferAsk<'_, '_, '_
 pub(crate) fn part_puts(at: i64, held: &PartedLocal, taken: &[(i64, String, i64)], changed: &collections::BTreeSet<(String, i64)>, body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, plan: &mut BufferPlan) -> bool {
     let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
     for place in held.places.iter() { parts.insert(match owned_part(place, &held.ty, ask) { Some(__nikaia_value) => __nikaia_value, None => return false }); }
-    let local = nikaia_std::block::Text::from(held.name.to_string());
+    let local = &held.name;
     let mut after: i64 = -1;
     let mut late = false;
     for block in check_visit_blocks_within(body) {
@@ -6704,7 +6704,7 @@ pub(crate) fn part_puts(at: i64, held: &PartedLocal, taken: &[(i64, String, i64)
         for stmt in block.stmts.iter() {
             let start = stmt.span.start as i64;
             if !inside {
-                if start == at && binds_name(&stmt.node, &local, ask) {
+                if start == at && binds_name(&stmt.node, local, ask) {
                     inside = true;
                     after = at;
                 }
@@ -6713,7 +6713,7 @@ pub(crate) fn part_puts(at: i64, held: &PartedLocal, taken: &[(i64, String, i64)
             let end = stmt.span.end as i64;
             late = late || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match taken.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 == at && one.2 >= start && one.2 < end && touches_a_part(&one.1, &parts) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             let changes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.1 == start && touches_a_part(&one.0, &parts) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-            if changes || uses_whole(&stmt.node, &local, &parts, ask, &mut *holes_of) {
+            if changes || uses_whole(&stmt.node, local, &parts, ask, &mut *holes_of) {
                 if late { return false; }
                 after = start;
             }
