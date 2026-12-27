@@ -404,6 +404,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn lambdas_kept_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, lambdas: &mut Vec<(i64, i64, i64)>, others: &mut Vec<i64>) {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Closure { body, .. } => {
                 let first = match body.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -417,13 +421,19 @@ impl CheckState {
                     for arg in args.iter() { self.lambdas_kept_in(world, arg, lambdas, others); }
                 }
             },
-            Expr::Block(block, _) => { self.lambdas_kept_in(world, match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }, lambdas, others); },
+            Expr::Block(block, _) => { break '__nikaia_again match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }; },
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 let binding = match self.binding_id(world.words.resolve(symbol)) { Some(__nikaia_value) => __nikaia_value, None => return };
                 if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.keepers.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.binding == binding }) { __nikaia_found = true; break; } } __nikaia_found } } }) { others.push(binding); }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1199,12 +1209,22 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn copies_under(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, bounds: &collections::BTreeMap<String, Vec<String>>) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return self.copies_under(world, inner, bounds); },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
             Ty::Named { name, .. } => { if nikaia_std::list::contains(&COMPARE_UNCOPIED, &name) && resolve_method(world, &format!("{}::clone", name)).is_some() { return true; } },
             _ => { },
         }
         check_core_call_on_clones(&world.parts_beside, &self.structs, &self.enums, &self.enum_payloads, &self.struct_parameters, bounds, world, ty)
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

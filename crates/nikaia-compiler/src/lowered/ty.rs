@@ -1532,6 +1532,10 @@ impl Ty {
         }
     }
     pub fn fits(&self, expected: &Ty) -> bool {
+        let mut expected = expected;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         if self.is_never() { return true; }
         if self.is_open_integer() { return open_integer_fits(&expected.unseen()); }
         if expected.is_open_integer() { return open_integer_fits(&self.unseen()); }
@@ -1558,7 +1562,7 @@ impl Ty {
             Ty::Pointed { item, slice, .. } => {
                 let item = nikaia_std::boxed::open(item); let slice = *slice;
                 if slice { return lends_a_run_of(self, item); }
-                return self.fits(item);
+                return break '__nikaia_again item;
             },
             _ => { },
         }
@@ -1587,6 +1591,12 @@ impl Ty {
             _ => { },
         }
         false
+    } };
+            #[allow(unused_assignments)]
+            {
+                expected = __nikaia_next;
+            }
+        }
     }
     pub fn erase(&self, parameters: &collections::BTreeSet<String>) -> Ty {
         match self {

@@ -308,6 +308,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn comptimes_asked(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, ty: &str) {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -331,14 +335,20 @@ impl CheckState {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if an_operation_in_one_type(op) {
                     self.comptimes_asked(world, lhs, ty);
-                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { self.comptimes_asked(world, rhs, ty); }
+                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { break '__nikaia_again rhs; }
                 }
             },
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
-                if *op == UnaryOp::Neg || *op == UnaryOp::Not { self.comptimes_asked(world, expr, ty); }
+                if *op == UnaryOp::Neg || *op == UnaryOp::Not { break '__nikaia_again expr; }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

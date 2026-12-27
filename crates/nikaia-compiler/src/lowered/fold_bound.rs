@@ -109,6 +109,10 @@ impl<'a> FbWidths<'a> {
         w
     }
     pub(crate) fn pattern(&mut self, words: &winnow_grammar::InternerContext, pattern: &Pattern, boundary: u64) -> u64 {
+        let mut pattern = pattern;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Pattern = '__nikaia_again: { return {
         match pattern {
             Pattern::Literal(text) => return fb_literal_bytes(text),
             Pattern::Seq(parts) => {
@@ -126,8 +130,8 @@ impl<'a> FbWidths<'a> {
                 }
                 return least;
             },
-            Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return self.pattern(words, &pat.node, boundary) },
-            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); return self.pattern(words, &pat.node, boundary) },
+            Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); return break '__nikaia_again &pat.node },
+            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); return break '__nikaia_again &pat.node },
             Pattern::Repeat { pat, rep } => {
                 let pat = nikaia_std::boxed::open(pat);
                 let times: u64 = match rep {
@@ -161,9 +165,15 @@ impl<'a> FbWidths<'a> {
                     if called == "digit" || called == "hex_digit" || called == "any" || called == "char" || called == "alpha1" || called == "multispace1" { return 1u64; }
                     if called == "frame_end" { return boundary; }
                 }
-                if !args.is_empty() && (called == "dec" || called == "bytes") { return self.pattern(words, &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node, boundary); }
+                if !args.is_empty() && (called == "dec" || called == "bytes") { return break '__nikaia_again &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node; }
                 return 0u64;
             },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                pattern = __nikaia_next;
+            }
         }
     }
 }
@@ -835,6 +845,10 @@ impl FbWalk {
         Some(FbGiven { range: Some(range), fields: collections::BTreeMap::new() })
     }
     pub(crate) fn type_of(&self, ix: &FbIndex<'_, '_, '_>, expr: &Expr, env: &collections::BTreeMap<String, FbTy>) -> Option<FbTy> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Variable(name, _) => { let name = *name; return match env.get(nikaia_std::index::as_text(&(ix.text(name)))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -847,7 +861,7 @@ impl FbWalk {
             },
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
-                if *op == UnaryOp::Ref { return self.type_of(ix, expr, env); }
+                if *op == UnaryOp::Ref { return break '__nikaia_again expr; }
                 return None;
             },
             Expr::StructLit { name, .. } => { let name = *name; return Some(FbTy::named(ix.text(name))) },
@@ -864,8 +878,18 @@ impl FbWalk {
             },
             _ => return None,
         }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
+        }
     }
     pub(crate) fn entry_value(&self, ix: &FbIndex<'_, '_, '_>, expr: &Expr, env: &collections::BTreeMap<String, FbTy>) -> Option<FbTy> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -875,10 +899,16 @@ impl FbWalk {
                     if map.is_map() && map.args.len() == 2 { return Some((*unsafe { nikaia_std::proven::read(&map.args, (1) as usize) }).clone()); }
                     return None;
                 }
-                if name == "and_modify" || name == "or_insert" || name == "or_insert_with" || name == "or_default" { return self.entry_value(ix, receiver, env); }
+                if name == "and_modify" || name == "or_insert" || name == "or_insert_with" || name == "or_default" { return break '__nikaia_again receiver; }
                 return None;
             },
             _ => return None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     pub(crate) fn block<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, block: &Block, env: &collections::BTreeMap<String, FbTy>, looped: bool) {
@@ -1409,12 +1439,16 @@ impl FbUses {
     }
     pub(crate) fn name(&mut self, owner: i64, text: String) { self.names.entry(owner).or_insert(collections::BTreeSet::new()).insert(text); }
     pub(crate) fn pattern<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, pattern: &Pattern, owner: i64) {
+        let mut pattern = pattern;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Pattern = '__nikaia_again: { return {
         match pattern {
             Pattern::Seq(parts) => { for p in parts.iter() { self.pattern(host, ix, &p.node, owner); } },
             Pattern::Choice(parts) => { for p in parts.iter() { self.pattern(host, ix, &p.node, owner); } },
-            Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); self.pattern(host, ix, &pat.node, owner); },
-            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); self.pattern(host, ix, &pat.node, owner); },
-            Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); self.pattern(host, ix, &pat.node, owner); },
+            Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+            Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
             Pattern::Ref { args, .. } => { for p in args.iter() { self.pattern(host, ix, &p.node, owner); } },
             Pattern::Fold(spec) => {
                 self.expression(host, ix, &spec.init, owner);
@@ -1437,6 +1471,12 @@ impl FbUses {
                 if spec.merge.is_some() { self.expression(host, ix, match spec.merge.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, owner); }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                pattern = __nikaia_next;
+            }
         }
     }
     pub(crate) fn block<H: FbHost>(&mut self, host: &H, ix: &FbIndex<'_, '_, '_>, block: &Block, owner: i64) {

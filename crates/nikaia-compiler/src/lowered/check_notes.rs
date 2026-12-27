@@ -235,20 +235,30 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn the_one_error(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<Ty> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         let name = match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
                 Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
                 Expr::Path(segments, _) => note_joined(world, segments),
                 _ => return None,
             } },
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.the_one_error(world, inner) },
-            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.the_one_error(world, inner) },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             _ => return None,
         };
         let key = world.here.unaliased(&name);
         let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if contract.fails_with.len() == 1 && *unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) } != "?" { return Some(Ty::Named { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&contract.fails_with, (0) as usize) }).to_string()), args: vec![], view: false }); }
         None
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
+        }
     }
 }
 

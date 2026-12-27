@@ -391,6 +391,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn names_what_stands_here(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> bool {
+        let mut place = place;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match place {
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
@@ -402,9 +406,15 @@ impl CheckState {
                     _ => false,
                 }
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.names_what_stands_here(world, base) },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.names_what_stands_here(world, base) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                place = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -720,13 +730,23 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_proved_base_given_up(&mut self, value: &Expr) {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Field { base, .. } => {
                 let base = nikaia_std::boxed::open(base);
                 self.a_narrowed_read_given_up(base);
-                self.a_proved_base_given_up(base);
+                break '__nikaia_again base;
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -744,6 +764,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn hands_over_read_at(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span, read_at: i64) {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         if check_reflect_a_field(ty) { return; }
         let a_text = is_text_type(ty) || match ty {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); is_text_type(inner) },
@@ -776,7 +800,7 @@ impl CheckState {
             Expr::Coalesce { value: left, .. } => {
                 let left = nikaia_std::boxed::open(left);
                 if self.facts.plain_reaches.contains(&node_key(value)) {
-                    self.hands_over_read_at(world, left, ty, to, span, read_at);
+                    break '__nikaia_again left;
                     return;
                 }
             },
@@ -787,7 +811,7 @@ impl CheckState {
             Expr::MethodCall { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 if self.facts.text_as_is.contains(&node_key(receiver)) {
-                    self.hands_over_read_at(world, receiver, ty, to, span, read_at);
+                    break '__nikaia_again receiver;
                     return;
                 }
             },
@@ -819,20 +843,36 @@ impl CheckState {
         let before = self.handed.len() as i64;
         self.hands_over_path_of(world, node_key(value), &path, ty, seq, to, span);
         if before >= 0 && before < self.handed.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut self.handed, (before) as usize) }).choices = choices; }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn ended_binding_read(&self, value: &Expr) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Variable(_, _) => match self.facts.declared.get(&node_key(value)) {
                 None => None,
                 Some(CheckDeclared::Binding(id)) => { let id = *id; if self.in_scope(id) { None } else { Some(id) } },
                 _ => None,
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.ended_binding_read(base) },
-            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.ended_binding_read(base) },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.ended_binding_read(base) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             _ => None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -907,9 +947,19 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_cut_of_a_lent_cut_name(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if self.facts.bytes_cuts.contains(&node_key(base)) { self.a_cut_of_a_lent_cut_name(world, base) } else { self.a_lent_cut_name(world, base) } },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if self.facts.bytes_cuts.contains(&node_key(base)) { break '__nikaia_again base } else { self.a_lent_cut_name(world, base) } },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -927,10 +977,20 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_cut_of_a_lent_bytes(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         if !self.facts.bytes_cuts.contains(&node_key(value)) { return false; }
         match value {
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if self.facts.bytes_cuts.contains(&node_key(base)) { self.a_cut_of_a_lent_bytes(world, base) } else { self.a_lent_cut_name(world, base) || self.a_lent_bytes_parameter(world, base) } },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if self.facts.bytes_cuts.contains(&node_key(base)) { break '__nikaia_again base } else { self.a_lent_cut_name(world, base) || self.a_lent_bytes_parameter(world, base) } },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
