@@ -1,0 +1,14 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 4 more than the census in 339 files counted
+  scripts/drive.nika NK1350: 9, the census says 5
+    scripts/drive.nika:3922  NK1350  `bin` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:3951  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:4000  NK1350  `exe` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:6995  NK1350  `p` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7068  NK1350  `head` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7269  NK1350  `changed` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7277  NK1350  `changed` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:8632  NK1350  `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:12926  NK1350  `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
