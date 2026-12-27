@@ -207,7 +207,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
                 let alts = numbers_alts(rule.alts, st);
                 let args = numbers_fn_args(rule.args, st);
                 let config = numbers_config_params(rule.config, st);
-                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, is_main: rule.is_main, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for });
+                rules.push(GrammarRule { name: rule.name, is_entry: rule.is_entry, is_main: rule.is_main, stream: rule.stream, frame: rule.frame, ret_type: rule.ret_type, label: rule.label, alts, span: rule.span, args, config, generics: rule.generics, copied_for: rule.copied_for, unread: rule.unread });
             }
             return Item::Grammar(GrammarDef { name: def.name, rules, public: def.public, closed: def.closed });
         },

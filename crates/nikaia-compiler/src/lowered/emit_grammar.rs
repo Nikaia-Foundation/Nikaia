@@ -636,11 +636,11 @@ impl EmitState {
             if !values.is_empty() {
                 let mut passed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 passed.reserve_in(rule.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in rule.args.iter() {
-                    let one = emit_text(world, arg.name);
+                    let one = emit_value_name(world, &rule, arg.name);
                     passed.push_in(format!("{} = {}", one, one), nikaia_std::block::place::Block);
                 }
                 passed.reserve_in(rule.config.iter().size_hint().0, nikaia_std::block::place::Block); for option in rule.config.iter() {
-                    let one = emit_text(world, option.name);
+                    let one = emit_value_name(world, &rule, option.name);
                     passed.push_in(format!("{} = {}", one, one), nikaia_std::block::place::Block);
                 }
                 taken = format!("({})", nikaia_std::block::Text::from(values.join(", ")));
@@ -668,9 +668,9 @@ impl EmitState {
             owned.is_view = false;
             let mut written = host.ty_named(walk, &owned)?;
             if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { written = String::from("&[u8]"); } else if arg.ty.is_view { written = format!("&{}", written); }
-            values.push(format!("{}: {}", emit_text(world, arg.name), written));
+            values.push(format!("{}: {}", emit_value_name(world, rule, arg.name), written));
         }
-        values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_text(world, option.name), host.ty_named(walk, &option.ty)?)); }
+        values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_value_name(world, rule, option.name), host.ty_named(walk, &option.ty)?)); }
         Ok(values)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -698,8 +698,8 @@ impl EmitState {
             None => None,
         }, || rule.clone().into());
         let mut value_names: Vec<String> = vec![];
-        value_names.reserve(taken.args.iter().size_hint().0); for arg in taken.args.iter() { value_names.push(emit_text(world, arg.name)); }
-        value_names.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { value_names.push(emit_text(world, option.name)); }
+        value_names.reserve(taken.args.iter().size_hint().0); for arg in taken.args.iter() { value_names.push(emit_value_name(world, rule, arg.name)); }
+        value_names.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { value_names.push(emit_value_name(world, rule, option.name)); }
         walk.grammar_value_names = value_names;
         walk.grammar_value_params = values.copy_owned();
         let mut labels: Vec<String> = vec![];
@@ -791,11 +791,11 @@ impl EmitState {
         };
         let mut handed: Vec<String> = vec![];
         handed.reserve(rule.args.iter().size_hint().0); for arg in rule.args.iter() {
-            let name = emit_text(world, arg.name);
+            let name = emit_value_name(world, rule, arg.name);
             handed.push(format!("{} = {}", name, name));
         }
         handed.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() {
-            let name = emit_text(world, option.name);
+            let name = emit_value_name(world, rule, option.name);
             handed.push(format!("{} = {}", name, name));
         }
         let passed = if handed.is_empty() { String::from("") } else { format!("({})", nikaia_std::block::Text::from(handed.join(", "))) };
@@ -1482,7 +1482,7 @@ impl EmitState {
                     let mut ty = host.ty_named(walk, &owned)?;
                     if arg.ty.is_view && ty == "String" { ty = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { ty = String::from("&[u8]"); } else if arg.ty.is_view { ty = format!("&{}", ty); }
                     let one = members_hold(held, &format!("{}{}", prefix, at), field, ty, value, arg.ty.is_view);
-                    given.push_in(format!("{} = {}", emit_text(world, arg.name), one), nikaia_std::block::place::Block);
+                    given.push_in(format!("{} = {}", emit_value_name(world, &rule, arg.name), one), nikaia_std::block::place::Block);
                 }
                 { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.config.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, option) = __nikaia_item; 
@@ -1493,12 +1493,12 @@ impl EmitState {
                         Some(ref one) => {
                             let ty = host.ty_named(walk, &option.ty)?;
                             let param = members_hold(held, &format!("{}_option{}", prefix, at), field, ty, one, false);
-                            given.push_in(format!("{} = {}", named, param), nikaia_std::block::place::Block);
+                            given.push_in(format!("{} = {}", emit_value_name(world, &rule, option.name), param), nikaia_std::block::place::Block);
                         },
                         None => {
                             let mut default = EmitOut::empty();
                             self.emit_grammar_value(world, walk, &mut default, host, &option.default)?;
-                            given.push_in(format!("{} = {}", named, default.buf), nikaia_std::block::place::Block);
+                            given.push_in(format!("{} = {}", emit_value_name(world, &rule, option.name), default.buf), nikaia_std::block::place::Block);
                         },
                     }
                 } } } }
@@ -1632,6 +1632,11 @@ pub(crate) fn members_hold(held: &mut Vec<MembersHeld>, param: &str, field: i64,
 pub(crate) fn members_held_read(one: &MembersHeld) -> String {
     let copied = one.ty.starts_with('&') || matches!(&*one.ty, "bool" | "char" | "u8" | "f32" | "f64" | "i8" | "i16" | "i32" | "i64" | "isize" | "u16" | "u32" | "u64" | "usize");
     if copied { nikaia_std::block::Text::from(one.param.to_string()) } else { format!("{}.clone()", one.param) }
+}
+
+pub(crate) fn emit_value_name(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, rule: &GrammarRule, name: winnow_grammar::Symbol) -> String {
+    let written = emit_text(world, name);
+    if rule.unread.contains(&name) { format!("__wg_unread_{}", written) } else { written }
 }
 
 pub(crate) fn members_held_params(held: &[MembersHeld]) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { format!("{}: {}", one.param, one.ty) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }

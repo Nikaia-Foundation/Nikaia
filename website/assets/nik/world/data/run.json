@@ -1,0 +1,18 @@
+{
+  "recorded": false,
+  "about": "Numbers from Nikaia's own source, each with its place. The world works them out itself; nothing here is a result. The parser asks for each number twice: first with a sign, then without.",
+  "function": "number_at",
+  "caller": { "file": "crates/nikaia-compiler/src/parser_grammar.nika", "line": 378 },
+  "places": [
+    ["crates/nikaia-compiler/", "the compiler's own code"],
+    ["crates/nikaia-std/", "Nikaia's own library"]
+  ],
+  "calls": [
+    { "file": "crates/nikaia-compiler/src/parse_numbers.nika", "line": 90, "text": "1000", "signed": true },
+    { "file": "crates/nikaia-compiler/src/parse_numbers.nika", "line": 90, "text": "1000", "signed": false },
+    { "file": "crates/nikaia-std/src/runtime/hash.nika", "line": 467, "text": "0xfff", "signed": true },
+    { "file": "crates/nikaia-std/src/runtime/hash.nika", "line": 467, "text": "0xfff", "signed": false },
+    { "file": "crates/nikaia-std/src/supervisor.nika", "line": 69, "text": "1_000_000_000", "signed": true },
+    { "file": "crates/nikaia-std/src/supervisor.nika", "line": 69, "text": "1_000_000_000", "signed": false }
+  ]
+}

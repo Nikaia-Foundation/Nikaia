@@ -31,6 +31,7 @@ signature = "(asked: ref Asked) -> String"
 [fn."answers_in"]
 throws = ["Refused"]
 panics = true
+reaches = ["stack"]
 views = ["path: borrowed"]
 signature = "(path: String) -> Vec[Answer]"
 
@@ -52,6 +53,7 @@ signature = "(dir: String, command: String)"
 [fn."changed_head"]
 throws = ["Refused", "io::IoError"]
 panics = true
+reaches = ["stack"]
 views = ["asked: borrowed", "before: borrowed", "after: borrowed"]
 signature = "(asked: ref Asked, before: ref IndexFile, after: ref IndexFile) -> Verdict"
 
@@ -59,6 +61,7 @@ signature = "(asked: ref Asked, before: ref IndexFile, after: ref IndexFile) -> 
 locks = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["asked: borrowed"]
 signature = "(asked: ref Asked) -> Verdict"
 
@@ -123,6 +126,7 @@ throws = ["Refused", "io::IoError", "nkpkg::Refused"]
 keeps = ["place"]
 panics = true
 places = true
+reaches = ["stack"]
 provenance = "untrusted"
 views = ["manifest: borrowed", "place: borrowed", "index: borrowed"]
 signature = "(manifest: ref Manifest, keep place: ref Place, index: String) -> IndexFile"
@@ -146,6 +150,7 @@ signature = "(root: ref fs::Root) -> Vec[String]"
 throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
 locks = true
 panics = true
+reaches = ["stack"]
 views = ["asked: borrowed", "after: borrowed"]
 signature = "(asked: ref Asked, after: ref IndexFile) -> Verdict"
 
@@ -183,6 +188,7 @@ signature = "(file: IndexFile, entry: IndexFile) -> IndexFile"
 throws = ["io::IoError", "process::Exit"]
 locks = true
 panics = true
+reaches = ["stack"]
 provenance = "untrusted"
 views = ["path: borrowed"]
 signature = "(path: String) -> IndexFile"
@@ -213,6 +219,7 @@ signature = "(name: String) -> String"
 sync = "inferred"
 throws = ["ParseError", "Refused"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> IndexFile"
@@ -221,12 +228,14 @@ signature = "(text: String) -> IndexFile"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "(file: IndexFile) -> String"
 
 [fn."indexed"]
 throws = ["Refused", "io::IoError"]
 panics = true
+reaches = ["stack"]
 provenance = "untrusted"
 views = ["index: borrowed", "name: borrowed"]
 signature = "(index: String, name: String) -> IndexFile?"
@@ -381,6 +390,7 @@ pub = true
 sync = true
 throws = ["json::Error"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 height = ["512"]
@@ -405,6 +415,7 @@ signature = "(mut r: json::Reader) -> String"
 pub = true
 sync = true
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref json::Value) -> String"
@@ -413,6 +424,7 @@ signature = "(v: ref json::Value) -> String"
 sync = "inferred"
 throws = ["json::Error"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["r: borrowed"]
 signature = "(mut r: json::Reader, depth: i64) -> json::Value"
@@ -435,6 +447,7 @@ signature = "(s: String, mut out: String)"
 [fn."json::write_value"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["v: borrowed"]
 signature = "(v: ref json::Value, mut out: String)"
@@ -451,6 +464,7 @@ throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
 locks = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["asked: borrowed"]
 signature = "(asked: ref Asked) -> Verdict"
 
@@ -459,12 +473,13 @@ throws = ["io::IoError", "process::Exit"]
 locks = true
 panics = true
 places = true
-reaches = ["readiness", "tasks", "timers"]
+reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "()"
 
 [fn."manifest_of"]
 throws = ["Refused"]
 panics = true
+reaches = ["stack"]
 touches = ["file('nikaia.toml') read"]
 provenance = "untrusted"
 views = ["dir: borrowed"]
@@ -618,6 +633,7 @@ signature = "(file: ref IndexFile, packages: ref Vec[IndexFile]) -> String"
 throws = ["Refused", "io::IoError"]
 keeps = ["index"]
 panics = true
+reaches = ["stack"]
 provenance = "untrusted"
 signature = "(keep index: String) -> Vec[IndexFile]"
 
@@ -636,7 +652,7 @@ signature = "(title: String, description: String, head: html::Raw) -> String"
 throws = ["?", "Refused", "html::HtmlError", "io::IoError"]
 keeps = ["index", "out"]
 panics = true
-reaches = ["readiness", "tasks", "timers"]
+reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(keep index: String, keep out: String)"
 
 [fn."publish"]
@@ -644,6 +660,7 @@ throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
 locks = true
 panics = true
 places = true
+reaches = ["stack"]
 views = ["dir: borrowed", "index: borrowed"]
 signature = "(dir: String, index: String, dry: bool)"
 
@@ -659,6 +676,7 @@ signature = "(args: ref Vec[String]) -> (String, String, bool)"
 sync = "inferred"
 throws = ["Refused"]
 panics = true
+reaches = ["stack"]
 touches = []
 views = ["place: borrowed", "text: borrowed"]
 signature = "(place: String, text: String) -> IndexFile"
@@ -697,16 +715,19 @@ signature = "(url: ref String, branch: String) -> String"
 throws = ["Refused", "io::IoError"]
 keeps = ["reasons"]
 panics = true
+reaches = ["stack"]
 views = ["asked: borrowed"]
 signature = "(asked: ref Asked, keep reasons: Vec[String], waits: String?) -> Verdict"
 
 [fn."reviewers_at"]
 throws = ["Refused", "io::IoError"]
+reaches = ["stack"]
 views = ["asked: borrowed"]
 signature = "(asked: ref Asked) -> Vec[String]"
 
 [fn."reviewers_differ"]
 throws = ["io::IoError"]
+reaches = ["stack"]
 touches = ["file('reviewers.toml') read"]
 views = ["index: borrowed"]
 signature = "(index: String) -> String?"
@@ -714,6 +735,7 @@ signature = "(index: String) -> String?"
 [fn."reviewers_read"]
 sync = "inferred"
 throws = ["ParseError"]
+reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> Reviewers"
@@ -745,6 +767,7 @@ signature = "(what: String, field: String, said: String, is: String)"
 throws = ["Refused", "io::IoError"]
 keeps = ["index"]
 panics = true
+reaches = ["stack"]
 provenance = "untrusted"
 views = ["word: borrowed"]
 signature = "(word: String, keep index: String) -> Vec[String]"
@@ -879,6 +902,7 @@ signature = "(ks: ref Vec[String]) -> String"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T) -> Vec[String]"
 
@@ -894,8 +918,25 @@ signature = "(ks: ref Vec[String]) -> String"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T) -> String"
+
+[fn."toml::is_under"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["ks: borrowed", "open: borrowed"]
+signature = "(ks: ref Vec[String], open: String) -> bool"
+
+[fn."toml::name_under"]
+sync = "inferred"
+panics = false
+places = true
+touches = []
+views = ["ks: borrowed", "open: borrowed"]
+signature = "(ks: ref Vec[String], open: String) -> String"
 
 [fn."toml::parent"]
 sync = "inferred"
@@ -932,6 +973,7 @@ pub = true
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T: Struct](value: T) -> String"
 
@@ -939,6 +981,7 @@ signature = "[T: Struct](value: T) -> String"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
@@ -947,6 +990,7 @@ signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "[T](: T, name: String, value: T, tables: bool, mut out: String)"
@@ -955,6 +999,7 @@ signature = "[T](: T, name: String, value: T, tables: bool, mut out: String)"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T, tables: bool, mut out: String)"
 
@@ -974,25 +1019,29 @@ signature = "[K](: K, key: K) -> String"
 [fn."toml__Toml::read__IndexFile"]
 sync = true
 throws = ["ParseError"]
+reaches = ["stack"]
 touches = []
 signature = "(input: ?) -> IndexFile"
-
-[fn."toml__Toml::read__Manifest"]
-sync = true
-throws = ["ParseError"]
-touches = []
-signature = "(input: ?) -> Manifest"
 
 [fn."toml__Toml::read__Reviewers"]
 sync = true
 throws = ["ParseError"]
+reaches = ["stack"]
 touches = []
 signature = "(input: ?) -> Reviewers"
+
+[fn."toml__Toml::read_known__Manifest"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+signature = "(input: ?) -> Manifest"
 
 [fn."toml__entries"]
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T) -> Vec[String]"
 
@@ -1000,34 +1049,39 @@ signature = "[T](: T, value: T) -> Vec[String]"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T) -> String"
 
 [fn."toml__read__IndexFile"]
 sync = true
 throws = ["ParseError"]
+reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> IndexFile"
 
-[fn."toml__read__Manifest"]
-sync = true
-throws = ["ParseError"]
-touches = []
-views = ["text: borrowed"]
-signature = "(text: ref String) -> Manifest"
-
 [fn."toml__read__Reviewers"]
 sync = true
 throws = ["ParseError"]
+reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> Reviewers"
+
+[fn."toml__read_known__Manifest"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: ref String) -> Manifest"
 
 [fn."toml__write"]
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T: Struct](value: T) -> String"
 
@@ -1035,6 +1089,7 @@ signature = "[T: Struct](value: T) -> String"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
@@ -1043,6 +1098,7 @@ signature = "[T](: T, name: String, value: T, mut out: Vec[String])"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 views = ["name: borrowed"]
 signature = "[T](: T, name: String, value: T, tables: bool, mut out: String)"
@@ -1051,6 +1107,7 @@ signature = "[T](: T, name: String, value: T, tables: bool, mut out: String)"
 sync = true
 panics = false
 places = true
+reaches = ["stack"]
 touches = []
 signature = "[T](: T, value: T, tables: bool, mut out: String)"
 
@@ -1079,6 +1136,7 @@ throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
 keeps = ["entry"]
 locks = true
 panics = true
+reaches = ["stack"]
 views = ["asked: borrowed", "entry: borrowed", "owners: borrowed"]
 signature = "(asked: ref Asked, keep entry: ref Version, owners: ref Vec[String], first: bool) -> String"
 
@@ -1112,11 +1170,13 @@ signature = "() -> i64"
 throws = ["Refused", "io::IoError"]
 panics = true
 places = true
+reaches = ["stack"]
 views = ["index: borrowed", "entry: borrowed"]
 signature = "(index: String, entry: ref IndexFile) -> String"
 
 [fn."workflows_differ"]
 throws = ["io::IoError"]
+reaches = ["stack"]
 provenance = "untrusted"
 views = ["index: borrowed"]
 signature = "(index: String) -> Vec[String]"
@@ -1200,7 +1260,7 @@ equates = true
 hashes = true
 
 [type."Declared"]
-fields = ["type: String?", "version: String?", "features: Vec[String]?", "path: String?", "git: String?", "rev: String?", "subdir: String?"]
+fields = ["type: String?", "version: String?"]
 compares = true
 equates = true
 hashes = true
@@ -1212,7 +1272,7 @@ equates = true
 hashes = true
 
 [type."Described"]
-fields = ["name: String", "version: String", "description: String?", "license: String?", "repository: String?", "nikaia: String?", "owners: Vec[String]?", "authors: Vec[String]?", "homepage: String?", "documentation: String?", "keywords: Vec[String]?", "categories: Vec[String]?"]
+fields = ["name: String", "version: String", "description: String?", "license: String?", "repository: String?", "nikaia: String?", "owners: Vec[String]?"]
 compares = true
 equates = true
 hashes = true
@@ -1236,7 +1296,7 @@ equates = true
 hashes = true
 
 [type."Manifest"]
-fields = ["package: Described", "dependencies: collections::BTreeMap[String, Declared]?", "build: collections::BTreeMap[String, String]?"]
+fields = ["package: Described", "dependencies: collections::BTreeMap[String, Declared]?"]
 compares = true
 equates = true
 hashes = true
