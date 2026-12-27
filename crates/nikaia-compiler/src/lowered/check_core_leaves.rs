@@ -500,7 +500,9 @@ pub(crate) fn check_core_a_kept_value<H: CheckHost>(state: &mut CheckState, worl
                         check_core_a_kept_function(state, world, host, params, is_sync, can_throw, false, value, span);
                         return;
                     }
-                    if check_core_a_kept_let_lambda(state, world, host, want, params, &named, span) { state.facts.kept_fn_copies.insert(id_of(value) as i64); }
+                    let local: i64 = nikaia_std::index::or(state.binding(&named).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+                    let is_lambda = state.facts.let_lambdas.contains_key(&local);
+                    if check_core_a_kept_let_lambda(state, world, host, want, params, &named, span) || is_lambda { state.facts.kept_fn_copies.insert(id_of(value) as i64); }
                 },
                 Expr::Path(segments, _) => {
                     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1003,6 +1005,7 @@ pub(crate) fn check_core_a_kept_let_lambda<H: CheckHost>(state: &mut CheckState,
     if !state.facts.kept_lambdas.contains_key(&node_key(&closure)) {
         check_core_a_lambda_kept_at_its_let(state, world, host, want, &closure, span);
         state.facts.let_kept_lambdas.insert(node_key(&closure));
+        for (arg, between) in nikaia_std::index::or(state.flow.lambda_runs.remove(&node_key(&closure)), || vec![].into()) { state.a_kept_value_run(arg, between); }
         state.code_is_kept_as(want, &closure);
         if !state.facts.lambda_params_by_use.contains_key(&node_key(&closure)) { state.facts.lambda_params_by_use.insert(node_key(&closure), params.copy_owned()); }
     }

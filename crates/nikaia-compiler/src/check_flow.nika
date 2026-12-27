@@ -998,6 +998,10 @@ pub struct CheckFlow {
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
 	/// **Where an untyped `let` bound a lambda** (#5545), by the lambda.
 	pub lambda_lets: collections::BTreeMap[i64, CheckLambdaLet],
+	/// **Where a lambda an untyped `let` bound was handed to a parameter that
+	/// only runs it** (#5663), by the lambda's node: the arguments, each with
+	/// the closure between that it needs once a later use keeps the lambda.
+	pub lambda_runs: collections::BTreeMap[i64, Vec[(i64, FactKeptRun?)]],
 	/// **The bindings from outside a task that its body names** (ADR-async-v7
 	/// D8, #3026), by the task's node: the name and the binding, each once.
 	/// The main line may not change one in the task's window.
@@ -1338,6 +1342,7 @@ impl CheckFlow {
 			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
 			lambda_lets: collections::BTreeMap(),
+			lambda_runs: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],
 			statement_changes: collections::BTreeMap(),
