@@ -298,7 +298,7 @@ impl EmitState {
             };
             let arg_key = node_key(arg);
             let (before, after) = emit_leaf_wrapped(&self.facts.nullable_args, arg_key)?;
-            let in_an_option = before == "Some(" && self.facts.lent_args.contains(&arg_key) && self.emit_arg_opening(world, &callee, None, i) == "";
+            let in_an_option = before == "Some(" && self.facts.lent_args.contains(&arg_key) && self.emit_arg_opening(world, &callee, None, i, arg_key) == "";
             if !made && !in_an_option { continue; }
             if caught && (self.emit_call_fails(world, arg) || self.emit_catch_nests_a_failure(world, arg)) { continue; }
             let key = arg_key;
@@ -506,10 +506,9 @@ impl EmitState {
             if hoisted.contains(&i) {
                 let mut one = EmitOut::empty();
                 self.emit_code_arg(world, walk, &mut one, host, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, depth, flow, scope)?;
-                lets.push(&format!("let __nikaia_arg{} = ", i));
-                lets.append(&one);
-                lets.push("; ");
-                out.push(&format!("__nikaia_arg{}", i));
+                let node = node_key(unsafe { nikaia_std::proven::read(&args, (i) as usize) });
+                let opening = self.emit_code_opening(node);
+                self.emit_arg_bound_ahead(&mut lets, out, &one, &opening, i, node)?;
             } else { self.emit_code_arg(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, depth, flow, scope)?; }
         }
         if !hoisted.is_empty() { walk.hoisted_lets = Some(lets); }
@@ -521,6 +520,10 @@ impl EmitState {
     pub(crate) fn emit_code_arg<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arg: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let node = node_key(arg);
         let change = self.facts.mut_args.contains(&node);
+        if !change && self.facts.code_option_args.contains_key(&node) {
+            self.emit_code_option_arg(world, walk, out, host, arg, depth, flow, scope)?;
+            return Ok(());
+        }
         if change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else if self.facts.lent_args.contains(&node) && !self.facts.views_handed_on.contains(&node) { out.push("&"); }
         let (before, after) = emit_leaf_wrapped(&self.facts.nullable_args, node)?;
         out.push(&before);
@@ -530,6 +533,39 @@ impl EmitState {
         self.emit_expr(world, walk, out, host, arg, depth, lent, scope)?;
         if ahead { out.push(" }"); }
         out.push(&after);
+        Ok(())
+    }
+    pub(crate) fn emit_code_opening(&self, node: i64) -> String {
+        let want = match self.facts.code_option_args.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+        emit_arg_opening_of(&want)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_code_option_arg<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arg: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if emit_arg_is_null(arg) {
+            out.push("None");
+            return Ok(());
+        }
+        let node = node_key(arg);
+        let lent = self.facts.lent_args.contains(&node) && !self.facts.views_handed_on.contains(&node);
+        let (before, after) = emit_leaf_wrapped(&self.facts.nullable_args, node)?;
+        if before != "" {
+            let looser = lent && emit_arg_binds_looser_than_a_borrow(arg);
+            out.push(&before);
+            if lent { out.push("&"); }
+            if looser { out.push("("); }
+            self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
+            if looser { out.push(")"); }
+            out.push(&after);
+            return Ok(());
+        }
+        let read = self.emit_arg_a_held_read(arg) || lent && (self.emit_arg_a_map_read(arg) || self.facts.flat_reads.contains(&node) || self.facts.map_gets.contains(&node));
+        let mut how = self.emit_code_opening(node);
+        if self.emit_stmt_a_kept_name(world, &walk, arg) { how = String::from(""); } else if read || !lent && how == emit_run_opening() { how = emit_opening_past_a_read(&how); } else if !lent { how = String::from(""); }
+        if how != "" { out.push("("); }
+        self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
+        if how != "" { out.push(&format!("){}", how)); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

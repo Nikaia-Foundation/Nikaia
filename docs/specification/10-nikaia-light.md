@@ -2153,7 +2153,9 @@ The standard library provides types for groups of values.
 
 **A list is written `[1, 2, 3]`.** The elements are expressions, a trailing
 comma is allowed, and the type is `Vec[T]` where `T` is what the elements agree
-on. Elements that do not agree are refused with `NK1154`. Elements written only
+on. Elements that do not agree are refused with `NK1154`. Code that pauses
+beside code that does not is code that may pause, whichever stands first, and
+so with code that fails ([ADR-135](adr/adr-135.md) D1). Elements written only
 in number literals are one number without a type, decided as a `let`'s is
 (2.4): by the uses, and where none asks, `i32`, or `i64` where an element does
 not fit an `i32`. An item a walk of the list hands a lambda is that number too, and a use of it inside the lambda is a use of the list's number: `xs.iter().filter(fn(v) { byte(v) })` makes `xs` a `Vec[u8]`. `[]` is the empty

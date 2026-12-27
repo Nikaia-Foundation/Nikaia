@@ -121,10 +121,28 @@ pub(crate) fn check_core_call_lent(state: &mut CheckState, world: &CheckWorld<'_
         }
         let taken = check_core_call_taken_by_code(&state, world, unsafe { nikaia_std::proven::read(&params, (i) as usize) }, unsafe { nikaia_std::proven::read(&found, (i) as usize) });
         state.facts.handed_as.insert(id_of(given) as i64, taken);
+        check_core_call_into_an_option(state, given, unsafe { nikaia_std::proven::read(&params, (i) as usize) });
         if (*unsafe { nikaia_std::proven::read(&params, (i) as usize) }).is_a_view() && !(*unsafe { nikaia_std::proven::read(&found, (i) as usize) }).is_a_view() && !check_core_call_opaque(unsafe { nikaia_std::proven::read(&found, (i) as usize) }) && !(moves(unsafe { nikaia_std::proven::read(&found, (i) as usize) }) && state.a_map_read_past_a_jump(world, given)) { state.facts.lent_args.insert(id_of(given) as i64); }
         if !(*unsafe { nikaia_std::proven::read(&params, (i) as usize) }).is_a_view() { check_core_call_kept_by_code(state, world, given, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, unsafe { nikaia_std::proven::read(&params, (i) as usize) }, name, unsafe { nikaia_std::proven::add::<i64>(i, 1) }, span); }
     }
     check_core_call_copies_ahead(state, world, &changed, args, found);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_into_an_option(state: &mut CheckState, given: &Expr, want: &Ty) {
+    let inner = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => return,
+    };
+    if !inner.is_a_view() { return; }
+    state.facts.code_option_args.insert(id_of(given) as i64, want.clone());
+    let a_run = match inner {
+        Ty::Named { name, .. } => name == "Vec",
+        Ty::Pointed { slice, .. } => { let slice = *slice; slice },
+        _ => false,
+    };
+    if a_run { state.facts.run_option_args.insert(id_of(given) as i64, true); }
 }
 
 pub(crate) fn check_core_call_taken_mut(state: &CheckState, given: &Expr) -> HandedAs { if state.facts.relent_args.contains(&(id_of(given) as i64)) { HandedAs::Relent } else { HandedAs::Changed } }
@@ -1174,8 +1192,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_66008 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_66008).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_66708 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_66708).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
