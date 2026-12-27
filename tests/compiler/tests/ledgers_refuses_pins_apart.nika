@@ -1,0 +1,71 @@
+// scripts/ledgers.nika -- --check compares the committed locks with each
+// other before the first build (#4966): a crate at two versions within one
+// release line is refused, with the directories of each version and the
+// `nikaia update` calls that repair it. One version everywhere, and two release
+// lines side by side (`0.3` and `0.4`), are built. The compiler is a stub that
+// notes each call, so nothing is compiled and "before the first build" shows.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// A lock with a crate of the checkout, whose version no lock chooses, and the
+// crates PINS from the registry.
+fn lock(own: String, pins: Vec[(String, String)]) -> String {
+	let mut text = f"version = 1\ntoolchain = \"x\"\n\n[[dependencies]]\nname = \"own\"\nversion = \"{own}\"\n"
+	for (name, version) in pins {
+		text = text
+			+ f"\n[[dependencies]]\nname = \"{name}\"\nversion = \"{version}\"\nsource = \"registry\"\ndependencies = [\n \"own\",\n]\n"
+	}
+	return text
+}
+
+// `--check` over `examples/a` and `packages/b`, each with its lock.
+fn case(tmp: ref fs::Root, name: String, a: String, b: String) throws {
+	let work = f"{tmp.path().to_text()}/{name.replace(" ", "-")}"
+	let under = name.replace(" ", "-")
+	process::command("mkdir", ["-p", f"{work}/examples/a", f"{work}/packages/b"]).run()
+	fs::write(f"{under}/examples/a/nikaia.toml", tmp, "[package]\nname = \"a\"\n")
+	fs::write(f"{under}/packages/b/nikaia.toml", tmp, "[package]\nname = \"b\"\n")
+	fs::write(f"{under}/examples/a/nikaia.lock", tmp, a)
+	fs::write(f"{under}/packages/b/nikaia.lock", tmp, b)
+	fs::write(f"{under}/stub", tmp, f"#!/bin/sh\necho \"$*\" >> '{work}/calls'\n")
+	process::command("sh", ["-c", "chmod +x stub; git init -q -b develop"]).dir(work).run()
+	let out = process::command(
+		toolchain(),
+		["run", f"{root()}/scripts/ledgers.nika", "--", "--check", "--exe", f"{work}/stub"],
+	).dir(work).run()
+	println(f"== {name}: exit {out.code}")
+	print(out.stdout)
+	let calls = process::command(
+		"sh",
+		["-c", "cat calls 2>/dev/null | wc -l"],
+	).dir(work).run().stdout.trim().clone()
+	println(f"builds: {calls}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	case(tmp, "one version", lock("0.1.0", [("cc", "1.15.0")]), lock("0.2.0", [("cc", "1.15.0")]))
+	case(
+		tmp,
+		"two of one line",
+		lock("0.1.0", [("cc", "1.14.0"), ("libc", "0.2.192")]),
+		lock("0.1.0", [("cc", "1.15.0"), ("libc", "0.2.191")]),
+	)
+	case(
+		tmp,
+		"two lines",
+		lock("0.1.0", [("getrandom", "0.3.4"), ("tiny", "0.0.1")]),
+		lock("0.1.0", [("getrandom", "0.3.4"), ("getrandom", "0.4.4"), ("tiny", "0.0.2")]),
+	)
+}
