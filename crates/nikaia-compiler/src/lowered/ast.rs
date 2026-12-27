@@ -240,7 +240,7 @@ pub(crate) fn field_key(literal: &Expr, fields: &[FieldInit], init: &FieldInit) 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn fresh_id() -> node_id::NodeId { node_id::NodeId::fresh() }
+pub fn fresh_id() -> node_id::NodeId { node_id::NodeId::fresh() }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

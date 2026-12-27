@@ -1,0 +1,49 @@
+// A list of views, `Vec[ref P]`, walked and collected is a `Vec[ref P]` again:
+// the walk copies each view out (ADR-231 D1, #4183).
+
+struct P { n: i64 }
+
+struct H { units: ref Vec[ref P] }
+
+impl H {
+	/// Every unit but the one at `at`, through a chain.
+	fn others(ref self, at: i64) -> i64 {
+		let beside: Vec[ref P] = self.units
+			.iter()
+			.enumerate()
+			.filter(fn((other, _)) { other != at })
+			.map(fn((_, other)) { other })
+			.collect()
+		return total(beside)
+	}
+
+	fn above(ref self, n: i64) -> i64 {
+		let more: Vec[ref P] = self.units.iter().filter(fn(p) { p.n > n }).collect()
+		return total(more)
+	}
+
+	fn chained(ref self, beside: ref Vec[ref P]) -> i64 {
+		let both: Vec[ref P] = self.units.iter().chain(beside.iter()).collect()
+		return total(both)
+	}
+
+	fn looped(ref self) -> i64 {
+		let mut kept: Vec[ref P] = []
+		for p in self.units.iter() {
+			kept.push(p)
+		}
+		return total(kept) + (self.units.iter().map(fn(p) { p.n }).max() ?? 0)
+	}
+}
+
+fn total(units: ref Vec[ref P]) -> i64 {
+	return units.iter().map(fn(p) { p.n }).sum()
+}
+
+fn main() throws {
+	let all = [P { n: 1 }, P { n: 2 }, P { n: 4 }]
+	let units: Vec[ref P] = all.iter().collect()
+	let more: Vec[ref P] = all.iter().skip(1).collect()
+	let h = H { units: units }
+	println(f"{h.others(0)} {h.above(1)} {h.chained(more)} {h.looped()}")
+}

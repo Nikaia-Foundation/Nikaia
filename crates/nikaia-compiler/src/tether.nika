@@ -190,7 +190,10 @@ pub fn tether_infer(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref
 	for view in units {
 		declare_unit(view.words, view.items, package)
 	}
-	let package_borrowing = emit_tables_package_borrowing(units)
+	let package_borrowing = emit_tables_package_borrowing(
+		units,
+		emit_tables_lent_elsewhere(library),
+	)
 	for view in units {
 		// By **name**: a `Symbol` belongs to the parse that interned it.
 		let borrowing: collections::BTreeSet[String] = emit_tables_borrowing_structs_beside(

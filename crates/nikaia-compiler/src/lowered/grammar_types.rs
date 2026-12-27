@@ -973,7 +973,7 @@ pub(crate) fn grammar_types_rule(rule: &GrammarRule, bound: &collections::BTreeM
 pub(crate) fn grammar_types_alts_read(alts: &[GrammarAlt], name: winnow_grammar::Symbol) -> bool {
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match alts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |alt| {
         grammar_types_pattern_reads(&alt.pattern.node, name) || match &alt.action {
-            Some(action) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(action).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |e| { grammar_types_reads(e, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Some(action) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(action).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |e| { grammar_types_reads(e, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
             None => false,
         }
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
@@ -1023,7 +1023,7 @@ pub(crate) fn grammar_types_maybe_reads(expr: Option<&Expr>, name: winnow_gramma
     }
 }
 
-pub(crate) fn grammar_types_expr_reads(expr: &Expr, name: winnow_grammar::Symbol) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |e| { grammar_types_reads(e, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn grammar_types_expr_reads(expr: &Expr, name: winnow_grammar::Symbol) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |e| { grammar_types_reads(e, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn grammar_types_reads(expr: &Expr, name: winnow_grammar::Symbol) -> bool {
     match expr {

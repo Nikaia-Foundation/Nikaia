@@ -706,7 +706,7 @@ pub(crate) fn check_core_turn_of(state: &CheckState, named: &str) -> Option<Chec
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    if bound == "" { return if listed { None } else { Some(turn) }; }
+    if bound == "" { return if listed || turn.walks.ends_with("::result") { None } else { Some(turn) }; }
     if bound == "$params" {
         if !listed { return None; }
         return Some(CheckUnrolling { walks: bound, on: check_functions_params(&turn.on, &turn.field.name), field: match match turn.inner.as_ref() {
@@ -750,6 +750,17 @@ pub(crate) fn check_core_walk_headed(state: &CheckState, world: &CheckWorld<'_, 
             let base = nikaia_std::boxed::open(base);
             let held: Ty = nikaia_std::index::or(state.lookup(&check_core_local_named(world, base)), || Ty::Unknown);
             return if check_functions_is_listed(&held) { String::from("$params") } else { String::from("") };
+        },
+        Expr::Path(segments, _) if segments.len() == 3 => {
+            let (ty, member) = match check_fn_asked(state, world, segments) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+            return if member == "fields" { ty } else { String::from("") };
+        },
+        Expr::Path(segments, _) if segments.len() == 2 => {
+            let owner: String = nikaia_std::index::or(match state.flow.turn_bindings.get(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            if owner.ends_with("::result") { return owner; }
         },
         _ => { },
     }
@@ -1097,6 +1108,7 @@ pub(crate) fn check_reflect_path(state: &mut CheckState, world: &CheckWorld<'_, 
         }
     }
     let (ty, member) = match check_fn_asked(&state, world, segments) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if member == "fields" && ty.ends_with("::result") { return check_fn_result_fields(state, &ty, span); }
     if member != "kind" && member != "name" && member != "doc" && member != "access" { return None; }
     if state.is_variant(&ty, &member) || resolve_call(world, &format!("{}::{}", ty, member)).is_some() || !check_reflect_a_type(&state, &ty) { return None; }
     if member == "name" {
@@ -1136,7 +1148,7 @@ pub(crate) fn check_reflect_field_type(state: &mut CheckState, expr: &Expr, held
     }
     if member == "fields" {
         let turn: Option<CheckUnrolling> = check_core_turn_of(&state, held);
-        if turn.is_some() {
+        if turn.is_some() && !state.walks_fields.contains_key(nikaia_std::index::as_text(&(check_reflect_struct_arm(&state, held)))) {
             let at: CheckUnrolling = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             if check_reflect_kind(&state, &check_reflect_plain(&at.field.ty)) != "Struct" {
                 state.a_field_type_has_no_member(member, span);
@@ -1147,6 +1159,13 @@ pub(crate) fn check_reflect_field_type(state: &mut CheckState, expr: &Expr, held
     }
     state.a_field_type_has_no_member(member, span);
     Ty::Unknown
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_reflect_struct_arm(state: &CheckState, held: &str) -> String {
+    let local = match state.binding_view(held) { Some(__nikaia_value) => __nikaia_value, None => return String::from("$struct ") };
+    format!("$struct #{}", local.id)
 }
 
 pub(crate) fn check_reflect_a_field(ty: &Ty) -> bool {
@@ -1364,7 +1383,12 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         None => None,
     }, || "".into());
     let walks = check_walk_names(&walked);
-    let walker: nikaia_std::either_text::EitherText<'_> = (if walks.len() < 2 { String::from("") } else { check_core_walk_owner(&state, &walks, nikaia_std::either_text::either(&subject)).into() }).into_either();
+    let walker: nikaia_std::either_text::EitherText<'_> = (if subject.ends_with("::result") { nikaia_std::either_text::either(&subject) } else if walks.len() < 2 { nikaia_std::either_text::either(String::from("")) } else { nikaia_std::either_text::either(nikaia_std::block::Text::from(check_core_walk_owner(&state, &walks, nikaia_std::either_text::either(&subject)).to_string())) }).into_either();
+    let as_struct: String = if subject == "" { check_reflect_struct_arm(&state, &check_core_base_named(world, value)) } else { format!("$struct {}", subject) };
+    let struct_before: Option<String> = match state.walks_fields.get(nikaia_std::index::as_text(&as_struct)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
     let bound_before: collections::BTreeMap<String, String> = state.flow.turn_bindings.copy_owned();
     let made = format!("$new {}", subject);
     let made_before: Option<String> = match state.walks_fields.get(nikaia_std::index::as_text(&made)) {
@@ -1414,6 +1438,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             if walker != "" { state.flow.turn_bindings.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(walker.to_string())); }
         }
         if (case == "Map" || case == "List") && state.type_parameters.contains_key(nikaia_std::index::as_text(&subject)) { state.walks_fields.insert(nikaia_std::block::Text::from(made.to_string()), nikaia_std::block::Text::from(subject.to_string())); } else { state.walks_fields.remove(nikaia_std::index::as_text(&made)); }
+        if case == "Struct" { state.walks_fields.insert(nikaia_std::block::Text::from(as_struct.to_string()), nikaia_std::block::Text::from(subject.to_string())); } else if struct_before.is_none() { state.walks_fields.remove(nikaia_std::index::as_text(&as_struct)); }
         let narrowed_before: Option<Ty> = match state.narrowing.kinds.get(nikaia_std::index::as_text(&subject)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -1453,6 +1478,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             None => { state.walks_fields.remove(nikaia_std::index::as_text(&made)); },
             Some(ref before) => { state.walks_fields.insert(nikaia_std::block::Text::from(made.to_string()), nikaia_std::block::Text::from(before.to_string())); },
         }
+        if struct_before.is_none() { state.walks_fields.remove(nikaia_std::index::as_text(&as_struct)); }
         for one in held.iter() {
             state.walks_fields.remove(nikaia_std::index::as_text(&(format!("$kind {}", one.0))));
             state.flow.turn_bindings = bound_before.copy_owned();

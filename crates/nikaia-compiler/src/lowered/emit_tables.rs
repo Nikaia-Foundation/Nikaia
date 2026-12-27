@@ -379,8 +379,18 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
     out
 }
 
-pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
-    let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
+    ledger.types.iter().filter(|&__nikaia_tuple17947| {
+        let (name, contract) = __nikaia_tuple17947;
+        name.contains("::") && !contract.tethered.is_empty()
+    }).map(|__nikaia_tuple18033| {
+        let (name, _) = __nikaia_tuple18033;
+        nikaia_std::block::Text::from(name.to_string())
+    }).collect()
+}
+
+pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], elsewhere: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut found: collections::BTreeSet<String> = elsewhere.copy_owned();
     let mut grew = true;
     while grew {
         let before = found.len() as i64;

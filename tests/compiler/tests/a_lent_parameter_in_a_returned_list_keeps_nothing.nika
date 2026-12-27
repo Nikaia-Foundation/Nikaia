@@ -1,0 +1,31 @@
+// A parameter in a list the function returns is viewed by the result
+// (`Vec[ref(n) String]`), not kept (#4497). The file writes `keep`, so an
+// unmarked keep would be `NK2302`.
+fn hold(mut all: Vec[String], keep s: String) {
+	all.push(s)
+}
+
+fn through_a_let(n: String) -> Vec[String] {
+	let all: Vec[String] = ["a", n]
+	return all
+}
+
+fn undeclared(n: String) -> Vec[String] {
+	let all = ["b", n]
+	return all
+}
+
+fn at_once(n: String) -> Vec[String] {
+	return [n]
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	hold(all, "x".to_uppercase())
+	let name = "name".to_uppercase()
+	println(through_a_let(name)[1])
+	println(undeclared(name)[1])
+	println(at_once(name)[0])
+	println(name)
+	println(all[0])
+}
