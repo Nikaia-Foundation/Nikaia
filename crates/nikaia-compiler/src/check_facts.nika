@@ -1200,7 +1200,8 @@ pub struct CheckFacts {
 	pub lent_lambda_params: collections::BTreeMap[i64, Vec[bool]],
 	/// **The function type of code kept where nothing below names one**, by
 	/// the lambda or the function named: such a `let`'s lambda, and what a
-	/// list literal without a declared type holds (#4236). Each lambda is a
+	/// list literal without a declared type holds (#4236), a value fitted to
+	/// its element type (`fitted_code`) included. Each lambda is a
 	/// type of its own below, and the list holds one.
 	pub kept_code_types: collections::BTreeMap[i64, Ty],
 	/// **Which text a position or a match a `let` holds belongs to**
@@ -1977,6 +1978,10 @@ pub struct CheckFacts {
 	/// (`true`) or `Vec[T]?`, which is an `Option<&[T]>` where the callee only
 	/// reads it: what is handed there may be an `Option<&Vec<T>>` below.
 	pub run_option_args: collections::BTreeMap[i64, bool],
+	/// **An argument of a call of code at a `ref T?`** (#5062), with that
+	/// type: no contract holds the parameters of a function value, and the
+	/// argument is opened into the option of a view as at a named call.
+	pub code_option_args: collections::BTreeMap[i64, Ty],
 	/// **A view of a list put into a value whose type is read off it** (#5498):
 	/// an item of a literal, a tuple's part, a type variable's slot. It is
 	/// written as the `&[T]` a declared `ref Vec[T]` is there.
@@ -2665,6 +2670,7 @@ impl CheckFacts {
 			text_option_results: collections::BTreeSet(),
 			run_option_results: collections::BTreeSet(),
 			run_option_args: collections::BTreeMap(),
+			code_option_args: collections::BTreeMap(),
 			list_views_slotted: collections::BTreeSet(),
 			view_fallbacks: collections::BTreeSet(),
 			map_read_views: collections::BTreeSet(),

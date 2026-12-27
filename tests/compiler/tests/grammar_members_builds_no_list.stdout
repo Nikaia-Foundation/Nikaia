@@ -1,0 +1,76 @@
+1 2 7
+1 2 7
+the same requests: true
+
+{"b":null,"a":3,"c":null}
+3 -1 7
+
+{"a":1,"b":2,"b":null,"a":3}
+the field `b` is given twice at line 1, column 14
+   1 | {"a":1,"b":2,"b":null,"a":3}
+                    ^
+at $
+in value__P
+in read__P
+
+{"a":1,"a":2,"b":x}
+expected one of: `null`, a digit; found unexpected token `x` at line 1, column 18
+   1 | {"a":1,"a":2,"b":x}
+                        ^
+at $.b
+in item 1
+in value__i64
+in value__i64_maybe
+in value__P
+in read__P
+
+{"a":1,"a":2
+the field `a` is given twice at line 1, column 8
+   1 | {"a":1,"a":2
+              ^
+at $
+in value__P
+in read__P
+
+{"a":null}
+the field `a` takes no null at line 1, column 10
+   1 | {"a":null}
+                ^
+at $
+in value__P
+in read__P
+
+{}
+the field `a` is missing at line 1, column 2
+   1 | {}
+        ^
+at $
+in value__P
+in read__P
+
+{"a":1,}
+expected `"`; found unexpected token `}` at line 1, column 8
+   1 | {"a":1,}
+              ^
+at $
+in key
+in value__P
+in read__P
+
+{"a":1;"b":2}
+expected `}`; found unexpected token `;` at line 1, column 7
+   1 | {"a":1;"b":2}
+             ^
+note: also possible here: `,`, a digit
+at $
+in value__P
+in read__P
+
+{b:1}
+the field `a` is missing at line 1, column 2
+   1 | {b:1}
+        ^
+at $
+in value__P
+in read__P
+

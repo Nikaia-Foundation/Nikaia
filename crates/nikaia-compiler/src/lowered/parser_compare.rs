@@ -140,12 +140,12 @@ pub(crate) fn parser_compare_one(rust: ParserCompareRust, source: &str, words: &
         },
     };
     let one = match rust.program { Some(__nikaia_value) => __nikaia_value, None => return String::from("only the Rust grammar refuses it") };
-    let a = node_numbers_items(one.items, 0u32, vec![], None, None);
-    let b = node_numbers_items(nikaia.items, 0u32, vec![], None, None);
+    let a = node_numbers_items(source, one.items, 0u32, vec![], None, None);
+    let b = node_numbers_items(source, nikaia.items, 0u32, vec![], None, None);
     let tree = parser_compare_text(&format!("{:?}", a.items), &format!("{:?}", b.items), source);
     if tree != "" { return format!("the trees differ{}", tree); }
     let spans = parser_compare_text(&format!("{:?}", a.spans), &format!("{:?}", b.spans), source);
-    if spans != "" { return format!("the nodes' spans differ{}", spans); } ::core::mem::drop(b);
+    if spans != "" { return format!("the nodes' spans differ{}", spans); } ::core::mem::drop(a); ::core::mem::drop(b);
     let comments = match pg_comments(source) {
         Ok(value) => value,
         Err(error) => {

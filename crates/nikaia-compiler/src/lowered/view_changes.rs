@@ -3089,14 +3089,16 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
             if top && names.len() == 1 {
                 holder = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 whole = true;
-                vc_lent_parts(value, ask, &mut parts);
-                match value {
-                    Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
-                        let mut ways: Vec<Expr> = vec![];
-                        vc_lent_ways(value, ask, &mut ways);
-                        for way in ways { parts.push((String::from(""), way)); }
-                    },
-                    _ => { },
+                if ask.lent_fields.contains(&node_key(value)) { parts.push((String::from(""), value.clone())); } else {
+                    vc_lent_parts(value, ask, &mut parts);
+                    match value {
+                        Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+                            let mut ways: Vec<Expr> = vec![];
+                            vc_lent_ways(value, ask, &mut ways);
+                            for way in ways { parts.push((String::from(""), way)); }
+                        },
+                        _ => { },
+                    }
                 }
             }
             if !top {

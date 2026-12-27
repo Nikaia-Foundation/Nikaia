@@ -9,6 +9,7 @@ list: expected a declared tag; found unexpected token `.` at line 2, column 7
              ^
 in Tag
 in Entry
+in item 2
 in list
 0
 marked: expected a declared tag; found unexpected token `.` at line 1, column 9

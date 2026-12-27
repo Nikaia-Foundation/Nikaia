@@ -65,7 +65,7 @@ fn recovers_in(rule: ref Rule) -> Vec[ModelPattern] {
 
 fn collect_recovers(p: ref ModelPattern, mut out: Vec[ModelPattern]) {
 	match p {
-		ModelPattern::Recover(_, body, _) => out.push(body.clone())
+		ModelPattern::Recover(_, body, _, _) => out.push(body.clone())
 		else => {}
 	}
 	for c in children(p) {
@@ -103,6 +103,24 @@ fn defined_rules(g: ref GrammarDefinition) -> collections::HashSet[String] {
 		out.insert(r.name.clone())
 	}
 	return out
+}
+
+// `makes_values`: whether a `recover(…)` of the grammar makes a value of what
+// failed: its third argument (Nikaia #5074).
+pub fn makes_values(g: ref GrammarDefinition) -> bool {
+	for r in g.rules {
+		if rule_writes(r, fn(p) { makes_value(p) }) {
+			return true
+		}
+	}
+	return false
+}
+
+fn makes_value(p: ref ModelPattern) -> bool {
+	return match p {
+		ModelPattern::Recover(_, _, _, make) => make != null
+		else => false
+	}
 }
 
 // `cuts`: whether there is a cut `=>` in what `body`, the body of a
@@ -178,6 +196,7 @@ fn leaves_early(p: ref ModelPattern) -> bool {
 			}
 		}
 		ModelPattern::Guard(cond, _) => may_leave(cond)
+		ModelPattern::Recover(_, _, _, make) => may_leave_opt(make)
 		else => false
 	}
 }

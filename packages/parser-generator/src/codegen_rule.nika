@@ -350,11 +350,18 @@ impl Codegen {
 			entry = q("::winnow_grammar::rt::entry_framed", [])
 		}
 
+		// The lines an error made in the parse is placed by are this input's.
+		let mut forget: Vec[Tok] = []
+		if makes_values(self.grammar_) {
+			forget = q("::winnow_grammar::rt::forget_place(input);", [])
+		}
+
 		return q("
 			move |input: &mut #input_ty| -> ::winnow::Result<#ret_type, #err_type> {
+				#forget
 				#entry(input, #fast, #slow)
 			}
-		", [("input_ty", input_ty), ("ret_type", ret_type), ("err_type", err_type), ("entry", entry), ("fast", fast), ("slow", slow)])
+		", [("input_ty", input_ty), ("ret_type", ret_type), ("err_type", err_type), ("forget", forget), ("entry", entry), ("fast", fast), ("slow", slow)])
 	}
 
 	// The functions for parsing in pieces, next to the rule's parser:

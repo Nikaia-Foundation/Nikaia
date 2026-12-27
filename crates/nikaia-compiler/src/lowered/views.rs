@@ -1307,8 +1307,10 @@ pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: wi
 pub(crate) fn method_of(asked: &Asked<'_, '_, '_>, on: &Ty, method: winnow_grammar::Symbol) -> Option<Signature> {
     let owner = made_name(on);
     if owner == "" { return None; }
-    let key = format!("{}::{}", owner, asked.names.resolve(method));
-    let contract = match *nikaia_std::index::get(&asked.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None } };
+    let named = asked.names.resolve(method);
+    let key = format!("{}::{}", owner, named);
+    let of_text = if owner == "String" { format!("str::{}", named) } else { nikaia_std::block::Text::from(key.to_string()) };
+    let contract = match *nikaia_std::index::get(&asked.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, &of_text) { Some(__nikaia_value) => __nikaia_value, None => return None } } };
     let signature = match match contract.signature.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1362,10 +1364,31 @@ pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr
             if items.is_empty() { return Ty::Unknown; }
             Ty::Named { name: String::from("Vec"), args: vec![type_made(asked, here, unsafe { nikaia_std::proven::read(&items, (0) as usize) })], view: false }
         },
+        Expr::Tuple(parts, _) => {
+            let mut types: Vec<Ty> = vec![];
+            types.reserve(parts.iter().size_hint().0); for part in parts.iter() { types.push(type_made(asked, here, part)); }
+            Ty::Tuple(types)
+        },
+        Expr::Coalesce { value: first, .. } => { let first = nikaia_std::boxed::open(first); match type_made(asked, here, first) {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+            whole => whole,
+        } },
+        Expr::LitInterpolated { .. } => Ty::Named { name: String::from("String"), args: vec![], view: false },
         Expr::ListRepeat { value: item, .. } => { let item = nikaia_std::boxed::open(item); Ty::Named { name: String::from("Vec"), args: vec![type_made(asked, here, item)], view: false } },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
-            let owner = made_name(&type_made(asked, here, base));
+            let of = type_made(asked, here, base);
+            match of {
+                Ty::Tuple(ref parts) => {
+                    let at = match text::parse_i64(asked.names.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+                    return nikaia_std::index::or(match parts.get::<usize>(nikaia_std::count::of(at)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || Ty::Unknown);
+                },
+                _ => { },
+            }
+            let owner = made_name(&of);
             let declared = match *nikaia_std::index::get(&asked.own.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.types, &owner) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown } };
             let field = asked.names.resolve(name);
             for each in declared.fields.iter() { if each.name == field { return each.ty.clone(); } }
@@ -1381,6 +1404,13 @@ pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr
             match list {
                 Ty::Named { ref name, ref args, .. } => {
                     if (name == "Vec" || name == "Array") && !args.is_empty() { return (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(); }
+                    let map = nikaia_std::index::or(name.rsplit("::").next(), || "");
+                    if (map == "HashMap" || map == "BTreeMap") && args.len() == 2 {
+                        return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(match match args.get(1) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown }));
+                    }
                     Ty::Unknown
                 },
                 _ => Ty::Unknown,
