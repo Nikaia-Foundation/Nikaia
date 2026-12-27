@@ -106,6 +106,10 @@ pub struct Around {
 	/// The walked file's place among the files `shared` was built of, whose
 	/// own entries do not count for itself; -1 where `shared` is empty.
 	pub shared_at: i64,
+	/// Whether a frame of `shared` answers only what its function writes of
+	/// a value as a whole (`rules_frame_whole`): the search for rules reads a
+	/// field written in the body that writes it (`rules_candidates`).
+	pub shared_whole: bool,
 	/// **The functions whose name a body of this file binds and calls**
 	/// (`frame_shadowed`): such a call runs what the name holds, so the
 	/// readers of both layers answer nothing of a function so named.
@@ -786,7 +790,8 @@ fn around_frame(around: ref Around, key: String) -> BoundsChanged? {
 	if own != null {
 		return own?.clone()
 	}
-	return around.shared.frames.get(key)?.clone()
+	let beside = around.shared.frames.get(key) ?? return null
+	return if around.shared_whole { rules_frame_whole(beside) } else { beside.clone() }
 }
 
 /// The field types of the package (`Around.rule_types`).

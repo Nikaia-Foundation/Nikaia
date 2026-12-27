@@ -265,6 +265,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { nikaia_std::block::
     }
     let mut quiet = frame_context(context.around.clone(), &context.std_receivers, &context.simd_loads);
     for (key, frame) in context.around.frames.iter() { quiet.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), rules_frame_whole(frame)); }
+    quiet.around.shared_whole = true;
     if at >= 0 {
         for (owner, _) in lists.iter() {
             let methods = match shared.methods.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => continue };

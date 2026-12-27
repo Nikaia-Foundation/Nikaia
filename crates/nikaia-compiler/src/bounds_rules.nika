@@ -503,6 +503,7 @@ fn rules_candidates(
 	for (key, frame) in context.around.frames {
 		quiet.around.frames.insert(key.clone(), rules_frame_whole(frame))
 	}
+	quiet.around.shared_whole = true
 	// **A method of such a type in a file beside** (#4466): what it writes
 	// of its receiver's fields is in that file's `changed`, and drops them
 	// above (`lost`), so a call of it here changes only what it takes `mut`
