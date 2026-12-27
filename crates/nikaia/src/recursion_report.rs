@@ -3,8 +3,8 @@
 //! core, which carries the thread's book and settings along.
 
 use crate::check::Checked;
-use nikaia_compiler::ty::Ledger;
 use crate::parser::Parsed;
+use nikaia_compiler::ty::Ledger;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 

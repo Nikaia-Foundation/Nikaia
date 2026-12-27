@@ -4014,6 +4014,21 @@ struct ResultSrcFlow {
 	// marked a value held whole (`^a`) until a field that is a view is read
 	// out of it, which points into what `a` views and not into `a`.
 	lent: collections::BTreeSet[String],
+	// The places a lock is lent in (#5668): what is put through its doors
+	// (`update`, `set`) stays in the caller's value though the parameter is
+	// not `mut`.
+	locks: collections::BTreeSet[String],
+	// The names that stand for such a place or a part of it, by name: what an
+	// `update` hands its lambda, a local (`let cell = h.cell`), an element a
+	// `for` walks.
+	through: collections::BTreeMap[String, ResultSrcLockWay],
+}
+
+// What a name that stands for a part of a lent lock's place is rooted in, and
+// its type.
+struct ResultSrcLockWay {
+	root: String,
+	ty: Type,
 }
 
 fn rsrc_none() -> collections::BTreeSet[String] {
@@ -4190,10 +4205,13 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		held: rsrc_none(),
 		bounds: collections::BTreeMap(),
 		lent: rsrc_none(),
+		locks: rsrc_none(),
+		through: collections::BTreeMap(),
 	}
 }
 
 fn rsrc_shadow(asked: ref Asked, here: ref Here, name: String, mut flow: ResultSrcFlow) {
+	flow.through.remove(name)
 	if variable_type(asked, here, name) != null {
 		flow.shadow.insert(name.clone())
 	}
@@ -5519,8 +5537,14 @@ fn rsrc_block(
 			// **A buffer of its own carries no view of a parameter** (ADR-tether-v1).
 			Stmt::Let { names, value, ty, .. } => {
 				let reach = rsrc_eval(unit, asked, here, known, own_buffer, value, flow)
+				// **A local that names a lent lock** (`let cell = h.cell`) is it
+				// (#5668).
+				let way = rsrc_lock_way(unit, asked, here, flow, value)
 				for name in names {
 					rsrc_shadow(asked, here, asked.names.resolve(name), flow)
+				}
+				if names.len() == 1 && way != null {
+					flow.through.insert(asked.names.resolve(names[0]).clone(), way ?? return tail)
 				}
 				for name in names {
 					flow.built.remove(asked.names.resolve(name))
@@ -5638,9 +5662,22 @@ fn rsrc_block(
 			}
 			Stmt::For { bindings, iter, body, .. } => {
 				let reach = rsrc_eval(unit, asked, here, known, own_buffer, iter, flow)
+				let way = rsrc_lock_way(unit, asked, here, flow, rsrc_walked(asked, iter))
 				for binding in bindings {
 					rsrc_shadow(asked, here, asked.names.resolve(binding), flow)
 					rsrc_bind(flow, asked.names.resolve(binding), reach)
+				}
+				// The value is the last of `(key, value)` and `(at, element)`.
+				if bindings.len() > 0 && way != null {
+					let walked = way ?? return tail
+					let element = ResultSrcLockWay {
+						root: walked.root.clone(),
+						ty: rsrc_walked_element(asked, walked.ty) ?? return tail,
+					}
+					flow.through.insert(
+						asked.names.resolve(bindings[bindings.len() - 1]).clone(),
+						element,
+					)
 				}
 				let walked = rsrc_block(unit, asked, here, known, own_buffer, body, flow)
 			}
@@ -5805,21 +5842,32 @@ fn rsrc_method(
 	config: ref Vec[ConfigArg],
 	mut flow: ResultSrcFlow,
 ) -> collections::BTreeSet[String] {
-	let on = rsrc_eval(unit, asked, here, known, own_buffer, receiver, flow)
+	// **What a lock's door hands its lambda is the lock's content** (#5668):
+	// `c.update(fn(mut v) { v.push(w) })` puts `w` in what `c` holds. No door
+	// lends the lock's own text on, only what its views point into.
+	let locked = rsrc_lock_content(unit, asked, here, flow, receiver)
+	let reached = rsrc_eval(unit, asked, here, known, own_buffer, receiver, flow)
+	let on = if locked == null { reached } else { rsrc_past_lent(flow, reached) }
 	let mut positional: Vec[collections::BTreeSet[String]] = []
 	positional.push(on.clone())
 	let mut everything = on.clone()
 	let name = asked.names.resolve(method)
 	let steps = name == "map" || name == "filter_map" || name == "for_each"
+	let doors = locked != null && (name == "update" || name == "access")
 	for arg in args {
 		// Bound for the lambda alone: a later lambda's or local's name is its
 		// own.
-		let element = if steps { rsrc_step_element(asked, arg) } else { "" }
+		let element = if steps || doors { rsrc_step_element(asked, arg) } else { "" }
 		let outer = flow.env[element]?.clone()
+		let typed = flow.annotated[element]?.clone()
+		let named = flow.through[element]?.clone()
 		let shadowed = flow.shadow.contains(element)
 		if element != "" {
 			rsrc_shadow(asked, here, element, flow)
 			flow.env.insert(element.clone(), on.clone())
+			if doors {
+				rsrc_stand_for(flow, element, locked)
+			}
 		}
 		let reach = rsrc_eval(unit, asked, here, known, own_buffer, arg, flow)
 		if element != "" {
@@ -5829,6 +5877,16 @@ fn rsrc_method(
 			}
 			if !shadowed {
 				flow.shadow.remove(element)
+			}
+			if doors {
+				flow.annotated.remove(element)
+				if typed != null {
+					flow.annotated.insert(element.clone(), typed ?? return everything)
+				}
+			}
+			flow.through.remove(element)
+			if named != null {
+				flow.through.insert(element.clone(), named ?? return everything)
 			}
 		}
 		rsrc_join(everything, reach)
@@ -5859,6 +5917,19 @@ fn rsrc_method(
 	let holds = match ty {
 		of => rsrc_type_holds_view(asked, of),
 		null => true,
+	}
+	// **`c.set(w)` puts `w` in the lent lock**, and so does an own method that
+	// keeps an argument in the lock of a subject it is only lent (`h.put(w)`,
+	// #5668): neither takes its subject `mut`.
+	if stored.len() > 0 && name == "set" && rsrc_way_holds_view(asked, locked) {
+		rsrc_store(asked, receiver, stored, flow)
+	}
+	if stored.len() > 0 && rsrc_lock_root(asked, flow, receiver) != null {
+		let way = rsrc_way_type(unit, asked, here, flow, receiver)
+		if way != null {
+			let subject = rsrc_past_handle(asked, way ?? return everything)
+			rsrc_lock_kept(asked, subject, name, receiver, positional, flow)
+		}
 	}
 	if stored.len() > 0
 		&& holds
@@ -5920,6 +5991,33 @@ fn rsrc_method(
 		return rsrc_none()
 	}
 	return rsrc_callee(asked, known, key, positional, everything)
+}
+
+// **What an own method keeps in the lock of its lent subject** (#5668), by the
+// `self:x` of its `stores`, is kept in this function's place it is called on.
+fn rsrc_lock_kept(
+	asked: ref Asked,
+	subject: ref Type,
+	name: String,
+	receiver: ref Expr,
+	positional: ref Vec[collections::BTreeSet[String]],
+	mut flow: ResultSrcFlow,
+) {
+	let contract = asked.own.functions[f"{asked.names.resolve(subject.name)}::{name}"] ?? return
+	let signature = contract.signature ?? return
+	for entry in contract.stores {
+		let (into, from) = entry.split_once(":") ?? continue
+		let (kept, through) = store_source(from)
+		let reach = positional.get(rsrc_param_index(signature, kept)) ?? continue
+		if into != "self" || kept == "self" {
+			continue
+		}
+		if through {
+			rsrc_store(asked, receiver, rsrc_past_lent(flow, reach), flow)
+		} else {
+			rsrc_store(asked, receiver, reach, flow)
+		}
+	}
 }
 
 // **A method that keeps an argument in another's place keeps it in this
@@ -6049,13 +6147,192 @@ fn rsrc_store(
 	if reach.len() == 0 || flow.places.len() == 0 {
 		return
 	}
-	let root = rsrc_root_name(asked, place) ?? return
-	if !flow.places.contains(root) || flow.shadow.contains(root) {
-		return
-	}
+	let root = rsrc_place_root(asked, flow, place) ?? return
 	let mut now = flow.stores[root]?.clone() ?? rsrc_none()
 	rsrc_join(now, reach)
 	flow.stores.insert(root.clone(), now)
+}
+
+// The parameter a place is rooted in, where a view may be kept in it: itself,
+// or what the name stands for (`ResultSrcFlow::through`).
+fn rsrc_place_root(asked: ref Asked, flow: ref ResultSrcFlow, place: ref Expr) -> String? {
+	let root = rsrc_root_name(asked, place) ?? return null
+	let way = flow.through.get(root)
+	if way != null {
+		return way?.root?.clone()
+	}
+	if !flow.places.contains(root) || flow.shadow.contains(root) {
+		return null
+	}
+	return root
+}
+
+// Whether a type's name is a lock's: a value changed through a lent one.
+fn rsrc_is_lock(name: String) -> bool {
+	return name == "Locked" || name == "SharedMut"
+}
+
+// **Whether a value of the type holds a lock**, itself, in a type argument or
+// in a field (`Host` with `cell: Locked[..]`): what a function puts through it
+// stays in the caller's value, though the parameter is only lent (#5668). A
+// value handed over goes with the call, but a handle in it is one of several:
+// `handles` asks for those alone. `open` holds the types already being asked.
+fn rsrc_holds_lock(
+	unit: ref Unit,
+	asked: ref Asked,
+	ty: ref Type,
+	handles: bool,
+	open: Vec[String],
+) -> bool {
+	if ty.code != null {
+		return false
+	}
+	let name = asked.names.resolve(ty.name).clone()
+	if name == "SharedMut" || (name == "Locked" && !handles) {
+		return true
+	}
+	// Behind a handle every lock is reached by the others too.
+	let only = handles && name != "Shared"
+	if ty.generics.iter().any(fn(part) { rsrc_holds_lock(unit, asked, part, only, open) }) {
+		return true
+	}
+	if open.contains(name) {
+		return false
+	}
+	let fields = view_unit_fields(unit, asked, name) ?? return false
+	let mut deeper = open.clone()
+	deeper.push(name)
+	return fields.iter().any(
+		fn(field) { rsrc_holds_lock(unit, asked, field.1, only, deeper) },
+	)
+}
+
+// The type of a place on the way to a lent lock: a parameter's, a name's that
+// stands for a part of one, and from there a field's or an element's. A handle
+// is read through (`s.cell` on a `Shared[Host]`).
+fn rsrc_way_type(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	flow: ref ResultSrcFlow,
+	place: ref Expr,
+) -> Type? {
+	match place {
+		Expr::Variable(name, _) => {
+			let written = asked.names.resolve(name)
+			let way = flow.through.get(written)
+			if way != null {
+				return way?.ty?.clone()
+			}
+			if flow.shadow.contains(written) {
+				return null
+			}
+			return variable_type(asked, here, written)
+		},
+		Expr::Field { base, name, .. } => {
+			let of = rsrc_way_type(unit, asked, here, flow, base) ?? return null
+			let wanted = asked.names.resolve(name)
+			for (field, ty) in fields_of_type(unit, asked, rsrc_past_handle(asked, of)) {
+				if field == wanted {
+					return ty.clone()
+				}
+			}
+			return null
+		},
+		Expr::Index { base, .. } => {
+			let of = rsrc_way_type(unit, asked, here, flow, base) ?? return null
+			return rsrc_walked_element(asked, of)
+		},
+		else => return null,
+	}
+}
+
+// What a `Shared[T]` holds, and any other type as it is.
+fn rsrc_past_handle(asked: ref Asked, ty: ref Type) -> Type {
+	if asked.names.resolve(ty.name) != "Shared" {
+		return ty.clone()
+	}
+	return ty.generics.first()?.clone() ?? ty.clone()
+}
+
+// The element of a list and the value of a map, the last type argument.
+fn rsrc_walked_element(asked: ref Asked, ty: ref Type) -> Type? {
+	return rsrc_past_handle(asked, ty).generics.last()?.clone()
+}
+
+// The way a name given `value` stands for: a place whose type holds a lock.
+fn rsrc_lock_way(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	flow: ref ResultSrcFlow,
+	value: ref Expr,
+) -> ResultSrcLockWay? {
+	let root = rsrc_lock_root(asked, flow, value) ?? return null
+	let ty = rsrc_way_type(unit, asked, here, flow, value) ?? return null
+	if !rsrc_holds_lock(unit, asked, ty, false, []) {
+		return null
+	}
+	return ResultSrcLockWay { root: root, ty: ty }
+}
+
+// What a `for` walks: `xs` for `xs`, `xs.iter()` and `xs.iter().enumerate()`.
+fn rsrc_walked(asked: ref Asked, iter: ref Expr) -> ref Expr {
+	return match iter {
+		Expr::MethodCall { receiver, method, .. } => {
+			let name = asked.names.resolve(method)
+			if name == "iter" || name == "enumerate" || name == "values" {
+				rsrc_walked(asked, receiver)
+			} else {
+				iter
+			}
+		},
+		else => iter,
+	}
+}
+
+// The place of a lent lock an expression names, without its type.
+fn rsrc_lock_root(asked: ref Asked, flow: ref ResultSrcFlow, place: ref Expr) -> String? {
+	if flow.locks.is_empty() {
+		return null
+	}
+	let root = rsrc_place_root(asked, flow, place) ?? return null
+	if !flow.locks.contains(root) {
+		return null
+	}
+	return root
+}
+
+// What a lock a place names holds, where the place is one lent (#5668).
+fn rsrc_lock_content(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	flow: ref ResultSrcFlow,
+	place: ref Expr,
+) -> ResultSrcLockWay? {
+	let root = rsrc_lock_root(asked, flow, place) ?? return null
+	let ty = rsrc_way_type(unit, asked, here, flow, place) ?? return null
+	let of = rsrc_past_handle(asked, ty)
+	if !rsrc_is_lock(asked.names.resolve(of.name)) {
+		return null
+	}
+	return ResultSrcLockWay { root: root, ty: of.generics.first()?.clone() ?? return null }
+}
+
+// `name` stands for what `way` names, from here on.
+fn rsrc_stand_for(mut flow: ResultSrcFlow, name: String, way: ref ResultSrcLockWay?) {
+	let of = way ?? return
+	flow.annotated.insert(name.clone(), of.ty.clone())
+	flow.through.insert(
+		name.clone(),
+		ResultSrcLockWay { root: of.root.clone(), ty: of.ty.clone() },
+	)
+}
+
+fn rsrc_way_holds_view(asked: ref Asked, way: ref ResultSrcLockWay?) -> bool {
+	let of = way ?? return false
+	return rsrc_type_holds_view(asked, of.ty)
 }
 
 // Whether a ledger describes the method as one that changes its receiver:
@@ -7413,7 +7690,8 @@ fn a_struct_of_views_alone(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bo
 		)
 }
 
-// One function: its `mut` parameters are the places, its lent text and `Bytes`
+// One function: its `mut` parameters and the lent ones that hold a lock
+// (#5668) are the places, its lent text and `Bytes`
 // parameters and those written as views the sources (a `ref Block` whose
 // element is pushed into `mut out: Vec[ref Expr]`, #1228), and the walk is
 // the result's (`rsrc_block`).
@@ -7435,6 +7713,9 @@ fn places_of(
 			let key = rsrc_key(owner, function)
 			let own_contract = asked.own.functions[key]?.clone()
 			let mut places = rsrc_none()
+			// The places holding a lock, and those of them only lent (#5668).
+			let mut locks = rsrc_none()
+			let mut lent_locks = rsrc_none()
 			let mut sources: Vec[String] = []
 			// The sources that are only lent, and the places that hold `Bytes`
 			// of their own: what such a place takes of one is a count on its
@@ -7456,9 +7737,40 @@ fn places_of(
 				if taken.is_mut && !taken.is_keep && rsrc_type_holds_view(asked, ty) {
 					places.insert("self")
 				}
+				if !taken.is_keep
+					&& rsrc_type_holds_view(asked, ty)
+					&& rsrc_holds_lock(unit, asked, ty, false, []) {
+					locks.insert("self")
+					if places.insert("self") {
+						lent_locks.insert("self")
+					}
+				}
 			}
 			for arg in args {
 				let named = asked.names.resolve(arg.name).clone()
+				// **A lent lock is a place too** (#5668): what its `update` or
+				// `set` puts in it stays in the caller's value.
+				let stays = arg.mutable
+					|| arg.ty.is_view
+					|| rsrc_lent(asked, own_contract, position)
+				if arg.ty.code == null
+					&& rsrc_type_holds_view(asked, arg.ty)
+					&& rsrc_holds_lock(unit, asked, arg.ty, !stays, []) {
+					locks.insert(named.clone())
+					if !arg.mutable {
+						places.insert(named.clone())
+						lent_locks.insert(named.clone())
+						// Read as a source, only what the views in it point
+						// into goes on (#5070): `d.set(c.get())`.
+						if rsrc_is_lock(asked.names.resolve(arg.ty.name)) {
+							if stays {
+								lent.insert(named.clone())
+							} else {
+								handed.insert(named.clone())
+							}
+						}
+					}
+				}
 				if !arg.mutable && a_struct_of_views_alone(unit, asked, arg.ty) {
 					if arg.ty.is_view || rsrc_lent(asked, own_contract, position) {
 						lent.insert(named.clone())
@@ -7559,6 +7871,7 @@ fn places_of(
 			flow.places = places
 			flow.bounds = head.clone()
 			rsrc_bounds_of(asked.names, generics, flow.bounds)
+			flow.locks = locks
 			for source in sources {
 				let mut own = rsrc_none()
 				if lent.contains(source) {
@@ -7595,6 +7908,10 @@ fn places_of(
 				let reached = rsrc_plain(kept)
 				for source in sources {
 					if counted.contains(place) && only_lent.contains(source) {
+						continue
+					}
+					// A lent lock's own views put back into it tie nothing.
+					if place == source && lent_locks.contains(place) {
 						continue
 					}
 					if handed.contains(source) {
