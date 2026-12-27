@@ -60,6 +60,12 @@ pub fn project_write_ledger(
 	}
 }
 
+/// **`--locked` and a `nikaia.lock` whose record of `unit` is another
+/// source's** (#5833): refused, as a ledger that would change is.
+pub fn project_write_locked_unit(path: ref fs::Path, unit: String) throws {
+	throw ProjectWriteRefusal::Refused(project_check_locked_unit(path.display(), unit))
+}
+
 /// **Whether `root` holds what a build of this book leaves**, so that the
 /// cache's entry for the lowering can be recorded under the key that names
 /// the file (#2446): its own build's exact file, or for a dependency a file

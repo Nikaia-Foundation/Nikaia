@@ -1817,9 +1817,11 @@ fn rec_limits(graph: ref RecGraph, k: i64) -> Vec[i64] {
 }
 
 /// **The measures offered of a function**: of its parameters the body does
-/// not change, the whole numbers, the lengths, their distances, the two sizes
-/// of a value it may take apart, the type it is handed, and the distance of a
-/// whole number to the constants of `limits`.
+/// not change, the whole numbers, the lengths, their distances, the type it is
+/// handed, and the distance of a whole number to the constants of `limits`; of
+/// each parameter the two sizes of a value it may take apart, those the body
+/// changes last. What a call hands on of one is counted from its entry
+/// (`recursion_parts`), so a change after it does not matter.
 fn rec_forms(
 	function: ref RecFunction,
 	own: ref Ledger,
@@ -1909,6 +1911,18 @@ fn rec_forms(
 					f"{name} - ({limit})",
 				))
 			}
+		}
+	}
+	for k in 0..<function.params.len() {
+		let ty = function.types.get(k) ?? continue
+		let name = function.params[k].clone()
+		if !(function.fixed.get(k) ?? false)
+			&& !name.is_empty()
+			&& !is_whole_number(ty)
+			&& !rec_plain_type(ty)
+			&& !rec_shared(ty, own) {
+			out.push(rec_form("inside", k, k, name.clone(), name.clone(), name.clone()))
+			out.push(rec_form("height", k, k, name.clone(), name.clone(), name))
 		}
 	}
 	return out

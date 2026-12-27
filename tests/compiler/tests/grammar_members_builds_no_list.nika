@@ -1,0 +1,55 @@
+// Known defect: `members[S]` in a grammar collects its members in a list (#5716)
+// `members[S]` writes each member straight into its field's slot
+// (ADR-grammar-typed-read-v2 D5): a struct of numbers asks for as much memory
+// with forty members to skip as with none, and what a list gave holds still:
+// the first member given twice is the error, at its key, unless a member
+// behind it does not parse.
+use std::mem
+struct P { a: i64, b: i64?, c: i64 = 7, }
+grammar J {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:value[T] eof -> { v }
+	rule key -> String = "\"" s:until("\"") "\"" ":" -> { s }
+	rule Null = "null" -> { }
+	rule skip = digit+ -> { }
+	rule value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Maybe(A) => v:value[A] -> { v }
+		Struct(_) => "{" => m:members[T](key, value[_], ","; null: Null, unknown: skip) "}" -> { m }
+	}
+}
+fn asked(input: String) -> i64 throws {
+	let before = mem::allocations()
+	let p = J::read[P](input)
+	let requests = mem::allocations() - before
+	println(f"{p.a} {p.b ?? -1} {p.c}")
+	return requests
+}
+fn show(input: String) throws {
+	let p = J::read[P](input) catch {
+		println(f"{input}\n{error}\n")
+		return
+	}
+	println(f"{input}\n{p.a} {p.b ?? -1} {p.c}\n")
+}
+fn main() throws {
+	let mut long = "{\"a\":1"
+	for i in 0..<40 {
+		long.push_str(f",\"x{i}\":{i}")
+	}
+	long.push_str(",\"b\":2}")
+	let few = asked("{\"a\":1,\"b\":2}")
+	let many = asked(long)
+	println(f"the same requests: {few == many}\n")
+	show("{\"b\":null,\"a\":3,\"c\":null}")
+	// The first double is the error, whatever is given twice after it.
+	show("{\"a\":1,\"b\":2,\"b\":null,\"a\":3}")
+	// A member behind it that does not parse comes first.
+	show("{\"a\":1,\"a\":2,\"b\":x}")
+	show("{\"a\":1,\"a\":2")
+	show("{\"a\":null}")
+	show("{}")
+	show("{\"a\":1,}")
+	show("{\"a\":1;\"b\":2}")
+	show("{b:1}")
+}

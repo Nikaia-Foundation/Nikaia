@@ -99,6 +99,14 @@ pub(crate) fn emit_stmt_tuple_part(names: &[String], shape: &[i64], at: &mut i64
     format!("({})", nikaia_std::block::Text::from(parts.join(", ")))
 }
 
+pub(crate) fn emit_stmt_an_empty_value(value: &Expr) -> bool {
+    match value {
+        Expr::ListLit { items, .. } => items.is_empty(),
+        Expr::Call { args, func, .. } => { let func = nikaia_std::boxed::open(func); args.is_empty() && matches!(func, Expr::Path(_, _)) },
+        _ => false,
+    }
+}
+
 pub(crate) fn emit_stmt_put_call(keep: &KeepAt, opaque: bool) -> String {
     let method = match keep {
         KeepAt::Element(_) => "put_viewed",
@@ -1186,6 +1194,16 @@ impl EmitState {
         }
         if kept.put.is_some() {
             walk.kept_names.insert(nikaia_std::block::Text::from(bound.to_string()), at);
+            let mut typed_put = nikaia_std::index::or(match kept.put.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            if ty.is_some() && emit_stmt_an_empty_value(value) && !kept.optional && !kept.placed {
+                let written = self.emit_stmt_annotation(world, walk, host, std::convert::identity(ty), at, &count, false);
+                let own = written.strip_prefix(": ");
+                let keep = typed_put.strip_suffix(".put(");
+                if own.is_some() && keep.is_some() { typed_put = format!("{}.put::<{}>(", nikaia_std::index::or(keep, || ""), nikaia_std::index::or(own, || "")); }
+            }
             let either_keep = if (self.facts.mixed_choices.contains(&node_key(value)) || kept.either) && !kept.placed { emit_stmt_put_into(Option::as_deref(&kept.put)) } else { None };
             if kept.optional {
                 walk.hulled_lets.insert(at);
@@ -1196,7 +1214,7 @@ impl EmitState {
             } else if kept.placed {
                 let place_mut = if kept.replaced { "mut " } else { "" };
                 out.push(&format!("let ({}{}, {}__place_{}) = {}", mut_word, local, place_mut, at, nikaia_std::index::or(kept.put.as_deref(), || "")));
-            } else { out.push(&format!("let {}{} = {}", mut_word, local, nikaia_std::index::or(kept.put.as_deref(), || ""))); }
+            } else { out.push(&format!("let {}{} = {}", mut_word, local, typed_put)); }
             if self.reads_into_spare(&walk, &scope.function, at) { walk.read_into = Some(format!("__spare_{}", at)); }
             let copied = self.facts.grown_views.contains(&node_key(value)) || self.facts.given_cuts.contains(&node_key(value));
             if copied { out.push("String::from(::core::convert::AsRef::<str>::as_ref(&("); }
