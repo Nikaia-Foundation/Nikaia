@@ -1,0 +1,83 @@
+// Known defect: winnow-grammar's Nikaia port promises no `sync` on its entry points (#4104)
+//
+// A caller in another package relies only on a declared `sync` (Part II 12.1),
+// so the package `parser_generator` declares it on what the compiler's emitter
+// calls: `tokens`, `macro_blocks`, `parse_grammar`, `validate`, `generate_rust`
+// and `grammar_impl`. The program is a scratch package beside this one.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let tmp = fs::scratch()
+	fs::create_dir("src", tmp)
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		f"[package]
+name = \"expander\"
+version = \"0.1.0\"
+
+[dependencies]
+parser_generator = {{ path = \"{repo}/packages/parser-generator\" }}
+
+[allow.packages.parser_generator]
+untrusted-paths-read = [\"args\"]
+",
+	)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"fn expand(text: String) -> String sync throws {
+	let mut out = String()
+	for block in parser_generator::macro_blocks(parser_generator::tokens(text)) {
+		out.push_str(parser_generator::grammar_impl(block))
+	}
+	return out
+}
+
+fn in_steps(text: String) -> String sync throws {
+	let mut out = String()
+	for block in parser_generator::macro_blocks(parser_generator::tokens(text)) {
+		let read = parser_generator::parse_grammar(block)
+		let checked = parser_generator::validate(read)
+		out.push_str(parser_generator::generate_rust(read, checked))
+	}
+	return out
+}
+
+fn main() throws {
+	let good = \"grammar! { grammar G { pub a -> i64 = \\\"x\\\" n:i64 -> { n } } }\"
+	println(expand(good).contains(\"parse_a\"))
+	println(in_steps(good) == expand(good))
+	let ring = \"grammar! { grammar G { a -> i64 = b \\\"x\\\" -> { 1 } b -> i64 = a \\\"y\\\" -> { 2 } } }\"
+	let out = expand(ring) catch {
+		println(f\"refused: {error}\")
+		return
+	}
+	println(out)
+}
+",
+	)
+	let out = process::command(toolchain(repo), ["run"]).dir(tmp.path().display()).run()
+	print(out.stdout)
+	for line in out.stderr.lines() {
+		if line.starts_with("error") {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
+}
