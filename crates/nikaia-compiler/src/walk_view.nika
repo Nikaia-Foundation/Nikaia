@@ -364,6 +364,7 @@ fn wv_beside(has_main: bool) -> BoundsBeside sync {
 		constructors: collections::BTreeMap(),
 		field_types: collections::BTreeMap(),
 		frames: collections::BTreeMap(),
+		derived: collections::BTreeMap(),
 		changing_receivers: collections::BTreeSet(),
 		changing_params: collections::BTreeMap(),
 	}
@@ -410,6 +411,14 @@ fn wv_pick(
 		},
 		WalkPart::Frame => {
 			let of = from.frames.get(key)?.clone() ?? return
+			let derived = from.derived.get(key)
+			if derived != null {
+				let frame = derived?.clone() ?? return
+				// What another file declares by these names decides whether
+				// the frame holds (`frames_settled`).
+				words.add_all(frame.rests)
+				out.derived.insert(key.clone(), frame)
+			}
 			out.frames.insert(key, of)
 			return
 		},

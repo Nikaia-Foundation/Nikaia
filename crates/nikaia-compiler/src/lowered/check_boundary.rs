@@ -137,14 +137,24 @@ impl CheckState {
         };
         let viewable = match fallback {
             Expr::LitStr { .. } => text,
-            Expr::Variable(_, _) => text || !other.is_a_view(),
-            Expr::Field { .. } => (text || !other.is_a_view()) && self.rooted_at(world, fallback).is_some(),
+            Expr::Variable(_, _) => text || self.an_owned_side(world, &held, other),
+            Expr::Field { .. } => (text || self.an_owned_side(world, &held, other)) && self.rooted_at(world, fallback).is_some(),
+            Expr::Coalesce { .. } => !text && self.a_coalesce_waits(fallback),
             Expr::Path(segments, _) => !text && segments.len() == 2 && self.is_variant(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })),
             _ => false,
         };
         if !viewable && !self.a_jump_beside_an_arm_part(world, value, &held, fallback) { return None; }
         if text { return Some(String::from(".as_deref()")); }
         Some(String::from(".as_ref()"))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_owned_side(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, held: &Ty, other: &Ty) -> bool {
+        let fallen: &Ty = match other {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+            _ => other,
+        };
+        !fallen.is_a_view() && !(held.is_a_view() && self.takes_away(world, fallen))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

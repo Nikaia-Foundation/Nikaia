@@ -81,10 +81,10 @@ pub fn sv_poly_of(monos: &[Vec<u32>], coefs: &[bigint::BigInt]) -> SvPoly {
     let mut out = sv_poly_zero();
     let mut at: i64 = 0;
     while ((at) as usize) < order.len() {
-        let mono = (*(&sets[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (at) as usize) })])).copy_owned();
+        let mono = (*unsafe { nikaia_std::proven::read(&sets, (*nikaia_std::proven::read(&order, (at) as usize)) as usize) }).copy_owned();
         let mut c = (*(&coefs[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (at) as usize) })])).clone();
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        while ((at) as usize) < order.len() && sv_mono_order((&sets[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (at) as usize) })]), &mono) == Ordering::Equal {
+        while ((at) as usize) < order.len() && sv_mono_order(unsafe { nikaia_std::proven::read(&sets, (*nikaia_std::proven::read(&order, (at) as usize)) as usize) }, &mono) == Ordering::Equal {
             c = c.add_own((&coefs[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&order, (at) as usize) })]));
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }

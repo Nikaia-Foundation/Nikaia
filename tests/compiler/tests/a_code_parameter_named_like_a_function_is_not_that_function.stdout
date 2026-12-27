@@ -1,0 +1,7 @@
+what it returns: exit 0
+  marks[at]  checked
+what it writes: exit 0
+  marks[at]  proved
+  marks[0]   checked
+named after its call: exit 0
+  marks[first]  proved

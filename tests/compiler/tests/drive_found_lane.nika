@@ -1,4 +1,6 @@
 // What scripts/drive.nika does with a report's `Found:` (owner, 2026-12-23):
+// --found-issue: it is filed for the lane `bugs`, whatever lane's run found it
+// (owner, 2026-12-27), as a decision when `Needs:` asks for something.
 // --found-alike: one an open issue holds word for word is not filed again; one
 // that only shares words is filed and names the issues it is like, up to three,
 // nearest first. --queue-first: the lane's Founds go before its other waiting
@@ -33,6 +35,8 @@ fn issue(n: String, found: String) -> String {
 }
 
 fn main() throws {
+    drive(["--found-issue", "docs/briefs/tree", "issue-9", "9", "a stray backtick is accepted", "none"], "")
+    drive(["--found-issue", "docs/briefs", "issue-9", "9", "a stray backtick is accepted", "owner decision"], "")
     let open = issue("11", "NK1131 refuses a lent field inside a closure of map")
         + issue("12", "NK1131 refuses a lent field of a struct inside a closure")
         + issue("13", "the lexer accepts a stray backtick after a number literal")

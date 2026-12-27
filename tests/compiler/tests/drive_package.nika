@@ -1,6 +1,7 @@
 // scripts/drive.nika --package NAME [LANE...] (#3826, #4838; owner,
 // 2026-12-24): the lanes merged with the newest develop, every check of a
-// package whatever files changed, and only when all of it was green on
+// package, or for scripts, their tests and documents alone the checks those
+// can break (owner, 2026-12-27), and only when all of it was green on
 // HEAD's own commit the branch and its mark pushed as one. A red step, one
 // killed without a word and a file the check changed push nothing; a develop
 // that moved meanwhile does not hold the package back, its mark names the
@@ -207,4 +208,18 @@ fn main() throws {
 	println(f"built: {sh(work, "grep -c '^nikaia build$' bin/ran || true")} packages, the expected output: {sh(work, "cat tests/specification/EXPECTED.txt")}")
 	sh(work, "git checkout -q -B package origin/develop")
 	package(bench, "the branch is not HEAD's", ["24.12"])
+
+	// Scripts, their tests and documents: develop's green answers for the rest.
+	sh(
+		work,
+		"git reset -q --hard origin/develop; echo 'fn main() {}' > scripts/tool.nika; cp scripts/tool.nika tests/compiler/tests/tool_runs.nika; echo '# Tool' > docs/tool.md; echo brief > scripts/tool.md; git add -A; git commit -q -m 'a script'",
+	)
+	package(bench, "a script, its test and documents", ["--no-push", "24.12-2"])
+	println(sh(work, "sed \"s|'[^']*/|'|g; s| --allow.*||\" bin/ran"))
+	sh(work, "echo 'fn main() { }' > scripts/tool.nika; git commit -q -am 'the script again'")
+	fs::write("work/bin/red", tmp, "--filter")
+	package(bench, "the script's test red", ["--no-push", "24.12-2"])
+	fs::write("work/bin/red", tmp, "")
+	sh(work, "git rm -q packages/logic-sound/a; git commit -q -m 'a package file deleted'")
+	package(bench, "a file of a package deleted beside it", ["--no-push", "24.12-2"])
 }
