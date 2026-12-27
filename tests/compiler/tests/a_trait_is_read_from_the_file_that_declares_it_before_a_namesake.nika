@@ -1,0 +1,47 @@
+/// Two test programs of one package may each declare a trait of the same
+/// name; an `impl` is held against the `keep` marks of its own file's trait,
+/// not of the namesake beside it (ADR-views-v5 D2, #1213). Before, the marks
+/// of the first file read decided, and the second was refused with `NK2302`
+/// though its `impl` said what its trait says. An `impl` marked otherwise
+/// than the trait of its own file is still refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn keeping() -> String {
+	return "trait Store {\n\tfn put(ref mut self, keep item: String)\n}\n\nstruct Shelf {\n\titems: Vec[String],\n}\n\nimpl Store for Shelf {\n\tfn put(ref mut self, keep item: String) {\n\t\tself.items.push(item)\n\t}\n}\n\nfn main() throws {\n\tlet mut s = Shelf { items: [] }\n\ts.put(\"a\")\n\tprintln(s.items.len())\n}\n"
+}
+
+fn counting(mark: String) -> String {
+	return "trait Store {\n\tfn put(ref mut self, item: String)\n}\n\nstruct Count {\n\tn: i64,\n}\n\nimpl Store for Count {\n\tfn put(ref mut self, MARKitem: String) {\n\t\tself.n += item.bytes.len()\n\t}\n}\n\nfn main() throws {\n\tlet mut c = Count { n: 0 }\n\tc.put(\"a\")\n\tprintln(c.n)\n}\n".replace(
+		"MARK",
+		mark,
+	)
+}
+
+fn checked(mark: String) -> String throws {
+	let tmp = fs::scratch()
+	process::command(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"],
+	).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"namesakes\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, "fn main() throws {\n\tprintln(\"namesakes\")\n}\n")
+	fs::write("tests/a_keeping.nika", tmp, keeping())
+	fs::write("tests/b_counting.nika", tmp, counting(mark))
+	let got = process::command(toolchain(), ["check"]).dir(tmp.path().to_text()).run()
+	return f"exit {got.code}, NK2302 {(got.stdout + got.stderr).contains("NK2302")}"
+}
+
+fn main() throws {
+	println(checked(""))
+	println(checked("keep "))
+}

@@ -333,6 +333,13 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_field<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if !walk.part_names.is_empty() {
+            let part = *nikaia_std::index::get(&walk.part_names, &(nikaia_std::index::or(path_of(node, world.words), || "".into())));
+            if part.is_some() {
+                out.push(&format!("(*{})", nikaia_std::index::or(part, || "")));
+                return Ok(());
+            }
+        }
         let named = walk.reflected(world, base, name, "name");
         if named.is_some() {
             out.push("\"");
