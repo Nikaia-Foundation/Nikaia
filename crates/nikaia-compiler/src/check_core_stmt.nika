@@ -5664,7 +5664,7 @@ fn check_core_stmt_while[H: CheckHost](
 	state.flow.loops -= 1
 	state.scope.pop()
 	check_narrow_turn_ends(state)
-	state.a_loop_ends()
+	state.a_loop_ends(world)
 	state.repeats.pop()
 	return check_core_stmt_unit()
 }
@@ -7262,7 +7262,7 @@ fn check_core_stmt_for[H: CheckHost](
 		state.scope.pop()
 	}
 	check_narrow_turn_ends(state)
-	state.a_loop_ends()
+	state.a_loop_ends(world)
 	state.repeats.pop()
 	return check_core_stmt_unit()
 }
@@ -7558,6 +7558,9 @@ fn check_core_stmt[H: CheckHost](
 			check_core_stmt_a_stream_let(state, world, names, shape, mutable, ty, value, span)
 			check_core_stmt_a_pending_task(state, world, names, value)
 			check_core_stmt_an_any_order_lock(state, world, names, value)
+			if shape.len() == 0 {
+				state.lambdas_kept_by_names(world, names, value, span)
+			}
 			typed
 		},
 		// **`comptime` is a `let` that has to fold** (ADR-287 D4, D5).
@@ -7908,7 +7911,9 @@ fn check_core_stmt_value_unused(mut state: CheckState, value: ref Expr) sync {
 ///
 /// **One whose `let` writes its type takes that one** (ADR-views-v5 D5,
 /// #4870) where the rest of the block only calls it: it is run in place, and
-/// what it reads is lent, as without the type.
+/// what it reads is lent, as without the type. Where the block changes a name
+/// it reads before it last calls it, it stays the kept lambda the type
+/// says, which took the value along (#5626).
 fn check_core_stmt_lambda_by_use[H: CheckHost](
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -7930,6 +7935,9 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 					return null
 				}
 				if mutable || !check_core_stmt_only_called(world, host, bound, value, block, at) {
+					return null
+				}
+				if check_core_stmt_changed_in_use(world, bound, value, block, at) {
 					return null
 				}
 				let written: Ty = written_ty(world.words, world.here.aliases, t)
@@ -8094,6 +8102,62 @@ fn check_core_stmt_only_called[H: CheckHost](
 		else => return false,
 	}
 	return !check_core_stmt_goes_on(world, host, name, block, at)
+}
+
+/// Whether a statement after the one at `at` assigns a name the lambda `value`
+/// mentions while the lambda `name`, or a second name of it, is still used in
+/// that statement or a later one.
+fn check_core_stmt_changed_in_use(
+	world: ref CheckWorld,
+	name: String,
+	value: ref Expr,
+	block: ref Block,
+	at: i64,
+) -> bool sync {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, world.words, read)
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	called.insert(name)
+	let mut changed = false
+	let mut i = at + 1
+	while i < block.stmts.len() as i64 {
+		let stmt = block.stmts[i].node
+		changed = changed || check_core_stmt_assigns_any(world, stmt, read)
+		if changed && reread_stmt_mentions_any(world.words, stmt, called) {
+			return true
+		}
+		let second: String = check_core_stmt_let_name(world, stmt)
+		if called.iter().any fn(each) { check_core_stmt_second_name(world, each, stmt) } {
+			called.insert(second)
+		}
+		i += 1
+	}
+	return false
+}
+
+/// Whether a statement, or a block it holds, assigns one of `names` or a place
+/// in it.
+fn check_core_stmt_assigns_any(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	names: ref collections::BTreeSet[String],
+) -> bool sync {
+	match stmt {
+		Stmt::Assign { target, .. } => {
+			if reread_mentions_any(world.words, target, names) {
+				return true
+			}
+		},
+		else => {},
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		for each in inner.stmts {
+			if check_core_stmt_assigns_any(world, each.node, names) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 /// Whether a lambda of the written type `ty` can be lowered as code run in

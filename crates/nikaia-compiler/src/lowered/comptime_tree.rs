@@ -458,16 +458,16 @@ pub struct ComptimePiece {
     pub owner: String,
     pub reads: collections::BTreeSet<String>,
     pub import: bool,
-    pub block_over: Option<String>,
     pub holds: Vec<String>,
     pub through: String,
     pub sure: collections::BTreeSet<String>,
     pub called: collections::BTreeSet<String>,
+    pub block_over: Option<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ComptimePiece {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.import) + nikaia_std::__nikaia_deep_size!(self.block_over) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.sure) + nikaia_std::__nikaia_deep_size!(self.called)
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.import) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.sure) + nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.block_over)
     }
 }
 

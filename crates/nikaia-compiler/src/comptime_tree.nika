@@ -901,7 +901,6 @@ pub fn comptime_value_fn_names(
 /// and `reads` every name the item reads, as words, over-approximately: a
 /// word shared by accident keeps an item more, never one less. `import` marks
 /// a `use` line: it carries nothing a unit without another kept item needs.
-/// `block_over` is the grammar the item's first `dsl` block over one names.
 ///
 /// **A function that holds a `comptime` of its own is reached only by its
 /// name** (#5014): its value is the program's and not this run's, so a word
@@ -910,16 +909,17 @@ pub fn comptime_value_fn_names(
 /// trait; empty for any other item) and `through` the trait of such an `impl`.
 /// `sure` is `reads` without what the item binds itself, or, in a grammar,
 /// without its own rules; `called` are the methods it calls on a value.
+/// `block_over` is the grammar the item's first `dsl` block over one names.
 pub struct ComptimePiece {
 	pub names: Vec[String],
 	pub owner: String,
 	pub reads: collections::BTreeSet[String],
 	pub import: bool,
-	pub block_over: String?,
 	pub holds: Vec[String],
 	pub through: String,
 	pub sure: collections::BTreeSet[String],
 	pub called: collections::BTreeSet[String],
+	pub block_over: String?,
 }
 
 /// **Each method that holds a `comptime` of its own in an `impl` of its own**
