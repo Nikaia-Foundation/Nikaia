@@ -233,7 +233,8 @@ impl EmitState {
                 params = format!("<{}>", sum_input_lifetime());
             }
             let shared = if self.is_std || self.offered_to_rust || self.every_item_public || self.as_a_module() || self.sum_published(members) { "pub " } else { "" };
-            out.push(&format!("// The failure channel of every function in this file that fails in exactly\n// these ways ([ADR-280](docs/specification/adr/adr-280.md) D15). A program never\n// writes this name: a `catch` matches on the **members'** variants.\n//\n// `non_camel_case_types` is allowed rather than avoided: the name is spelled\n// so that nothing a program declares collides with it, and a warning about\n// this file is a defect here ([Part III C.1](docs/specification/30-nikaia-tooling.md)).\n#[allow(non_camel_case_types)]\n{}enum {}{} {{\n", shared, name, decl));
+            let allowed = if self.as_a_module() { ", private_interfaces" } else { "" };
+            out.push(&format!("// The failure channel of every function in this file that fails in exactly\n// these ways ([ADR-280](docs/specification/adr/adr-280.md) D15). A program never\n// writes this name: a `catch` matches on the **members'** variants.\n//\n// `non_camel_case_types` is allowed rather than avoided: the name is spelled\n// so that nothing a program declares collides with it, and a warning about\n// this file is a defect here ([Part III C.1](docs/specification/30-nikaia-tooling.md)).\n#[allow(non_camel_case_types{})]\n{}enum {}{} {{\n", allowed, shared, name, decl));
             for member in members.iter() {
                 let variant = sum_variant(member);
                 let held = self.sum_member_held(world, member, &params);

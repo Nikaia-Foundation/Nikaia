@@ -1058,6 +1058,9 @@ fn project_drive_test_keys[H: ProjectDriveHost](
 	}
 	text.push_str(manifests.replace(sources.display(), "<std>"))
 	text.push_str(locked)
+	// A run kept from a batch says of rustc's warnings what the batch's crate
+	// lets through (#5625).
+	text.push_str(project_batch_header())
 	let base = project_test_runs_base(text, sources, members, rust) ?? return 0
 	host.write_if_changed(list.with_extension("base"), base)
 	let more: Vec[(String, String)] = []
