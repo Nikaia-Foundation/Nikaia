@@ -51,10 +51,11 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     pub fn tuple_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], mutable: bool, mut_names: &[bool], written: bool, found: &Ty, value: &Expr, span: &Span, empty_name: i64) -> Ty {
         if written { self.findings.push(check_refusal("NK1136", span, String::from("A `let` that binds several names can't have a type."), vec![String::from("The names are taken apart by position, and one type can't say which name it belongs to.")], Some(String::from("Remove the type, or bind one name and read the parts from it.")))); }
-        let what: String = match value {
-            Expr::Variable(name, _) => { let name = *name; if world.words.resolve(name).starts_with("__nikaia_tuple") { String::from("A lambda's parameter") } else { String::from("A `let`") } },
-            _ => String::from("A `let`"),
+        let a_lambda_s = match value {
+            Expr::Variable(name, _) => { let name = *name; world.words.resolve(name).starts_with("__nikaia_tuple") },
+            _ => false,
         };
+        let what: String = if a_lambda_s { String::from("A lambda's parameter") } else { String::from("A `let`") };
         let mut parts = binds_tuple_parts(found, names.len() as i64);
         if shape.is_empty() { let refused = self.a_tuple_pattern_that_does_not_fit(found, names.len() as i64, &what, span); }
         if !shape.is_empty() {
@@ -86,7 +87,10 @@ impl CheckState {
             if an_open_part(number) {
                 self.lent_lets.remove(&(nikaia_std::block::Text::from(bound.to_string()), frame));
                 if lent && bound != "_" { self.facts.read_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); }
-            } else { self.a_tuple_part_is_lent(lent, &bound, unsafe { nikaia_std::proven::read(&parts, (index) as usize) }, at, frame); }
+            } else {
+                self.a_tuple_part_is_lent(lent, &bound, unsafe { nikaia_std::proven::read(&parts, (index) as usize) }, at, frame);
+                if a_lambda_s && shape.len() > 1 && !mutable && bound != "_" && a_copy_by_value(unsafe { nikaia_std::proven::read(&parts, (index) as usize) }) && !(*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).is_open() { self.facts.copied_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); }
+            }
             let mut ty = (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).clone();
             if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) && !an_open_part(number) { ty = ty.as_a_view(); }
             let id = self.a_new_binding();

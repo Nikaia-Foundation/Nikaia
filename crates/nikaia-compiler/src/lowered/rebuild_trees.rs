@@ -280,7 +280,7 @@ pub(crate) fn rebuild_handed_over(state: &CheckState, world: &CheckWorld<'_, '_,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn rebuild_holds(exprs: &[&Expr], node: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { node_key(expr) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn rebuild_holds(exprs: &[&Expr], node: i64) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { node_key(expr) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -571,11 +571,11 @@ pub(crate) fn rebuild_moved_part(state: &CheckState, world: &CheckWorld<'_, '_, 
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut reads = moves.kept.copy_owned();
     reads.extend(moves.opened.iter().copied().map(|read| { read }));
-    let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&expr| { check_core_is_the_name(world, expr, name) && reads.contains(&node_key(expr)) }) as i64; } __nikaia_count } } });
+    let named = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, |&expr| { check_core_is_the_name(world, expr, name) && reads.contains(&node_key(expr)) }) as i64; } __nikaia_count } } });
     if named != reads.len() as i64 || !rebuild_only_lent(state, world, exprs, name, &reads) { return None; }
     for read in moves.kept.iter() {
         let read = *read;
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exits.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |exit| { rebuild_holds(&visited_in_expr(exit), read) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exits.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |exit| { rebuild_holds(&visited_in_expr(exit), read) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     }
     Some(RebuildPart { at, name: nikaia_std::either_text::either(nikaia_std::block::Text::from(name.to_string())), held: escaped_name(name), moves })
 }

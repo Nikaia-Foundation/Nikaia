@@ -18,7 +18,7 @@
 //!   same machine links what the first one built instead of compiling it again.
 //!
 //! The **ledger** is not one of them. `std.contracts` is baked into this binary
-//! with `include_str!` ([`crate::contracts::STD`]) and is read from there, never
+//! with `include_str!` ([`crate::build_state::STD`]) and is read from there, never
 //! from the sysroot. [ADR-005](../../../docs/specification/adr/adr-005.md) D8
 //! says ledger stability across toolchain versions is explicitly *not*
 //! required, so a `std` that could be paired with a different compiler would let
@@ -317,7 +317,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         &own,
         &library,
         &std::collections::BTreeSet::new(),
-        &crate::check::Newly::default(),
+        &crate::check::Newly::new(),
         &crate::assets::Reads::none(),
     );
     checked.findings = nikaia_compiler::project_check::project_check_adjusted(
@@ -327,10 +327,15 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         &BTreeSet::new(),
     );
     nikaia_compiler::project_check::project_check_denied(&mut checked.findings);
-    let refusals: Vec<&crate::check::Finding> = checked
+    let refusals: Vec<&nikaia_compiler::check_state::CheckFinding> = checked
         .findings
         .iter()
-        .filter(|finding| matches!(finding.severity, crate::check::Severity::Error))
+        .filter(|finding| {
+            matches!(
+                finding.severity,
+                nikaia_compiler::check_state::CheckSeverity::Error
+            )
+        })
         .collect();
     let pauses = crate::ledger_columns::sync_check(&parsed, &own, &library, &checked.methods);
     if !refusals.is_empty() || !pauses.is_empty() {
@@ -345,7 +350,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         &parsed,
         &beside,
         &std::sync::Arc::new(own),
-        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+        &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
     )
     .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
     Ok(lowered.rust)
@@ -355,12 +360,16 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
 /// order, each with its place, its notes and its help. A file with ten
 /// findings cost ten cycles when only the first was reported, and each cycle
 /// can be a rebuild.
-fn every_refusal(path: &Path, source: &str, refusals: &[&crate::check::Finding]) -> String {
+fn every_refusal(
+    path: &Path,
+    source: &str,
+    refusals: &[&nikaia_compiler::check_state::CheckFinding],
+) -> String {
     struct Render;
     impl nikaia_compiler::sysroot_package::SysrootPackageHost for Render {
         fn render_finding(
             &self,
-            finding: &crate::check::Finding,
+            finding: &nikaia_compiler::check_state::CheckFinding,
             path: &str,
             source: &str,
         ) -> String {
@@ -511,7 +520,7 @@ struct ToolsDependency {
     lowered: Option<String>,
     /// Its ledger, where this run inferred it already and keeps no cache
     /// ([`walk_std`]).
-    ledger: Option<std::sync::Arc<crate::contracts::Ledger>>,
+    ledger: Option<std::sync::Arc<nikaia_compiler::ty::Ledger>>,
 }
 
 impl ToolsDependency {
@@ -536,7 +545,7 @@ impl ToolsDependency {
 #[allow(clippy::type_complexity)]
 fn dependency_ledgers(
     dir: &Path,
-) -> Result<(BTreeSet<String>, Vec<(String, crate::contracts::Ledger)>)> {
+) -> Result<(BTreeSet<String>, Vec<(String, nikaia_compiler::ty::Ledger)>)> {
     let mut names = BTreeSet::new();
     let mut ledgers = Vec::new();
     for dependency in ToolsManifest::of(dir)?.dependencies {
@@ -690,12 +699,16 @@ fn read_tools_package(
 /// the emitter.
 fn tools_library(
     manifest: &ToolsManifest,
-) -> Result<(crate::contracts::Ledger, crate::contracts::Ledger, bool)> {
+) -> Result<(
+    nikaia_compiler::ty::Ledger,
+    nikaia_compiler::ty::Ledger,
+    bool,
+)> {
     let described = match &manifest.described {
         Some(path) => nikaia_compiler::ledger::read(&manifest.described_text()?)
             .map_err(|refusal| anyhow::anyhow!("{refusal}"))
             .with_context(|| format!("the described ledger {}", path.display()))?,
-        None => crate::contracts::Ledger::blank(),
+        None => nikaia_compiler::ty::Ledger::blank(),
     };
     let mut library = crate::contracts::std_library();
     library.types.extend(described.types.clone());
@@ -704,7 +717,7 @@ fn tools_library(
     // one `check::propagation_against` builds: there `std` wins a collision
     // with a described name, here the described one does, so the two are the
     // same ledger exactly when no name is in both.
-    let std = crate::contracts::std_ledger();
+    let std = crate::build_state::std_ledger();
     let facts_reusable = !described
         .functions
         .keys()
@@ -719,8 +732,8 @@ fn tools_library(
 fn check_tools_file(
     unit: &crate::parser::Parsed,
     beside: &[&crate::parser::Parsed],
-    own: &crate::contracts::Ledger,
-    library: &crate::contracts::Ledger,
+    own: &nikaia_compiler::ty::Ledger,
+    library: &nikaia_compiler::ty::Ledger,
     packages: &BTreeSet<String>,
     within_std: bool,
     package: Option<&crate::check::PackageFacts>,
@@ -731,7 +744,7 @@ fn check_tools_file(
         own,
         library,
         packages,
-        &crate::check::Newly::default(),
+        &crate::check::Newly::new(),
         &crate::assets::Reads::none(),
         package,
     );
@@ -817,11 +830,13 @@ pub fn bounds_tools(
             facts.as_ref(),
         );
         let path = paths[at].display().to_text();
-        let refused = checked
-            .findings
-            .iter()
-            .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
-            || !crate::ledger_columns::sync_check(&parsed[at], &own, &library, &checked.methods)
+        let refused =
+            checked.findings.iter().any(|finding| {
+                matches!(
+                    finding.severity,
+                    nikaia_compiler::check_state::CheckSeverity::Error
+                )
+            }) || !crate::ledger_columns::sync_check(&parsed[at], &own, &library, &checked.methods)
                 .is_empty();
         if refused {
             return format!("refused: {path}\n");
@@ -896,7 +911,7 @@ pub fn recursion_toolchain(sysroot: &Sysroot, asked: [bool; 2]) -> Result<String
                 ..Default::default()
             },
             library,
-            &crate::contracts::Ledger::blank(),
+            &nikaia_compiler::ty::Ledger::blank(),
             &[],
             asked,
         )?);
@@ -935,9 +950,9 @@ fn recursion_package(
     named: &Path,
     paths: &[PathBuf],
     manifest: &ToolsManifest,
-    mut library: crate::contracts::Ledger,
-    described: &crate::contracts::Ledger,
-    theirs: &[(String, crate::contracts::Ledger)],
+    mut library: nikaia_compiler::ty::Ledger,
+    described: &nikaia_compiler::ty::Ledger,
+    theirs: &[(String, nikaia_compiler::ty::Ledger)],
     asked: [bool; 2],
 ) -> Result<String> {
     let (sizes, texts, parsed, _) = read_tools_package(paths)?;
@@ -1025,7 +1040,7 @@ pub fn lower_package(
     cache: &LoweredBefore,
     reused: &mut usize,
     writes: bool,
-) -> Result<(Package, crate::contracts::Ledger)> {
+) -> Result<(Package, nikaia_compiler::ty::Ledger)> {
     let Some(root) = manifest.path.as_deref().and_then(Path::parent) else {
         return lower_package_in_book(paths, manifest, build, threads, cache, reused, false);
     };
@@ -1048,7 +1063,7 @@ fn lowered_elsewhere_ledger(
     build: crate::emit::Build,
     threads: Option<usize>,
     cache: &LoweredBefore,
-) -> Result<crate::contracts::Ledger> {
+) -> Result<nikaia_compiler::ty::Ledger> {
     if let Some(known) = &dependency.ledger {
         return Ok((**known).clone());
     }
@@ -1075,7 +1090,7 @@ fn lowered_elsewhere_ledger(
 fn keep_lowered_elsewhere_ledger(
     cache: &LoweredBefore,
     key: Option<&str>,
-    ledger: &crate::contracts::Ledger,
+    ledger: &nikaia_compiler::ty::Ledger,
 ) {
     // Only the ledger is read back: the trust the text says is not this
     // entry's.
@@ -1093,7 +1108,7 @@ pub fn lowered_elsewhere_ledger_at(
     name: &str,
     root: &Path,
     lowered: &str,
-) -> Result<crate::contracts::Ledger> {
+) -> Result<nikaia_compiler::ty::Ledger> {
     let dependency = ToolsDependency {
         name: name.to_text(),
         root: root.to_path_buf(),
@@ -1113,9 +1128,9 @@ fn lower_package_in_book(
     cache: &LoweredBefore,
     reused: &mut usize,
     writes: bool,
-) -> Result<(Package, crate::contracts::Ledger)> {
+) -> Result<(Package, nikaia_compiler::ty::Ledger)> {
     let mut theirs: Vec<(String, Vec<(String, String)>)> = Vec::new();
-    let mut ledgers: Vec<(String, crate::contracts::Ledger)> = Vec::new();
+    let mut ledgers: Vec<(String, nikaia_compiler::ty::Ledger)> = Vec::new();
     let mut elsewhere: Vec<(String, String)> = Vec::new();
     for dependency in &manifest.dependencies {
         let (name, root) = (&dependency.name, &dependency.root);
@@ -1443,7 +1458,7 @@ fn lower_package_in_book(
         // functions and no other: a test that pauses adds a function (#4396).
         let own_keys = ledger.functions.len() == own.functions.len();
         let file_facts = own_keys.then_some(package_facts).flatten();
-        let check = |of: &crate::parser::Parsed, own: &crate::contracts::Ledger, facts| {
+        let check = |of: &crate::parser::Parsed, own: &nikaia_compiler::ty::Ledger, facts| {
             check_tools_file(
                 of,
                 &beside,
@@ -1460,19 +1475,26 @@ fn lower_package_in_book(
         let mut checked = check(lowers, ledger, file_facts);
         let mut of_lowered = true;
         let refuses = |checked: &crate::check::Checked| {
-            checked
-                .findings
-                .iter()
-                .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
+            checked.findings.iter().any(|finding| {
+                matches!(
+                    finding.severity,
+                    nikaia_compiler::check_state::CheckSeverity::Error
+                )
+            })
         };
         if with_tests.is_some() && refuses(&checked) {
             checked = check(unit, &own, package_facts);
             of_lowered = false;
         }
-        let refusals: Vec<&crate::check::Finding> = checked
+        let refusals: Vec<&nikaia_compiler::check_state::CheckFinding> = checked
             .findings
             .iter()
-            .filter(|finding| matches!(finding.severity, crate::check::Severity::Error))
+            .filter(|finding| {
+                matches!(
+                    finding.severity,
+                    nikaia_compiler::check_state::CheckSeverity::Error
+                )
+            })
             .collect();
         // **A `sync` promise is checked here too** (#1387): the type check
         // does not say `NK2202`, and without it a `sync` function calling
@@ -1659,10 +1681,10 @@ fn with_tests_as_functions(
 /// against `own` and `library`, as a `sync` promise would check them.
 pub(crate) fn with_test_contracts(
     again: &crate::parser::Parsed,
-    own: &std::sync::Arc<crate::contracts::Ledger>,
-    library: &crate::contracts::Ledger,
+    own: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
+    library: &nikaia_compiler::ty::Ledger,
     count: usize,
-) -> (std::sync::Arc<crate::contracts::Ledger>, Vec<bool>) {
+) -> (std::sync::Arc<nikaia_compiler::ty::Ledger>, Vec<bool>) {
     let names: Vec<String> = (0..count as i64)
         .map(nikaia_compiler::modules::test_function)
         .collect();
@@ -1681,7 +1703,7 @@ pub(crate) fn with_test_contracts(
         if *pauses {
             std::sync::Arc::make_mut(&mut ledger)
                 .functions
-                .insert(name, crate::contracts::FnContract::empty());
+                .insert(name, nikaia_compiler::ty::FnContract::empty());
         }
     }
     (ledger, pausing)
@@ -2075,7 +2097,7 @@ pub fn walk_std(sysroot: &Sysroot, folder: &str) -> Result<()> {
             .iter()
             .try_for_each(|nika| lower_std_module(nika).map(|_| ()))
     });
-    let lower = |package: &Path, known: Option<&std::sync::Arc<crate::contracts::Ledger>>| {
+    let lower = |package: &Path, known: Option<&std::sync::Arc<nikaia_compiler::ty::Ledger>>| {
         if !stands(package)? {
             return Ok(None);
         }

@@ -7,7 +7,7 @@ use compiler::{BtHost as _, CheckHost as _, CheckTreeHost as _, CheckWalkedPasse
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], checked: &[check::Checked], own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
+pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], checked: &[Checked], own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
     let mut methods: collections::BTreeMap<String, compiler::CheckMethodCalls> = collections::BTreeMap::new();
     let mut codes: Vec<collections::BTreeMap<String, compiler::CheckStoredCode>> = vec![];
     codes.reserve(checked.iter().size_hint().0); for found in checked.iter() {
@@ -31,7 +31,7 @@ pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], che
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn recursion_graph_of(units: &[&Parsed], sources: &[&str], paths: &[String], checked: &[check::Checked], methods: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
+pub fn recursion_graph_of(units: &[&Parsed], sources: &[&str], paths: &[String], checked: &[Checked], methods: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::RecGraph {
     let mut facts: Vec<&compiler::CheckFacts> = vec![];
     facts.reserve(checked.iter().size_hint().0); for found in checked.iter() { facts.push(&found.facts); }
     let mut programs: Vec<&compiler::Program> = vec![];
@@ -103,7 +103,7 @@ pub(crate) fn recursion_placed(texts: &[String], own: &[i64], units: i64) -> Vec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn recursion_section(named: &str, paths: &[String], checked: &[check::Checked], reports: &RecursionReports) -> String {
+pub fn recursion_section(named: &str, paths: &[String], checked: &[Checked], reports: &RecursionReports) -> String {
     let mut out = format!("== {}\n", named);
     for (path, found) in paths.iter().zip(checked.iter()) { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |finding| { finding.severity == compiler::CheckSeverity::Error }) { __nikaia_found = true; break; } } __nikaia_found } } }) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("refused: {}\n", path)); }; } }
     for text in reports.terminates.iter().chain(reports.stack.iter()) { out.push_str(text); }

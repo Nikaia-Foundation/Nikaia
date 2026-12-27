@@ -2822,6 +2822,7 @@ fn check_core_call_on_described[H: CheckHost](
 			let a_mut_local = state.binding(root)?.without_mut == null
 			let callers = (root == "self" && state.borrowing_self)
 				|| (state.binding(root)?.changing ?? false)
+				|| (state.binding(root)?.at_a_door ?? false)
 				|| (root != drained && key != "Vec::drain" && a_mut_local)
 			if callers {
 				state.facts.kept_drains.insert(id_of(receiver) as i64)
@@ -4335,6 +4336,19 @@ fn check_core_safe_call_type_keys(
 	return false
 }
 
+/// What a `Shared[T]` holds, whose methods a reach through it calls (#4183);
+/// any other type as it is.
+fn check_core_safe_call_shared_of(inner: ref Ty) -> Ty sync {
+	return match inner {
+		Ty::Named { name, args, .. } => if name == "Shared" && args.len() == 1 {
+			args[0].clone()
+		} else {
+			inner.clone()
+		},
+		else => inner.clone(),
+	}
+}
+
 /// **`x?.m(…)` over a `T?`** (Part I 3.5): the same call, on the value
 /// inside, and the result flattened (ADR-278). A witness of `join` is its
 /// `within`, of a door's `set` its `after`. `expr` is the whole call.
@@ -4389,10 +4403,12 @@ fn check_core_a_safe_call[H: CheckHost](
 	// `root?.join(p)` on an `fs::Path?` was not lent for `TaskHandle`'s
 	// `join(within)`, and moved the field out of a borrow).
 	let own_type = check_core_safe_call_type_keys(world, inner, name)
+	let holder = if own_type { inner.clone() } else { check_core_safe_call_shared_of(inner) }
+	let one_type = own_type || check_core_safe_call_type_keys(world, holder, name)
 	let mut candidates = 0
 	let mut all_read = true
 	for key in ledger_candidates(world.own, world.own_methods, name) {
-		if own_type && !check_core_safe_call_of_type(inner, key) {
+		if one_type && !check_core_safe_call_of_type(holder, key) {
 			continue
 		}
 		candidates += 1
@@ -4402,7 +4418,7 @@ fn check_core_a_safe_call[H: CheckHost](
 		}
 	}
 	for key in ledger_candidates(world.library, world.library_methods, name) {
-		if own_type && !check_core_safe_call_of_type(inner, key) {
+		if one_type && !check_core_safe_call_of_type(holder, key) {
 			continue
 		}
 		candidates += 1

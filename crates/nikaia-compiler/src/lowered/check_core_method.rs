@@ -655,6 +655,18 @@ pub(crate) fn check_core_method_held_by_a_flat_end(value: &Ty) -> Option<Ty> {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_lists_views(on: &Ty) -> bool {
+    match on {
+        Ty::Named { name, args, .. } => {
+            let base = type_last_segment(name);
+            (base == "Vec" || base == "List") && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_a_view() && !is_text_type(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && !copies_as_a_view(unsafe { nikaia_std::proven::read(&args, (0) as usize) })
+        },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_method_views_of_text(on: &Ty) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
@@ -1075,7 +1087,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
                 let copies = a_copy_by_value(nikaia_std::index::or(a_run.as_ref(), || &Ty::Unknown));
                 walked = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(nikaia_std::index::or(a_run, || Ty::Unknown)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
                 if copies { state.facts.copied_walks.insert(id_of(expr) as i64); }
-            }
+            } else if name == "iter" && args.is_empty() && check_core_method_lists_views(&on) { state.facts.copied_walks.insert(id_of(expr) as i64); }
         },
         _ => { },
     }
