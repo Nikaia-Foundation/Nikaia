@@ -58,7 +58,8 @@
 // dependencies, never the compiler's identity (ADR-021 D2, D3, #1945), so it
 // changes only when those do. `--check` compares the lock the build wrote
 // with the one copied in (stale when they differ, the toolchain line apart), and `--refresh` copies it
-// back; a git-ignored lock is never copied in, so it is neither checked nor
+// back; a unit whose record is old already fails the `--locked` build (#5833),
+// so the comparison is left with the crates; a git-ignored lock is never copied in, so it is neither checked nor
 // refreshed. A directory without a lock gets one from its first build, which
 // `--refresh` copies back.
 // Before the first build `--check` compares the locks with each other
