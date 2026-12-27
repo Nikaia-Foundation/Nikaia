@@ -488,10 +488,15 @@ pub(crate) fn constructs_grammar_pattern(walk: &mut ConstructsWalk, spans: &coll
                 constructs_alts(walk, spans, &arm.alts, at);
             }
         },
-        Pattern::Members { key, sep, .. } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+        Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
             constructs_grammar_pattern(walk, spans, key, line);
-            break '__nikaia_again (sep, line);
+            constructs_grammar_pattern(walk, spans, value, line);
+            constructs_grammar_pattern(walk, spans, sep, line);
+            for one in [on_null, on_unknown] {
+                let rule = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+                constructs_grammar_pattern(walk, spans, rule, line);
+            }
         },
         _ => { },
     }

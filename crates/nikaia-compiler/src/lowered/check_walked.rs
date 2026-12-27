@@ -352,7 +352,7 @@ pub trait CheckWalkedPasses {
     fn proved(&self, facts: &CheckFacts) -> CheckWalkedProved;
     fn outside(&self, facts: &CheckFacts) -> ProverOutside;
     fn view_findings(&self, lets: &collections::BTreeMap<i64, Ty>) -> Vec<CheckFinding>;
-    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, entries: &collections::BTreeSet<i64>, read_copies: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, copied_views: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
+    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, entries: &collections::BTreeSet<i64>, read_copies: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, copied_views: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, HandedAs>, copied: &collections::BTreeSet<i64>, taking: &collections::BTreeSet<i64>) -> Vec<CheckFinding>;
     fn tethered(&self) -> (Option<Vec<BufferPlan>>, Vec<CheckFinding>);
     fn trait_findings(&self) -> Vec<CheckFinding>;
     fn type_findings(&self) -> Vec<CheckFinding>;
@@ -438,7 +438,14 @@ pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, w
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
     let lent_fields = vc_lent_fields(&state.facts, world.here.viewed_arms);
-    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.entry_views, &state.facts.view_derefs, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.copied_views, &state.facts.handed_as, &state.facts.copied_apart));
+    let taking = vc_taking_lambdas(&state.facts);
+    let changes = passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.view_holders, &state.facts.entry_views, &state.facts.view_derefs, &state.facts.walks, &state.facts.cut_gives, &state.facts.pos_views, &lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead, &state.facts.copied_views, &state.facts.handed_as, &state.facts.copied_apart, &taking);
+    for (from, end, finding) in state.flow.kept_moves.iter() {
+        let from = *from;let end = *end;
+        let said = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.code == "NK2305" && (one.span.start as i64) < end && (one.span.end as i64) > from }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if !said { state.findings.push(finding.clone()); }
+    }
+    state.findings.extend(changes);
     let (plans, refused) = passes.tethered();
     if plans.is_some() { state.facts.keep_plans = std::convert::identity(plans); }
     state.findings.extend(refused);

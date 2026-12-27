@@ -1072,11 +1072,20 @@ pub(crate) fn check_tree_grammar<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &C
             }
         },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, .. } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
-            let here = walk.grammar_part(up, role, "Members", Some(&walk.text(value)), None, (check_tree_more(vec![check_tree_word(&walk, "on_null", on_null), check_tree_word(&walk, "on_unknown", on_unknown), check_tree_word(&walk, "on_name", on_name)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (span).as_ref());
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let on_name = *on_name;
+            let here = walk.grammar_part(up, role, "Members", None, None, (check_tree_more(vec![check_tree_word(&walk, "on_name", on_name)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (span).as_ref());
             check_tree_type(walk, &here, "ty", ty);
             check_tree_grammar(walk, &here, "key", book, rule, key);
+            check_tree_grammar(walk, &here, "value", book, rule, value);
             check_tree_grammar(walk, &here, "sep", book, rule, sep);
+            match on_null {
+                Some(one) => { check_tree_grammar(walk, &here, "on_null", book, rule, one); },
+                None => { },
+            }
+            match on_unknown {
+                Some(one) => { check_tree_grammar(walk, &here, "on_unknown", book, rule, one); },
+                None => { },
+            }
         },
     }
 }

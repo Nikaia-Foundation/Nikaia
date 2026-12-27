@@ -1,0 +1,42 @@
+// What a `members` hands its rules is any expression over the values in
+// scope: a label of the pattern before it, a text, a list, an option by name;
+// an option left out is its default (ADR-grammar-syntax-v1 D12, #5678).
+struct Inner {
+	a: i64,
+}
+
+struct Outer {
+	inner: Inner,
+	x: i64 = 0,
+}
+
+grammar J {
+	rule WS = "" -> { }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	entry rule read[T](sizes: Vec[i64], none: String) -> T = v:Value[T](sizes, none) eof -> { v }
+	rule Null(none: String; more: i64 = 1) = s:text(alpha1) if(s == none && more == 2) -> { }
+	rule Skip(sizes: Vec[i64], sign: String; most: i64 = 2) = "#" s:text(alpha1) if(sign == "!" && sizes.contains(s.bytes.len()) && s.bytes.len() <= most) -> { }
+	rule Value[T](sizes: Vec[i64], none: String; plus: bool = false) -> T = match T::kind {
+		I64 => if(plus) "+" d:dec[i64](digit+) -> { d }
+		Struct(_) => v:Object[T](sizes, none) -> { v }
+	}
+	rule Object[S: Struct](sizes: Vec[i64], none: String) -> S = o:text("!"?) "{" m:members[S](Key, Value[_](sizes, none; plus: none != ""), ","; null: Null(none; more: 1 + 1), unknown: Skip(sizes, o)) "}" -> {
+		m
+	}
+}
+
+fn show(doc: String) throws {
+	let read = J::read[Outer](doc, [2, 3], "nil") catch {
+		println("refused")
+		return
+	}
+	println(f"{read.inner.a} {read.x}")
+}
+
+fn main() throws {
+	show("!{\"inner\":{\"a\":+1},\"x\":nil,\"q\":#ab}")
+	show("!{\"inner\":!{\"a\":+1,\"q\":#ab},\"x\":+7}")
+	show("!{\"inner\":{\"a\":+1,\"q\":#ab}}")
+	show("!{\"inner\":{\"a\":+1},\"q\":#abc}")
+}

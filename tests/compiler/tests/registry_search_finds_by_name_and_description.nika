@@ -1,0 +1,88 @@
+// #4613: `tools/registry -- search WORD --index CHECKOUT` prints a line for
+// each package whose name or description holds the word, in any case, sorted by
+// name: the name, the newest version that is not yanked and the description.
+// None that does is said, and exits with 1. A description's control characters
+// are escaped, since a stranger wrote it and a terminal acts on them.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch package of its own, with the packages it uses.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tool/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write("tool/nikaia.toml", tmp, manifest.replace("\"../../packages/", f"\"{repo}/packages/"))
+	for name in [
+		"src/main.nika",
+		"src/index.nika",
+		"src/publish.nika",
+		"src/check.nika",
+		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
+	] {
+		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
+	}
+}
+
+/// What the tool says on standard error, without the compiler's own notes on
+/// the build and the scratch directory's path.
+fn said(stderr: String, dir: String) throws {
+	for line in stderr.lines() {
+		if !line.starts_with("note: ") {
+			println(line.replace(f"{dir}/", ""))
+		}
+	}
+}
+
+/// A package's index file; `yanked` is a version above its newest offered one.
+fn package(name: String, description: String, yanked: bool) -> String {
+	let fields = f"repository = \"https://github.com/ada/{name}\"\ncommit = \"3f0c\"\nhash = \"sha256:nkpkg1:9f86\"\nnikaia = \"0.0.1800\"\nlicence = \"MIT\"\ndescription = \"{description}\"\ndependencies = []\nkey = \"SHA256:uNiV\"\n"
+	let more = if yanked {
+		f"\n[[version]]\nversion = \"1.1.0\"\n{fields}state = {{ yanked = \"broken\" }}\n"
+	} else {
+		""
+	}
+	return f"[package]\nname = \"{name}\"\nowners = [\"ada\"]\n\n[[version]]\nversion = \"1.0.0\"\n{fields}{more}"
+}
+
+fn show(nikaia: String, dir: String, word: String) throws {
+	println(f"search {word}:")
+	let out = process::command(nikaia, ["run", "--", "search", word, "--index", f"{dir}/ix"])
+		.dir(f"{dir}/tool")
+		.run()
+	print(out.stdout)
+	said(out.stderr, dir)
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().display()
+	copy_tool(repo, tmp)
+	fs::create_dir("ix/te", tmp; recursive: true)
+	fs::create_dir("ix/ba", tmp)
+	fs::write("ix/te/tempo.toml", tmp, package("tempo", "Durations as TEXT", false))
+	fs::write("ix/te/textwrap.toml", tmp, package("textwrap", "Lines of a width", false))
+	fs::write("ix/ba/base85n.toml", tmp, package("base85n", "Text for bytes", true))
+	fs::write("ix/ba/bars.toml", tmp, package("bars", "A \\u001b[31mred\\u001b[0m bar", false))
+	show(nikaia, dir, "text")
+	show(nikaia, dir, "BASE85")
+	show(nikaia, dir, "red")
+	show(nikaia, dir, "nowhere")
+}

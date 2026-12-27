@@ -121,6 +121,14 @@ pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckW
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_tuple_wanted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty, bound: &collections::BTreeMap<String, Ty>) {
+    if check_core_code_a_choice(arg) { return; }
+    let made = match a_tuple_of_code_wanted(arg, want) { Some(__nikaia_value) => __nikaia_value, None => return };
+    check_core_code_wanted(state, world, arg, &substitute(&made, bound));
+}
+
 pub(crate) fn check_core_args_named(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
     match arg {
         Expr::Path(_, _) => true,
@@ -511,9 +519,10 @@ pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, w
         } else {
             if ((at) as usize) < expected.len() { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
             if declared_here && ((at) as usize) < expected.len() { check_core_args_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
+            if ((at) as usize) < expected.len() { check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
             out.push(check_core_args_other(state, world, host, arg, expected, declared_here, callee, at, false, check_core_args_changes(callee, at), span));
             state.flow.lambda_expected = None;
-            if ((at) as usize) < expected.len() && a_list_of_code_wanted(arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_some() { state.code_is_kept_as(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg); }
+            if ((at) as usize) < expected.len() { code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span); }
         }
         if declared_here && ((at) as usize) < expected.len() { bind(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, &mut bound); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -529,9 +538,15 @@ pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState,
     let mut at: i64 = 0;
     for arg in args.iter() {
         if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), false, None, at, true, span)); } else {
-            if ((at) as usize) < expected.len() { check_core_args_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &collections::BTreeMap::new()); }
-            let mut found = check_core_args_other(state, world, host, arg, &expected, false, None, at, true, ((at) as usize) < params.len() && lent_mut(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_some(), span);
             if ((at) as usize) < expected.len() {
+                check_core_args_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &collections::BTreeMap::new());
+                check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &collections::BTreeMap::new());
+                state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }));
+            }
+            let mut found = check_core_args_other(state, world, host, arg, &expected, false, None, at, true, ((at) as usize) < params.len() && lent_mut(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_some(), span);
+            state.flow.lambda_expected = None;
+            if ((at) as usize) < expected.len() {
+                code_in_an_argument_handed(state, world, host, arg, &vec![found.clone()], unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &collections::BTreeMap::new(), span);
                 found = check_core_argument_written_out(state, world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, span);
                 let lacks_mut = lent_mut(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_some() && state.a_lent_text_parameter(world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_some();
                 let opened = check_core_argument_opened(state, world, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) });
@@ -608,9 +623,10 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
         if check_core_args_slot(callee, at) { out.push(Ty::Unknown); } else if check_core_args_is_lambda(arg, &expected, at) { out.push(check_core_args_lambda(state, world, host, arg, (&expected[(at) as usize]), declared_here, callee, at, false, span)); } else {
             if ((at) as usize) < expected.len() { state.flow.lambda_expected = check_simd_wanted(world, arg, Some(unsafe { nikaia_std::proven::read(&expected, (at) as usize) })); }
             if declared_here && ((at) as usize) < expected.len() { check_core_args_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
+            if ((at) as usize) < expected.len() { check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
             out.push(check_core_args_other(state, world, host, arg, &expected, declared_here, callee, at, false, check_core_args_changes(callee, at), span));
             state.flow.lambda_expected = None;
-            if ((at) as usize) < expected.len() && a_list_of_code_wanted(arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_some() { state.code_is_kept_as(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg); }
+            if ((at) as usize) < expected.len() { code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span); }
         }
         if ((at) as usize) < patterns.len() {
             let before = bound.len() as i64;
@@ -855,7 +871,7 @@ pub(crate) fn check_core_args_fn_element(declared: Option<&Ty>) -> Option<Ty> {
     let ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     match ty {
         Ty::Named { name, args, .. } => {
-            if name == "Vec" && !args.is_empty() {
+            if (name == "Vec" || name == ARRAY) && !args.is_empty() {
                 match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                     Ty::Fn { .. } => { return Some((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()); },
                     _ => { },
@@ -902,9 +918,9 @@ pub(crate) fn check_core_args_code_made_as(state: &CheckState, world: &CheckWorl
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_args_list_keeps<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, items: &[Expr], given: &[Ty], agreed: &Ty, declared: Option<&Ty>, span: &Span) {
-    if !holds_kept_code(agreed) { return; }
     let said: Option<Ty> = check_core_args_code_element(declared);
     let undeclared = said.is_none();
+    if undeclared && !holds_kept_code(agreed) { return; }
     let kept: Ty = nikaia_std::index::or(said, || agreed.clone().into());
     for (item, own) in items.iter().zip(given.iter()) {
         check_core_a_kept_lambda(state, world, host, &kept, item, span);

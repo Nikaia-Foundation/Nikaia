@@ -66,13 +66,21 @@ fn check_core_a_field_of_a_borrowed_subject_given[H: CheckHost](
 	if read && is_text_type(ty) {
 		return
 	}
-	let notes: Vec[String] = [f"`self` and `mut self` borrow the value, and `{field}` is a `{ty.shown()}`. Giving it away would take a piece out of something this method doesn't own."]
+	let mut notes: Vec[String] = [f"`self` and `mut self` borrow the value, and `{field}` is a `{ty.shown()}`. Giving it away would take a piece out of something this method doesn't own."]
 	let mut help: String = f"Write `self.{field}.clone()` for a copy, or take `keep self` if the method is meant to use up its value."
 	// **A view of `self` is handed back without a mark** (ADR-views-v5 D4,
 	// D7, #1403): `ref` left the language, so the help never offers one,
 	// which the next check would call redundant (`NK1261`).
 	if what == "handed back" {
 		help = f"Write `self.{field}.clone()` for a copy, or take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark."
+	}
+	// A `fs::File` has no copy to write (Part I 4.7, #5709).
+	if state.never_copies(world, ty) {
+		notes.push(NO_COPY_NOTE.clone())
+		help = "Take `keep self` if the method is meant to use up its value."
+		if what == "handed back" {
+			help = "Take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark."
+		}
 	}
 	// **`mut self` changes `self` in place** (ADR-views-v5 D3, #1208): it is
 	// not only borrowed, but it is still not this method's to give away.
@@ -550,8 +558,12 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			}
 			if a_let_view {
 				let place = state.a_view_described(written)
-				let notes: Vec[String] = [f"`{written}` is {place}, and the place belongs to its owner: a change through `{written}` reaches it. Giving it away whole would take it out of something this function doesn't own."]
-				let help: String = f"Write `{written}.clone()` for a copy, or take the value out of its owner (`remove`)."
+				let mut notes: Vec[String] = [f"`{written}` is {place}, and the place belongs to its owner: a change through `{written}` reaches it. Giving it away whole would take it out of something this function doesn't own."]
+				let mut help: String = f"Write `{written}.clone()` for a copy, or take the value out of its owner (`remove`)."
+				if state.never_copies(world, ty) {
+					notes.push(NO_COPY_NOTE.clone())
+					help = "Take the value out of its owner (`remove`)."
+				}
 				state.findings.push(check_refusal(
 					"NK1131",
 					span,
@@ -578,8 +590,12 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 				)
 				return
 			}
-			let notes: Vec[String] = [f"`{written}` is the element of `{list}` itself, and `{list}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own."]
-			let help: String = f"Write `{written}.clone()` for a copy, or take the elements out of `{list}` with `{list}.drain()`."
+			let mut notes: Vec[String] = [f"`{written}` is the element of `{list}` itself, and `{list}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own."]
+			let mut help: String = f"Write `{written}.clone()` for a copy, or take the elements out of `{list}` with `{list}.drain()`."
+			if state.never_copies(world, ty) {
+				notes.push(NO_COPY_NOTE.clone())
+				help = f"Take the elements out of `{list}` with `{list}.drain()`."
+			}
 			state.findings.push(check_refusal(
 				"NK1131",
 				span,
@@ -821,7 +837,7 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	if !handed_back && state.facts.bytes_cuts.contains(node_key(value)) {
 		return
 	}
-	let notes: Vec[String] = [f"`{root}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{path}` is a `{ty.shown()}`. Giving it away would take a piece out of something this function doesn't own."]
+	let mut notes: Vec[String] = [f"`{root}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{path}` is a `{ty.shown()}`. Giving it away would take a piece out of something this function doesn't own."]
 	// **The ways out in views-3's words** (ADR-views-v5 D2, D4, D8, #1403):
 	// a view handed back on every way out needs no mark, and a parameter
 	// that only reads is lent without `keep`; none of them writes `ref`.
@@ -834,6 +850,16 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 	}
 	if !handed_back {
 		help = f"Write `{path}{copy}` to pass a copy, or take the parameter without `keep` if the function called only reads it."
+	}
+	if state.never_copies(world, ty) {
+		notes.push(NO_COPY_NOTE.clone())
+		if !handed_back {
+			help = "Take the parameter without `keep` if the function called only reads it."
+		} else if state.flow.lambda_returns.len() > 0 {
+			help = f"Hand back what the lambda reads of `{path}`, or make the value inside it: a lambda hands back a value of its own."
+		} else {
+			help = "A result that is a view of a parameter on every way out is handed back as it is, with no mark."
+		}
 	}
 	state.findings.push(check_refusal(
 		"NK1131",
@@ -1682,6 +1708,21 @@ fn holds_kept_code(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **The list a literal is made as where `want` stands** (#5522, #5661): the
+/// one a view is of, a `Vec` where that is a run (`ref Array[T]`), and the one
+/// an option holds.
+fn a_list_as_made(want: ref Ty) -> Ty sync {
+	return match want {
+		Ty::Nullable(held) => a_list_as_made(held),
+		Ty::Pointed { item, slice: true, .. } => Ty::Named {
+			name: "Vec",
+			args: [item.clone()],
+			view: false,
+		},
+		else => unviewed_type(want),
+	}
+}
+
 /// **The declared type of a list literal of code**, handed on to it so that
 /// its lambdas are kept as the place keeps them (#4236); nothing where the
 /// type names a variable the call has yet to bind.
@@ -1690,14 +1731,63 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 		Expr::ListLit { .. } => true,
 		else => false,
 	}
-	// A list lent is made as the list the parameter views (#5522).
-	let made = unviewed_type(want)
+	let made = a_list_as_made(want)
 	if !list || !holds_kept_code(made) {
 		return null
 	}
 	let mut variables: Vec[String] = []
 	check_core_call_variables_in(made, variables)
 	return if variables.is_empty() { made } else { null }
+}
+
+/// **The declared type of a tuple of code** written as `value`, or made by the
+/// arms of the choice it is (#5738); nothing for any other value or type.
+fn a_tuple_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
+	let written = match value {
+		Expr::Tuple(_, _) => true,
+		else => check_core_code_a_choice(value),
+	}
+	if !written {
+		return null
+	}
+	return match want {
+		Ty::Nullable(held) => a_tuple_of_code_wanted(value, held),
+		Ty::Tuple(_) => if holds_kept_code(want) { want.clone() } else { null },
+		else => null,
+	}
+}
+
+/// **Code written in an argument's list or tuple is kept as the parameter's
+/// type has it.** A list says its type itself (#4236): it is made before it is
+/// lent, where nothing below names what it holds. A tuple keeps each part that
+/// is code (Part I 5.3, #5738), as one bound by a `let` that writes the type.
+/// `walked` ends in the type the argument was found as, and `bound` is what the
+/// arguments before it bound.
+fn code_in_an_argument_handed[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	arg: ref Expr,
+	walked: ref Vec[Ty],
+	want: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+	span: ref Span,
+) sync {
+	let list = a_list_of_code_wanted(arg, want)
+	if list != null {
+		state.code_is_kept_as(list, arg)
+		return
+	}
+	let made = substitute(a_tuple_of_code_wanted(arg, want) ?? return, bound)
+	let found = walked.last() ?? return
+	check_core_a_kept_lambda(state, world, host, made, arg, span)
+	check_core_code_fitted(state, world, found, made, arg)
+	// A type with a variable the call has yet to bind is said by the call.
+	let mut variables: Vec[String] = []
+	check_core_call_variables_in(made, variables)
+	if variables.is_empty() {
+		state.code_is_kept_as(made, arg)
+	}
 }
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
