@@ -276,7 +276,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             let a_read_viewed = ty.is_a_view() && check_core_leaves_list_of_a_read(&local.view_of).is_some();
             if !state.does_not_copy(world, &ty) && !(a_read_viewed && state.does_not_copy(world, &ty.owned())) { return; }
             if a_mut_parameter {
-                ::core::mem::drop(local); check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed");
+                check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed");
                 return;
             }
             if a_let_view {

@@ -1940,7 +1940,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     state.flow.read_a_map = outer_read;
     let read_or_null = check_core_stmt_a_read_or_null(&state, value);
     let of_a_map = was_read && check_core_stmt_a_map_read(&state, value) || check_core_stmt_a_lent_end(&state, value) || check_core_stmt_arms_all_reads(&state, value) || read_or_null >= 0;
-    let element_read = check_core_stmt_element_read(&state, world, value);
+    let mut element_read = check_core_stmt_element_read(&state, world, value);
+    let reads_elements = check_core_stmt_elements_read(&state, world, value) > 0;
+    let chosen_read = element_read.is_none() && reads_elements;
+    if chosen_read { element_read = check_core_stmt_chosen_read(&state, world, value); }
     let got = check_core_stmt_got(&state, world, value);
     let got_by_a_match = !got && (check_core_stmt_got_by_a_match(&state, world, value) || check_core_stmt_got_in_arms(&state, world, value) > 0);
     for n in names.iter() {

@@ -1780,8 +1780,8 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
             if config.is_empty() && prover_min_max(walk, expr, receiver, method, args, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of) { return; }
             if top { return; }
             let callee = match prover_method_callee(&walk, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let target = match prover_summed_function(program, words, &callee) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if !target.whole_result { return; } ::core::mem::drop(target);
+            let whole = match prover_method_whole(&walk, &callee, program, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if !whole { return; }
             let name = call_result_name(expr);
             scope.rebind(&walk.arena, &name);
             let facts = prover_related_of(walk, &callee, args, config, &name, &scope, program, words);
@@ -2523,8 +2523,8 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
     let mut else_facts = prover_branch_facts(walk, cond, &scope, words, false, fails);
     if !again.is_empty() {
         prover_followed_again(walk, scope, &again);
-        then_facts.extend(prover_settled_facts(walk, cond, true, scope, program, words));
-        else_facts.extend(prover_settled_facts(walk, cond, false, scope, program, words));
+        then_facts.extend_from_slice(&prover_settled_facts(walk, cond, true, scope, program, words));
+        else_facts.extend_from_slice(&prover_settled_facts(walk, cond, false, scope, program, words));
     } ::core::mem::drop(again);
     let mut then_scope = scope.clone();
     then_scope.facts.extend(then_facts.iter().cloned());
@@ -6997,7 +6997,7 @@ pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args
     let mut out = prover_related_of(walk, callee, args, config, bound, scope, program, words);
     if walk.related.contains_key(nikaia_std::index::as_text(&callee)) && !walk.related_params.contains_key(nikaia_std::index::as_text(&callee)) { return out; }
     let foreign = match prover_foreign_contract(walk, callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return out };
-    out.extend(postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned));
+    out.extend_from_slice(&postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned));
     out
 }
 

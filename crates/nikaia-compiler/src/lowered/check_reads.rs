@@ -92,6 +92,10 @@ impl CheckState {
             _ => { },
         }
         let node = id_of(value) as i64;
+        if check_core_stmt_a_kept_read(self, value) && !self.a_read_copied_out(value) && !self.flow.view_reads.contains(&node) && check_core_a_text_option_into_a_view(found, want) {
+            self.facts.text_option_results.insert(node);
+            return;
+        }
         if self.flow.list_ends.contains(&node) || self.flow.lent_ends.contains(&node) && !self.facts.copied_walks.contains(&node) {
             let inner = match want {
                 Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
@@ -149,6 +153,12 @@ impl CheckState {
         };
         let holder = if callee.contains("BTreeSet") { "set" } else { "list" };
         self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a {}'s `first` or `last` is a view of what the {} keeps.", want.shown(), holder, holder), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_copied_out(&self, read: &Expr) -> bool {
+        let node = id_of(read) as i64;
+        self.facts.copied_walks.contains(&node) || self.facts.copied_reads.contains(&node)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

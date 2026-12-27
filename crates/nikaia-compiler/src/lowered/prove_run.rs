@@ -217,36 +217,49 @@ pub(crate) fn prove_related(walk: &mut ProverWalk, related: &ProveRelated, progr
         let key = nikaia_std::block::Text::from(name.replace('.', "::"));
         let function = match prover_summed_function(program, words, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !function.whole_result { continue; }
-        let result = walk.arena.var(&result_name());
-        let zero = walk.arena.int(0);
-        let mut terms: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match function.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, param) = __nikaia_item; 
-            let value = walk.arena.var(param);
-            let length = walk.arena.var(&length_of(param));
-            if found.at_least.contains(&k) { terms.push_in(walk.arena.ge(result, value), nikaia_std::block::place::Block); }
-            if found.at_most.contains(&k) {
-                let negative = walk.arena.lt(value, zero);
-                let within = walk.arena.le(result, value);
-                terms.push_in(walk.arena.or(vec![negative, within]), nikaia_std::block::place::Block);
-            }
-            for tie in found.ties.iter() {
-                let tie = *tie;
-                let (of, _, _) = tie;
-                if of == k { terms.push_in(bounding_tie(&mut walk.arena, result, value, tie), nikaia_std::block::place::Block); }
-            }
-            if found.under.contains(&k) { terms.push_in(walk.arena.lt(result, length), nikaia_std::block::place::Block); } else if found.within.contains(&k) { terms.push_in(walk.arena.le(result, length), nikaia_std::block::place::Block); }
-            if found.scaled.contains(&k) {
-                let scale = walk.arena.int(found.scale);
-                let top = walk.arena.mul(scale, length);
-                terms.push_in(walk.arena.lt(result, top), nikaia_std::block::place::Block);
-            }
-        } } } } ::core::mem::drop(function);
-        if terms.is_empty() { continue; }
-        let mut posts: Vec<PostClaim> = vec![];
-        posts.reserve(terms.iter().size_hint().0); for term in terms.iter() {
-            let term = *term;
-            posts.push(PostClaim { term, written: walk.arena.text(term) });
+        let posts = prove_relations(walk, found, &function.params);
+        if !posts.is_empty() { walk.related.insert(key, posts); }
+    }
+    for (name, found) in related.beside.iter() {
+        let key = nikaia_std::block::Text::from(name.replace('.', "::"));
+        if prover_summed_function(program, words, &key).is_some() { continue; }
+        let contract = match *nikaia_std::index::get(&own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let shape = foreign_shape(contract);
+        if !shape.whole_result { continue; }
+        let params: Vec<String> = shape.params.iter().filter(|&p| { ::core::convert::AsRef::<str>::as_ref(&(p)) != ::core::convert::AsRef::<str>::as_ref(&("self")) }).cloned().collect::<Vec<_>>();
+        let posts = prove_relations(walk, found, &params);
+        if !posts.is_empty() {
+            walk.related.insert(nikaia_std::block::Text::from(key.to_string()), posts);
+            walk.related_params.insert(key, params);
+        }
+    }
+}
+
+pub(crate) fn prove_relations(walk: &mut ProverWalk, found: &BoundsReturns, params: &[String]) -> Vec<PostClaim> {
+    if found.each || found.pending || !found.plain || !found.projected.is_empty() { return vec![]; }
+    let result = walk.arena.var(&result_name());
+    let zero = walk.arena.int(0);
+    let mut terms: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, param) = __nikaia_item; 
+        let value = walk.arena.var(param);
+        let length = walk.arena.var(&length_of(param));
+        if found.at_least.contains(&k) { terms.push_in(walk.arena.ge(result, value), nikaia_std::block::place::Block); }
+        if found.at_most.contains(&k) {
+            let negative = walk.arena.lt(value, zero);
+            let within = walk.arena.le(result, value);
+            terms.push_in(walk.arena.or(vec![negative, within]), nikaia_std::block::place::Block);
+        }
+        for tie in found.ties.iter() {
+            let tie = *tie;
+            let (of, _, _) = tie;
+            if of == k { terms.push_in(bounding_tie(&mut walk.arena, result, value, tie), nikaia_std::block::place::Block); }
+        }
+        if found.under.contains(&k) { terms.push_in(walk.arena.lt(result, length), nikaia_std::block::place::Block); } else if found.within.contains(&k) { terms.push_in(walk.arena.le(result, length), nikaia_std::block::place::Block); }
+        if found.scaled.contains(&k) {
+            let scale = walk.arena.int(found.scale);
+            let top = walk.arena.mul(scale, length);
+            terms.push_in(walk.arena.lt(result, top), nikaia_std::block::place::Block);
         }
     } } } }
     let mut posts: Vec<PostClaim> = vec![];
