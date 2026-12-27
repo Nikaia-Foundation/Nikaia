@@ -3076,7 +3076,8 @@ impl EmitState {
             return Ok(true);
         }
         if self.declares_a_struct(text) {
-            out.push(&format!("{}::new(", text));
+            out.push(&self.seeded_maker(&walk, text, "new", format!("{}::new", text)));
+            out.push("(");
             let takes = self.takes_a_handle(world, &format!("{}::new", text));
             self.emit_core_args(world, walk, out, host, text, args, &takes, depth, flow, scope)?;
             self.emit_arg_options(world, walk, out, host, &format!("{}::new", text), !args.is_empty(), config, depth, flow, scope)?;
@@ -3208,7 +3209,8 @@ impl EmitState {
         let qualified = unaliased_in(world.aliases, &emit_arg_joined(world, segments));
         let key = format!("{}::new", qualified);
         if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) {
-            out.push(&format!("{}::new(", qualified));
+            out.push(&self.seeded_maker(&walk, &qualified, "new", format!("{}::new", qualified)));
+            out.push("(");
             let takes = self.takes_a_handle(world, &key);
             self.emit_core_args(world, walk, out, host, &key, args, &takes, depth, flow, scope)?;
             self.emit_arg_options(world, walk, out, host, &key, !args.is_empty(), config, depth, flow, scope)?;
