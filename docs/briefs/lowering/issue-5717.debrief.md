@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | A checker rule that adds a `drop` must skip names that are only references (`lent_here`, `view_of`, `flow.got_elements`), or clippy refuses the lowered compiler with "calls to `std::mem::drop` with a reference" (33 sites, 2026-12-27, before 9725f5277).
+Fact: Probes | One written `keep` in a probe file made its other functions need the mark too (NK2302) and lists of views be refused in owning fields (NK1106), so a probe of inferred keeping writes no `keep` at all (2026-12-27, 336f51c668).
