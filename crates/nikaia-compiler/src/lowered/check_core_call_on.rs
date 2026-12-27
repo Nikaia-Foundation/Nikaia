@@ -1463,9 +1463,11 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let node = id_of(receiver) as i64;
     state.facts.method_callees.insert(node, nikaia_std::block::Text::from(key.to_string()));
     let contract = check_core_a_method_copy(state, world, host, nikaia_std::block::Text::from(key.to_string()), on, node, written, args, span);
-    if state.comptime_params.contains_key(nikaia_std::index::as_text(&key)) {
+    let taken = check_core_comptime_taken(&state, world, key);
+    if taken.is_some() {
+        let into = match taken { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let on: Option<Expr> = Some(receiver.clone());
-        check_core_value_copies(state, world, host, key, receiver, args, span, (on).as_ref());
+        check_core_value_copies(state, world, host, key, &into, receiver, args, span, (on).as_ref());
     }
     let raced_end = shape_raced(on);
     if raced_end && !check_core_call_on_race_ends(&state, key, receiver) {

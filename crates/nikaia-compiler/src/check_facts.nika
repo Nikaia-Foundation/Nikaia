@@ -265,7 +265,7 @@ pub struct CheckFacts {
 	/// fields it is called with, one copy per field.
 	pub field_copies: collections::BTreeMap[(String, String), Vec[FieldContract]],
 	/// **The copies of a function with a `comptime` parameter** (ADR-333 D3):
-	/// keyed by the function and the copy's suffix (`__comptime_0`), each
+	/// keyed by the function and the copy's suffix (`__comptime_` and a digest of its values), each
 	/// `comptime` parameter with the type and the value its copy binds it to,
 	/// spelled in the language below.
 	pub value_copies: collections::BTreeMap[(String, String), Vec[(String, String, String)]],

@@ -2463,9 +2463,11 @@ fn check_core_call_on_described[H: CheckHost](
 	)
 	// **A method's `comptime`, `comptime?` and `comptime? self` values go to
 	// its copy** (ADR-333 D3, ADR-specialization-1 D1, #4115).
-	if state.comptime_params.contains_key(key) {
+	let taken = check_core_comptime_taken(state, world, key)
+	if taken != null {
+		let into = taken ?? return Ty::Unknown
 		let on: Expr? = receiver.clone()
-		check_core_value_copies(state, world, host, key, receiver, args, span, on)
+		check_core_value_copies(state, world, host, key, into, receiver, args, span, on)
 	}
 	// **A walk made with `race:` ends in `map` or `for_each`, directly
 	// after `par_iter`** (ADR-async-v7 D48): any other step is `NK2130`.

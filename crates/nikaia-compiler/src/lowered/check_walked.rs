@@ -231,44 +231,13 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
+    state.comptime_params = check_core_comptime_params_in(&world.here);
     for item in world.here.items.iter() {
         match &item.node {
             Item::Grammar(def) => {
                 let mut entries: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for rule in def.rules.iter() { if rule.is_entry { entries.insert(world.here.text(rule.name)); } }
                 state.grammars.insert(world.here.text(def.name), entries);
-            },
-            Item::Fn { name, args, .. } => {
-                let name = *name;
-                let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let mut slots: Vec<i64> = vec![];
-                let mut at: i64 = 0;
-                for each in args.iter() {
-                    let marked = each.is_comptime || each.maybe_comptime;
-                    if marked && world.here.text(each.ty.name) != "meta::Field" { slots.push(at); }
-                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                }
-                if !slots.is_empty() { state.comptime_params.insert(world.here.text(called), slots); }
-            },
-            Item::Impl { target, methods, trait_name: None, .. } => {
-                let owner = world.here.text(target.name);
-                for method in methods.iter() {
-                    match &method.node {
-                        Item::Fn { name: written, args, receiver, .. } => {
-                            let written = *written;
-                            let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let mut slots: Vec<i64> = vec![];
-                            let mut at: i64 = 0;
-                            for each in args.iter() {
-                                let marked = each.is_comptime || each.maybe_comptime;
-                                if marked && world.here.text(each.ty.name) != "meta::Field" { slots.push(at); }
-                                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                            }
-                            if !slots.is_empty() || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.maybe_comptime), || false) { state.comptime_params.insert(format!("{}::{}", owner, world.here.text(called)), slots); }
-                        },
-                        _ => { },
-                    }
-                }
             },
             Item::Import { path, .. } => { if path.len() == 2 && world.here.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "std" { state.std_in_scope.insert(world.here.text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) })); } },
             Item::Extern { declarations, opaque, .. } => {
@@ -485,6 +454,7 @@ pub fn check_walked_walk<H: CheckHost, P: CheckWalkedPasses>(state: &mut CheckSt
     state.collect_copies(world);
     check_program_program(state, world, host);
     if harvesting {
+        check_program_value_copies(state, world, host);
         check_program_slot_calls_said(state, world);
         return;
     }
