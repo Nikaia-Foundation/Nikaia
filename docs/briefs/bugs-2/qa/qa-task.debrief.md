@@ -1,0 +1,1 @@
+Fact: Core | A check that ends `files-changed-by-the-check M tests/compiler/nikaia.lock` with no failed step can come from a merge that kept one side's source hash; run the tests and commit the lock if they rewrite it (2026-12-27, 068d00e7a1).
