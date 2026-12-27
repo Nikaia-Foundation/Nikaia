@@ -1,0 +1,1 @@
+red 5e712d43e5f71feacaf570116aa8902dbc786304 2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
