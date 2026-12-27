@@ -362,6 +362,7 @@ pub struct CheckFlow {
     pub lambda_tail: Option<Ty>,
     pub lambda_asked: bool,
     pub let_lambda_use: Option<Ty>,
+    pub let_lambda_replaced: bool,
     pub lent_tail_leaves: collections::BTreeSet<i64>,
     pub dropped_reaches: collections::BTreeSet<i64>,
     pub in_place_parts: collections::BTreeSet<i64>,

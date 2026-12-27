@@ -989,7 +989,6 @@ impl CheckState {
 		body: ref Expr,
 		subject: ref Ty,
 		parts: ref collections::BTreeMap[String, Ty],
-		boxed: ref Vec[String],
 		handed_from: i64,
 		gives_from: i64,
 		from: i64,
@@ -1028,7 +1027,6 @@ impl CheckState {
 			path,
 			subject_binding,
 			found,
-			boxed,
 			handed_from,
 			gives_from,
 			view,
@@ -1141,27 +1139,23 @@ impl CheckState {
 	/// **An arm that assigns a part it takes gives it back where it is** (Part I
 	/// 6.5, ADR-views-v5 D18, D20, #5075): the arm keeps the parts in place, each
 	/// hand-over takes its part out and leaves the empty value or a stand-in,
-	/// and the assignment writes through. `false`, and nothing done, where no
-	/// part is assigned, one is read after the whole got a new value, or
-	/// one has no stand-in or stands in a box: that arm works on the whole
-	/// value taken out.
+	/// and the assignment writes through; a part in a box is the value inside
+	/// it, opened where it is (ADR-246 D2, #5316). `false`, and nothing done,
+	/// where no part is assigned, one is read after the whole got a new value,
+	/// or one has no stand-in: that arm works on the whole value taken out.
 	fn parts_given_back_in_place(
 		ref mut self,
 		world: ref CheckWorld,
 		subject: String,
 		subject_binding: i64?,
 		found: ref Vec[(String, i64)],
-		boxed: ref Vec[String],
 		handed_from: i64,
 		gives_from: i64,
 		view: ref String,
 		around: i64,
 	) -> bool sync {
 		let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()
-		for (name, id) in found {
-			if boxed.contains(name) {
-				return false
-			}
+		for (_, id) in found {
 			ids.insert(id)
 		}
 		let mut assigned = false

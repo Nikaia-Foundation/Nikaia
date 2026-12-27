@@ -3676,6 +3676,17 @@ mod written_lowered {
 #[allow(unused_imports)]
 pub use written_lowered::*;
 
+#[allow(unsafe_code)]
+mod written_choice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/written_choice.rs");
+}
+#[allow(unused_imports)]
+pub use written_choice_lowered::*;
+
 pub mod assets {
     #[allow(unused_imports)]
     pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries, assets_read_in};
@@ -4715,6 +4726,10 @@ pub mod walker_kept {
 pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
+}
+pub mod written_choice {
+    #[allow(unused_imports)]
+    pub use super::{ChoiceNames, choice_names, choice_arms_of, choice_noted, choice_left, choice_written_inside, choice_before, choice_written_before};
 }
 pub mod json {
     #[allow(unused_imports)]

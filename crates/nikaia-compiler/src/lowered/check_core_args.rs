@@ -95,6 +95,19 @@ pub(crate) fn check_core_args_is_lambda(arg: &Expr, expected: &[Ty], at: i64) ->
 pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty, bound: &collections::BTreeMap<String, Ty>) {
     if !check_core_code_a_choice(arg) { return; }
     match want {
+        Ty::Fn { .. } => {
+            let code = check_core_args_code_bound(&state, world, want, bound);
+            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+        },
+        _ => { check_core_code_wanted(state, world, arg, want); },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_args_code_bound(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
+    match want {
         Ty::Fn { params, result, is_sync, can_throw, spelled } => {
             let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
             let mut handed: Vec<Ty> = vec![];
@@ -107,17 +120,13 @@ pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckW
                 };
                 handed.push(if copied { own } else { told });
             }
-            let mut code = Ty::Fn { params: handed, result: nikaia_std::block::Boxed::new(None), is_sync, can_throw, spelled: spelled.clone() };
-            if result.is_some() {
-                let back = substitute(nikaia_std::index::or(result, || &Ty::Unknown), bound);
-                code = match code {
-                    Ty::Fn { params: own, .. } => Ty::Fn { params: own, result: nikaia_std::block::Boxed::new(Some(back)), is_sync, can_throw, spelled: spelled.clone() },
-                    _ => code,
-                };
-            }
-            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+            let back: Option<Ty> = match result {
+                None => None,
+                Some(one) => Some(substitute(one, bound)),
+            };
+            Ty::Fn { params: handed, result: nikaia_std::block::Boxed::new(back), is_sync, can_throw, spelled: spelled.clone() }
         },
-        _ => { check_core_code_wanted(state, world, arg, want); },
+        _ => substitute(want, bound),
     }
 }
 
@@ -346,9 +355,22 @@ pub(crate) fn check_core_args_walked(written: &Ty, came_to: &Ty) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_choice_noted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty) {
+    let code = match want {
+        Ty::Fn { params, .. } => params.len() as i64,
+        _ => return,
+    };
+    let noted = match choice_noted(code, arg) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let stands = match world.here.spans.get(&id_of(arg)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.facts.spreads.insert(stands.start as i64, noted);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, expected: &[Ty], declared_here: bool, callee: Option<&FnContract>, at: i64, keeps: bool, changes: bool, span: &Span) -> Ty {
     let runs = !keeps && check_core_args_runs(callee, at);
+    if runs && callee.is_some() && at < expected.len() as i64 { check_core_args_choice_noted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); }
     let mut lends = false;
     let mut wants_fn = false;
     let mut wants_pausing_fn = false;
