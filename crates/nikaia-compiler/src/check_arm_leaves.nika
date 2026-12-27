@@ -1078,14 +1078,15 @@ struct CheckChosen {
 	places: Vec[ref Expr],
 	/// The values of the arms' own.
 	made: Vec[ref Expr],
-	views: i64,
-	/// How many of the places cannot be moved out.
-	stays: i64,
+	/// Whether an arm is a view already.
+	a_view: bool,
+	/// Whether one of the places cannot be moved out.
+	a_stay: bool,
 	nulls: Vec[ref Expr],
-	/// How many arms are a `T?`, beside those that are `null`.
-	options: i64,
-	/// How many are a `T`.
-	plain: i64,
+	/// Whether an arm is a `T?`, beside those that are `null`.
+	an_option: bool,
+	/// Whether one is a `T`.
+	a_plain: bool,
 	/// The type every arm is a value or a view of, a `T?` opened.
 	held: Ty,
 	text: bool,
@@ -1217,11 +1218,11 @@ impl CheckState {
 		let mut chosen = CheckChosen {
 			places: [],
 			made: [],
-			views: 0,
-			stays: 0,
+			a_view: false,
+			a_stay: false,
 			nulls: [],
-			options: 0,
-			plain: 0,
+			an_option: false,
+			a_plain: false,
 			held: Ty::Unknown,
 			text: false,
 		}
@@ -1233,11 +1234,11 @@ impl CheckState {
 			let ty = (self.arm_type_of(leaf) ?? return null).unseen()
 			let of: Ty = match ty {
 				Ty::Nullable(inner) => {
-					chosen.options += 1
+					chosen.an_option = true
 					unviewed_type(inner)
 				},
 				else => {
-					chosen.plain += 1
+					chosen.a_plain = true
 					unviewed_type(ty)
 				},
 			}
@@ -1250,11 +1251,11 @@ impl CheckState {
 			chosen.held = the_types_meet_with_holes(chosen.held, of) ?? return null
 			match self.place_of_an_arm(world, leaf, ty) {
 				CheckArmPlace::View => {
-					chosen.views += 1
+					chosen.a_view = true
 				},
 				CheckArmPlace::Stands => chosen.places.push(leaf),
 				CheckArmPlace::Stays => {
-					chosen.stays += 1
+					chosen.a_stay = true
 					chosen.places.push(leaf)
 				},
 				CheckArmPlace::Own => chosen.made.push(leaf),
@@ -1292,11 +1293,11 @@ impl CheckState {
 		if chosen.places.is_empty() && (chosen.nulls.is_empty() || chosen.made.is_empty()) {
 			return null
 		}
-		if chosen.stays == 0 && chosen.views == 0 {
+		if !chosen.a_stay && !chosen.a_view {
 			return null
 		}
-		let whole = chosen.options > 0 && chosen.plain == 0 && chosen.views == 0
-		if (chosen.options > 0 && !whole) || (chosen.text && !whole) {
+		let whole = chosen.an_option && !chosen.a_plain && !chosen.a_view
+		if (chosen.an_option && !whole) || (chosen.text && !whole) {
 			return null
 		}
 		for place in chosen.places {
@@ -1336,10 +1337,10 @@ impl CheckState {
 		reads: bool,
 	) -> Ty? sync {
 		let chosen = self.chosen_arms(world, value) ?? return null
-		if chosen.options > 0 || !chosen.nulls.is_empty() || chosen.places.is_empty() {
+		if chosen.an_option || !chosen.nulls.is_empty() || chosen.places.is_empty() {
 			return null
 		}
-		if chosen.stays == 0 && chosen.views == 0 && !reads {
+		if !chosen.a_stay && !chosen.a_view && !reads {
 			return null
 		}
 		let view = a_view_of_type(chosen.held) ?? return null
@@ -1348,7 +1349,7 @@ impl CheckState {
 		}
 		self.arms_agree(world, value)
 		if chosen.made.is_empty() {
-			if chosen.text && chosen.views > 0 {
+			if chosen.text && chosen.a_view {
 				self.literals_stay_views(world, value)
 			}
 			return view
@@ -1388,7 +1389,7 @@ impl CheckState {
 	/// where it stands, and the `??` opens the one the choice comes to.
 	fn lent_choice_opened(ref mut self, world: ref CheckWorld, value: ref Expr) -> bool sync {
 		let chosen = self.chosen_arms(world, value) ?? return false
-		if chosen.stays == 0 || chosen.plain > 0 || chosen.views > 0 || !chosen.made.is_empty() {
+		if !chosen.a_stay || chosen.a_plain || chosen.a_view || !chosen.made.is_empty() {
 			return false
 		}
 		for place in chosen.places {
@@ -1407,9 +1408,9 @@ impl CheckState {
 	/// that only reads (`lent_choice_bound`).
 	fn changing_choice_bound(ref mut self, world: ref CheckWorld, value: ref Expr) -> bool sync {
 		let chosen = self.chosen_arms(world, value) ?? return false
-		if chosen.stays == 0
+		if !chosen.a_stay
 			|| chosen.text
-			|| chosen.views > 0
+			|| chosen.a_view
 			|| !chosen.nulls.is_empty()
 			|| !chosen.made.is_empty() {
 			return false

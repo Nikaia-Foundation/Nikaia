@@ -661,11 +661,11 @@ impl nikaia_std::block::DeepSize for CheckArmPlace {
 pub(crate) struct CheckChosen<'a, 'a1, 'a2> {
     pub(crate) places: Vec<&'a Expr>,
     pub(crate) made: Vec<&'a1 Expr>,
-    pub(crate) views: i64,
-    pub(crate) stays: i64,
+    pub(crate) a_view: bool,
+    pub(crate) a_stay: bool,
     pub(crate) nulls: Vec<&'a2 Expr>,
-    pub(crate) options: i64,
-    pub(crate) plain: i64,
+    pub(crate) an_option: bool,
+    pub(crate) a_plain: bool,
     pub(crate) held: Ty,
     pub(crate) text: bool,
 }
@@ -676,7 +676,7 @@ impl<'a, 'a1, 'a2> CheckChosen<'a, 'a1, 'a2> {
 #[automatically_derived]
 impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for CheckChosen<'a, 'a1, 'a2> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.stays) + nikaia_std::__nikaia_deep_size!(self.nulls) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.text)
+        nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.a_view) + nikaia_std::__nikaia_deep_size!(self.a_stay) + nikaia_std::__nikaia_deep_size!(self.nulls) + nikaia_std::__nikaia_deep_size!(self.an_option) + nikaia_std::__nikaia_deep_size!(self.a_plain) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.text)
     }
 }
 
@@ -750,7 +750,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn chosen_arms<'r>(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &'r Expr) -> Option<CheckChosen<'r, 'r, 'r>> {
         if !is_a_choice(value) { return None; }
-        let mut chosen = CheckChosen { places: vec![], made: vec![], views: 0, stays: 0, nulls: vec![], options: 0, plain: 0, held: Ty::Unknown, text: false };
+        let mut chosen = CheckChosen { places: vec![], made: vec![], a_view: false, a_stay: false, nulls: vec![], an_option: false, a_plain: false, held: Ty::Unknown, text: false };
         for leaf in self.value_leaves(world, value) {
             if ends_in_null(check_peeled(leaf)) {
                 chosen.nulls.push(check_peeled(leaf));
@@ -760,11 +760,11 @@ impl CheckState {
             let of: Ty = match ty {
                 Ty::Nullable(ref inner) => {
                     let inner = nikaia_std::boxed::open(inner);
-                    chosen.options += 1;
+                    chosen.an_option = true;
                     unviewed_type(inner)
                 },
                 _ => {
-                    chosen.plain += 1;
+                    chosen.a_plain = true;
                     unviewed_type(&ty)
                 },
             };
@@ -772,10 +772,10 @@ impl CheckState {
             if is_text_type(&of) { chosen.text = true; }
             chosen.held = match the_types_meet_with_holes(&chosen.held, &of) { Some(__nikaia_value) => __nikaia_value, None => return None };
             match self.place_of_an_arm(world, leaf, &ty) {
-                CheckArmPlace::View => { chosen.views += 1; },
+                CheckArmPlace::View => { chosen.a_view = true; },
                 CheckArmPlace::Stands => { chosen.places.push(leaf); },
                 CheckArmPlace::Stays => {
-                    chosen.stays += 1;
+                    chosen.a_stay = true;
                     chosen.places.push(leaf);
                 },
                 CheckArmPlace::Own => { chosen.made.push(leaf); },
@@ -792,9 +792,9 @@ impl CheckState {
     pub(crate) fn lent_choice_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, keeps: bool) -> Option<Ty> {
         let chosen = match self.chosen_arms(world, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if chosen.places.is_empty() && (chosen.nulls.is_empty() || chosen.made.is_empty()) { return None; }
-        if chosen.stays == 0 && chosen.views == 0 { return None; }
-        let whole = chosen.options > 0 && chosen.plain == 0 && chosen.views == 0;
-        if chosen.options > 0 && !whole || chosen.text && !whole { return None; }
+        if !chosen.a_stay && !chosen.a_view { return None; }
+        let whole = chosen.an_option && !chosen.a_plain && !chosen.a_view;
+        if chosen.an_option && !whole || chosen.text && !whole { return None; }
         for place in chosen.places.iter() {
             let place = *place;
             if keeps && self.changes_what_it_names(&nikaia_std::index::or(self.rooted_at(world, place), || "".into())) { return None; }
@@ -822,8 +822,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn lent_choice_read(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, reads: bool) -> Option<Ty> {
         let chosen = match self.chosen_arms(world, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if chosen.options > 0 || !chosen.nulls.is_empty() || chosen.places.is_empty() { return None; }
-        if chosen.stays == 0 && chosen.views == 0 && !reads { return None; }
+        if chosen.an_option || !chosen.nulls.is_empty() || chosen.places.is_empty() { return None; }
+        if !chosen.a_stay && !chosen.a_view && !reads { return None; }
         let view = match a_view_of_type(&chosen.held) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for place in chosen.places.iter() {
             let place = *place;
@@ -831,7 +831,7 @@ impl CheckState {
         }
         self.arms_agree(world, value);
         if chosen.made.is_empty() {
-            if chosen.text && chosen.views > 0 { self.literals_stay_views(world, value); }
+            if chosen.text && chosen.a_view { self.literals_stay_views(world, value); }
             return Some(view);
         }
         if chosen.text {
@@ -858,7 +858,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn lent_choice_opened(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         let chosen = match self.chosen_arms(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if chosen.stays == 0 || chosen.plain > 0 || chosen.views > 0 || !chosen.made.is_empty() { return false; }
+        if !chosen.a_stay || chosen.a_plain || chosen.a_view || !chosen.made.is_empty() { return false; }
         for place in chosen.places.iter() {
             let place = *place;
             self.facts.lent_reads.insert(node_key(place));
@@ -873,7 +873,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn changing_choice_bound(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
         let chosen = match self.chosen_arms(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if chosen.stays == 0 || chosen.text || chosen.views > 0 || !chosen.nulls.is_empty() || !chosen.made.is_empty() { return false; }
+        if !chosen.a_stay || chosen.text || chosen.a_view || !chosen.nulls.is_empty() || !chosen.made.is_empty() { return false; }
         for place in chosen.places.iter() {
             let place = *place;
             let root = match self.rooted_at(world, place) { Some(__nikaia_value) => __nikaia_value, None => return false };
