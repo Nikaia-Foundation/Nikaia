@@ -165,7 +165,34 @@ pub fn throws_places(
 		graph.direct.insert(key.clone(), set)
 	}
 	supervised_place(own, library, places, graph)
+	trait_methods(own, graph)
 	return places
+}
+
+/// **A trait's method throws the fatal errors its implementations here do**
+/// (ADR-345 D2, #5904), beside the `?` that stands for the rest: it reaches
+/// them as a `catch` that names nothing would, so a `catch` over a call
+/// through a bound lets them pass, and so does one over its caller.
+fn trait_methods(own: ref Ledger, mut graph: ThrowsGraph) {
+	for (name, methods) in own.traits {
+		for method in methods {
+			let key = f"{name}::{method}"
+			let contract = own.functions.get(key) ?? continue
+			if contract.fails_with.is_empty() {
+				continue
+			}
+			let mut answers: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+			for target in own.implementations.get(name)?.clone() ?? collections::BTreeSet() {
+				answers.insert(f"{target}::{method}", collections::BTreeSet())
+			}
+			// A dependency's trait brings what its own ledger says.
+			let mut itself: collections::BTreeSet[String] = collections::BTreeSet()
+			itself.extend(contract.fails_with.clone())
+			graph.direct.insert(key.clone(), itself)
+			graph.calls.insert(key.clone(), collections::BTreeSet())
+			graph.fatal_calls.insert(key, answers)
+		}
+	}
 }
 
 /// **`supervisor::run` throws its children's fatal errors themselves**

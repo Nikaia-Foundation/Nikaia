@@ -4141,6 +4141,10 @@ let m = run() catch {
 }
 ```
 
+A call through a bound (4.7) runs an implementation the function does not
+name, and the rule holds there too: what passes is every fatal error the
+trait's implementations in the package throw.
+
 `process::exit(code)` throws `process::Exit(code)`, which is fatal
 (Part III 17.1). At the end of `main` it ends the program with `code`; every
 other error that leaves `main` ends it with `1` (Part III A.2).

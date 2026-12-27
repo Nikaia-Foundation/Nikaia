@@ -92,12 +92,33 @@ pub fn throws_places(own: &Ledger, library: &Ledger, stored: &mut collections::B
         graph.direct.insert(nikaia_std::block::Text::from(key.to_string()), set);
     }
     supervised_place(own, library, &mut places, graph);
+    trait_methods(own, graph);
     places
 }
 
+pub(crate) fn trait_methods(own: &Ledger, graph: &mut ThrowsGraph) {
+    for (name, methods) in own.traits.iter() {
+        for method in methods.iter() {
+            let key = format!("{}::{}", name, method);
+            let contract = match own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if contract.fails_with.is_empty() { continue; }
+            let mut answers: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+            for target in nikaia_std::index::or(match own.implementations.get(nikaia_std::index::as_text(&name)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || collections::BTreeSet::new().into()) { answers.insert(format!("{}::{}", target, method), collections::BTreeSet::new()); }
+            let mut itself: collections::BTreeSet<String> = collections::BTreeSet::new();
+            itself.extend(contract.fails_with.iter().cloned());
+            graph.direct.insert(nikaia_std::block::Text::from(key.to_string()), itself);
+            graph.calls.insert(nikaia_std::block::Text::from(key.to_string()), collections::BTreeSet::new());
+            graph.fatal_calls.insert(key, answers);
+        }
+    }
+}
+
 pub(crate) fn supervised_place(own: &Ledger, library: &Ledger, places: &mut collections::BTreeSet<String>, graph: &mut ThrowsGraph) {
-    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple7719| {
-        let (name, contract) = __nikaia_tuple7719;
+    let unseen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple8909| {
+        let (name, contract) = __nikaia_tuple8909;
         takes_an_unseen_child(own, name, contract)
     }) { __nikaia_found = true; break; } } __nikaia_found } } });
     if !unseen && !places.contains(nikaia_std::index::as_text(&CHILD_BODY)) { return; }
