@@ -5491,6 +5491,116 @@ fn vc_used_after(
 	return null
 }
 
+/// What the statements after a point do first with the value a name holds.
+enum VcNext {
+	/// They neither read it nor give the name a new one.
+	Nothing,
+	/// They read it.
+	Read,
+	/// They give the name a new value whole; the old one is read no more.
+	Replaced,
+}
+
+/// The first statement from `from` on that reads the value `name` holds now.
+/// `whole`: a `v = other` gives the name a new value, so what follows reads
+/// that one; through a `ref mut` or a pointer it writes into what is viewed.
+fn vc_read_after(
+	block: ref Block,
+	from: i64,
+	name: String,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> (Span?, bool) {
+	if !whole {
+		return (vc_used_after(block, from, name, ask, holes_of), false)
+	}
+	for k in from..<block.stmts.len() {
+		match vc_next_in(block.stmts[k].node, name, ask, holes_of) {
+			VcNext::Read => return (block.stmts[k].span.clone(), false),
+			VcNext::Replaced => return (null, true),
+			VcNext::Nothing => {}
+		}
+		if vc_lets_name(block.stmts[k].node, name, ask) {
+			return (null, false)
+		}
+	}
+	return (null, false)
+}
+
+/// Whether `stmt` is a `let` of `name`: what follows reads that one.
+fn vc_lets_name(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
+	return match stmt {
+		Stmt::Let { names, .. } => names.iter().any(fn(bound) { ask.names.resolve(bound) == name }),
+		else => false,
+	}
+}
+
+/// What one statement does first with the value `name` holds. An `if` is
+/// followed into its branches: it replaces the value where both do.
+fn vc_next_in(
+	stmt: ref Stmt,
+	name: String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> VcNext {
+	if !vc_mentions_stmt(stmt, name, ask, holes_of) {
+		return VcNext::Nothing
+	}
+	return match stmt {
+		Stmt::Assign { target, op, value, .. } => {
+			let itself = match target {
+				Expr::Variable(symbol, _) => ask.names.resolve(symbol) == name,
+				else => false,
+			}
+			if itself && op == null && !vc_mentions_in(value, name, ask, holes_of) {
+				VcNext::Replaced
+			} else {
+				VcNext::Read
+			}
+		}
+		Stmt::Expr(expr) => match expr {
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				if vc_mentions_in(cond, name, ask, holes_of) {
+					return VcNext::Read
+				}
+				let (read, replaced) = vc_read_after(then_branch, 0, name, true, ask, holes_of)
+				if read != null {
+					return VcNext::Read
+				}
+				let other = else_branch ?? return VcNext::Nothing
+				let (read_there, replaced_there) = vc_read_after(other, 0, name, true, ask, holes_of)
+				if read_there != null {
+					return VcNext::Read
+				}
+				if replaced && replaced_there { VcNext::Replaced } else { VcNext::Nothing }
+			}
+			else => VcNext::Read,
+		}
+		else => VcNext::Read,
+	}
+}
+
+/// Whether `expr` names `name`, in the blocks it holds too.
+fn vc_mentions_in(
+	expr: ref Expr,
+	name: String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	if expr_names_name(expr, name, ask.names, holes_of) {
+		return true
+	}
+	for inner in check_visit_expr_blocks(expr) {
+		for each in inner.stmts {
+			if vc_mentions_stmt(each.node, name, ask, holes_of) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 fn vc_block(
 	block: ref Block,
 	outer: ref Vec[VcView],
@@ -6008,7 +6118,9 @@ fn vc_block_from(
 			let name = views[v].name.clone()
 			if !views[v].lent_only {
 				let around = if v < own_from && !leaves { outer[v].used?.clone() } else { null }
-				views[v].used = vc_used_after(block, j + 1, name, ask, holes_of) ?? around
+				let whole = !views[v].exclusive && !views[v].pointer
+				let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
+				views[v].used = if replaced { null } else { read ?? around }
 			}
 		}
 		let looping = match stmt.node {

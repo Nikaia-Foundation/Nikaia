@@ -1,0 +1,31 @@
+// **A variable that gets a new value before it is read again no longer reads
+// what it viewed** (Part of #4980): the list may take the row, because the
+// next `if` gives `v` another view in both of its ways first.
+
+struct RowNvb {
+	name: String,
+	n: i64,
+}
+
+struct ViewNvb {
+	row: ref RowNvb,
+}
+
+fn main() throws {
+	let first = RowNvb { name: f"a{1}", n: 1 }
+	let second = RowNvb { name: f"b{1}", n: 2 }
+	let mut v = ViewNvb { row: first }
+	let mut kept: Vec[RowNvb] = []
+	if v.row.n == 1 {
+		let own = RowNvb { name: f"c{1}", n: 3 }
+		v = ViewNvb { row: own }
+		println(v.row.name)
+		kept.push(own)
+	}
+	if kept.len() == 1 {
+		v = ViewNvb { row: second }
+	} else {
+		v = ViewNvb { row: first }
+	}
+	println(f"{v.row.name} {kept[0].name}")
+}
