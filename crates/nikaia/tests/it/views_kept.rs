@@ -99,7 +99,7 @@ fn a_subject_declared_in_another_file_is_known_from_the_ledger() {
         &own,
         &library,
         &std::collections::BTreeSet::new(),
-        &nikaia::testing::check::Newly::default(),
+        &nikaia::testing::check::Newly::new(),
         &nikaia::testing::assets::Reads::none(),
     );
     let refused: Vec<&nikaia::testing::check::Finding> = checked

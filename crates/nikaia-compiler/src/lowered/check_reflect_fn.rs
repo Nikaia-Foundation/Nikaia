@@ -662,7 +662,7 @@ pub(crate) fn check_fn_result_turns(state: &CheckState, words: &winnow_grammar::
         Item::Fn { body, .. } => body,
         _ => return out,
     };
-    let walks = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { check_fn_asks_result(words, expr, walker) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let walks = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { check_fn_asks_result(words, expr, walker) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     let result = check_fn_result_of(state, on);
     if !walks || nikaia_std::index::or(match state.facts.type_kinds.get(nikaia_std::index::as_text(&result)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),

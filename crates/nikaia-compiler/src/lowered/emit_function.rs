@@ -176,6 +176,11 @@ pub(crate) fn emit_store_place(stores: &[EmitPair], name: &str) -> bool {
     false
 }
 
+pub(crate) fn emit_a_lock(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    let name = emit_text(world, ty.name);
+    name == "Locked" || name == "SharedMut"
+}
+
 pub(crate) fn emit_is_elided(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Elided) }
 
 pub(crate) fn emit_is_named(lifetimes: &EmitLifetimes) -> bool { matches!(lifetimes, EmitLifetimes::Named) }
@@ -882,6 +887,8 @@ impl EmitState {
                     if through && source_kept { how = EmitLifetimes::WithinKept; }
                     if nested && (ty.is_view || reference == "&") { how = EmitLifetimes::Inner; }
                     if !changes && (read_only || ty.is_view) && (emit_store_source(&stores, &pname) || carries_input.contains(nikaia_std::index::as_text(&pname))) && viewed_only.contains(nikaia_std::index::as_text(&pname)) && !loaned.contains(nikaia_std::index::as_text(&pname)) && !is_source { how = EmitLifetimes::Inner; }
+                    let holds_alone = !changes && ty.is_view && !is_source && !loaned.contains(nikaia_std::index::as_text(&pname)) && (emit_store_place(&stores, &pname) || viewed_only.contains(nikaia_std::index::as_text(&pname)) && emit_store_source(&stores, &pname) && emit_a_lock(world, &ty));
+                    if holds_alone { how = EmitLifetimes::Named; }
                     if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }
                     let mut spelled: String = String::from("");
                     if *unsafe { nikaia_std::proven::read(&lengths, (k) as usize) } != "" || *unsafe { nikaia_std::proven::read(&runs, (k) as usize) } {
@@ -910,6 +917,7 @@ impl EmitState {
                             }
                         }
                         if reference == "" && (spelled.starts_with("&'a Vec<") || spelled.starts_with("&'a [")) && !walk.kept_by_trait.contains(nikaia_std::index::as_text(&pname)) && emit_stores_its_elements(world, &args, &stores, each) { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
+                        if holds_alone && spelled.starts_with("&'a ") { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
                         if elements_at.contains(&k) && spelled.starts_with("&'r ") { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'r "), || "").to_string())); }
                         if on_a_cycle && runs && reference.starts_with('&') && !reference.starts_with("&mut") && (spelled.starts_with("impl ::core::ops::Fn(") || spelled.starts_with("impl for<")) {
                             let bound = nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string());
