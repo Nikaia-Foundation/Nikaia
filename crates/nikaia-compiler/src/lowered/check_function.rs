@@ -1280,7 +1280,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         if !arg.mutable { local.without_mut = Some(CheckImmutable { at: Span { start: arg.span.start, end: arg.span.end }, kind: CheckKind::Parameter, over: String::from("") }); }
         local.changing = arg.mutable;
         if arg.mutable {
-            let copied = !local.ty.is_a_view() && copies_plainly(&local.ty);
+            let copied = !local.ty.is_a_view() && copies_plainly(&local.ty) && !a_run_parameter(&local.ty);
             state.facts.mut_parameters.insert(id, copied);
         }
         let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
@@ -1632,7 +1632,6 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         if last.is_some() {
             let value: &Expr = match last { Some(__nikaia_value) => __nikaia_value, None => return };
             state.leaves_given_out(world, value, "handed back to the caller");
-            check_core_kept_values(state, world, nikaia_std::index::or(expected.as_ref(), || &Ty::Unknown), value, &nikaia_std::index::or(check_function_last_span(body), || at.clone()));
         }
     }
     let outer_value = state.flow.tail_value;
@@ -2190,10 +2189,11 @@ pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
                 let called = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let own = file.text(called);
                 if !is_public || generics.is_empty() { continue; }
-                let parameter: String = match match check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&own)) {
+                let __nikaia_held_0 = check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&own)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }, || "".into())).get(0) {
+                }, || "".into()));
+                let parameter: String = match match __nikaia_held_0.get(0) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };

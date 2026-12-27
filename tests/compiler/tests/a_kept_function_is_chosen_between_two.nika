@@ -1,0 +1,22 @@
+// A function that is kept is chosen between two lambdas, two names, or one of each, also where it throws.
+struct Held {
+	f: fn(i64) -> i64 sync,
+}
+
+fn one_more(x: i64) -> i64 sync {
+	return x + 1
+}
+
+fn two_more(x: i64) -> i64 sync {
+	return x + 2
+}
+
+fn main() throws {
+	let n = 3
+	let f: fn(i64) -> i64 sync = if n > 2 { fn(x) { x + 1 } } else { fn(x) { x + 2 } }
+	let g: fn(i64) -> i64 sync = if n > 5 { one_more } else { two_more }
+	let h: fn(i64) -> i64 sync = if n > 2 { one_more } else { fn(x) { x + 2 } }
+	let t: fn(i64) -> i64 sync throws = if n > 2 { fn(x) { x + 4 } } else { fn(x) { x + 5 } }
+	let held = Held { f: if n > 5 { one_more } else { two_more } }
+	println(f"{f(1)} {g(1)} {h(1)} {t(1)} {held.f(1)}")
+}

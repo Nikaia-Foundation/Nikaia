@@ -1,0 +1,37 @@
+// `Self::m` in an `impl` is the `m` of the impl's type (#4679), called, in an
+// f-string's hole and named as a value alike.
+
+struct O { n: i64 }
+
+impl O {
+	fn twice(n: i64) -> i64 {
+		return n * 2
+	}
+	fn more(self, by: i64) -> i64 {
+		return self.n + by
+	}
+	fn called(self) -> i64 {
+		return Self::twice(self.n)
+	}
+	fn shown(self) -> String {
+		return f"<{Self::twice(self.n)}>"
+	}
+	fn handed(self) -> i64 {
+		return run(Self::twice, self.n) + on(Self::more)
+	}
+}
+
+fn run(f: fn(i64) -> i64, n: i64) -> i64 {
+	return f(n)
+}
+
+fn on(f: fn(ref O, i64) -> i64) -> i64 {
+	return f(O { n: 100 }, 1)
+}
+
+fn main() throws {
+	let o = O { n: 4 }
+	println(o.called())
+	println(o.shown())
+	println(o.handed())
+}

@@ -867,6 +867,9 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	// it is stored (#3248), as `P { f: g }` does.
 	if value == null {
 		check_core_a_kept_shorthand(state, world, host, want, field, span)
+		// **Under a second name of a function value it reads the first**
+		// (#5290).
+		state.a_code_alias_read(field, key)
 	}
 	// **A field holds what it is given** (ADR-collections-v4 D39), unless it is declared
 	// a view.
@@ -1154,10 +1157,9 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	}
 	if check_core_places_a_closure(init.value) || made_here {
 		state.flow.lambda_expected = expected
-	}
-	if init.value != null {
-		let v: ref Expr = init.value ?? return true
-		check_core_kept_choice(state, world, field_ty, v, span)
+	} else if init.value != null {
+		let made: ref Expr = init.value ?? return true
+		check_core_code_wanted(state, world, made, field_ty)
 	}
 	let mut given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
@@ -1515,7 +1517,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 		let v: ref Expr = init.value ?? return
 		for held in declared {
 			if held.name == field {
-				check_core_kept_choice(state, world, held.ty, v, span)
+				check_core_code_wanted(state, world, v, held.ty)
 			}
 		}
 	}

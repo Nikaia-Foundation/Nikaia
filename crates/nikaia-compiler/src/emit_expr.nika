@@ -122,6 +122,35 @@ impl EmitState {
 			walk.unbuilt = around
 			return
 		}
+		// **A choice of function values is written in the type it is kept as**
+		// (Part I 5.3, #4910): each arm is a closure of its own type, and the
+		// `let` is where they become the one shared value.
+		if walk.choosing != at && self.facts.code_choices.contains_key(at) {
+			let kept = match self.facts.code_choices.get(at) {
+				null => null,
+				code => type_of_ty(world.words, code),
+			}
+			let around = walk.choosing
+			walk.choosing = at
+			if kept == null {
+				self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			} else {
+				let into: Type = kept ?? return
+				let written = self.emit_core_ty(
+					world,
+					walk,
+					host.crossings_are_possible(),
+					host.overlaps_user_code(),
+					into,
+					EmitLifetimes::Elided,
+				)
+				out.push(f"{{ let __nikaia_code: {written} = ")
+				self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+				out.push("; __nikaia_code }")
+			}
+			walk.choosing = around
+			return
+		}
 		// **A chain over a plain sequence joined by an `if`, a `match` or a
 		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
 		let variant: String? = walk.plain_variants.remove(at)
@@ -553,7 +582,7 @@ impl EmitState {
 				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
 			}
 			if breaks {
-				self.emit_expr_break_close(out, flow)
+				self.emit_expr_break_close(out, flow, false)
 			} else {
 				out.push("?")
 			}
@@ -567,7 +596,7 @@ impl EmitState {
 			out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }")
 		}
 		if breaks {
-			self.emit_expr_break_close(out, flow)
+			self.emit_expr_break_close(out, flow, false)
 		} else {
 			out.push("?")
 		}
@@ -701,9 +730,17 @@ impl EmitState {
 	}
 
 	/// The end of a call that leaves to the labelled block the `catch` opened
-	/// (`emit_core_try_catch`) with its error.
-	fn emit_expr_break_close(ref self, mut out: EmitOut, flow: EmitFlow) sync {
+	/// (`emit_core_try_catch`) with its error. `held` says the failure is a box
+	/// no later pause may hold (`emit_call_holds_a_box`, #5286): the call's
+	/// result ends in the arm of a `match` around this one then.
+	fn emit_expr_break_close(ref self, mut out: EmitOut, flow: EmitFlow, held: bool) sync {
+		if held {
+			out.push(" { __nikaia_result => match __nikaia_result")
+		}
 		out.push(f" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{flow.breaks_to} Err(error.into()) }}")
+		if held {
+			out.push(" }")
+		}
 	}
 
 	/// `emit_expr_as_written`, past the copy of a text's bytes: the dispatch.
@@ -730,6 +767,10 @@ impl EmitState {
 						&& !self.emit_stmt_a_kept_name(world, walk, node) {
 						out.push("&")
 					}
+					let copied = self.facts.copied_method_results.contains(at)
+					if copied {
+						out.push("::core::clone::Clone::clone(")
+					}
 					let outer = out.postfix_at
 					out.postfix_at = out.buf.bytes.len()
 					let outer_call = walk.calling
@@ -750,6 +791,9 @@ impl EmitState {
 					)
 					walk.calling = outer_call
 					out.postfix_at = outer
+					if copied {
+						out.push(")")
+					}
 					if self.facts.never_values.contains(at) {
 						out.push(".absurd()")
 					}
@@ -1232,6 +1276,7 @@ impl EmitState {
 			),
 			Expr::Call { func, args, config, .. } => {
 				let breaks = self.emit_expr_breaks_out(world, node, flow)
+				let held = breaks && self.emit_call_holds_a_box(world, walk, host, node)
 				if breaks {
 					out.push("match ")
 				}
@@ -1262,7 +1307,7 @@ impl EmitState {
 					out.push(".absurd()")
 				}
 				if breaks {
-					self.emit_expr_break_close(out, flow)
+					self.emit_expr_break_close(out, flow, held)
 				}
 			},
 			// **A `?.` after a value that cannot be absent is the plain call**
@@ -2035,7 +2080,11 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let breaks = self.emit_expr_breaks_out(world, node, flow)
-		if breaks {
+		let held = breaks && self.emit_call_holds_a_box(world, walk, host, node)
+		let headed = breaks && emit_flow_struct_headed(receiver)
+		if headed {
+			out.push("match (")
+		} else if breaks {
 			out.push("match ")
 		}
 		self.emit_core_method_arm(
@@ -2052,8 +2101,11 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		if headed {
+			out.push(")")
+		}
 		if breaks {
-			self.emit_expr_break_close(out, flow)
+			self.emit_expr_break_close(out, flow, held)
 		}
 	}
 
@@ -2189,11 +2241,22 @@ impl EmitState {
 				else => {},
 			},
 		}
-		let text = emit_text(world, name)
+		let text = self.emit_code_name(world, name, node)
 		if self.facts.shadowing_reads.contains(node_key(node)) {
 			return emit_local_name(self.facts.comptime_names, text)
 		}
 		return escaped_name(text)
+	}
+
+	/// The name a read is written with: the code's own where the name read is
+	/// a second name of it (`let g = f`, #5290).
+	fn emit_code_name(
+		ref self,
+		world: ref EmitWorld,
+		name: winnow_grammar::Symbol,
+		node: ref Expr,
+	) -> String {
+		return self.facts.code_alias_reads.get(node_key(node))?.clone() ?? emit_text(world, name)
 	}
 
 	/// **A named function, or a method named by its path, where a function

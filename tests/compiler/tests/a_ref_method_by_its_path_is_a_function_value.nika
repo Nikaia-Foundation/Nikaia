@@ -1,0 +1,13 @@
+// Known defect: A ref method handed to a fn(ref T, ..) parameter is an internal compiler error (#4911)
+
+struct Point { y: i64 }
+impl Point {
+	fn plus(ref self, n: i64) -> i64 { return self.y + n }
+}
+fn apply(f: fn(ref Point, i64) -> i64) -> i64 {
+	let p = Point { y: 1000 }
+	return f(p, 100)
+}
+fn main() throws {
+	println(apply(Point::plus))
+}

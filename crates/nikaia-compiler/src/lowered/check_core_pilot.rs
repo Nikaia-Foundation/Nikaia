@@ -211,14 +211,14 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
         let text_format = key.contains("::") && check_attributes_grammar_text(world, { let __nikaia_at = (nikaia_std::index::or(nikaia_std::text::find_first(&key, &"::").as_ref().map(|__nikaia_it| __nikaia_it.start), || key.start().into())).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } });
         let over_bytes = a_bytes && !text_format;
         let over_text = check_core_grammar_a_text(&given) || a_bytes && text_format;
-        let over_connection = match given.owned() {
+        let over_connection = (match given.owned() {
             Ty::Named { ref name, args: ref inner, .. } => name == "net::Stream" && inner.is_empty(),
             _ => false,
-        } && grammar_a_stream_entry_named(world, key);
-        let over_stream = match given.owned() {
+        }) && grammar_a_stream_entry_named(world, key);
+        let over_stream = (match given.owned() {
             Ty::Named { ref name, args: ref inner, .. } => (name == "io::Stream" || name == "Stream") && inner.is_empty(),
             _ => false,
-        } && grammar_a_stream_entry_named(world, key) || over_connection;
+        }) && grammar_a_stream_entry_named(world, key) || over_connection;
         if over_stream {
             state.facts.stream_entries.insert(id_of(arg) as i64);
             match state.grammar_viewing_label(world, host, key, span) {

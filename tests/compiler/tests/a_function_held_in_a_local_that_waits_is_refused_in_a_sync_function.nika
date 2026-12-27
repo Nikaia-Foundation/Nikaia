@@ -1,0 +1,21 @@
+// The refusal names the function the local holds.
+use std::time
+
+fn slow(n: i64) -> i64 {
+	time::sleep(1.millis())
+	n + 1
+}
+
+fn held(n: i64) -> i64 sync {
+	let step = slow
+	step(n)
+}
+
+fn rebound(n: i64) -> i64 sync {
+	let mut step = slow
+	step(n)
+}
+
+fn main() throws {
+	println(f"{held(1)} {rebound(1)}")
+}
