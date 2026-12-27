@@ -354,6 +354,22 @@ pub struct CheckFlow {
 	pub lambda_views: Vec[Ty],
 	/// The scope frame of each such lambda's parameters, beside `lambda_views`.
 	pub lambda_frames: Vec[i64],
+	/// **What the lambda being walked made** (#5489): the expressions, by node,
+	/// whose value is made in its body, and the names bound to one, by binding.
+	pub made_here: collections::BTreeSet[i64],
+	pub made_names: collections::BTreeSet[i64],
+	/// The views into such a value, by node with their types, and the names
+	/// bound to one.
+	pub made_views: collections::BTreeMap[i64, Ty],
+	pub made_view_names: collections::BTreeSet[i64],
+	/// The walks among them that only hold what they walk: their items are
+	/// from elsewhere (`map` over it to a captured value).
+	pub made_walks: collections::BTreeSet[i64],
+	/// The values refused for handing one back, by node.
+	pub made_refused: collections::BTreeSet[i64],
+	/// The described call checked last in a lambda, by node: whether its
+	/// result views an argument, and one that is made there.
+	pub call_points: (i64, bool, bool),
 	/// Set where a lambda's last value is lent as the view it was asked for
 	/// (#4365): its result is that view.
 	pub lambda_lent_tail: bool,
@@ -1070,6 +1086,13 @@ impl CheckFlow {
 			views_wanted: null,
 			lambda_views: Vec(),
 			lambda_frames: Vec(),
+			made_here: collections::BTreeSet(),
+			made_names: collections::BTreeSet(),
+			made_views: collections::BTreeMap(),
+			made_view_names: collections::BTreeSet(),
+			made_walks: collections::BTreeSet(),
+			made_refused: collections::BTreeSet(),
+			call_points: (-1, false, false),
 			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),

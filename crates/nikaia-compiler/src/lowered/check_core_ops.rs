@@ -1623,6 +1623,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || Ty::Unknown);
+    if !check_core_ops_hands_back_nothing((declared).as_ref()) { state.a_lambda_hands_back_a_view_of_its_own(world, body, span); }
     state.a_lambda_hands_back_text_it_does_not_own(world, &place, params, body, &tail, span);
     state.a_lambdas_result_is_its_types(world, &place, body, &tail, span);
     state.flow.lambda_tail = Some(tail.clone());

@@ -262,6 +262,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                         let place: Option<Ty> = Some(code.clone());
                         check_core_ops_lambda_tail_wrapped(state, world, host, (place).as_ref(), &came_to, body);
                     }
+                    if result.is_some() { state.a_lambda_hands_back_a_view_of_its_own(world, body, span); }
                     if declared_here || keeps {
                         state.a_lambda_hands_back_text_it_does_not_own(world, &code, params, body, &came_to, span);
                         state.a_lambdas_result_is_its_types(world, &code, body, &came_to, span);
@@ -730,6 +731,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }
+    state.a_lambda_hands_back_a_view_of_its_own(world, body, span);
     Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![Ty::Unknown], view: false }
 }
 

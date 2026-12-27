@@ -495,7 +495,7 @@ fn check_core_leaves_a_deep_element_handed_back[H: CheckHost](
 		written_expression(world.words, element),
 		what,
 		part,
-		false,
+		check_reference_nullable(ty),
 		check_span_at(world, value, span),
 	)
 }

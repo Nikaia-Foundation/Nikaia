@@ -6893,6 +6893,7 @@ fn check_core_stmt_for[H: CheckHost](
 	// (ADR-text-positions-v3 D9, #2523).
 	check_pos_loop_renews(state, world, body)
 	state.scope.push(frame)
+	state.a_made_walk(world, bindings, iter)
 	// **The element of a `for mut` is only borrowed from its list** (D5): a part
 	// of it handed to something that keeps it is `NK1131`, as out of a `let`
 	// over a place (`lent_lets`); the emitter still lends it as a `&mut`.
@@ -8286,6 +8287,7 @@ fn check_core_block[H: CheckHost](
 			state.flow.async_group_frame = state.scope.len() as i64 - 1
 		}
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
+		state.a_made_let(world, stmt.node)
 		match stmt.node {
 			Stmt::Let { names, shape, mutable, .. } => if mutable
 				&& names.len() == 1
