@@ -1447,7 +1447,7 @@ impl CheckState {
             _ => read,
         };
         if !check_core_life_scalar(held) { return; }
-        let site = match handed_copy_read(world, base, &self.flow.hand_backs.candidates) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let site = match handed_copy_read(world, base, &self.flow.hand_backs.candidates, false) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.flow.hand_backs.read_only.insert(site);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1468,7 +1468,7 @@ impl CheckState {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
             _ => bound,
         };
-        let place = match handed_copy_argument(world, call, &self.flow.hand_backs.candidates) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let place = match handed_copy_argument(world, call, &self.flow.hand_backs.candidates, false) { Some(__nikaia_value) => __nikaia_value, None => return };
         let root: String = match place_clone_root(world, place) { Some(__nikaia_value) => __nikaia_value, None => return };
         let path = nikaia_std::index::or(dotted_path(world, place), || "".into());
         if held_type.is_a_view() || clone_holds_a_view(held_type) || clone_of_the_unknown(held_type) || !self.takes_away(world, held_type) { return; }
@@ -1914,7 +1914,7 @@ pub(crate) fn clone_deleted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, call: &'r Expr, candidates: &'r collections::BTreeMap<String, i64>) -> Option<&'r Expr> {
+pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, call: &'r Expr, candidates: &'r collections::BTreeMap<String, i64>, at_once: bool) -> Option<&'r Expr> {
     match call {
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); match func {
             Expr::Variable(symbol, _) => {
@@ -1922,7 +1922,7 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
                 if !config.is_empty() { return None; }
                 let at = match candidates.get(nikaia_std::index::as_text(&(world.words.resolve(symbol)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
                 let given = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                if place_clone_root(world, given).is_none() { return None; }
+                if !lives_past_the_call(world, given, at_once) { return None; }
                 return Some(given);
             },
             _ => return None,
@@ -1932,7 +1932,7 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             if !config.is_empty() || candidates.is_empty() { return None; }
             let at = match candidates.get(nikaia_std::index::as_text(&(format!(".{}", world.words.resolve(method))))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
             let given = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if place_clone_root(world, given).is_none() { return None; }
+            if !lives_past_the_call(world, given, at_once) { return None; }
             return Some(given);
         },
         _ => return None,
@@ -1941,22 +1941,26 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn lives_past_the_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, at_once: bool) -> bool { place_clone_root(world, given).is_some() || at_once && clone_of_a_made_value(world, given) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn a_fallback_of_a_literal(fallback: &Expr) -> bool { matches!(fallback, Expr::LitStr { .. } | Expr::LitInt { .. } | Expr::LitBool(_, _)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn handed_copy_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr, candidates: &collections::BTreeMap<String, i64>) -> Option<i64> {
+pub(crate) fn handed_copy_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr, candidates: &collections::BTreeMap<String, i64>, at_once: bool) -> Option<i64> {
     match read {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); handed_copy_read(world, base, candidates) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); handed_copy_read(world, base, candidates) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); handed_copy_read(world, base, candidates, at_once) },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); handed_copy_read(world, base, candidates, at_once) },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             if !a_fallback_of_a_literal(fallback) { return None; }
-            handed_copy_read(world, value, candidates)
+            handed_copy_read(world, value, candidates, at_once)
         },
         Expr::Call { id, .. } | Expr::MethodCall { id, .. } => {
             let id = *id;
-            if handed_copy_argument(world, read, candidates).is_none() { return None; }
+            if handed_copy_argument(world, read, candidates, at_once).is_none() { return None; }
             Some(id.get() as i64)
         },
         _ => None,
@@ -1966,25 +1970,29 @@ pub(crate) fn handed_copy_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn handed_copy_read_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, read: &Expr, candidates: &collections::BTreeMap<String, i64>) -> Option<i64> {
-    let site = match handed_copy_read(world, read, candidates) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let site = match handed_copy_read(world, read, candidates, true) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let inside = visited_in_expr(whole);
     let mut lent: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut before: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for inner in inside.iter() {
+        let inner = *inner;
+        if (id_of(inner) as i64) != site { continue; }
+        let argument = match handed_copy_argument(world, inner, candidates, true) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        match place_clone_root(world, argument) {
+            None => { names_in(argument, world.words, &mut lent); },
+            Some(root) => { lent.insert(root); },
+        }
+        for part in visited_in_expr(argument) { before.insert(id_of(part) as i64); }
+    }
     let mut given: collections::BTreeSet<String> = collections::BTreeSet::new();
     for inner in inside.iter() {
         let inner = *inner;
-        if id_of(inner) == id_of(whole) { continue; }
+        if id_of(inner) == id_of(whole) || before.contains(&(id_of(inner) as i64)) { continue; }
         match inner {
-            Expr::Call { args, id, .. } => {
-                let id = *id;
-                let argument = handed_copy_argument(world, inner, candidates);
-                if (id.get() as i64) == site { lent.insert(match place_clone_root(world, match argument { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-                if argument.is_none() { for arg in args.iter() { names_in(arg, world.words, &mut given); } }
-            },
-            Expr::MethodCall { receiver, args, id, .. } => {
-                let receiver = nikaia_std::boxed::open(receiver); let id = *id;
-                let argument = handed_copy_argument(world, inner, candidates);
-                if (id.get() as i64) == site { lent.insert(match place_clone_root(world, match argument { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-                if argument.is_none() {
+            Expr::Call { args, .. } => { if handed_copy_argument(world, inner, candidates, true).is_none() { for arg in args.iter() { names_in(arg, world.words, &mut given); } } },
+            Expr::MethodCall { receiver, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                if handed_copy_argument(world, inner, candidates, true).is_none() {
                     names_in(receiver, world.words, &mut given);
                     for arg in args.iter() { names_in(arg, world.words, &mut given); }
                 }
@@ -2016,7 +2024,7 @@ pub(crate) fn copies_read_at_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             if *op == BinaryOp::Eq || *op == BinaryOp::Ne {
                 match rhs {
                     Expr::LitNull(_) => {
-                        found.push(match handed_copy_read(world, lhs, candidates) { Some(__nikaia_value) => __nikaia_value, None => return found });
+                        found.push(match handed_copy_read(world, lhs, candidates, true) { Some(__nikaia_value) => __nikaia_value, None => return found });
                         return found;
                     },
                     _ => { },
@@ -2036,7 +2044,7 @@ pub(crate) fn copies_read_at_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 match ::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(symbol))) {
-                    "print" | "println" | "eprint" | "eprintln" => { found.reserve(args.iter().size_hint().0); for arg in args.iter() { found.push(match handed_copy_read(world, arg, candidates) { Some(__nikaia_value) => __nikaia_value, None => continue }); } },
+                    "print" | "println" | "eprint" | "eprintln" => { found.reserve(args.iter().size_hint().0); for arg in args.iter() { found.push(match handed_copy_read(world, arg, candidates, true) { Some(__nikaia_value) => __nikaia_value, None => continue }); } },
                     name => {
                         for at in 0..args.len() as i64 {
                             if !handed_only_to_read(world, name, args, at) { continue; }
@@ -2168,6 +2176,8 @@ pub(crate) fn clone_of_a_let(local: &CheckLocal) -> bool {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn clone_of_a_made_value(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     match value {
         Expr::Call { .. } => true,
