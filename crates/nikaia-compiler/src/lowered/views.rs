@@ -184,9 +184,17 @@ pub(crate) struct Here {
     pub(crate) ours_listed: Option<String>,
     pub(crate) backs: collections::BTreeSet<String>,
     pub(crate) places: collections::BTreeSet<String>,
-    pub(crate) made: Vec<(String, Ty)>,
+    pub(crate) made: Vec<(String, Ty, PartOf)>,
     pub(crate) handed: Vec<Ty>,
+    pub(crate) handed_from: Option<String>,
     pub(crate) found: Vec<(Span, Destination)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum PartOf {
+    Own,
+    Of(String),
+    Changed(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -540,7 +548,7 @@ pub(crate) fn scan(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, target: Option<&T
                 let mut here = Here { subject: match target {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
-                }, subject_fields: subject_fields.copy_owned(), declared: declared.copy_owned(), ours: if result_holds_view { text_of(asked, (ret_type).as_ref()) } else { None }, carriers, locals: collections::BTreeSet::new(), ours_listed: listed_struct(unit, asked, (ret_type).as_ref()), backs: collections::BTreeSet::new(), places: if result_holds_view { collections::BTreeSet::new() } else { places.copy_owned() }, made: vec![], handed: vec![], found: vec![] };
+                }, subject_fields: subject_fields.copy_owned(), declared: declared.copy_owned(), ours: if result_holds_view { text_of(asked, (ret_type).as_ref()) } else { None }, carriers, locals: collections::BTreeSet::new(), ours_listed: listed_struct(unit, asked, (ret_type).as_ref()), backs: collections::BTreeSet::new(), places: if result_holds_view { collections::BTreeSet::new() } else { places.copy_owned() }, made: vec![], handed: vec![], handed_from: None, found: vec![] };
                 walk_block(unit, asked, body, true, &mut *own_buffer, &mut here);
                 one_answer(asked, &here, param, Scanned { param: param_name, ty: written_type(asked.names, ty), function: nikaia_std::block::Text::from(function.to_string()), subject: match subject_name.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -708,13 +716,14 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }).as_deref(), block, i, names, value, here) { descend(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
-                note_let(asked, names, shape, (ty).as_ref(), value, here);
+                let part = a_part_bound(unit, asked, &here, value);
+                note_let(asked, names, shape, (ty).as_ref(), value, part, here);
             },
             Stmt::Comptime { name, value, .. } => {
                 let name = *name;
                 if mentions(unit, asked, &here, value) { here.carriers.insert(nikaia_std::block::Text::from(asked.names.resolve(name).to_string())); }
                 stores(unit, asked, value, &span, &mut &mut *own_buffer, here);
-                here.made.push((nikaia_std::block::Text::from(asked.names.resolve(name).to_string()), Ty::Unknown));
+                here.made.push((nikaia_std::block::Text::from(asked.names.resolve(name).to_string()), Ty::Unknown, PartOf::Own));
             },
             Stmt::Assign { target, value, .. } => {
                 if a_literal_set_into_a_place(asked, &here, target, value) {
@@ -725,7 +734,12 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                         match target {
                             Expr::Variable(name, _) => {
                                 let name = *name;
-                                here.carriers.insert(nikaia_std::block::Text::from(asked.names.resolve(name).to_string()));
+                                let set = asked.names.resolve(name);
+                                here.carriers.insert(nikaia_std::block::Text::from(set.to_string()));
+                                match a_part(&here, set) {
+                                    PartOf::Changed(ref field) => { field_of_subject(unit, asked, field, &span, here); },
+                                    _ => { },
+                                }
                             },
                             _ => { assigned(unit, asked, target, &span, here); },
                         }
@@ -746,7 +760,8 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                 }
                 stores(unit, asked, iter, &span, &mut &mut *own_buffer, here);
                 let around = here.made.len() as i64;
-                note_loop(asked, bindings, shape, iter, here);
+                let part = a_part_walked(unit, asked, &here, iter);
+                note_loop(asked, bindings, shape, iter, part, here);
                 walk_block(unit, asked, body, false, &mut &mut *own_buffer, here);
                 here.made.truncate(nikaia_std::count::of(around));
             },
@@ -889,26 +904,26 @@ pub(crate) fn views_a_local_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, o
     handed > 0 && result == literal
 }
 
-pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], ty: Option<&Type>, value: &Expr, here: &mut Here) {
+pub(crate) fn note_let(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], ty: Option<&Type>, value: &Expr, part: PartOf, here: &mut Here) {
     let bound = match ty {
         None => type_made(asked, &here, value),
         Some(written) => type_written(asked, written),
     };
-    note_bound(asked, names, shape, bound, here);
+    note_bound(asked, names, shape, bound, part, here);
 }
 
-pub(crate) fn note_loop(asked: &Asked<'_, '_, '_>, bindings: &[winnow_grammar::Symbol], shape: &[i64], iter: &Expr, here: &mut Here) { note_bound(asked, bindings, shape, type_walked(&type_made(asked, &here, iter)), here); }
+pub(crate) fn note_loop(asked: &Asked<'_, '_, '_>, bindings: &[winnow_grammar::Symbol], shape: &[i64], iter: &Expr, part: PartOf, here: &mut Here) { note_bound(asked, bindings, shape, type_walked(&type_made(asked, &here, iter)), part, here); }
 
 #[inline(always)]
-pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], bound: Ty, here: &mut Here) {
+pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], shape: &[i64], bound: Ty, part: PartOf, here: &mut Here) {
     if names.len() == 1 && shape.is_empty() {
-        here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), bound));
+        here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), bound, part));
         return;
     }
     match bound {
         Ty::Tuple(ref parts) => {
             if shape.is_empty() && (parts.len() as i64) == names.len() as i64 {
-                for (name, part) in names.iter().zip(parts.iter()) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*name).to_string()), part.clone())); }
+                for (name, each) in names.iter().zip(parts.iter()) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*name).to_string()), each.clone(), part.clone())); }
                 return;
             }
         },
@@ -920,18 +935,74 @@ pub(crate) fn note_bound(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Sym
 pub(crate) fn note_unknown(asked: &Asked<'_, '_, '_>, names: &[winnow_grammar::Symbol], here: &mut Here) {
     for name in names.iter() {
         let name = *name;
-        here.made.push((nikaia_std::block::Text::from(asked.names.resolve(name).to_string()), Ty::Unknown));
+        here.made.push((nikaia_std::block::Text::from(asked.names.resolve(name).to_string()), Ty::Unknown, PartOf::Own));
     }
 }
 
 #[inline(always)]
-pub(crate) fn note_lambda(asked: &Asked<'_, '_, '_>, params: &[winnow_grammar::Symbol], types: &[Option<Type>], here: &mut Here) {
+pub(crate) fn note_lambda(asked: &Asked<'_, '_, '_>, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], here: &mut Here) {
     let handed = here.handed.copy_owned();
+    let from = match here.handed_from.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
     here.handed = vec![];
+    here.handed_from = None;
     for i in 0..params.len() as i64 {
         let mut bound = Ty::Unknown;
         if ((i) as usize) < types.len() && (*unsafe { nikaia_std::proven::read(&types, (i) as usize) }).is_some() { bound = type_written(asked, match unsafe { nikaia_std::proven::read(&types, (i) as usize) }.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }); } else if (handed.len() as i64) == params.len() as i64 { bound = (*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }).clone(); }
-        here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&params, (i) as usize) }).to_string()), bound));
+        let name = asked.names.resolve(*unsafe { nikaia_std::proven::read(&params, (i) as usize) });
+        let part = match from {
+            None => PartOf::Own,
+            Some(ref field) => if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match mutable.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { asked.names.resolve(*each) == name }) { __nikaia_found = true; break; } } __nikaia_found } } }) { PartOf::Changed(nikaia_std::block::Text::from(field.to_string())) } else { PartOf::Of(nikaia_std::block::Text::from(field.to_string())) },
+        };
+        here.made.push((nikaia_std::block::Text::from(name.to_string()), bound, part));
+    }
+}
+
+pub(crate) fn a_part_walked(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, iter: &Expr) -> PartOf {
+    let lent = a_named_place(iter) || match type_made(asked, here, iter) {
+        Ty::Seq { ref item, .. } => { let item = nikaia_std::boxed::open(item); a_view_handed(item) },
+        _ => false,
+    };
+    if !lent { return PartOf::Own; }
+    match root(unit, asked, here, iter) {
+        Root::SubjectField(field) => PartOf::Of(field),
+        _ => PartOf::Own,
+    }
+}
+
+pub(crate) fn a_part_bound(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) -> PartOf {
+    if !a_named_place(value) || through_self(asked, value) { return PartOf::Own; }
+    match root(unit, asked, here, value) {
+        Root::SubjectField(field) => PartOf::Of(field),
+        _ => PartOf::Own,
+    }
+}
+
+pub(crate) fn a_view_handed(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { view, .. } => { let view = *view; view },
+        Ty::Var { view, .. } => { let view = *view; view },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { a_view_handed(each) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
+pub(crate) fn a_named_place(value: &Expr) -> bool {
+    match value {
+        Expr::Variable(_, _) => true,
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); a_named_place(base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); a_named_place(base) },
+        _ => false,
+    }
+}
+
+pub(crate) fn through_self(asked: &Asked<'_, '_, '_>, place: &Expr) -> bool {
+    match place {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); through_self(asked, base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); through_self(asked, base) },
+        _ => is_self(asked, place),
     }
 }
 
@@ -966,14 +1037,14 @@ pub(crate) fn method_of(asked: &Asked<'_, '_, '_>, on: &Ty, method: winnow_gramm
     Some(signature)
 }
 
-pub(crate) fn note_maybe(asked: &Asked<'_, '_, '_>, name: Option<winnow_grammar::Symbol>, here: &mut Here) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()), Ty::Unknown)); }
+pub(crate) fn note_maybe(asked: &Asked<'_, '_, '_>, name: Option<winnow_grammar::Symbol>, here: &mut Here) { here.made.push((nikaia_std::block::Text::from(asked.names.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()), Ty::Unknown, PartOf::Own)); }
 
 pub(crate) fn note_pattern(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, value: &Expr, here: &mut Here) {
     match pattern {
         MatchPattern::Path(segments) => {
             if segments.len() == 1 {
                 let bound = type_made(asked, &here, value);
-                here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), bound));
+                here.made.push((nikaia_std::block::Text::from(asked.names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string()), bound, PartOf::Own));
                 return;
             }
         },
@@ -981,7 +1052,7 @@ pub(crate) fn note_pattern(asked: &Asked<'_, '_, '_>, pattern: &MatchPattern, va
     }
     let mut names: Vec<String> = vec![];
     frame_pattern_names(pattern, asked.names, &mut names);
-    for name in names.iter() { here.made.push((nikaia_std::block::Text::from(name.to_string()), Ty::Unknown)); }
+    for name in names.iter() { here.made.push((nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, PartOf::Own)); }
 }
 
 pub(crate) fn type_written(asked: &Asked<'_, '_, '_>, ty: &Type) -> Ty {
@@ -989,16 +1060,16 @@ pub(crate) fn type_written(asked: &Asked<'_, '_, '_>, ty: &Type) -> Ty {
     written_ty(asked.names, &aliases, ty)
 }
 
-pub(crate) fn typed_frame() -> Here { Here { subject: None, subject_fields: vec![], declared: vec![], ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], found: vec![] } }
+pub(crate) fn typed_frame() -> Here { Here { subject: None, subject_fields: vec![], declared: vec![], ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![] } }
 
-pub(crate) fn note_typed(here: &mut Here, name: String, ty: Ty) { here.made.push((name, ty)); }
+pub(crate) fn note_typed(here: &mut Here, name: String, ty: Ty) { here.made.push((name, ty, PartOf::Own)); }
 
 pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here, value: &Expr) -> Ty {
     match value {
         Expr::Variable(n, _) => {
             let n = *n;
             let name = asked.names.resolve(n);
-            for (local, ty) in here.made.iter().rev() { if ::core::convert::AsRef::<str>::as_ref(&(local)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return ty.clone(); } }
+            for (local, ty, _) in here.made.iter().rev() { if ::core::convert::AsRef::<str>::as_ref(&(local)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return ty.clone(); } }
             type_written(asked, &match variable_type(asked, here, name) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown })
         },
         Expr::StructLit { name, .. } => { let name = *name; Ty::Named { name: nikaia_std::block::Text::from(asked.names.resolve(name).to_string()), args: vec![], view: false } },
@@ -1106,7 +1177,7 @@ pub(crate) fn lent_to_methods(asked: &Asked<'_, '_, '_>, block: &Block, at: i64,
     } } } }
     if !handed { return called; }
     let around = here.made.len() as i64;
-    here.made.push((nikaia_std::block::Text::from(name.to_string()), Ty::Unknown));
+    here.made.push((nikaia_std::block::Text::from(name.to_string()), Ty::Unknown, PartOf::Own));
     let lent = lent_in_block(asked, block, from, name, here);
     here.made.truncate(nikaia_std::count::of(around));
     nikaia_std::index::or(lent.checked_add(called), || lent)
@@ -1132,13 +1203,13 @@ pub(crate) fn lent_in_stmt(asked: &Asked<'_, '_, '_>, stmt: &Stmt, name: &str, h
     match stmt {
         Stmt::Let { names, shape, ty, value, .. } => {
             let lent = lent_in_expr(asked, value, name, here);
-            note_let(asked, names, shape, (ty).as_ref(), value, here);
+            note_let(asked, names, shape, (ty).as_ref(), value, PartOf::Own, here);
             lent
         },
         Stmt::Comptime { name: bound, value, .. } => {
             let bound = *bound;
             let lent = lent_in_expr(asked, value, name, here);
-            here.made.push((nikaia_std::block::Text::from(asked.names.resolve(bound).to_string()), Ty::Unknown));
+            here.made.push((nikaia_std::block::Text::from(asked.names.resolve(bound).to_string()), Ty::Unknown, PartOf::Own));
             lent
         },
         Stmt::Assign { target, value, .. } => {
@@ -1148,7 +1219,7 @@ pub(crate) fn lent_in_stmt(asked: &Asked<'_, '_, '_>, stmt: &Stmt, name: &str, h
         Stmt::For { bindings, shape, iter, body, handler, .. } => {
             let mut lent = lent_in_expr(asked, iter, name, here);
             let around = here.made.len() as i64;
-            note_loop(asked, bindings, shape, iter, here);
+            note_loop(asked, bindings, shape, iter, PartOf::Own, here);
             lent = nikaia_std::index::or(lent.checked_add(lent_in_block(asked, body, 0, name, here)), || lent);
             here.made.truncate(nikaia_std::count::of(around));
             nikaia_std::index::or(lent.checked_add(lent_in_maybe_block(asked, (handler).as_ref(), name, here)), || lent)
@@ -1168,9 +1239,9 @@ pub(crate) fn lent_in_stmt(asked: &Asked<'_, '_, '_>, stmt: &Stmt, name: &str, h
 pub(crate) fn lent_in_expr(asked: &Asked<'_, '_, '_>, expr: &Expr, name: &str, here: &mut Here) -> i64 {
     let mut lent: i64 = 0;
     match expr {
-        Expr::Closure { params, types, body, .. } => {
+        Expr::Closure { params, types, mutable, body, .. } => {
             let around = here.made.len() as i64;
-            note_lambda(asked, params, types, here);
+            note_lambda(asked, params, types, mutable, here);
             lent = lent_in_block(asked, body, 0, name, here);
             here.made.truncate(nikaia_std::count::of(around));
             return lent;
@@ -1641,9 +1712,10 @@ pub(crate) fn handed_to(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &E
         Root::SubjectField(_) => {
             let field_ty = type_of(unit, asked, &here, receiver);
             let viewed = nikaia_std::index::or(field_ty.as_ref().map(|__nikaia_it| __nikaia_it.is_view), || false);
-            if viewed {
-                callee = format!("{}::{}", nikaia_std::index::or(text_of(asked, (field_ty).as_ref()), || "".into()), asked.names.resolve(method));
-                named = true;
+            let owner = if viewed { nikaia_std::index::or(text_of(asked, (field_ty).as_ref()), || "".into()) } else { made_name(&type_made(asked, &here, receiver)) };
+            if owner != "" {
+                callee = format!("{}::{}", owner, asked.names.resolve(method));
+                named = viewed || (*nikaia_std::index::get(&unit.methods, &callee)).is_none() || has_fields(unit, asked, &owner) || !declared_elsewhere_with_a_view(asked, &owner);
             }
         },
         _ => { },
@@ -1653,7 +1725,7 @@ pub(crate) fn handed_to(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: &E
     for i in 0..args.len() as i64 {
         if mentions(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && !an_owned_answer(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
             handed_over = true;
-            if !named || kept_by_callee(unit, asked, &callee, i) { held = true; }
+            if !named || kept_by_callee(unit, asked, &callee, i) || a_lambda_answer_kept(asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, &callee, i) { held = true; }
         }
     }
     for setting in config.iter() {
@@ -1688,6 +1760,82 @@ pub(crate) fn kept_by_callee(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, callee:
     let position = if signature.takes_a_receiver() { unsafe { nikaia_std::proven::add::<i64>(at, 1) } } else { at };
     if position >= signature.params.len() as i64 { return true; }
     nikaia_std::list::contains(&contract.keeps, &unsafe { nikaia_std::proven::read(&signature.params, (position) as usize) }.0)
+}
+
+pub(crate) fn a_lambda_answer_kept(asked: &Asked<'_, '_, '_>, arg: &Expr, callee: &str, at: i64) -> bool {
+    match arg {
+        Expr::Closure { .. } => { },
+        _ => { return false; },
+    }
+    let own = (*nikaia_std::index::get(&asked.own.functions, callee)).is_some();
+    let contract = match *nikaia_std::index::get(&asked.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true } };
+    let signature = match match contract.signature.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let position = if signature.takes_a_receiver() { unsafe { nikaia_std::proven::add::<i64>(at, 1) } } else { at };
+    let itself = &match signature.params.first() { Some(__nikaia_value) => __nikaia_value, None => return true };
+    if position >= signature.params.len() as i64 { return true; }
+    match &unsafe { nikaia_std::proven::read(&signature.params, (position) as usize) }.1 {
+        Ty::Fn { result, .. } => {
+            let result = nikaia_std::boxed::open(result);
+            let answer = match result { Some(__nikaia_value) => __nikaia_value, None => return false };
+            match answer {
+                Ty::Var { name, .. } => names_the_var(&itself.1, name),
+                _ => own && rsrc_ty_holds_view(asked, answer),
+            }
+        },
+        _ => true,
+    }
+}
+
+pub(crate) fn names_the_var(ty: &Ty, wanted: &str) -> bool {
+    match ty {
+        Ty::Var { name, .. } => name == wanted,
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { names_the_var(each, wanted) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { names_the_var(each, wanted) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); names_the_var(inner, wanted) },
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); names_the_var(item, wanted) },
+        _ => false,
+    }
+}
+
+#[inline(always)]
+pub(crate) fn handed_beside_a_part(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, func: &Expr, args: &[Expr], span: &Span, here: &mut Here) {
+    let key = match func {
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(asked.names.resolve(n).to_string()) },
+        Expr::Path(parts, _) => joined_path(asked, parts),
+        _ => return,
+    };
+    if (*nikaia_std::index::get(&asked.own.functions, &key)).is_none() && (*nikaia_std::index::get(&asked.library.functions, &key)).is_none() { return; }
+    let mut kept = false;
+    let mut handed = false;
+    let mut fields: Vec<(String, bool)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for i in 0..args.len() as i64 {
+        if mentions(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && !an_owned_answer(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
+            handed = true;
+            kept = kept || kept_by_callee(unit, asked, &key, i);
+        }
+        match a_part_bound(unit, asked, &here, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
+            PartOf::Of(field) => { fields.push_in((field, changed_by_callee(asked, &key, i)), nikaia_std::block::place::Block); },
+            _ => { },
+        }
+    }
+    if !handed { return; }
+    for (field, changed) in fields.iter() {
+        let changed = *changed;
+        if kept || changed { field_of_subject(unit, asked, field, span, here); }
+    }
+}
+
+pub(crate) fn changed_by_callee(asked: &Asked<'_, '_, '_>, callee: &str, at: i64) -> bool {
+    let contract = match *nikaia_std::index::get(&asked.own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true } };
+    let signature = match match contract.signature.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let taking = match signature.params.iter().nth(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    nikaia_std::list::contains(&signature.mutable, &taking.0)
 }
 
 #[inline(always)]
@@ -1726,7 +1874,6 @@ pub(crate) fn declared_elsewhere_with_a_view(asked: &Asked<'_, '_, '_>, owner: &
     false
 }
 
-#[inline(always)]
 pub(crate) fn field_of_subject(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, field: &str, span: &Span, here: &mut Here) {
     let mut written: Option<String> = None;
     for (name, ty) in here.subject_fields.iter() {
@@ -1759,8 +1906,19 @@ pub(crate) fn root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, expr
 
 pub(crate) fn a_variable_root(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, name: winnow_grammar::Symbol) -> Root {
     if asked.names.resolve(name) == "self" { return Root::Subject; }
+    match a_part(here, asked.names.resolve(name)) {
+        PartOf::Of(field) => { return Root::SubjectField(field); },
+        PartOf::Changed(field) => { return Root::SubjectField(field); },
+        PartOf::Own => { },
+    }
     if a_struct_parameter(unit, asked, here, name).is_some() { return Root::Param(name); }
     Root::Elsewhere
+}
+
+#[inline(always)]
+pub(crate) fn a_part(here: &Here, name: &str) -> PartOf {
+    for (local, _, part) in here.made.iter().rev() { if ::core::convert::AsRef::<str>::as_ref(&(local)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return part.clone(); } }
+    PartOf::Own
 }
 
 pub(crate) fn mentions(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here, node: &Expr) -> bool {
@@ -1928,6 +2086,7 @@ pub(crate) fn descend(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, node: &Expr, s
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             stores(unit, asked, func, span, &mut &mut *own_buffer, here);
+            handed_beside_a_part(unit, asked, func, args, span, here);
             let callee = match func {
                 Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(asked.names.resolve(n).to_string()) },
                 _ => String::from(""),
@@ -2000,9 +2159,9 @@ pub(crate) fn descend(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, node: &Expr, s
         Expr::Block(block, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
         Expr::AsyncGroup(block, _, _, _, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
         Expr::Unsafe(block, _) => { walk_block(unit, asked, block, false, &mut &mut *own_buffer, here); },
-        Expr::Closure { params, types, body, .. } => {
+        Expr::Closure { params, types, mutable, body, .. } => {
             let around = here.made.len() as i64;
-            note_lambda(asked, params, types, here);
+            note_lambda(asked, params, types, mutable, here);
             walk_block(unit, asked, body, false, &mut &mut *own_buffer, here);
             here.made.truncate(nikaia_std::count::of(around));
         },
@@ -2043,6 +2202,13 @@ pub(crate) fn stores_lent(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, receiver: 
         let literal = matches!(*unsafe { nikaia_std::proven::read(&args, (i) as usize) }, Expr::StructLit { .. });
         if literal && read_by_the_method(asked, &here, receiver, method, i) { descend(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here); } else {
             note_handed(asked, receiver, method, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, i, here);
+            here.handed_from = match unsafe { nikaia_std::proven::read(&args, (i) as usize) } {
+                Expr::Closure { .. } => match root(unit, asked, &here, receiver) {
+                    Root::SubjectField(field) => Some(field),
+                    _ => None,
+                },
+                _ => None,
+            };
             stores(unit, asked, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span, &mut &mut *own_buffer, here);
         }
     }
@@ -3524,7 +3690,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
             let walked_here = Here { subject: match subject {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
-            }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], found: vec![] };
+            }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![] };
             let mut flow = rsrc_flow(at);
             flow.held = held;
             for source in sources.iter() {
@@ -3961,7 +4127,7 @@ pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
             let here = Here { subject: match subject {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
-            }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], found: vec![] };
+            }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: vec![], handed: vec![], handed_from: None, found: vec![] };
             let mut flow = rsrc_flow(at);
             flow.places = places;
             for source in sources.iter() {

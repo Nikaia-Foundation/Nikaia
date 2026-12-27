@@ -372,11 +372,24 @@ struct Here {
 	// takes its own away at its end, so a name means the binding a reader sees.
 	// `Ty::Unknown` where the source does not say what the local is: it still
 	// hides a parameter of the same name.
-	made: Vec[(String, Ty)],
+	made: Vec[(String, Ty, PartOf)],
 	// What a method hands the lambda that is its argument (#5071), noted right
 	// before the lambda is walked, which takes it.
 	handed: Vec[Ty],
+	// The field of the subject that method is called on (#5612), noted with it.
+	handed_from: String?,
 	found: Vec[(Span, Destination)],
+}
+
+// **What a local is a part of** (#5612): `c` of `self.cells.iter().for_each(fn
+// (c) { .. })` is an element of `cells`, so a store through `c` is a store into
+// that field.
+enum PartOf {
+	Own,
+	// A part of the subject's field, reached through the local.
+	Of(String),
+	// A lambda's `mut` parameter: setting it sets what the field holds.
+	Changed(String),
 }
 
 // What the receiver of a call is rooted in.
@@ -1008,6 +1021,7 @@ fn scan(
 					},
 					made: [],
 					handed: [],
+					handed_from: null,
 					found: [],
 				}
 				walk_block(unit, asked, body, true, own_buffer, here)
@@ -1320,14 +1334,15 @@ fn walk_block(
 				} else {
 					stores(unit, asked, value, span, own_buffer, here)
 				}
-				note_let(asked, names, shape, ty, value, here)
+				let part = a_part_bound(unit, asked, here, value)
+				note_let(asked, names, shape, ty, value, part, here)
 			}
 			Stmt::Comptime { name, value, .. } => {
 				if mentions(unit, asked, here, value) {
 					here.carriers.insert(asked.names.resolve(name).clone())
 				}
 				stores(unit, asked, value, span, own_buffer, here)
-				here.made.push((asked.names.resolve(name).clone(), Ty::Unknown))
+				here.made.push((asked.names.resolve(name).clone(), Ty::Unknown, PartOf::Own))
 			}
 			Stmt::Assign { target, value, .. } => {
 				// **A literal set as an element of a `mut` parameter's place**
@@ -1341,7 +1356,14 @@ fn walk_block(
 						&& !an_owned_answer(unit, asked, here, value) {
 						match target {
 							Expr::Variable(name, _) => {
-								here.carriers.insert(asked.names.resolve(name).clone())
+								let set = asked.names.resolve(name)
+								here.carriers.insert(set.clone())
+								match a_part(here, set) {
+									PartOf::Changed(field) => {
+										field_of_subject(unit, asked, field, span, here)
+									},
+									else => {},
+								}
 							}
 							else => assigned(unit, asked, target, span, here),
 						}
@@ -1367,7 +1389,8 @@ fn walk_block(
 				}
 				stores(unit, asked, iter, span, own_buffer, here)
 				let around = here.made.len()
-				note_loop(asked, bindings, shape, iter, here)
+				let part = a_part_walked(unit, asked, here, iter)
+				note_loop(asked, bindings, shape, iter, part, here)
 				walk_block(unit, asked, body, false, own_buffer, here)
 				here.made.truncate(around)
 			}
@@ -1654,13 +1677,14 @@ fn note_let(
 	shape: ref Vec[i64],
 	ty: ref Type?,
 	value: ref Expr,
+	part: PartOf,
 	mut here: Here,
 ) {
 	let bound = match ty {
 		null => type_made(asked, here, value),
 		written => type_written(asked, written),
 	}
-	note_bound(asked, names, shape, bound, here)
+	note_bound(asked, names, shape, bound, part, here)
 }
 
 // Notes the names a `for` binds: each is an element of what it walks.
@@ -1669,9 +1693,10 @@ fn note_loop(
 	bindings: ref Vec[winnow_grammar::Symbol],
 	shape: ref Vec[i64],
 	iter: ref Expr,
+	part: PartOf,
 	mut here: Here,
 ) {
-	note_bound(asked, bindings, shape, type_walked(type_made(asked, here, iter)), here)
+	note_bound(asked, bindings, shape, type_walked(type_made(asked, here, iter)), part, here)
 }
 
 // The names of one head, of a value of type `bound`: a flat tuple's names
@@ -1681,17 +1706,18 @@ fn note_bound(
 	names: ref Vec[winnow_grammar::Symbol],
 	shape: ref Vec[i64],
 	bound: Ty,
+	part: PartOf,
 	mut here: Here,
 ) {
 	if names.len() == 1 && shape.is_empty() {
-		here.made.push((asked.names.resolve(names[0]).clone(), bound))
+		here.made.push((asked.names.resolve(names[0]).clone(), bound, part))
 		return
 	}
 	match bound {
 		Ty::Tuple(parts) => {
 			if shape.is_empty() && parts.len() == names.len() {
-				for (name, part) in names.iter().zip(parts.iter()) {
-					here.made.push((asked.names.resolve(name).clone(), part.clone()))
+				for (name, each) in names.iter().zip(parts.iter()) {
+					here.made.push((asked.names.resolve(name).clone(), each.clone(), part.clone()))
 				}
 				return
 			}
@@ -1703,7 +1729,7 @@ fn note_bound(
 
 fn note_unknown(asked: ref Asked, names: ref Vec[winnow_grammar::Symbol], mut here: Here) {
 	for name in names {
-		here.made.push((asked.names.resolve(name).clone(), Ty::Unknown))
+		here.made.push((asked.names.resolve(name).clone(), Ty::Unknown, PartOf::Own))
 	}
 }
 
@@ -1713,10 +1739,13 @@ fn note_lambda(
 	asked: ref Asked,
 	params: ref Vec[winnow_grammar::Symbol],
 	types: ref Vec[Type?],
+	mutable: ref Vec[winnow_grammar::Symbol],
 	mut here: Here,
 ) {
 	let handed = here.handed.clone()
+	let from = here.handed_from?.clone()
 	here.handed = []
+	here.handed_from = null
 	for i in 0..<params.len() {
 		let mut bound = Ty::Unknown
 		if i < types.len() && types[i] != null {
@@ -1724,7 +1753,71 @@ fn note_lambda(
 		} else if handed.len() == params.len() {
 			bound = handed[i].clone()
 		}
-		here.made.push((asked.names.resolve(params[i]).clone(), bound))
+		let name = asked.names.resolve(params[i])
+		let part = match from {
+			null => PartOf::Own,
+			field => if mutable.iter().any(fn(each) { asked.names.resolve(each) == name }) {
+				PartOf::Changed(field.clone())
+			} else {
+				PartOf::Of(field.clone())
+			},
+		}
+		here.made.push((name.clone(), bound, part))
+	}
+}
+
+// What the names of a `for` over `iter` are a part of: the subject's field it
+// walks, by its place or by a sequence that lends its elements. An element the
+// sequence makes or copies is nobody's part.
+fn a_part_walked(unit: ref Unit, asked: ref Asked, here: ref Here, iter: ref Expr) -> PartOf {
+	let lent = a_named_place(iter) || match type_made(asked, here, iter) {
+		Ty::Seq { item, .. } => a_view_handed(item),
+		else => false,
+	}
+	if !lent {
+		return PartOf::Own
+	}
+	return match root(unit, asked, here, iter) {
+		Root::SubjectField(field) => PartOf::Of(field),
+		else => PartOf::Own,
+	}
+}
+
+// What the name of `let d = c.held` is a part of: what `c` is a part of.
+fn a_part_bound(unit: ref Unit, asked: ref Asked, here: ref Here, value: ref Expr) -> PartOf {
+	if !a_named_place(value) || through_self(asked, value) {
+		return PartOf::Own
+	}
+	return match root(unit, asked, here, value) {
+		Root::SubjectField(field) => PartOf::Of(field),
+		else => PartOf::Own,
+	}
+}
+
+fn a_view_handed(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { view, .. } => view,
+		Ty::Var { view, .. } => view,
+		Ty::Tuple(parts) => parts.iter().any(fn(each) { a_view_handed(each) }),
+		else => false,
+	}
+}
+
+// A name, or a field or an element of one.
+fn a_named_place(value: ref Expr) -> bool {
+	return match value {
+		Expr::Variable(_, _) => true,
+		Expr::Field { base, .. } => a_named_place(base),
+		Expr::Index { base, .. } => a_named_place(base),
+		else => false,
+	}
+}
+
+fn through_self(asked: ref Asked, place: ref Expr) -> bool {
+	return match place {
+		Expr::Field { base, .. } => through_self(asked, base),
+		Expr::Index { base, .. } => through_self(asked, base),
+		else => is_self(asked, place),
 	}
 }
 
@@ -1773,7 +1866,7 @@ fn method_of(asked: ref Asked, on: ref Ty, method: winnow_grammar::Symbol) -> Si
 }
 
 fn note_maybe(asked: ref Asked, name: winnow_grammar::Symbol?, mut here: Here) {
-	here.made.push((asked.names.resolve(name ?? return).clone(), Ty::Unknown))
+	here.made.push((asked.names.resolve(name ?? return).clone(), Ty::Unknown, PartOf::Own))
 }
 
 // The names an arm's pattern binds. One name alone is the matched value, which
@@ -1783,7 +1876,7 @@ fn note_pattern(asked: ref Asked, pattern: ref MatchPattern, value: ref Expr, mu
 		MatchPattern::Path(segments) => {
 			if segments.len() == 1 {
 				let bound = type_made(asked, here, value)
-				here.made.push((asked.names.resolve(segments[0]).clone(), bound))
+				here.made.push((asked.names.resolve(segments[0]).clone(), bound, PartOf::Own))
 				return
 			}
 		},
@@ -1792,7 +1885,7 @@ fn note_pattern(asked: ref Asked, pattern: ref MatchPattern, value: ref Expr, mu
 	let mut names: Vec[String] = []
 	frame_pattern_names(pattern, asked.names, names)
 	for name in names {
-		here.made.push((name.clone(), Ty::Unknown))
+		here.made.push((name.clone(), Ty::Unknown, PartOf::Own))
 	}
 }
 
@@ -1816,12 +1909,13 @@ fn typed_frame() -> Here {
 		places: collections::BTreeSet(),
 		made: [],
 		handed: [],
+		handed_from: null,
 		found: [],
 	}
 }
 
 fn note_typed(mut here: Here, name: String, ty: Ty) {
-	here.made.push((name, ty))
+	here.made.push((name, ty, PartOf::Own))
 }
 
 // **What the source says a value is** (#5071): a local or a parameter by its
@@ -1831,7 +1925,7 @@ fn type_made(asked: ref Asked, here: ref Here, value: ref Expr) -> Ty {
 	return match value {
 		Expr::Variable(n, _) => {
 			let name = asked.names.resolve(n)
-			for (local, ty) in here.made.iter().rev() {
+			for (local, ty, _) in here.made.iter().rev() {
 				if local == name {
 					return ty.clone()
 				}
@@ -1970,7 +2064,7 @@ fn lent_to_methods(
 	}
 	// The struct itself is in scope there, and hides what had its name.
 	let around = here.made.len()
-	here.made.push((name.clone(), Ty::Unknown))
+	here.made.push((name.clone(), Ty::Unknown, PartOf::Own))
 	let lent = lent_in_block(asked, block, from, name, here)
 	here.made.truncate(around)
 	return lent.checked_add(called) ?? lent
@@ -2007,12 +2101,12 @@ fn lent_in_stmt(asked: ref Asked, stmt: ref Stmt, name: String, mut here: Here) 
 	return match stmt {
 		Stmt::Let { names, shape, ty, value, .. } => {
 			let lent = lent_in_expr(asked, value, name, here)
-			note_let(asked, names, shape, ty, value, here)
+			note_let(asked, names, shape, ty, value, PartOf::Own, here)
 			lent
 		},
 		Stmt::Comptime { name: bound, value, .. } => {
 			let lent = lent_in_expr(asked, value, name, here)
-			here.made.push((asked.names.resolve(bound).clone(), Ty::Unknown))
+			here.made.push((asked.names.resolve(bound).clone(), Ty::Unknown, PartOf::Own))
 			lent
 		},
 		Stmt::Assign { target, value, .. } => {
@@ -2022,7 +2116,7 @@ fn lent_in_stmt(asked: ref Asked, stmt: ref Stmt, name: String, mut here: Here) 
 		Stmt::For { bindings, shape, iter, body, handler, .. } => {
 			let mut lent = lent_in_expr(asked, iter, name, here)
 			let around = here.made.len()
-			note_loop(asked, bindings, shape, iter, here)
+			note_loop(asked, bindings, shape, iter, PartOf::Own, here)
 			lent = lent.checked_add(lent_in_block(asked, body, 0, name, here)) ?? lent
 			here.made.truncate(around)
 			lent.checked_add(lent_in_maybe_block(asked, handler, name, here)) ?? lent
@@ -2045,9 +2139,9 @@ fn lent_in_stmt(asked: ref Asked, stmt: ref Stmt, name: String, mut here: Here) 
 fn lent_in_expr(asked: ref Asked, expr: ref Expr, name: String, mut here: Here) -> i64 {
 	let mut lent = 0
 	match expr {
-		Expr::Closure { params, types, body, .. } => {
+		Expr::Closure { params, types, mutable, body, .. } => {
 			let around = here.made.len()
-			note_lambda(asked, params, types, here)
+			note_lambda(asked, params, types, mutable, here)
 			lent = lent_in_block(asked, body, 0, name, here)
 			here.made.truncate(around)
 			return lent
@@ -2819,7 +2913,7 @@ fn handed_to(
 ) {
 	let way = root(unit, asked, here, receiver)
 	// The method the call names, as the ledgers key it: on the subject, or on
-	// a field of it that is a view (a shared `ref` cannot be stored into).
+	// what a field of it, or a part of one, is.
 	let mut callee = ""
 	let mut named = false
 	match way {
@@ -2834,9 +2928,18 @@ fn handed_to(
 		Root::SubjectField(_) => {
 			let field_ty = type_of(unit, asked, here, receiver)
 			let viewed = field_ty?.is_view ?? false
-			if viewed {
-				callee = f"{text_of(asked, field_ty) ?? ""}::{asked.names.resolve(method)}"
-				named = true
+			// **What the call is made on, through every step to it** (#5612):
+			// `self.names.iter().map(..)` hands `map` its lambda, and a
+			// sequence keeps none; the list `names` is handed nothing.
+			let owner = if viewed { text_of(asked, field_ty) ?? "" } else {
+				made_name(type_made(asked, here, receiver))
+			}
+			if owner != "" {
+				callee = f"{owner}::{asked.names.resolve(method)}"
+				named = viewed
+					|| unit.methods[callee] == null
+					|| has_fields(unit, asked, owner)
+					|| !declared_elsewhere_with_a_view(asked, owner)
 			}
 		}
 		else => {}
@@ -2848,7 +2951,9 @@ fn handed_to(
 	for i in 0..<args.len() {
 		if mentions(unit, asked, here, args[i]) && !an_owned_answer(unit, asked, here, args[i]) {
 			handed_over = true
-			if !named || kept_by_callee(unit, asked, callee, i) {
+			if !named
+				|| kept_by_callee(unit, asked, callee, i)
+				|| a_lambda_answer_kept(asked, args[i], callee, i) {
 				held = true
 			}
 		}
@@ -2888,6 +2993,99 @@ fn kept_by_callee(unit: ref Unit, asked: ref Asked, callee: String, at: i64) -> 
 		return true
 	}
 	return contract.keeps.contains(signature.params[position].0)
+}
+
+// **Whether the method may keep what a lambda handed to it answers** (#5612):
+// `or_insert_with(f: fn() -> V)` puts a `V` into an `Entry[V]`. What a lambda
+// stores while it runs is asked of its own body. A method of the package may
+// also keep an answer of a type it names itself, where that can hold a view.
+fn a_lambda_answer_kept(asked: ref Asked, arg: ref Expr, callee: String, at: i64) -> bool {
+	match arg {
+		Expr::Closure { .. } => {},
+		else => return false,
+	}
+	let own = asked.own.functions[callee] != null
+	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return true
+	let signature = contract.signature?.clone() ?? return true
+	let position = if signature.takes_a_receiver() { at + 1 } else { at }
+	let itself = signature.params.first() ?? return true
+	if position >= signature.params.len() {
+		return true
+	}
+	return match signature.params[position].1 {
+		Ty::Fn { result, .. } => {
+			let answer = result ?? return false
+			match answer {
+				Ty::Var { name, .. } => names_the_var(itself.1, name),
+				else => own && rsrc_ty_holds_view(asked, answer),
+			}
+		},
+		else => true,
+	}
+}
+
+fn names_the_var(ty: ref Ty, wanted: ref String) -> bool {
+	return match ty {
+		Ty::Var { name, .. } => name == wanted,
+		Ty::Named { args, .. } => args.iter().any(fn(each) { names_the_var(each, wanted) }),
+		Ty::Tuple(parts) => parts.iter().any(fn(each) { names_the_var(each, wanted) }),
+		Ty::Nullable(inner) => names_the_var(inner, wanted),
+		Ty::Seq { item, .. } => names_the_var(item, wanted),
+		else => false,
+	}
+}
+
+// **A part of the subject's field and the carrier in one free call** (#5612):
+// `put(v, book.words[0])` with `v` a part of the field stores into it where
+// `put` changes what `v` is handed to, or keeps the carrier.
+fn handed_beside_a_part(
+	unit: ref Unit,
+	asked: ref Asked,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+	mut here: Here,
+) {
+	let key = match func {
+		Expr::Variable(n, _) => asked.names.resolve(n).clone(),
+		Expr::Path(parts, _) => joined_path(asked, parts),
+		else => return,
+	}
+	// `println` and a variant built of its parts are no function: they store
+	// nothing.
+	if asked.own.functions[key] == null && asked.library.functions[key] == null {
+		return
+	}
+	let mut kept = false
+	let mut handed = false
+	let mut fields: Vec[(String, bool)] = []
+	for i in 0..<args.len() {
+		if mentions(unit, asked, here, args[i]) && !an_owned_answer(unit, asked, here, args[i]) {
+			handed = true
+			kept = kept || kept_by_callee(unit, asked, key, i)
+		}
+		match a_part_bound(unit, asked, here, args[i]) {
+			PartOf::Of(field) => fields.push((field, changed_by_callee(asked, key, i))),
+			else => {},
+		}
+	}
+	if !handed {
+		return
+	}
+	for (field, changed) in fields {
+		if kept || changed {
+			field_of_subject(unit, asked, field, span, here)
+		}
+	}
+}
+
+// Whether the function changes its argument number `at`; one nothing describes
+// does.
+fn changed_by_callee(asked: ref Asked, callee: String, at: i64) -> bool {
+	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return true
+	let signature = contract.signature?.clone() ?? return true
+	let taking = signature.params.iter().nth(at) ?? return true
+	return signature.mutable.contains(taking.0)
 }
 
 // One field of a struct literal of a type that holds views.
@@ -3036,10 +3234,25 @@ fn a_variable_root(
 	if asked.names.resolve(name) == "self" {
 		return Root::Subject
 	}
+	match a_part(here, asked.names.resolve(name)) {
+		PartOf::Of(field) => return Root::SubjectField(field),
+		PartOf::Changed(field) => return Root::SubjectField(field),
+		PartOf::Own => {},
+	}
 	if a_struct_parameter(unit, asked, here, name) != null {
 		return Root::Param(name)
 	}
 	return Root::Elsewhere
+}
+
+// What the local in scope under this name is a part of.
+fn a_part(here: ref Here, name: ref String) -> PartOf {
+	for (local, _, part) in here.made.iter().rev() {
+		if local == name {
+			return part.clone()
+		}
+	}
+	return PartOf::Own
 }
 
 // Whether a carrier of the view appears anywhere in this expression. By name,
@@ -3317,6 +3530,7 @@ fn descend(
 		}
 		Expr::Call { func, args, config, .. } => {
 			stores(unit, asked, func, span, own_buffer, here)
+			handed_beside_a_part(unit, asked, func, args, span, here)
 			// **A struct literal handed to a free function that does not
 			// keep it** (#1152) is read there and dies with the call: its
 			// fields are no store, what stands in them is asked on its own.
@@ -3406,9 +3620,9 @@ fn descend(
 			here,
 		),
 		Expr::Unsafe(block, _) => walk_block(unit, asked, block, false, own_buffer, here),
-		Expr::Closure { params, types, body, .. } => {
+		Expr::Closure { params, types, mutable, body, .. } => {
 			let around = here.made.len()
-			note_lambda(asked, params, types, here)
+			note_lambda(asked, params, types, mutable, here)
 			walk_block(unit, asked, body, false, own_buffer, here)
 			here.made.truncate(around)
 		}
@@ -3466,6 +3680,13 @@ fn stores_lent(
 			descend(unit, asked, args[i], span, own_buffer, here)
 		} else {
 			note_handed(asked, receiver, method, args[i], i, here)
+			here.handed_from = match args[i] {
+				Expr::Closure { .. } => match root(unit, asked, here, receiver) {
+					Root::SubjectField(field) => field,
+					else => null,
+				},
+				else => null,
+			}
 			stores(unit, asked, args[i], span, own_buffer, here)
 		}
 	}
@@ -6237,6 +6458,7 @@ fn rsrc_function(
 				places: collections::BTreeSet(),
 				made: [],
 				handed: [],
+				handed_from: null,
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)
@@ -7095,7 +7317,8 @@ fn places_of(
 											own_contract,
 											position) || lent.contains(named)) && rsrc_type_holds_view(asked,
 												arg.ty) {
-													if !rsrc_bytes_only(asked, arg.ty) && lent.contains(named) {
+													if !rsrc_bytes_only(asked, arg.ty)
+														&& lent.contains(named) {
 														only_lent.push(named.clone())
 													}
 													// **A value holding views handed over** (#2417): a
@@ -7104,13 +7327,13 @@ fn places_of(
 													// value viewed. **So does one it is lent** (#5070):
 													// `h.names = walk.names`.
 													sources.push(named)
-												 } else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_bytes_only(asked,
-														arg.ty) && rsrc_lent(asked,
-															own_contract,
-															position) && !rsrc_textless(unit,
-																asked,
-																arg.ty,
-																[]) {
+												} else if !arg.mutable && arg.ty.code == null && !arg.ty.is_view && !rsrc_bytes_only(asked,
+													arg.ty) && rsrc_lent(asked,
+														own_contract,
+														position) && !rsrc_textless(unit,
+															asked,
+															arg.ty,
+															[]) {
 																// **Any other lent parameter** (ADR-views-v5 D32,
 																// #3798): `n: Node` handed on to a call that keeps a
 																// view of it in the place is `&Node` below, as one
@@ -7142,6 +7365,7 @@ fn places_of(
 				places: collections::BTreeSet(),
 				made: [],
 				handed: [],
+				handed_from: null,
 				found: [],
 			}
 			let mut flow = rsrc_flow(at)
