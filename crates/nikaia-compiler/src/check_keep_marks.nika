@@ -413,24 +413,33 @@ fn keep_marks_written(receiver: ref Receiver?, args: ref Vec[FnArg]) -> bool {
 }
 
 /// **Each trait method's marks**, by `Trait::method`: whether `self` is
-/// `keep self`, then one mark per parameter in order.
+/// `keep self`, then one mark per parameter in order. The first file to declare
+/// a trait of a name says it: this file, then the others.
 fn keep_marks_of_traits(
 	view: ref ParsedView,
 	beside: ref Vec[ParsedView],
 ) -> collections::BTreeMap[String, Vec[bool]] {
 	let mut marks: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
-	keep_marks_traits_of(view, marks)
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	keep_marks_traits_of(view, declared, marks)
 	for other in beside {
-		keep_marks_traits_of(other, marks)
+		keep_marks_traits_of(other, declared, marks)
 	}
 	return marks
 }
 
-fn keep_marks_traits_of(view: ref ParsedView, mut marks: collections::BTreeMap[String, Vec[bool]]) {
+fn keep_marks_traits_of(
+	view: ref ParsedView,
+	mut declared: collections::BTreeSet[String],
+	mut marks: collections::BTreeMap[String, Vec[bool]],
+) {
 	for item in view.items {
 		match item.node {
 			Item::Trait { name, methods, .. } => {
 				let owner = view.text(name)
+				if !declared.insert(owner.clone()) {
+					continue
+				}
 				for method in methods {
 					let called = view.text(method.node.name)
 					marks.insert(

@@ -1,0 +1,57 @@
+== both lowered it
+MERGE re-counted packages/shelf/src: index 0, overflow 2, division 0, pub-field 0
+MERGE SHA re-lowered packages/shelf/src/nikaia.unproved
+exit 0
+HEAD Merge branch 'develop'
+no merge open
+base
+index 0
+overflow 2
+division 0
+pub-field 0
+file a.nika 0 1 0 0
+file b.nika 0 1 0 0
+packages/shelf/src: index 0, overflow 2, division 0, pub-field 0: current
+== both lowered it and a lowered file
+MERGE re-lowering from theirs failed (the build of the re-lowered files), trying ours
+MERGE re-counted packages/shelf/src: index 0, overflow 2, division 0, pub-field 0
+MERGE SHA re-lowered from ours crates/p/src/lowered/a.rs packages/shelf/src/nikaia.unproved
+exit 0
+HEAD Merge branch 'develop'
+no merge open
+ours
+index 0
+overflow 2
+division 0
+pub-field 0
+file a.nika 0 1 0 0
+file b.nika 0 1 0 0
+packages/shelf/src: index 0, overflow 2, division 0, pub-field 0: current
+== one lowered it and one added a check
+ESCALATE drive: push rejected, merge conflicted in packages/shelf/src/nikaia.unproved, the unproved checks of packages/shelf/src grew: overflow 3 (ledger 2), in b.nika overflow 2 (ledger 1), merge aborted
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: push rejected, merge conflicted in packages/shelf/src/nikaia.unproved, the unproved checks of packages/shelf/src grew: overflow 3 (ledger 2), in b.nika overflow 2 (ledger 1), merge aborted
+exit 2
+HEAD ours
+no merge open
+base
+index 0
+overflow 2
+division 0
+pub-field 0
+file a.nika 0 1 0 0
+file b.nika 0 1 0 0
+packages/shelf/src: index 0, overflow 2, division 0, pub-field 0: current
+== one deleted the ledger
+ESCALATE drive: push rejected, merge conflicted in packages/shelf/src/nikaia.unproved, one side of packages/shelf/src/nikaia.unproved has not every total, merge aborted
+WAKE MERGE read=- do=merge origin/develop by hand and resolve the sources it names, then restart the driver: ESCALATE drive: push rejected, merge conflicted in packages/shelf/src/nikaia.unproved, one side of packages/shelf/src/nikaia.unproved has not every total, merge aborted
+exit 2
+HEAD ours
+no merge open
+base
+index 0
+overflow 4
+division 0
+pub-field 0
+file a.nika 0 1 0 0
+file b.nika 0 3 0 0
+packages/shelf/src: index 0, overflow 4, division 0, pub-field 0: current

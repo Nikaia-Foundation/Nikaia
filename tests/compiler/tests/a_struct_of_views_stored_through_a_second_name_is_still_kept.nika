@@ -1,0 +1,33 @@
+// A struct that holds views is given a second name, and that name is handed
+// to a function that keeps it, or set into a parameter: the view may outlive
+// the call, so the parameter it points into is still kept (NK2302), unlike
+// where the second name is only handed back (#5500, ADR-views-v5 D8).
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+
+fn put(mut to: Vec[Pair], keep pair: Pair) {
+	to.push(pair)
+}
+
+fn into_a_keeper(x: ref Vec[i64], mut to: Vec[Pair]) {
+	let out = Pair { a: x, b: x }
+	let last = out
+	put(to, last)
+}
+
+fn into_a_parameter(x: ref Vec[i64], mut to: Pair) {
+	let mut out = Pair { a: x, b: x }
+	out = Pair { a: x, b: x }
+	to = out
+}
+
+fn main() throws {
+	let one = [1]
+	let mut to: Vec[Pair] = []
+	into_a_keeper(one, to)
+	let mut pair = Pair { a: ref one, b: ref one }
+	into_a_parameter(one, pair)
+	println(to.len())
+}
