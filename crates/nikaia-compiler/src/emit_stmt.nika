@@ -150,6 +150,18 @@ fn emit_stmt_tuple_part(
 	return f"({parts.join(", ")})"
 }
 
+/// `[]`, or a container made with nothing in it, `collections::HashMap()`.
+fn emit_stmt_an_empty_value(value: ref Expr) -> bool {
+	return match value {
+		Expr::ListLit { items, .. } => items.is_empty(),
+		Expr::Call { args, func, .. } => args.is_empty() && match func {
+			Expr::Path(_, _) => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
 /// What a buffer put into a keep is written with: `put_viewed` where the views
 /// are held one by one (ADR-tether-v1 D14) or a task's `Holding` finds them (ADR-218
 /// D4), `put` otherwise - and for a buffer that is no text or bytes, which no
@@ -2200,6 +2212,17 @@ impl EmitState {
 		}
 		if kept.put != null {
 			walk.kept_names.insert(bound.clone(), at)
+			// **An empty list or map has no element to tell its type** (#5574),
+			// so its put says the one its `let` writes.
+			let mut typed_put = kept.put?.clone() ?? ""
+			if ty != null && emit_stmt_an_empty_value(value) && !kept.optional && !kept.placed {
+				let written = self.emit_stmt_annotation(world, walk, host, ty, at, count, false)
+				let own = written.strip_prefix(": ")
+				let keep = typed_put.strip_suffix(".put(")
+				if own != null && keep != null {
+					typed_put = f"{keep ?? ""}.put::<{own ?? ""}>("
+				}
+			}
 			// **A choice of both kinds is put arm by arm** (#3633): the keep
 			// takes the text made here and a view stays the view it is
 			// (`put_either`), so neither arm is copied
@@ -2224,7 +2247,7 @@ impl EmitState {
 				let place_mut = if kept.replaced { "mut " } else { "" }
 				out.push(f"let ({mut_word}{local}, {place_mut}__place_{at}) = {kept.put ?? ""}")
 			} else {
-				out.push(f"let {mut_word}{local} = {kept.put ?? ""}")
+				out.push(f"let {mut_word}{local} = {typed_put}")
 			}
 			// **A file read per turn reads into its loop's spare** (#2859).
 			if self.reads_into_spare(walk, scope.function, at) {
