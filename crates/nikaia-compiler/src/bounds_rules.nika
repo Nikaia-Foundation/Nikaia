@@ -1137,7 +1137,9 @@ fn rules_part_written(
 /// (ADR-369 D4 as amended on 2026-12-17), as `a|b`: an index into a field
 /// `b` (`x.b[e]`, or `swap`, `remove`, `insert`, `truncate` of it) is read
 /// off each field `a` and each method `a` its index names, through the
-/// locals, loop variables and parameters of methods it is bound to; and
+/// locals, loop variables and parameters it is bound to; an index into a
+/// parameter is one into each field a call lends it, whole or a cut of it
+/// (`count(self.items, self.value)`, #5681); and
 /// what may be written into a list `a` read so (a push, an element set,
 /// a method's `return`) is read off what that names, until nothing is
 /// added. An `index` or `result` rule `a|b` no such read asks for proves
@@ -1150,18 +1152,28 @@ fn rules_demanded(
 	// What each field, each method's result and each method's parameter
 	// (`m#k`) may be given, by the names it is read off.
 	let mut flows: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	// The lists each parameter `m#k` is lent, each a field or a parameter.
+	let mut lent: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for item in program.items {
 		match item.node {
 			Item::Fn { name, args, body, .. } => {
 				let named = name ?? continue
-				rules_demanded_fn(words.resolve(named), args, body, words, reads, flows)
+				rules_demanded_fn(words.resolve(named), args, body, words, reads, flows, lent)
 			},
 			Item::Impl { methods, .. } => {
 				for method in methods {
 					match method.node {
 						Item::Fn { name, args, body, .. } => {
 							let named = name ?? continue
-							rules_demanded_fn(words.resolve(named), args, body, words, reads, flows)
+							rules_demanded_fn(
+								words.resolve(named),
+								args,
+								body,
+								words,
+								reads,
+								flows,
+								lent,
+							)
 						},
 						else => {},
 					}
@@ -1172,7 +1184,21 @@ fn rules_demanded(
 	}
 	// What is written into a list read as positions is read so too.
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	let mut next: Vec[String] = reads.iter().map(fn(r) { r.clone() }).collect()
+	let mut next: Vec[String] = []
+	let mut fields: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for read in reads {
+		let (a, b) = read.split_once("|") ?? continue
+		if !b.contains("#") {
+			next.push(read.clone())
+			continue
+		}
+		if !fields.contains_key(b) {
+			fields.insert(b.clone(), rules_demanded_lent(b, lent))
+		}
+		for field in fields.get(b)?.clone() ?? collections::BTreeSet() {
+			next.push(f"{a}|{field}")
+		}
+	}
 	while !next.is_empty() {
 		let pair = next.pop() ?? break
 		if out.contains(pair) {
@@ -1192,6 +1218,31 @@ fn rules_demanded(
 	return out
 }
 
+/// **The fields the parameter `param` (`m#k`) is lent**, through any
+/// number of calls that lend a parameter on (#5681).
+fn rules_demanded_lent(
+	param: String,
+	lent: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut next: Vec[String] = [param.clone()]
+	while !next.is_empty() {
+		let at = next.pop() ?? break
+		if !seen.insert(at.clone()) {
+			continue
+		}
+		for list in lent.get(at)?.clone() ?? collections::BTreeSet() {
+			if list.contains("#") {
+				next.push(list.clone())
+			} else {
+				out.insert(list.clone())
+			}
+		}
+	}
+	return out
+}
+
 /// `rules_demanded` of one function `name` with parameters `args`.
 fn rules_demanded_fn(
 	name: String,
@@ -1200,13 +1251,17 @@ fn rules_demanded_fn(
 	words: ref winnow_grammar::InternerContext,
 	mut reads: collections::BTreeSet[String],
 	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
+	mut lent: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) {
+	// Each parameter as a list a call lends, `m#k`.
+	let mut params: collections::BTreeMap[String, String] = collections::BTreeMap()
 	// Each local by the names its value is read off: a parameter by
 	// itself, `m#k`.
 	let mut locals: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (k, arg) in args.iter().enumerate() {
 		let mut from: collections::BTreeSet[String] = collections::BTreeSet()
 		from.insert(f"{name}#{k}")
+		params.insert(words.resolve(arg.name).clone(), f"{name}#{k}")
 		locals.insert(words.resolve(arg.name).clone(), from)
 	}
 	// Twice, so that a local a loop writes after its read is known there.
@@ -1215,14 +1270,14 @@ fn rules_demanded_fn(
 	for e in visited_in_block(body) {
 		match e {
 			Expr::Index { base, index, .. } => {
-				let into = rules_demanded_field(base, words) ?? continue
+				let into = rules_demanded_list(base, words, params) ?? continue
 				for from in rules_demanded_names(index, words, locals) {
 					reads.insert(f"{from}|{into}")
 				}
 			},
 			Expr::MethodCall { receiver, method, args: given, .. } => {
 				let called = words.resolve(method).clone()
-				let into = rules_demanded_field(receiver, words)
+				let into = rules_demanded_list(receiver, words, params)
 				if into != null {
 					let field = into ?? ""
 					let by_position = called == "swap" || called == "remove"
@@ -1245,19 +1300,44 @@ fn rules_demanded_fn(
 						}
 					}
 				}
-				// What a call hands a method's parameter.
-				for (k, arg) in given.iter().enumerate() {
-					rules_demanded_flow(
-						flows,
-						f"{called}#{k}",
-						rules_demanded_names(arg, words, locals),
-					)
-				}
+				rules_demanded_handed(called, given, words, locals, params, flows, lent)
+			},
+			Expr::Call { func, args: given, .. } => match func {
+				Expr::Variable(called, _) => rules_demanded_handed(
+					words.resolve(called),
+					given,
+					words,
+					locals,
+					params,
+					flows,
+					lent,
+				),
+				else => {},
 			},
 			else => {},
 		}
 	}
 	rules_demanded_writes(name, body, words, locals, flows)
+}
+
+/// **What a call hands the parameters of `called`**: what each argument is
+/// read off, and the list it lends.
+fn rules_demanded_handed(
+	called: String,
+	given: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	locals: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	params: ref collections::BTreeMap[String, String],
+	mut flows: collections::BTreeMap[String, collections::BTreeSet[String]],
+	mut lent: collections::BTreeMap[String, collections::BTreeSet[String]],
+) {
+	for (k, arg) in given.iter().enumerate() {
+		let param = f"{called}#{k}"
+		rules_demanded_flow(flows, param, rules_demanded_names(arg, words, locals))
+		let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+		lists.insert(rules_demanded_list(arg, words, params) ?? continue)
+		rules_demanded_flow(lent, param, lists)
+	}
 }
 
 /// **The locals of `block` by what each is read off**: a `let`, a `for`'s
@@ -1354,6 +1434,23 @@ fn rules_demanded_field(expr: ref Expr, words: ref winnow_grammar::InternerConte
 	match expr {
 		Expr::Field { name, .. } => return words.resolve(name).clone(),
 		else => return null,
+	}
+}
+
+/// The list `expr` names: a field, a parameter (`params`, as `m#k`), or a
+/// cut of one.
+fn rules_demanded_list(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	params: ref collections::BTreeMap[String, String],
+) -> String? {
+	match expr {
+		Expr::Variable(name, _) => return params.get(words.resolve(name))?.clone(),
+		Expr::Index { base, index, .. } => match index {
+			Expr::Range { .. } => return rules_demanded_list(base, words, params),
+			else => return null,
+		},
+		else => return rules_demanded_field(expr, words),
 	}
 }
 
