@@ -706,7 +706,7 @@ pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(S
         sysroot_ledger_not_kept("its text cannot be read");
         return None;
     } };
-    if back.ledger == *ledger && back.found == *found { return Some(text); }
+    if back.ledger == *ledger && back.found == *found { ::core::mem::drop(back); return Some(text); }
     sysroot_ledger_not_kept(&sysroot_ledger_difference(ledger, &back.ledger));
     None
 }

@@ -473,7 +473,7 @@ pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, 
         context.around.rule_seeds = bp_seeds_with(seeds, &seen);
         bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes);
         seen = rules_seen_parts(&context);
-    }
+    } else { ::core::mem::drop(held); }
     if !seen.is_empty() { keep("", 0, &seen, BP_RULES_KEEP); }
     let mut returning: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in context.around.returning.iter() { if !returned.contains_key(nikaia_std::index::as_text(&name)) { returning.insert(nikaia_std::block::Text::from(name.to_string())); } }
@@ -758,11 +758,11 @@ pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words
             passes(pass);
         });
         if keep(&whole, 0, &context.questions, BP_TRACE_ADOPT) {
-            context.questions = vec![];
+            ::core::mem::drop(around); ::core::mem::drop(returns); context.questions = vec![];
             return;
         }
         if !bounding_is_proved(&ask_in(&whole, 0, BP_SEARCH_LEFT, &logic::TermArena::empty(), &vec![], 0)) {
-            keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
+            ::core::mem::drop(around); ::core::mem::drop(returns); keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
             context.questions = vec![];
             return;
         }

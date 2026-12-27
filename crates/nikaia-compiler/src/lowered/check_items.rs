@@ -421,7 +421,7 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
             let fname = nikaia_std::block::Text::from(f.name.to_string());
             if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Block); } else { holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block); }
         }
-        if !item_all_default(&tys) { continue; }
+        if !item_all_default(&tys) { continue; } ::core::mem::drop(tys);
         let joined = nikaia_std::block::Text::from(holes.join(", "));
         let mut text: String = nikaia_std::block::Text::from(written.to_string());
         if !holes.is_empty() { text = if variant.positional { format!("{}({})", written, joined) } else { format!("{} {{ {} }}", written, joined) }; }

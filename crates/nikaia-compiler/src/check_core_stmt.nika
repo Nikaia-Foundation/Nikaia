@@ -9024,6 +9024,7 @@ fn check_core_block[H: CheckHost](
 		}
 	}
 	check_core_view_lists_end(state, world, block)
+	view_holders_end(state, world, block)
 	check_core_channel_ends_end(state, world, block)
 	check_core_channel_carries_no_end(state, world, block)
 	check_core_place_in_block(state, world, block)
@@ -9113,6 +9114,9 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 							}
 							later += 1
 						}
+						// What was put in after its `let` may be another list of
+						// views, `o = row` (#5717).
+						check_core_viewed_through(state, world, block, last, sources)
 						sources.remove(name)
 						let mut needed = false
 						later = last + 1
@@ -11671,7 +11675,8 @@ fn check_core_ty_may_lend(state: ref CheckState, ty: ref Ty, depth: i64) -> bool
 /// ns[0].raw })`), added to `sources`, the places the list may view besides
 /// those of its `let`. So is what a `for` walks whose body calls a method on
 /// the list (`for w in words { es.push(E { v: w }) }`, #3769): its elements
-/// may be views of the walked list, which a later `for` may take.
+/// may be views of the walked list, which a later `for` may take. And so is
+/// what an assignment puts into it, `o = row` (#5717).
 fn check_core_list_filled_from(
 	world: ref CheckWorld,
 	stmt: ref Stmt,
@@ -11679,6 +11684,11 @@ fn check_core_list_filled_from(
 	mut sources: collections::BTreeSet[String],
 ) sync {
 	match stmt {
+		Stmt::Assign { target, value, .. } => {
+			if view_ends_a_place_in(world, target, name) {
+				names_in(value, world.words, sources)
+			}
+		},
 		Stmt::Expr(value) => match value {
 			Expr::MethodCall { receiver, args, .. } => {
 				if check_core_is_the_name(world, receiver, name) {

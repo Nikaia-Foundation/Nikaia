@@ -380,7 +380,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             turns.push_in(CheckUnrolling { walks: nikaia_std::block::Text::from(walker.to_string()), on: nikaia_std::block::Text::from(one_type.to_string()), field: field.clone(), inner: None }, nikaia_std::block::place::Block);
         }
         if nikaia_std::list::contains(&listing, &walker) { turns.extend_in(check_functions_turns(&state, walker, one_type), nikaia_std::block::place::Block); }
-    }
+    } ::core::mem::drop(listing); ::core::mem::drop(beside);
     for turn in turns.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let (walker, one_type) = (nikaia_std::block::Text::from(turn.walks.to_string()), nikaia_std::block::Text::from(turn.on.to_string()));
@@ -431,7 +431,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         }
         state.findings.truncate(nikaia_std::count::of(before));
         for found in fresh.iter() { state.findings.push(found.clone()); }
-    }
+    } ::core::mem::drop(handed); ::core::mem::drop(turns);
     state.flow.fn_copy = outer_copy;
 }
 
@@ -724,7 +724,7 @@ pub(crate) fn check_program_copies_called(state: &mut CheckState, world: &CheckW
                 state.facts.unrolled.insert(key.clone(), fields);
                 pending.push_in(key, nikaia_std::block::place::Block);
             }
-        }
+        } ::core::mem::drop(held);
         #[allow(unused_mut)] let mut reached: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut held_types: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut reached = reached;
         for one in next.1.split(" & ") {

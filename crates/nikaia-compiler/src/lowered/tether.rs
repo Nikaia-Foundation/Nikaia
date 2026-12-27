@@ -168,7 +168,7 @@ pub(crate) fn lent_arguments(held: Vec<Held>, has_receiver: bool, args: &[FnArg]
     let params: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |arg| { nikaia_std::block::Text::from(names.resolve(arg.name).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let lent: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..args.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { a_plain_text_parameter(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, names) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |h| { h.position == *(&params[nikaia_std::index::at(at)]) }) { __nikaia_found = true; break; } } __nikaia_found } } }) && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(at, shift) }, &copying) }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text::from((*(&params[nikaia_std::index::at(at)])).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    if lent.is_empty() { return held; }
+    if lent.is_empty() { ::core::mem::drop(lent); return held; }
     let mut out: Vec<Held> = held.iter().filter(|&h| { h.position == "self" }).cloned().collect::<Vec<_>>();
     for name in params.iter() {
         let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&h| { h.position == *name }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } });
@@ -178,7 +178,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { nikaia_std::block::Text
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue });
         } else if nikaia_std::list::contains(&lent, &name) { out.push(Held { position: nikaia_std::block::Text::from(name.to_string()), state: State::Borrowed }); }
-    }
+    } ::core::mem::drop(lent);
     out.extend(held.iter().filter(|&h| { h.position != "self" && !nikaia_std::list::contains(&params, &h.position) }).cloned());
     out
 }
@@ -256,7 +256,7 @@ pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
     let result = match signature.result { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
     let maybe = mixed && is_a_buffer_or_none(&result);
-    if is_a_buffer(&result) && !maybe && contract.borrows.is_empty() { return Buffer::Named(result.text()); }
+    if is_a_buffer(&result) && !maybe && contract.borrows.is_empty() { return Buffer::Named(result.text()); } ::core::mem::drop(result);
     Buffer::None
 }
 

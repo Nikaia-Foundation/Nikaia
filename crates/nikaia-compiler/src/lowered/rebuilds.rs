@@ -29,7 +29,7 @@ pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
                 if view.text(a.name) == parameter && !a.mutable {
                     let mut read = contract.clone();
                     read.rebuilds = vec![nikaia_std::block::Text::from(parameter.to_string())];
-                    if rebuilds_types_fit(&read, &parameter) && rebuilds_a_tree(&read) == (tree.is_some()) { found.insert(key, parameter); }
+                    if rebuilds_types_fit(&read, &parameter) && rebuilds_a_tree(&read) == (tree.is_some()) { ::core::mem::drop(read); found.insert(key, parameter); }
                     return;
                 }
             }

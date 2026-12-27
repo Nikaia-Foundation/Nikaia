@@ -50,7 +50,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
                 _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types),
             }
         }, &ledger, library, contracts::raw_sinks_are_warn(), &mut graph);
-    } } } }
+    } } } } ::core::mem::drop(empty);
     compiler::throws_record(ledger, &graph, &places);
 }
 

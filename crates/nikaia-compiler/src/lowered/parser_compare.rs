@@ -145,7 +145,7 @@ pub(crate) fn parser_compare_one(rust: ParserCompareRust, source: &str, words: &
     let tree = parser_compare_text(&format!("{:?}", a.items), &format!("{:?}", b.items), source);
     if tree != "" { return format!("the trees differ{}", tree); }
     let spans = parser_compare_text(&format!("{:?}", a.spans), &format!("{:?}", b.spans), source);
-    if spans != "" { return format!("the nodes' spans differ{}", spans); }
+    if spans != "" { return format!("the nodes' spans differ{}", spans); } ::core::mem::drop(b);
     let comments = match pg_comments(source) {
         Ok(value) => value,
         Err(error) => {

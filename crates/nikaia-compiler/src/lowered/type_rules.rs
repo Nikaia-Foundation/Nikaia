@@ -258,7 +258,7 @@ pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut i
                     let one = match found { Some(__nikaia_value) => __nikaia_value, None => continue };
                     let probe = Expr::Variable(name, node_id::NodeId::fresh());
                     let mapped = tr_on(words, &one.claim, &probe, &field_names, &mut *renew);
-                    if mapped.is_none() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: format!("A rule of `{}` may read only its fields, paths and pure methods from them, `comptime` values and literals.", type_name), help: String::from("Compute anything else in a method, and state the rule over the fields it keeps.") }) }; }
+                    if mapped.is_none() { return TrFound { ruled, refusal: Some(TrRefusal { span: tr_span(&rule.span), head: format!("A rule of `{}` may read only its fields, paths and pure methods from them, `comptime` values and literals.", type_name), help: String::from("Compute anything else in a method, and state the rule over the fields it keeps.") }) }; } ::core::mem::drop(mapped);
                     read.push(one);
                 }
                 match sized.get(nikaia_std::index::as_text(&type_name)) {
@@ -272,7 +272,7 @@ pub(crate) fn tr_collect(words: &winnow_grammar::InternerContext, intern: &mut i
                             None => { },
                             Some(ref rule) => { fits = tr_on(words, &rule.claim, &probe, &field_names, &mut *renew).is_some(); },
                         }
-                        if !fits { return TrFound { ruled, refusal: Some(TrRefusal { span: at, head: format!("`len` of `impl Iterator for {} sized` may read only the fields of `{}`, paths and pure methods from them, and literals.", type_name, type_name), help: String::from("`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6): write `len` as one value over the fields, `self.left` or `self.items.len() - self.at`.") }) }; }
+                        if !fits { ::core::mem::drop(claimed); return TrFound { ruled, refusal: Some(TrRefusal { span: at, head: format!("`len` of `impl Iterator for {} sized` may read only the fields of `{}`, paths and pure methods from them, and literals.", type_name, type_name), help: String::from("`sized` makes `0 <= self.len()` part of the type's rule (ADR-iterator-v2 D6): write `len` as one value over the fields, `self.left` or `self.items.len() - self.at`.") }) }; }
                         read.push(match claimed { Some(__nikaia_value) => __nikaia_value, None => continue });
                     },
                 }
@@ -1091,7 +1091,7 @@ pub(crate) fn tr_rewrite_leaving(words: &winnow_grammar::InternerContext, intern
             }
         }
         let leaving = TrJob::Leaving { checked: checked.clone(), kept: kept.clone(), type_name: nikaia_std::block::Text::from(type_name.to_string()), base: base.clone(), in_lambdas, steps: can_fail && !checked.rules.is_empty() };
-        tr_walk_block(body, words, &mut *intern, &mut *renew, ruled, spans, span, &leaving);
+        tr_walk_block(body, words, &mut *intern, &mut *renew, ruled, spans, span, &leaving); ::core::mem::drop(leaving);
         tr_before_returns(words, &mut *intern, &mut *renew, &checked, type_name, &base, false, body);
         tr_before_returns(words, &mut *intern, &mut *renew, &kept, type_name, &base, true, body);
         let falls_through = match body.stmts.last() {
@@ -1127,7 +1127,7 @@ pub(crate) fn tr_rewrite_body(words: &winnow_grammar::InternerContext, intern: &
     let mut read = TrElements { lists: collections::BTreeMap::new(), holders, values: collections::BTreeMap::new(), patterns: false };
     for arg in args.iter() { tr_typed_name(words, &mut read, words.resolve(arg.name), &arg.ty); }
     let paths = tr_field_paths(words, &body);
-    tr_given_elements(words, &mut *intern, &mut *renew, ruled, changed, shapes, &paths, own, &read, body);
+    tr_given_elements(words, &mut *intern, &mut *renew, ruled, changed, shapes, &paths, own, &read, body); ::core::mem::drop(paths);
     let given = tr_given_at_entry(words, &mut *intern, &mut *renew, ruled, changed, shapes, args, &if receiver.is_some() { nikaia_std::block::Text::from(type_name.to_string()) } else { String::from("") }, span, &body);
     tr_prepend(given, body);
 }
@@ -1215,7 +1215,7 @@ pub(crate) fn tr_give_in_body(words: &winnow_grammar::InternerContext, intern: &
     let mut read = TrElements { lists: collections::BTreeMap::new(), holders, values: collections::BTreeMap::new(), patterns: false };
     for arg in args.iter() { tr_typed_name(words, &mut read, words.resolve(arg.name), &arg.ty); }
     let paths = tr_field_paths(words, &body);
-    tr_given_elements(words, &mut *intern, &mut *renew, ruled, &package.changed, &package.shapes, &paths, &package.methods, &read, body);
+    tr_given_elements(words, &mut *intern, &mut *renew, ruled, &package.changed, &package.shapes, &paths, &package.methods, &read, body); ::core::mem::drop(paths);
     let given = tr_given_at_entry(words, &mut *intern, &mut *renew, ruled, &package.changed, &package.shapes, args, self_type, span, &body);
     tr_prepend(given, body);
 }
@@ -1941,7 +1941,7 @@ pub(crate) fn tr_checked_literal(words: &winnow_grammar::InternerContext, intern
     match values {
         None => {
             let mut stmts: Vec<Spanned<Stmt>> = vec![Spanned::new(Stmt::Let { names: vec![named], shape: vec![], mutable: false, mut_names: vec![], deep: false, ty: None, value: literal }, tr_span(&at))];
-            stmts.extend(checks);
+            stmts.extend(checks); ::core::mem::drop(binding);
             stmts.push(Spanned::new(Stmt::Expr(Expr::Variable(named, node_id::NodeId::fresh())), tr_span(&at)));
             return stmts;
         },

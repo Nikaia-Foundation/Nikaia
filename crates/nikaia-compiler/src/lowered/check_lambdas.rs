@@ -466,7 +466,7 @@ impl CheckState {
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if bound < 0 || bound > floor { continue; }
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if local.id != bound || is_a_handle(&local.ty) { continue; }
+            if local.id != bound || is_a_handle(&local.ty) { continue; } ::core::mem::drop(local);
             return Some(name);
         }
         None
@@ -549,7 +549,7 @@ impl CheckState {
         };
         if own.contains(nikaia_std::index::as_text(&name)) || lambda_binds(world, body, &name) { return; }
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if local.ty != a_string_type() { return; }
+        if local.ty != a_string_type() { return; } ::core::mem::drop(local);
         self.findings.push(check_refusal("NK1104", at, format!("This lambda returns `{}`, which it captures, but `{}` returns text of its own.", name, wanted), vec![String::from("A lambda may run more than once, so what it captures stays with it and is not given away.")], Some(format!("Hand back a copy with `{}.clone()`.", name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

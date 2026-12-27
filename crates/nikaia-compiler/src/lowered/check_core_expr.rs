@@ -1056,7 +1056,7 @@ pub(crate) fn check_core_async_within<H: CheckHost>(state: &mut CheckState, worl
     let want = Ty::Named { name: String::from("time::Duration"), args: vec![], view: false };
     let mut found = walked.clone();
     if walked.is_open() && state.number_shaped(world, d) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
-    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("This deadline is `{}`, but `within:` takes a `{}`.", found_text, wanted_text) });
+    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("This deadline is `{}`, but `within:` takes a `{}`.", found_text, wanted_text) }); ::core::mem::drop(walked);
     let function = nikaia_std::index::or(match state.current.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1278,7 +1278,7 @@ pub(crate) fn check_core_task_may_take(state: &CheckState, world: &CheckWorld<'_
     let a_let = match local.without_mut {
         None => local.written_mut,
         Some(ref held) => matches!(held.kind, CheckKind::Let),
-    };
+    }; ::core::mem::drop(local);
     if !a_let || !check_core_crosses_freely(state, world, ty) { return false; }
     let count = state.repeats.len() as i64;
     count == 0 || unsafe { nikaia_std::proven::read(&state.repeats, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.frame <= state.frame_holding(name)
@@ -1362,7 +1362,7 @@ pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error:
 pub(crate) fn check_core_expr_pushed_cut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, cut: &Expr, span: &Span) -> bool {
     let source = match given_cut_source(cut, world.words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let held = match state.binding(&source) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if held.lent || held.ty.is_a_view() || state.a_lent_let(world, match check_core_stmt_given_source(cut) { Some(__nikaia_value) => __nikaia_value, None => return false }) { return false; }
+    if held.lent || held.ty.is_a_view() || state.a_lent_let(world, match check_core_stmt_given_source(cut) { Some(__nikaia_value) => __nikaia_value, None => return false }) { return false; } ::core::mem::drop(held);
     state.facts.pushed_cuts.insert(node_key(cut));
     state.facts.cut_gives.insert(node_key(cut));
     state.hands_over_name(world, &source, "given to the list it is pushed into", span);

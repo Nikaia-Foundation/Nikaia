@@ -452,7 +452,7 @@ pub(crate) fn keeps_lent_into_views_held(receiver: &Expr, method: &str, at: i64,
         Ty::Named { ref name, ref args, .. } => match keeps_slot_taken_at(name, args, method, at) { Some(__nikaia_value) => __nikaia_value, None => return false },
         _ => return false,
     };
-    if slot.is_a_view() { return keeps_only_views_lendable(arg, interner, context, own, library, walk); }
+    if slot.is_a_view() { return keeps_only_views_lendable(arg, interner, context, own, library, walk); } ::core::mem::drop(slot);
     match arg {
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
@@ -3476,7 +3476,7 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                 let mut of: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
                 for field in contract.fields.iter() { of.insert(nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone()); }
                 fields.insert(view.text(arg.name), of);
-            }
+            } ::core::mem::drop(declared);
             let mut unresolved = false;
             let mut lent_bytes: collections::BTreeSet<i64> = collections::BTreeSet::new();
             if resolved.contains_key(nikaia_std::index::as_text(&key)) {
