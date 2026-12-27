@@ -1,0 +1,6 @@
+fn main() throws {
+	let mut held = [4, 5, 6]
+	let read = (0..<3).map(fn(x) { held[x] })
+	held.clear()
+	println(f"{read.sum()}")
+}
