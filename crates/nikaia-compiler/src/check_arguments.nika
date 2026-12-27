@@ -215,6 +215,19 @@ fn check_arguments_made_a_path(wrap: ref FactWrap) -> bool sync {
 	}
 }
 
+/// How text handed to an option becomes the `fs::Path` or `fs::Path?` it asks
+/// for (ADR-319 D2), or `null` where it is not text or no path is asked.
+fn check_arguments_text_as_a_path(found: ref Ty, want: ref Ty) -> FactWrap? sync {
+	let wrap = check_wrap_for(found, want, false) ?? return null
+	return match wrap {
+		FactWrap::Path => wrap,
+		FactWrap::PathView => wrap,
+		FactWrap::PathSome => wrap,
+		FactWrap::PathViewSome => wrap,
+		else => null,
+	}
+}
+
 fn check_arguments_a_choice(value: ref Expr) -> bool sync {
 	return match value {
 		Expr::If { .. } => true,
@@ -525,6 +538,17 @@ fn check_arguments[H: CheckHost](
 					},
 				)
 				continue
+			}
+			// **Text stands wherever a `Path` is asked** (ADR-319 D2), at an
+			// option as at a parameter (#4887): it is made one here, before
+			// the steps below take it for a value that fits as it is.
+			if at < state.flow.option_values.len() {
+				let wrap = check_arguments_text_as_a_path(found_option, option.ty)
+				if wrap != null {
+					let value = state.flow.option_values.get(at) ?? continue
+					state.facts.nullable_args.insert(value, wrap ?? continue)
+					continue
+				}
 			}
 			// **Text of its own handed to a lent `String?` option is lent
 			// inside it** (#1729), as at a `T?` parameter the body only reads
