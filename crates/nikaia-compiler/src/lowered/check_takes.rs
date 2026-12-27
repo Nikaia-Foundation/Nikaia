@@ -478,13 +478,13 @@ impl CheckState {
         if !self.takes_away(world, &ty.unseen()) { return; }
         let root = a_root_segment(path);
         if self.an_immutable_binding(&root) {
-            self.a_move_out_of_an_immutable(path, &root, to, span);
+            self.a_move_out_of_an_immutable(world, path, &root, to, span);
             return;
         }
         let mut stand_in: Option<String> = None;
         if node >= 0 { stand_in = self.a_part_taken_out(world, path, ty); }
         if path.contains('.') && (self.lent_here(&root) || self.a_tuple_a_walk_lends(&root)) && stand_in.is_none() {
-            self.a_part_of_a_loan_handed_over(path, &root, ty, to, span);
+            self.a_part_of_a_loan_handed_over(world, path, &root, ty, to, span);
             return;
         }
         let mut taken = self.taken(nikaia_std::block::Text::from(path.to_string()), ty.clone(), seq, to, span);
@@ -502,19 +502,22 @@ impl CheckState {
             return;
         }
         let what = nikaia_std::block::Text::from((&self.repeats[nikaia_std::index::at(around)]).what.to_string());
-        self.handed_over_again(&what, path, ty, to, span);
+        self.handed_over_again(world, &what, path, ty, to, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn handed_over_again(&mut self, what: &str, path: &str, ty: &Ty, to: &str, span: &Span) {
+    pub(crate) fn handed_over_again(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, what: &str, path: &str, ty: &Ty, to: &str, span: &Span) {
         let mut again: String = String::from("a lambda may run more than once, and the second run would find it gone");
         if what == "loop" { again = String::from("the next time round the loop it would be handed over again, but it's already gone"); } else if what == "guard" || what == "bound" { again = format!("a {} only reads the labels of its alternative: they stay the alternative's, for its action", what); }
-        let copy = a_copy_said(path, ty);
-        self.findings.push(check_refusal("NK2105", span, format!("`{}` is {} inside a {}, but it was declared outside it.", path, to, what), vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy - {}.", path, ty.shown(), again), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")], Some(format!("Hand over a copy each time: `{}`.", copy))));
+        let mut otherwise: String = format!("Make a new one inside the {} each time, or hand `{}` over once, outside the {}.", what, path, what);
+        if what == "guard" || what == "bound" { otherwise = format!("Hand `{}` over in the action of the alternative instead.", path); }
+        let mut notes: Vec<String> = vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy - {}.", path, ty.shown(), again), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")];
+        if self.never_copies(world, ty) { notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string())); }
+        self.findings.push(check_refusal("NK2105", span, format!("`{}` is {} inside a {}, but it was declared outside it.", path, to, what), notes, Some(self.a_copy_or(world, "Hand over a copy each time", path, ty, &otherwise))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn taken_by_a_task_in_a_loop(&mut self, name: &str, ty: &Ty, who: &str, span: &Span) {
+    pub(crate) fn taken_by_a_task_in_a_loop(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, ty: &Ty, who: &str, span: &Span) {
         let bound = self.frame_of(name);
         if bound < 0 { return; }
         let to = format!("taken by {}", who);
@@ -524,7 +527,7 @@ impl CheckState {
             return;
         }
         let what = nikaia_std::block::Text::from((&self.repeats[nikaia_std::index::at(around)]).what.to_string());
-        self.handed_over_again(&what, name, ty, &to, span);
+        self.handed_over_again(world, &what, name, ty, &to, span);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -547,7 +550,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_loop_ends(&mut self) {
+    pub(crate) fn a_loop_ends(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         let last = unsafe { nikaia_std::proven::sub::<i64>(self.repeats.len() as i64, 1) };
         if last < 0 { return; }
         let ending = unsafe { nikaia_std::proven::read(&self.repeats, (last) as usize) }.opened;
@@ -555,7 +558,7 @@ impl CheckState {
         (*unsafe { nikaia_std::proven::slot(&mut self.repeats, (last) as usize) }).held = vec![];
         for taking in held.iter() {
             if self.a_turn_follows(ending, taking) {
-                self.handed_over_again("loop", &taking.path, &taking.ty, &taking.to, &taking.span);
+                self.handed_over_again(world, "loop", &taking.path, &taking.ty, &taking.to, &taking.span);
                 continue;
             }
             let mut out = last;
@@ -593,10 +596,13 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_move_out_of_an_immutable(&mut self, path: &str, root: &str, to: &str, span: &Span) {
+    pub(crate) fn a_move_out_of_an_immutable(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, root: &str, to: &str, span: &Span) {
         let mut how: String = nikaia_std::block::Text::from(to.to_string());
         if how == "" { how = String::from("handed over"); }
-        self.findings.push(check_refusal("NK1331", span, format!("`{}` is {} here, but `{}` is `immutable`, so nothing is moved out of it.", path, how, root), vec![String::from("An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389).")], Some(format!("Hand over a view, or a copy: `{}`.", a_copy_said(path, &nikaia_std::index::or(self.lookup(path), || Ty::Unknown))))));
+        let ty = nikaia_std::index::or(self.lookup(path), || Ty::Unknown);
+        let mut notes: Vec<String> = vec![String::from("An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389).")];
+        if self.never_copies(world, &ty) { notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string())); }
+        self.findings.push(check_refusal("NK1331", span, format!("`{}` is {} here, but `{}` is `immutable`, so nothing is moved out of it.", path, how, root), notes, Some(self.a_copy_or(world, "Hand over a view, or a copy", path, &ty, &format!("Hand over a view, or bind `{}` with `let` inside the function that hands it over.", root)))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -753,7 +759,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn data_handed_over_is_used_again(&mut self) {
+    pub(crate) fn data_handed_over_is_used_again(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         let mut said: collections::BTreeSet<i64> = collections::BTreeSet::new();
         let mut found: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Block);
         found.reserve_in(self.handed.iter().size_hint().0, nikaia_std::block::place::Block); for taken in self.handed.iter() {
@@ -771,7 +777,11 @@ impl CheckState {
                 found.push_in(check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`: a task's handle is not copied, and its `join()`, `cancel()` and `detach()` take it.", name, taken.ty.shown())], Some(String::from("Take the handle once: bind what `join()` gives with `let` and use that."))), nikaia_std::block::place::Block);
                 continue;
             }
-            let mut finding = check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.", name, taken.ty.shown()), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")], Some(format!("If both need it, hand over a copy: `{}`.", a_copy_said(&name, &taken.ty))));
+            #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` is a `{}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.", name, taken.ty.shown()), String::from("Numbers, `bool`s, `scalar`s and views would be fine: they're copied.")];
+            if self.never_copies(world, &taken.ty) { notes = vec![format!("`{}` is a `{}`, so it's handed over itself.", name, taken.ty.shown()), nikaia_std::block::Text::from(NO_COPY_NOTE.to_string())]; }
+            let mut before: String = format!("`{}` is", name); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+            if used.path == name { before = String::from("it's"); }
+            let mut finding = check_refusal("NK2105", &Span { start: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used.at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, message, notes, Some(self.a_copy_or(world, "If both need it, hand over a copy", &name, &taken.ty, &format!("Use `{}` before {} handed over, or have the function that takes it hand it back.", used.path, before))));
             match landed_said(self, taken, used.index) {
                 None => { },
                 Some((why, label)) => {
@@ -837,7 +847,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_task_took_what_is_used_again(&mut self) {
+    pub(crate) fn a_task_took_what_is_used_again(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         let moved = self.moved_into_a_task.copy_owned();
         let read = self.read_at.copy_owned();
         let written = self.written_at.copy_owned(); #[allow(clippy::redundant_locals)] let read = read;
@@ -855,7 +865,13 @@ impl CheckState {
             if given_back { continue; }
             let mut first: String = format!("A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `{}` is a `{}`, so it went to the task.", name, ty.shown());
             if who != "a detached task" && who != "a background task" { first = format!("A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `{}` is a `{}`, so it went to the function.", name, ty.shown()); }
-            found.push_in(check_refusal("NK2101", &Span { start: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("You're using `{}` after {} took it.", name, who), vec![first, String::from("Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.")], Some(format!("Make a copy before and hand over the copy: `let copy = {}.clone()`, then use `copy` inside.", name))), nikaia_std::block::place::Block);
+            #[allow(unused_mut)] let mut notes: Vec<String> = vec![first, String::from("Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.")];
+            let mut help: String = format!("Make a copy before and hand over the copy: `let copy = {}.clone()`, then use `copy` inside.", name); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+            if self.never_copies(world, ty) {
+                notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
+                help = format!("Use `{}` before {} takes it, or only inside.", name, who);
+            }
+            found.push_in(check_refusal("NK2101", &Span { start: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("You're using `{}` after {} took it.", name, who), notes, Some(help)), nikaia_std::block::place::Block);
         }
         for one in found.iter() { self.findings.push(one.clone()); }
     }
@@ -1027,6 +1043,38 @@ pub(crate) fn an_item_text(ty: &Ty) -> String {
 pub(crate) fn a_copy_said(path: &str, ty: &Ty) -> String {
     if ty.text().ends_with('?') { return format!("{}?.clone()", path); }
     format!("{}.clone()", path)
+}
+
+pub(crate) const NO_COPY_NOTE: &str = "A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.";
+
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn copies_under(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, bounds: &collections::BTreeMap<String, Vec<String>>) -> bool {
+        match ty {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return self.copies_under(world, inner, bounds); },
+            Ty::Named { name, .. } => { if nikaia_std::list::contains(&COMPARE_UNCOPIED, &name) && resolve_method(world, &format!("{}::clone", name)).is_some() { return true; } },
+            _ => { },
+        }
+        check_core_call_on_clones(&world.parts_beside, &self.structs, &self.enums, &self.enum_payloads, &self.struct_parameters, bounds, world, ty)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn never_copies(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { !self.copies_under(world, ty, &collections::BTreeMap::new()) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_copy_or(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, asks: &str, path: &str, ty: &Ty, otherwise: &str) -> String {
+        if self.never_copies(world, ty) { return nikaia_std::block::Text::from(otherwise.to_string()); }
+        let copy = a_copy_said(path, ty);
+        if self.copies_under(world, ty, &self.type_parameters) { return format!("{}: `{}`.", asks, copy); }
+        let mut lacking: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        for (name, held) in self.type_parameters.iter() {
+            let mut alone: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+            alone.insert(nikaia_std::block::Text::from(name.to_string()), held.copy_owned());
+            if !self.copies_under(world, ty, &alone) { lacking.push_in(format!("{}: Clone", name), nikaia_std::block::place::Block); }
+        }
+        format!("{}: `{}`, with the bound `[{}]`.", asks, copy, nikaia_std::block::Text::from(lacking.join(", ")))
+    }
 }
 
 pub(crate) fn a_root_segment(path: &str) -> String {

@@ -3311,7 +3311,7 @@ pub(crate) fn check_core_stmt_while<H: CheckHost>(state: &mut CheckState, world:
     state.flow.loops -= 1;
     state.scope.pop();
     check_narrow_turn_ends(state);
-    state.a_loop_ends();
+    state.a_loop_ends(world);
     state.repeats.pop();
     check_core_stmt_unit()
 }
@@ -4230,7 +4230,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         state.scope.pop();
     }
     check_narrow_turn_ends(state);
-    state.a_loop_ends();
+    state.a_loop_ends(world);
     state.repeats.pop();
     check_core_stmt_unit()
 }

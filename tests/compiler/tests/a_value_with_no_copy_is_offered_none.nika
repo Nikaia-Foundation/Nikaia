@@ -1,0 +1,95 @@
+// Known defect: NK2105's help tells the program to copy a `fs::File`, which has no copy (#5709)
+//
+// The help of a value handed over and still needed offers `.clone()` only
+// where the type has one (Part I 4.7): a `fs::File`, a value that holds one
+// and a task's handle have none, a `channel::Sender` has one of its own, and a
+// type parameter only with the bound `Clone`. The other helps of a hand-over (`NK2106`, `NK1331`, `NK2101`) ask
+// the same.
+use std::channel
+use std::fs
+
+struct Holds { f: fs::File }
+
+struct Named { name: String, n: i64 }
+
+fn open() -> fs::File throws {
+	return fs::open("fc.txt", fs::Root::Anywhere; write: true)
+}
+
+fn hold(keep f: fs::File) -> i64 throws {
+	let h = Holds { f: f }
+	return 1
+}
+
+fn used_again() throws {
+	let mut f = open()
+	println(hold(f))
+	f.flush()
+}
+
+fn a_part_used_again(mut all: Vec[Holds]) throws {
+	let mut h = Holds { f: open() }
+	all.push(h)
+	h.f.flush()
+}
+
+fn an_option_used_again(mut all: Vec[fs::File?]) throws {
+	let f: fs::File? = open()
+	all.push(f)
+	all.push(f)
+}
+
+fn a_sender_used_again(mut all: Vec[channel::Sender[i64]]) {
+	let (tx, rx) = channel::bounded[i64](8)
+	all.push(tx)
+	all.push(tx)
+}
+
+fn in_a_loop(mut all: Vec[fs::File]) throws {
+	let f = open()
+	for i in 0..<2 {
+		all.push(f)
+	}
+}
+
+fn a_loan(hs: Vec[Holds], mut all: Vec[fs::File]) throws {
+	for h in hs {
+		all.push(h.f)
+	}
+	println(hs.len())
+}
+
+fn an_immutable(mut all: Vec[fs::File]) throws {
+	immutable f = open()
+	all.push(f)
+}
+
+fn a_task() throws {
+	let mut f = open()
+	async(detached) fn { hold(f) catch { 0 } }
+	f.flush()
+}
+
+fn unbound[T](mut all: Vec[T], keep x: T) {
+	all.push(x)
+	all.push(x)
+}
+
+fn a_list_unbound[T](mut all: Vec[Vec[T]], keep xs: Vec[T]) {
+	all.push(xs)
+	all.push(xs)
+}
+
+fn bound[T: Clone](mut all: Vec[T], keep x: T) {
+	all.push(x)
+	all.push(x)
+}
+
+fn copies(mut all: Vec[Named], keep x: Named) {
+	all.push(x)
+	all.push(x)
+}
+
+fn main() throws {
+	used_again()
+}

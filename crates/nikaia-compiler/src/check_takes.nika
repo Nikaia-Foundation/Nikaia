@@ -968,7 +968,7 @@ impl CheckState {
 		}
 		let root = a_root_segment(path)
 		if self.an_immutable_binding(root) {
-			self.a_move_out_of_an_immutable(path, root, to, span)
+			self.a_move_out_of_an_immutable(world, path, root, to, span)
 			return
 		}
 		let mut stand_in: String? = null
@@ -978,7 +978,7 @@ impl CheckState {
 		if path.contains(".")
 			&& (self.lent_here(root) || self.a_tuple_a_walk_lends(root))
 			&& stand_in == null {
-			self.a_part_of_a_loan_handed_over(path, root, ty, to, span)
+			self.a_part_of_a_loan_handed_over(world, path, root, ty, to, span)
 			return
 		}
 		let mut taken = self.taken(path.clone(), ty.clone(), seq, to, span)
@@ -998,13 +998,14 @@ impl CheckState {
 			return
 		}
 		let what = self.repeats[around].what.clone()
-		self.handed_over_again(what, path, ty, to, span)
+		self.handed_over_again(world, what, path, ty, to, span)
 	}
 
 	/// `NK2105`: `path`, declared outside the `what` around it, handed over
 	/// inside it.
 	fn handed_over_again(
 		ref mut self,
+		world: ref CheckWorld,
 		what: String,
 		path: String,
 		ty: ref Ty,
@@ -1017,16 +1018,23 @@ impl CheckState {
 		} else if what == "guard" || what == "bound" {
 			again = f"a {what} only reads the labels of its alternative: they stay the alternative's, for its action"
 		}
-		let copy = a_copy_said(path, ty)
+		let mut otherwise: String = f"Make a new one inside the {what} each time, or hand `{path}` over once, outside the {what}."
+		if what == "guard" || what == "bound" {
+			otherwise = f"Hand `{path}` over in the action of the alternative instead."
+		}
+		let mut notes: Vec[String] = [
+			f"`{path}` is a `{ty.shown()}`, so it's handed over itself, not a copy - {again}.",
+			"Numbers, `bool`s, `scalar`s and views would be fine: they're copied.",
+		]
+		if self.never_copies(world, ty) {
+			notes.push(NO_COPY_NOTE.clone())
+		}
 		self.findings.push(check_refusal(
 			"NK2105",
 			span,
 			f"`{path}` is {to} inside a {what}, but it was declared outside it.",
-			[
-				f"`{path}` is a `{ty.shown()}`, so it's handed over itself, not a copy - {again}.",
-				"Numbers, `bool`s, `scalar`s and views would be fine: they're copied.",
-			],
-			f"Hand over a copy each time: `{copy}`.",
+			notes,
+			self.a_copy_or(world, "Hand over a copy each time", path, ty, otherwise),
 		))
 	}
 
@@ -1038,6 +1046,7 @@ impl CheckState {
 	/// for any taking.
 	fn taken_by_a_task_in_a_loop(
 		ref mut self,
+		world: ref CheckWorld,
 		name: String,
 		ty: ref Ty,
 		who: String,
@@ -1054,7 +1063,7 @@ impl CheckState {
 			return
 		}
 		let what = self.repeats[around].what.clone()
-		self.handed_over_again(what, name, ty, to, span)
+		self.handed_over_again(world, what, name, ty, to, span)
 	}
 
 	/// **A taking in a loop that a `break` or a `return` may end** (#1366):
@@ -1108,7 +1117,7 @@ impl CheckState {
 	/// on some path, that is before a `return`, a `throw` or a `break` of the
 	/// loop that stands on every path from it. Otherwise it is held on the
 	/// next loop out that may end, which would hand it over again in turn.
-	fn a_loop_ends(ref mut self) sync {
+	fn a_loop_ends(ref mut self, world: ref CheckWorld) sync {
 		let last = self.repeats.len() as i64 - 1
 		if last < 0 {
 			return
@@ -1118,7 +1127,14 @@ impl CheckState {
 		self.repeats[last].held = []
 		for taking in held {
 			if self.a_turn_follows(ending, taking) {
-				self.handed_over_again("loop", taking.path, taking.ty, taking.to, taking.span)
+				self.handed_over_again(
+					world,
+					"loop",
+					taking.path,
+					taking.ty,
+					taking.to,
+					taking.span,
+				)
 				continue
 			}
 			let mut out = last
@@ -1177,6 +1193,7 @@ impl CheckState {
 	/// through views, so nothing is handed over out of it.
 	fn a_move_out_of_an_immutable(
 		ref mut self,
+		world: ref CheckWorld,
 		path: String,
 		root: String,
 		to: String,
@@ -1186,12 +1203,23 @@ impl CheckState {
 		if how == "" {
 			how = "handed over"
 		}
+		let ty = self.lookup(path) ?? Ty::Unknown
+		let mut notes: Vec[String] = ["An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389)."]
+		if self.never_copies(world, ty) {
+			notes.push(NO_COPY_NOTE.clone())
+		}
 		self.findings.push(check_refusal(
 			"NK1331",
 			span,
 			f"`{path}` is {how} here, but `{root}` is `immutable`, so nothing is moved out of it.",
-			["An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389)."],
-			f"Hand over a view, or a copy: `{a_copy_said(path, self.lookup(path) ?? Ty::Unknown)}`.",
+			notes,
+			self.a_copy_or(
+				world,
+				"Hand over a view, or a copy",
+				path,
+				ty,
+				f"Hand over a view, or bind `{root}` with `let` inside the function that hands it over.",
+			),
 		))
 	}
 
@@ -1554,7 +1582,7 @@ impl CheckState {
 	}
 
 	/// Every taking whose name is read again: `NK2105`, said once per site.
-	fn data_handed_over_is_used_again(ref mut self) sync {
+	fn data_handed_over_is_used_again(ref mut self, world: ref CheckWorld) sync {
 		let mut said: collections::BTreeSet[i64] = collections::BTreeSet()
 		let mut found: Vec[CheckFinding] = []
 		for taken in self.handed {
@@ -1590,15 +1618,32 @@ impl CheckState {
 				))
 				continue
 			}
+			let mut notes: Vec[String] = [
+				f"`{name}` is a `{taken.ty.shown()}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.",
+				"Numbers, `bool`s, `scalar`s and views would be fine: they're copied.",
+			]
+			if self.never_copies(world, taken.ty) {
+				notes = [
+					f"`{name}` is a `{taken.ty.shown()}`, so it's handed over itself.",
+					NO_COPY_NOTE.clone(),
+				]
+			}
+			let mut before: String = f"`{name}` is"
+			if used.path == name {
+				before = "it's"
+			}
 			let mut finding = check_refusal(
 				"NK2105",
 				Span { start: used.at as u32, end: used.at as u32 },
 				message,
-				[
-					f"`{name}` is a `{taken.ty.shown()}`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.",
-					"Numbers, `bool`s, `scalar`s and views would be fine: they're copied.",
-				],
-				f"If both need it, hand over a copy: `{a_copy_said(name, taken.ty)}`.",
+				notes,
+				self.a_copy_or(
+					world,
+					"If both need it, hand over a copy",
+					name,
+					taken.ty,
+					f"Use `{used.path}` before {before} handed over, or have the function that takes it hand it back.",
+				),
 			)
 			// **What ended the reading in the list it was pushed onto**
 			// (ADR-views-v5 D37).
@@ -1749,7 +1794,7 @@ impl CheckState {
 	/// `message = "other"` gives the name a value again, Rust accepts it, and
 	/// refusing it would refuse a correct program (C.4). Reads and assignments
 	/// of another variable of the same name are not this one's (#4806).
-	fn a_task_took_what_is_used_again(ref mut self) sync {
+	fn a_task_took_what_is_used_again(ref mut self, world: ref CheckWorld) sync {
 		let moved = self.moved_into_a_task.clone()
 		let read = self.read_at.clone()
 		let written = self.written_at.clone()
@@ -1788,15 +1833,21 @@ impl CheckState {
 			if who != "a detached task" && who != "a background task" {
 				first = f"A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `{name}` is a `{ty.shown()}`, so it went to the function."
 			}
+			let mut notes: Vec[String] = [
+				first,
+				"Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.",
+			]
+			let mut help: String = f"Make a copy before and hand over the copy: `let copy = {name}.clone()`, then use `copy` inside."
+			if self.never_copies(world, ty) {
+				notes.push(NO_COPY_NOTE.clone())
+				help = f"Use `{name}` before {who} takes it, or only inside."
+			}
 			found.push(check_refusal(
 				"NK2101",
 				Span { start: used as u32, end: used as u32 },
 				f"You're using `{name}` after {who} took it.",
-				[
-					first,
-					"Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.",
-				],
-				f"Make a copy before and hand over the copy: `let copy = {name}.clone()`, then use `copy` inside.",
+				notes,
+				help,
 			))
 		}
 		for one in found {
@@ -2115,6 +2166,79 @@ fn a_copy_said(path: String, ty: ref Ty) -> String {
 		return f"{path}?.clone()"
 	}
 	return f"{path}.clone()"
+}
+
+// Why the help of a hand-over offers no copy (Part I 4.7): what
+// `COMPARE_UNCOPIED` names, in words.
+comptime NO_COPY_NOTE: ref String = "A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender."
+
+impl CheckState {
+	/// Whether `.clone()` on `ty` is a copy where the type parameters are
+	/// bound as `bounds` says (Part I 4.7). A `channel::Sender` has a `clone`
+	/// of its own in `std`'s ledger, though a value that holds one has none.
+	fn copies_under(
+		ref self,
+		world: ref CheckWorld,
+		ty: ref Ty,
+		bounds: ref collections::BTreeMap[String, Vec[String]],
+	) -> bool sync {
+		match ty {
+			Ty::Nullable(inner) => return self.copies_under(world, inner, bounds),
+			Ty::Named { name, .. } => {
+				if COMPARE_UNCOPIED.contains(name)
+					&& resolve_method(world, f"{name}::clone") != null {
+					return true
+				}
+			}
+			else => {},
+		}
+		return check_core_call_on_clones(
+			world.parts_beside,
+			self.structs,
+			self.enums,
+			self.enum_payloads,
+			self.struct_parameters,
+			bounds,
+			world,
+			ty,
+		)
+	}
+
+	/// **Whether no bound gives `ty` a copy** (Part I 4.7, #5709): a
+	/// `fs::File`, a struct that holds one.
+	fn never_copies(ref self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+		return !self.copies_under(world, ty, collections::BTreeMap())
+	}
+
+	/// **The help of a value handed over that is still needed** (#5709):
+	/// `asks` with the copy written out where the type has one, with the
+	/// bound a type parameter lacks for it (`NK1126` without), and
+	/// `otherwise` where it has none, whose `.clone()` is `NK1171`.
+	fn a_copy_or(
+		ref self,
+		world: ref CheckWorld,
+		asks: String,
+		path: String,
+		ty: ref Ty,
+		otherwise: String,
+	) -> String sync {
+		if self.never_copies(world, ty) {
+			return otherwise.clone()
+		}
+		let copy = a_copy_said(path, ty)
+		if self.copies_under(world, ty, self.type_parameters) {
+			return f"{asks}: `{copy}`."
+		}
+		let mut lacking: Vec[String] = []
+		for (name, held) in self.type_parameters {
+			let mut alone: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+			alone.insert(name.clone(), held.clone())
+			if !self.copies_under(world, ty, alone) {
+				lacking.push(f"{name}: Clone")
+			}
+		}
+		return f"{asks}: `{copy}`, with the bound `[{lacking.join(", ")}]`."
+	}
 }
 
 // The first segment of a path: `p` for `p.name`.
