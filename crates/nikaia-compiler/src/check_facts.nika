@@ -92,6 +92,22 @@ pub enum FactPausing {
 	Method(String),
 }
 
+/// **How a kept function value runs behind a parameter that only runs it**
+/// (ADR-277 D7, #832, #4910): the value is one `Kept<dyn Fn>`, whose call says
+/// what its own type promises, and the parameter may allow more.
+pub struct FactKeptRun {
+	/// How many parameters its type has.
+	pub arity: i64,
+	/// The parameter may pause: the closure is an `async` one.
+	pub pauses: bool,
+	/// The kept value may pause: its call is awaited.
+	pub awaits: bool,
+	/// The parameter's type may fail and the kept value cannot.
+	pub wraps: bool,
+	/// Which parameters a type variable lends and the value takes by value.
+	pub copies: Vec[bool],
+}
+
 /// **Which text a position belongs to** (ADR-text-positions-v3 D5): the text as
 /// `check_core_places_text_key` writes it and the expression that names it, or
 /// `chosen` where it is one of two texts picked at run time (`ref(a | b)`).
@@ -1228,9 +1244,16 @@ pub struct CheckFacts {
 	pub field_calls: collections::BTreeMap[i64, bool],
 	pub kept_calls: collections::BTreeMap[i64, (bool, bool)],
 	pub kept_args: collections::BTreeSet[i64],
-	/// A kept value that pauses, handed to a parameter that may pause (#832):
-	/// the argument and the arity of its type.
-	pub kept_args_run_async: collections::BTreeMap[i64, i64],
+	/// A kept value handed to a parameter that only runs it, whose own call is
+	/// not the parameter's (#832, #4910), by the argument: the closure between.
+	pub kept_runs: collections::BTreeMap[i64, FactKeptRun],
+	/// **What a call hands back whose future is boxed for a kept value it
+	/// runs** (#2017, #4910), by the callee's node, a method's by the call.
+	pub sent_results: collections::BTreeMap[i64, Ty],
+	/// **A choice of function values, and the function type it is kept as**
+	/// (Part I 5.3, #4910), where no annotation says it: an argument, a `let`
+	/// without a type, the fallback of a `??`.
+	pub code_choices: collections::BTreeMap[i64, Ty],
 	pub kept_functions: collections::BTreeMap[i64, (bool, bool, i64)],
 	pub fallible_methods: collections::BTreeSet[i64],
 	pub future_lambdas: collections::BTreeSet[i64],
@@ -1283,10 +1306,36 @@ pub struct CheckFacts {
 	/// no result.
 	pub valueless_lambdas: collections::BTreeSet[i64],
 	pub run_code_fails: collections::BTreeSet[i64],
-	/// **A call by name of a lambda an untyped `let` bound, run as an
-	/// `async` closure** (`run_lambdas`, #3762): awaited, as a call of a
-	/// parameter of code that may pause is (ADR-277 D11).
+	/// **A call by name of code run in place that may pause**, by its callee's
+	/// node: a parameter of code whose type does not say `sync` (ADR-277 D11),
+	/// a lambda an untyped `let` bound, run as an `async` closure
+	/// (`run_lambdas`, #3762), or a name a `let` gave one of them (#5290).
+	/// Awaited wherever it stands, in a step's lambda too.
 	pub run_lambda_calls: collections::BTreeSet[i64],
+	/// **A name a `let` gives code run in place** (`let g = f`, #5290), by its
+	/// binding: a second name of what it was given, never a copy of it.
+	pub code_aliases: collections::BTreeMap[i64, CheckCodeAlias],
+	/// **What a read of such a name can be written as**, by the read's node:
+	/// the names from the one written to the code's own, as far as each still
+	/// means its binding there; settled into `code_alias_reads`.
+	pub code_alias_chains: collections::BTreeMap[i64, Vec[CheckCodeName]],
+	/// **The name a read of a second name is written with**: the code's own,
+	/// unless another binding hides that where the read stands.
+	pub code_alias_reads: collections::BTreeMap[i64, String],
+	/// **How the `let` of a second name is written**, by its value's node:
+	/// `0` not at all, since every read names the code itself; else as the
+	/// code is handed on (`changing_code_args`): `2` lent on `&mut *`, `3` a
+	/// shared borrow, `5` a `let` lambda lent `&mut`, `6` a kept one, whose
+	/// handle is cloned.
+	pub code_alias_lets: collections::BTreeMap[i64, i64],
+	/// **The second names a `let` binds again before it hides their code**
+	/// (`let g = f`, then `let f = 3`), by the value's node of the hiding
+	/// `let`.
+	pub code_alias_rebound: collections::BTreeMap[i64, Vec[CheckCodeRebound]],
+	/// **The `let` that hides a binding under another of its name**, the
+	/// hiding binding and the hidden one: its value's node, and the name the
+	/// hidden one is read by in front of it.
+	pub code_hidden_by: collections::BTreeMap[(i64, i64), (i64, String)],
 	/// **A run lambda that changes a binding bound outside it** (ADR-views-v5
 	/// D17): the first such binding, by the lambda's node.
 	pub changing_lambdas: collections::BTreeMap[i64, String],
@@ -1355,6 +1404,9 @@ pub struct CheckFacts {
 	/// variable (#2018), with which of its parameters do: the closure the
 	/// lowering writes around the function types them as it wrote them.
 	pub generic_fn_slots: collections::BTreeMap[i64, Vec[bool]],
+	/// Of those, which parameters' type variable the call binds to a view of
+	/// text (ADR-views-v5 D12): a `&str` below, whatever the function wrote.
+	pub viewed_fn_slots: collections::BTreeMap[i64, Vec[bool]],
 	pub pausing_lambdas: collections::BTreeMap[i64, FactPausing],
 	/// **The list `map`s that may run element by element with the step their
 	/// result goes into** (ADR-chain-loop-v2 D1), by the call's id: the receiver is a
@@ -1572,9 +1624,20 @@ pub struct CheckFacts {
 	/// D12, #1498): in `second(o, "p")` of `fn second[T](x: T, y: T) -> T`,
 	/// `T` is the `&str` the literal is, so `o` goes as `&o.as_str()`.
 	pub lent_text_views: collections::BTreeSet[i64],
-	/// The calls (by their span's start) whose type variable holds a view of
-	/// text (#1498): the result, a view of that view, is read at the call.
+	/// **A list, an array or a run lent as the run a type variable holds**
+	/// (ADR-views-v5 D12, #5288): beside a cut, `first(ref xs[0..<2], ys)`
+	/// hands `ys` over as `&&ys[..]`.
+	pub lent_slot_runs: collections::BTreeSet[i64],
+	/// Those of them that are a run already, `if c { ref xs[0..<1] } else ...`
+	/// (#5288): a view needs no keep to live in, what it views lives elsewhere.
+	pub lent_run_views: collections::BTreeSet[i64],
+	/// The calls (by their span's start) whose result's type variable holds a view of
+	/// text (#1498), a run or a nullable view (#5288): the result, a view of
+	/// that view, is read at the call. The call itself takes its entry out.
 	pub viewed_text_calls: collections::BTreeSet[i64],
+	/// The method calls whose result is read at the call as `copied_results`
+	/// of a free call are, by the call's node (#5288).
+	pub copied_method_results: collections::BTreeSet[i64],
 	/// **Brackets the arguments already say are the plain call** (NK1233,
 	/// #1498): `id[i64](3)` is lowered as `id(3)`, by the callee's node, so a
 	/// lent type variable is the view its argument is.
@@ -2278,7 +2341,9 @@ impl CheckFacts {
 			field_calls: collections::BTreeMap(),
 			kept_calls: collections::BTreeMap(),
 			kept_args: collections::BTreeSet(),
-			kept_args_run_async: collections::BTreeMap(),
+			kept_runs: collections::BTreeMap(),
+			sent_results: collections::BTreeMap(),
+			code_choices: collections::BTreeMap(),
 			kept_functions: collections::BTreeMap(),
 			fallible_methods: collections::BTreeSet(),
 			future_lambdas: collections::BTreeSet(),
@@ -2295,6 +2360,12 @@ impl CheckFacts {
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),
+			code_aliases: collections::BTreeMap(),
+			code_alias_chains: collections::BTreeMap(),
+			code_alias_reads: collections::BTreeMap(),
+			code_alias_lets: collections::BTreeMap(),
+			code_alias_rebound: collections::BTreeMap(),
+			code_hidden_by: collections::BTreeMap(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
 			reborrowed_captures: collections::BTreeMap(),
@@ -2311,6 +2382,7 @@ impl CheckFacts {
 			functions_as_values: collections::BTreeMap(),
 			optioned_functions: collections::BTreeMap(),
 			generic_fn_slots: collections::BTreeMap(),
+			viewed_fn_slots: collections::BTreeMap(),
 			pausing_lambdas: collections::BTreeMap(),
 			fused_maps: collections::BTreeSet(),
 			float_maps: collections::BTreeSet(),
@@ -2387,7 +2459,10 @@ impl CheckFacts {
 			compared_parts: collections::BTreeMap(),
 			copied_results: collections::BTreeSet(),
 			lent_text_views: collections::BTreeSet(),
+			lent_slot_runs: collections::BTreeSet(),
+			lent_run_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),
+			copied_method_results: collections::BTreeSet(),
 			plain_bracket_calls: collections::BTreeSet(),
 			filled_beside: collections::BTreeSet(),
 			compared_numbers: collections::BTreeSet(),

@@ -353,7 +353,8 @@ pub(crate) fn project_test_runs_user_cache() -> String {
 }
 
 pub(crate) fn project_test_runs_below(path: &std::path::Path, root: &str) -> String {
-    let below = nikaia_std::index::or(match nikaia_std::fs::path::display(&(path)).strip_prefix(&*format!("{}/", root)) {
+    let __nikaia_held_0 = nikaia_std::fs::path::display(&(path));
+    let below = nikaia_std::index::or(match __nikaia_held_0.strip_prefix(&*format!("{}/", root)) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || "".into());

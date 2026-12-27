@@ -130,11 +130,11 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_function_looped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_function_looped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, key: &str, channel: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut planned = walk.tail.clone();
         walk.tail = EmitTailLoop::nothing();
         if planned.calls.is_empty() && !planned.holes.on {
-            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
             return Ok(());
         }
         let prelude = walk.either_prelude.copy_owned();
@@ -142,7 +142,7 @@ impl EmitState {
         planned.open = true;
         walk.tail = planned.clone();
         let mut inner = EmitOut::empty();
-        self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+        self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
         walk.tail = EmitTailLoop::nothing();
         if !inner.buf.contains("break '__nikaia_again") {
             if !prelude.is_empty() { inner.insert_after_first_brace(&format!(" {}", nikaia_std::block::Text::from(prelude.join(" ")))); }

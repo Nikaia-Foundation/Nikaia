@@ -105,7 +105,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_tail_beside<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, emitted: &str, declared: &[String], signed: &[String], ret: &str, returned: &str, pausing: &str, here: bool, method: bool, answers: bool, only_in_tests: bool) -> Result<EmitTailBeside, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_tail_beside<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, key: &str, channel: &str, emitted: &str, declared: &[String], signed: &[String], ret: &str, returned: &str, pausing: &str, here: bool, method: bool, answers: bool, only_in_tests: bool) -> Result<EmitTailBeside, nikaia_std::error::Thrown<EmitRefused>> {
         let mut beside = EmitTailBeside { helper: EmitOut::empty(), front: EmitOut::empty() };
         let facts = match self.facts.tail_holes.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(beside) };
         if self.kani.is_some() || walk.specialising.is_some() || walk.value_copy.is_some() || self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key)) || self.emit_async_body_group(body) != 0 || self.holds_a_detached_failure(key) || !walk.either_prelude.is_empty() || returned.contains("either_text") { return Ok(beside); }
@@ -135,7 +135,7 @@ impl EmitState {
         let outer_here = walk.here_block;
         walk.here_block = here;
         let mut inner = EmitOut::empty();
-        self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, true, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+        self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, true, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
         walk.here_block = outer_here;
         let taken = !walk.tail.holes.broken && walk.tail.holes.count > 0;
         walk.tail = first.clone();
@@ -179,7 +179,7 @@ impl EmitState {
             match held.lead {
                 Some(ref lead) => {
                     let flow = EmitFlow { can_throw: throws_, ..EmitFlow::plain() };
-                    let scope = EmitScope { origin: nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), function: nikaia_std::block::Text::from(key.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), awaited: awaited.copy_owned(), ..EmitScope::plain() };
+                    let scope = EmitScope { origin: nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), function: nikaia_std::block::Text::from(key.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), ..EmitScope::plain() };
                     walk.tail = EmitTailLoop::nothing();
                     walk.here_block = false;
                     let st = beside.front.mark();

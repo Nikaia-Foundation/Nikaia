@@ -70,6 +70,109 @@ pub(crate) fn a_stop(name: Option<&str>, code: &collections::BTreeMap<String, bo
     called == "panic" && !code.contains_key(nikaia_std::index::as_text(&called))
 }
 
+pub(crate) fn seen_through(seen: Vec<Seen>, args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext) -> Vec<Seen> {
+    let steps = steps_bound(args, body, names);
+    if steps.is_empty() { return seen; }
+    let mut kept: Vec<Seen> = vec![];
+    for one in seen.iter() {
+        match one {
+            Seen::Call { name, wrote, span, literals, bindings, root_dir } => {
+                let called = nikaia_std::index::or(match steps.get(nikaia_std::index::as_text(&name)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || nikaia_std::block::Text::from(name.to_string()).into());
+                if called != "" {
+                    kept.push(Seen::Call { name: called, wrote: match wrote {
+                        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                        None => None,
+                    }, span: span.clone(), literals: literals.copy_owned(), bindings: bindings.copy_owned(), root_dir: match root_dir {
+                        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                        None => None,
+                    } });
+                }
+            },
+            _ => { kept.push(one.clone()); },
+        }
+    }
+    kept
+}
+
+pub(crate) fn steps_bound(args: &[FnArg], body: &Block, names: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, String> {
+    let mut steps: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    #[allow(unused_mut)] let mut others: Vec<String> = vec![];
+    others.reserve(args.iter().size_hint().0); for arg in args.iter() { others.push(nikaia_std::block::Text::from(names.resolve(arg.name).to_string())); }
+    for block in check_visit_blocks_within(body) {
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { names: bound, mutable, ty, value, .. } => {
+                    let mutable = *mutable;
+                    let step = if bound.len() == 1 && !mutable && ty.is_none() { step_named(names, value) } else { None };
+                    for symbol in bound.iter() {
+                        let symbol = *symbol;
+                        let name = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
+                        if step.is_none() || steps.contains_key(nikaia_std::index::as_text(&name)) { others.push(name); } else {
+                            steps.insert(name, nikaia_std::index::or(match step.as_ref() {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            }, || "".into()));
+                        }
+                    }
+                },
+                Stmt::Comptime { name, .. } => { let name = *name; others.push(nikaia_std::block::Text::from(names.resolve(name).to_string())); },
+                Stmt::Assign { target, .. } => { match target {
+                    Expr::Variable(name, _) => { let name = *name; others.push(nikaia_std::block::Text::from(names.resolve(name).to_string())); },
+                    _ => { },
+                }; },
+                Stmt::For { bindings, caught, .. } => {
+                    let caught = *caught;
+                    others.reserve(bindings.iter().size_hint().0); for symbol in bindings.iter() {
+                        let symbol = *symbol;
+                        others.push(nikaia_std::block::Text::from(names.resolve(symbol).to_string()));
+                    }
+                    for symbol in caught_names((caught).as_ref()) { others.push(nikaia_std::block::Text::from(names.resolve(symbol).to_string())); }
+                },
+                _ => { },
+            }
+            for expr in check_visit_stmt(&stmt.node) {
+                match expr {
+                    Expr::Closure { params, .. } => {
+                        others.reserve(params.iter().size_hint().0); for symbol in params.iter() {
+                            let symbol = *symbol;
+                            others.push(nikaia_std::block::Text::from(names.resolve(symbol).to_string()));
+                        }
+                    },
+                    Expr::Match { arms, .. } => { for arm in arms.iter() { frame_pattern_names(&arm.pattern, names, &mut others); } },
+                    _ => { },
+                }
+            }
+        }
+    }
+    for name in others.iter() { steps.remove(nikaia_std::index::as_text(&name)); }
+    let mut known: collections::BTreeMap<String, String> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut others = others;
+    for (name, first) in steps.iter() {
+        let mut step = nikaia_std::block::Text::from(first.to_string());
+        let mut left = steps.len() as i64;
+        while left > 0 && steps.contains_key(nikaia_std::index::as_text(&step)) {
+            step = nikaia_std::index::or(match steps.get(nikaia_std::index::as_text(&step)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into());
+            left = unsafe { nikaia_std::proven::sub::<i64>(left, 1) };
+        }
+        if !nikaia_std::list::contains(&others, &step) && !steps.contains_key(nikaia_std::index::as_text(&step)) { known.insert(nikaia_std::block::Text::from(name.to_string()), step); }
+    }
+    known
+}
+
+pub(crate) fn step_named(names: &winnow_grammar::InternerContext, value: &Expr) -> Option<String> {
+    match value {
+        Expr::Closure { .. } => Some(String::from("")),
+        Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(symbol).to_string())) },
+        Expr::Path(segments, _) => Some(written_path(names, segments)),
+        _ => None,
+    }
+}
+
 pub(crate) fn called_name(names: &winnow_grammar::InternerContext, func: &Expr) -> Option<String> {
     let mut func = func;
     loop {
@@ -89,6 +192,7 @@ pub(crate) fn called_name(names: &winnow_grammar::InternerContext, func: &Expr) 
     }
 }
 
+#[inline(always)]
 pub(crate) fn written_path(names: &winnow_grammar::InternerContext, segments: &[winnow_grammar::Symbol]) -> String {
     let mut written: String = String::from("");
     for k in 0..segments.len() as i64 {

@@ -1,0 +1,10 @@
+// **Two calls of a function parameter that throws, in one expression** (#5286):
+// a kept function value handed in, whose failure leaves at each call.
+fn plain(n: i64) -> i64 { return n }
+
+fn twice(f: fn(i64) -> i64 throws) -> i64 throws { return f(1) + f(2) }
+
+fn main() throws {
+	let f: fn(i64) -> i64 throws = plain
+	println(twice(f))
+}

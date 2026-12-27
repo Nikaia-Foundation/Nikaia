@@ -330,7 +330,8 @@ pub(crate) fn callers_call_in(function: &str, gate: &str, args: &[FnArg], body: 
             if side.param == "self" && reason == "" && side.of != "length" { reason = reason_field_index(); }
             if side.place < 0 { continue; }
             let value = match handed.get::<usize>(nikaia_std::count::of(side.place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let read = nikaia_std::index::or(match callers_paths(&refusal.claim, &side.param).first() {
+            let __nikaia_held_0 = callers_paths(&refusal.claim, &side.param);
+            let read = nikaia_std::index::or(match __nikaia_held_0.first() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || nikaia_std::block::Text::from(side.param.to_string()).into());

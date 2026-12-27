@@ -36,12 +36,12 @@ pub trait CheckTreeHost {
 }
 
 pub async fn check_tree_package<H: CheckTreeHost>(package: &std::path::Path, here: &std::path::Path, host: &H) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut trees = CheckTrees::into(host.tree_folder()?)?;
-    for file in sysroot_nika_in(package)? {
+    let mut trees = (match CheckTrees::into((match host.tree_folder() { __nikaia_result => __nikaia_result? })) { __nikaia_result => __nikaia_result? });
+    for file in (match sysroot_nika_in(package) { __nikaia_result => __nikaia_result? }) {
         let said = check_steps_path(&file, here);
-        trees.written(&said, &host.tree_of(&said, &host.tree_source(&file)?)?).await?;
+        (match trees.written(&said, &(match host.tree_of(&said, &(match host.tree_source(&file) { __nikaia_result => __nikaia_result? })) { __nikaia_result => __nikaia_result? })).await { __nikaia_result => __nikaia_result? });
     }
-    trees.indexed().await?;
+    (match trees.indexed().await { __nikaia_result => __nikaia_result? });
     Ok(())
 }
 

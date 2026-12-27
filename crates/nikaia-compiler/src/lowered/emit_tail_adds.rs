@@ -49,7 +49,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_tail_summed<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, emitted: &str, declared: &[String], signed: &[String], ret: &str, returned: &str, here: bool, owned: bool, only_in_tests: bool) -> Result<EmitTailSummed, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_tail_summed<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, key: &str, channel: &str, emitted: &str, declared: &[String], signed: &[String], ret: &str, returned: &str, here: bool, owned: bool, only_in_tests: bool) -> Result<EmitTailSummed, nikaia_std::error::Thrown<EmitRefused>> {
         let mut summed = EmitTailSummed { body: None, helper: EmitOut::empty() };
         if self.kani.is_some() || self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key)) || !nikaia_std::index::or(self.own_contracts.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.adds_up), || false) { return Ok(summed); }
         let method = !signed.is_empty() && emit_tail_name(unsafe { nikaia_std::proven::read(&signed, (0) as usize) }) == "__nikaia_self";
@@ -65,7 +65,7 @@ impl EmitState {
         let outer_here = walk.here_block;
         let outer = walk.tail.clone();
         walk.here_block = here;
-        let looped = self.emit_tail_adding(world, walk, host, body, depth, throws_, awaited, key, channel, signed, if method { 1 } else { 0 }, &names, returned, &again)?;
+        let looped = self.emit_tail_adding(world, walk, host, body, depth, throws_, key, channel, signed, if method { 1 } else { 0 }, &names, returned, &again)?;
         walk.here_block = false;
         let mut calls = true;
         let mut again_too = false;
@@ -95,7 +95,7 @@ impl EmitState {
             let mut written = EmitTailLoop::nothing();
             written.adds.calls = nikaia_std::block::Text::from(key.to_string());
             walk.tail = written;
-            self.emit_function_body(world, walk, &mut summed.helper, host, body, depth, throws_, true, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_body(world, walk, &mut summed.helper, host, body, depth, throws_, true, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
             summed.helper.push("\n");
         }
         walk.tail = outer;
@@ -105,7 +105,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_tail_adding<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, signed: &[String], recv: i64, names: &[String], returned: &str, again: &str) -> Result<Option<EmitOut>, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_tail_adding<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, key: &str, channel: &str, signed: &[String], recv: i64, names: &[String], returned: &str, again: &str) -> Result<Option<EmitOut>, nikaia_std::error::Thrown<EmitRefused>> {
         let found = match self.facts.tail_adds.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
         if walk.specialising.is_some() || walk.value_copy.is_some() || walk.instance || !walk.either_prelude.is_empty() || signed.is_empty() { return Ok(None); }
         let mut planned = EmitTailLoop::nothing();
@@ -127,7 +127,7 @@ impl EmitState {
             walk.tail = planned.clone();
             let mut inner = EmitOut::empty();
             let deeper: i64 = if turn == 1 && plain { 1 } else { 0 };
-            self.emit_function_body(world, walk, &mut inner, host, body, depth.saturating_add(turn).saturating_add(deeper), throws_, true, awaited, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_body(world, walk, &mut inner, host, body, depth.saturating_add(turn).saturating_add(deeper), throws_, true, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
             let all = (walk.tail.adds.taken.len() as i64) == found.adds.len() as i64;
             let broken = walk.tail.adds.broken;
             value = EmitOut::empty();

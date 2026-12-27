@@ -290,7 +290,6 @@ pub struct EmitScope {
     pub caught_boxed: Vec<String>,
     pub bound: String,
     pub changed: Vec<winnow_grammar::Symbol>,
-    pub awaited: Vec<winnow_grammar::Symbol>,
     pub tasks_channel: String,
     pub tasks_function: String,
     pub either_rule: bool,
@@ -299,11 +298,11 @@ pub struct EmitScope {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitScope {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.awaited) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with)
+        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with)
     }
 }
 
 impl EmitScope {
-    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], bound: String::from(""), changed: vec![], awaited: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] } }
+    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] } }
 }
 

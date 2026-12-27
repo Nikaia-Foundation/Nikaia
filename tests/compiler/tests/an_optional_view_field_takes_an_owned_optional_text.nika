@@ -1,0 +1,18 @@
+// A `String?` field that holds a view takes an owned `String?`.
+struct V {
+	pub p: String?,
+}
+
+struct O {
+	pub p: String?,
+}
+
+fn v(o: ref O) -> V sync {
+	return V { p: o.p }
+}
+
+fn main() throws {
+	let o = O { p: "a" }
+	let w = v(o)
+	println(w.p ?? "-")
+}

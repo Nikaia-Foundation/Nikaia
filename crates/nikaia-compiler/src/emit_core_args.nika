@@ -388,11 +388,12 @@ fn emit_arg_made_a_path(wraps: ref collections::BTreeMap[i64, FactWrap], node: i
 	}
 }
 
-/// The key of an argument that names a function: a name, or a path as written.
+/// The key of an argument that names a function: a name, or a path with the
+/// name its `use` gives it read as the type's own.
 fn emit_arg_function_key(world: ref EmitWorld, arg: ref Expr) -> String? {
 	return match arg {
 		Expr::Variable(name, _) => emit_text(world, name),
-		Expr::Path(parts, _) => emit_arg_joined(world, parts),
+		Expr::Path(parts, _) => unaliased_in(world.aliases, emit_arg_joined(world, parts)),
 		else => null,
 	}
 }
@@ -452,7 +453,7 @@ impl EmitState {
 			Expr::Variable(name, _) => self.a_code_parameter_taken_whole(
 				world,
 				function,
-				emit_text(world, name),
+				self.emit_code_name(world, name, arg),
 			)
 				&& self.runs_code_at(callee, i),
 			else => false,
@@ -469,7 +470,7 @@ impl EmitState {
 		arg: ref Expr,
 	) -> bool {
 		let name = match arg {
-			Expr::Variable(name, _) => emit_text(world, name),
+			Expr::Variable(name, _) => self.emit_code_name(world, name, arg),
 			else => return false,
 		}
 		let contract = self.own_contracts.functions.get(function) ?? return false
@@ -1453,6 +1454,12 @@ impl EmitState {
 			out.push(after)
 			return
 		}
+		// **A list lent as the run a type variable holds** (ADR-views-v5 D12,
+		// #5288), whichever way the `&` below is written: `&&ys[..]`.
+		let lend_run = lend && self.facts.lent_slot_runs.contains(node)
+		if lend_run {
+			out.push("&")
+		}
 		let mut kept_here = false
 		let mut slotted = String()
 		let mut lent_whole = false
@@ -1476,7 +1483,9 @@ impl EmitState {
 							// **Only an argument made in the call is put into a keep**
 							// (ADR-tether-v1 D24): the plan keys it by statement, callee and
 							// place, which a second call of the callee there shares (#678).
-							let keep = if lend && made_in_the_call(arg) {
+							let keep = if lend
+								&& made_in_the_call(arg)
+								&& !self.facts.lent_run_views.contains(node) {
 								self.argument_keep(walk, scope.function, flow.statement, callee, i)
 									?? ""
 							} else {
@@ -1515,6 +1524,10 @@ impl EmitState {
 								if self.facts.lent_text_views.contains(node) {
 									out.push("&")
 								}
+								// A run beside a cut (#5288): `&&(k).put(t)[..]`.
+								if lend_run {
+									out.push("&")
+								}
 								out.push(f"({keep}).put(")
 								kept_here = true
 							} else if either_keep != "" {
@@ -1524,25 +1537,27 @@ impl EmitState {
 								// **Arms that are views and values made there** (#894):
 								// the one value they are put in lives through the call.
 								out.push("&*")
-							} else if lend && !self.facts.views_handed_on.contains(node) && !self.emit_stmt_a_kept_name(world,
-								walk,
-								arg) {
-									// **A part an expression arm binds as a view** is one
-									// already (#456); the others are lent here, an operator
-									// expression whole: `&(l ^ 1)`, never `&l ^ 1` (#1290).
-									if self.facts.unwalked_in_turn.contains(node)
-										&& how == ""
-										&& !count {
-										// **Built whole in the turn** (ADR-327 D18): the turn's
-										// region frees it at the turn's end, no drop walks it.
-										out.push("&*::core::mem::ManuallyDrop::new(")
-										unwalked = true
-									} else {
-										out.push("&")
-										lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
-											|| self.emits_as_cast(world, arg)
-									}
-								}
+							} else if lend && (lend_run
+									|| (!self.facts.views_handed_on.contains(node) && !self.emit_stmt_a_kept_name(world,
+										walk,
+										arg))) {
+											// **A part an expression arm binds as a view** is one
+											// already (#456); the others are lent here, an operator
+											// expression whole: `&(l ^ 1)`, never `&l ^ 1` (#1290).
+											if self.facts.unwalked_in_turn.contains(node)
+												&& how == ""
+												&& !count {
+												// **Built whole in the turn** (ADR-327 D18): the turn's
+												// region frees it at the turn's end, no drop walks it.
+												out.push("&*::core::mem::ManuallyDrop::new(")
+												unwalked = true
+											} else {
+												out.push("&")
+												lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
+													|| (lend_run && !emit_arg_names_a_place(arg))
+													|| self.emits_as_cast(world, arg)
+											}
+										}
 						}
 		}
 		// **A boxed field is its own parentheses** (`(*code.result)`,
@@ -1658,6 +1673,10 @@ impl EmitState {
 		// literal's `&"p"`.
 		if lend && self.facts.lent_text_views.contains(node) {
 			out.push(".as_str()")
+		}
+		// **A run beside a cut** (#5288): `&&ys[..]`.
+		if lend_run {
+			out.push("[..]")
 		}
 		if keeps_bytes {
 			out.push(")")
@@ -1807,19 +1826,9 @@ impl EmitState {
 						changed.push(world.words.intern_string(name))
 					}
 				}
-				// **A parameter of code that may pause is awaited in the
-				// lambda too** (#1553): `g(v)` in `fn(v) { g(v) }` is
-				// `g(v).await`, unless a parameter of the lambda hides it.
-				let mut awaited: Vec[winnow_grammar::Symbol] = []
-				for name in scope.awaited {
-					if !params.contains(name) {
-						awaited.push(name)
-					}
-				}
 				let inner = EmitScope::plain() with {
 					origin: scope.origin.clone(),
 					changed: changed,
-					awaited: awaited,
 				}
 				// **Code whose type says `throws` hands back a `Result`**
 				// (#1360), as a kept lambda does: a failing call in the body
@@ -1953,36 +1962,51 @@ impl EmitState {
 		}
 		// A kept value handed to a parameter that only runs it: the closure it
 		// holds.
-		// One that pauses, run by a parameter that may pause (#832): an
-		// `async` closure that awaits the future the value returns.
-		let kept_arity = self.facts.kept_args_run_async.get(node) ?? -1
-		if kept_arity >= 0 {
+		// **Where its own call is not the parameter's** (#832, #4910), the
+		// closure between: an `async` one for a parameter that may pause, which
+		// awaits what the value returns, and `Ok(…)` around what cannot fail.
+		if self.facts.kept_runs.contains_key(node) {
+			let run: FactKeptRun = (self.facts.kept_runs.get(node) ?? return).clone()
 			let mut names: Vec[String] = []
-			for n in 0..<kept_arity {
+			let mut handed: Vec[String] = []
+			for n in 0..<run.arity {
 				names.push(f"__nikaia_a{n}")
+				let by_value = n < run.copies.len() && run.copies[n]
+				handed.push(if by_value { f"*__nikaia_a{n}" } else { f"__nikaia_a{n}" })
 			}
 			let joined = names.join(", ")
+			let given = handed.join(", ")
+			let open = if run.wraps { f"{self.rust_result()}::Ok(" } else { "" }
+			let awaited = if run.awaits { ".await" } else { "" }
+			let shut = if run.wraps { ")" } else { "" }
 			// **One `&` only** (ADR-views-v5 D2, #1254): behind two, Rust no
 			// longer reads the closure's signature off the `AsyncFn` bound,
 			// and a lent parameter's lifetime is then not general enough. The
 			// `&mut ` of code that changes what it captures is that one.
-			if !out.buf.ends_with("&") && !out.buf.ends_with("&mut ") {
+			if run.pauses && !out.buf.ends_with("&") && !out.buf.ends_with("&mut ") {
 				out.push("&")
 			}
 			// **Where tasks run on threads, the closure owns a clone of the
 			// value** (#2017): one that borrows it, or holds a `dyn` of its
 			// own, makes rustc's `Send` of the future around the call "not
 			// general enough", and the call's future is boxed for the same
-			// reason (`emit_call_sends_a_kept_value`).
-			if host.overlaps_user_code() {
+			// reason (`emit_call_sends_a_kept_value`). So does one that does
+			// not pause, and one around a value the argument makes, which is
+			// made once, before the call, and not at each run (#4910).
+			let a_place = match arg {
+				Expr::Variable(_, _) | Expr::Field { .. } => true,
+				else => false,
+			}
+			if host.overlaps_user_code() || !run.pauses || !a_place {
+				let head = if run.pauses { "async move" } else { "move" }
 				out.push("{ let __nikaia_kept = (")
 				self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-				out.push(f").clone(); async move |{joined}| (*__nikaia_kept)({joined}).await }}")
+				out.push(f").clone(); {head} |{joined}| {open}(*__nikaia_kept)({given}){awaited}{shut} }}")
 				return
 			}
-			out.push(f"async |{joined}| (*")
+			out.push(f"async |{joined}| {open}(*")
 			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
-			out.push(f")({joined}).await")
+			out.push(f")({given}){awaited}{shut}")
 			return
 		}
 		if self.facts.kept_args.contains(node) {
@@ -2015,7 +2039,7 @@ impl EmitState {
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 			if fails {
 				out.push("match ")
 			}
@@ -2047,7 +2071,7 @@ impl EmitState {
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| Ok(")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| Ok(")
 			self.emit_arg_called(world, walk, out, host, arg, names, lent, depth, inside, scope)
 			if pauses {
 				out.push(".await")
@@ -2065,7 +2089,7 @@ impl EmitState {
 			if arity >= 0 || pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 			self.emit_arg_called(world, walk, out, host, arg, names, lent, depth, inside, scope)
 			if pauses {
 				out.push(".await")
@@ -2084,7 +2108,7 @@ impl EmitState {
 			if pauses {
 				out.push("async ")
 			}
-			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+			out.push(f"|{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 			self.emit_arg_called(world, walk, out, host, arg, names, lent, depth, inside, scope)
 			if pauses {
 				out.push(".await")
@@ -2109,40 +2133,46 @@ impl EmitState {
 		for n in 0..<arity {
 			names.push(f"__nikaia_a{n}")
 		}
-		out.push(f"async |{self.emit_arg_closure_params(world, walk, host, arg, names)}| ")
+		out.push(f"async |{self.emit_arg_closure_params(world, walk, host, arg, names, depth, inside, scope)}| ")
 		self.emit_arg_called(world, walk, out, host, arg, names, lent, depth, inside, scope)
 	}
 
-	/// For an argument that names a function of this unit, or a method by its
+	/// For an argument that names a function of this package, or a method by its
 	/// path, how each of its parameters is handed on: `1` where it is lent (lowered
 	/// behind a `&`) and the parameter of function type it is handed to takes
 	/// it by value (#757), `2` where that parameter lends a copy the function
 	/// takes by value (#1504), `3` where both lend a `String`, `Vec` or
 	/// `Array` the function lowers to its unsized view (`&str`, `&[T]`) and
 	/// the slot hands over a reference to the value itself (`&Text`, #2674),
-	/// so a closure lets the call coerce it, `4` where it is the receiver
-	/// the method only reads and is called on (#4653), else `0`; empty where all
-	/// are `0`, or the argument is no such name, or a kept function value
-	/// already calls it. A function with parameters behind the `;` always has
-	/// its list, since only a closure can hand it their defaults (#4654).
+	/// so a closure lets the call coerce it, else `0`; empty where all are
+	/// `0`, or the argument is no such name, or a kept function value already
+	/// calls it. **A receiver is `4`** (#4911): the closure calls the method on
+	/// it, and the language below takes it by value or lends it as the method was
+	/// lowered, which the file that names it need not know. A `mut self` is
+	/// `0`: the slot hands the `&mut` over that it takes. A package's method is
+	/// read off its contract, like one of this unit. A function with parameters
+	/// behind the `;` always has its list, since only a closure can hand it
+	/// their defaults (#4654).
 	fn emit_arg_lent_params(ref self, world: ref EmitWorld, arg: ref Expr) -> Vec[i64] {
 		let key = emit_arg_function_key(world, arg) ?? return []
 		if self.facts.kept_functions.contains_key(node_key(arg)) {
 			return []
 		}
 		let viewed = self.facts.named_fn_values.get(node_key(arg)) ?? return []
-		let contract = self.own_contracts.functions.get(key) ?? return []
+		let own = self.own_contracts.functions.get(key)
+		let contract = own ?? world.library.functions.get(key) ?? return []
 		let signature = contract.signature?.clone() ?? return []
+		let called_on = signature.takes_a_receiver()
+		if own == null && !(called_on && key.split("::").count() > 2) {
+			return []
+		}
 		let mut lent: Vec[i64] = []
 		let mut any = false
 		for at in 0..<signature.params.len() {
-			// **A receiver the method only reads** (#4653): `&self`, or a small
-			// copy's `self` by value (#3939), which only its own file knows, so
-			// it is called on the parameter, whichever way the slot hands it.
-			if at == 0 && signature.takes_a_receiver() {
-				let read = signature.params[0].1.is_a_view() && !contract.mutates
-				any = any || read
-				lent.push(if read { 4 } else { 0 })
+			if called_on && at == 0 {
+				let one = if contract.mutates { 0 } else { 4 }
+				any = any || one != 0
+				lent.push(one)
 				continue
 			}
 			let lends = emit_arg_lends_own(contract, at, world.library, self.described)
@@ -2175,7 +2205,9 @@ impl EmitState {
 	/// to that unsized view. A slot of a written type keeps its names untyped:
 	/// its lent form is the view (`&[u8]` for `Bytes`), which the closure then
 	/// reads off the bound. The names alone where the argument is no function
-	/// or method of this unit without type parameters.
+	/// of this unit without type parameters, but for the receiver of a method
+	/// another file declares. **A variable bound to a view of
+	/// text** (`viewed_fn_slots`) is a `&str`, whatever the function wrote.
 	fn emit_arg_closure_params[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -2183,27 +2215,57 @@ impl EmitState {
 		host: ref H,
 		arg: ref Expr,
 		names: ref Vec[String],
-	) -> String {
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> String sync throws {
 		let joined = names.join(", ")
-		let wanted = emit_arg_function_key(world, arg) ?? return joined
-		if self.facts.kept_functions.contains_key(node_key(arg)) {
+		let key = emit_arg_function_key(world, arg) ?? return joined
+		let node = node_key(arg)
+		if self.facts.kept_functions.contains_key(node) {
 			return joined
 		}
-		let viewed = self.facts.named_fn_values.get(node_key(arg)) ?? return joined
-		let generic = self.facts.generic_fn_slots.get(node_key(arg)) ?? return joined
-		let written = self.emit_arg_params(world, wanted)
-		if written.len() != names.len() {
+		let viewed = self.facts.named_fn_values.get(node) ?? return joined
+		let generic = self.facts.generic_fn_slots.get(node) ?? return joined
+		let types = self.emit_arg_params(world, key)
+		if types.is_empty() && (self.emit_arg_lent_params(world, arg).first() ?? 0) == 4
+			&& (generic.first() ?? false)
+			&& !names.is_empty()
+			&& self.emit_arg_plain_receiver(world, key) {
+			// **A method another file declares**: its receiver is the type its
+			// path names, which the closure calls the method on.
+			let mut path = EmitOut::empty()
+			self.emit_expr(world, walk, path, host, arg, depth, flow, scope)
+			let lends = viewed.first() ?? false
+			let first = f"{names[0]}: {if lends { "&" } else { "" }}{emit_arg_path_parts(path.buf).0}"
+			return [first].iter().chain(names.iter().skip(1)).join(", ")
+		}
+		if types.len() != names.len() {
 			return joined
 		}
+		let text: Vec[bool] = self.facts.viewed_fn_slots.get(node)?.clone() ?? []
 		let mut typed: Vec[String] = []
-		for at in 0..<names.len() {
+		for at in 0..<types.len() {
 			if at >= generic.len() || !generic[at] {
 				typed.push(names[at].clone())
 				continue
 			}
-			let mut ty = written[at].clone()
+			if at < text.len() && text[at] {
+				typed.push(f"{names[at]}: &&str")
+				continue
+			}
+			let lends = at < viewed.len() && viewed[at]
+			let borrow = if lends { "&" } else { "" }
+			// **An `Array[T]` parameter takes whatever holds the run**
+			// (ADR-184 D3, #4910): what the variable is bound to, a `Vec` or a
+			// view, which the slot says and the function's own type does not.
+			if world.words.resolve(types[at].name) == ARRAY && types[at].generics.len() == 1 {
+				typed.push(f"{names[at]}: {borrow}_")
+				continue
+			}
+			let mut ty = types[at].clone()
 			ty.is_view = false
-			let spelled = self.emit_core_ty(
+			let written = self.emit_core_ty(
 				world,
 				walk,
 				host.crossings_are_possible(),
@@ -2211,10 +2273,21 @@ impl EmitState {
 				ty,
 				EmitLifetimes::Elided,
 			)
-			let lends = at < viewed.len() && viewed[at]
-			typed.push(f"{names[at]}: {if lends { "&" } else { "" }}{spelled}")
+			typed.push(f"{names[at]}: {borrow}{written}")
 		}
 		return typed.join(", ")
+	}
+
+	/// Whether the method under `key` is one of a type without type arguments.
+	fn emit_arg_plain_receiver(ref self, world: ref EmitWorld, key: String) -> bool {
+		let contract = self.own_contracts.functions.get(key) ?? world.library.functions.get(key)
+			?? return false
+		let signature = contract.signature?.clone() ?? return false
+		return signature.takes_a_receiver() && !signature.params.is_empty()
+			&& match signature.params[0].1 {
+			Ty::Named { args, .. } => args.is_empty(),
+			else => false,
+		}
 	}
 
 	/// Whether the function `node` names as a value pauses, in this unit's
@@ -2337,27 +2410,33 @@ impl EmitState {
 		if !self.facts.named_fn_values.contains_key(node_key(value)) {
 			return false
 		}
-		let wanted = emit_arg_function_key(world, value) ?? return false
+		let key = emit_arg_function_key(world, value) ?? return false
 		let lent = self.emit_arg_lent_params(world, value)
 		if lent.is_empty() {
 			return false
 		}
-		let declared = self.emit_arg_params(world, wanted)
+		let declared = self.emit_arg_params(world, key)
 		if declared.len() != lent.len() {
 			return false
 		}
-		let contract = self.own_contracts.functions.get(wanted) ?? return false
+		let contract = self.own_contracts.functions.get(key) ?? return false
 		let signature = contract.signature?.clone() ?? return false
 		if signature.params.len() < declared.len() {
 			return false
 		}
 		let mut written: Vec[String] = []
 		for at in 0..<declared.len() {
-			// The receiver a method reads is lent by the call, and what the
-			// function changes is handed to be changed (#4653).
+			// The receiver a method reads is lent by the call, one it takes is
+			// handed over, and what the function changes is handed to be
+			// changed (#4653).
+			let receiver = at == 0 && signature.takes_a_receiver()
 			let changed = signature.mutable.contains(signature.params[at].0)
-				|| at == 0 && signature.takes_a_receiver() && contract.mutates
-			let lends = if lent[at] == 4 { "&" } else if changed { "&mut " } else { "" }
+				|| receiver && contract.mutates
+			let lends = if changed {
+				"&mut "
+			} else if receiver && signature.params[0].1.is_a_view() { "&" } else {
+				""
+			}
 			let spelled = self.emit_core_ty(
 				world,
 				walk,
@@ -2512,9 +2591,6 @@ fn emit_arg_written_params(world: ref EmitWorld, key: String) -> Vec[Type] {
 	return []
 }
 
-/// The arguments a closure around a named function hands it: each name, behind
-/// a `&` where the function lends that parameter (#757), copied out of the
-/// view where the parameter of function type lends a copy it takes (#1504).
 /// Whether a parameter of this type, lent, lowers to an unsized view of it
 /// (`&str` for `String`, `&[T]` for `Vec[T]` and `Array[T]`, #2674).
 fn emit_arg_lent_unsized(ty: ref Ty) -> bool {
@@ -2524,6 +2600,16 @@ fn emit_arg_lent_unsized(ty: ref Ty) -> bool {
 	}
 }
 
+/// A path as written below, before and after its last `::`: the type and the
+/// name of its method.
+fn emit_arg_path_parts(path: String) -> (String, String) {
+	let at = path.rfind("::") ?? return ("", path.clone())
+	return (path.before(at.start).clone(), path.after(at.end).clone())
+}
+
+/// The arguments a closure around a named function hands it: each name, behind
+/// a `&` where the function lends that parameter (#757), copied out of the
+/// view where the parameter of function type lends a copy it takes (#1504).
 fn emit_arg_passing(names: ref Vec[String], lent: ref Vec[i64]) -> String {
 	let mut passed: Vec[String] = []
 	let mut at = 0

@@ -119,8 +119,8 @@ pub(crate) fn sv_elim_live(arena: &[u32], value: &[u8], list: &mut [u32], size_l
     let mut short = true;
     let mut kept: i64 = 0;
     let mut ticks: i64 = 0;
-    for i in 0..(*list).len() as i64 {
-        let at = *unsafe { nikaia_std::proven::read(&(*list), (i) as usize) };
+    for i in 0..list.len() as i64 {
+        let at = *unsafe { nikaia_std::proven::read(&list, (i) as usize) };
         let c = at as i64;
         if *(&arena[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(c, 1) })]) & 2u32 != 0u32 { continue; }
         ticks = unsafe { nikaia_std::proven::add::<i64>(ticks, 1) };

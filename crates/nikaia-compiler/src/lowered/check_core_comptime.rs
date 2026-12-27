@@ -385,7 +385,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         read = check_core_comptime_turned(&state, world, value);
         let listed = if here.walks.ends_with("::functions") && !here.on.ends_with("::functions") { "::functions" } else { "" };
         at_turn = Some(format!("{}:{}{}:{}", span.start, here.on, listed, here.field.name));
-        let local: Option<String> = match check_core_comptime_walked_locals(&state, world, &read).first() {
+        let __nikaia_held_0 = check_core_comptime_walked_locals(&state, world, &read);
+        let local: Option<String> = match __nikaia_held_0.first() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
