@@ -331,7 +331,7 @@ pub(crate) fn check_core_ops_written_texts(side: &Expr) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_read_type(state: &CheckState, side: &Expr, ty: &Ty) -> Ty {
     match ty {
-        Ty::Nullable(_) => { if check_core_stmt_a_kept_read(state, side) { return nikaia_std::index::or(a_view_of_type(ty), || ty.clone().into()); } },
+        Ty::Nullable(_) => { if check_core_stmt_a_kept_read(state, side) && !state.a_read_copied_out(side) || check_core_stmt_arms_all_reads(state, side) { return nikaia_std::index::or(a_view_of_type(ty), || ty.clone().into()); } },
         Ty::Named { name, args, view } => {
             let view = *view;
             let items = match side {

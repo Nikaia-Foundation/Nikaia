@@ -679,7 +679,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if var == handed_back && (run || viewed_vars.contains(nikaia_std::index::as_text(&var)) || nullable && found_here.is_a_view()) { state.facts.viewed_text_calls.insert(span.start as i64); }
             if run && !nullable && !into_option && !check_arguments_a_cut(Some(value)) {
                 state.facts.lent_slot_runs.insert(id_of(value) as i64);
-                if check_arguments_a_run(&found_here, given_here) { state.facts.lent_run_views.insert(id_of(value) as i64); }
+                if check_arguments_a_run(&found_here, std::convert::identity(given_here)) { state.facts.lent_run_views.insert(id_of(value) as i64); }
             }
             if a_text_literal_expr(value) && !state.facts.owned_texts.contains(&(id_of(value) as i64)) { state.facts.lent_literals.insert(id_of(value) as i64); }
             if viewed_vars.contains(nikaia_std::index::as_text(&var)) && found_here == string_ty() && !a_text_literal_expr(value) { state.facts.lent_text_views.insert(id_of(value) as i64); }

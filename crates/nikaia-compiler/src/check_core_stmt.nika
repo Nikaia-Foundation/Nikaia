@@ -168,8 +168,9 @@ fn check_core_stmt_reads_in_arms(state: ref CheckState, value: ref Expr) -> i64 
 	if ends_in_null(value) {
 		return 0
 	}
+	// A list's `first` or `last` lends as its `get` does (#5256).
 	let node = id_of(value) as i64
-	if state.flow.map_read_sites.contains(node)
+	if (state.flow.map_read_sites.contains(node) || state.flow.list_ends.contains(node))
 		&& !state.facts.copied_reads.contains(node)
 		&& !state.facts.copied_walks.contains(node) {
 		return 1
@@ -288,6 +289,7 @@ fn check_core_stmt_got_compared(
 /// **The type of a value put into a list or a tuple** (#4990): an element read
 /// past a jump is the reference below, so what it is put into holds a view:
 /// of text a `str` (#5108), as which the emitter lends it (`lent_text_parts`).
+/// So does the option a container's read hands back (#5256).
 fn check_core_stmt_put_in(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -298,18 +300,30 @@ fn check_core_stmt_put_in(
 		|| (is_text_type(found) && check_core_ops_lent_text_item(state, world, value)) {
 		return a_view_of_type(found) ?? found.clone()
 	}
-	return found.clone()
+	return match found {
+		Ty::Nullable(inner) => if a_copy_by_value(inner) { found.clone() } else {
+			check_core_ops_read_type(state, value, found)
+		},
+		else => found.clone(),
+	}
 }
 
 /// **Text put into a list or a tuple that is a reference to what a container
 /// keeps is lent as `str`** (#5108): below it is a `&String`, where the list
-/// of views holds `&str`.
+/// of views holds `&str`. So is the text in the option of a read, and a number
+/// there is copied out (#5256).
 fn check_core_stmt_text_part(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
 	put: ref Ty,
 ) sync {
+	match put {
+		Ty::Nullable(inner) => if inner.is_a_view() || a_copy_by_value(inner) {
+			state.a_map_read_kept(world, put, put, value, Span { start: 0, end: 0 })
+		},
+		else => {},
+	}
 	if !is_text_type(put) {
 		return
 	}

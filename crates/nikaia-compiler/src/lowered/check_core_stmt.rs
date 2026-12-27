@@ -108,7 +108,7 @@ pub(crate) fn check_core_stmt_reads_in_arms(state: &CheckState, value: &Expr) ->
     }
     if ends_in_null(value) { return 0; }
     let node = id_of(value) as i64;
-    if state.flow.map_read_sites.contains(&node) && !state.facts.copied_reads.contains(&node) && !state.facts.copied_walks.contains(&node) { return 1; }
+    if (state.flow.map_read_sites.contains(&node) || state.flow.list_ends.contains(&node)) && !state.facts.copied_reads.contains(&node) && !state.facts.copied_walks.contains(&node) { return 1; }
     -1
 }
 
@@ -201,12 +201,19 @@ pub(crate) fn check_core_stmt_got_compared(state: &CheckState, world: &CheckWorl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_put_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> Ty {
     if check_core_stmt_got_compared(state, world, value, found) || is_text_type(found) && check_core_ops_lent_text_item(state, world, value) { return nikaia_std::index::or(a_view_of_type(found), || found.clone().into()); }
-    found.clone()
+    match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if a_copy_by_value(inner) { found.clone() } else { check_core_ops_read_type(state, value, found) } },
+        _ => found.clone(),
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_text_part(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, put: &Ty) {
+    match put {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if inner.is_a_view() || a_copy_by_value(inner) { state.a_map_read_kept(world, put, put, value, &Span { start: 0u32, end: 0u32 }); }; },
+        _ => { },
+    }
     if !is_text_type(put) { return; }
     if check_core_stmt_text_name(&state, world, value) || check_core_ops_lent_text_item(&state, world, value) { state.facts.lent_text_parts.insert(id_of(value) as i64); }
 }

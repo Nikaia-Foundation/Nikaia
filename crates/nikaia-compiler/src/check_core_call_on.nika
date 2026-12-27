@@ -1713,10 +1713,17 @@ fn check_core_call_on_pushed(
 	let mut have = false
 	let mut kind: String? = null
 	let mut elements: Vec[Ty] = []
-	if entry == "push" && found.len() == 1 && !found[0].is_open() {
+	if one_pushed && !found[0].is_open() {
 		have = true
 		kind = "Vec"
-		elements = [value_of_a_copy(found[0])]
+		// **The option a container's read hands back is put in as one of a
+		// view** (#5256), as in a list written out.
+		let mut held = found[0].clone()
+		if a_known_maybe(held) {
+			held = check_core_stmt_put_in(state, world, args[0], held)
+			check_core_stmt_text_part(state, world, args[0], held)
+		}
+		elements = [value_of_a_copy(held)]
 	}
 	if !have {
 		return

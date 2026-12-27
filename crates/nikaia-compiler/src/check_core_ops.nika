@@ -579,11 +579,13 @@ fn check_core_ops_written_texts(side: ref Expr) -> bool sync {
 
 /// **The type of a side with what a container's read hands back as the view it
 /// is** (#4990): `all.get(0)` is typed `T?` and is the option of a reference
-/// below, alone or written in a list or a tuple.
+/// below, alone or written in a list or a tuple. A read that is copied out is
+/// the value, and a choice whose arms are all reads is a read (#5256).
 fn check_core_ops_read_type(state: ref CheckState, side: ref Expr, ty: ref Ty) -> Ty sync {
 	match ty {
 		Ty::Nullable(_) => {
-			if check_core_stmt_a_kept_read(state, side) {
+			if (check_core_stmt_a_kept_read(state, side) && !state.a_read_copied_out(side))
+				|| check_core_stmt_arms_all_reads(state, side) {
 				return a_view_of_type(ty) ?? ty.clone()
 			}
 		}

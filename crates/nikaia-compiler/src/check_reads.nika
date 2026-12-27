@@ -177,6 +177,15 @@ impl CheckState {
 			else => {}
 		}
 		let node = id_of(value) as i64
+		// **Text read out of a container, kept where a `ref String?` is held,
+		// is lent as `str`** (#5256), as one handed back is (#1666).
+		if check_core_stmt_a_kept_read(self, value)
+			&& !self.a_read_copied_out(value)
+			&& !self.flow.view_reads.contains(node)
+			&& check_core_a_text_option_into_a_view(found, want) {
+			self.facts.text_option_results.insert(node)
+			return
+		}
 		// **A list's `first()` or `last()` is read as its `get` is** (#1731,
 		// #4563): a view of what the list keeps, so a value that copies is
 		// copied out where a `T?` of its own is wanted, and one that does not
@@ -247,6 +256,13 @@ impl CheckState {
 			["Nikaia never makes a copy behind your back, so the copy is written where it happens."],
 			"Write `?.clone()` after the read: `m[k]?.clone()`.",
 		))
+	}
+
+	/// Whether the read is written `.copied()` below: a number's, a word's by
+	/// its kind, and a view's a list holds.
+	fn a_read_copied_out(ref self, read: ref Expr) -> bool sync {
+		let node = id_of(read) as i64
+		return self.facts.copied_walks.contains(node) || self.facts.copied_reads.contains(node)
 	}
 
 	/// **A map's read a lambda hands back** (ADR-collections-v4 D26): the lambda's result

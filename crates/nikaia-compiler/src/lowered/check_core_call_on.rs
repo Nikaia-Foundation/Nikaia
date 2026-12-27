@@ -1060,10 +1060,15 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
     let mut have = false;
     let mut kind: Option<String> = None;
     let mut elements: Vec<Ty> = vec![];
-    if entry == "push" && found.len() == 1 && !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() {
+    if one_pushed && !(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() {
         have = true;
         kind = Some(String::from("Vec"));
-        elements = vec![value_of_a_copy(unsafe { nikaia_std::proven::read(&found, (0) as usize) })];
+        let mut held = (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone();
+        if a_known_maybe(&held) {
+            held = check_core_stmt_put_in(&state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held);
+            check_core_stmt_text_part(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &held);
+        }
+        elements = vec![value_of_a_copy(&held)];
     }
     if !have { return; }
     let mut frame = state.scope.len() as i64;
