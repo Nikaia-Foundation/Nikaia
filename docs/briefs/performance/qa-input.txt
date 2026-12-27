@@ -1,0 +1,144 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/performance/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo build --profile fast -p nikaia
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error: expected at least one digit in exponent
+    --> crates/nikaia-compiler/src/lowered.rs:4579:9
+     |
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list's extend is copied in one run)
+     |         ^^^^^^^^^^
+
+error: prefix `list` is unknown
+    --> crates/nikaia-compiler/src/lowered.rs:4579:56
+     |
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list's extend is copied in one run)
+     |                                                        ^^^^ unknown prefix
+     |
+     = note: prefixed identifiers and literals are reserved since Rust 2021
+help: consider inserting whitespace here
+     |
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list 's extend is copied in one run)
+     |                                                            +
+
+error: encountered diff marker
+    --> crates/nikaia-compiler/src/lowered.rs:4575:1
+     |
+4575 | <<<<<<< HEAD
+     | ^^^^^^^ between this marker and `=======` is the code that you are merging into
+4576 | pub const LOWERED_DIGEST: &str = "73179d3f7b9c2494eb5e9ff39fbe1de3385a9073a82fe8e7cdf228f1326cabb5";
+4577 | =======
+     | ------- between this marker and `>>>>>>>` is the incoming code
+4578 | pub const LOWERED_DIGEST: &str = "3c557a2d15434a65655e76eb1142466fa67eb607e9bb8f596468ecc5ec8bda16";
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list's extend is copied in one run)
+     | ^^^^^^^ this marker concludes the conflict region
+     |
+     = note: conflict markers indicate that a merge was started but could not be completed due to merge conflicts
+             to resolve a conflict, keep only the code you want and then delete the lines containing conflict markers
+     = help: if you are in a merge, the top section is the code you already had checked out and the bottom section is the new code
+             if you are in a rebase, the top section is the code being rebased onto and the bottom section is the code you had checked out which is being rebased
+     = note: for an explanation on these markers from the `git` documentation, visit <https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging#_checking_out_conflicts>
+
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+e4fd211ab8 An element read past a jump is the view it is, whichever way the read is spelled
+e73a614e4d spectral-norm: the denominator for both lanes at once in simd
+cfa9deb7be Known defect: an element read past a jump in the arms of an `if` is typed as a value of its own
+286b41e73c NK1154 says which of two elements written alike is the view
+ed9595e604 spectral-norm: share the row pairs out among the cores with par_iter
+d752cdefd3 Known defect: NK1154 names one type twice where a list holds a view and a value
+93ebaaf237 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+72759d7f98 ledgers: regenerate for the tree under test
+45bf3bcee7 Merge origin/develop into the performance lane
+e7978aaeda Merge origin/develop into the performance lane
+12ed25f9d0 `contains` on a list of paths takes text again
+4a605933e7 Text read out of a list or a map past a jump is the view it is, also in a list or a tuple
+c1dd6eca86 Known defect: text read past a jump is put into a list or a tuple as text of its own
+2eaf5d3e38 `contains` finds a number written out in a list of `T?`
+012dbb20c5 Known defect: `contains` with a number written out, asked of a list of `T?`
+4698f17f69 A list, tuple or type argument of `T?` compared with one of `T` is refused
+8807ec83f4 Known defect: a list of `T?` compared with a list of `T`
+403609db11 known: a_struct_is_lent_into_two_values.nika passes, moved into tests/
+bc51b8095f ledgers: regenerate for the tree under test
+ef6a1c4387 The panic analysis weighs a package by its branches
+fd9f32dda0 Merge origin/develop into the performance lane
+f139bb11f7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dc149c8d08 packages/logic: the proofs ledger a cold --locked build accepts after the merge of develop's walk_view guards
+c3b2eca9f2 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6ef6c941f7 ledgers: regenerate for the tree under test
+5d862a054d Merge origin/develop into the performance lane
+17044a9960 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+49c8a7abbb Merge origin/develop into the performance lane
+e76b2532cd drive: an unproved check whose nikaia the kernel killed runs again, alone
+650ba969d4 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+68d410c635 Merge origin/develop into the performance lane
+fedcbe0f2c ledgers: regenerate for the tree under test
+5b769e9e0b Merge origin/develop into the performance lane
+4eafefdf07 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+72459d7e29 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d940da5f8d known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+16796ac68c drive: a short check the kernel killed beside the others runs again, alone
+876b7eccbf ledgers: regenerate for the tree under test
+db2e7772af Merge origin/develop into the performance lane
+f795f3559d Merge origin/develop into the performance lane
+4c070900a0 packages/logic: drop a proofs-book trace that no question asks, so a cold --locked build accepts the ledger
+7e4965699f ledgers: regenerate for the tree under test
+fe3edb616f Merge origin/develop into the performance lane
+ab8c350d4a packages/logic: the proofs ledger a cold --locked build accepts
+1b69175862 bench_yaml_tsv expects the YAML bench's Nikaia row by its new name
+9ef16b9236 Static programs link with packed relative relocations (RELR)
+3687c011e4 ledgers: regenerate for the tree under test
+fe311cf47b mandelbrot: lanes backwards, so the byte is one sign-bit move
+7951b1ca41 Merge origin/develop into the performance lane
+f86ab35593 spectral-norm: the denominator worked out in f64
+c2b5c695e0 Merge origin/develop into the performance lane
+ada74dddc5 bench-history: the home page's lead bars one per family of benchmarks
+b0ca572c5c Merge origin/develop into the performance lane
+f417819000 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+43b1d0f405 unproved: a check that dies names its exit code, and drive_merge_check no longer sizes the machine's cache
+ca0c0d6df6 ledgers: regenerate for the tree under test
+708c6f5b68 Lowered output regenerated for the merge of develop 825dea4b18
+61a9db6d61 Merge origin/develop into the performance lane
+639bab3ee1 An element read by its index out of a lent list is refused in a list, tuple or struct literal
+0280f6fefe Known defect: a list literal holding an element read by its index
+2371ff867a `contains` on a list finds a value held another way than the elements
+c19b971b36 Known defect: `contains` on a list of views is asked for a value
+
+Briefs and reports of this batch (docs/briefs/performance/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/performance/issue-5110.md
+/home/user/Nikaia/docs/briefs/performance/issue-5110.md.report.md
+/home/user/Nikaia/docs/briefs/performance/issue-5109.md
+/home/user/Nikaia/docs/briefs/performance/issue-5109.md.report.md

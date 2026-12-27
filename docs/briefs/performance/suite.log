@@ -1,0 +1,68 @@
+Gate: red short-checks
+cargo build --profile fast -p nikaia
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error: expected at least one digit in exponent
+    --> crates/nikaia-compiler/src/lowered.rs:4579:9
+     |
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list's extend is copied in one run)
+     |         ^^^^^^^^^^
+
+error: prefix `list` is unknown
+    --> crates/nikaia-compiler/src/lowered.rs:4579:56
+     |
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list's extend is copied in one run)
+     |                                                        ^^^^ unknown prefix
+     |
+     = note: prefixed identifiers and literals are reserved since Rust 2021
+help: consider inserting whitespace here
+     |
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list 's extend is copied in one run)
+     |                                                            +
+
+error: encountered diff marker
+    --> crates/nikaia-compiler/src/lowered.rs:4575:1
+     |
+4575 | <<<<<<< HEAD
+     | ^^^^^^^ between this marker and `=======` is the code that you are merging into
+4576 | pub const LOWERED_DIGEST: &str = "73179d3f7b9c2494eb5e9ff39fbe1de3385a9073a82fe8e7cdf228f1326cabb5";
+4577 | =======
+     | ------- between this marker and `>>>>>>>` is the incoming code
+4578 | pub const LOWERED_DIGEST: &str = "3c557a2d15434a65655e76eb1142466fa67eb607e9bb8f596468ecc5ec8bda16";
+4579 | >>>>>>> 5ef0c80388 (A whole list of plain values for a list's extend is copied in one run)
+     | ^^^^^^^ this marker concludes the conflict region
+     |
+     = note: conflict markers indicate that a merge was started but could not be completed due to merge conflicts
+             to resolve a conflict, keep only the code you want and then delete the lines containing conflict markers
+     = help: if you are in a merge, the top section is the code you already had checked out and the bottom section is the new code
+             if you are in a rebase, the top section is the code being rebased onto and the bottom section is the code you had checked out which is being rebased
+     = note: for an explanation on these markers from the `git` documentation, visit <https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging#_checking_out_conflicts>
+
+error: could not compile `nikaia-compiler` (lib) due to 3 previous errors
