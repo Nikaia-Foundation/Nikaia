@@ -820,10 +820,11 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                         Expr::Binary { op, lhs, rhs, .. } => {
                             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                             if *op == BinaryOp::Add || *op == BinaryOp::Sub {
-                                match lhs {
+                                let (term, number) = derived_sum(op, lhs, rhs);
+                                match term {
                                     Expr::Variable(name, _) => {
                                         let name = *name;
-                                        match rhs {
+                                        match number {
                                             Expr::LitInt { .. } => { compared.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
                                             _ => { },
                                         }
@@ -1562,11 +1563,12 @@ pub(crate) fn derived_widened(args: &[FnArg], body: &Block, words: &winnow_gramm
                     }
                 }
                 if *op == BinaryOp::Add || *op == BinaryOp::Sub {
-                    let p = match lhs {
+                    let (term, number) = derived_sum(op, lhs, rhs);
+                    let p = match term {
                         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
                         _ => continue,
                     };
-                    let k = match derived_number(rhs) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let k = match derived_number(number) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if !ints.contains(nikaia_std::index::as_text(&p)) || k < 1 || k > 64 { continue; }
                     if signed.contains(nikaia_std::index::as_text(&p)) && !nikaia_std::list::contains(&floors, &p) { floors.push_in(nikaia_std::block::Text::from(p.to_string()), nikaia_std::block::place::Block); }
                     if *op == BinaryOp::Add && k > nikaia_std::index::or(*nikaia_std::index::get(&added, &p), || 0) { added.insert(nikaia_std::block::Text::from(p.to_string()), k); }
@@ -1642,8 +1644,9 @@ pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTr
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            let n = match derived_number(rhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let inner = match derived_step(lhs, ints, lets, steps, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let (term, number) = derived_sum(op, lhs, rhs);
+            let n = match derived_number(number) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let inner = match derived_step(term, ints, lets, steps, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if *op == BinaryOp::Add || *op == BinaryOp::Sub {
                 let k = if *op == BinaryOp::Add { n } else { 0 - n };
                 if k < -64 || k > 64 { return None; }
@@ -1675,6 +1678,11 @@ pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTr
             expr = __nikaia_next;
         }
     }
+}
+
+pub(crate) fn derived_sum<'r>(op: &BinaryOp, lhs: &'r Expr, rhs: &'r Expr) -> (&'r Expr, &'r Expr) {
+    if *op == BinaryOp::Add && derived_number(lhs).is_some() { return (rhs, lhs); }
+    (lhs, rhs)
 }
 
 pub(crate) fn derived_number(expr: &Expr) -> Option<i64> {

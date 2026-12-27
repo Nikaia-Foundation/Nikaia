@@ -551,6 +551,11 @@ a `while` counts up has the claims of the counter already (#1516). Obvious on
 the same grounds: a new shape for a claim the walk proposes, no new rule and no
 new refusal.
 
+*Widened (#5955):* a sum of a parameter and a constant proposes the same claims
+whichever side the constant stands on: `1 + from` asks what `from + 1` asks, as
+an integer step, in an index and at a counter's or a loop's start. Obvious on
+the same grounds.
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write

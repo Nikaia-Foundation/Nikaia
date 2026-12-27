@@ -1371,9 +1371,10 @@ fn derived_claims(
 						},
 						Expr::Binary { op, lhs, rhs, .. } => {
 							if op == BinaryOp::Add || op == BinaryOp::Sub {
-								match lhs {
+								let (term, number) = derived_sum(op, lhs, rhs)
+								match term {
 									Expr::Variable(name, _) => {
-										match rhs {
+										match number {
 											Expr::LitInt { .. } => {
 												compared.insert(words.resolve(name).clone())
 											},
@@ -2722,7 +2723,7 @@ fn most_widened() -> i64 {
 ///   `g != 0`, and of a signed one `0 <= g` as well, which together prove
 ///   that `n / g` cannot overflow;
 /// * a whole-number parameter a number is added to or taken from (`p + k`,
-///   `p - k`) asks `0 <= p` where it is signed, and where a number is added
+///   `k + p`, `p - k`) asks `0 <= p` where it is signed, and where a number is added
 ///   `p < xs.len() - (k - 1)` of each list parameter and each list path the
 ///   body indexes, which proves `p + k` fits, and `p < 2^60` (the most a
 ///   length is), which a position of a list the callee never sees proves.
@@ -2805,11 +2806,12 @@ fn derived_widened(
 					}
 				}
 				if op == BinaryOp::Add || op == BinaryOp::Sub {
-					let p = match lhs {
+					let (term, number) = derived_sum(op, lhs, rhs)
+					let p = match term {
 						Expr::Variable(name, _) => words.resolve(name).clone(),
 						else => continue,
 					}
-					let k = derived_number(rhs) ?? continue
+					let k = derived_number(number) ?? continue
 					if !ints.contains(p) || k < 1 || k > 64 {
 						continue
 					}
@@ -3056,8 +3058,9 @@ fn derived_step(
 			}
 		},
 		Expr::Binary { op, lhs, rhs, .. } => {
-			let n = derived_number(rhs) ?? return null
-			let inner = derived_step(lhs, ints, lets, steps, words) ?? return null
+			let (term, number) = derived_sum(op, lhs, rhs)
+			let n = derived_number(number) ?? return null
+			let inner = derived_step(term, ints, lets, steps, words) ?? return null
 			if op == BinaryOp::Add || op == BinaryOp::Sub {
 				let k = if op == BinaryOp::Add { n } else { 0 - n }
 				if k < -64 || k > 64 {
@@ -3104,6 +3107,15 @@ fn derived_step(
 		else => {},
 	}
 	return null
+}
+
+/// **The sides of `lhs op rhs`, a number added last** (#5955): `k + p` is
+/// read as `p + k`, so both ask the same claims.
+fn derived_sum(op: BinaryOp, lhs: ref Expr, rhs: ref Expr) -> (ref Expr, ref Expr) {
+	if op == BinaryOp::Add && derived_number(lhs) != null {
+		return (rhs, lhs)
+	}
+	return (lhs, rhs)
 }
 
 /// A whole number written as a literal, not negative.
