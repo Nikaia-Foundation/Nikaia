@@ -198,6 +198,23 @@ fn check_core_args_code_wanted(
 	}
 }
 
+/// **Code written in a tuple argument is of the parameter's part** (#5738), as
+/// in a tuple a `let` with a type binds: a lambda there is handed what the part
+/// says, with what the arguments before it bound.
+fn check_core_args_tuple_wanted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	want: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+) sync {
+	if check_core_code_a_choice(arg) {
+		return
+	}
+	let made = a_tuple_of_code_wanted(arg, want) ?? return
+	check_core_code_wanted(state, world, arg, substitute(made, bound))
+}
+
 /// Whether `arg` names a declared function: a path, or a name nothing binds.
 fn check_core_args_named(state: ref CheckState, world: ref CheckWorld, arg: ref Expr) -> bool {
 	return match arg {
@@ -937,6 +954,9 @@ fn check_core_arguments_given[H: CheckHost](
 			if declared_here && at < expected.len() {
 				check_core_args_code_wanted(state, world, arg, expected[at], bound)
 			}
+			if at < expected.len() {
+				check_core_args_tuple_wanted(state, world, arg, expected[at], bound)
+			}
 			out.push(check_core_args_other(
 				state,
 				world,
@@ -952,7 +972,7 @@ fn check_core_arguments_given[H: CheckHost](
 			))
 			state.flow.lambda_expected = null
 			if at < expected.len() {
-				a_list_of_code_handed(state, arg, expected[at])
+				code_in_an_argument_handed(state, world, host, arg, out, expected[at], bound, span)
 			}
 		}
 		if declared_here && at < expected.len() {
@@ -1004,6 +1024,13 @@ fn check_core_arguments_to_code[H: CheckHost](
 					expected[at],
 					collections::BTreeMap(),
 				)
+				check_core_args_tuple_wanted(
+					state,
+					world,
+					arg,
+					expected[at],
+					collections::BTreeMap(),
+				)
 				// **A list of code written here is of the parameter's
 				// type** (#5661), as at a named call.
 				state.flow.lambda_expected = check_simd_wanted(world, arg, expected[at])
@@ -1023,7 +1050,16 @@ fn check_core_arguments_to_code[H: CheckHost](
 			)
 			state.flow.lambda_expected = null
 			if at < expected.len() {
-				a_list_of_code_handed(state, arg, expected[at])
+				code_in_an_argument_handed(
+					state,
+					world,
+					host,
+					arg,
+					[found.clone()],
+					expected[at],
+					collections::BTreeMap(),
+					span,
+				)
 				found = check_core_argument_written_out(
 					state,
 					world,
@@ -1216,6 +1252,9 @@ fn check_core_arguments_bound[H: CheckHost](
 			if declared_here && at < expected.len() {
 				check_core_args_code_wanted(state, world, arg, expected[at], bound)
 			}
+			if at < expected.len() {
+				check_core_args_tuple_wanted(state, world, arg, expected[at], bound)
+			}
 			out.push(check_core_args_other(
 				state,
 				world,
@@ -1231,7 +1270,7 @@ fn check_core_arguments_bound[H: CheckHost](
 			))
 			state.flow.lambda_expected = null
 			if at < expected.len() {
-				a_list_of_code_handed(state, arg, expected[at])
+				code_in_an_argument_handed(state, world, host, arg, out, expected[at], bound, span)
 			}
 		}
 		if at < patterns.len() {

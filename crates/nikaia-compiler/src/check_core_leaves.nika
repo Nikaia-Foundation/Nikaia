@@ -1651,11 +1651,54 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 	return if variables.is_empty() { made } else { null }
 }
 
-/// **A list of code written as an argument says its type itself** (#4236): it
-/// is made before it is lent, where nothing below names what it holds.
-fn a_list_of_code_handed(mut state: CheckState, arg: ref Expr, want: ref Ty) sync {
-	let made = a_list_of_code_wanted(arg, want) ?? return
-	state.code_is_kept_as(made, arg)
+/// **The declared type of a tuple of code** written as `value`, or made by the
+/// arms of the choice it is (#5738); nothing for any other value or type.
+fn a_tuple_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
+	let written = match value {
+		Expr::Tuple(_, _) => true,
+		else => check_core_code_a_choice(value),
+	}
+	if !written {
+		return null
+	}
+	return match want {
+		Ty::Nullable(held) => a_tuple_of_code_wanted(value, held),
+		Ty::Tuple(_) => if holds_kept_code(want) { want.clone() } else { null },
+		else => null,
+	}
+}
+
+/// **Code written in an argument's list or tuple is kept as the parameter's
+/// type has it.** A list says its type itself (#4236): it is made before it is
+/// lent, where nothing below names what it holds. A tuple keeps each part that
+/// is code (Part I 5.3, #5738), as one bound by a `let` that writes the type.
+/// `walked` ends in the type the argument was found as, and `bound` is what the
+/// arguments before it bound.
+fn code_in_an_argument_handed[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	arg: ref Expr,
+	walked: ref Vec[Ty],
+	want: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+	span: ref Span,
+) sync {
+	let list = a_list_of_code_wanted(arg, want)
+	if list != null {
+		state.code_is_kept_as(list, arg)
+		return
+	}
+	let made = substitute(a_tuple_of_code_wanted(arg, want) ?? return, bound)
+	let found = walked.last() ?? return
+	check_core_a_kept_lambda(state, world, host, made, arg, span)
+	check_core_code_fitted(state, world, found, made, arg)
+	// A type with a variable the call has yet to bind is said by the call.
+	let mut variables: Vec[String] = []
+	check_core_call_variables_in(made, variables)
+	if variables.is_empty() {
+		state.code_is_kept_as(made, arg)
+	}
 }
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s

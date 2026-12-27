@@ -1,4 +1,6 @@
-// Known defect: a lambda or a function's name written in a tuple argument whose part is code gives NK1343 (#5738)
+// A lambda or a function's name written in a tuple argument is kept as the
+// parameter's part is (Part I 5.3), as in a tuple a typed `let` binds: at a
+// function, a method, a list's `push` and a call of code (#5738).
 
 struct Base { b: i64 }
 
