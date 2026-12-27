@@ -1,0 +1,25 @@
+main.nika:7: A `node`: not recursive
+main.nika:12: A `children`: not recursive
+main.nika:26: D `total`: linear: each way round goes a struct or a variant deeper into `p`, a `Pat`
+main.nika:35: A `children_or_new`: not recursive
+main.nika:49: E `total_new`: no measure found
+main.nika:58: A `append`: not recursive
+main.nika:64: A `append_new`: not recursive
+main.nika:70: D `appended`: linear: each way round goes a struct or a variant deeper into `p`, a `Pat`
+main.nika:83: E `appended_new`: no measure found
+main.nika:98: D `drained`: linear: each way round goes into a part of `n`, a `Node`
+main.nika:107: E `drained_new`: no measure found
+main.nika:119: D `popped`: linear: each way round goes into a part of `n`, a `Node`
+main.nika:130: E `popped_new`: no measure found
+main.nika:144: D `doubled`: linear: each way round goes a struct or a variant deeper into `n`, a `Node`
+main.nika:152: E `doubled_new`: no measure found
+main.nika:163: A `grow`: not recursive
+main.nika:169: E `doubled_grown`: no measure found
+main.nika:177: E `doubled_beside`: no measure found
+main.nika:188: A `settle`: not recursive
+main.nika:195: D `settled`: linear: each way round goes a struct or a variant deeper into `h`, a `Held`
+main.nika:204: E `settled_new`: no measure found
+main.nika:211: A `main`: not recursive
+stack: A 8 B 0 C 0 D 6 E 8 of 22 functions
+stack: of E, 8 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

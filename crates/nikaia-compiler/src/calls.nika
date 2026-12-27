@@ -265,11 +265,12 @@ fn seen_through(
 	let mut kept: Vec[Seen] = []
 	for one in seen {
 		match one {
-			Seen::Call { name, wrote, span, literals, bindings, root_dir } => {
+			Seen::Call { name, node, wrote, span, literals, bindings, root_dir } => {
 				let called = steps.get(name)?.clone() ?? name.clone()
 				if called != "" {
 					kept.push(Seen::Call {
 						name: called,
+						node: if steps.contains_key(name) { -1 } else { node },
 						wrote: wrote?.clone(),
 						span: span.clone(),
 						literals: literals.clone(),
