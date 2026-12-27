@@ -14,7 +14,7 @@ export const WIDE = {
   bow: 2.6, card: 2.2, base: 1.7, siding: 2.2, crank: 1.7, points: 1.8, stepper: 2.7, leave: 1.9, flip: 2, spare: 3, crate: 2, gate: 2.4, crab: 3, lock: 2.4, putter: 2.3,
 }
 /* A cart with its train: the first wagon behind it, the others behind that one. */
-export const TRAIN = { first: 1.4, next: 1.24, most: 4 }
+export const TRAIN = { first: 2.4, next: 1.24, most: 4 }
 /* A list lies this far behind the machines of a loop, so that none stands before it. */
 const CLEAR = 3.3
 const GAP = .5, REST = 1.2, YARD = 1.25, BACK = 1.25, FRONT = 1.1, RETURN = 2.7, LANE = .75
@@ -181,15 +181,17 @@ export function network(name, fn, own, long = 60) {
       const outer = loop
       const inside = loop || { lists: new Set(), node: n }
       loop = inside
-      const c = ofStation(station(n.kind === 'While' ? part(n, 'cond') : part(n, 'iter'), { node: n, is: n.kind === 'While' ? 'points' : 'stepper' }), true)
+      const head = station(n.kind === 'While' ? part(n, 'cond') : part(n, 'iter'), { node: n, is: n.kind === 'While' ? 'points' : 'stepper' })
+      // A crane at the head of a loop has its list in front of it, not on the far side of the way in.
+      const own = !outer && head.slots.some((s) => s.is === 'gripper'), c = ofStation(head, !own)
       const body = block(part(n, 'body'))
       loop = outer
       const deep = (q) => { if (q.kind === 'Variable' && isList(q)) inside.lists.add(q.name); q.kids.forEach(deep) }
-      deep(n)
+      own ? n.kids.filter((k) => k.role !== 'cond' && k.role !== 'iter').forEach(deep) : deep(n)
       const yard = outer ? 0 : inside.lists.size * YARD + (inside.lists.size ? CLEAR : 0)
       const z = c.down + yard + (yard ? .2 : .4) + body.up, x = c.w + 1.6 + train(n)
       const w = Math.max(x + body.w + 2, outer ? 0 : x + 14) + 1.6
-      return { kind: 'loop', node: n, c, body, z, x0: x, yard: outer ? null : { lists: [...inside.lists], z: c.down + .2 }, w, up: BACK, down: z + body.down + 1.4, end: true, first: x }
+      return { kind: 'loop', node: n, c, body, z, x0: x, own, yard: outer || !inside.lists.size ? null : { lists: [...inside.lists], z: c.down + .2 }, w, up: BACK, down: z + body.down + 1.4, end: true, first: x }
     }
     if (['Return', 'Break', 'Continue'].includes(n.kind)) {
       const b = ofStation(station(n.kids, { node: n, is: 'leave', note: n.kind }), loop)
@@ -276,7 +278,7 @@ export function network(name, fn, own, long = 60) {
     }
     /* a loop */
     const mine = b.yard && { lists: b.yard.lists, still: true, x: at(b.first)[0], dir, w: b.w - b.first - 1, z: z + b.yard.z + YARD / 2, step: YARD, node: b.node.id }
-    if (mine) yards.push(mine), b.c.st.slots.forEach((s) => (s.yard = mine))
+    if (mine) yards.push(mine); if (mine && !b.own) b.c.st.slots.forEach((s) => (s.yard = mine))
     const use = yard || mine
     const back = b.z + b.body.down + .7
     track('main', b.node, [at(0), at(b.c.w)])

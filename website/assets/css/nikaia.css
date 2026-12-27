@@ -2744,6 +2744,46 @@ details.study-card {
   cursor: grab;
 }
 
+/* All fingers on the landscape steer it; the page scrolls beside it. */
+.nik-world canvas {
+  touch-action: none;
+}
+
+.nik .nik-step {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  border: 1px solid var(--nik-line);
+  border-radius: 50%;
+  padding: 0 0 4px;
+  background: var(--nik-sheet);
+  color: inherit;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nik .nik-step:hover {
+  background: var(--nik-sheet);
+  border-color: currentColor;
+}
+
+#nik-prev {
+  left: 10px;
+}
+
+#nik-next {
+  right: 10px;
+}
+
+.nik .nik-step[hidden] {
+  display: none;
+}
+
 .nik-world .nik-line {
   flex-wrap: nowrap;
   padding-block: 12px 16px;
