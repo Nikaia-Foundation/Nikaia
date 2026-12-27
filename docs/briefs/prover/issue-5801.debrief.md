@@ -1,0 +1,1 @@
+Fact: Tests and the gate | `target/release/nikaia` was built 2026-12-26 13:32, so it predates 4d6b429513 (a lambda's body is walked by the bounds walk) and gives a fails-before `check --bounds` for bounds inside lambdas without a build, until someone rebuilds it (seen 2026-12-27, e337aed916)

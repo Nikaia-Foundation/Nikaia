@@ -1,0 +1,99 @@
+diff --git a/crates/nikaia-compiler/src/check_core_places.nika b/crates/nikaia-compiler/src/check_core_places.nika
+index 0f11961147..4f01bb504a 100644
+--- a/crates/nikaia-compiler/src/check_core_places.nika
++++ b/crates/nikaia-compiler/src/check_core_places.nika
+@@ -137,11 +137,13 @@ fn check_core_places_given[H: CheckHost](
+ 	mut state: CheckState,
+ 	world: ref CheckWorld,
+ 	host: ref H,
++	literal: ref Expr,
+ 	value: ref Expr?,
+ 	field: String,
+ 	span: ref Span,
+ ) -> Ty sync {
+ 	if value == null {
++		state.a_shorthand_read(literal, field, span)
+ 		// **The field types an empty list or a `null` its shorthand names**
+ 		// (ADR-135 D2, #5237), as `P { a: a }` does.
+ 		let at = check_core_expr_empty_list(state, field)
+@@ -1127,7 +1129,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
+ 		let v: ref Expr = init.value ?? return true
+ 		check_core_kept_choice(state, world, field_ty, v, span)
+ 	}
+-	let mut given = check_core_places_given(state, world, host, init.value, field, span)
++	let mut given = check_core_places_given(state, world, host, expr, init.value, field, span)
+ 	state.flow.lambda_expected = null
+ 	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
+ 	if init.value != null {
+@@ -1390,7 +1392,7 @@ fn check_core_places_a_with_field[H: CheckHost](
+ 			}
+ 		}
+ 	}
+-	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
++	let mut given: Ty = check_core_places_given(state, world, host, expr, init.value, field, span)
+ 	if code_field {
+ 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
+ 	}
+diff --git a/crates/nikaia-compiler/src/check_flow.nika b/crates/nikaia-compiler/src/check_flow.nika
+index e4f8c32962..9a3f83e1aa 100644
+--- a/crates/nikaia-compiler/src/check_flow.nika
++++ b/crates/nikaia-compiler/src/check_flow.nika
+@@ -361,6 +361,9 @@ pub struct CheckFlow {
+ 	pub choice_arms: collections::BTreeMap[i64, i64],
+ 	/// Which read an expression is, by the expression's id (ADR-collections-v4 D12).
+ 	pub read_index: collections::BTreeMap[(i64, i64), i64],
++	/// The reads a literal's shorthand field makes (`P { a }`), by the
++	/// literal, its statement and the name: each is recorded once.
++	pub shorthand_reads: collections::BTreeSet[(i64, i64, String)],
+ 	/// `??`s that may lend their left side (ADR-279 D5).
+ 	pub pending_coalesces: Vec[CheckPendingCoalesce],
+ 	/// Names of owned text beside a `+` that are lent if read again (#1324).
+@@ -1025,6 +1028,7 @@ impl CheckFlow {
+ 			next_choice: 0,
+ 			choice_arms: collections::BTreeMap(),
+ 			read_index: collections::BTreeMap(),
++			shorthand_reads: collections::BTreeSet(),
+ 			pending_coalesces: Vec(),
+ 			pending_concatenations: Vec(),
+ 			pending_handles: Vec(),
+diff --git a/crates/nikaia-compiler/src/check_function.nika b/crates/nikaia-compiler/src/check_function.nika
+index f00e6fe94b..b84004c897 100644
+--- a/crates/nikaia-compiler/src/check_function.nika
++++ b/crates/nikaia-compiler/src/check_function.nika
+@@ -2654,6 +2654,7 @@ fn check_function_fn[H: CheckHost](
+ 	state.flow.in_place_parts.clear()
+ 	state.flow.given_leaves.clear()
+ 	state.flow.read_index.clear()
++	state.flow.shorthand_reads.clear()
+ 	state.flow.statement_changes.clear()
+ 	state.flow.landings.clear()
+ 	state.flow.landed_reads.clear()
+diff --git a/crates/nikaia-compiler/src/check_reads.nika b/crates/nikaia-compiler/src/check_reads.nika
+index 8e2be6b91d..56f7310c17 100644
+--- a/crates/nikaia-compiler/src/check_reads.nika
++++ b/crates/nikaia-compiler/src/check_reads.nika
+@@ -725,8 +725,23 @@ impl CheckState {
+ 		if self.flow.read_index.contains_key(key) {
+ 			return
+ 		}
+-		self.read_seq = self.read_seq + 1
+ 		self.flow.read_index.insert(key, self.reads_on_paths.len())
++		self.a_read_noted(path, span)
++	}
++
++	/// **`P { a }` reads `a`**, as `P { a: a }` does: the literal is `expr`,
++	/// for the field has no expression of its own.
++	fn a_shorthand_read(ref mut self, expr: ref Expr, name: String, span: ref Span) sync {
++		let key = (id_of(expr) as i64, span.start as i64, name.clone())
++		if self.flow.shorthand_reads.contains(key) || self.lookup(name) == null {
++			return
++		}
++		self.flow.shorthand_reads.insert(key)
++		self.a_read_noted(name, span)
++	}
++
++	fn a_read_noted(ref mut self, path: String, span: ref Span) sync {
++		self.read_seq = self.read_seq + 1
+ 		let binding = self.binding_view(path)?.id
+ 		self.reads_on_paths.push(CheckRead {
+ 			path: path.clone(),
