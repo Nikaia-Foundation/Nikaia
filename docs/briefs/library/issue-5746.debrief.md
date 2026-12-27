@@ -1,0 +1,3 @@
+Fact: Grammar | packages/parser-generator/transplant.sh leaves about 6.5 GB in its target/transplant (2026-12-27, ee9957148b); check the disk first and delete that directory afterwards, since a full disk shows as doctests failing with "linking with `cc` failed".
+Fact: Grammar | when the winnow-grammar pin moves, run compare.sh and transplant.sh with the old binary before changing Cargo.toml, then change both Cargo.toml, both Cargo.lock and every nikaia.lock, and build.
+Fact: Tests and the gate | a `--filter` list made from tests that mention `nikaia.toml` pulls in programs that build whole projects and fill the disk (about 2 GB free before, 32 MB after 20 minutes, 2026-12-27); leave them out.
