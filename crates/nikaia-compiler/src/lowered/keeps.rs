@@ -538,12 +538,13 @@ pub(crate) fn hand_back(expr: &Expr, interner: &winnow_grammar::InternerContext,
         hand_over(expr, interner, &mut *holes_of, context, own, library, walk);
         return;
     }
+    if !context.literals_lend { return; }
     for held in keeps_held_of(expr, interner, context, own, library, &walk) { if context.lent.contains(nikaia_std::index::as_text(&held)) { walk.uses.kept.insert(held); } }
 }
 
 pub(crate) fn hand_over(expr: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     walk.uses.kept.extend(reached_of(expr, interner, context, own, library, &walk, true));
-    walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, library, &walk));
+    if context.literals_lend { walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, library, &walk)); }
     keep_lambda(Some(expr), interner, &mut *holes_of, context, own, library, walk);
 }
 

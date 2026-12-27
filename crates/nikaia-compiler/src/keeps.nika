@@ -1293,7 +1293,11 @@ fn hand_over(
 	mut walk: KeepsWalk,
 ) {
 	walk.uses.kept.extend(reached_of(expr, interner, context, own, library, walk, true))
-	walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, library, walk))
+	// The ledger counts what a literal takes where the literal stands; a lent
+	// parameter in it is viewed by what is handed out (`Vec[ref(n) String]`).
+	if context.literals_lend {
+		walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, library, walk))
+	}
 	keep_lambda(expr, interner, holes_of, context, own, library, walk)
 }
 

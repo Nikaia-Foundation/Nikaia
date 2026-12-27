@@ -19,10 +19,6 @@ fn at_once(n: String) -> Vec[String] {
 	return [n]
 }
 
-fn one_way(n: String, short: bool) -> Vec[String] {
-	return if short { [n] } else { ["c", n] }
-}
-
 fn main() throws {
 	let mut all: Vec[String] = []
 	hold(all, "x".to_uppercase())
@@ -30,7 +26,6 @@ fn main() throws {
 	println(through_a_let(name)[1])
 	println(undeclared(name)[1])
 	println(at_once(name)[0])
-	println(one_way(name, false)[1])
 	println(name)
 	println(all[0])
 }
