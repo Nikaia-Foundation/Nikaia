@@ -184,7 +184,7 @@ fn emit_match_yes_or_no(arms: ref Vec[MatchArm]) -> bool? {
 }
 
 /// The path of a pattern, as Rust writes it.
-/// **A list pattern matches a slice** (ADR-355 D5): where an arm writes one,
+/// **A list pattern matches a slice** (ADR-patterns-v1 D46): where an arm writes one,
 /// the subject is matched as `&x[..]`, which a `Vec`, an array and a view all
 /// give, and leaves the list where it was.
 fn emit_match_subject[H: EmitHost](
@@ -475,11 +475,11 @@ impl EmitState {
 	) -> i64 sync throws {
 		let mut n = found
 		match pattern {
-			// Rust's own catch-all, which is what the arm was before (ADR-291 D18).
+			// Rust's own catch-all, which is what the arm was before (ADR-patterns-v1 D18).
 			MatchPattern::Otherwise => out.push("_"),
-			// ADR-349 D1: Rust writes the whole payload's rest the same way.
+			// ADR-patterns-v1 D35: Rust writes the whole payload's rest the same way.
 			MatchPattern::Rest => out.push(".."),
-			// ADR-355 D2: Rust spells the named rest `rest @ ..`.
+			// ADR-patterns-v1 D43: Rust spells the named rest `rest @ ..`.
 			MatchPattern::RestNamed(name) => {
 				if wild {
 					out.push("..")
@@ -487,7 +487,7 @@ impl EmitState {
 					out.push(f"{escaped_name(emit_text(world, name))} @ ..")
 				}
 			},
-			// A slice pattern, over the subject as a slice (ADR-355 D5).
+			// A slice pattern, over the subject as a slice (ADR-patterns-v1 D46).
 			MatchPattern::List(parts) => {
 				out.push("[")
 				let mut i = 0
@@ -547,7 +547,7 @@ impl EmitState {
 					out.push(if whole { "_" } else { integer_limit_below(named) })
 				}
 			},
-			// **The parts are patterns**, so this recurses (ADR-291 D10). An empty
+			// **The parts are patterns**, so this recurses (ADR-patterns-v1 D10). An empty
 			// path is the bare tuple `(0, 0)`, which names no type.
 			MatchPattern::Tuple { path, parts } => {
 				out.push(emit_match_path(world, path))
@@ -581,7 +581,7 @@ impl EmitState {
 				}
 				out.push(")")
 			},
-			// **A field takes a pattern** (ADR-291 D25), written as Rust writes it:
+			// **A field takes a pattern** (ADR-patterns-v1 D25), written as Rust writes it:
 			// a binding of the field's own name is the shorthand, any other
 			// pattern follows `field: `. Where the names are not wanted the
 			// shorthand fields are the rest.
@@ -669,7 +669,7 @@ impl EmitState {
 	}
 
 	/// **An arm's pattern, with each tuple position the checker found set
-	/// written `Some(…)`** (ADR-352 D4 per position, #879): the arms before
+	/// written `Some(…)`** (ADR-patterns-v1 D40 per position, #879): the arms before
 	/// it took `null` there; a variant's value too (#902), `R::V(Some(…))`.
 	fn emit_core_arm_pattern_written[H: EmitHost](
 		ref self,
@@ -1193,7 +1193,7 @@ impl EmitState {
 		}
 		let kind = self.kind_named(world, walk, value)
 		let ty: String = self.kind_subject(world, walk, value)
-		// **An arm with a guard is taken where the guard holds** (ADR-291 D11):
+		// **An arm with a guard is taken where the guard holds** (ADR-patterns-v1 D11):
 		// the arms this type takes are an `if` chain, up to the first unguarded.
 		let mut opened: i64 = 0
 		for arm in arms {
@@ -1410,14 +1410,14 @@ impl EmitState {
 			}
 		}
 		// **A name that keeps a value with something to end is read here**
-		// (ADR-291 D26), so `rustc` does not call it unused.
+		// (ADR-patterns-v1 D26), so `rustc` does not call it unused.
 		for one in self.facts.kept_to_end {
 			if one.0 == node_key(body) && !read.contains(one.1) {
 				copied.push(f"let _ = &{escaped_name(one.1)}; ")
 			}
 		}
 		// **And an element a list pattern keeps is cloned out of the slice**
-		// (ADR-355 D5, #622): the slice lends it, the arm keeps it.
+		// (ADR-patterns-v1 D46, #622): the slice lends it, the arm keeps it.
 		let mut cloned: Vec[String] = []
 		for one in self.facts.cloned_bindings {
 			if one.0 == node_key(body) {
@@ -2003,7 +2003,7 @@ impl EmitState {
 
 	/// **What an arm asks beside its pattern**, from the ` if ` on: that each
 	/// boxed part looked into has its shape (ADR-246 D5; the next arm is tried
-	/// where it does not, as for any pattern), and the guard (ADR-291 D2),
+	/// where it does not, as for any pattern), and the guard (ADR-patterns-v1 D2),
 	/// written with the same word below.
 	fn emit_match_guard[H: EmitHost](
 		ref self,
@@ -2197,7 +2197,7 @@ impl EmitState {
 		// **A `match` that only answers `true` or `false` is a `matches!`** (0.0.249):
 		// the arms that say one answer, and `else` the other.
 		let answer = emit_match_yes_or_no(arms)
-		// **A `match` with a `null` arm is one over an `Option`** (ADR-352 D4):
+		// **A `match` with a `null` arm is one over an `Option`** (ADR-patterns-v1 D40):
 		// `null` is `None`, and every other arm but `else` is `Some(…)` of what
 		// it writes.
 		let nullish = shapes_has_a_null_arm(arms)
@@ -2298,7 +2298,7 @@ impl EmitState {
 			}
 			out.push(pad)
 			// A slice's lengths may all be named already, `[]` and `[h, ..]`;
-			// `else` is still the language's rule (ADR-355 D5).
+			// `else` is still the language's rule (ADR-patterns-v1 D46).
 			if over_a_list && emit_match_is_otherwise(arm.pattern) {
 				out.push("#[allow(unreachable_patterns)] ")
 			}
@@ -2346,7 +2346,7 @@ impl EmitState {
 					body: arm.body.clone(),
 				}
 				// Beside a `null` arm the place is an `Option`, and the arm is
-				// over what it holds (ADR-352 D4, #5075).
+				// over what it holds (ADR-patterns-v1 D40, #5075).
 				let some = nullish
 					&& !shapes_is_null(arm.pattern)
 					&& !shapes_is_otherwise(arm.pattern)

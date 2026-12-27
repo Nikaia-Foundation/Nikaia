@@ -1351,12 +1351,15 @@ for i in 0..<5 {
 }
 ```
 
-**`a..b` includes its end and `a..<b` excludes it.** The spelling is the same
-in a `for`, in a slice and in a pattern. `a..=b` is refused, naming the form
-that replaces it. A range is an ordinary expression: it may be given a name,
-passed, or indexed with. A range binds **looser than every operator in it**, so
-`0..<n - 1` is a range ending below `n - 1`, not a range with something
-subtracted from it.
+**`a..=b` includes its end and `a..<b` excludes it.** The spelling is the same
+in a `for`, in a slice, as a value and in a pattern. A bare `a..b` does not say
+which it means and is refused, naming both
+([ADR-patterns-v1](adr/adr-patterns-v1.md) D28, D29). Until
+[#5963](https://github.com/Nikaia-Foundation/Nikaia/issues/5963) is built, the
+compiler takes `a..b` for `a..=b` and refuses `a..=b`. A range is an ordinary
+expression: it may be given a name, passed, or indexed with. A range binds
+**looser than every operator in it**, so `0..<n - 1` is a range ending below
+`n - 1`, not a range with something subtracted from it.
 
 **A range is a value, and walking it does not use it up.** A range kept in a
 name is walked as often as a program likes, from either end, and in steps:
@@ -1574,13 +1577,13 @@ A pattern is one of seven things, and each is read the way it is written:
 | `Message::Write(text)` | that variant, binding what it carries |
 | `Message::Move { x, y }` | that variant, binding its fields by name: `x` is short for `x: x` |
 | `other` | anything, and **binds it** to that name |
-| `null` | over a `T?`, the value that is not set; every other arm of that `match` matches the `T` inside, so a bare name binds the `T` and `0` compares with it (ADR-352). In a tuple, a bare name at a `T?` position binds the `T` once the arms before it have taken `null` there: after `(null, null)` and `(null, y)`, `(x, _)` binds `x` as the `T` (ADR-352 D1). Over a type that is never `null` it is refused with `NK1259` |
+| `null` | over a `T?`, the value that is not set; every other arm of that `match` matches the `T` inside, so a bare name binds the `T` and `0` compares with it (ADR-patterns-v1). In a tuple, a bare name at a `T?` position binds the `T` once the arms before it have taken `null` there: after `(null, null)` and `(null, y)`, `(x, _)` binds `x` as the `T` (ADR-patterns-v1 D37). Over a type that is never `null` it is refused with `NK1259` |
 
 The last two rows are one rule: a path with `::` in it names a variant, and a
 bare name binds. `Quit` is a variant *of* `Message`, never on its own.
 
 **An enum with exactly one variant is written by its type's name**
-(ADR-347): `Exit(c)` is `Exit::Code(c)` and `Pos { x, y }` is
+(ADR-patterns-v1): `Exit(c)` is `Exit::Code(c)` and `Pos { x, y }` is
 `Pos::At { x, y }`, as a pattern and as a value. A bare name still binds, so a
 unit variant's pattern is written long, or as `else`. The short form of an
 enum with more than one variant is refused with `NK1252`.
@@ -1591,16 +1594,16 @@ enum with more than one variant is refused with `NK1252`.
 | :--- | :--- |
 | `(0, 0)`, `(0, y)` | a tuple, position by position |
 | `(0, y) \| (y, 0)` | either alternative; every alternative binds the **same set of names**, and alternatives that bind different names are refused with `NK1155` |
-| `200..299` | a range, **inclusive at both ends**. An exclusive one is written by moving the end; `..<` is never written in a pattern |
+| `200..=299`, `200..<300` | a range, with its end or without it, spelled as everywhere else (3.3). One that holds no value, `9..=5`, is refused |
 | `(x, y) if x == y` | a **guard**: the arm matches only where the condition holds, and the word is `if` |
 | `Event::Click(Point { x, .. })` | a pattern inside a pattern, and `..` for the fields this one does not name |
-| `Held::Precondition(..)`, `Held::Precondition(c, ..)` | that variant, whatever values it carries, binding none (ADR-349); beside other parts, `..` is the values they do not name, as in `(a, ..)`. On a variant without values it is refused with `NK1255` |
-| `[]`, `[x]`, `[first, .., last]`, `[h, ..rest]` | a `Vec[T]`, an `Array[T]` or a view of either, element by element (ADR-355). `..` is the elements not named and binds nothing; `..rest` binds them as a view of the run. A pattern has at most one `..` (`NK1258`), and a `match` with a list pattern needs `else` |
+| `Held::Precondition(..)`, `Held::Precondition(c, ..)` | that variant, whatever values it carries, binding none (ADR-patterns-v1); beside other parts, `..` is the values they do not name, as in `(a, ..)`. On a variant without values it is refused with `NK1255` |
+| `[]`, `[x]`, `[first, .., last]`, `[h, ..rest]` | a `Vec[T]`, an `Array[T]` or a view of either, element by element (ADR-patterns-v1). `..` is the elements not named and binds nothing; `..rest` binds them as a view of the run. A pattern has at most one `..` (`NK1258`), and a `match` with a list pattern needs `else` |
 | `Point { x: 0, y }`, `Move { x: px, .. }` | a field against a pattern: `x: 0` matches where the field is `0`, `x: px` binds the field to the name `px`, and `x: Op::Times` or `x: (0, y)` reaches inside it. It names every field, or ends with `..`; one that leaves a field out otherwise is refused with `NK1234`, one naming a field the type does not have with `NK1107`, a private one with `NK1110` and one field twice with `NK1172` |
 
-**`..` means three different things**: in a range pattern it is the range, and
-in a struct pattern it is *the rest of the fields*, in a tuple's, a variant's
-or a list's brackets *the rest of its values*. In a call's parentheses,
+**`..` in a pattern is the rest**: in a struct pattern *the rest of the
+fields*, in a tuple's, a variant's or a list's brackets *the rest of its
+values*. A range is `..=` or `..<`. In a call's parentheses,
 `..t` is a spread (5.1, [ADR-call-spread-v1](adr/adr-call-spread-v1.md)).
 The position says which.
 
@@ -2015,7 +2018,7 @@ nor inside such a part from an `|` further down the pattern (3.4); both are
 refused with `NK1193` (ADR-246 D4). There a name binds the part, and a `match`
 in the arm asks the question.
 
-**An enum with one variant is built by its type's name** (ADR-347): the
+**An enum with one variant is built by its type's name** (ADR-patterns-v1): the
 variant adds nothing the type does not say.
 
 ```nika

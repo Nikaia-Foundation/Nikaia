@@ -1,4 +1,4 @@
-// ADR-358: a lambda's parameter may be a tuple pattern, `fn((name, n)) { … }`,
+// ADR-patterns-v1: a lambda's parameter may be a tuple pattern, `fn((name, n)) { … }`,
 // over pairs handed by `filter` and `map`, nested, and beside a plain name.
 fn main() throws {
     let pairs: Vec[(String, i64)] = [("a", 1), ("b", -2), ("c", 3)]

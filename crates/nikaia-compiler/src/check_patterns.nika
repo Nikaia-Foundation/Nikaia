@@ -21,7 +21,7 @@ impl CheckState {
 		// **An or-pattern binds a name as the type every alternative gives
 		// it**: `Item::Test { body, .. } | Item::Bench { body, .. }` is typed
 		// where both bodies are one type, and left as it was where they
-		// differ or one alternative does not type the name (ADR-291 D22).
+		// differ or one alternative does not type the name (ADR-patterns-v1 D22).
 		match pattern {
 			MatchPattern::Or(alternatives) => {
 				let mut first = true
@@ -45,7 +45,7 @@ impl CheckState {
 			}
 			else => {}
 		}
-		// **A bare name binds the whole value** (ADR-291 D1), as it does in the
+		// **A bare name binds the whole value** (ADR-patterns-v1 D1), as it does in the
 		// language below: `other => other` is of the type matched, unless the
 		// name is one of the type's own variants.
 		match pattern {
@@ -85,7 +85,7 @@ impl CheckState {
 			else => {}
 		}
 		// **A list's elements are its element type**, and a named rest is a
-		// view of the remaining ones, `ref Array[T]` (ADR-355 D1, D2).
+		// view of the remaining ones, `ref Array[T]` (ADR-patterns-v1 D42, D43).
 		match pattern {
 			MatchPattern::List(parts) => {
 				let element = pattern_list_element(on) ?? return out
@@ -144,7 +144,7 @@ impl CheckState {
 	}
 
 	/// **Positional parts against the types at their places**: those before a
-	/// `..` from the front, those after it from the back (ADR-355 D3).
+	/// `..` from the front, those after it from the back (ADR-patterns-v1 D44).
 	fn bind_positional(
 		ref self,
 		world: ref CheckWorld,
@@ -223,7 +223,7 @@ impl CheckState {
 	}
 
 	/// One part of a tuple pattern: a name binds the type at its place, and a
-	/// pattern inside a pattern binds from its part's type (ADR-291 D10):
+	/// pattern inside a pattern binds from its part's type (ADR-patterns-v1 D10):
 	/// `Add(Num(x), Num(y))`.
 	fn bind_a_part(
 		ref self,
@@ -261,7 +261,7 @@ impl CheckState {
 /// The names one pattern binds, in the order it writes them.
 ///
 /// **Recursive, because a pattern nests**
-/// ([ADR-291](../../docs/specification/adr/adr-291.md) D10): a tuple's parts
+/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10): a tuple's parts
 /// are patterns, so `Event::Click(Point { x, .. })` binds what the part
 /// inside it binds.
 ///
@@ -309,7 +309,7 @@ fn names_of_fields(world: ref CheckWorld, fields: ref Vec[PatternField]) -> Vec[
 	return out
 }
 
-/// Whether a part is a rest, `..` or `..name` (ADR-355).
+/// Whether a part is a rest, `..` or `..name` (ADR-patterns-v1).
 fn pattern_is_rest(part: ref MatchPattern) -> bool {
 	return match part {
 		MatchPattern::Rest => true,
@@ -319,7 +319,7 @@ fn pattern_is_rest(part: ref MatchPattern) -> bool {
 }
 
 /// The element type a list pattern matches: of a `Vec[T]`, an `Array[T]` or a
-/// view of either (ADR-355 D1).
+/// view of either (ADR-patterns-v1 D42).
 fn pattern_list_element(on: ref Ty) -> Ty? {
 	match on {
 		Ty::Named { name, args, .. } => {
@@ -343,7 +343,7 @@ struct PatternTarget {
 }
 
 /// The types of a pattern's parts at their places: those before a `..` from
-/// the front, those after it from the back (ADR-355 D3). A part with no type
+/// the front, those after it from the back (ADR-patterns-v1 D44). A part with no type
 /// there is unknown.
 fn pattern_part_types(parts: ref Vec[MatchPattern], types: ref Vec[Ty]) -> Vec[Ty] sync {
 	let mut out: Vec[Ty] = []

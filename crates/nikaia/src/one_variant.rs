@@ -3,7 +3,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // crates/nikaia/src/one_variant.rs
 //
 // **An enum with exactly one variant is written by its type's name**
-// ([ADR-347](../../../docs/specification/adr/adr-347.md)): `Exit(c)` is
+// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md)): `Exit(c)` is
 // `Exit::Code(c)`, at the value and in a pattern. The short form is rewritten
 // to the long one right after parsing, so the checker, every analysis and the
 // lowering only ever see the long form (D1). The rewrite is Nikaia

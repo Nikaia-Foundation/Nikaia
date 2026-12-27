@@ -2669,7 +2669,7 @@ fn a_bound_a_package_declares_is_checked_at_a_consumers_call() {
 /// is a correct program refused ([Part III
 /// C.4](../../../docs/specification/30-nikaia-tooling.md)) *and* a way out that
 /// makes **a type gaining a variant** silent in that program forever after —
-/// which is the one thing [ADR-291](../../../docs/specification/adr/adr-291.md)
+/// which is the one thing [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)
 /// D1 exists to prevent.
 ///
 /// **It has to be two packages**, for the reason the bound above needs two:

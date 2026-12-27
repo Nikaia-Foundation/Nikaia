@@ -7218,7 +7218,7 @@ compares = true
 # `NK1151` asked for an `else` on a `match` that had covered every variant — a
 # correct program refused, with a way out that makes *this type gaining a
 # variant* silent forever after, which is the one thing
-# [ADR-291](../../docs/specification/adr/adr-291.md) D19 exists to prevent.
+# [ADR-patterns-v1](../../docs/specification/adr/adr-patterns-v1.md) D19 exists to prevent.
 #
 # Each carries what it was about, which is
 # [ADR-280](../../docs/specification/adr/adr-280.md) D5's *the variant is the
@@ -8322,7 +8322,7 @@ signature = "(ref self, span: time::Duration)"
 # --- Message passing (ADR-149) -----------------------------------------------
 #
 # **No language construct** (D1): two values, two methods, and the tuple `let`
-# that binds them was already built (ADR-291). What this block costs is four
+# that binds them was already built (ADR-patterns-v1). What this block costs is four
 # entries.
 #
 # `-> (Sender[T], Receiver[T])` names the shape a `let` destructures. The

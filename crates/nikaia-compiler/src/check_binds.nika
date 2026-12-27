@@ -39,7 +39,7 @@ impl CheckState {
 	}
 
 	/// **A name that keeps a value with something to end is not unused**
-	/// (ADR-291 D26): `at` is where the lowering binds it (`kept_to_end`).
+	/// (ADR-patterns-v1 D26): `at` is where the lowering binds it (`kept_to_end`).
 	fn a_name_kept_to_its_end(
 		ref mut self,
 		world: ref CheckWorld,
@@ -93,7 +93,7 @@ impl CheckState {
 			))
 		}
 		// A lambda's parameter that is a tuple pattern is this `let` over the
-		// name the parser gave it (ADR-358 D5), and is named as what was written.
+		// name the parser gave it (ADR-patterns-v1 D51), and is named as what was written.
 		let a_lambda_s = match value {
 			Expr::Variable(name, _) => world.words.resolve(name).starts_with("__nikaia_tuple"),
 			else => false,
@@ -228,7 +228,7 @@ impl CheckState {
 	/// **`NK1283`: a tuple pattern whose shape is not the value's** (#704): a
 	/// tuple of another width, or a value this program knows is no tuple - one
 	/// of its own structs or enums, a number, a `bool`, a `char` or a
-	/// `String`. A value whose type is not known stays `?` (ADR-291 D3).
+	/// `String`. A value whose type is not known stays `?` (ADR-patterns-v1 D3).
 	fn a_tuple_pattern_that_does_not_fit(
 		ref mut self,
 		found: ref Ty,
@@ -267,10 +267,10 @@ impl CheckState {
 		return null
 	}
 
-	/// **Each name of a nested tuple pattern takes its part** (ADR-356): `top`
+	/// **Each name of a nested tuple pattern takes its part** (ADR-patterns-v1): `top`
 	/// are the parts of the outermost tuple, `shape` the pattern in prefix
 	/// order. A part whose type is not a tuple of that width is `?` all the way
-	/// down, as one level is (ADR-291 D3). `[-1]` is a variant in the head:
+	/// down, as one level is (ADR-patterns-v1 D3). `[-1]` is a variant in the head:
 	/// **`NK1259`**, and every name is `?`.
 	fn nested_pattern_parts(
 		ref mut self,

@@ -253,7 +253,7 @@ fn a_trait_bound_error_from_cargo_is_placed_in_the_nika_file() {
 ///
 /// The kept note, the range sentence, is plainly about the program. The
 /// underscore in front of an unused name is not advice here: `_name` is a name
-/// like any other (ADR-291 D26).
+/// like any other (ADR-patterns-v1 D26).
 ///
 /// **One of them stopped being kept.** *"consider using the type `u32`"* was
 /// kept on the same ground - it compiles - and
@@ -290,7 +290,7 @@ fn a_note_about_rust_rather_than_the_program_is_dropped() {
             "the literal `3000000000` does not fit into the type `i32` whose range is `-2147483648..=2147483647`",
             true,
         ),
-        // Dropped: `_name` is a name like any other (ADR-291 D26).
+        // Dropped: `_name` is a name like any other (ADR-patterns-v1 D26).
         (
             "if this is intentional, prefix it with an underscore",
             false,

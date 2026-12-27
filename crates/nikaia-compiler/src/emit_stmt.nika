@@ -104,7 +104,7 @@ fn emit_stmt_first(buf: String, what: String, from: i64) -> i64 {
 	return from + tail.before(found.start).bytes.len()
 }
 
-/// **Rust's own tuple pattern for a head** (ADR-291, ADR-356): one name as it
+/// **Rust's own tuple pattern for a head** (ADR-patterns-v1 D1): one name as it
 /// is, a flat tuple in parentheses, and a nested one rebuilt from its shape - a
 /// tuple's width, `0` for a name, in prefix order.
 fn emit_stmt_tuple_pattern(names: ref Vec[String], shape: ref Vec[i64]) -> String {
@@ -1116,7 +1116,7 @@ impl EmitState {
 	}
 
 	/// **A name that keeps a value with something to end is read below**
-	/// (ADR-291 D26), so `rustc` does not call it unused.
+	/// (ADR-patterns-v1 D26), so `rustc` does not call it unused.
 	fn emit_stmt_kept_to_end(
 		ref self,
 		world: ref EmitWorld,
@@ -2001,7 +2001,7 @@ impl EmitState {
 	}
 
 	/// `let`: one name with its keep, a task's packing and its nullable hull,
-	/// or a tuple of names, Rust's own pattern (ADR-291).
+	/// or a tuple of names, Rust's own pattern (ADR-patterns-v1).
 	fn emit_stmt_let[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -2037,7 +2037,7 @@ impl EmitState {
 		if lambda_muted {
 			mut_word = "mut "
 		}
-		// **A tuple of names is Rust's own tuple pattern** (ADR-291): there is
+		// **A tuple of names is Rust's own tuple pattern** (ADR-patterns-v1): there is
 		// no count to look up and no annotation to write, because a hull's count
 		// is decided per value and a destructure names none.
 		for each in names {
@@ -2106,7 +2106,7 @@ impl EmitState {
 			return
 		}
 		let bound = emit_text(world, names[0])
-		// **`_` ignores the value** (ADR-291 D7, D9): Rust's own `_` binds
+		// **`_` ignores the value** (ADR-patterns-v1 D7, D9): Rust's own `_` binds
 		// nothing, so it takes no `mut`, and a place under it is not moved.
 		if bound == "_" {
 			mut_word = ""

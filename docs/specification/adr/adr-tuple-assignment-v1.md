@@ -4,8 +4,8 @@
 **Date:** December 27, 2026
 **Answers:** #5642: whether a tuple on the left of `=` is part of the language
 **Related:**
-[ADR-356](adr-356.md) (the nested tuple pattern of `let` and `for`);
-[ADR-291](adr-291.md) D1-D6 (taking a tuple apart, `_`, `NK1136`);
+[ADR-patterns-v1](adr-patterns-v1.md) D1 to D4, D6, D27 (taking a tuple apart, nested
+in a `let` and a `for`; `_`; `NK1136`);
 [ADR-collections-v4](adr-collections-v4.md) D41 (a read has a place in its statement)
 
 ## 1. Question
