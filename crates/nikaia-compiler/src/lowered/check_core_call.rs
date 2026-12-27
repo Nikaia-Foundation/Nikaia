@@ -205,7 +205,7 @@ pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: 
         }, || "".into());
         let key = format!("{}::{}", current, name);
         let a_param = check_core_call_a_param_of(world, &current, name);
-        check_core_args_code_called(state, &current, name, !is_sync);
+        check_core_args_code_called(state, &current, name, node_key(func), !is_sync);
         if !fails { check_core_args_a_sure_call(state, &current, &key); }
         if fails && world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) {
             let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return gives.clone() };
@@ -337,6 +337,21 @@ pub(crate) fn check_core_call_a_parameter(state: &CheckState, name: &str) -> boo
     if alias.is_some() { return nikaia_std::index::or(alias.as_ref().map(|__nikaia_it| __nikaia_it.parameter), || false); }
     let written: CheckImmutable = match local.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
     matches!(written.kind, CheckKind::Parameter)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_parameter_of(state: &CheckState, name: &str) -> String {
+    let local: CheckLocal = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let matched = state.flow.code_parts.get(&local.id);
+    if matched.is_some() {
+        return nikaia_std::index::or(match matched {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || "".into());
+    }
+    if check_core_call_a_parameter(state, name) || state.facts.mut_parameters.contains_key(&local.id) { return state.code_origin(name); }
+    String::from("")
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -643,7 +658,7 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                     None => None,
                 }, || "".into());
                 let key = format!("{}::{}", current, name);
-                if state.current.is_some() && !state.facts.let_lambdas.contains_key(&id) { check_core_args_code_called(state, &current, name, !is_sync); }
+                if state.current.is_some() && !state.facts.let_lambdas.contains_key(&id) { check_core_args_code_called(state, &current, name, node_key(func), !is_sync); }
                 if can_throw && state.current.is_some() { check_core_args_a_field_called(state, &current, &key); }
                 if !can_throw && state.current.is_some() { check_core_args_a_sure_call(state, &current, &key); }
                 if can_throw {
@@ -1212,8 +1227,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_67643 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_67643).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_68444 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_68444).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }

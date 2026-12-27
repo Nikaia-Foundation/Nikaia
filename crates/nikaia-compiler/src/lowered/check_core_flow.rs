@@ -1317,6 +1317,24 @@ pub(crate) fn check_core_flow_open_part(state: &mut CheckState, world: &CheckWor
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
+pub(crate) fn check_core_flow_code_parts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, value: &Expr, frame: &[CheckLocal]) {
+    let whole = match pattern {
+        MatchPattern::Path(path) => path.len() == 1,
+        _ => false,
+    };
+    if !whole { return; }
+    let named: String = match value {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        _ => return,
+    };
+    let parameter = check_core_call_parameter_of(&state, &named);
+    if parameter.is_empty() { return; }
+    for local in frame.iter() { state.flow.code_parts.insert(local.id, nikaia_std::block::Text::from(parameter.to_string())); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_flow_open_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, number: i64, frame: &mut Vec<CheckLocal>) {
     let one = match pattern {
         MatchPattern::Path(path) => path.len() == 1,
@@ -1529,6 +1547,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let mut frame = check_core_flow_frame(state, world, &arm.pattern, id_of(&arm.body) as i64, &parts, lent_parts, &owned_text);
     let own = !frame.is_empty() && !lent_parts && !typed.is_a_view() && check_core_call_on_all_made_here(&state, world, value);
     check_core_flow_open_names(state, world, &arm.pattern, value, &mut frame);
+    check_core_flow_code_parts(state, world, &arm.pattern, value, &frame);
     for local in frame.iter() {
         let number = match local.open_number { Some(__nikaia_value) => __nikaia_value, None => continue };
         if local.ty.is_open() { state.open_number_arm(number, id_of(&arm.body) as i64, nikaia_std::block::Text::from(local.name.to_string())); }

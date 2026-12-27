@@ -202,6 +202,19 @@ pub(crate) fn check_arguments_made_a_path(wrap: &FactWrap) -> bool { matches!(wr
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_text_as_a_path(found: &Ty, want: &Ty) -> Option<FactWrap> {
+    let wrap = match check_wrap_for(found, want, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match wrap {
+        FactWrap::Path => Some(wrap),
+        FactWrap::PathView => Some(wrap),
+        FactWrap::PathSome => Some(wrap),
+        FactWrap::PathViewSome => Some(wrap),
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_a_choice(value: &Expr) -> bool { matches!(value, Expr::If { .. } | Expr::Match { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -405,6 +418,14 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 let ty = declared.text();
                 state.expect_type(world, &integer, &declared, span, "field", &mut |found_text, wanted_text| { format!("The option `{}` of `{}` takes `{}`, but you're passing `{}`.", name, key, ty, found_text) });
                 continue;
+            }
+            if at < state.flow.option_values.len() as i64 {
+                let wrap = check_arguments_text_as_a_path(found_option, &option.ty);
+                if wrap.is_some() {
+                    let value = match state.flow.option_values.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    state.facts.nullable_args.insert(value, match wrap { Some(__nikaia_value) => __nikaia_value, None => continue });
+                    continue;
+                }
             }
             if at < state.flow.option_values.len() as i64 && check_arguments_nullable(&option.ty) && option.ty.is_a_view() && !found_option.is_a_view() {
                 let value = *unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) };

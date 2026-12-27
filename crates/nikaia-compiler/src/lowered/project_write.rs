@@ -41,6 +41,10 @@ pub async fn project_write_ledger(path: &std::path::Path, ledger: &str, locked: 
     Ok(())
 }
 
+pub fn project_write_locked_unit(path: &std::path::Path, unit: &str) -> Result<(), nikaia_std::error::Thrown<ProjectWriteRefusal>> {
+    return Err(nikaia_std::error::throwing(ProjectWriteRefusal::Refused(project_check_locked_unit(&nikaia_std::fs::path::display(&(path)), unit)), &"project_write_locked_unit"));
+}
+
 pub async fn project_write_settled(book: &ProofsBook, root: &std::path::Path, dependency: bool) -> bool {
     if dependency { return book.searched == 0 && proofs_book_covered(book, root).await; }
     proofs_book_as_recorded(book, root).await

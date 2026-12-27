@@ -2418,17 +2418,23 @@ fn check_core_args_a_sure_call(
 	state.methods.insert(current.clone(), calls)
 }
 
-/// Record that the function being walked calls the code `name` holds, and
-/// whether its type lets it pause.
+/// Record that the function being walked calls the code `name` holds, at the
+/// callee's `node`: whether its type lets it pause, and whose code it is.
 fn check_core_args_code_called(
 	mut state: CheckState,
 	current: String,
 	name: String,
+	node: i64,
 	pauses: bool,
 ) sync {
+	let parameter = check_core_call_parameter_of(state, name)
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
-	let before = calls.code_called.get(name) ?? false
-	calls.code_called.insert(name.clone(), before || pauses)
+	// A lambda walked again with other types pauses where one walk says so.
+	let before = calls.code_called.get(node)?.pauses ?? false
+	calls.code_called.insert(node, CheckCodeCalled {
+		pauses: before || pauses,
+		parameter: parameter,
+	})
 	state.methods.insert(current.clone(), calls)
 }
 

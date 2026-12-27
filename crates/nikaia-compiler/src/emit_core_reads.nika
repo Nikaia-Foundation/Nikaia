@@ -1430,8 +1430,11 @@ impl EmitState {
 			if nested {
 				self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
 			} else {
+				// A name a keep holds is a reference already: `&*v`, which a
+				// fixed array needs to be read as a run (#5574).
 				if self.a_lent_fixed_array(world, scope.function, base)
-					|| self.facts.lent_fixed_arrays.contains(node_key(base)) {
+					|| self.facts.lent_fixed_arrays.contains(node_key(base))
+					|| self.emit_stmt_a_kept_name(world, walk, base) {
 					out.push("&*")
 				} else {
 					out.push("&")
