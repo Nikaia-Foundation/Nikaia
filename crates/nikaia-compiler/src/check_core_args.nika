@@ -2519,6 +2519,7 @@ fn check_core_a_called_field[H: CheckHost](
 			}
 			if fails {
 				state.flow.fallible_methods.insert(id_of(receiver) as i64)
+				state.the_lambda_fails()
 			}
 			return result?.clone() ?? Ty::Named { name: "()", args: [], view: false }
 		}

@@ -274,7 +274,14 @@ fn contribution(
 		compiler::Callee::Own(name) => call = name.clone(),
 		compiler::Callee::Library { key, .. } => match library.functions[key] {
 			null => {},
-			contract => errors = from_given(parsed, expr, contract, own, library, given),
+			contract => {
+				errors = from_given(parsed, expr, contract, own, library, given)
+				// **Its children's fatal errors are the package's to say**
+				// (ADR-351 D5): their place of the graph, which `call` reaches.
+				if key == compiler::SUPERVISED {
+					call = key.clone()
+				}
+			},
 		},
 		// **A call by a name of this function is the place that name is**
 		// (ADR-351 D1, D4), where the checker saw one; `@name` asks.

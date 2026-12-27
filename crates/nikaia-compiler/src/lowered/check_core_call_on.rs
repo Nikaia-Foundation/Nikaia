@@ -860,7 +860,7 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
         failed = true;
         #[allow(unused_mut)] let mut thrown: Vec<String> = vec![];
         thrown.reserve(seen.thrown.iter().size_hint().0); for error in seen.thrown.iter() { thrown.push(nikaia_std::block::Text::from(error.to_string())); }
-        if seen.unanswered || thrown.is_empty() { thrown = vec![String::from("?")]; }
+        if seen.unanswered || seen.unnamed_fatal || thrown.is_empty() { thrown = vec![String::from("?")]; }
         let below = sequence_failures(on); #[allow(unused_mut, clippy::redundant_locals)] let mut thrown = thrown;
         if (shape_failing_items(on) || over_a_stream && shape_pauses(on)) && !below.is_empty() {
             if nikaia_std::list::contains(&below, &"?") || nikaia_std::list::contains(&thrown, &"?") { thrown = vec![String::from("?")]; } else {
@@ -872,6 +872,7 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
         }
         state.facts.failing_lambdas.insert(id_of(arg) as i64);
         state.facts.failing_through_lambdas.insert(id_of(arg) as i64, thrown);
+        if shape_parallel(on) { state.facts.parallel_lambdas.insert(id_of(arg) as i64); }
     }
     if !failed { return false; }
     let kind: i64 = if key == "Seq::map" { 1 } else if key == "Seq::filter" { 2 } else if key == "Seq::for_each" { 3 } else { 4 };
@@ -888,6 +889,7 @@ pub(crate) fn check_core_call_on_failed_through(state: &mut CheckState, args: &[
             let mut guarded = nikaia_std::index::or(held, || CheckGuarded::nothing());
             guarded.fallible = true;
             guarded.unanswered = guarded.unanswered || seen.unanswered;
+            guarded.unnamed_fatal = guarded.unnamed_fatal || seen.unnamed_fatal;
             guarded.thrown.extend(seen.thrown.iter().cloned());
             state.flow.guarded = Some(guarded);
         }
@@ -2337,6 +2339,16 @@ pub(crate) fn check_core_call_on_open_answer__fill(state: &mut CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
+    if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, entry)))) { return false; }
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple130539| {
+        let (_, contract) = __nikaia_tuple130539;
+        nikaia_std::list::contains(&contract.fails_with, &name)
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], entry: &str, span: &Span) -> Ty {
     if entry == "full" && args.is_empty() {
@@ -2346,6 +2358,18 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
             _ => { },
         }
         if an_error {
+            check_core_call_on_reached(state, None);
+            check_core_call_on_quiet(state, receiver);
+            return check_core_call_on_named("String");
+        }
+    }
+    if (entry == "message" || entry == "full") && args.is_empty() {
+        let own_word = match on {
+            Ty::Named { name, .. } => check_core_call_on_a_library_error(world, name, entry),
+            _ => false,
+        };
+        if own_word {
+            state.facts.library_error_words.insert(node_key(receiver));
             check_core_call_on_reached(state, None);
             check_core_call_on_quiet(state, receiver);
             return check_core_call_on_named("String");

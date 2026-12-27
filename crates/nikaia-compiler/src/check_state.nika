@@ -170,11 +170,19 @@ pub struct CheckGuarded {
 	pub unanswered: bool,
 	/// The error types the described calls say they throw (#501).
 	pub thrown: collections::BTreeSet[String],
+	/// **A supervisor whose children's errors cannot all be named** (ADR-351
+	/// D5, D7): of those only a fatal one arrives, and it passes every handler.
+	pub unnamed_fatal: bool,
 }
 
 impl CheckGuarded {
 	pub fn nothing() -> CheckGuarded {
-		return CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet() }
+		return CheckGuarded {
+			fallible: false,
+			unanswered: false,
+			thrown: collections::BTreeSet(),
+			unnamed_fatal: false,
+		}
 	}
 }
 

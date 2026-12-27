@@ -1368,7 +1368,10 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                 }, || "".into());
                 check_core_args_code_said(state, &current, pauses, fails);
             }
-            if fails { state.flow.fallible_methods.insert(id_of(receiver) as i64); }
+            if fails {
+                state.flow.fallible_methods.insert(id_of(receiver) as i64);
+                state.the_lambda_fails();
+            }
             return Some(nikaia_std::index::or(match result.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,

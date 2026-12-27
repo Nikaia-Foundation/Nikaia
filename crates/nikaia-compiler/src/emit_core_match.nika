@@ -1774,6 +1774,58 @@ impl EmitState {
 		out.push(f"{close}}}")
 	}
 
+	/// **An arm whose `|` names several errors is one arm per error** (Part I
+	/// 3.4, #5516), each with the guard and the body: every error is matched in
+	/// a half of its own, where a pattern of another is none. The alternatives
+	/// that name one error stay together, in their order. A copy keeps the
+	/// body's node keys, as where an arm looks into a box.
+	fn emit_error_arms(
+		ref self,
+		world: ref EmitWorld,
+		arms: ref Vec[MatchArm],
+	) -> Vec[MatchArm] {
+		let mut split: Vec[MatchArm] = []
+		for arm in arms {
+			let alternatives: Vec[MatchPattern] = match arm.pattern {
+				MatchPattern::Or(all) => all.clone(),
+				else => {
+					split.push(arm.clone())
+					continue
+				},
+			}
+			let mut homes: Vec[String] = []
+			for alternative in alternatives {
+				homes.push(member_of(
+					world.words,
+					self.declared_errors,
+					world.library,
+					self.own_contracts,
+					alternative,
+				) ?? "")
+			}
+			let mut done: Vec[String] = []
+			for home in homes {
+				if done.contains(home) {
+					continue
+				}
+				done.push(home.clone())
+				let mut mine: Vec[MatchPattern] = []
+				for (alternative, at) in alternatives.iter().zip(homes.iter()) {
+					if at == home {
+						mine.push(alternative.clone())
+					}
+				}
+				let only = if mine.len() == 1 { mine.pop() } else { null }
+				split.push(MatchArm {
+					pattern: only ?? MatchPattern::Or(mine),
+					guard: arm.guard?.clone(),
+					body: arm.body.clone(),
+				})
+			}
+		}
+		return split
+	}
+
 	/// **`match error { .. }` over the box a `join` hands on** (ADR-346 D5): one
 	/// arm per error type the patterns name, opened by that type, and the
 	/// catch-all for the rest, as over a sum.
@@ -2156,11 +2208,12 @@ impl EmitState {
 		// catch-all is what every one of them falls through to.
 		if scope.caught_sum != null && emit_match_is_caught(world, value) {
 			let sum = scope.caught_sum?.clone() ?? return
+			let split = self.emit_error_arms(world, arms)
 			if sum == "" {
-				self.emit_core_match_over_a_box(world, walk, out, host, arms, depth, flow, scope)
+				self.emit_core_match_over_a_box(world, walk, out, host, split, depth, flow, scope)
 				return
 			}
-			self.emit_core_match_over_a_sum(world, walk, out, host, sum, arms, depth, flow, scope)
+			self.emit_core_match_over_a_sum(world, walk, out, host, sum, split, depth, flow, scope)
 			return
 		}
 		// **An arm whose `|` at the top looks into a boxed part is the arms of
@@ -2833,6 +2886,11 @@ fn emit_pattern_names_whole(
 				whole.push(emit_text(world, symbol))
 			}
 			return whole.join("::") == member
+		},
+		MatchPattern::Or(alternatives) => {
+			return alternatives.iter().any(fn(alternative) {
+				emit_pattern_names_whole(world, alternative, member)
+			})
 		},
 		else => {},
 	}

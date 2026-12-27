@@ -106,16 +106,17 @@ pub struct CheckGuarded {
     pub fallible: bool,
     pub unanswered: bool,
     pub thrown: collections::BTreeSet<String>,
+    pub unnamed_fatal: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckGuarded {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fallible) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.thrown)
+        nikaia_std::__nikaia_deep_size!(self.fallible) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.thrown) + nikaia_std::__nikaia_deep_size!(self.unnamed_fatal)
     }
 }
 
 impl CheckGuarded {
-    pub fn nothing() -> CheckGuarded { CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet::new() } }
+    pub fn nothing() -> CheckGuarded { CheckGuarded { fallible: false, unanswered: false, thrown: collections::BTreeSet::new(), unnamed_fatal: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
