@@ -1,0 +1,1 @@
+scripts/drive.nika tests/compiler/tests/drive_package.nika tests/compiler/tests/drive_package.stdout
