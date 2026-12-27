@@ -75,7 +75,7 @@ fn changed_in_place() throws {
 }
 
 fn main() throws {
-	for n in 0..1 {
+	for n in 0..<2 {
 		without_else(n)
 		in_a_value(n)
 		on_the_way_out(n)
