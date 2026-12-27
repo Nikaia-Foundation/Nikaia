@@ -564,6 +564,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let lent_args = vc_lent_args(state.facts)
 	let lent_fields = vc_lent_fields(state.facts, units[0].viewed_arms)
+	let taking = vc_taking_lambdas(state.facts)
 	let ask = VcAsk {
 		names: words,
 		aliases: units[0].aliases,
@@ -591,6 +592,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		copied_views: state.facts.copied_views,
 		handed_as: state.facts.handed_as,
 		copied: state.facts.copied_apart,
+		taking: taking,
 	}
 	// The walk reads the state, so it is done before the state moves.
 	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })

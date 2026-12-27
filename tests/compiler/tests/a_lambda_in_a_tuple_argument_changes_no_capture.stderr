@@ -1,0 +1,9 @@
+error[NK2101]: This lambda is kept for later, so it takes its own copy of `c`; a change it makes never reaches `c` here.
+   --> tests/a_lambda_in_a_tuple_argument_changes_no_capture.nika:11:21
+    |
+ 11 | 	println(paired(1, (fn(x) {
+    |                     ^^^^^^^
+    |
+    = note: A function value in a field, a `let`, a result, an element or a `keep` parameter is kept, and a kept lambda moves what it captures (Part I 5.4 C). Only a lambda run in place changes the binding itself (ADR-views-v5 D17).
+    = help: Hand the value back instead: take `c` as a parameter and return what it becomes (`fn(v, c) { c + v }`), or keep `c` in a `Shared` value both sides reach.
+1 value a task took with it

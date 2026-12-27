@@ -278,13 +278,32 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
             }
         },
         Pattern::Members { ty: _, key: _, value: _, sep: _, on_null: _, on_unknown: _, on_name: _, fields: _ } => {
-            #[allow(irrefutable_let_patterns)] let Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } = std::mem::replace(pattern, Pattern::Cut) else { unreachable!("the pattern matched it") }; let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let mut key = key; let mut sep = sep; let mut ty = ty;
+            #[allow(irrefutable_let_patterns)] let Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } = std::mem::replace(pattern, Pattern::Cut) else { unreachable!("the pattern matched it") }; let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let mut key = key; let mut sep = sep; let mut ty = ty; let mut value = value;
             grammar_packages_type(&mut ty, words, &mut &mut *intern, walk);
             grammar_packages_pattern(&mut key.node, words, &mut &mut *intern, walk);
+            grammar_packages_pattern(&mut value.node, words, &mut &mut *intern, walk);
             grammar_packages_pattern(&mut sep.node, words, &mut &mut *intern, walk);
+            let mut on_null2: Option<Spanned<Pattern>> = None;
+            if on_null.is_some() {
+                let mut one = nikaia_std::index::or(match on_null.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || value.clone().into());
+                grammar_packages_pattern(&mut one.node, words, &mut &mut *intern, walk);
+                on_null2 = Some(one);
+            }
+            let mut on_unknown2: Option<Spanned<Pattern>> = None;
+            if on_unknown.is_some() {
+                let mut one = nikaia_std::index::or(match on_unknown.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || value.clone().into());
+                grammar_packages_pattern(&mut one.node, words, &mut &mut *intern, walk);
+                on_unknown2 = Some(one);
+            }
             let mut named: Option<winnow_grammar::Symbol> = None;
             if on_name.is_some() { named = Some(grammar_packages_symbol(on_name.unwrap(), words, &mut &mut *intern, walk)); }
-            *pattern = Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value, sep: nikaia_std::block::Boxed::new(sep), on_null, on_unknown, on_name: named, fields };
+            *pattern = Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value: nikaia_std::block::Boxed::new(value), sep: nikaia_std::block::Boxed::new(sep), on_null: nikaia_std::block::Boxed::new(on_null2), on_unknown: nikaia_std::block::Boxed::new(on_unknown2), on_name: named, fields };
         },
         _ => { },
     }

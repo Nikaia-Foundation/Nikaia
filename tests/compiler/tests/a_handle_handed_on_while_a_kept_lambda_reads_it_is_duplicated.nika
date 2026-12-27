@@ -1,0 +1,113 @@
+// Known defect: a value moved away while a kept lambda still reads it is refused by rustc, not by Nikaia (#5724)
+//
+// A use of a name that keeps a lambda is a read of what the lambda borrows: a
+// `Shared` handle handed on before it is duplicated, not moved (ADR-312 D2), a
+// text beside a `+` is lent, and a value nothing runs a lambda over any more
+// is handed over as ever.
+
+struct Box {
+	items: Vec[i64],
+	n: i64,
+}
+
+struct Holder {
+	v: Shared[Vec[i64]],
+}
+
+fn a_handle(xs: ref Vec[i64]) throws {
+	let held = Shared([4, 5, 6])
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	let u = held
+	println(f"{read.sum()} {u.len()}")
+}
+
+fn a_handle_into_a_struct() throws {
+	let held = Shared([4, 5, 6])
+	let f = fn(x: i64) { held.len() + x }
+	let u = Holder { v: held }
+	println(f"{f(1)} {u.v.len()}")
+}
+
+fn a_text_beside_a_plus() throws {
+	let mut t = String()
+	t.push_str("abc")
+	let f = fn(x: i64) { t.bytes.len() + x }
+	let u = t + "x"
+	println(f"{f(1)} {u}")
+}
+
+fn after_the_last_use(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	println(f"{read.sum()}")
+	let u = held
+	println(f"{u.len()}")
+}
+
+fn in_another_arm(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let f = fn(x: i64) { held.len() + x }
+	if xs.len() > 5 {
+		let u = held
+		println(f"{u.len()}")
+	} else {
+		println(f"{f(1)}")
+	}
+}
+
+fn another_part() throws {
+	let b = Box { items: [4, 5, 6], n: 2 }
+	let mut y = [1]
+	println(f"{y.len()}")
+	let f = fn(x: i64) { b.n + x }
+	y = b.items
+	println(f"{f(1)} {y.len()}")
+}
+
+fn a_part_only_lent() throws {
+	let b = Box { items: [4, 5, 6], n: 2 }
+	let f = fn(x: i64) { b.items.len() + x }
+	let u = b.items
+	println(f"{f(1)} {u.len()} {b.n}")
+}
+
+fn a_view_and_a_number(held: ref Vec[i64]) throws {
+	let k = 5
+	let f = fn(x: i64) { held.len() + k + x }
+	let u = held
+	let j = k
+	println(f"{f(1)} {u.len()} {j}")
+}
+
+fn a_name_of_its_own() throws {
+	let held = [4, 5, 6]
+	let f = fn(held: i64) { held + 1 }
+	let u = held
+	println(f"{f(1)} {u.len()}")
+}
+
+fn each_turn_its_own() throws {
+	let mut n = 0
+	while n < 2 {
+		let held = [4, 5, 6]
+		let f = fn(x: i64) { held.len() + x }
+		println(f"{f(n)}")
+		let u = held
+		println(f"{u.len()}")
+		n += 1
+	}
+}
+
+fn main() throws {
+	let xs = [1, 2]
+	a_handle(xs)
+	a_handle_into_a_struct()
+	a_text_beside_a_plus()
+	after_the_last_use(xs)
+	in_another_arm(xs)
+	another_part()
+	a_part_only_lent()
+	a_view_and_a_number(xs)
+	a_name_of_its_own()
+	each_turn_its_own()
+}
