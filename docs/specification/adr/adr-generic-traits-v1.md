@@ -60,7 +60,7 @@ bound, so a generic trait costs what a concrete call costs.
 
 ```nika
 trait Store[T] {
-    fn put(mut self, item: T) sync
+    fn put(mut self, keep item: T) sync
     fn count(self) -> i64 sync
 }
 

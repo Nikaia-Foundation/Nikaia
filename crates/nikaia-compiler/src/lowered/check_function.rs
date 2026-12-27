@@ -768,6 +768,10 @@ pub(crate) fn check_function_homes_in<'a>(state: &mut CheckState, world: &CheckW
 }
 
 pub(crate) fn check_function_home_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    let mut place = place;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match place {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
         Expr::Field { base, name, .. } => {
@@ -775,9 +779,15 @@ pub(crate) fn check_function_home_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             let held = match check_function_home_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(format!("{}.{}", held, world.words.resolve(name)))
         },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_function_home_path(world, base) },
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); check_function_home_path(world, receiver) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            place = __nikaia_next;
+        }
     }
 }
 
@@ -1409,6 +1419,7 @@ pub(crate) fn check_function_wrap_tail<H: CheckHost>(state: &mut CheckState, wor
     }
     let nullable = check_function_is_nullable(expected);
     let branches = check_function_is_branching(value);
+    state.a_proved_list_lent(expected, Some(value));
     let how = check_widened_slot(state, world, host, shown, expected, Some(value), span);
     let wrap: FactWrap = nikaia_std::index::or(how, || FactWrap::Path);
     let node = id_of(value) as i64;
@@ -1633,10 +1644,16 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
             state.leaves_given_out(world, value, "handed back to the caller");
         }
     }
+    let mut frame_names: Vec<String> = vec![];
+    if receiver.is_some() { frame_names.push(String::from("self")); }
+    frame_names.reserve(args.iter().size_hint().0); for arg in args.iter() { frame_names.push(nikaia_std::block::Text::from(world.words.resolve(arg.name).to_string())); }
+    frame_names.reserve(config.iter().size_hint().0); for option in config.iter() { frame_names.push(nikaia_std::block::Text::from(world.words.resolve(option.name).to_string())); }
+    let outer_tails = tail_asked(state, world, &key, &own_name, receiver.is_some(), &frame_names, body);
     let outer_value = state.flow.tail_value;
     state.flow.tail_value = check_function_tail_value(body);
     let tail = check_core_block(state, world, host, body);
     state.flow.tail_value = outer_value;
+    tail_judged(state, world, &key, &own_name, receiver, args, config, &frame_names, body, outer_tails);
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
     state.flow.kept_names = outer_kept;
@@ -1794,14 +1811,24 @@ pub(crate) fn check_function_unchecked_pointer(state: &CheckState, words: &winno
 }
 
 pub(crate) fn check_function_pointer_root(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let made = words.resolve(method);
-            if made == "offset" || made == "reading" || made == "writing" || made == "cast" { check_function_pointer_root(receiver, words) } else { None }
+            if made == "offset" || made == "reading" || made == "writing" || made == "cast" { break '__nikaia_again receiver } else { None }
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

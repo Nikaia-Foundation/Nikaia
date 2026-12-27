@@ -6,6 +6,12 @@ pub struct LgExit {
     pub kind: String,
     pub relation: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgExit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.relation)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LgLoop {
@@ -17,11 +23,23 @@ pub struct LgLoop {
     pub exits: Vec<LgExit>,
     pub goals: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgLoop {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.condition) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.exits) + nikaia_std::__nikaia_deep_size!(self.goals)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LgQuery {
     pub facts: Vec<i64>,
     pub goal: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgQuery {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.goal)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -29,6 +47,12 @@ pub struct LgLoopVerdict {
     pub holds_at_entry: bool,
     pub kept_by_a_turn: bool,
     pub gives_the_goals: Vec<bool>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgLoopVerdict {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.holds_at_entry) + nikaia_std::__nikaia_deep_size!(self.kept_by_a_turn) + nikaia_std::__nikaia_deep_size!(self.gives_the_goals)
+    }
 }
 
 impl LgLoopVerdict {

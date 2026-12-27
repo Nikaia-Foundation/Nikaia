@@ -7,6 +7,12 @@ pub(crate) struct EndingList {
     pub(crate) readers: collections::BTreeSet<String>,
     pub(crate) sources: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EndingList {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.readers) + nikaia_std::__nikaia_deep_size!(self.sources)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ListEnds {
@@ -14,6 +20,12 @@ pub(crate) struct ListEnds {
     pub(crate) before: Vec<i64>,
     pub(crate) at: Vec<i64>,
     pub(crate) failed: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ListEnds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.before) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.failed)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -940,6 +940,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// refused with the copy to write (ADR-collections-v4 D26).
 		state.a_map_read_kept(world, given, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
+		state.a_proved_list_lent(parts[i], arg)
 		let how = check_widened_slot(state, world, host, given, parts[i], arg, span)
 		if how != null {
 			state.facts.wrapped.insert(id_of(arg) as i64, how ?? continue)
@@ -2381,6 +2382,12 @@ fn check_core_call_named_call[H: CheckHost](
 		passed,
 		span,
 	)
+	if filled {
+		let mut bound = argument_bindings(contract, found)
+		check_arguments_owned_literals_bind(state, contract, args, bound)
+		state.flow.filled_bound = bound
+		state.flow.filled_given = check_core_call_values_bind(contract, found)
+	}
 	check_core_call_constant_in_a_loop(
 		state,
 		world,
@@ -2906,6 +2913,8 @@ fn check_core_call_filled[H: CheckHost](
 		parts.push(part)
 	}
 	check_core_keep_copy(state, name.clone(), id_of(base) as i64, parts)
+	state.flow.filled_bound = collections::BTreeMap()
+	state.flow.filled_given = collections::BTreeMap()
 	let got: Ty = check_core_call_named_call(
 		state,
 		world,
@@ -2932,12 +2941,31 @@ fn check_core_call_filled[H: CheckHost](
 	}
 	// Every type written is the call's (`f::<T, U>`), so each is the
 	// result's too, one an argument names as well: `both[u8, u8](3).0`.
+	// **Text an argument names is the text it is** (#5305): `String` written
+	// there is a view or text of its own, as in the call without brackets.
+	let bound = state.flow.filled_bound.clone()
+	let values = state.flow.filled_given.clone()
+	at = 0
+	for parameter in parameters {
+		if at < filled.len() as i64 {
+			let value = values.get(parameter)?.clone() ?? Ty::Unknown
+			let open = check_core_call_text_given(filled[at], value, true)
+			if open != filled[at] {
+				state.facts.bracket_texts.insert((id_of(base) as i64, at), open)
+			}
+		}
+		at += 1
+	}
 	let declared: Ty = signature.result?.clone() ?? return got
 	let mut by_brackets: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	at = 0
 	for parameter in parameters {
 		if at < given.len() as i64 && !given[at].is_unknown() {
-			by_brackets.insert(parameter.clone(), given[at].clone())
+			let value = bound.get(parameter)?.clone() ?? Ty::Unknown
+			by_brackets.insert(
+				parameter.clone(),
+				check_core_call_text_given(given[at], value, false),
+			)
 		}
 		at += 1
 	}
@@ -2945,6 +2973,80 @@ fn check_core_call_filled[H: CheckHost](
 		return got
 	}
 	return substitute(declared, by_brackets)
+}
+
+/// What the values handed over say of a signature's type parameters, a value
+/// at a `T?` read as the `T` it is put in for. Code says nothing: its
+/// parameters' types are read off the call.
+fn check_core_call_values_bind(
+	contract: ref FnContract,
+	found: ref Vec[Ty],
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let signature = contract.signature ?? return bound
+	let arguments = call_arguments(signature)
+	for (declared, value) in arguments.iter().zip(found.iter()) {
+		match declared.1 {
+			Ty::Fn { .. } => {},
+			Ty::Nullable(inner) => match value {
+				Ty::Nullable(held) => bind(inner, held, bound),
+				else => bind(inner, value, bound),
+			},
+			else => bind(declared.1, value, bound),
+		}
+	}
+	return bound
+}
+
+/// `written`, a type in a call's brackets, with each text in it as the
+/// argument's type `found` holds it, or `_` where `open`. Where `found` says
+/// nothing of a text (a `null`, an empty list) it stays as written.
+fn check_core_call_text_given(written: ref Ty, found: ref Ty, open: bool) -> Ty sync {
+	return match (written, found) {
+		(Ty::Named { name, args, view }, Ty::Named { name: held, args: parts, .. }) => {
+			if args.is_empty() && name == "String" {
+				if !parts.is_empty() || held != "String" && held != "str" {
+					return written.clone()
+				}
+				if open {
+					return Ty::Named { name: "_", args: [], view: false }
+				}
+				return found.clone()
+			}
+			if name != held || args.len() != parts.len() {
+				return written.clone()
+			}
+			Ty::Named {
+				name: name.clone(),
+				args: check_core_call_texts_given(args, parts, open),
+				view: view,
+			}
+		},
+		(Ty::Tuple(args), Ty::Tuple(parts)) => {
+			if args.len() != parts.len() {
+				return written.clone()
+			}
+			Ty::Tuple(check_core_call_texts_given(args, parts, open))
+		},
+		(Ty::Nullable(inner), Ty::Nullable(held)) => Ty::Nullable(check_core_call_text_given(
+			inner,
+			held,
+			open,
+		)),
+		else => written.clone(),
+	}
+}
+
+fn check_core_call_texts_given(
+	written: ref Vec[Ty],
+	found: ref Vec[Ty],
+	open: bool,
+) -> Vec[Ty] sync {
+	return written
+		.iter()
+		.zip(found.iter())
+		.map(fn(each) { check_core_call_text_given(each.0, each.1, open) })
+		.collect()
 }
 
 /// **The caller's own type parameter in the brackets**, `inner[T]()`
@@ -3157,6 +3259,7 @@ fn check_core_tuple[H: CheckHost](
 		let handed = check_core_stmt_lent_in(state, world, part, found[i])
 		state.hands_over(world, part, handed, "put into a tuple", span)
 		check_core_places_give_handle(state, world, part, found[i], span)
+		check_core_places_store_run(state, part, found[i])
 		i += 1
 	}
 	return Ty::Tuple(found)

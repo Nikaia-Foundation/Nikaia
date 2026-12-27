@@ -3,7 +3,7 @@
 // **What `lower-std` keeps of a file's proof for the ledger** (ADR-100 D8,
 // #1308): the preconditions, `ensures` and result summaries `requires` asks
 // for, as text in the user cache's `facts/`, and what the proof was handed.
-// The host (`bounds.rs`) reads and writes the cache.
+// The host (`bounds_run.nika`) reads and writes the cache.
 
 use std::collections
 use std::text

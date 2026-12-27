@@ -373,6 +373,9 @@ struct BufferWalk {
 	last_seen: collections::BTreeMap[String, Local],
 	/// A `let` of a struct of its own a call handed back, and its type.
 	holders: collections::BTreeMap[i64, String],
+	/// The type of what a `let` without one binds, where the text shows it
+	/// (`made_ty`, #5211).
+	made_types: collections::BTreeMap[i64, Ty],
 	/// The `let`s of the other values of their own that are no text (#5179),
 	/// each by whether its type is known to hold no view.
 	owned_lets: collections::BTreeMap[i64, bool],
@@ -2412,6 +2415,7 @@ fn walked_body(
 		result_carries: carries,
 		last_seen: collections::BTreeMap(),
 		holders: collections::BTreeMap(),
+		made_types: collections::BTreeMap(),
 		owned_lets: collections::BTreeMap(),
 		hoisted: collections::BTreeMap(),
 		tails: collections::BTreeMap(),
@@ -2644,7 +2648,10 @@ fn placeable(
 	walk: ref BufferWalk,
 	plan: ref BufferPlan,
 ) -> i64 {
-	if buffer < 0 || plan.opaque_puts.contains(buffer) || plan.optional_puts.contains(buffer) || plan.either_puts.contains(buffer) {
+	if buffer < 0
+		|| plan.opaque_puts.contains(buffer)
+		|| plan.optional_puts.contains(buffer)
+		|| plan.either_puts.contains(buffer) {
 		return 0
 	}
 	let keep = plan.puts.get(buffer) ?? return 0
@@ -3224,6 +3231,16 @@ fn walked_statement(
 				origins_of(value, ask, holes_of, unaliased, walk)
 			}
 			walk.held_bases.clear()
+			// **A field that holds a view points into what it is assigned**
+			// (#5211), as a literal's does (`viewed_fields`).
+			let field_ty = if op == null { assigned_field_type(target, ask, walk) } else { null }
+			let lent_to_field = field_ty != null && (field_ty?.is_a_view() ?? false)
+			if lent_to_field && viewed_whole(field_ty ?? Ty::Unknown, ask) {
+				for of in owner_roots(value, OF_WHOLE, ask, walk) {
+					let no_callee: String = ""
+					origins.insert((of, no_callee))
+				}
+			}
 			let root = root_of(ask.names, target) ?? return
 			// **A copy assigned to a name of text is text of its own**: the
 			// name holds a `String` (NK1105 asks for the `.clone()` of a view
@@ -3322,7 +3339,14 @@ fn walked_statement(
 				}
 				put_into(root, 0, origins, put_shape(value, origins, ask, walk), walk)
 				note_parts(root, 0, value, ask, holes_of, unaliased, walk)
-				let named = struct_of(value, ask, walk)
+				let mut named = struct_of(value, ask, walk)
+				// A view field written puts one into the struct it is of (#5211).
+				if named == null && lent_to_field {
+					named = match target {
+						Expr::Field { base, .. } => place_struct(base, ask, walk),
+						else => null,
+					}
+				}
 				if named != null {
 					walk.struct_puts.insert(root.clone(), named ?? "")
 				}
@@ -3350,7 +3374,7 @@ fn walked_statement(
 					}
 					flow_into(root, streamed, walk)
 				}
-			} else if op != null || !is_the_buffer(value, ask, walk) {
+			} else if op != null || lent_to_field || !is_the_buffer(value, ask, walk) {
 				// **And so is one handed to a field or an element whole** (#686):
 				// `l.from = key` moves the text there, as `L { from: key }` does.
 				flow_into(root, origins, walk)
@@ -3571,6 +3595,12 @@ fn let_statement(
 		else => {}
 	}
 	if names.len() == 1 {
+		if ty == null {
+			let shown = made_ty(value, ask, unaliased, walk)
+			if shown != null {
+				walk.made_types.insert(at, shown ?? Ty::Unknown)
+			}
+		}
 		let from = taken_from(ask.names, value)
 		if from != null {
 			walk.taken.insert(ask.names.resolve(names[0]).clone(), from ?? "")
@@ -4120,6 +4150,114 @@ fn viewed_fields(
 				out.insert((root, no_callee))
 			}
 		}
+	}
+}
+
+// **The type of the field an assignment writes** (#5211), as its struct
+// declares it, a `T?` as its `T`. Where the text does not show which struct
+// holds it, what every struct of the package with a field of that name says:
+// null where they differ.
+fn assigned_field_type(target: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> Ty? {
+	let (base, name) = match target {
+		Expr::Field { base, name, .. } => (base, ask.names.resolve(name)),
+		else => return null,
+	}
+	let owner = place_struct(base, ask, walk)
+	if owner != null {
+		return field_ty_of(owner ?? "", name, ask)
+	}
+	let mut said: Ty? = null
+	for (declared, _) in ask.own.types {
+		let ty = field_ty_of(declared, name, ask) ?? continue
+		if said != null && said != ty {
+			return null
+		}
+		said = ty
+	}
+	return said
+}
+
+fn field_ty_of(owner: String, field: String, ask: ref BufferAsk) -> Ty? {
+	let declared = ask.own.types[owner] ?? ask.library.types[owner] ?? return null
+	for one in declared.fields {
+		if one.name == field {
+			return match one.ty {
+				Ty::Nullable(inner) => inner.clone(),
+				else => one.ty.clone(),
+			}
+		}
+	}
+	return null
+}
+
+// The struct a place holds, as far as the text shows it (`place_ty`).
+fn place_struct(place: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> String? {
+	let ty = place_ty(place, ask, walk) ?? return null
+	return match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => null,
+	}
+}
+
+// **The type of a place, as far as the text shows it**: of `self`, of a name
+// declared with its type or bound to a value `made_ty` knows, of a field or
+// an element of one.
+fn place_ty(place: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> Ty? {
+	return match place {
+		Expr::Variable(name, _) => {
+			let named = ask.names.resolve(name)
+			if named == "self" {
+				let of = walk.target?.clone() ?? return null
+				return Ty::Named { name: of, args: [], view: false }
+			}
+			let local = local_of(named, walk) ?? return null
+			if local.ty != null {
+				let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+				return written_ty(ask.names, none, local.ty ?? return null)
+			}
+			walk.made_types[local.at]?.clone()
+		},
+		Expr::Field { base, name, .. } => {
+			let owner = place_struct(base, ask, walk) ?? return null
+			field_ty_of(owner, ask.names.resolve(name), ask)
+		},
+		Expr::Index { base, .. } => {
+			let holder = place_ty(base, ask, walk) ?? return null
+			match holder {
+				Ty::Named { args, .. } => args.last()?.clone(),
+				else => null,
+			}
+		},
+		else => null,
+	}
+}
+
+// The type of the value a `let` without a type binds: a struct literal's, a
+// list's of what it is written with, a function's result, or a place's.
+fn made_ty(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> Ty? {
+	return match value {
+		Expr::StructLit { name, .. } => Ty::Named {
+			name: ask.names.resolve(name).clone(),
+			args: [],
+			view: false,
+		},
+		Expr::With { base, .. } => made_ty(base, ask, unaliased, walk),
+		Expr::ListLit { items, .. } => {
+			let first = items.first() ?? return null
+			let item = made_ty(first, ask, unaliased, walk) ?? return null
+			Ty::Named { name: "Vec", args: [item], view: false }
+		},
+		Expr::Call { func, .. } => {
+			let named = written_callee(ask.names, func, unaliased) ?? return null
+			let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
+			contract.signature?.result?.clone()
+		},
+		else => place_ty(value, ask, walk),
 	}
 }
 

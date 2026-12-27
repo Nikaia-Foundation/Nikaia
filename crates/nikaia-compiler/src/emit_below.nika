@@ -773,7 +773,7 @@ impl EmitState {
 
 	/// Whether a block's statement can fail: a value it binds has a cleanup
 	/// that can (ADR-297 D4), or the value it is can.
-	fn emit_block_can_fail(
+	pub fn emit_block_can_fail(
 		ref self,
 		world: ref EmitWorld,
 		statement: i64,
@@ -804,23 +804,37 @@ impl EmitState {
 							return true
 						}
 				},
-				else => {},
-			}
-		}
-		return false
-	}
-
-	/// Whether the guarded half of a `catch` can fail; the handler is not
-	/// counted.
-	fn emit_handler_can_fail(
-		ref self,
-		world: ref EmitWorld,
-		statement: i64,
-		handler: ref Block,
-	) -> bool {
-		for stmt in handler.stmts {
-			match stmt.node {
-				Stmt::Expr(value) => {
+				// **A loop fails where its step does too** (ADR-loop-failure-v2),
+				// unless its own `catch` takes the step.
+				Stmt::For { iter, body, handler, .. } => {
+					if handler == null && self.facts.fallible_loops.contains(at) {
+						return true
+					}
+					if self.branch_can_fail(world, statement, iter)
+						|| self.emit_block_can_fail(world, statement, body) {
+						return true
+					}
+					match handler {
+						taken => {
+							if self.emit_block_can_fail(world, statement, taken) {
+								return true
+							}
+						},
+						null => {},
+					}
+				},
+				Stmt::While { cond, body } => {
+					if self.branch_can_fail(world, statement, cond)
+						|| self.emit_block_can_fail(world, statement, body) {
+						return true
+					}
+				},
+				Stmt::Return(value) => {
+					if self.emit_maybe_can_fail(world, statement, value) {
+						return true
+					}
+				},
+				Stmt::Emit(value) => {
 					if self.branch_can_fail(world, statement, value) {
 						return true
 					}
@@ -831,8 +845,40 @@ impl EmitState {
 		return false
 	}
 
+	/// Whether an expression that may be left out can fail where the branch is.
+	fn emit_maybe_can_fail(
+		ref self,
+		world: ref EmitWorld,
+		statement: i64,
+		value: ref Expr?,
+	) -> bool {
+		return match value {
+			given => self.branch_can_fail(world, statement, given),
+			null => false,
+		}
+	}
+
+	/// Whether the value of any field a literal or a `with` writes can fail
+	/// where the branch is.
+	fn emit_fields_can_fail(
+		ref self,
+		world: ref EmitWorld,
+		statement: i64,
+		fields: ref Vec[FieldInit],
+	) -> bool {
+		for field in fields {
+			if self.emit_maybe_can_fail(world, statement, field.value) {
+				return true
+			}
+		}
+		return false
+	}
+
 	/// Whether a branch of a joining block can fail, so that its failure is
-	/// the block's.
+	/// the block's. **Every part of the expression that runs where it stands
+	/// counts** (#5418): a condition, an arm, a hole, a field. The body of a
+	/// closure or of a task does not, since it fails where it is called or
+	/// joined, nor does the guarded half of a `catch`.
 	pub fn branch_can_fail(
 		ref self,
 		world: ref EmitWorld,
@@ -858,7 +904,7 @@ impl EmitState {
 			Expr::SafeMethod { receiver, method, args, config, .. } => {
 				return self.emit_method_can_fail(world, statement, receiver, method, args, config)
 			},
-			Expr::TryCatch { handler, .. } => return self.emit_handler_can_fail(
+			Expr::TryCatch { handler, .. } => return self.emit_block_can_fail(
 				world,
 				statement,
 				handler,
@@ -886,6 +932,67 @@ impl EmitState {
 			Expr::Index { base, index, .. } => {
 				return self.branch_can_fail(world, statement, base)
 					|| self.branch_can_fail(world, statement, index)
+			},
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				if self.branch_can_fail(world, statement, cond)
+					|| self.emit_block_can_fail(world, statement, then_branch) {
+					return true
+				}
+				return match else_branch {
+					other => self.emit_block_can_fail(world, statement, other),
+					null => false,
+				}
+			},
+			Expr::Match { value, arms, .. } => {
+				if self.branch_can_fail(world, statement, value) {
+					return true
+				}
+				for arm in arms {
+					if self.emit_maybe_can_fail(world, statement, arm.guard)
+						|| self.branch_can_fail(world, statement, arm.body) {
+						return true
+					}
+				}
+			},
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					if self.branch_can_fail(world, statement, arm.value)
+						|| self.emit_block_can_fail(world, statement, arm.body) {
+						return true
+					}
+				}
+			},
+			Expr::Unsafe(block, _) => return self.emit_block_can_fail(world, statement, block),
+			Expr::Return(given, _) => return self.emit_maybe_can_fail(world, statement, given),
+			Expr::Cast { expr, .. } => return self.branch_can_fail(world, statement, expr),
+			Expr::Range { start, end, .. } => {
+				return self.branch_can_fail(world, statement, start)
+					|| self.branch_can_fail(world, statement, end)
+			},
+			Expr::Tuple(parts, _) => return self.emit_any_can_fail(world, statement, parts),
+			Expr::ListLit { items, .. } => return self.emit_any_can_fail(world, statement, items),
+			Expr::ListRepeat { value, count, .. } => {
+				return self.branch_can_fail(world, statement, value)
+					|| self.branch_can_fail(world, statement, count)
+			},
+			Expr::StructLit { fields, .. } => {
+				return self.emit_fields_can_fail(world, statement, fields)
+			},
+			Expr::With { base, fields, .. } => {
+				return self.branch_can_fail(world, statement, base)
+					|| self.emit_fields_can_fail(world, statement, fields)
+			},
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							if self.branch_can_fail(world, statement, expr) {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
 			},
 			else => {},
 		}

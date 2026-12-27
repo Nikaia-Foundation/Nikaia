@@ -67,6 +67,11 @@ pub(crate) fn lands_element(signature: &Signature, name: &str) -> Option<Ty> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn lands_as(value: &Ty, element: &Ty) -> bool {
+    let mut value = value;
+    let mut element = element;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Ty, &Ty) = '__nikaia_again: { return {
     match value {
         Ty::OpenInteger => match element {
             Ty::Named { name, args, view } => { let view = *view; !view && args.is_empty() && an_integer_name(name) },
@@ -81,10 +86,17 @@ pub(crate) fn lands_as(value: &Ty, element: &Ty) -> bool {
             _ => false,
         },
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match element {
-            Ty::Nullable(wanted) => { let wanted = nikaia_std::boxed::open(wanted); lands_as(inner, wanted) },
+            Ty::Nullable(wanted) => { let wanted = nikaia_std::boxed::open(wanted); break '__nikaia_again (inner, wanted) },
             _ => false,
         } },
         _ => value == element,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next.0;
+            element = __nikaia_next.1;
+        }
     }
 }
 
@@ -296,12 +308,24 @@ pub struct Landing {
     pub until: i64,
     pub block_end: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Landing {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.onto) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.until) + nikaia_std::__nikaia_deep_size!(self.block_end)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LandedEnd {
     pub from: i64,
     pub end: i64,
     pub what: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LandedEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.what)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -311,12 +335,24 @@ pub(crate) struct LandedState {
     pub(crate) gone: bool,
     pub(crate) over: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LandedState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.hidden) + nikaia_std::__nikaia_deep_size!(self.gone) + nikaia_std::__nikaia_deep_size!(self.over)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LandedEffect {
     pub(crate) ended: Option<LandedEnd>,
     pub(crate) grows: bool,
     pub(crate) gone: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LandedEffect {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.grows) + nikaia_std::__nikaia_deep_size!(self.gone)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -8,6 +8,12 @@ pub struct CxJava {
     pub handles: Vec<String>,
     pub callbacks: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxJava {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.handles) + nikaia_std::__nikaia_deep_size!(self.callbacks)
+    }
+}
 
 pub(crate) fn cx_java_name(name: &str) -> String {
     let words: [&str; 53] = ["abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private", "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false", "null"];

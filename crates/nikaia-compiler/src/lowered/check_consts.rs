@@ -105,6 +105,12 @@ pub enum CheckCrossing {
     Unanswered,
     Other,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCrossing {
+    fn heap(&self) -> usize {
+        match self { Self::Fits => 0, Self::Said => 0, Self::Unanswered => 0, Self::Other => 0 }
+    }
+}
 
 pub(crate) fn computed_kind(evaluated: Option<&BuildValue>) -> i64 {
     if evaluated.is_none() { return 0; }
@@ -244,6 +250,12 @@ pub struct CheckTable {
     pub written: String,
     pub said: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTable {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.said)
+    }
+}
 
 pub(crate) fn no_table(said: bool) -> CheckTable { CheckTable { found: false, below: String::from(""), written: String::from(""), said } }
 
@@ -262,7 +274,7 @@ pub(crate) fn a_str_view_key(ty: &Ty) -> bool {
 }
 
 #[inline(always)]
-pub(crate) fn const_field_type(declared: Option<&Vec<FieldContract>>, field: &str) -> Option<Ty> {
+pub(crate) fn const_field_type(declared: Option<&[FieldContract]>, field: &str) -> Option<Ty> {
     let list = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     for each in list.iter() { if each.name == field { return Some(each.ty.clone()); } }
     None
@@ -372,7 +384,7 @@ pub(crate) fn written_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '
             let declared = state.fields_of(world, name);
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, held) in fields.iter() {
-                let field_want = const_field_type((declared).as_ref(), field);
+                let field_want = const_field_type((declared).as_ref().map(|__nikaia_run| &__nikaia_run[..]), field);
                 let text = match written_below(state, world, held, (field_want).as_ref(), &mut &mut *payloads, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(format!("{}: {}", field, text), nikaia_std::block::place::Block);
             }

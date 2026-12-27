@@ -165,6 +165,17 @@ fn emit_same_symbol(one: winnow_grammar::Symbol?, other: winnow_grammar::Symbol)
 	}
 }
 
+/// Whether a type names a parameter a trait with a lifetime bounds
+/// (`emit_item_feeding`): `S`, `Runner[S]`.
+fn emit_fn_feeds(
+	world: ref EmitWorld,
+	ty: ref Type,
+	feeding: ref collections::BTreeSet[String],
+) -> bool {
+	return feeding.contains(emit_text(world, ty.name))
+		|| ty.generics.iter().any(fn(one) { emit_fn_feeds(world, one, feeding) })
+}
+
 /// `String` or `String?` with no view written.
 fn emit_plain_text(ty: ref Ty) -> bool {
 	return match ty {
@@ -335,7 +346,7 @@ impl EmitState {
 			}
 			walk.async_pausing = outer_pausing
 		} else if group == 0 {
-			self.emit_function_body(
+			self.emit_function_looped(
 				world,
 				walk,
 				out,
@@ -346,8 +357,6 @@ impl EmitState {
 				returns_value,
 				key,
 				channel,
-				host.counts_steps(),
-				host.skip_free_at_exit(),
 			)
 			walk.async_pausing = outer_pausing
 		} else {
@@ -1171,6 +1180,11 @@ impl EmitState {
 				// (ADR-tether-v1 D27): `v:s` in the ledger's `stores`. Only a place
 				// whose type is written with the lifetime.
 				let mut stores: Vec[EmitPair] = []
+				// **So is a place whose type a trait with a lifetime bounds**
+				// (#5050): `s: &mut S` under `S: Sink<'a>` keeps over `'a`.
+				let mut feeding = self.emit_item_feeding(world, generics)
+				let feeds = !feeding.is_empty()
+				feeding.extend(walk.feeding.clone())
 				// The sources a view of which is kept (`v:s`); of the others
 				// only what their views point into is (`v:*s`, #5070).
 				let mut loaned: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1198,7 +1212,8 @@ impl EmitState {
 												key,
 												stored,
 											)
-											if spelled.contains("'a") {
+											if spelled.contains("'a")
+												|| emit_fn_feeds(world, each.ty, feeding) {
 												stores.push(EmitPair {
 													first: stored.clone(),
 													second: source.clone(),
@@ -1245,7 +1260,8 @@ impl EmitState {
 												key,
 												stored,
 											)
-											if spelled.contains("'a") {
+											if spelled.contains("'a")
+												|| emit_fn_feeds(world, each.ty, feeding) {
 												stores.push(EmitPair {
 													first: stored.clone(),
 													second: source.clone(),
@@ -1288,6 +1304,8 @@ impl EmitState {
 					index += 1
 				}
 				let mut source_at: i64? = null
+				// The lists whose elements alone the result views.
+				let mut elements_at: Vec[i64] = []
 				if has_borrows && plain_signature && named.len() == 1 && named[0] != "self" {
 					let mut found: i64? = null
 					for k in 0..<args.len() {
@@ -1324,14 +1342,22 @@ impl EmitState {
 								args[at].ty,
 							) && (self.borrows(world, args[at].ty.name) || inside)) {
 								source_at = at
+								// **A list of views is lent for the call alone**,
+								// as one of several is (ADR-views-v5 D12): `fn
+								// parts<'r>(some: &[&'r Whole]) -> Vec<&'r Part>`,
+								// so a function that is lent the list hands it on.
+								if inside
+									&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
+									&& self.emit_fn_a_list_of_views(world, args[at].ty)
+									&& !self.emit_fn_may_view_a_list(world, ret_type) {
+									elements_at.push(at)
+								}
 							}
 					}
 				}
 				// **A value holding views of several parameters at once**
 				// (ADR-352).
 				let mut several_at: Vec[i64] = []
-				// Of them, the lists whose elements alone the result views.
-				let mut elements_at: Vec[i64] = []
 				// A receiver the result does not view, by value or `ref mut`,
 				// takes no part in the lifetime (#1230: `fn pick(self, a, b) ->
 				// String from a | b`).
@@ -1866,7 +1892,8 @@ impl EmitState {
 						// **A lent list whose elements alone are stored**
 						// (#3324) is lent for the call: `&Vec<&'a T>`.
 						if reference == ""
-							&& spelled.starts_with("&'a Vec<")
+							&& (spelled.starts_with("&'a Vec<") || spelled.starts_with("&'a ["))
+							&& !walk.kept_by_trait.contains(pname)
 							&& emit_stores_its_elements(world, args, stores, each) {
 							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
 						}
@@ -1945,13 +1972,15 @@ impl EmitState {
 					} else if by_three && plain_list && spelled.starts_with("Vec<") {
 						let inner = (spelled.strip_prefix("Vec<") ?? "").strip_suffix(">") ?? ""
 						spelled = f"[{inner}]"
-					} else if reference == "" && plain_list && (spelled.starts_with("&Vec<")
-							|| spelled.starts_with("&'r Vec<")) {
-								// `&Vec<T>`, or `&'r Vec<T>` where the result shares
-								// a lifetime with it (#1016); a stored `&'a` and a
-								// kept `&'k` stay as the field or keep spells them.
-								spelled = a_list_read_as_a_slice(spelled)
-							}
+					} else if reference == ""
+						&& plain_list
+						&& !walk.kept_by_trait.contains(pname)
+						&& (spelled.starts_with("&Vec<") || spelled.starts_with("&'r Vec<")) {
+							// `&Vec<T>`, or `&'r Vec<T>` where the result shares
+							// a lifetime with it (#1016); a stored `&'a` and a
+							// kept `&'k` stay as the field or keep spells them.
+							spelled = a_list_read_as_a_slice(spelled)
+						}
 					// **A `ref Bytes` the body keeps takes the `Bytes` with its
 					// owner** (ADR-373 D1, D4).
 					if plain_bytes && self.emit_fn_keeps_bytes(key, at) {
@@ -2104,7 +2133,7 @@ impl EmitState {
 				// **The buffer a struct parameter carries is named on the
 				// function** where no `impl` names it already.
 				if emit_is_elided(lifetimes)
-					&& (!input_empty || !inner_views.is_empty() || !stores.is_empty()) {
+					&& (!input_empty || !inner_views.is_empty() || !stores.is_empty() || (feeds && walk.specialising == null)) {
 					declared.insert(0, "'a")
 				}
 				if lifted_whole && !declared.contains("'a") {
@@ -2700,7 +2729,99 @@ impl EmitState {
 						signed.push(each.clone())
 					}
 				}
-				if here_twin {
+				walk.tail = self.emit_tail_planned(walk, key, params, recv, returned)
+				let beside = if checks.is_empty()
+					&& value_lets == ""
+					&& harness == null
+					&& params.len() == args.len() + recv {
+					self.emit_tail_beside(
+						world,
+						walk,
+						host,
+						body,
+						depth,
+						throws_,
+						key,
+						channel,
+						emitted,
+						declared,
+						signed,
+						ret,
+						returned,
+						pausing,
+						here_twin,
+						has_owner,
+						has_declared_by,
+						only_in_tests,
+					)
+				} else {
+					EmitTailBeside { helper: EmitOut::empty(), front: EmitOut::empty() }
+				}
+				let summed = if checks.is_empty() || !copy {
+					self.emit_tail_summed(
+						world,
+						walk,
+						host,
+						body,
+						depth,
+						throws_,
+						key,
+						channel,
+						emitted,
+						declared,
+						signed,
+						ret,
+						returned,
+						here_twin,
+						has_owner,
+						only_in_tests,
+					)
+				} else {
+					EmitTailSummed { body: null, helper: EmitOut::empty() }
+				}
+				let fronted = beside.front.buf != ""
+				if fronted && hint == null {
+					out.push("#[inline]\n")
+					out.push(pad)
+				}
+				if fronted && !here_twin {
+					// **The test the body starts with, before it is entered**
+					// (ADR-tail-calls-v1 D2).
+					let mut forwarded: Vec[String] = []
+					let mut plain: Vec[String] = []
+					for each in signed {
+						let name = emit_tail_name(each)
+						forwarded.push(if name == "__nikaia_self" { "self" } else { name })
+						plain.push((each.strip_prefix("mut ") ?? each).clone())
+					}
+					out.push(emit_fn_signature(vis, pausing, emitted, declared, plain, ret))
+					out.push("{ ")
+					out.append(beside.front.clone())
+					out.push(f" {if has_owner { "Self::" } else { "" }}{emitted}__on({forwarded.join(", ")}) }}\n{pad}")
+					if only_in_tests {
+						out.push("#[cfg(test)]\n")
+						out.push(pad)
+					}
+					out.push("#[allow(non_snake_case)]\n")
+					out.push(pad)
+					if owned_version {
+						out.push("#[allow(unused_assignments, unused_mut, unused_variables)]\n")
+						out.push(pad)
+					}
+					if signed.len() > 7 {
+						out.push("#[allow(clippy::too_many_arguments)]\n")
+						out.push(pad)
+					}
+					out.push(emit_fn_signature(
+						"",
+						pausing,
+						f"{emitted}__on",
+						declared,
+						signed,
+						ret,
+					))
+					walk.here_block = false
+				} else if here_twin {
 					let mut forwarded: Vec[String] = []
 					for each in params {
 						forwarded.push((each.split(": ").next() ?? "").clone())
@@ -2709,8 +2830,13 @@ impl EmitState {
 					out.push("#[allow(dead_code)]\n")
 					out.push(pad)
 					out.push(emit_fn_signature(vis, pausing, emitted, declared, signed, ret))
+					out.push("{")
+					if fronted {
+						out.push(" ")
+						out.append(beside.front.clone())
+					}
 					out.push(
-						f"{{ nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
+						f" nikaia_std::block::here(move |__here| {emitted}__here({forwarded.join(", ")})) }}\n{pad}",
 					)
 					let mut handed = signed
 					handed.push("__here: &nikaia_std::block::Block")
@@ -2795,22 +2921,29 @@ impl EmitState {
 							out.push(f"){awaits} }}")
 						}
 					},
-					null => {
-						self.emit_function_grouped(
-							world,
-							walk,
-							out,
-							host,
-							body,
-							depth,
-							throws_,
-							returns_value,
-							key,
-							channel,
-							ret,
-							returned,
-							pausing,
-						)
+					null => match summed.body {
+						// The loop of a sum (ADR-tail-calls-v1 D5).
+						whole => {
+							out.append(whole)
+							walk.tail = EmitTailLoop::nothing()
+						},
+						null => {
+							self.emit_function_grouped(
+								world,
+								walk,
+								out,
+								host,
+								body,
+								depth,
+								throws_,
+								returns_value,
+								key,
+								channel,
+								ret,
+								returned,
+								pausing,
+							)
+						},
 					},
 				}
 				walk.unpinned = outer_unpinned
@@ -2829,6 +2962,8 @@ impl EmitState {
 						out.push("\n")
 					},
 				}
+				out.append(beside.helper)
+				out.append(summed.helper)
 				let mut unwound: Vec[String] = []
 				for at in kani_before..<walk.kani_unwound.len() {
 					unwound.push(walk.kani_unwound[at].clone())

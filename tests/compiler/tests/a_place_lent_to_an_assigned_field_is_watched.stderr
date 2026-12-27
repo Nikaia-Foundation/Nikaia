@@ -1,0 +1,106 @@
+error[NK1105]: You're assigning a `Part` of its own to something that holds a view of a `Part`.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:13:12
+    |
+ 13 | 		self.p = b
+    |            ^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK2305]: `b` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:22:2
+    |
+ 21 | 	h.p = b
+    |  - `h` keeps a view into `b` here
+ 22 | 	b.n.push(3)
+    |  ^ `b` changes here
+ 23 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `b` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:31:3
+    |
+ 30 | 	for i in 0..<3 {
+    |  - `h` keeps a view into `b` here
+ 31 | 		b.n.push(i)
+    |   ^ `b` changes here
+ 32 | 		h.p = b
+    |   - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `push` gets `b`, but `h` still reads its text afterwards.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:43:11
+    |
+ 42 | 	h.p = b
+    |  - `h` may be the text of `b`
+ 43 | 	all.push(b)
+    |           ^ `push` keeps `b` and may change or discard it
+ 44 | 	return h.p.n.len() + all.len()
+    |         - `h` is read here
+    |
+    = help: Use `h` first, or hand `push` a copy: `push(b.clone())`.
+error[NK2305]: `b` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:52:2
+    |
+ 51 | 	h.p = if c { b } else { a }
+    |  - `h` keeps a view into `b` here
+ 52 | 	b.n.push(3)
+    |  ^ `b` changes here
+ 53 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK1105]: You're assigning a `Part` of its own to something that holds a view of a `Part`.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:59:8
+    |
+ 59 | 	h.p = Part { n: [1, 2] }
+    |        ^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK1105]: You're assigning a `Part` of its own to something that holds a view of a `Part`.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:65:8
+    |
+ 65 | 	h.p = b
+    |        ^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK2105]: `b` is lent to a name that holds a view inside a loop, but it was declared outside it.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:71:3
+    |
+ 71 | 		h.p = b
+    |   ^^^^^^^
+    |
+    = note: `b` is a `Part`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `b.clone()`.
+error[NK1105]: You're assigning a `Part` of its own to something that holds a view of a `Part`.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:71:9
+    |
+ 71 | 		h.p = b
+    |         ^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK2305]: `b` is changed here, but `hs` may point into its data and is used later.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:82:2
+    |
+ 79 | 	for mut h in hs {
+    |               -- `hs` keeps a view into `b` here
+    ...
+ 82 | 	b.n.push(3)
+    |  ^ `b` changes here
+ 83 | 	return hs[0].p.n.len()
+    |         -- `hs` is used here, after the change
+    |
+    = help: Use `hs` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `b` is changed here, but `hs` may point into its data and is used later.
+   --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:93:2
+    |
+ 90 | 	for mut h in hs {
+    |               -- `hs` keeps a view into `b` here
+    ...
+ 93 | 	b.n.push(3)
+    |  ^ `b` changes here
+ 94 | 	return hs[0].p.n.len()
+    |         -- `hs` is used here, after the change
+    |
+    = help: Use `hs` before this change, or put a copy of the text into it with `.clone()`.
+4 type errors, 6 changes to data a view still to be used may point into

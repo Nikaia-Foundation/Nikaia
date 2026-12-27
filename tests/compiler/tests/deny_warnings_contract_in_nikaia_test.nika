@@ -1,0 +1,78 @@
+// #5585: `nikaia test --deny-warnings` refuses a change against the package's
+// committed `nikaia.contracts` too, whatever builds the package: its own `test`
+// blocks, a test program, and one whose standard error a `.stderr` pins, whose
+// own warnings are the test's. The ledger stays, so the second run is refused
+// again.
+use std::env
+use std::fs
+use std::process
+
+fn lent_source() -> String {
+	return "pub fn add(mut into: Vec[Vec[u8]], piece: Vec[u8]) sync {\n    if piece.len() > 90 {\n        into.clear()\n    }\n}\n\nfn main() {}\n"
+}
+
+fn kept_source() -> String {
+	return "pub fn add(mut into: Vec[Vec[u8]], piece: Vec[u8]) sync {\n    into.push(piece)\n}\n\nfn main() {}\n"
+}
+
+fn own_source() -> String {
+	return "\ntest \"own\" {\n    assert(1 + 1 == 2)\n}\n"
+}
+
+fn program_source() -> String {
+	return "fn main() throws {\n    let mut all: Vec[Vec[u8]] = []\n    held::add(all, [1])\n    println(\"done\")\n}\n"
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// `nikaia test ARGS` in the package: its findings and verdicts, and whether
+/// the committed ledger `kept` stayed.
+fn tested(nikaia: String, tmp: ref fs::Root, args: ref Vec[String], kept: String) throws {
+	let mut all: Vec[String] = ["test"]
+	for arg in args {
+		all.push(arg.clone())
+	}
+	let out = process::command(nikaia, all).dir(tmp.path().to_text()).run()
+	println(f"test {args.join(" ")}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		let said = line.trim()
+		if said.contains("[NK1208]")
+			|| said.contains("--deny-warnings")
+			|| said.starts_with("program ")
+			|| said.starts_with("test ")
+		{
+			println(f"  {said}")
+		}
+	}
+	println(f"  the ledger is unchanged: {fs::read_to_string("nikaia.contracts", tmp) == kept}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{dir}/src", f"{dir}/tests"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"held\"\nversion = \"0.1.0\"\n")
+	for name in ["plain", "pinned"] {
+		fs::write(f"tests/{name}.nika", tmp, program_source())
+		fs::write(f"tests/{name}.stdout", tmp, "done\n")
+	}
+	fs::write("tests/pinned.stderr", tmp, "")
+	fs::write("src/main.nika", tmp, f"{lent_source()}{own_source()}")
+	process::command(nikaia, ["build"]).dir(dir).run()
+	let kept = fs::read_to_string("nikaia.contracts", tmp)
+	tested(nikaia, tmp, ["--deny-warnings"], kept)
+	fs::write("src/main.nika", tmp, f"{kept_source()}{own_source()}")
+	tested(nikaia, tmp, ["--deny-warnings"], kept)
+	tested(nikaia, tmp, ["--deny-warnings"], kept)
+	// No `test` block of its own: only the programs build it.
+	fs::write("src/main.nika", tmp, kept_source())
+	tested(nikaia, tmp, ["--deny-warnings"], kept)
+	tested(nikaia, tmp, ["--deny-warnings"], kept)
+}

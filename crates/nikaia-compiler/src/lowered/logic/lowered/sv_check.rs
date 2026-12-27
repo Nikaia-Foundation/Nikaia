@@ -6,6 +6,12 @@ pub struct SvBound {
     pub row: SvRow,
     pub rel: SvRel,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.row) + nikaia_std::__nikaia_deep_size!(self.rel)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SvEntry {
@@ -15,12 +21,24 @@ pub enum SvEntry {
     Poly(SvPoly, bigint::BigInt),
     Gone,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEntry {
+    fn heap(&self) -> usize {
+        match self { Self::Clause(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Bound(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Xor(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Poly(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Gone => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvVerdict {
     pub(crate) ok: bool,
     pub(crate) step: i64,
     pub(crate) reason: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvVerdict {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ok) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.reason)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -35,6 +53,12 @@ pub(crate) struct SvReplay {
     pub(crate) odd_in: Vec<bool>,
     pub(crate) euf: SvEufIndex,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvReplay {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.columns) + nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.refuted) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.odd_in) + nikaia_std::__nikaia_deep_size!(self.euf)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvXorSum {
@@ -42,11 +66,23 @@ pub(crate) struct SvXorSum {
     pub(crate) odd: bool,
     pub(crate) why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvXorSum {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.odd) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSum {
     pub bound: Option<SvBound>,
     pub why: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSum {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
 }
 
 pub(crate) fn sv_check(query: &SvQuery, log: &SvSteps) -> SvVerdict { sv_check_from(query, log, false) }
@@ -76,6 +112,12 @@ pub struct SvChecker {
     pub(crate) at: i64,
     pub(crate) failed: Option<SvVerdict>,
     pub(crate) whole: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvChecker {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.replay) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.failed) + nikaia_std::__nikaia_deep_size!(self.whole)
+    }
 }
 
 pub(crate) fn sv_checker(query: &SvQuery, whole: bool) -> SvChecker {
@@ -157,7 +199,7 @@ impl SvReplay {
                 let got = self.sources(sources);
                 let assumed = self.uncovered(log, sources, multipliers, lits);
                 let atoms = self.atoms.len() as i64;
-                let ruled = sv_rule_farkas(&got, (assumed).as_ref(), atoms, lits, multipliers, den);
+                let ruled = sv_rule_farkas(&got, (assumed).as_ref().map(|__nikaia_run| &__nikaia_run[..]), atoms, lits, multipliers, den);
                 self.keep(ruled)
             },
             SvStep::BigFarkas(lits, sources, multipliers, den) => {
@@ -167,7 +209,7 @@ impl SvReplay {
                 signs.reserve(multipliers.iter().size_hint().0); for m in multipliers.iter() { signs.push(m.sign()); }
                 let assumed = self.uncovered(log, sources, &signs, lits);
                 let atoms = self.atoms.len() as i64;
-                let ruled = sv_rule_big_farkas(&got, (assumed).as_ref(), atoms, lits, multipliers, den);
+                let ruled = sv_rule_big_farkas(&got, (assumed).as_ref().map(|__nikaia_run| &__nikaia_run[..]), atoms, lits, multipliers, den);
                 self.keep(ruled)
             },
             SvStep::Combine(sources, multipliers) => {
@@ -462,6 +504,12 @@ pub struct SvRuled {
     pub got: Vec<SvEntry>,
     pub why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRuled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.got) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 pub(crate) fn sv_refused(why: &str) -> SvRuled { SvRuled { got: vec![], why: nikaia_std::block::Text::from(why.to_string()) } }
 
@@ -556,7 +604,7 @@ pub fn sv_rule_combine(got: &[SvSum], multipliers: &[i64]) -> SvRuled {
     sv_derived(SvEntry::Bound(bound))
 }
 
-pub(crate) fn sv_assumed_negated(assumed: Option<&Vec<u32>>, lits: &[u32]) -> String {
+pub(crate) fn sv_assumed_negated(assumed: Option<&[u32]>, lits: &[u32]) -> String {
     let all = match assumed { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
     for l in all.iter() {
         let l = *l;
@@ -568,7 +616,7 @@ pub(crate) fn sv_assumed_negated(assumed: Option<&Vec<u32>>, lits: &[u32]) -> St
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[i64], den: i64) -> SvRuled {
+pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&[u32]>, atoms: i64, lits: &[u32], multipliers: &[i64], den: i64) -> SvRuled {
     if den <= 0 { return sv_refused(&format!("denominator {} is not positive", den)); }
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
@@ -582,14 +630,14 @@ pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lit
         SvRel::Eq => c != 0,
     };
     if !contradiction { return sv_refused(&format!("the combination ends in {} {} 0, no contradiction", c, sv_rel_text(&b.rel))); }
-    let negated = sv_assumed_negated(assumed, lits);
+    let negated = sv_assumed_negated((assumed).map(|__nikaia_run| &__nikaia_run[..]), lits);
     if negated != "" { return sv_refused(&negated); }
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[bigint::BigInt], den: i64) -> SvRuled {
+pub fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&[u32]>, atoms: i64, lits: &[u32], multipliers: &[bigint::BigInt], den: i64) -> SvRuled {
     if den <= 0 { return sv_refused(&format!("denominator {} is not positive", den)); }
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
@@ -627,7 +675,7 @@ pub fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64,
         let ends = sum.constant.to_text();
         return sv_refused(&format!("the combination ends in {} {} 0, no contradiction", ends, sv_rel_text(&rel)));
     }
-    let negated = sv_assumed_negated(assumed, lits);
+    let negated = sv_assumed_negated((assumed).map(|__nikaia_run| &__nikaia_run[..]), lits);
     if negated != "" { return sv_refused(&negated); }
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }

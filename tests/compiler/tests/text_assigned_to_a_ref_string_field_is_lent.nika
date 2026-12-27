@@ -1,0 +1,31 @@
+// Text assigned to a field written `ref String` is lent to it (ADR-views-v5
+// D5, #5211): the name still holds it, and text a block or the function made
+// lives in a keep (ADR-tether-v1 D9, D23).
+
+struct Text { t: ref String }
+
+fn joined(a: String, b: String) -> String {
+	return a + b
+}
+
+fn handed_back() -> Text {
+	let a = joined("a", "b")
+	let mut h = Text { t: a }
+	let b = joined("c", "d")
+	h.t = b
+	return h
+}
+
+fn main() throws {
+	let a = joined("a", "b")
+	let b = joined("c", "d")
+	let mut h = Text { t: a }
+	h.t = b
+	println(f"{h.t} {a} {b}")
+	if a != b {
+		let d = joined("e", "f")
+		h.t = d
+	}
+	println(h.t)
+	println(handed_back().t)
+}

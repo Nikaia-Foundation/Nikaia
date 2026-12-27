@@ -1,0 +1,9 @@
+error[NK1131]: You can't give away `from` here: a `mut` parameter is only borrowed.
+  --> tests/a_mut_parameter_assigned_to_another_is_refused.nika:3:5
+   |
+ 3 |     to = from
+   |     ^^^^^^^^^
+   |
+   = note: `mut from` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. Giving it away would take it from them.
+   = help: Write `from.clone()` for a copy, or, if the function is meant to use up its value, take `keep from` and change a local of its own: `let mut own = from`.
+1 type error

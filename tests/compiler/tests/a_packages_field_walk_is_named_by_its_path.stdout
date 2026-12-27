@@ -1,0 +1,40 @@
+1
+warning[NK1233]: `lib::walked[…]` names a type the arguments of the call already say.
+  --> TMP/app/src/main.nika:6:2
+   |
+ 6 | 	println(f"{lib::walked[P](P { a: 1 })}")
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+   = help: Leave the brackets out, `lib::walked(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+exit 0
+2
+exit 0
+error[NK1101]: `lib::walked` takes 1 argument, but you passed 2.
+  --> src/main.nika:7:2
+   |
+ 7 | 	let _n = lib::walked(p, 3)
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: It's declared as `lib::walked[T: Struct](_value: $T) -> i64`.
+   = help: It takes `_value: $T`.
+error[NK2605]: This function can fail, because `lib::walked_on` can fail.
+  --> src/main.nika:8:2
+   |
+ 8 | 	let _m = lib::walked_on(p, "x")
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `lib::walked_on` can fail with `io::IoError`.
+   = note: A call that can fail looks like any other call, so its failure passes straight through this function unless you handle it.
+   = help: Add `throws` to `main`, or handle it at the call: `… catch { … }`.
+error[NK1102]: `lib::walked_on` expects `n` to be `i64`, but you're passing a view of a `String`.
+  --> src/main.nika:8:29
+   |
+ 8 | 	let _m = lib::walked_on(p, "x")
+   |                             ^^^
+   |
+   = note: It's declared as `lib::walked_on[T: Struct](_value: $T, n: i64) -> i64`.
+   = help: Make it an `i64`.
+2 type errors, 1 place that can fail without saying so
+error: the package is refused, so its test programs are not checked
+exit 1

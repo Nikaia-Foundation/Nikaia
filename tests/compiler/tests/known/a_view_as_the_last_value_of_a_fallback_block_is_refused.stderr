@@ -1,0 +1,8 @@
+error[NK1104]: You're returning a view of a `Vec[i64]`, but the function is declared to return a `Vec[i64]` of its own.
+  --> tests/a_view_as_the_last_value_of_a_fallback_block_is_refused.nika:15:9
+   |
+15 |         found
+   |         ^^^^^
+   |
+   = help: Write `.clone()` to turn this view into a value of its own.
+1 type error

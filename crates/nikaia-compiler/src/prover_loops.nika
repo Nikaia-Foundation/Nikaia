@@ -423,7 +423,9 @@ fn loop_record_of(
 						Stmt::Break => true,
 						else => false,
 					}
-					if else_branch == null && only_break {
+					if else_branch == null
+						&& only_break
+						&& !loop_condition_changes(cond, head, words) {
 						let at_head = LoopPath {
 							constraints: [],
 							values: head.clone(),
@@ -1210,6 +1212,12 @@ fn loop_block(
 							}
 						}
 					} else {
+						// What the value itself changes is read of no part of it.
+						for n in assigned_in_expr(value, words) {
+							if p.values.contains_key(n) {
+								loop_forget(arena, p, n)
+							}
+						}
 						let read = loop_value(arena, value, p, ints, pinned, words)
 						let old = p.values[name] ?? arena.var(name)
 						let mut updated: i64? = null
@@ -1469,7 +1477,7 @@ fn loop_inner_while(
 			entered.unread.insert(n)
 		}
 	} else {
-		for part in loop_read_parts(arena, cond, head, ints, pinned, words, true) {
+		for part in loop_settled_parts(arena, cond, head, ints, pinned, words, true) {
 			entered.constraints.push(part)
 		}
 	}
@@ -1535,7 +1543,7 @@ fn loop_inner_while(
 		else => false,
 	}) {
 		let mut out = head.clone()
-		for part in loop_read_parts(arena, cond, head, ints, pinned, words, false) {
+		for part in loop_settled_parts(arena, cond, head, ints, pinned, words, false) {
 			out.constraints.push(part)
 		}
 		next.push(out)
@@ -1754,6 +1762,73 @@ fn loop_read_parts(
 	return [if holds { c } else { arena.not(c) }]
 }
 
+/// Whether a condition changes a followed name while it runs: a block in it
+/// assigns one, or a list whose length is one may change.
+fn loop_condition_changes(
+	cond: ref Expr,
+	followed: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let assigned = assigned_in_expr(cond, words)
+	let none: collections::BTreeSet[String] = collections::BTreeSet()
+	return followed.keys().any(fn(name) {
+		let list = name.strip_suffix(".len()") ?? ""
+		assigned.contains(name)
+			|| (list != "" && (assigned.contains(path_root(list)) || changes_length_in_expr(
+				cond,
+				list,
+				none,
+				words,
+			)))
+	})
+}
+
+/// **What a condition says of the followed names once it has run** (#5417): the
+/// operands of its `&&` (its `||`, where it fails) that change none of them
+/// and that nothing changing one runs after.
+fn loop_settled_parts(
+	mut arena: logic::TermArena,
+	cond: ref Expr,
+	path: ref LoopPath,
+	ints: ref collections::BTreeSet[String],
+	pinned: fn(ref String) -> i64? sync,
+	words: ref winnow_grammar::InternerContext,
+	holds: bool,
+) -> Vec[i64] {
+	if !loop_condition_changes(cond, path.values, words) {
+		return loop_read_parts(arena, cond, path, ints, pinned, words, holds)
+	}
+	match cond {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if (holds && op == BinaryOp::And) || (!holds && op == BinaryOp::Or) {
+				let mut parts = loop_settled_parts(
+					arena,
+					rhs,
+					path,
+					ints,
+					pinned,
+					words,
+					holds,
+				)
+				if !loop_condition_changes(rhs, path.values, words) {
+					parts.extend(loop_settled_parts(
+						arena,
+						lhs,
+						path,
+						ints,
+						pinned,
+						words,
+						holds,
+					))
+				}
+				return parts
+			}
+		},
+		else => {},
+	}
+	return []
+}
+
 /// An `if` or an `assert` standing as a statement, on one path: whether it
 /// was handled - the paths it leaves running pushed onto `next` - or is an
 /// ordinary statement. Nothing where a branch leaves in a way not followed.
@@ -1784,10 +1859,34 @@ fn loop_expr_stmt(
 					loop_forget(arena, path, name)
 				}
 			}
-			let c = loop_read(arena, cond, path, ints, pinned, words, true)
+			let changes = loop_condition_changes(cond, path.values, words)
+			let c = if changes {
+				null
+			} else {
+				loop_read(arena, cond, path, ints, pinned, words, true)
+			}
 			let mut yes = path.clone()
 			let mut no = path.clone()
-			if c != null {
+			if changes {
+				yes.constraints.extend(loop_settled_parts(
+					arena,
+					cond,
+					path,
+					ints,
+					pinned,
+					words,
+					true,
+				))
+				no.constraints.extend(loop_settled_parts(
+					arena,
+					cond,
+					path,
+					ints,
+					pinned,
+					words,
+					false,
+				))
+			} else if c != null {
 				yes.constraints.push(c ?? 0)
 				no.constraints.push(arena.not(c ?? 0))
 			} else {

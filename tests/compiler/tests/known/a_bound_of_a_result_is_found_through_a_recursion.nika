@@ -1,0 +1,26 @@
+// Known defect: A bound on a function's result is not found where the function calls itself (#4790)
+fn down(depth: i64) -> i64 {
+	if depth <= 0 { return 0 }
+	let below = down(depth - 1)
+	return below
+}
+
+fn up(depth: i64) -> i64 {
+	if depth >= 512 { return depth }
+	let above = up(depth + 1)
+	return above
+}
+
+fn asked(xs: ref Vec[i64], at: i64) -> i64 {
+	let d = xs[at]
+	if d < 0 || d > 512 { return 0 }
+	let low = down(d)
+	assert(low <= d)
+	let high = up(d)
+	assert(high >= d)
+	return low + high
+}
+
+fn main() throws {
+	println(asked([1, 2, 3], 2))
+}

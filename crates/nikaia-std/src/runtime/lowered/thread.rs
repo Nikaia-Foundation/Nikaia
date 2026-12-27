@@ -5,6 +5,12 @@
 pub struct Id {
     pub(crate) number: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Id {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.number)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

@@ -41,8 +41,8 @@ pub(crate) fn emit_match_else_unreachable(world: &EmitWorld<'_, '_, '_, '_, '_, 
 }
 
 #[inline(always)]
-pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<&Vec<winnow_grammar::Symbol>> {
-    match pattern {
+pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<&[winnow_grammar::Symbol]> {
+    (match pattern {
         MatchPattern::Path(path) => Some(path),
         MatchPattern::Tuple { path, parts } => {
             for part in parts.iter() { if !emit_match_binds_whole(part) { return None; } }
@@ -53,7 +53,7 @@ pub(crate) fn emit_match_whole_variant(pattern: &MatchPattern) -> Option<&Vec<wi
             Some(path)
         },
         _ => None,
-    }
+    }).map(|__nikaia_run| &__nikaia_run[..])
 }
 
 pub(crate) fn emit_match_binds_whole(pattern: &MatchPattern) -> bool {

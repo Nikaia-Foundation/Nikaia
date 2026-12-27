@@ -20,6 +20,12 @@ pub(crate) struct CheckWalksTask {
     pub(crate) repeats: bool,
     pub(crate) again: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksTask {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.until) + nikaia_std::__nikaia_deep_size!(self.operations) + nikaia_std::__nikaia_deep_size!(self.untouched) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.repeats) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
+}
 
 pub(crate) fn check_walks_tasks_in<'a>(state: &CheckState, block: &'a Block, group: i64, out: &mut Vec<&'a Expr>) {
     for stmt in block.stmts.iter() {
@@ -45,12 +51,28 @@ pub(crate) struct CheckWalksWindow {
     pub(crate) span: Span,
     pub(crate) until: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksWindow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.until)
+    }
+}
 
 pub(crate) fn check_walks_the_child(expr: &Expr, id: u32) -> Option<bool> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Spawn { child, deferred, .. } if { let child = *child; child && id_of(expr) == id } => { let deferred = *deferred; Some(deferred) },
-        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); check_walks_the_child(guarded, id) },
+        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); break '__nikaia_again guarded },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -100,6 +122,10 @@ pub(crate) fn check_walks_block_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 }
 
 pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &[String]) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
@@ -115,8 +141,8 @@ pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
             return true;
         },
         Expr::Block(inner, _) => { return check_walks_block_takes(world, inner, names); },
-        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); return check_walks_expr_takes(world, guarded, names); },
-        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return check_walks_expr_takes(world, value, names); },
+        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); return break '__nikaia_again guarded; },
+        Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); return break '__nikaia_again value; },
         _ => { },
     }
     let children = check_visit_children(expr);
@@ -131,6 +157,12 @@ pub(crate) fn check_walks_expr_takes(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         if check_walks_expr_takes(world, child, names) { return true; }
     }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn check_walks_starts_the_handle(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, names: &[String]) -> bool {
@@ -302,11 +334,23 @@ pub(crate) struct CheckWalksHandle {
     pub(crate) file: Reached,
     pub(crate) append: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksHandle {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.append)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckWalksOpened {
     pub(crate) operation: Operation,
     pub(crate) handle: CheckWalksHandle,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksOpened {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.operation) + nikaia_std::__nikaia_deep_size!(self.handle)
+    }
 }
 
 #[inline(always)]
@@ -407,9 +451,13 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
 }
 
 pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); check_walks_appends(inner, words) },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); check_walks_appends(expr, words) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Call { config, .. } => {
             for option in config.iter() {
                 if words.resolve(option.name) == "append" {
@@ -423,11 +471,21 @@ pub(crate) fn check_walks_appends(value: &Expr, words: &winnow_grammar::Interner
         },
         _ => false,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles: &collections::BTreeMap<String, CheckWalksHandle>, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let (receiver, method, args, config) = match value {
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return check_walks_handle_door(state, inner, handles, words, walking) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver.clone(), method, args.copy_owned(), config.copy_owned()) },
         _ => return CheckWalksDoor::NotADoor,
     };
@@ -462,6 +520,12 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
     }
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -469,6 +533,12 @@ pub(crate) enum CheckWalksDoor {
     NotADoor,
     Door(Operation),
     Unaccounted,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalksDoor {
+    fn heap(&self) -> usize {
+        match self { Self::NotADoor => 0, Self::Door(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unaccounted => 0 }
+    }
 }
 
 pub(crate) fn check_walks_lock_door(state: &CheckState, value: &Expr, words: &winnow_grammar::InternerContext, walking: &Walking<'_, '_>) -> CheckWalksDoor {

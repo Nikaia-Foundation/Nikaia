@@ -127,6 +127,12 @@ pub(crate) struct EmitStmtKept {
     pub(crate) replaced: bool,
     pub(crate) either: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitStmtKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.optional) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.either)
+    }
+}
 
 pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, optional: false, packed: false, holding: None, placed: false, replaced: false, either: false } }
 
@@ -691,7 +697,7 @@ impl EmitState {
                 let is_return = matches!(tail, EmitTail::Return);
                 if value.is_some() {
                     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    if is_return {
+                    if self.emit_tail_left(world, walk, out, host, Option::as_ref(value), at, depth, here, scope)? { out.push(&if is_return { String::from("") } else { String::from(";") }); } else if is_return {
                         let start = out.mark();
                         self.emit_core_handed_back(world, walk, out, host, given, at, depth, here, scope)?;
                         if out.block_headed_from(start) {
@@ -899,7 +905,10 @@ impl EmitState {
         }
         true
     }
-    pub(crate) fn emit_stmt_a_run_option(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { ty.is_nullable && self.writes_a_run(world, ty) }
+    pub(crate) fn emit_stmt_a_run_option(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+        let a_list = ty.is_view && emit_text(world, ty.name) == "Vec" && ty.generics.len() == 1;
+        ty.is_nullable && (a_list || self.writes_a_run(world, ty))
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1337,7 +1346,15 @@ impl EmitState {
             let no_buffers: Vec<i64> = vec![];
             self.emit_held_value(world, walk, out, host, value, nikaia_std::index::or(held_keeps.as_deref(), || ""), &no_buffers, place, &scope.function, depth, flow, scope)?;
         } else if !own_view {
+            let opened: String = if op.is_none() {
+                nikaia_std::index::or(match self.facts.opened_fields.get(&node_key(value)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into())
+            } else { String::from("") };
+            if opened != "" { out.push("("); }
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+            if opened != "" { out.push(&format!("){}", opened)); }
             if op.is_none() && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         }
         if either_back { out.push(".into()"); }
@@ -1753,7 +1770,7 @@ impl EmitState {
             apart = format!("\n{}", indent);
         }
         let at = unsafe { nikaia_std::proven::sub::<i64>(mark + written.as_bytes().len() as i64, head.as_bytes().len() as i64) };
-        let handed = emit_kani_handed((found.changes).as_ref(), lets, &walk.kani_lets);
+        let handed = emit_kani_handed((found.changes).as_ref().map(|__nikaia_run| &__nikaia_run[..]), lets, &walk.kani_lets);
         if handed.is_none() || !emit_kani_closable(head) {
             out.insert_at(at, &attribute);
             return;
@@ -2533,7 +2550,7 @@ pub(crate) fn emit_stmt_stepped(value: &str, stepped_by: Option<&str>) -> String
     }
 }
 
-pub(crate) fn emit_kani_handed(changes: Option<&Vec<String>>, before: &collections::BTreeMap<String, bool>, after: &collections::BTreeMap<String, bool>) -> Option<Vec<String>> {
+pub(crate) fn emit_kani_handed(changes: Option<&[String]>, before: &collections::BTreeMap<String, bool>, after: &collections::BTreeMap<String, bool>) -> Option<Vec<String>> {
     let names = match changes { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut handed: Vec<String> = vec![];
     for name in names.iter() {

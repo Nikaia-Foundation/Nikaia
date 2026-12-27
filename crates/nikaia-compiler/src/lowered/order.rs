@@ -8,6 +8,12 @@ pub struct Operation {
     pub reaches: Vec<Reached>,
     pub callee: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Operation {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binds) + nikaia_std::__nikaia_deep_size!(self.mentions) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.callee)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Accounted {
@@ -20,6 +26,12 @@ pub enum Accounted {
     UnknownResource { callee: String, kind: String },
     MayNotCross { callee: String, crossing: Crossing },
     NonLiteralArgument(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Accounted {
+    fn heap(&self) -> usize {
+        match self { Self::Operation(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotAnOperation => 0, Self::Opaque(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::DivertingHandler => 0, Self::UncaughtFailure(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NoTouches(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::UnknownResource { callee, kind } => nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*kind), Self::MayNotCross { callee, crossing } => nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*crossing), Self::NonLiteralArgument(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 impl Accounted {
@@ -56,6 +68,12 @@ pub enum Verdict {
     SameResource { kind: String, named: Option<String>, unnameable: bool },
     SameDestination { one: String, other: String },
     NotAccountedFor,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Verdict {
+    fn heap(&self) -> usize {
+        match self { Self::Overlap => 0, Self::DataDependency(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Shadowed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::SameResource { kind, named, unnameable } => nikaia_std::__nikaia_deep_size!(*kind) + nikaia_std::__nikaia_deep_size!(*named) + nikaia_std::__nikaia_deep_size!(*unnameable), Self::SameDestination { one, other } => nikaia_std::__nikaia_deep_size!(*one) + nikaia_std::__nikaia_deep_size!(*other), Self::NotAccountedFor => 0 }
+    }
 }
 
 impl Verdict {
@@ -371,6 +389,12 @@ pub struct OneCall {
     pub literals: Vec<Option<String>>,
     pub bindings: Vec<Option<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OneCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.arguments) + nikaia_std::__nikaia_deep_size!(self.literals) + nikaia_std::__nikaia_deep_size!(self.bindings)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Reduced {
@@ -378,6 +402,12 @@ pub(crate) struct Reduced {
     pub(crate) performs: bool,
     pub(crate) methods: Vec<(String, Option<String>)>,
     pub(crate) refused: Option<Accounted>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Reduced {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.performs) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
 }
 
 pub(crate) fn noted(reduced: &mut Reduced, why: Accounted) { if reduced.refused.is_none() { reduced.refused = Some(why); } }
@@ -398,6 +428,10 @@ pub(crate) fn reduce_handler(block: &Block, names: &winnow_grammar::InternerCont
 }
 
 pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduced: &mut Reduced) {
+    let mut node = node;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match node {
         Expr::LitInt { .. } => { },
         Expr::LitFloat(_, _) => { },
@@ -424,8 +458,8 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
             }
             reduced.calls.push(OneCall { key, arguments: args.copy_owned(), literals, bindings });
         },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reduce(expr, names, reduced); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); reduce(expr, names, reduced); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if a_short_circuit(op) {
@@ -433,7 +467,7 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
                 return;
             }
             reduce(lhs, names, reduced);
-            reduce(rhs, names, reduced);
+            break '__nikaia_again rhs;
         },
         Expr::Tuple(parts, _) => { for part in parts.iter() { reduce(part, names, reduced); } },
         Expr::ListLit { items, .. } => { for item in items.iter() { reduce(item, names, reduced); } },
@@ -444,18 +478,18 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
-            reduce(base, names, reduced);
+            break '__nikaia_again base;
         },
         Expr::SafeField { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
-            reduce(base, names, reduced);
+            break '__nikaia_again base;
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
             reduce(base, names, reduced);
-            reduce(index, names, reduced);
+            break '__nikaia_again index;
         },
         Expr::Path(_, _) => { },
         Expr::StructLit { fields, .. } => {
@@ -466,13 +500,13 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             noted(reduced, Accounted::Opaque(String::from("a value read from somewhere else")));
             reduce(start, names, reduced);
-            reduce(end, names, reduced);
+            break '__nikaia_again end;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             noted(reduced, Accounted::Opaque(String::from("a `??`, whose fallback runs only sometimes")));
             reduce(value, names, reduced);
-            reduce(fallback, names, reduced);
+            break '__nikaia_again fallback;
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {
@@ -486,6 +520,12 @@ pub(crate) fn reduce(node: &Expr, names: &winnow_grammar::InternerContext, reduc
         Expr::SafeMethod { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; reduce_method(receiver, method, args, config, names, reduced); },
         Expr::Closure { .. } => { stopped(reduced, Accounted::Opaque(String::from("a lambda, whose body this analysis does not read"))); },
         _ => { stopped(reduced, Accounted::Opaque(String::from("something with its own control flow"))); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            node = __nikaia_next;
+        }
     }
 }
 
@@ -606,12 +646,24 @@ pub(crate) struct TaskSite {
     pub(crate) detached: bool,
     pub(crate) pauses: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TaskSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.detached) + nikaia_std::__nikaia_deep_size!(self.pauses)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TaskWalk {
     pub(crate) sites: collections::BTreeMap<i64, TaskSite>,
     pub(crate) ends: Vec<i64>,
     pub(crate) groups: collections::BTreeMap<i64, i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TaskWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.groups)
+    }
 }
 
 #[inline(always)]
@@ -768,11 +820,23 @@ pub struct ParSite {
     pub start: i64,
     pub pausing: Option<ParPause>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.pausing)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ParPause {
     pub callee: String,
     pub span: Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParPause {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 pub fn par_sites(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, fanned: &mut impl ::core::ops::FnMut(i64) -> bool, pauses: &mut impl ::core::ops::FnMut(&Expr) -> bool) -> Vec<ParSite> {
@@ -822,6 +886,12 @@ pub(crate) fn par_call_pauses(names: &winnow_grammar::InternerContext, aliases: 
 pub(crate) struct ParWalkSite {
     pub(crate) start: i64,
     pub(crate) cause: Option<ParPause>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParWalkSite {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.cause)
+    }
 }
 
 #[inline(always)]
@@ -887,7 +957,7 @@ pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMa
 #[inline(always)]
 pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::InternerContext) -> Option<(&'r Expr, &'r Expr)> {
     let (receiver, method, args) = match each {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), args) },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), &(args)[..]) },
         _ => return None,
     };
     if ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("map")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("filter")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("for_each")) || args.len() != 1 { return None; }
