@@ -1660,7 +1660,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         };
         return comptime_computed(host, here, bound, value, ty, &mut known, &mut &mut *typed, answered);
     }
-    let home = host.unit_package(*(&units[nikaia_std::index::at(here)]));
+    let home = host.unit_package(*unsafe { nikaia_std::proven::read(&units, (here) as usize) });
     let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut packages = host.by_package(&others);
     for name in packages.keys() { host.trace(&format!("{} derived for a build-time run", name)); }

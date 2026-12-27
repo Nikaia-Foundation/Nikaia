@@ -1,0 +1,99 @@
+// **A loop's own handler that runs code handed in keeps its error over the
+// pause** (#5333): a step that throws one of two errors hands the box, which
+// is not `Send`, so it is treated as the box of a call's handler is.
+enum E {
+	Bad,
+}
+
+impl Error for E {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+enum Late {
+	Once,
+}
+
+impl Error for Late {
+	fn message(ref self) -> String {
+		return "late"
+	}
+}
+
+fn t(n: i64) -> i64 throws {
+	if n > 6 {
+		throw E::Bad
+	}
+	return n
+}
+
+struct Steps {
+	at: i64,
+}
+
+impl Iterator for Steps {
+	fn next(mut self) -> i64? throws {
+		self.at += 1
+		if self.at == 2 {
+			throw Late::Once
+		}
+		if self.at == 5 {
+			throw E::Bad
+		}
+		return if self.at < 5 { self.at } else { null }
+	}
+}
+
+fn once(f: fn(i64) -> i64 throws) -> i64 throws {
+	let mut n = 0
+	let steps = Steps { at: 0 }
+	for step in steps {
+		n += step
+	} catch {
+		println(error.message())
+		n = f(2)
+	}
+	return n
+}
+
+fn twice(f: fn(i64) -> i64 throws) -> i64 throws {
+	let mut n = 0
+	let steps = Steps { at: 0 }
+	for step in steps {
+		n += step
+	} catch late {
+		println(late.message())
+		n += f(2)
+		println(f"{f(3)} {late}")
+		continue
+	}
+	return n
+}
+
+fn matched(f: fn(i64) -> i64 throws) -> i64 throws {
+	let mut n = 0
+	let steps = Steps { at: 0 }
+	for step in steps {
+		n += step
+	} catch {
+		println(f(1))
+		match error {
+			Late::Once => {
+				n += f(4)
+				continue
+			},
+			else => {
+				println(f"{f(5)} {error.message()}")
+			},
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	let f: fn(i64) -> i64 throws = t
+	println(once(f))
+	println(twice(f))
+	println(matched(f))
+}

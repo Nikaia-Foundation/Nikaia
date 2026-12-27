@@ -979,6 +979,13 @@ fn node_key(expr: ref Expr) -> i64 sync {
 	return id_of(expr) as i64
 }
 
+/// **Where `whole_arms` holds the parameters of the lambda `node`** (#5218):
+/// below zero, since the lambda may be an arm's body too and an arm's names
+/// lie under that node.
+fn lambda_wholes_key(node: i64) -> i64 sync {
+	return -1 - node
+}
+
 /// The key a pass keeps what a field of `literal` is given under: its value's
 /// [`node_key`], and for the shorthand (`Pair { left }`, Part I 4.1), which has
 /// no node of its own, a negative number no node has, made of the literal and

@@ -106,6 +106,14 @@ pub struct Around {
 	/// The walked file's place among the files `shared` was built of, whose
 	/// own entries do not count for itself; -1 where `shared` is empty.
 	pub shared_at: i64,
+	/// Whether a frame of `shared` answers only what its function writes of
+	/// a value as a whole (`rules_frame_whole`): the search for rules reads a
+	/// field written in the body that writes it (`rules_candidates`).
+	pub shared_whole: bool,
+	/// **The functions whose name a body of this file binds and calls**
+	/// (`frame_shadowed`): such a call runs what the name holds, so the
+	/// readers of both layers answer nothing of a function so named.
+	pub shadowed: collections::BTreeSet[String],
 	pub functions: collections::BTreeMap[String, Vec[bool]],
 	pub changing_methods: collections::BTreeSet[String],
 	/// Of each of `changing_methods`, which arguments it takes `mut`
@@ -738,6 +746,9 @@ fn changes_argument(around: ref Around, method: String, at: i64) -> bool {
 /// The parameters of the free function or the constructor `name`, `true`
 /// where one is `mut` (`Around.functions`), this walk's or the shared ones.
 fn around_function(around: ref Around, name: String) -> Vec[bool]? {
+	if around.shadowed.contains(name) {
+		return null
+	}
 	let own = around.functions.get(name)
 	if own != null {
 		return own?.clone()
@@ -759,6 +770,9 @@ fn around_receiver(around: ref Around, name: String) -> bool {
 
 /// The arguments a call of `key` makes one longer (`Around.lands`).
 fn around_lands(around: ref Around, key: String) -> Vec[i64]? {
+	if around.shadowed.contains(key) {
+		return null
+	}
 	let own = around.lands.get(key)
 	if own != null {
 		return own?.clone()
@@ -769,11 +783,15 @@ fn around_lands(around: ref Around, key: String) -> Vec[i64]? {
 /// The frame of the function `key` (`Around.frames`): this file's own, else
 /// that of the file beside it.
 fn around_frame(around: ref Around, key: String) -> BoundsChanged? {
+	if around.shadowed.contains(key) {
+		return null
+	}
 	let own = around.frames.get(key)
 	if own != null {
 		return own?.clone()
 	}
-	return around.shared.frames.get(key)?.clone()
+	let beside = around.shared.frames.get(key) ?? return null
+	return if around.shared_whole { rules_frame_whole(beside) } else { beside.clone() }
 }
 
 /// The field types of the package (`Around.rule_types`).

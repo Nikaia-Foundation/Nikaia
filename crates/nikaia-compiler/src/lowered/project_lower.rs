@@ -112,14 +112,14 @@ pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bo
     host.open_cache();
     (match host.read_program() { __nikaia_result => __nikaia_result? });
     if host.tree_asked() {
-        match host.infer_program() { __nikaia_result => match __nikaia_result {
-            Ok(_) => {},
-            Err(error) => {
-                let error: std::boxed::Box<dyn std::error::Error> = error.into();
-                (match project_lower_trees(host).await { __nikaia_result => __nikaia_result? });
-                return Err(error.into());
-            },
-        } };
+        match match host.infer_program() { __nikaia_result => match __nikaia_result {
+            Ok(_) => (Some(()), None),
+            Err(error) => (None, Some(error.into())),
+        } } { __nikaia_result => { let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = { __nikaia_result }; if let Some(_) = __nikaia_value { } else {
+            let __nikaia_caught = __nikaia_caught.unwrap();
+            let __nikaia_sent = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::sent(__nikaia_caught); (match project_lower_trees(host).await { __nikaia_result => __nikaia_result? });
+            { let error = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::back(__nikaia_sent); return Err(error.into()) };
+        } } };
         (match project_lower_trees(host).await { __nikaia_result => __nikaia_result? });
     }
     if host.explain_asked() {
@@ -175,14 +175,14 @@ pub(crate) async fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<
     let mut warnings = (match project_lower_check_units(host, &units).await { __nikaia_result => __nikaia_result? }); #[allow(clippy::redundant_locals)] let theirs = theirs;
     let sites = host.par_sites();
     for each in host.pieces_lost() { lost.push(each); }
-    let rust = match host.emit() { __nikaia_result => match __nikaia_result {
-        Ok(value) => value,
-        Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            (match project_lower_walks(host, &units).await { __nikaia_result => __nikaia_result? });
-            return Err(error.into())
-        },
-    } }; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    let rust = match match host.emit() { __nikaia_result => match __nikaia_result {
+        Ok(value) => (Some(value), None),
+        Err(error) => (None, Some(error.into())),
+    } } { __nikaia_result => { let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = { __nikaia_result }; if let Some(value) = __nikaia_value { value } else {
+        let __nikaia_caught = __nikaia_caught.unwrap();
+        let __nikaia_sent = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::sent(__nikaia_caught); (match project_lower_walks(host, &units).await { __nikaia_result => __nikaia_result? });
+        { let error = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::back(__nikaia_sent); return Err(error.into()) }
+    } } }; #[allow(clippy::redundant_locals)] let theirs = theirs;
     (match project_lower_walks(host, &units).await { __nikaia_result => __nikaia_result? });
     let mut ledger = project_lower_published(host.contracts(), &host.published());
     par_iter_column(&mut ledger, &sites);
