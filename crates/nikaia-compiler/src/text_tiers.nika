@@ -12553,6 +12553,7 @@ fn decide_tiers(
 	declared: ref TextDeclared,
 	mut demoted: collections::BTreeSet[String],
 	mut unlent: collections::BTreeSet[String],
+	mut held: Vec[String],
 ) -> collections::BTreeMap[String, Tier] {
 	let mut positions = flows.positions.clone()
 	demoted.extend(flows.demoted.clone())
@@ -12587,6 +12588,9 @@ fn decide_tiers(
 			fixed.insert(word.clone())
 		}
 	}
+	// Those fixed only because both kinds met in them, and the parameters
+	// fixed by them.
+	let mut met: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut changed = true
 	while changed {
 		changed = false
@@ -12669,6 +12673,7 @@ fn decide_tiers(
 				&& !fixed.contains(from)
 				&& mixed(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
 				fixed.insert(from.clone())
+				met.insert(from.clone())
 				changed = true
 			}
 		}
@@ -12685,9 +12690,19 @@ fn decide_tiers(
 			}
 		}
 		// **A parameter whose value leaves through something fixed is fixed**
-		// (ADR-text-representation-v2 D24).
+		// (ADR-text-representation-v2 D24). **Not one only literals reach
+		// where both kinds met** (D29, #3954): the text of its own there may
+		// be this parameter's, taken as owned before it was decided, and it
+		// would then stay owned because of itself. Whether the place holds
+		// text of its own without it is seen once it is static (`held`).
 		for (from, to) in flows.param_into {
 			if fixed.contains(to) && !fixed.contains(from) {
+				if met.contains(to) {
+					if lasting_tier(tier_of_kinds(positions[from]?.clone() ?? no_kinds())) {
+						continue
+					}
+					met.insert(from.clone())
+				}
 				fixed.insert(from.clone())
 				changed = true
 			}
@@ -12830,6 +12845,17 @@ fn decide_tiers(
 	for word in lent {
 		out.insert(word.clone(), Tier::View)
 	}
+	// **A parameter of static text put where text of its own is held** takes
+	// text of its own too, once every position is settled (#3954): its
+	// literals are built where they stand (ADR-text-representation-v2 D29).
+	held.clear()
+	for (from, to) in flows.param_into {
+		if lasting_tier(out[from]?.clone() ?? Tier::Owned)
+			&& !out.contains_key(to)
+			&& !only_read.contains(to) {
+			held.push(from.clone())
+		}
+	}
 	return out
 }
 
@@ -12856,6 +12882,8 @@ fn lent_parameters(
 	// is not lent, but it is no text of its own either, so a parameter handed
 	// back beside it stays lent (ADR-views-v5 D12, #3717): `if c { return a }
 	// return b` with `a` given `"ab"` leaves the caller's `b` usable.
+	// A published parameter is never static (another package may hand it any
+	// text), so it is lent, whatever this package hands it (#3954).
 	let mut statics: collections::BTreeSet[String] = collections::BTreeSet()
 	for (from, _) in flows.lent_into {
 		let given = positions[from]?.clone() ?? no_kinds()
@@ -12863,7 +12891,7 @@ fn lent_parameters(
 		let handed = flows.lent_uses[from] ?? 0
 		let argued = flows.arg_uses[from] ?? 0
 		if named == handed + argued && !flows.changed.contains(from) && !unlent.contains(from) {
-			if lasting_tier(tier_of_kinds(given)) {
+			if lasting_tier(tier_of_kinds(given)) && !a_published_position(from, flows, declared) {
 				statics.insert(from.clone())
 			} else {
 				lent.insert(from.clone())
@@ -13408,6 +13436,8 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		found_reads.push(no_reads())
 		dirty.push(true)
 	}
+	// The static parameters `decide_tiers` finds where text of its own is.
+	let mut held: Vec[String] = []
 	for _ in 0..<16 {
 		let mut u = 0
 		while u < units.len() {
@@ -13427,7 +13457,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		}
 		let demoted_before = walk.demoted.len()
 		let unlent_before = walk.unlent.len()
-		let next = decide_tiers(walk.flows, walk.declared, walk.demoted, walk.unlent)
+		let mut next = decide_tiers(walk.flows, walk.declared, walk.demoted, walk.unlent, held)
 		let linked = same_adopted(walk.flows.adopted, walk.adopted)
 		let keeping = tier_keeping(walk.flows)
 		let kept_into = tier_kept_into(walk.flows)
@@ -13444,7 +13474,11 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 			&& settled
 			&& walk.demoted.len() == demoted_before
 			&& walk.unlent.len() == unlent_before {
-			break
+			if held.is_empty() {
+				break
+			}
+			walk.demoted.extend(held.clone())
+			next = decide_tiers(walk.flows, walk.declared, walk.demoted, walk.unlent, held)
 		}
 		let tiers_moved = changed_tier_words(next, walk.tiers)
 		let mut keeping_moved = changed_words(keeping, walk.keeping)
