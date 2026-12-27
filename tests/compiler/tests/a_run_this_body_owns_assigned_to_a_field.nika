@@ -1,0 +1,10 @@
+// A list this body owns, assigned to a field that views a run, is refused as
+// it is in the literal that makes the struct: `NK1179` (ADR-179 D2, #5061).
+struct Cursor { run: ref Array[i64] }
+
+fn main() throws {
+	let v = [1, 2, 3]
+	let mut at = Cursor { run: v[0..0] }
+	at.run = v
+	println(f"{at.run.len()} {v.len()}")
+}

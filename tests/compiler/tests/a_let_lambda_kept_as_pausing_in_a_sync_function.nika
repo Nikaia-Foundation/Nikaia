@@ -1,0 +1,17 @@
+// A lambda of an untyped `let` that a later field keeps as code that may pause
+// is called as such by its name too (Part I 5.4 C, #5663), and a `sync`
+// function makes no such call: `NK2202`, as where the `let` writes the type.
+struct Held {
+	f: fn(i64) -> i64,
+}
+
+fn made() -> Held sync {
+	let g = fn(x: i64) { x + 1 }
+	let n = g(4)
+	return Held { f: fn(x) { x + n } } if n > 9
+	return Held { f: g }
+}
+
+fn main() throws {
+	println(made().f(1))
+}

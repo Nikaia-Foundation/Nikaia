@@ -141,7 +141,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
         args = vec![FnArg { name: intern("_handed"), ty: comptime_plain("F", &mut *intern), mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
     }
     let t = intern(&walked);
-    #[allow(unused_mut)] let mut nowhere: nikaia_std::func::Kept<dyn ::core::ops::Fn(Stmt) -> Spanned<Stmt> + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |node| { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } }));
+    #[allow(unused_mut)] let mut nowhere = |node: Stmt| -> Spanned<Stmt> { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } };
     let mut handed = returns.clone();
     let mut stmts: Vec<Spanned<Stmt>> = vec![];
     if turn.field == "" {
@@ -262,6 +262,7 @@ pub(crate) fn comptime_constant_as_let(words: &winnow_grammar::InternerContext, 
 }
 
 pub fn comptime_unit_without_its_constants(items: &mut Vec<Spanned<Item>>, source: &[Spanned<Item>], words: &winnow_grammar::InternerContext, bound: &str, known: &mut impl ::core::ops::FnMut(&str) -> Option<BuildValue>, typed: &mut impl ::core::ops::FnMut(&str) -> Option<Ty>, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> bool {
+    comptime_methods_apart(items);
     for item in source.iter() {
         match &item.node {
             Item::Comptime { name, ty: declared, public, .. } => {
@@ -338,6 +339,16 @@ pub(crate) fn comptime_reads_any(words: &winnow_grammar::InternerContext, item: 
 }
 
 pub(crate) fn comptime_names_read(body: &Block, args: &[FnArg], words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let bound = comptime_names_bound(body, args, words);
+    let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
+    comptime_names_called(body, words, &mut called);
+    comptime_methods_called(body, words, &mut called);
+    let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in_block(body, words, &mut named);
+    for name in named.iter() { if called.contains(nikaia_std::index::as_text(&name)) || !bound.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+}
+
+pub(crate) fn comptime_names_bound(body: &Block, args: &[FnArg], words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
     for arg in args.iter() { bound.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
     for block in check_visit_blocks_within(body) {
@@ -349,7 +360,6 @@ pub(crate) fn comptime_names_read(body: &Block, args: &[FnArg], words: &winnow_g
             }
         }
     }
-    let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
     for each in visited_in_block(body) {
         match each {
             Expr::Closure { params, .. } => { comptime_note_bound(params, words, &mut bound); },
@@ -360,24 +370,39 @@ pub(crate) fn comptime_names_read(body: &Block, args: &[FnArg], words: &winnow_g
                     bound.extend(taken);
                 }
             },
+            _ => { },
+        }
+    }
+    bound
+}
+
+#[inline(always)]
+pub(crate) fn comptime_names_called(body: &Block, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    for each in visited_in_block(body) {
+        match each {
             Expr::Call { func: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Variable(_, _)) => {
                 let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Variable(name, _) = __nikaia_box0 else { unreachable!("the guard matched it") }; let name = *name;
-                called.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
-            },
-            Expr::MethodCall { method, .. } => {
-                let method = *method;
-                called.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
-            },
-            Expr::SafeMethod { method, .. } => {
-                let method = *method;
-                called.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+                out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
             },
             _ => { },
         }
     }
-    let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
-    names_in_block(body, words, &mut named);
-    for name in named.iter() { if called.contains(nikaia_std::index::as_text(&name)) || !bound.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+}
+
+pub(crate) fn comptime_methods_called(body: &Block, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    for each in visited_in_block(body) {
+        match each {
+            Expr::MethodCall { method, .. } => {
+                let method = *method;
+                out.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+            },
+            Expr::SafeMethod { method, .. } => {
+                let method = *method;
+                out.insert(nikaia_std::block::Text::from(words.resolve(method).to_string()));
+            },
+            _ => { },
+        }
+    }
 }
 
 pub(crate) fn comptime_note_bound(names: &[winnow_grammar::Symbol], words: &winnow_grammar::InternerContext, bound: &mut collections::BTreeSet<String>) {
@@ -433,11 +458,57 @@ pub struct ComptimePiece {
     pub owner: String,
     pub reads: collections::BTreeSet<String>,
     pub import: bool,
+    pub holds: Vec<String>,
+    pub through: String,
+    pub sure: collections::BTreeSet<String>,
+    pub called: collections::BTreeSet<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ComptimePiece {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.import)
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.import) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.sure) + nikaia_std::__nikaia_deep_size!(self.called)
+    }
+}
+
+pub fn comptime_methods_apart(items: &mut Vec<Spanned<Item>>) {
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { comptime_has_method_apart(&item.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+    let mut out: Vec<Spanned<Item>> = vec![];
+    for item in items.drain(..) {
+        if !comptime_has_method_apart(&item.node) {
+            out.push(item);
+            continue;
+        }
+        match item.node {
+            Item::Impl { trait_name, target, ref methods, words: said, bounds, trait_args, generics, types } => {
+                let mut left: Vec<Spanned<Item>> = vec![];
+                out.reserve(methods.iter().size_hint().0); for method in methods.iter() {
+                    if !comptime_holds_own(&method.node) {
+                        left.push(method.clone());
+                        continue;
+                    }
+                    let node = Item::Impl { trait_name: None, target: target.clone(), methods: vec![method.clone()], words: said.copy_owned(), bounds: bounds.copy_owned(), trait_args: trait_args.copy_owned(), generics: generics.copy_owned(), types: vec![] };
+                    out.push(Spanned { node, span: item.span, doc: None, attributes: vec![] });
+                }
+                let node = Item::Impl { trait_name, target, methods: left, words: said, bounds, trait_args, generics, types };
+                out.push(Spanned { node, span: item.span, doc: item.doc, attributes: item.attributes });
+            },
+            _ => { },
+        }
+    }
+    items.extend(out);
+}
+
+pub(crate) fn comptime_has_method_apart(item: &Item) -> bool {
+    match item {
+        Item::Impl { trait_name: None, methods, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| { comptime_holds_own(&method.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
+pub(crate) fn comptime_holds_own(item: &Item) -> bool {
+    match item {
+        Item::Fn { body, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_blocks_within(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |block| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |stmt| { matches!(stmt.node, Stmt::Comptime { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
     }
 }
 
@@ -450,11 +521,28 @@ pub fn comptime_pieces(items: &[Spanned<Item>], words: &winnow_grammar::Interner
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn comptime_reach_kept(pieces: &[Vec<ComptimePiece>]) -> Vec<Vec<bool>> {
+    let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
+    roots.insert(nikaia_std::block::Text::from(VALUE_FN.to_string()));
+    roots.insert(String::from("main"));
+    comptime_reach_from(pieces, &roots)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn comptime_reach_of_grammar(pieces: &[Vec<ComptimePiece>], named: String) -> Vec<Vec<bool>> {
+    let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
+    comptime_reach_word(named, &mut roots);
+    comptime_reach_from(pieces, &roots)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn comptime_reach_from(pieces: &[Vec<ComptimePiece>], roots: &collections::BTreeSet<String>) -> Vec<Vec<bool>> {
     let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in pieces.iter() { for piece in unit.iter() { for name in piece.names.iter() { declared.insert(nikaia_std::block::Text::from(name.to_string())); } } }
-    let mut reached: collections::BTreeSet<nikaia_std::either_text::EitherText<'_>> = collections::BTreeSet::new();
-    reached.insert(VALUE_FN.into_either());
-    reached.insert("main".into_either());
+    let mut reached: collections::BTreeSet<String> = roots.copy_owned();
+    let mut sure: collections::BTreeSet<String> = roots.copy_owned();
+    let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut kept: Vec<Vec<bool>> = vec![];
     kept.reserve(pieces.iter().size_hint().0); for unit in pieces.iter() {
         let mut marks: Vec<bool> = vec![];
@@ -472,10 +560,13 @@ pub fn comptime_reach_kept(pieces: &[Vec<ComptimePiece>]) -> Vec<Vec<bool>> {
                     false => reached.contains(nikaia_std::index::as_text(&piece.owner)) || !declared.contains(nikaia_std::index::as_text(&piece.owner)),
                     true => piece.names.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match piece.names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { reached.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
                 };
-                if reaches {
+                let by_name = piece.holds.is_empty() || !piece.through.is_empty() && !declared.contains(nikaia_std::index::as_text(&piece.through)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match piece.holds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { sure.contains(nikaia_std::index::as_text(&name)) || !piece.owner.is_empty() && called.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                if reaches && by_name {
                     { let __nikaia_stored = true; ((*unsafe { nikaia_std::proven::slot(&mut kept, (at) as usize) }))[(piece_at) as usize] = __nikaia_stored; }
                     grew = true;
-                    for name in piece.reads.iter() { reached.insert(nikaia_std::block::Text::from(name.to_string()).into_either()); }
+                    for name in piece.reads.iter() { reached.insert(nikaia_std::block::Text::from(name.to_string())); }
+                    for name in piece.sure.iter() { sure.insert(nikaia_std::block::Text::from(name.to_string())); }
+                    for name in piece.called.iter() { called.insert(nikaia_std::block::Text::from(name.to_string())); }
                 }
             }
         }
@@ -498,6 +589,10 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
     let mut owner: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut reads: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut import = false;
+    #[allow(unused_mut)] let mut holds: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
+    let mut through: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut holds = holds;
+    let mut sure: Option<collections::BTreeSet<String>> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut holds = holds;
+    let mut called: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names; #[allow(unused_mut, clippy::redundant_locals)] let mut holds = holds;
     comptime_reach_attributes(words, &item.attributes, &mut reads);
     match &item.node {
         Item::Fn { name, .. } => {
@@ -506,7 +601,11 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
                 None => { },
                 Some(name) => { names.push(nikaia_std::block::Text::from(words.resolve(name).to_string())); },
             }
+            if name.is_some() && comptime_holds_own(&item.node) { holds.push(a_symbols_text(words, std::convert::identity(name))); }
+            let mut certain = reads.copy_owned();
             comptime_reach_fn(words, &item.node, &mut reads);
+            comptime_reach_fn_surely(words, &item.node, &mut certain, &mut called);
+            sure = Some(certain);
         },
         Item::Enum { name, variants, .. } => {
             let name = *name;
@@ -535,10 +634,26 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             comptime_reach_type(words, target, &mut reads);
             comptime_reach_generics(words, generics, &mut reads);
             comptime_reach_generics(words, bounds, &mut reads);
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| { comptime_holds_own(&method.node) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, .. } => { let name = *name; holds.push(a_symbols_text(words, name)); },
+                        _ => { },
+                    }
+                }
+                if trait_name.is_some() {
+                    through = a_symbols_text(words, std::convert::identity(trait_name));
+                    holds.push(nikaia_std::block::Text::from(through.to_string()));
+                }
+            }
+            let mut certain = reads.copy_owned();
             for method in methods.iter() {
                 comptime_reach_attributes(words, &method.attributes, &mut reads);
+                comptime_reach_attributes(words, &method.attributes, &mut certain);
                 comptime_reach_fn(words, &method.node, &mut reads);
+                comptime_reach_fn_surely(words, &method.node, &mut certain, &mut called);
             }
+            sure = Some(certain);
         },
         Item::Trait { name, methods, .. } => {
             let name = *name;
@@ -562,6 +677,9 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
         },
         Item::Grammar(def) => {
             names.push(nikaia_std::block::Text::from(words.resolve(def.name).to_string()));
+            let mut certain = reads.copy_owned();
+            comptime_reach_grammar_surely(words, def, &mut certain, &mut called);
+            sure = Some(certain);
             names.reserve(def.rules.iter().size_hint().0); for rule in def.rules.iter() {
                 names.push(nikaia_std::block::Text::from(words.resolve(rule.name).to_string()));
                 comptime_reach_maybe_type(words, (rule.ret_type).as_ref(), &mut reads);
@@ -594,7 +712,7 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             }
         },
     }
-    ComptimePiece { names, owner, reads, import }
+    ComptimePiece { names, owner, sure: nikaia_std::index::or(sure, || reads.copy_owned().into()), reads, import, holds, through, called }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -697,6 +815,80 @@ pub(crate) fn comptime_reach_fn(words: &winnow_grammar::InternerContext, item: &
             comptime_reach_block(words, body, out);
         },
         _ => { },
+    }
+}
+
+pub(crate) fn comptime_reach_fn_surely(words: &winnow_grammar::InternerContext, item: &Item, out: &mut collections::BTreeSet<String>, called: &mut collections::BTreeSet<String>) {
+    match item {
+        Item::Fn { generics, args, config, ret_type, body, .. } => {
+            comptime_reach_generics(words, generics, out);
+            comptime_reach_args(words, args, out);
+            comptime_reach_config(words, config, out);
+            comptime_reach_maybe_type(words, (ret_type).as_ref(), out);
+            let bound = comptime_names_bound(body, args, words);
+            comptime_reach_body_surely(words, body, &bound, out);
+            comptime_methods_called(body, words, called);
+        },
+        _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn comptime_reach_body_surely(words: &winnow_grammar::InternerContext, body: &Block, bound: &collections::BTreeSet<String>, out: &mut collections::BTreeSet<String>) {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    comptime_reach_block(words, body, &mut read);
+    for name in read.iter() { if !bound.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    comptime_names_called(body, words, out);
+}
+
+#[inline(always)]
+pub(crate) fn comptime_reach_grammar_surely(words: &winnow_grammar::InternerContext, def: &GrammarDef, out: &mut collections::BTreeSet<String>, called: &mut collections::BTreeSet<String>) {
+    let own: collections::BTreeSet<String> = def.rules.iter().map(move |rule| { nikaia_std::block::Text::from(words.resolve(rule.name).to_string()) }).collect();
+    for rule in def.rules.iter() {
+        comptime_reach_maybe_type(words, (rule.ret_type).as_ref(), out);
+        comptime_reach_args(words, &rule.args, out);
+        comptime_reach_config(words, &rule.config, out);
+        comptime_reach_generics(words, &rule.generics, out);
+        for alt in rule.alts.iter() {
+            let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+            comptime_reach_rule_pattern(words, &alt.pattern.node, &mut read);
+            for name in read.iter() { if !own.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
+            match &alt.action {
+                None => { },
+                Some(action) => {
+                    let mut bound = comptime_names_bound(action, &rule.args, words);
+                    comptime_rule_binds(words, &alt.pattern.node, &mut bound);
+                    comptime_reach_body_surely(words, action, &bound, out);
+                    comptime_methods_called(action, words, called);
+                },
+            }
+        }
+    }
+}
+
+pub(crate) fn comptime_rule_binds(words: &winnow_grammar::InternerContext, pattern: &Pattern, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
+    match pattern {
+        Pattern::Seq(parts) => { for part in parts.iter() { comptime_rule_binds(words, &part.node, out); } },
+        Pattern::Choice(parts) => { for part in parts.iter() { comptime_rule_binds(words, &part.node, out); } },
+        Pattern::Bind { name, pat } => {
+            let pat = nikaia_std::boxed::open(pat); let name = *name;
+            out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            break '__nikaia_again &pat.node;
+        },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -1568,7 +1760,7 @@ pub const COMPTIME_VALUE_DIR: &str = "comptime-value";
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bound: &str, value: &Expr, ty: &Ty, known: &mut dyn ::core::ops::FnMut(&str) -> Option<BuildValue>, typed: &mut dyn ::core::ops::FnMut(&str) -> Option<Ty>, answered: &mut String) -> CheckComputed {
-    #[allow(unused_mut)] let mut not_here: nikaia_std::func::Kept<dyn ::core::ops::Fn(&str) -> CheckComputed + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |why| { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) }));
+    #[allow(unused_mut)] let mut not_here = |why: &str| -> CheckComputed { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) };
     let keyed = comptime_remembered_as(host, here, bound, value, &mut &mut *known);
     match host.remembered(here, &keyed, value, ty) {
         None => { },

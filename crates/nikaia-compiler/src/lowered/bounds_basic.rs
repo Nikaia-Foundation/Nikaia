@@ -277,6 +277,7 @@ pub(crate) enum Seek {
     LengthChanged(String),
     ElementsChanged(String),
     Rebound(String),
+    BoundAnew(String),
     Patterned(String),
     ReboundAny(collections::BTreeSet<String>),
     GivenToMut(String),
@@ -288,7 +289,7 @@ pub(crate) enum Seek {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Seek {
     fn heap(&self) -> usize {
-        match self { Self::LengthChanged(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ElementsChanged(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Rebound(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Patterned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ReboundAny(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::GivenToMut(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Mentioned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ValuesRead(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unvisited(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Caught => 0 }
+        match self { Self::LengthChanged(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ElementsChanged(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Rebound(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::BoundAnew(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Patterned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ReboundAny(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::GivenToMut(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Mentioned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::ValuesRead(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unvisited(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Caught => 0 }
     }
 }
 
@@ -543,6 +544,12 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
             Stmt::For { handler, .. } => handler.is_some() && name == "error",
             _ => false,
         },
+        Seek::BoundAnew(wanted) => match stmt {
+            Stmt::Let { names, .. } => any_symbol(names, wanted, words),
+            Stmt::Comptime { name, .. } => { let name = *name; words.resolve(name) == wanted },
+            Stmt::For { bindings, caught, .. } => { let caught = *caught; any_symbol(bindings, wanted, words) || any_symbol(&caught_names((caught).as_ref()), wanted, words) },
+            _ => false,
+        },
         Seek::ReboundAny(wanted) => match stmt {
             Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
             Stmt::Comptime { name, .. } => { let name = *name; wanted.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
@@ -596,7 +603,7 @@ pub(crate) fn expression_says(expr: &Expr, seek: &Seek, words: &winnow_grammar::
             Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); seek_expr(body, &Seek::Mentioned(path_root(list)), words) },
             _ => false,
         },
-        Seek::Rebound(name) => match expr {
+        Seek::Rebound(name) | Seek::BoundAnew(name) => match expr {
             Expr::Closure { params, .. } => any_symbol(params, name, words),
             _ => false,
         },

@@ -1,0 +1,14 @@
+// Changing a list in place while a list literal of views still points into it
+// is refused (#4984, ADR-views-v5 D9).
+struct P { n: String }
+
+fn mk(s: String) -> P {
+	return P { n: f"{s}1" }
+}
+
+fn main() throws {
+	let mut own = [mk("a"), mk("b")]
+	let views: Vec[ref P] = [own[0]]
+	own.push(mk("c"))
+	println(views[0].n)
+}

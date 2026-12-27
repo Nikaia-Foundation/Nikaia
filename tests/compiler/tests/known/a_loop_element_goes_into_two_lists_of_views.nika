@@ -1,0 +1,15 @@
+// Known defect: A loop element pushed into two lists of views is refused at the second (NK2105) (#5295)
+
+struct P { n: String }
+
+fn main() throws {
+	let own = [P { n: "a" }, P { n: "b" }]
+	let mut one: Vec[ref P] = []
+	let mut two: Vec[ref P] = []
+	for p in own {
+		one.push(p)
+		two.push(p)
+	}
+	println(one[0].n)
+	println(two[1].n)
+}

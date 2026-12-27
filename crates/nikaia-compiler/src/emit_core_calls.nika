@@ -2707,7 +2707,7 @@ impl EmitState {
 				}
 				// **A failure of a plain call waits too** (D21, #3440).
 				out.push(emit_async_settle(walk))
-				self.emit_call_leaves(walk, out, host, scope, opened, 1, false)
+				self.emit_call_leaves(walk, out, host, scope, opened, 1)
 			}
 		out.push(result_close)
 	}
@@ -2788,8 +2788,6 @@ impl EmitState {
 	/// `Send` across the second pause. An arm of a `match` is where it ends
 	/// instead, while the temporaries the call lent its arguments from live on
 	/// to the end of the statement, for a result that is a view of them.
-	/// `headed` says a struct literal stands at the head of the call, which
-	/// Rust wants in brackets there (`emit_flow_struct_headed`).
 	fn emit_call_leaves[H: EmitHost](
 		ref self,
 		walk: ref EmitWalk,
@@ -2798,16 +2796,12 @@ impl EmitState {
 		scope: ref EmitScope,
 		opened: i64,
 		layers: i64,
-		headed: bool,
 	) {
 		let leaves = "?".repeat(layers)
 		if scope.channel == "std::boxed::Box<dyn std::error::Error>"
 			&& walk.async_pausing
 			&& host.overlaps_user_code() {
-			out.insert_at(opened, if headed { "(match (" } else { "(match " })
-			if headed {
-				out.push(")")
-			}
+			out.insert_at(opened, "(match ")
 			out.push(f" {{ __nikaia_result => __nikaia_result{leaves} }})")
 		} else {
 			out.push(leaves)
@@ -2900,7 +2894,7 @@ impl EmitState {
 				if fails && flow.can_throw && !flow.caught {
 					out.push(self.box_into_channel(world, scope))
 					out.push(emit_async_settle(walk))
-					self.emit_call_leaves(walk, out, host, scope, opened, 1, false)
+					self.emit_call_leaves(walk, out, host, scope, opened, 1)
 				}
 				return true
 			},
@@ -3169,10 +3163,13 @@ impl EmitState {
 				let owner = emit_text(world, segments[segments.len() - 2])
 				let variant = emit_text(world, segments[segments.len() - 1])
 				let mut mask: Vec[bool] = []
+				let mut constant: Vec[bool] = []
 				let mut any = false
 				for at in 0..<args.len() {
-					let boxed = self.is_boxed(owner, boxed_member(variant, at, ""))
+					let member = boxed_member(variant, at, "")
+					let boxed = self.is_boxed(owner, member)
 					mask.push(boxed)
+					constant.push(self.is_constant_box(owner, member))
 					if boxed {
 						any = true
 					}
@@ -3189,6 +3186,7 @@ impl EmitState {
 					return false
 				}
 				walk.boxed_args = mask
+				walk.constant_args = constant
 				walk.boxed_placed = self.facts.placed_in_block.contains(node_key(func))
 				walk.boxed_turned = self.facts.placed_in_turn.contains(node_key(func))
 				let mut counts: Vec[Count] = []
@@ -3209,6 +3207,7 @@ impl EmitState {
 				out.push("(")
 				self.emit_core_args(world, walk, out, host, variant, args, [], depth, flow, scope)
 				walk.boxed_args = null
+				walk.constant_args = null
 				walk.boxed_placed = false
 				walk.boxed_turned = false
 				walk.variant_counts = null
@@ -5934,15 +5933,7 @@ impl EmitState {
 				out.push(self.box_into_channel(world, scope))
 			}
 			out.push(emit_async_settle(walk))
-			self.emit_call_leaves(
-				walk,
-				out,
-				host,
-				scope,
-				opened,
-				1,
-				emit_flow_struct_headed_on(receiver),
-			)
+			self.emit_call_leaves(walk, out, host, scope, opened, 1)
 		}
 		// **A length that can fail is already an `i64`** (`fs::File::len`, #546):
 		// it is the system's answer, read by `std` and converted there, and a cast
@@ -6054,15 +6045,7 @@ impl EmitState {
 			}
 		} else if !flow.caught && flow.can_throw {
 			out.push(emit_async_settle(walk))
-			self.emit_call_leaves(
-				walk,
-				out,
-				host,
-				scope,
-				opened,
-				layers,
-				emit_flow_struct_headed(walked),
-			)
+			self.emit_call_leaves(walk, out, host, scope, opened, layers)
 		}
 		return true
 	}
@@ -6266,6 +6249,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6286,6 +6270,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6317,6 +6302,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6367,6 +6353,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6395,6 +6382,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6429,6 +6417,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6461,15 +6450,7 @@ impl EmitState {
 		out.push(emit_async_pause(walk))
 		if !plain && flow.can_throw && !flow.caught && self.method_can_fail(on_node) {
 			out.push(emit_async_settle(walk))
-			self.emit_call_leaves(
-				walk,
-				out,
-				host,
-				scope,
-				opened,
-				1,
-				emit_flow_struct_headed_on(receiver),
-			)
+			self.emit_call_leaves(walk, out, host, scope, opened, 1)
 		}
 		return true
 	}
@@ -6677,6 +6658,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6703,6 +6685,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6744,6 +6727,7 @@ impl EmitState {
 								given[0],
 								0,
 								[],
+								[],
 								"new",
 								[],
 								[],
@@ -6771,6 +6755,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6790,6 +6775,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6827,6 +6813,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6848,6 +6835,7 @@ impl EmitState {
 				each.1,
 				each.0,
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -7026,6 +7014,7 @@ impl EmitState {
 					count,
 					0,
 					[],
+					[],
 					"new",
 					[],
 					[],
@@ -7049,6 +7038,7 @@ impl EmitState {
 					list_callee,
 					count,
 					0,
+					[],
 					[],
 					"new",
 					[],
@@ -7218,6 +7208,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -7250,6 +7241,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -7271,6 +7263,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -7290,6 +7283,7 @@ impl EmitState {
 							callee,
 							args[0],
 							0,
+							[],
 							[],
 							"new",
 							[],
@@ -7489,6 +7483,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7509,6 +7504,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -7584,15 +7580,7 @@ impl EmitState {
 		out.push(emit_async_pause(walk))
 		if flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
-			self.emit_call_leaves(
-				walk,
-				out,
-				host,
-				scope,
-				opened,
-				1,
-				emit_flow_struct_headed(on),
-			)
+			self.emit_call_leaves(walk, out, host, scope, opened, 1)
 		}
 		return true
 	}
@@ -7638,6 +7626,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7668,6 +7657,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7695,6 +7685,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -7754,6 +7745,7 @@ impl EmitState {
 			args[0],
 			0,
 			[],
+			[],
 			"new",
 			[],
 			[],
@@ -7809,6 +7801,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7839,6 +7832,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7867,6 +7861,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -8688,6 +8683,7 @@ impl EmitState {
 					args[0],
 					0,
 					[],
+					[],
 					"new",
 					[],
 					[],
@@ -8744,6 +8740,7 @@ impl EmitState {
 					args[0],
 					0,
 					[],
+					[],
 					"new",
 					[],
 					[],
@@ -8782,6 +8779,7 @@ impl EmitState {
 					callee,
 					args[0],
 					0,
+					[],
 					[],
 					"new",
 					[],
@@ -8987,6 +8985,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -9037,6 +9036,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -9079,6 +9079,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -9110,6 +9111,7 @@ impl EmitState {
 							callee,
 							args[0],
 							0,
+							[],
 							[],
 							"new",
 							[],

@@ -1,0 +1,72 @@
+// The `Shared` a kept value holds gets the atomic count however the value
+// reaches the keep (#5447): from a call, in an optional field, as a call's
+// argument, or assigned again after its first put.
+struct Tree {
+	name: String,
+	n: Shared[i64],
+}
+
+struct Maybe {
+	name: String,
+	n: Shared[i64]?,
+}
+
+struct View {
+	of: ref Tree,
+}
+
+struct Perhaps {
+	of: ref Maybe,
+}
+
+fn made(name: String) -> Tree {
+	return Tree { name: name.clone(), n: Shared(2) }
+}
+
+fn view(of: ref Tree) -> View {
+	return View { of: of }
+}
+
+fn called() -> String {
+	let first = made("a")
+	let mut held = View { of: first }
+	if held.of.name == "a" {
+		let t = made("called")
+		held = View { of: t }
+	}
+	return held.of.name.clone()
+}
+
+fn optional() -> String {
+	let first = Maybe { name: "a", n: null }
+	let mut held = Perhaps { of: first }
+	if held.of.name == "a" {
+		let t = Maybe { name: "optional", n: Shared(2) }
+		held = Perhaps { of: t }
+	}
+	return held.of.name.clone()
+}
+
+fn argument() -> String {
+	let held = view(Tree { name: "argument", n: Shared(2) })
+	return held.of.name.clone()
+}
+
+fn again() -> String {
+	let first = Tree { name: "a", n: Shared(1) }
+	let mut held = View { of: first }
+	if held.of.name == "a" {
+		let mut t = Tree { name: "b", n: Shared(2) }
+		held = View { of: t }
+		t = Tree { name: "again", n: Shared(3) }
+		held = View { of: t }
+	}
+	return held.of.name.clone()
+}
+
+fn main() throws {
+	println(called())
+	println(optional())
+	println(argument())
+	println(again())
+}

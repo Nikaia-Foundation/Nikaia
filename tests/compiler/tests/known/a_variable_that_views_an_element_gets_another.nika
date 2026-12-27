@@ -1,0 +1,11 @@
+// Known defect: A `let mut` that views one element of a list and is then given another is an internal compiler error (NK1343) (#5293)
+
+struct P { n: String }
+
+fn main() throws {
+	let own = [P { n: "a" }, P { n: "b" }]
+	let mut v = own[0]
+	println(v.n)
+	v = own[1]
+	println(v.n)
+}

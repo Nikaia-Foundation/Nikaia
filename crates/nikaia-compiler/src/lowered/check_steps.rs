@@ -405,7 +405,7 @@ impl CheckWalks {
                 },
                 Some(own) => (own.start as i64, own.end as i64),
             };
-            steps.push(CheckProof { start: start, end: end, ..step });
+            steps.push(CheckProof { start, end, ..step });
         }
         pass.steps = steps;
         pass.visits.clear();

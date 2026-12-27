@@ -1,0 +1,13 @@
+// `text.bytes` points into `text`, so a field that is changed cannot take the
+// text over while the bytes are still read (ADR-views-v5 D9, #4866).
+
+struct Named { text: String }
+
+fn main() throws {
+	let text = f"ab{1}"
+	let v = text.bytes
+	let mut n = Named { text: text }
+	n.text.push_str("c")
+	println(v.len())
+	println(n.text)
+}

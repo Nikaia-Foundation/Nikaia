@@ -1,0 +1,91 @@
+// **A `with` lends a value into a `ref` field as a struct literal does**
+// (#4865, ADR-118 D1, ADR-views-v5 D5): a local, a view, a `ref T?` field, by
+// name alone; a local whose view is handed back lives in the caller's keep
+// (D9), and a field written anew no longer views what the base's did.
+
+struct Tree {
+	n: i64,
+}
+
+struct Seen {
+	tree: ref Tree,
+	n: i64,
+}
+
+struct Pair {
+	a: ref Tree,
+	b: ref Tree,
+}
+
+struct Maybe {
+	tree: ref Tree?,
+	n: i64,
+}
+
+fn of_a_view(seen: Seen, tree: ref Tree) -> i64 {
+	let other = seen with { tree: tree }
+	return other.tree.n + tree.n
+}
+
+fn handed_back(seen: Seen) -> Seen {
+	let tree = Tree { n: 3 }
+	return seen with { tree: tree }
+}
+
+fn by_a_name(seen: Seen) -> Seen {
+	let tree = Tree { n: 4 }
+	let other = seen with { tree }
+	return other
+}
+
+fn the_base(n: i64) -> Seen {
+	let tree = Tree { n: 5 }
+	let seen = Seen { tree: tree, n: 1 }
+	return seen with { n: n }
+}
+
+fn two_locals() -> Pair {
+	let a = Tree { n: 6 }
+	let b = Tree { n: 7 }
+	return Pair { a, b }
+}
+
+fn written_anew() throws {
+	let mut a = Tree { n: 1 }
+	let b = Tree { n: 8 }
+	let c = Tree { n: 9 }
+	let pair = Pair { a: a, b: b }
+	let other = pair with { a: c }
+	a.n = 2
+	println(other.a.n + other.b.n + a.n)
+}
+
+fn assigned() throws {
+	let first = Tree { n: 1 }
+	let b = Tree { n: 10 }
+	let mut seen = Seen { tree: first, n: 1 }
+	if first.n == 1 {
+		seen = seen with { tree: b }
+	}
+	println(seen.tree.n)
+}
+
+fn main() throws {
+	let first = Tree { n: 1 }
+	let tree = Tree { n: 2 }
+	let seen = Seen { tree: first, n: 1 }
+	let other = seen with { tree }
+	println(other.tree.n)
+	println(tree.n)
+	let none = Maybe { tree: null, n: 1 }
+	let some = none with { tree: tree }
+	println(some.tree?.n ?? 0)
+	println(of_a_view(Seen { tree: first, n: 1 }, tree))
+	println(handed_back(Seen { tree: first, n: 1 }).tree.n)
+	println(by_a_name(Seen { tree: first, n: 1 }).tree.n)
+	println(the_base(2).tree.n)
+	let pair = two_locals()
+	println(pair.a.n + pair.b.n)
+	written_anew()
+	assigned()
+}

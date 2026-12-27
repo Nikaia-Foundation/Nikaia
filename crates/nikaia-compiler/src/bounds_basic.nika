@@ -419,6 +419,8 @@ enum Seek {
 	ElementsChanged(String),
 	/// A `let`, `comptime`, loop, assignment or lambda parameter of the name.
 	Rebound(String),
+	/// The same without an assignment, which leaves the name its type (#5663).
+	BoundAnew(String),
 	/// The name bound by a `match` arm's pattern or a `select`'s, or the
 	/// `error` of a `catch`: with `Rebound`, every way to bind it again.
 	Patterned(String),
@@ -874,6 +876,13 @@ fn statement_says(
 			Stmt::For { handler, .. } => handler != null && name == "error",
 			else => false,
 		},
+		Seek::BoundAnew(wanted) => match stmt {
+			Stmt::Let { names, .. } => any_symbol(names, wanted, words),
+			Stmt::Comptime { name, .. } => words.resolve(name) == wanted,
+			Stmt::For { bindings, caught, .. } => any_symbol(bindings, wanted, words)
+				|| any_symbol(caught_names(caught), wanted, words),
+			else => false,
+		},
 		Seek::ReboundAny(wanted) => match stmt {
 			Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
 			Stmt::Comptime { name, .. } => wanted.contains(words.resolve(name)),
@@ -959,7 +968,7 @@ fn expression_says(
 			Expr::Spawn { body, .. } => seek_expr(body, Seek::Mentioned(path_root(list)), words),
 			else => false,
 		},
-		Seek::Rebound(name) => match expr {
+		Seek::Rebound(name) | Seek::BoundAnew(name) => match expr {
 			Expr::Closure { params, .. } => any_symbol(params, name, words),
 			else => false,
 		},

@@ -9,6 +9,7 @@ pub trait EmitHost {
     fn ty_named(&self, walk: &mut EmitWalk, ty: &Type) -> Result<String, std::boxed::Box<dyn std::error::Error>>;
     fn given_up_unmuted(&self, at: i64) -> bool;
     fn given_up_rebound(&self, at: i64) -> Option<bool>;
+    fn given_up_renamed(&self, at: i64) -> Option<i64>;
     fn order_of(&self, block: &Block) -> Vec<i64>;
     fn overlaps_user_code(&self) -> bool;
     fn crossings_are_possible(&self) -> bool;

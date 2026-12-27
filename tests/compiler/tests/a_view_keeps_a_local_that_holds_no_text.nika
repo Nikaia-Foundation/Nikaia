@@ -1,0 +1,59 @@
+// **What a local holds does not decide whether a view keeps it**
+// (ADR-tether-v1 D9, #5140): a struct of numbers, one inside another and an
+// `enum` stay for the variable outside, by a literal and by a call.
+
+struct Point {
+	x: i64,
+}
+
+struct Leaf {
+	text: String,
+}
+
+struct Tree {
+	leaf: Leaf,
+}
+
+enum Shape {
+	Dot(i64),
+	Empty,
+}
+
+struct Seen {
+	point: ref Point,
+	tree: ref Tree,
+	shape: ref Shape,
+}
+
+struct At {
+	point: ref Point,
+}
+
+fn at(point: ref Point) -> At {
+	return At { point: point }
+}
+
+fn point(x: i64) -> Point {
+	return Point { x: x }
+}
+
+fn main() throws {
+	let p = Point { x: 1 }
+	let t = Tree { leaf: Leaf { text: f"a{1}" } }
+	let s = Shape::Empty
+	let mut seen = Seen { point: p, tree: t, shape: s }
+	let mut place = at(p)
+	if seen.point.x == 1 {
+		let q = point(2)
+		let u = Tree { leaf: Leaf { text: f"b{2}" } }
+		let d = Shape::Dot(3)
+		seen = Seen { point: q, tree: u, shape: d }
+		let r = Point { x: 4 }
+		place = at(r)
+	}
+	let dot = match seen.shape {
+		Shape::Dot(n) => n,
+		Shape::Empty => 0,
+	}
+	println(f"{seen.point.x} {seen.tree.leaf.text} {dot} {place.point.x}")
+}
