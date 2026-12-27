@@ -8,6 +8,12 @@ pub enum Callee {
     Method,
     Opaque(Option<String>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Callee {
+    fn heap(&self) -> usize {
+        match self { Self::Own(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Library { key, never_pauses } => nikaia_std::__nikaia_deep_size!(*key) + nikaia_std::__nikaia_deep_size!(*never_pauses), Self::Method => 0, Self::Opaque(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub fn callee_of(names: &winnow_grammar::InternerContext, expr: &Expr, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
     let name = match expr {
@@ -168,11 +174,21 @@ pub(crate) fn step_named(names: &winnow_grammar::InternerContext, value: &Expr) 
 }
 
 pub(crate) fn called_name(names: &winnow_grammar::InternerContext, func: &Expr) -> Option<String> {
+    let mut func = func;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
         Expr::Variable(symbol, _) => { let symbol = *symbol; Some(nikaia_std::block::Text::from(names.resolve(symbol).to_string())) },
         Expr::Path(segments, _) => Some(written_path(names, segments)),
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); called_name(names, base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            func = __nikaia_next;
+        }
     }
 }
 

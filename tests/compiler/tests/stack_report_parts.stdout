@@ -1,0 +1,24 @@
+main.nika:13: A `Holder::get`: not recursive
+main.nika:19: A `inner`: not recursive
+main.nika:26: D `unwrapped`: linear: each way round goes into a part of `term`, a `Term`
+main.nika:32: A `inner_or_new`: not recursive
+main.nika:39: E `unwrapped_or_new`: no measure found
+main.nika:44: E `got`: no measure found
+main.nika:48: E `got_node`: no measure found
+main.nika:54: D `listed`: linear: each way round goes a struct or a variant deeper into `terms`, a `Vec`
+main.nika:67: E `relisted`: no measure found
+main.nika:76: E `listed_beside`: no measure found
+main.nika:87: D `paired`: linear: each way round goes a struct or a variant deeper into `pair`, a `tuple`
+main.nika:93: E `refilled`: no measure found
+main.nika:104: E `onward`: no measure found
+main.nika:109: D `tables`: linear: each way round goes into a part of `table`, a `Table`
+main.nika:118: D `counted`: linear: each way round goes into a part of `value`, or keeps it and goes into a part of its type `T`
+main.nika:145: D `upward`: linear: each way round makes `512 - n` smaller, at most 514 calls deep
+main.nika:151: D `upward_from`: linear: each way round makes `64 - n` smaller
+main.nika:157: D `downward`: linear: each way round makes `n - (-8)` smaller, at most 26 calls deep, with `downward_too`
+main.nika:162: D `downward_too`: linear: each way round makes `n - (-8)` smaller, at most 26 calls deep, with `downward`
+main.nika:168: E `upward_past`: no measure found
+main.nika:173: A `main`: not recursive
+stack: A 4 B 0 C 0 D 9 E 8 of 21 functions
+stack: of E, 8 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

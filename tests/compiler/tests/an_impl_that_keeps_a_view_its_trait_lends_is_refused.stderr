@@ -1,0 +1,17 @@
+error[NK1264]: `Last::put` keeps `e`, which `Sink::put` lends.
+   --> tests/an_impl_that_keeps_a_view_its_trait_lends_is_refused.nika:17:19
+    |
+ 17 | 	fn put(mut self, e: ref E) {
+    |                   ^^^^^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait hands over a view that may end with the call.
+    = help: Write `keep e` in `Sink::put` and here, or store a copy with `.clone()`.
+error[NK1264]: `Last::hold` keeps `held`, which `Sink::hold` lends.
+   --> tests/an_impl_that_keeps_a_view_its_trait_lends_is_refused.nika:21:20
+    |
+ 21 | 	fn hold(mut self, held: Held) {
+    |                    ^^^^^^^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait hands over a view that may end with the call.
+    = help: Write `keep held` in `Sink::hold` and here, or store a copy with `.clone()`.
+2 type errors

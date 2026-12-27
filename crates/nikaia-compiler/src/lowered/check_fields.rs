@@ -79,7 +79,7 @@ impl CheckState {
     pub(crate) fn a_safe_reach(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &Expr, held_ty: &Ty, viewed: bool) -> Ty {
         let named = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base);
         let lends = self.a_lending_read(world, base);
-        let place = nikaia_std::index::or(lends, || named);
+        let place = viewed || nikaia_std::index::or(lends, || named);
         let key = fact_key(base);
         if place && !named { self.flow.dropped_reaches.insert(key); }
         match held_ty {

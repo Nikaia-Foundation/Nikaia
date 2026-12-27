@@ -315,7 +315,9 @@ fn keeping_method_key(
 }
 
 /// The name a call's callee is written as. `unaliased` resolves a package's
-/// alias (ADR-286 D12).
+/// alias (ADR-286 D12). `f[T](…)` calls `f` (ADR-type-kinds-v1 D9): the name
+/// before brackets that hold types; brackets that hold a value are an index,
+/// and the code read out of a collection has no name.
 pub fn written_callee(
 	names: ref winnow_grammar::InternerContext,
 	func: ref Expr,
@@ -324,8 +326,44 @@ pub fn written_callee(
 	return match func {
 		Expr::Variable(name, _) => names.resolve(name).clone(),
 		Expr::Path(segments, _) => unaliased(joined_segments(segments, names)),
+		Expr::Index { base, index, .. } => if types_in_brackets(names, index) {
+			match base {
+				Expr::Variable(name, _) => names.resolve(name).clone(),
+				Expr::Path(segments, _) => unaliased(joined_segments(segments, names)),
+				else => null,
+			}
+		} else {
+			null
+		},
 		else => null,
 	}
+}
+
+/// Whether what stands in the brackets of `f[…](…)` is types: a type's name
+/// begins with a capital or is a scalar's, and a type no expression spells is
+/// a node of its own.
+fn types_in_brackets(names: ref winnow_grammar::InternerContext, index: ref Expr) -> bool {
+	return match index {
+		Expr::TypeArgument(_, _) => true,
+		Expr::Variable(name, _) => a_type_word(names.resolve(name)),
+		Expr::Path(segments, _) => {
+			let path = joined_segments(segments, names)
+			a_type_word(path.rsplit_once("::")?.1 ?? "")
+		},
+		Expr::Field { name, .. } => names.resolve(name) == "ty",
+		Expr::Tuple(parts, _) => parts.len() > 0
+			&& parts.iter().all(fn(part) { types_in_brackets(names, part) }),
+		else => false,
+	}
+}
+
+fn a_type_word(word: String) -> bool {
+	let first = word.scalars.next() ?? return false
+	return first >= 'A' && first <= 'Z'
+		|| word == "bool"
+		|| word == "char"
+		|| word == "int"
+		|| kind_a_number_name(word)
 }
 
 /// The local an expression is rooted in: `xs`, `self.items`, `m[k]`.

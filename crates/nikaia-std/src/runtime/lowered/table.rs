@@ -43,6 +43,12 @@ pub struct MapTable<T> {
     pub(crate) items: i64,
     pub(crate) growth_left: i64,
 }
+#[automatically_derived]
+impl<T> nikaia_std::block::DeepSize for MapTable<T> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.mask) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.growth_left)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -354,11 +360,11 @@ impl<T> MapTable<T> {
         ();
         let slots = self.end;
         let control = unsafe { slots.cast::<u8>() };
-        let mut index = {
+        let mut index = ({
             ();
             ();
             self.insert_index(control, hash)
-        } & self.mask;
+        }) & self.mask;
         let was = unsafe {
             let ctrl = { let __nikaia_base = (control).as_ptr(); let __nikaia_from = (0) as usize; ::std::slice::from_raw_parts(__nikaia_base.add(__nikaia_from), ((nikaia_std::proven::add::<i64>(self.mask, 17)) as usize) - __nikaia_from) };
             *nikaia_std::proven::read(&ctrl, (index) as usize)
@@ -627,11 +633,11 @@ impl<T> MapTable<T> {
                         self.slot(slots, at)
                     })).as_ptr().add((0) as usize)))
                 };
-                let index = {
+                let index = ({
                     ();
                     ();
                     self.insert_index(control, hash)
-                } & self.mask;
+                }) & self.mask;
                 let probe = (hash & self.mask as u64) as i64;
                 if (unsafe { nikaia_std::proven::sub::<i64>(at, probe) } & self.mask) / 16 == (unsafe { nikaia_std::proven::sub::<i64>(index, probe) } & self.mask) / 16 {
                     {
@@ -902,6 +908,12 @@ pub struct MapCursor {
     pub(crate) mask: i64,
     pub(crate) at: i64,
     pub(crate) left: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MapCursor {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.control) + nikaia_std::__nikaia_deep_size!(self.mask) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.left)
+    }
 }
 
 impl MapCursor {

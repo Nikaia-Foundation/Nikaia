@@ -13,6 +13,7 @@ version = 4
 sync = true
 throws = ["ParseError"]
 keeps = ["input"]
+reaches = ["stack"]
 touches = []
 views = ["input: borrowed", "<result>: borrowed"]
 signature = "(keep input: ?) -> Json"
@@ -20,6 +21,7 @@ signature = "(keep input: ?) -> Json"
 [fn."longest"]
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 views = ["value: borrowed"]
 signature = "(value: Json) -> i64"
@@ -28,6 +30,7 @@ signature = "(value: Json) -> i64"
 throws = ["io::IoError"]
 locks = true
 panics = true
+reaches = ["stack"]
 trusted = ["[trust] args = true", "cli::args at main.nika:212 (args)"]
 signature = "()"
 
@@ -36,6 +39,7 @@ sync = "inferred"
 throws = ["io::IoError"]
 locks = true
 panics = true
+reaches = ["stack"]
 touches = ["stdout write"]
 views = ["value: borrowed"]
 signature = "(value: Json, indent: i64)"

@@ -9,12 +9,24 @@ pub(crate) struct InsideBody {
     pub(crate) words: Vec<collections::BTreeSet<String>>,
     pub(crate) runs: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for InsideBody {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.runs)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct InsideFile {
     pub(crate) prefix: String,
     pub(crate) package: String,
     pub(crate) packages: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for InsideFile {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.prefix) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.packages)
+    }
 }
 
 impl InsideFile {
@@ -210,15 +222,25 @@ pub(crate) fn inside_actions<'a>(alt: &'a GrammarAlt, out: &mut Vec<&'a Block>) 
 }
 
 pub(crate) fn inside_actions_in<'a>(pattern: &'a Pattern, out: &mut Vec<&'a Block>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &'_ Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { inside_actions_in(&part.node, out); } },
         Pattern::Choice(parts) => { for part in parts.iter() { inside_actions_in(&part.node, out); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); inside_actions_in(&pat.node, out); },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); inside_actions_in(&pat.node, out); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); inside_actions_in(&inner.node, out); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); inside_actions_in(&pat.node, out); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Choose { arms, .. } => { for arm in arms.iter() { for alt in arm.alts.iter() { inside_actions(alt, out); } } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 

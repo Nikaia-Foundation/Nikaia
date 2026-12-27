@@ -1,0 +1,19 @@
+// Known defect: A view as the last value of a `??` block is an internal compiler error, not NK1104 (#4695)
+struct Walked { opened: Vec[i64] }
+
+fn walk() -> Walked { return Walked { opened: [1, 2] } }
+
+fn held(some: bool) -> Vec[i64]? {
+    if some { return [3] }
+    return null
+}
+
+fn found_or_walked(some: bool) -> Vec[i64] {
+    return held(some) ?? {
+        let walked = walk()
+        let found = walked.opened
+        found
+    }
+}
+
+fn main() throws { println(f"{found_or_walked(false).len()} {found_or_walked(true).len()}") }

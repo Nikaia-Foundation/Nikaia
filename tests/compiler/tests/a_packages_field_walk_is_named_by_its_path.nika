@@ -1,0 +1,60 @@
+// Known defect: A function of another package that walks a type's fields, called with its type in brackets, is named `lib__walked` (#5304)
+//
+// The calling package holds the copy of such a function under a name of its
+// own (ADR-specialization-1 D9). The type may stand in brackets
+// (ADR-type-kinds-v1 D9), and what the compiler says of the call names the
+// function by its path, as the author wrote it, never by the copy's name.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String, source: String) throws {
+	let at = tmp.path().to_text()
+	fs::write("app/src/main.nika", tmp, source)
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	print(out.stderr.replace(at, "TMP"))
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub fn walked[T: Struct](_value: ref T) -> i64 {\n\tlet mut n = 0\n\tfor _f in T::fields { n += 1 }\n\treturn n\n}\n\npub fn walked_on[T: Struct](_value: ref T, n: i64) -> i64 throws {\n\tlet mut m = n\n\tfor _f in T::fields { m += 1 }\n\tprintln(f\"{m}\")\n\treturn m\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	// Warned with `NK1233`, and it runs.
+	said(
+		tmp,
+		"run",
+		"use lib\n\nstruct P { a: i64, }\n\nfn main() throws {\n\tprintln(f\"{lib::walked[P](P { a: 1 })}\")\n}\n",
+	)
+	// By an alias, and no brackets: nothing is said.
+	said(
+		tmp,
+		"run",
+		"use lib as l\n\nstruct P { a: i64, b: i64, }\n\nfn main() throws {\n\tprintln(f\"{l::walked(P { a: 1, b: 2 })}\")\n}\n",
+	)
+	// One argument too many, one of the wrong type, and a call that can fail;
+	// `walked_on` begins as `walked` does.
+	said(
+		tmp,
+		"check",
+		"use lib\n\nstruct P { a: i64, }\n\nfn main() {\n\tlet p = P { a: 1 }\n\tlet _n = lib::walked(p, 3)\n\tlet _m = lib::walked_on(p, \"x\")\n}\n",
+	)
+}

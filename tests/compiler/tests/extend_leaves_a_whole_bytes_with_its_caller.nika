@@ -1,0 +1,12 @@
+// Known defect: `extend` with a whole `Bytes` copies its bytes and still counts it as kept (#5584)
+fn add(mut into: Vec[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+fn main() throws {
+	let mut v: Vec[u8] = []
+	let src: Vec[u8] = [97, 98, 99]
+	let p = Bytes(src)
+	add(v, p)
+	println(v.len() + p.len())
+}

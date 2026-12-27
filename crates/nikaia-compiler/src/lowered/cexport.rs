@@ -13,6 +13,12 @@ pub struct CxExported {
     pub js: String,
     pub dts: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxExported {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.header) + nikaia_std::__nikaia_deep_size!(self.python) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.java) + nikaia_std::__nikaia_deep_size!(self.js) + nikaia_std::__nikaia_deep_size!(self.dts)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CxCtx {
@@ -24,6 +30,12 @@ pub struct CxCtx {
     pub upper: String,
     pub user_code: String,
     pub module: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxCtx {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.plains) + nikaia_std::__nikaia_deep_size!(self.handles) + nikaia_std::__nikaia_deep_size!(self.records) + nikaia_std::__nikaia_deep_size!(self.codes) + nikaia_std::__nikaia_deep_size!(self.prefix) + nikaia_std::__nikaia_deep_size!(self.upper) + nikaia_std::__nikaia_deep_size!(self.user_code) + nikaia_std::__nikaia_deep_size!(self.module)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -37,6 +49,12 @@ pub struct CxBuild {
     pub node: CxNode,
     pub java: CxJava,
     pub wasm_js: CxWasmJs,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxBuild {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.declarations) + nikaia_std::__nikaia_deep_size!(self.crossing) + nikaia_std::__nikaia_deep_size!(self.symbols) + nikaia_std::__nikaia_deep_size!(self.any_pause) + nikaia_std::__nikaia_deep_size!(self.python) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.java) + nikaia_std::__nikaia_deep_size!(self.wasm_js)
+    }
 }
 
 pub(crate) fn cx_sum_name(members: &[String]) -> String {
@@ -100,6 +118,7 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let upper = nikaia_std::block::Text::from(prefix.to_uppercase());
     let module = target == Target::Wasm32Unknown.name() || target == Target::Wasm32Unknown.triple();
     let mut rust = cx_preamble();
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contracts.functions.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |said| { nikaia_std::list::contains(&said.reaches, &RECURSION_STACK) || nikaia_std::list::contains(&said.reaches, &RECURSION_AGAIN) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { nikaia_std::search::replace_in(&mut rust, &"    Ok(())\n}", &"    nikaia_std::rt::stack::install_threads();\n    Ok(())\n}"); }
     rust.push_str(&cx_library_functions(prefix, &user_code, module));
     let codes = cx_variant_codes(words, items, &found, contracts, target);
     let mut plains = cx_plain_enums(words, items);
@@ -501,6 +520,12 @@ pub(crate) struct CxParams {
     pub(crate) c_params: Vec<String>,
     pub(crate) checks: String,
     pub(crate) call_args: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CxParams {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust_params) + nikaia_std::__nikaia_deep_size!(self.c_params) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.call_args)
+    }
 }
 
 pub(crate) fn cx_wrapper(words: &winnow_grammar::InternerContext, ctx: &CxCtx, contracts: &Ledger, entry: &CxEntry, build: &mut CxBuild) -> Result<(), nikaia_std::error::Thrown<CxRefused>> {

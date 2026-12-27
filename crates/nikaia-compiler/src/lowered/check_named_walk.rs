@@ -11,11 +11,23 @@ pub(crate) struct NamedLook {
     pub(crate) allowed: i64,
     pub(crate) refused: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NamedLook {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.strict) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.allowed) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct NamedReads {
     pub(crate) outer: collections::BTreeSet<String>,
     pub(crate) bound: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NamedReads {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.outer) + nikaia_std::__nikaia_deep_size!(self.bound)
+    }
 }
 
 impl CheckState {
@@ -379,11 +391,21 @@ pub(crate) fn named_walk_typed_chain(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn named_walk_typed_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, names: &collections::BTreeSet<String>) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; names.contains(nikaia_std::index::as_text(&(world.words.resolve(name)))) },
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); named_walk_typed_part(world, expr, names) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); op.is_comparison() || *op == BinaryOp::And || *op == BinaryOp::Or || named_walk_typed_part(world, lhs, names) || *op != BinaryOp::Shl && *op != BinaryOp::Shr && named_walk_typed_part(world, rhs, names) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

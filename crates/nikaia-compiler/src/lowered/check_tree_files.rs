@@ -6,6 +6,12 @@ pub struct CheckTrees {
     pub(crate) at: fs::Root,
     pub(crate) files: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTrees {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.files)
+    }
+}
 
 impl CheckTrees {
     pub fn into(at: fs::Root) -> Result<CheckTrees, __NikaiaThrows_CheckWalkFailed__io_IoError> {

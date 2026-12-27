@@ -137,7 +137,8 @@ impl CheckState {
 	) -> Ty sync {
 		let named = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base)
 		let lends = self.a_lending_read(world, base)
-		let place = lends ?? named
+		// What a call hands back as a view stays one, whoever wrote the call.
+		let place = viewed || (lends ?? named)
 		let key = fact_key(base)
 		// **What a list or a map nothing names lends is gone with it**
 		// (#5563): the member is lent out of `mades(n).first()`, never moved.
