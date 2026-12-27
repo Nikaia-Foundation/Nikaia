@@ -67,9 +67,15 @@ pub fn throws_places(own: &Ledger, library: &Ledger, stored: &mut collections::B
     let mut places: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (field, code) in stored.iter() {
         places.insert(nikaia_std::block::Text::from(field.to_string()));
+        if throws_never_fails(own, library, field) {
+            graph.direct.insert(nikaia_std::block::Text::from(field.to_string()), collections::BTreeSet::new());
+            graph.calls.insert(nikaia_std::block::Text::from(field.to_string()), collections::BTreeSet::new());
+            continue;
+        }
         stored_throws(field, &code.resolved, code.unresolved, &code.free, &code.thrown, own, library, graph);
     }
     for key in open.iter() {
+        if throws_never_fails(own, library, key) { continue; }
         let mut set: collections::BTreeSet<String> = nikaia_std::index::or(graph.direct.remove(nikaia_std::index::as_text(&key)), || collections::BTreeSet::new().into());
         set.insert(format!("from({})", key));
         graph.direct.insert(nikaia_std::block::Text::from(key.to_string()), set);
@@ -211,6 +217,29 @@ pub(crate) fn params_as_places(own: &Ledger, library: &Ledger, stored: &mut coll
         }
     }
     open
+}
+
+#[inline(always)]
+pub(crate) fn throws_never_fails(own: &Ledger, library: &Ledger, key: &str) -> bool {
+    if key.contains('.') {
+        let (owner, name) = match key.rsplit_once('.') { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let contract = match own.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => match library.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+        for field in contract.fields.iter() { if ::core::convert::AsRef::<str>::as_ref(&(field.name)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return check_core_stmt_holds_code(&field.ty) && !throws_code_can_fail(&field.ty); } }
+        return false;
+    }
+    let (function, name) = match key.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match own.functions.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature: &Signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for (param, ty) in signature.params.iter() { if ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return check_core_stmt_holds_code(ty) && !throws_code_can_fail(ty); } }
+    false
+}
+
+pub(crate) fn throws_code_can_fail(ty: &Ty) -> bool {
+    match ty {
+        Ty::Fn { can_throw, .. } => { let can_throw = *can_throw; can_throw },
+        Ty::Named { args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { throws_code_can_fail(each) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    }
 }
 
 pub fn throws_answers_a_trait(own: &Ledger, library: &Ledger, key: &str) -> bool {

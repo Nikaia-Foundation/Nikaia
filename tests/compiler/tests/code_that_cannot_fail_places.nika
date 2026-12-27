@@ -1,4 +1,4 @@
-// Known defect: false NK2605 (NK1343 with a `catch`) when an impl of a trait puts its code parameter into a local struct and calls the field (#5650)
+// A call through code whose type cannot fail does not fail, wherever the code came from (#5650).
 //
 // A place of code whose type has no `throws` holds nothing that can fail
 // (ADR-351 D2, D3): not a trait method's parameter, a `pub` function's, one of

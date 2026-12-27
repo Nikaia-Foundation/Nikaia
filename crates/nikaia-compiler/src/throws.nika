@@ -112,7 +112,9 @@ fn fatal_types(own: ref Ledger, library: ref Ledger) -> collections::BTreeSet[St
 /// graph** (ADR-351 D1, D3, D4), given the checker's stored code: each goes
 /// into `graph`, and a parameter whose callers this package does not all see
 /// starts as `from(F::p)`, which its callers replace with what they hand.
-/// Returns the places, which `error_sets` takes.
+/// **One whose type cannot fail carries nothing** (D3), whoever fills it: the
+/// checker refuses failing code there (#5650). Returns the places, which
+/// `error_sets` takes.
 pub fn throws_places(
 	own: ref Ledger,
 	library: ref Ledger,
@@ -123,6 +125,11 @@ pub fn throws_places(
 	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 	for (field, code) in stored {
 		places.insert(field.clone())
+		if throws_never_fails(own, library, field) {
+			graph.direct.insert(field.clone(), collections::BTreeSet())
+			graph.calls.insert(field.clone(), collections::BTreeSet())
+			continue
+		}
 		stored_throws(
 			field,
 			code.resolved,
@@ -135,6 +142,9 @@ pub fn throws_places(
 		)
 	}
 	for key in open {
+		if throws_never_fails(own, library, key) {
+			continue
+		}
 		let mut set: collections::BTreeSet[String] = graph.direct.remove(key)
 			?? collections::BTreeSet()
 		set.insert(f"from({key})")
@@ -403,6 +413,40 @@ fn params_as_places(
 		}
 	}
 	return open
+}
+
+/// **Whether the place `key` holds code whose type cannot fail**: a field
+/// `Type.field` or a parameter `F::p` of code without `throws`, or a list or
+/// map of it. A place no signature declares is none.
+fn throws_never_fails(own: ref Ledger, library: ref Ledger, key: String) -> bool {
+	if key.contains(".") {
+		let (owner, name) = key.rsplit_once(".") ?? return false
+		let contract = own.types.get(owner) ?? library.types.get(owner) ?? return false
+		for field in contract.fields {
+			if field.name == name {
+				return check_core_stmt_holds_code(field.ty) && !throws_code_can_fail(field.ty)
+			}
+		}
+		return false
+	}
+	let (function, name) = key.rsplit_once("::") ?? return false
+	let contract = own.functions.get(function) ?? return false
+	let signature: ref Signature = contract.signature ?? return false
+	for (param, ty) in signature.params {
+		if param == name {
+			return check_core_stmt_holds_code(ty) && !throws_code_can_fail(ty)
+		}
+	}
+	return false
+}
+
+/// Whether code of this type can fail, or that of a list or map of it.
+fn throws_code_can_fail(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Fn { can_throw, .. } => can_throw,
+		Ty::Named { args, .. } => args.iter().any(fn(each) { throws_code_can_fail(each) }),
+		else => false,
+	}
 }
 
 /// **Whether the method `key` answers a trait's declaration**, or is one: a
