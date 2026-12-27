@@ -1,0 +1,7 @@
+fn main() throws {
+	let mut t = f"ab{1}"
+	let v = t[0..]
+	let f: fn(i64) -> String sync = fn(x) { f"{v}{x}" }
+	t.push_str("x")
+	println(f"{f(1)} {t}")
+}

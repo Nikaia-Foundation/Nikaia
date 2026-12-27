@@ -1,0 +1,6 @@
+fn main() throws {
+	let mut held = [4, 5, 6]
+	let read = [0, 1].iter().filter(fn(x) { held.contains(x) })
+	held = [1]
+	println(f"{read.count()}")
+}
