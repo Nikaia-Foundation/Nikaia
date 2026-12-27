@@ -511,7 +511,8 @@ pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState,
             if ((at) as usize) < expected.len() {
                 found = check_core_argument_written_out(state, world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, span);
                 let lacks_mut = lent_mut(unsafe { nikaia_std::proven::read(&params, (at) as usize) }).is_some() && state.a_lent_text_parameter(world, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_some();
-                if !lacks_mut {
+                let opened = check_core_argument_opened(state, world, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) });
+                if !lacks_mut && !opened {
                     state.constant_fits(world, arg, Some(&&*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }), span);
                     check_core_argument_fits(state, world, host, arg, &found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, name, &format!("argument {}", unsafe { nikaia_std::proven::add::<i64>(at, 1) }), None, span);
                 }
@@ -521,6 +522,14 @@ pub(crate) fn check_core_arguments_to_code<H: CheckHost>(state: &mut CheckState,
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_argument_opened(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
+    if !check_reference_nullable(found) || !check_reference_nullable_view(want) { return false; }
+    let viewed = match a_view_of_type(found) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    state.fits_through_deref(world, &viewed, want)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

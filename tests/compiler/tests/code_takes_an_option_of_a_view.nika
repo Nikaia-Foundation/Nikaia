@@ -1,4 +1,3 @@
-// Known defect: code called with a value for its `ref T?` parameter is refused by rustc (#5062)
 // Code takes a `ref T?` as a named function does (Part I 2.3, 5.4): a plain
 // value goes in as the option of a view, and a `T?` of its own is lent.
 use std::collections

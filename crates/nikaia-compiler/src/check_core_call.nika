@@ -249,6 +249,7 @@ fn check_core_call_lent(
 		}
 		let taken = check_core_call_taken_by_code(state, world, params[i], found[i])
 		state.facts.handed_as.insert(id_of(given) as i64, taken)
+		check_core_call_into_an_option(state, given, params[i])
 		if params[i].is_a_view()
 			&& !found[i].is_a_view()
 			&& !check_core_call_opaque(found[i])
@@ -269,6 +270,27 @@ fn check_core_call_lent(
 		}
 	}
 	check_core_call_copies_ahead(state, world, changed, args, found)
+}
+
+/// **An argument at a `ref T?` of code goes in as the option of a view**
+/// (#5062), as at a named function's: `Some(&v)`, `None`, `(o).as_ref()`.
+fn check_core_call_into_an_option(mut state: CheckState, given: ref Expr, want: ref Ty) sync {
+	let inner = match want {
+		Ty::Nullable(inner) => inner,
+		else => return,
+	}
+	if !inner.is_a_view() {
+		return
+	}
+	state.facts.code_option_args.insert(id_of(given) as i64, want.clone())
+	let a_run = match inner {
+		Ty::Named { name, .. } => name == "Vec",
+		Ty::Pointed { slice, .. } => slice,
+		else => false,
+	}
+	if a_run {
+		state.facts.run_option_args.insert(id_of(given) as i64, true)
+	}
 }
 
 /// How a `mut` parameter takes `given`: written `&mut`, or lent on as the

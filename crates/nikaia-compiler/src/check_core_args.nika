@@ -1036,7 +1036,10 @@ fn check_core_arguments_to_code[H: CheckHost](
 				// (#5155): `check_core_call_lent` says so.
 				let lacks_mut = lent_mut(params[at]) != null
 					&& state.a_lent_text_parameter(world, arg, found, expected[at]) != null
-				if !lacks_mut {
+				// **A `T?` of its own is lent into a `ref T?`** (#5062), as
+				// at a named function's.
+				let opened = check_core_argument_opened(state, world, found, expected[at])
+				if !lacks_mut && !opened {
 					state.constant_fits(world, arg, expected[at], span)
 					check_core_argument_fits(
 						state,
@@ -1057,6 +1060,21 @@ fn check_core_arguments_to_code[H: CheckHost](
 		at += 1
 	}
 	return out
+}
+
+/// Whether an argument is a `T?` of its own whose view is the `ref T?` the
+/// parameter takes.
+fn check_core_argument_opened(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+) -> bool sync {
+	if !check_reference_nullable(found) || !check_reference_nullable_view(want) {
+		return false
+	}
+	let viewed = a_view_of_type(found) ?? return false
+	return state.fits_through_deref(world, viewed, want)
 }
 
 /// **An argument written out is of its parameter's type** (#5154), as at a
