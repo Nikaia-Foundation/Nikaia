@@ -6920,7 +6920,7 @@ fn rules_at_call(
 				} else if on == b {
 					open || rules_adds(method) || keeps_length(method)
 				} else {
-					!rules_writes(changed, a) && (open || !rules_writes(changed, b))
+					!rules_writes_new(changed, a) && (open || !rules_writes(changed, b))
 				}
 				if !kept {
 					rules_lost(walk, at)
@@ -6967,13 +6967,14 @@ fn rules_at_call(
 			}
 			// A write of the root as a whole lies around `a` and `b` both. An
 			// element written of `b` alone keeps its length, which is all an
-			// `index` rule reads of it.
+			// `index` rule reads of it. Values only moved within `a` are still
+			// the ones the rule holds of (#5682).
 			let reads_length = rule.kind == "index" || rule.kind == "inner" || rule.kind == "part"
 				|| rule.kind == "length"
 			let written = if rule.kind == "length" {
 				rules_writes_length(changed, a) || rules_writes_length(changed, b)
 			} else if reads_length {
-				rules_writes(changed, a) || rules_writes_length(changed, b)
+				rules_writes_new(changed, a) || rules_writes_length(changed, b)
 			} else {
 				rules_writes(changed, a) || rules_writes(changed, b)
 			}
@@ -7038,6 +7039,16 @@ fn rules_handed(paths: ref Vec[String]) -> BoundsChanged {
 /// Whether `changed` writes `path` or a part of it, or a whole it is part
 /// of.
 fn rules_writes(changed: ref BoundsChanged, path: String) -> bool {
+	return rules_writes_as(changed, path, false)
+}
+
+/// The same, but for a write that only moves the values of the list `path`
+/// within it (`path|=|`, #5682): each is still one of the list's own.
+fn rules_writes_new(changed: ref BoundsChanged, path: String) -> bool {
+	return rules_writes_as(changed, path, true)
+}
+
+fn rules_writes_as(changed: ref BoundsChanged, path: String, moves: bool) -> bool {
 	// Each path asked where it stands, none copied: a call asks this of
 	// every rule it may break.
 	for p in changed.values {
@@ -7056,7 +7067,8 @@ fn rules_writes(changed: ref BoundsChanged, path: String) -> bool {
 		}
 	}
 	for place in changed.elements {
-		if rules_writes_path(frame_list(place), path) {
+		let list = frame_list(place)
+		if rules_writes_path(list, path) && !(moves && list == path && place.ends_with("|=|")) {
 			return true
 		}
 	}

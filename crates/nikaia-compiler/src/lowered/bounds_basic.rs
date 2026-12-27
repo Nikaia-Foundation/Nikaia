@@ -271,6 +271,7 @@ pub(crate) enum Seek {
     LengthChanged(String),
     ElementsChanged(String),
     Rebound(String),
+    Patterned(String),
     ReboundAny(collections::BTreeSet<String>),
     GivenToMut(String),
     Mentioned(String),
@@ -286,6 +287,8 @@ pub(crate) fn elements_change(stmt: &Stmt, list: &str, words: &winnow_grammar::I
 pub(crate) fn elements_stay(body: &Block, list: &str, words: &winnow_grammar::InternerContext) -> bool { !seek_block(body, &Seek::ElementsChanged(nikaia_std::block::Text::from(list.to_string())), words) }
 
 pub(crate) fn rebinds_in_statement(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext) -> bool { seek_statement(stmt, &Seek::Rebound(nikaia_std::block::Text::from(name.to_string())), words) }
+
+pub(crate) fn binds_in_statement(stmt: &Stmt, name: &str, words: &winnow_grammar::InternerContext) -> bool { rebinds_in_statement(stmt, name, words) || seek_statement(stmt, &Seek::Patterned(nikaia_std::block::Text::from(name.to_string())), words) }
 
 pub(crate) fn values_read(body: &Block, name: &str, words: &winnow_grammar::InternerContext) -> bool { seek_block(body, &Seek::ValuesRead(nikaia_std::block::Text::from(name.to_string())), words) }
 
@@ -334,6 +337,10 @@ pub(crate) fn items_place(list: &Expr, words: &winnow_grammar::InternerContext) 
 
 pub(crate) fn items_moved(receiver: &Expr, method: &str, words: &winnow_grammar::InternerContext) -> Option<String> {
     if keeps_items(method) || !keeps_length(method) { return None; }
+    if method != "fill" {
+        let list = path_of(uncut(receiver), words);
+        if list.is_some() { return Some(format!("{}|=|", nikaia_std::index::or(list.as_deref(), || ""))); }
+    }
     items_place(receiver, words)
 }
 
@@ -490,6 +497,10 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
             Stmt::Assign { target, .. } => is_variable(target, wanted, words),
             _ => false,
         },
+        Seek::Patterned(name) => match stmt {
+            Stmt::For { handler, .. } => handler.is_some() && name == "error",
+            _ => false,
+        },
         Seek::ReboundAny(wanted) => match stmt {
             Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
             Stmt::Comptime { name, .. } => { let name = *name; wanted.contains(nikaia_std::index::as_text(&(words.resolve(name)))) },
@@ -524,6 +535,7 @@ pub(crate) fn statement_says(stmt: &Stmt, seek: &Seek, words: &winnow_grammar::I
     }
 }
 
+#[inline(always)]
 pub(crate) fn expression_says(expr: &Expr, seek: &Seek, words: &winnow_grammar::InternerContext) -> bool {
     match seek {
         Seek::LengthChanged(list) => match expr {
@@ -544,6 +556,19 @@ pub(crate) fn expression_says(expr: &Expr, seek: &Seek, words: &winnow_grammar::
         },
         Seek::Rebound(name) => match expr {
             Expr::Closure { params, .. } => any_symbol(params, name, words),
+            _ => false,
+        },
+        Seek::Patterned(name) => match expr {
+            Expr::Match { arms, .. } => {
+                let mut named: Vec<String> = vec![];
+                for arm in arms.iter() { frame_pattern_names(&arm.pattern, words, &mut named); }
+                nikaia_std::list::contains(&named, &name)
+            },
+            Expr::Select(arms, _, _, _, _, _) => {
+                for arm in arms.iter() { if words.resolve(match arm.binding { Some(__nikaia_value) => __nikaia_value, None => continue }) == name { return true; } }
+                false
+            },
+            Expr::TryCatch { .. } => name == "error",
             _ => false,
         },
         Seek::ReboundAny(names) => match expr {

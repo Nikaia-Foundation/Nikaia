@@ -419,6 +419,9 @@ enum Seek {
 	ElementsChanged(String),
 	/// A `let`, `comptime`, loop, assignment or lambda parameter of the name.
 	Rebound(String),
+	/// The name bound by a `match` arm's pattern or a `select`'s, or the
+	/// `error` of a `catch`: with `Rebound`, every way to bind it again.
+	Patterned(String),
 	/// The same for any of these names: one walk where each name would take one.
 	ReboundAny(collections::BTreeSet[String]),
 	/// A `let mut` whose value is this name or a cut of it (#4360).
@@ -471,6 +474,17 @@ fn rebinds_in_statement(
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return seek_statement(stmt, Seek::Rebound(name.clone()), words)
+}
+
+/// Whether `stmt`, or anything inside it, binds `name` again, a pattern's
+/// binding and a `catch`'s `error` counted.
+fn binds_in_statement(
+	stmt: ref Stmt,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return rebinds_in_statement(stmt, name, words)
+		|| seek_statement(stmt, Seek::Patterned(name.clone()), words)
 }
 
 /// **Whether `body` may read a value of the list `name`** (#1587): `false`
@@ -560,7 +574,9 @@ fn items_place(list: ref Expr, words: ref winnow_grammar::InternerContext) -> St
 }
 
 /// The items a method that moves or overwrites them (`sort`, `fill`) changes
-/// of its receiver, a list or a cut of one ([`items_place`]).
+/// of its receiver, a list or a cut of one ([`items_place`]); marked
+/// `xs|=|` where it puts no new value in (`sort`, `swap`), so what holds of
+/// every value of `xs` still does (#5682).
 fn items_moved(
 	receiver: ref Expr,
 	method: String,
@@ -568,6 +584,12 @@ fn items_moved(
 ) -> String? {
 	if keeps_items(method) || !keeps_length(method) {
 		return null
+	}
+	if method != "fill" {
+		let list = path_of(uncut(receiver), words)
+		if list != null {
+			return f"{list ?? ""}|=|"
+		}
 	}
 	return items_place(receiver, words)
 }
@@ -848,6 +870,10 @@ fn statement_says(
 			Stmt::Assign { target, .. } => is_variable(target, wanted, words),
 			else => false,
 		},
+		Seek::Patterned(name) => match stmt {
+			Stmt::For { handler, .. } => handler != null && name == "error",
+			else => false,
+		},
 		Seek::ReboundAny(wanted) => match stmt {
 			Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
 			Stmt::Comptime { name, .. } => wanted.contains(words.resolve(name)),
@@ -935,6 +961,25 @@ fn expression_says(
 		},
 		Seek::Rebound(name) => match expr {
 			Expr::Closure { params, .. } => any_symbol(params, name, words),
+			else => false,
+		},
+		Seek::Patterned(name) => match expr {
+			Expr::Match { arms, .. } => {
+				let mut named: Vec[String] = []
+				for arm in arms {
+					frame_pattern_names(arm.pattern, words, named)
+				}
+				named.contains(name)
+			},
+			Expr::Select(arms, _, _, _, _, _) => {
+				for arm in arms {
+					if words.resolve(arm.binding ?? continue) == name {
+						return true
+					}
+				}
+				false
+			},
+			Expr::TryCatch { .. } => name == "error",
 			else => false,
 		},
 		Seek::ReboundAny(names) => match expr {

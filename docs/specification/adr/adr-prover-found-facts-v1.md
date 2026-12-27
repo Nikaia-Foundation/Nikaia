@@ -181,6 +181,14 @@ checked.
   length where it is written. Nothing between the two may name the first list or
   leave the block, so nothing reads the value while it is no position yet.
 
+*Widened (2026-12-27, #5682):* a write that only **moves the list's own
+values within it** keeps the bound of every element, for a field, a parameter
+and a local list: `xs[j] = w` where the same block binds `w` to an element of
+`xs` (`let w = xs[i]`) and binds neither name again, `xs[j] = xs[i]`, `swap`,
+`sort` and `reverse`. What is known of one position (`xs[0] < n`), and every
+rule over the order (`ascending`), ends there as before. A value from
+elsewhere has to be proved within the bound.
+
 ### D3 — Where D2's bound reaches: `pub` fields, ends in the same value, a list's own length (supervisor, 2026-11-08, #1397).
 
 Three questions D2 left open, decided by its own rule, *every write is
@@ -490,6 +498,10 @@ Each is proposed only when every call site proves it, and is a fact and an
 obligation like any other derived precondition; nothing else in D11-D14
 changes.
 
+*Widened (2026-12-27, #5682):* a claim over a list's elements is proposed for
+a parameter taken `mut` too. It holds at the function's entry; what the body
+writes afterwards ends it, or keeps it, as D2 says of any list.
+
 *Changed by [ADR-prover-refusals-v1](adr-prover-refusals-v1.md) D6:* a caller that fills a parameter with data from
 outside the program and does not prove a derived bound of an index on it is
 refused, `NK1302`.
@@ -545,6 +557,12 @@ paths end at the list whose element is reached, so `h.walks[i].at = -9` names
 nowhere there, so they are not taken as holding in the package; a write of one
 element of such a field's list ends only the rules over its elements. Only the
 type of the field written loses its rule, where that type can be told.
+
+*Widened (2026-12-27, #5682):* a frame says of a list's elements whether the
+body only moves them within the list (D2). At a call, the caller then keeps
+what it knows of every element, and a type's rule over them holds on. A list
+handed as a cut (`f(self.items[0..<n])`) is written through the cut, and the
+frame is asked for the list it is a cut of.
 
 ### D13 — A derived fact is kept, not searched again.
 

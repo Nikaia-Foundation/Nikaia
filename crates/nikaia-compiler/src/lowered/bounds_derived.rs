@@ -1562,13 +1562,9 @@ pub(crate) fn derived_step_functions(program: &Program, words: &winnow_grammar::
 }
 
 pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
-    let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let pinned = pinned_in(body, words);
     let mut params: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for arg in args.iter() {
-        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
-        params.insert(nikaia_std::block::Text::from(name.to_string()));
-        if !arg.mutable { fixed.insert(name); }
-    }
+    for arg in args.iter() { params.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
     let mut read: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut bound: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     derived_element_lets(body, words, &mut read, &mut bound);
@@ -1612,7 +1608,7 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
                     _ => continue,
                 };
                 let root = path_root(&s);
-                if s != m && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(s)), ::core::convert::AsRef::<str>::as_ref(&(bounding_element_of(&m))), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && fixed.contains(nikaia_std::index::as_text(&root)) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
+                if s != m && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(s)), ::core::convert::AsRef::<str>::as_ref(&(bounding_element_of(&m))), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && params.contains(nikaia_std::index::as_text(&root)) && !pinned.contains(nikaia_std::index::as_text(&root)) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
             },
             _ => { },
         }

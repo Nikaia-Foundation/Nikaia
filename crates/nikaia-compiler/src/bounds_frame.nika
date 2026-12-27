@@ -363,8 +363,10 @@ fn frame_of_body(
 				out.values.insert(frame_cut(mapped))
 			} else {
 				// The element's index is the callee's own name: at the
-				// call, any element.
-				out.elements.insert(f"{mapped}||{pieces[2]}")
+				// call, any element. One that only moves the list's own
+				// values does so for the caller (#5682).
+				let at = if pieces[1] == "=" { "=" } else { "" }
+				out.elements.insert(f"{mapped}|{at}|{pieces[2]}")
 			}
 		} else {
 			frame_put(out, list, 0, roots, aliases)
@@ -638,6 +640,38 @@ fn frame_onto(path: String, receiver: String?, handed: ref Vec[String?]) -> Stri
 fn frame_list(entry: String) -> String {
 	// The first piece alone: the others are not collected.
 	return (entry.split("|").next() ?? "").clone()
+}
+
+/// **The place a call writes through `arg`, which is no path of fields**
+/// (`fill(t.occ[i])`, `count(xs[a..<b])`), as `list|at|.fields`: null where
+/// the callee's `frame` writes nothing from its parameter `root`. Of a cut
+/// whose items the callee only moves, the list keeps its values (#5682).
+fn frame_place_of(
+	frame: ref BoundsChanged,
+	root: String,
+	arg: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	if !frame_writes(frame, root) {
+		return null
+	}
+	if frame_only_moves(frame, root) {
+		let list = path_of(uncut(arg), words)
+		if list != null {
+			return f"{list ?? ""}|=|"
+		}
+	}
+	let (list, at, rest) = bounding_element_written(arg, words) ?? return null
+	return f"{list}|{at}|{rest}"
+}
+
+/// Whether all a frame writes from `root` is the values of that list, moved
+/// within it.
+fn frame_only_moves(frame: ref BoundsChanged, root: String) -> bool {
+	return !frame.values.iter().any(fn(e) { frame_from(e, root) })
+		&& !frame.lengths.iter().any(fn(e) { frame_from(e, root) })
+		&& !frame.parts.iter().any(fn(e) { frame_from(e, root) })
+		&& frame.elements.iter().all(fn(e) { !frame_from(e, root) || e == f"{root}|=|" })
 }
 
 /// **Whether a frame writes anything from `root`** (`#self`, `#0`, ...).

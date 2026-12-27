@@ -3712,7 +3712,7 @@ pub(crate) fn rules_at_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
             }
             if rule.kind == "capped" {
                 let open = root == "self" || walk.rule_built.contains(nikaia_std::index::as_text(&root));
-                let kept = if on == a { if method == "push" && args.len() == 1 { rules_up_to(walk, facts, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &root, &rule.b, context, program, words, &mut *ask) } else { rules_takes_away(method) || keeps_length(method) && method != "fill" } } else if on == b { open || rules_adds(method) || keeps_length(method) } else { !rules_writes(changed, &a) && (open || !rules_writes(changed, &b)) };
+                let kept = if on == a { if method == "push" && args.len() == 1 { rules_up_to(walk, facts, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &root, &rule.b, context, program, words, &mut *ask) } else { rules_takes_away(method) || keeps_length(method) && method != "fill" } } else if on == b { open || rules_adds(method) || keeps_length(method) } else { !rules_writes_new(changed, &a) && (open || !rules_writes(changed, &b)) };
                 if !kept { rules_lost(walk, at); }
                 continue;
             }
@@ -3732,7 +3732,7 @@ pub(crate) fn rules_at_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 continue;
             }
             let reads_length = rule.kind == "index" || rule.kind == "inner" || rule.kind == "part" || rule.kind == "length";
-            let written = if rule.kind == "length" { rules_writes_length(changed, &a) || rules_writes_length(changed, &b) } else if reads_length { rules_writes(changed, &a) || rules_writes_length(changed, &b) } else { rules_writes(changed, &a) || rules_writes(changed, &b) };
+            let written = if rule.kind == "length" { rules_writes_length(changed, &a) || rules_writes_length(changed, &b) } else if reads_length { rules_writes_new(changed, &a) || rules_writes_length(changed, &b) } else { rules_writes(changed, &a) || rules_writes(changed, &b) };
             if written { rules_lost(walk, at); }
         } } } }
     }
@@ -3771,11 +3771,19 @@ pub(crate) fn rules_handed(paths: &[String]) -> BoundsChanged {
     out
 }
 
-pub(crate) fn rules_writes(changed: &BoundsChanged, path: &str) -> bool {
+pub(crate) fn rules_writes(changed: &BoundsChanged, path: &str) -> bool { rules_writes_as(changed, path, false) }
+
+pub(crate) fn rules_writes_new(changed: &BoundsChanged, path: &str) -> bool { rules_writes_as(changed, path, true) }
+
+#[inline(always)]
+pub(crate) fn rules_writes_as(changed: &BoundsChanged, path: &str, moves: bool) -> bool {
     for p in changed.values.iter() { if rules_writes_path(p, path) { return true; } }
     for p in changed.lengths.iter() { if rules_writes_path(p, path) { return true; } }
     for p in changed.parts.iter() { if rules_writes_path(p, path) { return true; } }
-    for place in changed.elements.iter() { if rules_writes_path(&frame_list(place), path) { return true; } }
+    for place in changed.elements.iter() {
+        let list = frame_list(place);
+        if rules_writes_path(&list, path) && !(moves && list == path && place.ends_with("|=|")) { return true; }
+    }
     false
 }
 
