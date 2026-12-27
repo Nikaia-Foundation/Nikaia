@@ -1,0 +1,47 @@
+// `F::result::fields` needs a function that hands back a struct
+// (ADR-function-reflection-v1 D1, #4712): the refusal names the function and
+// its result type.
+struct P {
+	x: i64,
+}
+
+fn make() -> P {
+	return P { x: 1 }
+}
+
+fn num() -> i64 {
+	return 7
+}
+
+fn unit() {}
+
+fn run[F: Fn](_f: F) throws {
+	for p in F::result::fields {
+		println(p.name)
+	}
+}
+
+fn second[F: Fn](_f: F) throws {
+	for p in F::result::fields {
+		println(p.name)
+	}
+}
+
+/// Nothing says that the function type of the arm hands back a struct.
+fn arm[F: Fn](_f: F) throws {
+	match F::kind {
+		Fn(g) => {
+			for p in g::result::fields {
+				println(p.name)
+			}
+		},
+		else => {},
+	}
+}
+
+fn main() throws {
+	run(make)
+	run(num)
+	second(unit)
+	arm(make)
+}

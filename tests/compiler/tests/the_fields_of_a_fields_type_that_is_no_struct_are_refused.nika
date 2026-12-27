@@ -1,0 +1,57 @@
+// Outside a `Struct(…)` arm of `match p.ty::kind`, `p.ty::fields` needs a field
+// whose type is a struct (ADR-type-kinds-v1 D5, #5802): in the other arms, after
+// the `match`, and for another binding of the same name inside the arm.
+struct In {
+	a: i64,
+}
+
+struct Out {
+	one: In,
+	x: i64,
+}
+
+fn other_arm[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(_) => println("struct"),
+			else => {
+				for q in p.ty::fields {
+					println(q.name)
+				}
+			},
+		}
+	}
+}
+
+fn after[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(_) => println("struct"),
+			else => println("none"),
+		}
+		for q in p.ty::fields {
+			println(q.name)
+		}
+	}
+}
+
+fn same_name[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(_) => {
+				for p in T::fields {
+					for q in p.ty::fields {
+						println(q.name)
+					}
+				}
+			},
+			else => println("none"),
+		}
+	}
+}
+
+fn main() throws {
+	other_arm(Out { one: In { a: 1 }, x: 3 })
+	after(Out { one: In { a: 1 }, x: 3 })
+	same_name(Out { one: In { a: 1 }, x: 3 })
+}

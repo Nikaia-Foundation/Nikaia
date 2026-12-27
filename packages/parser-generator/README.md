@@ -16,8 +16,10 @@ the context's, `WINNOW_GRAMMAR_EDGES` keeps a stream grammar generic over
 its context, an empty `WS` is skipped nowhere), and to fd0ec50 by #1216 (a
 cut inside `recover` commits within its rule, `until(t; max: n)` and
 `until(t; keep: n)`, a covered rule's tracked copy checks only its failures,
-a `peek` gives an alternative its first byte). For every grammar of the crate
-(330 of 330) it writes the same Rust as the macro.
+a `peek` gives an alternative its first byte), and to 7529c64 by #5746
+(`recover(rule, sync, |error, range| value)` makes a value of what failed).
+For every grammar of the crate (346 of 346) it writes the same Rust as the
+macro.
 
 ## How a grammar is written
 
@@ -68,7 +70,7 @@ name an error uses for what was expected. The notation is winnow-grammar's
 | `winnow-grammar-macros/src/codegen/{mod,rule,expr,variants,edge,fixed,fields,stream}.rs` | `src/codegen.nika`, `codegen_rule.nika`, `codegen_expr.nika`, `codegen_variants.nika`, `codegen_edge.nika`, `codegen_fixed.nika`, `codegen_fields.nika`, `codegen_stream.nika` |
 | `quote!`, `syn`'s printing, `proc_macro`'s `to_string` | `q`, `ty_toks`, `expr_toks`, `display`, `rustc_display` in `src/codegen.nika` |
 
-The package has about 18,800 lines of Nikaia, against about 16,600 lines of
+The package has about 18,900 lines of Nikaia, against about 16,800 lines of
 Rust in the files it replaces.
 
 ## Running it
@@ -81,7 +83,7 @@ nikaia run -- expand WG/tests/values_test.rs     # each grammar! of the file as 
 nikaia run -- check  examples/recursion.grammar  # each grammar! read and checked: the macro's error, or nothing
 nikaia run -- show   examples/calc.grammar       # each grammar! as the reader read it, written back
 nikaia run -- transplant WG/tests/args.rs        # the file with each grammar! replaced by its expansion
-nikaia test                                      # tests/: show, check and expand on the examples, a field run, an empty `WS`, `recover` and `keep:`
+nikaia test                                      # tests/: show, check and expand on the examples, a field run, an empty `WS`, `recover` with and without a value, and `keep:`
 ./compare.sh WG                                  # every grammar! of the crate, this package against the macro
 ./transplant.sh WG                               # the crate's tests on this package's Rust
 ```
@@ -95,8 +97,8 @@ error: Indirect left recursion detected (unsupported): a -> b -> a
 ## How it is checked
 
 **`compare.sh`** takes every file of `tests/`, `tests/ui/`, `benches/` and
-`examples/` that holds a `grammar!`: 130 files with 330 grammars. 69 of
-them are in `tests/ui`, and the macro refuses 60 of those. For each grammar
+`examples/` that holds a `grammar!`: 133 files with 346 grammars. 70 of
+them are in `tests/ui`, and the macro refuses 61 of those. For each grammar
 it compares:
 
 * **`expand`**: the port's Rust against the macro's, read as tokens. A grammar
@@ -111,8 +113,8 @@ as `` `super :: plain(x, flow)` ``, which no program outside rustc does.
 `oracle/` holds the same generator outside rustc, for a quick look at one
 file (`oracle expand FILE.rs`).
 
-Result: **330 of 330 grammars the same, 130 of 130 files the same in
-`check`** (winnow-grammar fd0ec50), with `WINNOW_GRAMMAR_EDGES=1` as well.
+Result: **346 of 346 grammars the same, 133 of 133 files the same in
+`check`** (winnow-grammar 7529c64), with `WINNOW_GRAMMAR_EDGES=1` as well.
 The grammars of `tests/field_run_test.rs` and `tests/empty_ws_test.rs` are
 written inside a `macro_rules!` (`grammar $name`), which neither side reads;
 `tests/expand_fields` and `tests/expand_empty_ws` expand such grammars here.
@@ -127,7 +129,7 @@ edition (`Span::mixed_site()`), and with it the lifetimes their
 `impl Parser` results capture. The same tokens in a 2021 file would capture
 none (`ref_param_test`, E0700).
 
-Result: **624 passed, 0 failed, 38 ignored** (winnow-grammar fd0ec50).
+Result: **651 passed, 0 failed, 38 ignored** (winnow-grammar 7529c64).
 
 ## What the package does not carry
 

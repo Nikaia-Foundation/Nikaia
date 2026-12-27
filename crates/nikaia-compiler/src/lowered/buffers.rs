@@ -67,6 +67,7 @@ pub struct BufferPlan {
     pub refusals: Vec<Finding>,
     pub reputs: collections::BTreeMap<i64, KeepAt>,
     pub opaque_puts: collections::BTreeSet<i64>,
+    pub given_up: collections::BTreeSet<i64>,
     pub optional_puts: collections::BTreeSet<i64>,
     pub late_puts: collections::BTreeMap<i64, LatePut>,
     pub part_puts: Vec<PartPut>,
@@ -86,7 +87,7 @@ pub struct BufferPlan {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BufferPlan {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.takes_keep) + nikaia_std::__nikaia_deep_size!(self.frame_keep) + nikaia_std::__nikaia_deep_size!(self.task_keep) + nikaia_std::__nikaia_deep_size!(self.local_keeps) + nikaia_std::__nikaia_deep_size!(self.puts) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.tethered) + nikaia_std::__nikaia_deep_size!(self.element_keepers) + nikaia_std::__nikaia_deep_size!(self.struct_keepers) + nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.keeper_structs) + nikaia_std::__nikaia_deep_size!(self.held_locals) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.refusals) + nikaia_std::__nikaia_deep_size!(self.reputs) + nikaia_std::__nikaia_deep_size!(self.opaque_puts) + nikaia_std::__nikaia_deep_size!(self.optional_puts) + nikaia_std::__nikaia_deep_size!(self.late_puts) + nikaia_std::__nikaia_deep_size!(self.part_puts) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.plain_parts) + nikaia_std::__nikaia_deep_size!(self.field_places) + nikaia_std::__nikaia_deep_size!(self.reput_places) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.kept_walks) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.either_puts) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.count_why)
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.takes_keep) + nikaia_std::__nikaia_deep_size!(self.frame_keep) + nikaia_std::__nikaia_deep_size!(self.task_keep) + nikaia_std::__nikaia_deep_size!(self.local_keeps) + nikaia_std::__nikaia_deep_size!(self.puts) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.tethered) + nikaia_std::__nikaia_deep_size!(self.element_keepers) + nikaia_std::__nikaia_deep_size!(self.struct_keepers) + nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.keeper_structs) + nikaia_std::__nikaia_deep_size!(self.held_locals) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.refusals) + nikaia_std::__nikaia_deep_size!(self.reputs) + nikaia_std::__nikaia_deep_size!(self.opaque_puts) + nikaia_std::__nikaia_deep_size!(self.given_up) + nikaia_std::__nikaia_deep_size!(self.optional_puts) + nikaia_std::__nikaia_deep_size!(self.late_puts) + nikaia_std::__nikaia_deep_size!(self.part_puts) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.plain_parts) + nikaia_std::__nikaia_deep_size!(self.field_places) + nikaia_std::__nikaia_deep_size!(self.reput_places) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.kept_walks) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.either_puts) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.count_why)
     }
 }
 
@@ -208,12 +209,13 @@ pub(crate) struct Local {
     pub(crate) own: bool,
     pub(crate) whole: bool,
     pub(crate) roots: collections::BTreeSet<i64>,
+    pub(crate) made: Ty,
     pub(crate) lends: collections::BTreeSet<(i64, String)>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Local {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.origins) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.parameter) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.buffer) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.shape) + nikaia_std::__nikaia_deep_size!(self.copied) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.lends)
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.origins) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.parameter) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.buffer) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.shape) + nikaia_std::__nikaia_deep_size!(self.copied) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.lends)
     }
 }
 
@@ -320,11 +322,14 @@ pub(crate) struct BufferWalk {
     pub(crate) either_puts: collections::BTreeSet<i64>,
     pub(crate) either_args: collections::BTreeSet<(i64, String)>,
     pub(crate) either_bound: collections::BTreeSet<(i64, String)>,
+    pub(crate) asks_takes: bool,
+    pub(crate) last_walks: Option<collections::BTreeMap<i64, CheckLastWalk>>,
+    pub(crate) kept_params: collections::BTreeMap<String, Vec<i64>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for BufferWalk {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.sheds) + nikaia_std::__nikaia_deep_size!(self.lent_mut) + nikaia_std::__nikaia_deep_size!(self.puts_into) + nikaia_std::__nikaia_deep_size!(self.struct_puts) + nikaia_std::__nikaia_deep_size!(self.field_widths) + nikaia_std::__nikaia_deep_size!(self.copied_into) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.reassigned) + nikaia_std::__nikaia_deep_size!(self.rebound) + nikaia_std::__nikaia_deep_size!(self.first_viewed) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.captured) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.held_bases) + nikaia_std::__nikaia_deep_size!(self.result_carries) + nikaia_std::__nikaia_deep_size!(self.last_seen) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.renamed) + nikaia_std::__nikaia_deep_size!(self.maybe_texts) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.view_structs) + nikaia_std::__nikaia_deep_size!(self.bare_structs) + nikaia_std::__nikaia_deep_size!(self.made_types) + nikaia_std::__nikaia_deep_size!(self.owned_lets) + nikaia_std::__nikaia_deep_size!(self.hoisted) + nikaia_std::__nikaia_deep_size!(self.tails) + nikaia_std::__nikaia_deep_size!(self.moved_tails) + nikaia_std::__nikaia_deep_size!(self.arm_tail) + nikaia_std::__nikaia_deep_size!(self.mutated) + nikaia_std::__nikaia_deep_size!(self.changed_parts) + nikaia_std::__nikaia_deep_size!(self.pointers) + nikaia_std::__nikaia_deep_size!(self.pointer_uses) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.value_tail) + nikaia_std::__nikaia_deep_size!(self.wholes) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.struct_items) + nikaia_std::__nikaia_deep_size!(self.field_puts) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.stream_loops) + nikaia_std::__nikaia_deep_size!(self.stream_lets) + nikaia_std::__nikaia_deep_size!(self.stream_how) + nikaia_std::__nikaia_deep_size!(self.stream_span) + nikaia_std::__nikaia_deep_size!(self.stream_keeps) + nikaia_std::__nikaia_deep_size!(self.stream_gathers) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.made_loans) + nikaia_std::__nikaia_deep_size!(self.stream_sends) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.either_puts) + nikaia_std::__nikaia_deep_size!(self.either_args) + nikaia_std::__nikaia_deep_size!(self.either_bound)
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.escapes) + nikaia_std::__nikaia_deep_size!(self.sheds) + nikaia_std::__nikaia_deep_size!(self.lent_mut) + nikaia_std::__nikaia_deep_size!(self.puts_into) + nikaia_std::__nikaia_deep_size!(self.struct_puts) + nikaia_std::__nikaia_deep_size!(self.field_widths) + nikaia_std::__nikaia_deep_size!(self.copied_into) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.reassigned) + nikaia_std::__nikaia_deep_size!(self.rebound) + nikaia_std::__nikaia_deep_size!(self.first_viewed) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.captured) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.held_bases) + nikaia_std::__nikaia_deep_size!(self.result_carries) + nikaia_std::__nikaia_deep_size!(self.last_seen) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.renamed) + nikaia_std::__nikaia_deep_size!(self.maybe_texts) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.view_structs) + nikaia_std::__nikaia_deep_size!(self.bare_structs) + nikaia_std::__nikaia_deep_size!(self.made_types) + nikaia_std::__nikaia_deep_size!(self.owned_lets) + nikaia_std::__nikaia_deep_size!(self.hoisted) + nikaia_std::__nikaia_deep_size!(self.tails) + nikaia_std::__nikaia_deep_size!(self.moved_tails) + nikaia_std::__nikaia_deep_size!(self.arm_tail) + nikaia_std::__nikaia_deep_size!(self.mutated) + nikaia_std::__nikaia_deep_size!(self.changed_parts) + nikaia_std::__nikaia_deep_size!(self.pointers) + nikaia_std::__nikaia_deep_size!(self.pointer_uses) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.value_tail) + nikaia_std::__nikaia_deep_size!(self.wholes) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.struct_items) + nikaia_std::__nikaia_deep_size!(self.field_puts) + nikaia_std::__nikaia_deep_size!(self.streams) + nikaia_std::__nikaia_deep_size!(self.stream_loops) + nikaia_std::__nikaia_deep_size!(self.stream_lets) + nikaia_std::__nikaia_deep_size!(self.stream_how) + nikaia_std::__nikaia_deep_size!(self.stream_span) + nikaia_std::__nikaia_deep_size!(self.stream_keeps) + nikaia_std::__nikaia_deep_size!(self.stream_gathers) + nikaia_std::__nikaia_deep_size!(self.made_structs) + nikaia_std::__nikaia_deep_size!(self.made_loans) + nikaia_std::__nikaia_deep_size!(self.stream_sends) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.either_puts) + nikaia_std::__nikaia_deep_size!(self.either_args) + nikaia_std::__nikaia_deep_size!(self.either_bound) + nikaia_std::__nikaia_deep_size!(self.asks_takes) + nikaia_std::__nikaia_deep_size!(self.last_walks) + nikaia_std::__nikaia_deep_size!(self.kept_params)
     }
 }
 
@@ -404,7 +409,7 @@ pub(crate) fn bind_local(name: String, local: Local, walk: &mut BufferWalk) {
     }
 }
 
-pub(crate) fn a_local(at: i64, path: &[(i64, bool)], origins: collections::BTreeSet<(i64, String)>, ty: Option<Type>, buffer: bool, text: bool) -> Local { Local { at, path: path.copy_owned(), origins, ty, parameter: false, keeps: false, buffer, text, number: false, parts: vec![], shape: None, copied: false, own: false, whole: false, roots: collections::BTreeSet::new(), lends: collections::BTreeSet::new() } }
+pub(crate) fn a_local(at: i64, path: &[(i64, bool)], origins: collections::BTreeSet<(i64, String)>, ty: Option<Type>, buffer: bool, text: bool) -> Local { Local { at, path: path.copy_owned(), origins, ty, parameter: false, keeps: false, buffer, text, number: false, parts: vec![], shape: None, copied: false, own: false, whole: false, roots: collections::BTreeSet::new(), made: Ty::Unknown, lends: collections::BTreeSet::new() } }
 
 pub fn buffer_plans(program: &Program, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Vec<BufferPlan> {
     let mut out: Vec<BufferPlan> = vec![];
@@ -1521,10 +1526,10 @@ pub(crate) fn walked(item: &Item, target: Option<String>, carries: bool, streams
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Block, target: Option<String>, carries: bool, streams: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> Option<BufferWalk> {
-    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), lent_mut: collections::BTreeSet::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), rebound: collections::BTreeMap::new(), first_viewed: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), moved: collections::BTreeSet::new(), renamed: collections::BTreeMap::new(), maybe_texts: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), view_structs: collections::BTreeSet::new(), bare_structs: collections::BTreeSet::new(), made_types: collections::BTreeMap::new(), owned_lets: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), tails: collections::BTreeMap::new(), moved_tails: collections::BTreeMap::new(), arm_tail: false, mutated: collections::BTreeMap::new(), changed_parts: collections::BTreeMap::new(), pointers: collections::BTreeMap::new(), pointer_uses: collections::BTreeMap::new(), changes: collections::BTreeMap::new(), spans: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_lets: collections::BTreeSet::new(), stream_how: String::from(""), stream_span: Span { start: 0u32, end: 0u32 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new(), either_puts: collections::BTreeSet::new(), either_args: collections::BTreeSet::new(), either_bound: collections::BTreeSet::new(), made_structs: collections::BTreeMap::new(), made_loans: collections::BTreeMap::new() };
+    let mut walk = BufferWalk { target, locals: collections::BTreeMap::new(), frames: vec![], path: vec![], sources: collections::BTreeMap::new(), escapes: vec![], sheds: collections::BTreeMap::new(), lent_mut: collections::BTreeSet::new(), puts_into: collections::BTreeMap::new(), struct_puts: collections::BTreeMap::new(), field_widths: collections::BTreeMap::new(), copied_into: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), reassigned: collections::BTreeMap::new(), rebound: collections::BTreeMap::new(), first_viewed: collections::BTreeMap::new(), handed: collections::BTreeMap::new(), captured: collections::BTreeMap::new(), statement: 0, held_bases: collections::BTreeSet::new(), result_carries: carries, last_seen: collections::BTreeMap::new(), holders: collections::BTreeMap::new(), moved: collections::BTreeSet::new(), renamed: collections::BTreeMap::new(), maybe_texts: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), view_structs: collections::BTreeSet::new(), bare_structs: collections::BTreeSet::new(), made_types: collections::BTreeMap::new(), owned_lets: collections::BTreeMap::new(), hoisted: collections::BTreeMap::new(), tails: collections::BTreeMap::new(), moved_tails: collections::BTreeMap::new(), arm_tail: false, mutated: collections::BTreeMap::new(), changed_parts: collections::BTreeMap::new(), pointers: collections::BTreeMap::new(), pointer_uses: collections::BTreeMap::new(), changes: collections::BTreeMap::new(), spans: collections::BTreeMap::new(), value_tail: -1, wholes: collections::BTreeMap::new(), plain: collections::BTreeSet::new(), struct_items: collections::BTreeSet::new(), field_puts: collections::BTreeMap::new(), streams, stream_loops: vec![], stream_lets: collections::BTreeSet::new(), stream_how: String::from(""), stream_span: Span { start: 0u32, end: 0u32 }, stream_keeps: vec![], stream_gathers: vec![], stream_sends: vec![], reads: collections::BTreeSet::new(), either_puts: collections::BTreeSet::new(), either_args: collections::BTreeSet::new(), either_bound: collections::BTreeSet::new(), made_structs: collections::BTreeMap::new(), asks_takes: false, last_walks: None, kept_params: collections::BTreeMap::new(), made_loans: collections::BTreeMap::new() };
     open_scope(&mut walk);
     for arg in args.iter() {
-        let parameter = Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: Some(arg.ty.clone()), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, &arg.ty), buffer: false, text: false, number: false, parts: vec![], shape: None, copied: false, own: false, whole: false, roots: collections::BTreeSet::new(), lends: collections::BTreeSet::new() };
+        let parameter = Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: Some(arg.ty.clone()), parameter: true, keeps: arg.mutable && ask.context.carries(ask.names, &arg.ty), buffer: false, text: false, number: false, parts: vec![], shape: None, copied: false, own: false, whole: false, roots: collections::BTreeSet::new(), made: type_written(&untethered_types(ask), &arg.ty), lends: collections::BTreeSet::new() };
         bind_local(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string()), parameter, &mut walk);
     }
     if receiver.is_some() {
@@ -1533,9 +1538,11 @@ pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Bl
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into()))));
-        bind_local(String::from("self"), Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: None, parameter: true, keeps, buffer: false, text: false, number: false, parts: vec![], shape: None, copied: false, own: false, whole: false, roots: collections::BTreeSet::new(), lends: collections::BTreeSet::new() }, &mut walk);
+        bind_local(String::from("self"), Local { at: 0, path: vec![], origins: collections::BTreeSet::new(), ty: None, parameter: true, keeps, buffer: false, text: false, number: false, parts: vec![], shape: None, copied: false, own: false, whole: false, roots: collections::BTreeSet::new(), made: Ty::Unknown, lends: collections::BTreeSet::new() }, &mut walk);
     }
-    for _ in 0..2 {
+    let mut turns = 2;
+    while turns > 0 {
+        turns -= 1;
         while walk.frames.len() > 1 { close_scope(&mut walk); }
         walk.path = vec![];
         open_scope(&mut walk);
@@ -1557,6 +1564,11 @@ pub(crate) fn walked_body(receiver: Option<&Receiver>, args: &[FnArg], body: &Bl
             }
         }
         close_scope(&mut walk);
+        if walk.asks_takes && walk.last_walks.is_none() {
+            walk.last_walks = Some(check_last_walks(ask.names, body));
+            walk.kept_params = kept_params_of(ask.names, ask.items);
+            turns = 2;
+        }
     }
     Some(walk)
 }
@@ -2221,11 +2233,36 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             let plain = !mutable && bindings.len() == 1 && plain_pieces(iter, ask, &walk);
             let structs = bindings.len() == 1 && items_of_views(iter, ask, &mut &mut *unaliased);
             let roots = owner_roots(iter, OF_ITEMS, ask, &walk);
+            let walked_type = type_of_items(iter, ask, &walk);
+            let mut held_by = owner_roots(iter, OF_PART, ask, &walk);
+            let taken = !(roots.is_empty() && held_by.is_empty()) && takes_its_elements(at, iter, bindings, body, ask, &mut &mut *unaliased, walk);
+            if taken { held_by.clear(); }
+            let mut part: i64 = 0;
             for name in bindings.iter() {
                 let name = *name;
                 if structs { walk.struct_items.insert((at, nikaia_std::block::Text::from(ask.names.resolve(name).to_string()))); }
-                let mut item = a_local(at, &walk.path, origins.copy_owned(), None, false, a_stream || plain);
+                let its_type = match walked_type {
+                    Ty::Tuple(ref parts) => if bindings.len() == 1 { walked_type.clone() } else {
+                        nikaia_std::index::or(match parts.get::<usize>(nikaia_std::count::of(part)) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || Ty::Unknown)
+                    },
+                    _ => if bindings.len() == 1 { walked_type.clone() } else { Ty::Unknown },
+                };
+                part = unsafe { nikaia_std::proven::add::<i64>(part, 1) };
+                let own_text = own_text_type(&its_type);
+                let mut its_origins = origins.copy_owned();
+                if own_text {
+                    for root in held_by.iter() {
+                        let root = *root;
+                        let no_callee: String = String::from("");
+                        its_origins.insert((root, no_callee));
+                    }
+                }
+                let mut item = a_local(at, &walk.path, its_origins, None, false, a_stream || plain || own_text);
                 item.roots = roots.copy_owned();
+                item.made = if taken { Ty::Unknown } else { its_type };
                 bind_local(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), item, walk);
                 if plain { walk.plain.insert((at, nikaia_std::block::Text::from(ask.names.resolve(name).to_string()))); }
             }
@@ -2377,6 +2414,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
                     origins.insert((nikaia_std::index::or(held, || 0), no_callee));
                 }
             }
+            if fixed_let && names.len() == 1 { add_held_texts(value, ask, &walk, &mut origins); }
             if names.len() == 1 {
                 note_renamed(value, at, ask, walk);
                 let held = nikaia_std::index::or_maybe(struct_of_its_own(value, ask, &mut *unaliased, &walk), || structs_listed(value, (ty).as_ref(), ask, &mut *unaliased, &walk));
@@ -2473,6 +2511,13 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
         local.own = own;
         local.whole = whole;
         local.roots = roots.copy_owned();
+        if names.len() == 1 {
+            local.made = match ty {
+                None => type_of_place(value, ask, &walk),
+                Some(written) => type_written(&untethered_types(ask), written),
+            };
+            local.text = local.text || fixed && a_text_type(&local.made);
+        }
         local.lends = lends.copy_owned();
         bind_local(nikaia_std::block::Text::from(ask.names.resolve(bound).to_string()), local, walk);
         if plain { walk.plain.insert((at, nikaia_std::block::Text::from(ask.names.resolve(bound).to_string()))); }
@@ -3830,10 +3875,10 @@ pub(crate) fn clones_text(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
         Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); clones_text(value, ask, walk) || clones_text(fallback, ask, walk) || hands_nothing_back(fallback) && cuts_text_or_null(value, ask, walk) },
         Expr::MethodCall { receiver: inner, method, .. } => { let inner = nikaia_std::boxed::open(inner); let method = *method; match buffers_a_trim(ask.names.resolve(method), ask) {
             true => break '__nikaia_again inner,
-            false => false,
+            false => reads_own_text(receiver, ask, walk),
         } },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); copies_text(base, ask, walk) },
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; held_text_field(base, ask.names.resolve(name), ask, walk).is_some() },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); copies_text(base, ask, walk) || reads_own_text(receiver, ask, walk) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; held_text_field(base, ask.names.resolve(name), ask, walk).is_some() || reads_own_text(receiver, ask, walk) },
         _ => copies_text(receiver, ask, walk),
     }
 } };
@@ -4566,7 +4611,172 @@ pub(crate) fn lent_origins(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, 
         let no_callee: String = String::from("");
         out.insert((nikaia_std::index::or(held, || 0), no_callee));
     }
+    add_held_texts(expr, ask, &walk, &mut out);
     out
+}
+
+pub(crate) fn add_held_texts(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk, out: &mut collections::BTreeSet<(i64, String)>) {
+    for tail in untethered_tails(expr) {
+        match tail {
+            Expr::Coalesce { value, fallback, .. } => {
+                let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+                add_held_texts(value, ask, walk, out);
+                add_held_texts(fallback, ask, walk, out);
+                continue;
+            },
+            _ => { },
+        }
+        if !reads_own_text(tail, ask, walk) { continue; }
+        for root in owner_roots(tail, OF_PART, ask, walk) {
+            let no_callee: String = String::from("");
+            out.insert((root, no_callee));
+        }
+    }
+}
+
+pub(crate) fn reads_own_text(place: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> bool {
+    match place {
+        Expr::Index { .. } | Expr::Field { .. } | Expr::SafeField { .. } => own_text_type(&type_of_place(place, ask, walk)),
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let called = ask.names.resolve(method);
+            (called == "first" || called == "last" || called == "get") && own_text_type(&type_of_items(receiver, ask, walk))
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn type_of_place(place: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Ty {
+    if own_text_items_written(place) {
+        let text = Ty::Named { name: String::from("String"), args: vec![], view: false };
+        return Ty::Named { name: String::from("Vec"), args: vec![text], view: false };
+    }
+    let mut here = typed_frame();
+    let root = place_name(place, ask);
+    if root.is_some() {
+        match local_of(nikaia_std::index::or(root.as_deref(), || ""), walk) {
+            Some(ref local) => { note_typed(&mut here, nikaia_std::index::or(root, || "".into()), local.made.clone()); },
+            None => { },
+        }
+    }
+    type_made(&untethered_types(ask), &here, place)
+}
+
+pub(crate) fn place_name(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+        Expr::Coalesce { value: first, .. } => { let first = nikaia_std::boxed::open(first); break '__nikaia_again first },
+        _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn type_of_items(list: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Ty {
+    let mut list = list;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match list {
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if ask.names.resolve(method) == "iter" { return break '__nikaia_again receiver; }
+            Ty::Unknown
+        },
+        _ => type_walked(&type_of_place(list, ask, walk)),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            list = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn takes_its_elements(at: i64, iter: &Expr, bindings: &[winnow_grammar::Symbol], body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) -> bool {
+    match iter {
+        Expr::Variable(_, _) => { },
+        _ => { return false; },
+    }
+    walk.asks_takes = true;
+    let walks = match walk.last_walks.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let last = match walks.get(&at) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if last.read || last.viewed { return false; }
+    let lending = body_lending_fields(body, ask, &mut *unaliased, &walk);
+    a_walked_name_handed_whole(ask.names, &walk.kept_params, bindings, body, &lending)
+}
+
+pub(crate) fn body_lending_fields(body: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> collections::BTreeSet<(i64, String)> {
+    let mut out: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
+    for expr in visited_in_block(body) {
+        let of = match expr {
+            Expr::StructLit { name, .. } => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
+            Expr::With { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                if !named_or_literal(base) { continue; }
+                match struct_named_by(base, ask, &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => continue }
+            },
+            _ => continue,
+        };
+        for field in lending_fields(&of, ask) { out.insert((node_key(expr), field)); }
+    }
+    out
+}
+
+pub(crate) fn named_or_literal(base: &Expr) -> bool {
+    let mut base = base;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match base {
+        Expr::StructLit { .. } => true,
+        Expr::Variable(_, _) => true,
+        Expr::With { base: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            base = __nikaia_next;
+        }
+    }
+}
+
+pub(crate) fn a_text_type(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, .. } => name == "str" || a_viewed_buffer(name),
+        _ => false,
+    }
+}
+
+pub(crate) fn own_text_type(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Named { name, view, .. } => { let view = *view; !view && a_viewed_buffer(name) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn lent_text_field(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &BufferWalk) -> Option<i64> {
@@ -5780,7 +5990,7 @@ pub(crate) fn call_source(callee: &str, walk: &mut BufferWalk) -> collections::B
 pub(crate) fn decide(key: String, body: &Block, walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> BufferPlan {
     let mut first: i64 = -1;
     if !body.stmts.is_empty() { first = unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.span.start as i64; }
-    let mut plan = BufferPlan { key, first, takes_keep: false, frame_keep: false, task_keep: false, local_keeps: collections::BTreeSet::new(), puts: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), tethered: collections::BTreeMap::new(), element_keepers: collections::BTreeSet::new(), struct_keepers: collections::BTreeSet::new(), widths: collections::BTreeMap::new(), keeper_structs: collections::BTreeMap::new(), held_locals: collections::BTreeSet::new(), holds: collections::BTreeMap::new(), escapes: vec![], refusals: vec![], reputs: collections::BTreeMap::new(), opaque_puts: collections::BTreeSet::new(), optional_puts: collections::BTreeSet::new(), late_puts: collections::BTreeMap::new(), part_puts: vec![], places: collections::BTreeMap::new(), placed: collections::BTreeSet::new(), plain_parts: collections::BTreeSet::new(), field_places: collections::BTreeMap::new(), reput_places: collections::BTreeMap::new(), streams: vec![], kept_walks: collections::BTreeMap::new(), reads: collections::BTreeSet::new(), either_puts: walk.either_puts.copy_owned(), made_structs: walk.made_structs.copy_owned(), count: Count::Atomic, count_why: None };
+    let mut plan = BufferPlan { key, first, takes_keep: false, frame_keep: false, task_keep: false, local_keeps: collections::BTreeSet::new(), puts: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), tethered: collections::BTreeMap::new(), element_keepers: collections::BTreeSet::new(), struct_keepers: collections::BTreeSet::new(), widths: collections::BTreeMap::new(), keeper_structs: collections::BTreeMap::new(), held_locals: collections::BTreeSet::new(), holds: collections::BTreeMap::new(), escapes: vec![], refusals: vec![], reputs: collections::BTreeMap::new(), opaque_puts: collections::BTreeSet::new(), given_up: collections::BTreeSet::new(), optional_puts: collections::BTreeSet::new(), late_puts: collections::BTreeMap::new(), part_puts: vec![], places: collections::BTreeMap::new(), placed: collections::BTreeSet::new(), plain_parts: collections::BTreeSet::new(), field_places: collections::BTreeMap::new(), reput_places: collections::BTreeMap::new(), streams: vec![], kept_walks: collections::BTreeMap::new(), reads: collections::BTreeSet::new(), either_puts: walk.either_puts.copy_owned(), made_structs: walk.made_structs.copy_owned(), count: Count::Atomic, count_why: None };
     for (id, found) in walk.sources.iter() { decide_source(&id.clone(), &found.source, &found.path, body, walk, ask, &mut *holes_of, &mut plan); }
     for (statement, bound) in walk.reassigned.iter() {
         let statement = *statement;let bound = *bound;
@@ -6758,7 +6968,7 @@ pub(crate) fn uses_whole(stmt: &Stmt, local: &str, parts: &collections::BTreeSet
         _ => false,
     };
     if rebound || uses_whole_in(&check_visit_stmt(stmt), local, parts, ask, &mut &mut *holes_of) { return true; }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_stmt_blocks(stmt).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |block| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |inner| { uses_whole(&inner.node, local, parts, ask, &mut &mut *holes_of) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_stmt_blocks(stmt).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |block| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |inner| { uses_whole(&inner.node, local, parts, ask, &mut &mut *holes_of) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn uses_whole_in(nodes: &[&Expr], local: &str, parts: &collections::BTreeSet<String>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> bool {

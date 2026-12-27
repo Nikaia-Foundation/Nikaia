@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1853 (Draft)
+**Version:** 0.0.1855 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -203,6 +203,8 @@ immutable DUMP_DIR: String? = env::var("NIKAIA_DUMP_ACCEPTED")
 ```
 
 **Taking a tuple apart.** `let (a, b) = pair()` binds each name to the part at its position. The names may nest as the tuple does, `let (a, (b, c)) = (1, (2, 3))`: a `let` takes a name, `_`, or a parenthesised list of these, as deep as it is written. A written type on a tuple is refused (`NK1136`), because one type cannot say which name it is about. A variant is refused (`NK1259`): it may not be the one the value holds, and taking it apart is a `match`'s. A **parameter** takes the same pattern, in a function, `fn dist((x, y): (f64, f64)) -> f64`, with the type of the whole after it, and in a lambda, `fn((name, v)) { … }`. It is still one parameter: callers, the function's type and its count of arguments see one tuple. `mut` before it belongs to the whole, so the parts are changeable; without it they are views. An option, which a call names, is never a pattern.
+
+A tuple also stands on the left of `=`: `(a, b) = pair()` assigns each part to the place at its position ([ADR-tuple-assignment-v1](adr/adr-tuple-assignment-v1.md)). A position takes whatever an assignment takes (`(p.x, xs[i]) = pair()`), `_`, or a parenthesised list of these. The right side is evaluated whole before anything is assigned, so `(a, b) = (b, a)` swaps the two; then the places are assigned from left to right, each as if it stood on its own line. Only `=` takes a tuple: `(a, b) += (1, 2)` is refused (`NK1191`). A position that is no place, as in `(a, 3) = pair()`, is refused (`NK1432`), and so is a tuple of another width (`NK1283`).
 
 **Reserved words**
 
@@ -2151,7 +2153,9 @@ The standard library provides types for groups of values.
 
 **A list is written `[1, 2, 3]`.** The elements are expressions, a trailing
 comma is allowed, and the type is `Vec[T]` where `T` is what the elements agree
-on. Elements that do not agree are refused with `NK1154`. Elements written only
+on. Elements that do not agree are refused with `NK1154`. Code that pauses
+beside code that does not is code that may pause, whichever stands first, and
+so with code that fails ([ADR-135](adr/adr-135.md) D1). Elements written only
 in number literals are one number without a type, decided as a `let`'s is
 (2.4): by the uses, and where none asks, `i32`, or `i64` where an element does
 not fit an `i32`. An item a walk of the list hands a lambda is that number too, and a use of it inside the lambda is a use of the list's number: `xs.iter().filter(fn(v) { byte(v) })` makes `xs` a `Vec[u8]`. `[]` is the empty

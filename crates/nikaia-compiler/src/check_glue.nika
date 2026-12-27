@@ -1,6 +1,6 @@
 // crates/nikaia-compiler/src/check_glue.nika
 //
-// **What `check/mod.rs` decided itself** (ADR-294, #125, M17): the pieces of
+// **What the check of crate `nikaia` decided itself** (ADR-294, #125, M17): the pieces of
 // the checker's entry module that are logic rather than glue over the Rust
 // handles (`Parsed`, `Checked`, the process). The Rust adapter keeps the
 // handles and calls these.

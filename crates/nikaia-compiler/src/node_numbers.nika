@@ -31,6 +31,11 @@
 // **A tuple spread in a call is written out here** (ADR-call-spread-v1 D1,
 // `spread.nika`), where the checker has said how wide it is: before anything
 // is numbered, so the values it passes are nodes like any other.
+//
+// **A guard without a text gets its condition as written** (#4897,
+// ADR-grammar-syntax-v1 D14): here the condition is still what the source
+// says, before a copy puts a type or a package's path into it, and its span
+// is still on the node.
 
 use std::node_id
 use std::winnow_grammar
@@ -67,6 +72,9 @@ pub struct NodeNumbersAgain {
 /// What the walk carries: the next number and the spans given so far, or,
 /// numbering a copy `again`, the new numbers with the old.
 struct NodeNumbersState {
+	/// The file's text, which a guard's condition is read off; empty where no
+	/// grammar is parsed.
+	source: String,
 	next: u32,
 	spans: Vec[Span?],
 	again: bool,
@@ -92,7 +100,9 @@ struct NodeNumbersState {
 /// which a path in an `impl` starts with for the impl's own type.
 /// `null` leaves such a path as written. `plan` is how
 /// wide the spreads of the file's calls are, where the checker has said so.
+/// `source` is the text the items were parsed from.
 pub fn node_numbers_items(
+	source: String,
 	items: Vec[Spanned[Item]],
 	first: u32,
 	weight_words: Vec[winnow_grammar::Symbol],
@@ -100,6 +110,7 @@ pub fn node_numbers_items(
 	plan: SpreadPlan?,
 ) -> NodeNumbersItems {
 	let mut st = NodeNumbersState {
+		source: source.clone(),
 		next: first,
 		spans: [],
 		again: false,
@@ -127,6 +138,7 @@ pub fn node_numbers_items(
 /// Numbers one parsed expression from `first`.
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 	let mut st = NodeNumbersState {
+		source: "",
 		next: first,
 		spans: [],
 		again: false,
@@ -152,6 +164,7 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 /// span the caller gives it.
 pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
 	let mut st = NodeNumbersState {
+		source: "",
 		next: 0,
 		spans: [],
 		again: true,
@@ -180,6 +193,7 @@ pub struct NodeNumbersItemAgain {
 /// ([`node_numbers_alts_again`]).
 pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
 	let mut st = NodeNumbersState {
+		source: "",
 		next: 0,
 		spans: [],
 		again: true,
@@ -195,6 +209,16 @@ pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
 	}
 	let numbered = numbers_item(item, st)
 	return NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
+}
+
+/// What a guard without a text expects: its condition as the source writes it,
+/// a line break and the indentation after it as one space; `null` where the
+/// node says no place.
+fn numbers_guard_written(source: String, cond: ref Expr) -> String? sync {
+	let (start, end) = pg_read_at(cond) ?? return null
+	let written = fix_cut(source, start as i64, end as i64) ?? return null
+	let lines: Vec[String] = written.lines().map(fn(line) { line.trim() }).collect()
+	return f"`{lines.join(" ")}`"
 }
 
 /// The next number for a parsed id, with its span recorded; any other id as
@@ -574,7 +598,8 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 			return Pattern::Counted { pat: inner, low: low2, high: high2, comma: comma }
 		},
 		Pattern::Guard { cond, expected } => {
-			return Pattern::Guard { cond: numbers_expr(cond, st), expected: expected }
+			let named = expected ?? numbers_guard_written(st.source, cond)
+			return Pattern::Guard { cond: numbers_expr(cond, st), expected: named }
 		},
 		Pattern::Choose { value, arms } => {
 			let value2 = numbers_expr(value, st)

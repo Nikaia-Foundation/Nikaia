@@ -1,0 +1,11 @@
+// `names(n)[0].trim()` views text the statement drops, as `text(n).trim()`
+// does: no name holds the list, so the result needs a copy (#1287, #5574).
+fn names(n: i64) -> Vec[String] { return [f" a{n} "] }
+
+fn one(n: i64) -> String {
+	return names(n)[0].trim()
+}
+
+fn main() throws {
+	println(one(1))
+}

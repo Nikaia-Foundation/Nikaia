@@ -1,0 +1,63 @@
+// A view handed to a described method of a field's type is only lent, where
+// the method's ledger entry says no `keeps`: the emitter's scan of stored
+// views reads the package's described Rust too, as the check's does. Before,
+// the parameter was written with the holder's own lifetime, and the method
+// did not match its trait (E0308, #4183).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	process::command(
+		"cp",
+		["-r", f"{repo}/tests/compiler/own_rust/demo", tmp.path().to_text()],
+	).run()
+	let demo = tmp.join("demo")
+	let rust = fs::read_to_string("rust/words.rs", demo)
+	let plus: String = "\n/// What the store adds to a number.\nimpl crate::native::Store {\n    pub(crate) fn plus(&self, item: &crate::native::Item) -> i64 {\n        self.base + item.n\n    }\n}\n"
+	fs::write("rust/words.rs", demo, f"{rust}{plus}")
+	let contracts = fs::read_to_string("contracts/crate.contracts", demo)
+	let entry: String = "\n[fn.\"Store::plus\"]\npub = false\nsync = true\ntouches = []\nlocks = false\nthreads = false\nsignature = \"(self: ref Store, item: ref Item) -> i64\"\n"
+	fs::write("contracts/crate.contracts", demo, f"{contracts}{entry}")
+	let hash = process::command(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/demo/rust/words.rs | cut -d' ' -f1"],
+	).run().stdout.trim().clone()
+	fs::write(
+		"contracts/crate.derived",
+		demo,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"words.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+	let source = fs::read_to_string("src/demo.nika", demo)
+	let tested: String = "\n/// What an item is added to.\npub struct Store {\n    pub base: i64,\n    pub name: String,\n}\n\n/// One number.\npub struct Item {\n    pub n: i64,\n}\n\n/// Adds an item.\npub trait Adding {\n    fn add(ref self, item: ref Item) -> i64 sync\n}\n\n/// A store, lent.\npub struct Host {\n    pub store: ref Store,\n    pub label: String,\n}\n\nimpl Adding for Host {\n    fn add(ref self, item: ref Item) -> i64 sync {\n        return self.store.plus(item)\n    }\n}\n\nfn added(host: ref Host, n: i64) -> i64 {\n    let item = Item { n: n }\n    return host.add(item)\n}\n\ntest \"a view handed to the package's own Rust method is lent\" {\n    let store = Store { base: 40, name: \"s\" }\n    let host = Host { store: store, label: \"kept\" }\n    assert(added(host, 2) == 42)\n}\n"
+	fs::write("src/demo.nika", demo, f"{source}{tested}")
+	fs::write("src/main.nika", demo, "// The entry of the package.\n")
+	let done = process::command(
+		nikaia,
+		["test"]).dir(f"{tmp.path().to_text()}/demo").env("CARGO_TERM_COLOR", "never").run()
+	println(f"exit {done.code}")
+	let text = f"{done.stdout}{done.stderr}".replace(tmp.path().to_text(), "TMP")
+	for line in text.lines() {
+		// Cargo's progress varies by run and by machine.
+		let word = line.trim_start().split(" ").next() ?? ""
+		if ["Updating", "Locking", "Adding", "Downloading", "Downloaded", "Compiling", "Finished", "Running", "Blocking"].contains(word) {
+			continue
+		}
+		println(line)
+	}
+}

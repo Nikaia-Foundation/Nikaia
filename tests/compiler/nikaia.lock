@@ -17,7 +17,7 @@ source = "24d519b69f78d5fc11bf0e673a56111ed87089fcc3f9556a0b5c90ab8a08f809"
 source = "8f1d3c067204a0f89424dfcad078c356859c17d177b3c7a7bdb92a8799d9d1d8"
 
 [units."src/main.nika"]
-source = "16ef5ce75bbc26478ae4f701ac1b9ed7f92c24a532abbfdbb0e59d3db6d6dbab"
+source = "2b6e3ebeb5e1668040582faa43b3b40bc920a794b40226f91abad55144164506"
 
 [units."src/nest_beside.nika"]
 source = "910250a34f7ed8ecb7cfbfae03802ddcf6dc8c2359680b8ffc957a61cf69c333"
@@ -1166,7 +1166,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=7529c64#7529c64900ee643f546075dea6c6689db0180929"
 dependencies = [
  "paste",
  "winnow-grammar-macros",
@@ -1176,7 +1176,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-macros"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=7529c64#7529c64900ee643f546075dea6c6689db0180929"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1187,7 +1187,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-model"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=7529c64#7529c64900ee643f546075dea6c6689db0180929"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1197,7 +1197,7 @@ dependencies = [
 [[dependencies]]
 name = "winnow-grammar-rt"
 version = "0.2.0"
-source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=fd0ec50#fd0ec50329c2f8259346608e6e042a162e6f9edc"
+source = "git+https://github.com/keywan-ghadami/winnow-grammar?rev=7529c64#7529c64900ee643f546075dea6c6689db0180929"
 dependencies = [
  "ahash",
  "lasso",

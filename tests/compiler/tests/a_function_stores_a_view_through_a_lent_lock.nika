@@ -1,0 +1,74 @@
+// Known defect: A function that stores a view through a `Locked` parameter is refused by rustc (#5668)
+//
+// A view put into a lent `Locked` or `SharedMut` is kept in the caller's value,
+// as one pushed into a `mut` list is (ADR-tether-v1 D27): the signature says so
+// whatever the way to the lock is.
+
+struct Host {
+	cell: Locked[Vec[ref String]],
+}
+
+impl Host {
+	fn put(ref self, w: ref String) {
+		self.cell.update(fn(mut v) { v.push(w) })
+	}
+}
+
+fn lent_lock(c: ref Locked[Vec[ref String]], w: ref String) {
+	c.update(fn(mut v) { v.push(w) })
+}
+
+fn shared_lock(c: ref SharedMut[Vec[ref String]], w: ref String) {
+	c.update(fn(mut v) { v.push(w) })
+}
+
+fn lent_field(h: ref Host, w: ref String) {
+	h.cell.update(fn(mut v) { v.push(w) })
+}
+
+fn named_field(h: ref Host, w: ref String) {
+	let cell = h.cell
+	cell.update(fn(mut v) { v.push(w) })
+}
+
+fn each_lock(hosts: ref Vec[Host], w: ref String) {
+	for h in hosts {
+		h.cell.update(fn(mut v) { v.push(w) })
+	}
+}
+
+fn set_whole(c: ref Locked[Vec[ref String]], w: ref String) {
+	c.set([w, w])
+}
+
+fn handed_on(c: ref Locked[Vec[ref String]], w: ref String) {
+	lent_lock(c, w)
+}
+
+fn by_method(h: ref Host, w: ref String) {
+	h.put(w)
+}
+
+fn between(from: ref Locked[Vec[ref String]], into: ref Locked[Vec[ref String]]) {
+	let read = from.get()
+	into.update(fn(mut v) { v.push(read[0]) })
+}
+
+fn main() throws {
+	let word = f"x{1}"
+	let host = Host { cell: Locked([]) }
+	set_whole(host.cell, word)
+	lent_lock(host.cell, word)
+	lent_field(host, word)
+	named_field(host, word)
+	handed_on(host.cell, word)
+	by_method(host, word)
+	println(host.cell.get().len())
+	let shared: SharedMut[Vec[ref String]] = SharedMut([])
+	shared_lock(shared, word)
+	println(shared.get()[0])
+	let hosts = [Host { cell: Locked([]) }, Host { cell: Locked([]) }]
+	each_lock(hosts, word)
+	between(host.cell, hosts[1].cell)
+	println(f"{hosts[0].cell.get().len()} {hosts[1].cell.get().len()}")
+}

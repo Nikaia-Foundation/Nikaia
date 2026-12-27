@@ -106,7 +106,7 @@ pub fn choice_noted(args: i64, arg: &Expr) -> Option<SpreadWidth> {
 pub(crate) fn choice_form(expr: &Expr) -> Option<ChoiceForm> {
     let parts = match choice_parts(expr) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if parts.leaves.len() < 2 || choice_arity(&parts).is_none() { return None; }
-    let still = !parts.acts && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.asked.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |each| { choice_still(each) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+    let still = !parts.acts && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.asked.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |each| { choice_still(each) }) { __nikaia_found = false; break; } } __nikaia_found } } });
     if still {
         let mut read: Vec<winnow_grammar::Symbol> = vec![];
         for each in parts.asked.iter() {
@@ -118,10 +118,10 @@ pub(crate) fn choice_form(expr: &Expr) -> Option<ChoiceForm> {
                 }
             }
         }
-        let changed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |leaf| { choice_may_change(leaf, &read) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let changed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| { choice_may_change(leaf, &read) }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if !changed { return Some(ChoiceForm::Inside); }
     }
-    if parts.binds || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.asked.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { choice_asks_null(each) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
+    if parts.binds || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.asked.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |each| { choice_asks_null(each) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
     Some(ChoiceForm::Before)
 }
 
@@ -129,7 +129,7 @@ pub(crate) fn choice_parts(expr: &Expr) -> Option<ChoiceParts<'_, '_>> {
     let mut parts = ChoiceParts { leaves: vec![], asked: vec![], binds: false, acts: false };
     let is_choice = matches!(expr, Expr::If { .. } | Expr::Match { .. });
     if !is_choice || !choice_gather(expr, &mut parts) { return None; }
-    let lambda = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |leaf| { matches!(leaf, Expr::Closure { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let lambda = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| { matches!(leaf, Expr::Closure { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     if lambda { Some(parts) } else { None }
 }
 
@@ -282,7 +282,7 @@ pub(crate) fn choice_hands_on(expr: &Expr, names: &[winnow_grammar::Symbol]) -> 
         Expr::MethodCall { receiver, args, .. } | Expr::SafeMethod { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); choice_place_of(receiver, names) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { choice_place_of(arg, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
         Expr::LitInterpolated { parts, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| {
             match part {
-                FPart::Hole { expr: hole, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(hole).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { choice_hands_on(one, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+                FPart::Hole { expr: hole, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(hole).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { choice_hands_on(one, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
                 _ => false,
             }
         }) { __nikaia_found = true; break; } } __nikaia_found } } }),

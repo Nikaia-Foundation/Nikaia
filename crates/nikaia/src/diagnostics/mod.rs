@@ -68,7 +68,7 @@ pub struct Refused {
     /// The whole message, where the refusal is one: a parse error is said the
     /// way a checker finding is, and rendered by whoever holds the file's path
     /// ([`refused_finding`]).
-    pub finding: Option<Box<crate::check::Finding>>,
+    pub finding: Option<Box<nikaia_compiler::check_state::CheckFinding>>,
 }
 
 impl std::fmt::Display for Refused {
@@ -147,7 +147,10 @@ pub fn refuse(message: impl Into<String>) -> anyhow::Error {
 /// A refusal that is a whole finding: a parse error, which the parser can say
 /// but not place, since it has the source and not the path. `message` is what
 /// a caller that has no path prints.
-pub fn refuse_finding(finding: crate::check::Finding, message: String) -> anyhow::Error {
+pub fn refuse_finding(
+    finding: nikaia_compiler::check_state::CheckFinding,
+    message: String,
+) -> anyhow::Error {
     anyhow::Error::new(Refused {
         message,
         at: Some(finding.span.at()),
@@ -156,7 +159,9 @@ pub fn refuse_finding(finding: crate::check::Finding, message: String) -> anyhow
 }
 
 /// The finding a refusal carries, for the caller that can render it.
-pub fn refused_finding(error: &anyhow::Error) -> Option<&crate::check::Finding> {
+pub fn refused_finding(
+    error: &anyhow::Error,
+) -> Option<&nikaia_compiler::check_state::CheckFinding> {
     error
         .chain()
         .find_map(|link| link.downcast_ref::<Refused>())
@@ -195,8 +200,8 @@ pub fn refusal_at(error: &anyhow::Error) -> Option<(usize, String)> {
 /// refusals the catalogue does not name, and inventing numbers for them is
 /// [ADR-171](../../../docs/specification/adr/adr-171.md) §4's own open question.
 pub fn render_refusal(message: &str, at: usize, path: &str, source: &str) -> String {
-    let finding = crate::check::Finding {
-        severity: crate::check::Severity::Error,
+    let finding = nikaia_compiler::check_state::CheckFinding {
+        severity: nikaia_compiler::check_state::CheckSeverity::Error,
         span: crate::ast::Span::new(at, at),
         code: String::new(),
         message: message.to_text(),
@@ -499,12 +504,20 @@ pub fn render_sync_violation(
 /// writes them down (#125): the headline, the place, each label underlined
 /// whole (`^` where the error is, `-` where something explains it), the notes
 /// and the help.
-pub fn render_finding(finding: &crate::check::Finding, path: &str, source: &str) -> String {
+pub fn render_finding(
+    finding: &nikaia_compiler::check_state::CheckFinding,
+    path: &str,
+    source: &str,
+) -> String {
     nikaia_compiler::render::rendered(&shown(finding), path, source)
 }
 
 /// [`render_finding`] over a source already split into its lines, for a caller that renders every finding of one file (#727).
-pub fn render_finding_in(finding: &crate::check::Finding, path: &str, lines: &[&str]) -> String {
+pub fn render_finding_in(
+    finding: &nikaia_compiler::check_state::CheckFinding,
+    path: &str,
+    lines: &[&str],
+) -> String {
     collect_finding(path, finding);
     nikaia_compiler::render::rendered_in(&shown(finding), path, lines)
 }
@@ -543,7 +556,7 @@ pub fn collect(path: &str, shown: nikaia_compiler::render::Shown) {
 }
 
 /// [`collect`] of a checker finding.
-pub fn collect_finding(path: &str, finding: &crate::check::Finding) {
+pub fn collect_finding(path: &str, finding: &nikaia_compiler::check_state::CheckFinding) {
     if is_collecting() {
         collect(path, shown(finding));
     }
@@ -571,10 +584,13 @@ pub fn refusal_shown(message: &str, at: usize) -> nikaia_compiler::render::Shown
     }
 }
 
-fn shown(finding: &crate::check::Finding) -> nikaia_compiler::render::Shown {
+fn shown(finding: &nikaia_compiler::check_state::CheckFinding) -> nikaia_compiler::render::Shown {
     use nikaia_compiler::render::{Marked, Shown};
     Shown {
-        warning: matches!(finding.severity, crate::check::Severity::Warning),
+        warning: matches!(
+            finding.severity,
+            nikaia_compiler::check_state::CheckSeverity::Warning
+        ),
         code: finding.code.to_text(),
         message: finding.message.clone(),
         notes: finding.notes.clone(),

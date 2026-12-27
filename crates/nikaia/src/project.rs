@@ -49,11 +49,12 @@ use orchestrator::project::{
     toolchain_can_build_for, toolchain_is_new_enough_as, write_if_changed,
 };
 
-use crate::contracts::Ledger;
+use crate::check::{self};
 use crate::emit::Build;
 use crate::manifest::{Dependency, Manifest};
 use crate::sysroot::{Codegen, Sysroot};
-use crate::{assets, check, diagnostics, modules, refuse, refused};
+use crate::{assets, diagnostics, modules, refuse, refused};
+use nikaia_compiler::ty::Ledger;
 
 /// The extension a Nikaia source carries, and therefore the argument the
 /// wrapper is looking for in a `rustc` command line.
@@ -190,11 +191,11 @@ impl Settings {
             // The program's own `[trust]` (ADR-trust-v1 D3): the std ledger
             // every analysis of this process reads follows it.
             settings.words.trust = manifest.file().trust.clone();
-            crate::contracts::program_trust(&settings.words.trust);
+            crate::build_state::program_trust(&settings.words.trust);
             // The program's own `[races]` (ADR-races-v1 D7): what the check
             // of every unit of this process refuses, warns of or lets pass.
             settings.words.races = manifest.file().races.clone();
-            crate::contracts::program_races(&settings.words.races);
+            crate::build_state::program_races(&settings.words.races);
             settings
         })
     }
@@ -203,14 +204,14 @@ impl Settings {
     /// target's words and the optimizations, in that order, after the words
     /// `project_settings` checked.
     fn of(words: ProjectWords) -> Result<Settings> {
-        crate::contracts::environment_untrusted(words.environment == "untrusted");
-        crate::contracts::program_trust(&words.trust);
-        crate::contracts::program_races(&words.races);
+        crate::build_state::environment_untrusted(words.environment == "untrusted");
+        crate::build_state::program_trust(&words.trust);
+        crate::build_state::program_races(&words.races);
         project_settings::symbol_prefix(&words.symbol_prefix).map_err(refusal)?;
         let mut build = Build::parse(&words.target, &words.reentrancy_check)?;
         // The build's target narrows the std ledger's `sync = true` where an
         // entry names it in `pauses-on` (ADR-blocking-calls-v1 D4).
-        crate::contracts::build_target(&build.target.name());
+        crate::build_state::build_target(&build.target.name());
         build.task_view = crate::emit::TaskView::parse(&words.task_view)
             .map_err(|thrown| refused!("{thrown}"))?;
         optimizations(&words.optimization)?;
@@ -266,7 +267,7 @@ impl Settings {
         self.words.environment =
             project_settings::project_settings_environment(&self.words, environment)
                 .map_err(refusal)?;
-        crate::contracts::environment_untrusted(self.words.environment == "untrusted");
+        crate::build_state::environment_untrusted(self.words.environment == "untrusted");
         Ok(())
     }
 
@@ -275,7 +276,7 @@ impl Settings {
     pub fn sinks(&mut self, raw_sinks: Option<&str>, allow: &[String]) -> Result<()> {
         self.words.raw_sinks = project_settings::project_settings_raw_sinks(&self.words, raw_sinks)
             .map_err(refusal)?;
-        crate::contracts::raw_sinks_warn(self.words.raw_sinks == "warn");
+        crate::build_state::raw_sinks_warn(self.words.raw_sinks == "warn");
         let flags: Vec<String> = allow.iter().map(|word| word.to_text()).collect();
         self.words.allow = project_settings::project_settings_allowed(&self.words.allow, &flags)
             .map_err(refusal)?;
@@ -1332,7 +1333,7 @@ fn checked_unit<R>(
     input: &Path,
     open: &modules::Open,
     alone: bool,
-    ask: impl FnOnce(&modules::Program, usize, &check::CheckFacts) -> Option<R>,
+    ask: impl FnOnce(&modules::Program, usize, &nikaia_compiler::check_facts::CheckFacts) -> Option<R>,
 ) -> Option<R> {
     let (found, _) = diagnostics::collecting(|| -> Result<Option<R>> {
         let (manifest, packages) = match alone {
@@ -1533,7 +1534,7 @@ struct LowerHost<'a> {
     book: RefCell<Option<crate::proofs::Book>>,
     /// What the check of the units reads once for all of them, while it runs.
     checking: RefCell<Option<Checking>>,
-    checked_facts: RefCell<BTreeMap<usize, check::CheckFacts>>,
+    checked_facts: RefCell<BTreeMap<usize, nikaia_compiler::check_facts::CheckFacts>>,
     /// Every `par_iter` call of the program's own units and the execution
     /// their check chose, and the `NK2119` each would say (ADR-async-v7 D32).
     par_sites: RefCell<Vec<nikaia_compiler::order::ParSite>>,
@@ -1546,7 +1547,7 @@ struct LowerHost<'a> {
     map: RefCell<Option<crate::emit::SourceMap>>,
     /// Each unit's facts, by its place in the program, for `nikaia lsp`'s
     /// [`definition`] (#1396): empty for every other build.
-    unit_facts: RefCell<BTreeMap<usize, check::CheckFacts>>,
+    unit_facts: RefCell<BTreeMap<usize, nikaia_compiler::check_facts::CheckFacts>>,
     /// The dependencies' units `check_ahead` checked on every core (#1949),
     /// by their place: what each check gave and said, until `check_unit`
     /// says it in the program's order.
@@ -1573,7 +1574,7 @@ type OwnAhead = BTreeMap<
     (
         Result<String>,
         std::string::String,
-        Option<check::CheckFacts>,
+        Option<nikaia_compiler::check_facts::CheckFacts>,
     ),
 >;
 
@@ -1678,7 +1679,7 @@ type HostResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 /// they run** ([ADR-raw-sinks-1](../../docs/specification/adr/adr-raw-sinks-1.md)
 /// D7): what `raw-sinks = "warn"` lets through, for the emitter.
 fn raw_path_checks_of(
-    facts: &check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     unit: &modules::Unit,
     settings: &Settings,
 ) -> BTreeMap<i64, i64> {
@@ -1696,7 +1697,7 @@ fn check_unit_of(
     checking: &Checking,
     around: Around<'_>,
     settings: &Settings,
-    facts: Option<&mut Option<check::CheckFacts>>,
+    facts: Option<&mut Option<nikaia_compiler::check_facts::CheckFacts>>,
     before: Option<check::Checked>,
 ) -> Result<String> {
     // A dependency's file and a copy of one name packages the program's own
@@ -2327,7 +2328,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         let facts_reusable = foreign.packages(&modules).is_empty()
             && foreign.over_std.functions.is_empty()
             && foreign.over_std.types.is_empty()
-            && newly.throws.is_empty()
+            && newly.thrown.is_empty()
             && newly.keeps.is_empty()
             && promised == *program.contracts;
         let units = program
@@ -2463,7 +2464,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             let lost = nikaia_compiler::modules::lost_pieces_all(
                 &sites,
                 &program.pauses,
-                &mut |finding: &crate::check::Finding| {
+                &mut |finding: &nikaia_compiler::check_state::CheckFinding| {
                     crate::diagnostics::render_finding(
                         finding,
                         &unit.path.display().to_text(),
@@ -2949,7 +2950,7 @@ pub fn foreign_library(foreign: &Foreign) -> Result<std::borrow::Cow<'static, Le
         && foreign.over_std.functions.is_empty()
         && nikaia_compiler::ledger_ops::nothing_described(&foreign.descriptions)
     {
-        return Ok(std::borrow::Cow::Borrowed(crate::contracts::std_ledger()));
+        return Ok(std::borrow::Cow::Borrowed(crate::build_state::std_ledger()));
     }
     let mut library = base_library(foreign);
     // The descriptions' entries, traits and recorded impls (ADR-rust-traits-v1,
@@ -3035,7 +3036,7 @@ pub fn check(
     // The target whose library exports only what touches memory (ADR-284 D36).
     memory_only: Option<String>,
     // Where the walk's facts go, for an emitter that would ask the same.
-    facts_out: Option<&mut Option<check::CheckFacts>>,
+    facts_out: Option<&mut Option<nikaia_compiler::check_facts::CheckFacts>>,
     // The unit's check, where it was asked already (#727).
     before: Option<check::Checked>,
 ) -> Result<String> {
@@ -3115,15 +3116,15 @@ struct CheckHost<'a> {
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
-    facts: std::cell::RefCell<Option<check::CheckFacts>>,
+    facts: std::cell::RefCell<Option<nikaia_compiler::check_facts::CheckFacts>>,
     /// What the walk saw each function call, for `sync::check`.
-    methods: std::cell::RefCell<BTreeMap<String, check::MethodCalls>>,
+    methods: std::cell::RefCell<BTreeMap<String, nikaia_compiler::check_state::CheckMethodCalls>>,
     /// What `sync::check` found, named by index on the Nikaia side.
     violations: std::cell::RefCell<Vec<nikaia_compiler::sync::Violation>>,
 }
 
 impl project_check::ProjectCheckHost for CheckHost<'_> {
-    fn check_against(&self) -> Vec<check::Finding> {
+    fn check_against(&self) -> Vec<nikaia_compiler::check_state::CheckFinding> {
         let before = self.before.borrow_mut().take();
         let checked = before.unwrap_or_else(|| {
             check::check_against_in(
@@ -3142,7 +3143,10 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
         checked.findings
     }
 
-    fn adjusted(&self, walked: &[check::Finding]) -> Vec<check::Finding> {
+    fn adjusted(
+        &self,
+        walked: &[nikaia_compiler::check_state::CheckFinding],
+    ) -> Vec<nikaia_compiler::check_state::CheckFinding> {
         match &*self.facts.borrow() {
             Some(facts) => project_check::project_check_adjusted(
                 walked.iter().cloned().collect(),
@@ -3154,7 +3158,11 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
         }
     }
 
-    fn unproved_checks(&self, source: &str, refuses: bool) -> Vec<check::Finding> {
+    fn unproved_checks(
+        &self,
+        source: &str,
+        refuses: bool,
+    ) -> Vec<nikaia_compiler::check_state::CheckFinding> {
         match &*self.facts.borrow() {
             Some(facts) => crate::bounds_report::unproved(
                 self.parsed,
@@ -3172,14 +3180,14 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
 
     // What the check's walk recorded, handed through as it is
     // (ADR-pointers-v1 D10, ADR-platform-layer-v1): the key is Nikaia's.
-    fn pointer_operations(&self) -> Vec<check::Finding> {
+    fn pointer_operations(&self) -> Vec<nikaia_compiler::check_state::CheckFinding> {
         match &*self.facts.borrow() {
             Some(facts) => facts.pointer_operations_found(),
             None => Vec::new(),
         }
     }
 
-    fn foreign_check(&self) -> Vec<check::Finding> {
+    fn foreign_check(&self) -> Vec<nikaia_compiler::check_state::CheckFinding> {
         let mut found = crate::foreign::check(
             self.parsed,
             &self.foreign.declared,
@@ -3198,7 +3206,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
         found
     }
 
-    fn memory_only(&self, triple: &str) -> Vec<check::Finding> {
+    fn memory_only(&self, triple: &str) -> Vec<nikaia_compiler::check_state::CheckFinding> {
         nikaia_compiler::ext_memory_only(
             &self.parsed.view(),
             self.own,
@@ -3224,7 +3232,12 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
         diagnostics::render_sync_violation(&self.violations.borrow()[at as usize], path, source)
     }
 
-    fn render_finding_in(&self, finding: &check::Finding, path: &str, lines: &[String]) -> String {
+    fn render_finding_in(
+        &self,
+        finding: &nikaia_compiler::check_state::CheckFinding,
+        path: &str,
+        lines: &[String],
+    ) -> String {
         let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
         diagnostics::render_finding_in(finding, path, &lines)
     }
@@ -3265,7 +3278,7 @@ fn newly(root: &Path, inferred: &Ledger) -> check::Newly {
         return check::Newly::new();
     };
     check::Newly {
-        throws: project_check::project_check_gained(&committed, inferred),
+        thrown: project_check::project_check_gained(&committed, inferred),
         keeps: keeps_that_moved(&committed, inferred),
         keepers: Default::default(),
     }
@@ -3549,7 +3562,7 @@ pub fn explain_keeping(
         settings,
         reads,
         sharing,
-        library: crate::contracts::std_ledger(),
+        library: crate::build_state::std_ledger(),
         newly,
         kept: RefCell::new(BTreeMap::new()),
         tethers,
@@ -3587,7 +3600,7 @@ fn propagation_of(
     reads: &assets::Reads,
     at: usize,
     package: Option<&check::PackageFacts>,
-) -> crate::check::CheckFacts {
+) -> nikaia_compiler::check_facts::CheckFacts {
     crate::check::propagation_against_in(
         &program.units[at].parsed,
         &program
@@ -3623,7 +3636,7 @@ fn recursion_reports(
             units[own[k as usize]],
             &units,
             &program.contracts,
-            crate::contracts::std_ledger(),
+            crate::build_state::std_ledger(),
             &BTreeSet::new(),
             newly,
             reads,
@@ -3639,7 +3652,7 @@ fn recursion_reports(
             .collect::<Vec<_>>(),
         &checked,
         &program.contracts,
-        crate::contracts::std_ledger(),
+        crate::build_state::std_ledger(),
         asked,
     );
     let own: Vec<i64> = own.into_iter().map(|at| at as i64).collect();
@@ -3658,7 +3671,7 @@ fn tethers_report(
     crate::ledger_columns::tether_report(
         &unit.parsed,
         &program.contracts,
-        crate::contracts::std_ledger(),
+        crate::build_state::std_ledger(),
     ) + &nikaia_compiler::tether::reuses_report(
         &propagation_of(program, reads, at, package).narrated,
         &unit.source,
@@ -3668,7 +3681,7 @@ fn tethers_report(
 
 impl ExplainHost<'_> {
     /// The check's walk of unit `at`, the other units beside it.
-    fn propagation(&self, at: usize) -> crate::check::CheckFacts {
+    fn propagation(&self, at: usize) -> nikaia_compiler::check_facts::CheckFacts {
         propagation_of(self.program, self.reads, at, None)
     }
 }
@@ -3682,7 +3695,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
         self.program.units[at as usize].path.display().to_text()
     }
 
-    fn unrolling_facts(&self, at: i64) -> crate::check::CheckFacts {
+    fn unrolling_facts(&self, at: i64) -> nikaia_compiler::check_facts::CheckFacts {
         let beside: Vec<&crate::parser::Parsed> =
             self.program.units.iter().map(|unit| &unit.parsed).collect();
         // **`Reads::none()`**, because what is reported is which types a
@@ -6186,13 +6199,13 @@ pub fn build_time_tree() -> (PathBuf, String) {
         // sub-builds still get a tree of their own, for this machine. The
         // program's `[trust]` is kept: these settings are no program's
         // (ADR-trust-v1 D3).
-        let trust = crate::contracts::program_trust_table();
-        let races = crate::contracts::program_races_table();
-        let target = crate::contracts::build_target_name();
+        let trust = crate::build_state::program_trust_table();
+        let races = crate::build_state::program_races_table();
+        let target = crate::build_state::build_target_name();
         let resolved = Settings::resolve(&manifest, None);
-        crate::contracts::program_trust(&trust);
-        crate::contracts::program_races(&races);
-        crate::contracts::build_target(&target);
+        crate::build_state::program_trust(&trust);
+        crate::build_state::program_races(&races);
+        crate::build_state::build_target(&target);
         match resolved {
             Ok(settings) => {
                 let codegen = Codegen::new(

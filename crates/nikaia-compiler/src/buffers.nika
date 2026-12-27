@@ -96,6 +96,10 @@ pub struct BufferPlan {
 	/// handed back - put into their keep whole, where no view is found by
 	/// address (ADR-tether-v1 D15: one that leaves it is copied).
 	pub opaque_puts: collections::BTreeSet[i64],
+	/// The buffer `let`s the emitter places (`given_up_places`, #5725): given
+	/// a new value in a nested block while a view only the checker knows is
+	/// still used.
+	pub given_up: collections::BTreeSet[i64],
 	/// The buffer `let`s whose value may be `null` (`let file = found(line)`
 	/// of a `String?`, #5131), and the assignments that put one again: the
 	/// text goes into its keep inside its `Some`.
@@ -308,6 +312,9 @@ struct Local {
 	whole: bool,
 	/// The `let`s of such values it is a view of: `let r = rows[0]`.
 	roots: collections::BTreeSet[i64],
+	/// The type the source says it has (`type_made`), `Ty::Unknown` where it
+	/// does not: whether what is read out of it is text (#5574).
+	made: Ty,
 	/// **What text of either kind may view beside its own** (#5128): `let n =
 	/// name_of(c)`, where `name_of` hands back a view of `c` on one path and
 	/// text of its own on another, points into `c` wherever it is moved.
@@ -507,6 +514,14 @@ struct BufferWalk {
 	/// does the view outlive the statement, which keeps it otherwise.
 	either_args: collections::BTreeSet[(i64, String)],
 	either_bound: collections::BTreeSet[(i64, String)],
+	/// A loop over a value of the body's own was met, so whether it takes its
+	/// elements is asked before the next walk (`takes_its_elements`, #5574).
+	asks_takes: bool,
+	/// Each `for` over a name with whether something reads the list after it,
+	/// by its start, and the parameters each function keeps (ADR-views-v5
+	/// D34); null until a loop asks.
+	last_walks: collections::BTreeMap[i64, CheckLastWalk]?,
+	kept_params: collections::BTreeMap[String, Vec[i64]],
 }
 
 // The uses of a pointer into a local after its `let` (#4282): each by the
@@ -602,6 +617,7 @@ fn a_local(
 		own: false,
 		whole: false,
 		roots: collections::BTreeSet(),
+		made: Ty::Unknown,
 		lends: collections::BTreeSet(),
 	}
 }
@@ -2516,6 +2532,9 @@ fn walked_body(
 		either_args: collections::BTreeSet(),
 		either_bound: collections::BTreeSet(),
 		made_structs: collections::BTreeMap(),
+		asks_takes: false,
+		last_walks: null,
+		kept_params: collections::BTreeMap(),
 		made_loans: collections::BTreeMap(),
 	}
 	open_scope(walk)
@@ -2536,6 +2555,7 @@ fn walked_body(
 			own: false,
 			whole: false,
 			roots: collections::BTreeSet(),
+			made: type_written(untethered_types(ask), arg.ty),
 			lends: collections::BTreeSet(),
 		}
 		bind_local(ask.names.resolve(arg.name).clone(), parameter, walk)
@@ -2563,12 +2583,15 @@ fn walked_body(
 				own: false,
 				whole: false,
 				roots: collections::BTreeSet(),
+				made: Ty::Unknown,
 				lends: collections::BTreeSet(),
 			},
 			walk,
 		)
 	}
-	for _ in 0..<2 {
+	let mut turns = 2
+	while turns > 0 {
+		turns -= 1
 		// Back to the parameters' scope, the body's own scope open for its
 		// last expression, which reads the body's locals.
 		while walk.frames.len() > 1 {
@@ -2600,6 +2623,13 @@ fn walked_body(
 			}
 		}
 		close_scope(walk)
+		// **Only a body with a loop over a value of its own asks** which
+		// loops take their elements, and is then walked twice with the answer.
+		if walk.asks_takes && walk.last_walks == null {
+			walk.last_walks = check_last_walks(ask.names, body)
+			walk.kept_params = kept_params_of(ask.names, ask.items)
+			turns = 2
+		}
 	}
 	return walk
 }
@@ -3611,19 +3641,50 @@ fn walked_statement(
 			// nothing (#2858).
 			let structs = bindings.len() == 1 && items_of_views(iter, ask, unaliased)
 			let roots = owner_roots(iter, OF_ITEMS, ask, walk)
+			// **Text walked out of a list the body made** is a view of the
+			// list (#5574): `for x in v { return x.trim() }` points into `v`,
+			// and so does each part of a pair or of a map's entry.
+			let walked_type = type_of_items(iter, ask, walk)
+			let mut held_by = owner_roots(iter, OF_PART, ask, walk)
+			// A loop that takes its elements owns their text, which views
+			// nothing. An element a `ref` field views is still the list's.
+			let taken = !(roots.is_empty() && held_by.is_empty())
+				&& takes_its_elements(at, iter, bindings, body, ask, unaliased, walk)
+			if taken {
+				held_by.clear()
+			}
+			let mut part = 0
 			for name in bindings {
 				if structs {
 					walk.struct_items.insert((at, ask.names.resolve(name).clone()))
 				}
+				let its_type = match walked_type {
+					Ty::Tuple(parts) => if bindings.len() == 1 {
+						walked_type.clone()
+					} else {
+						parts.get(part)?.clone() ?? Ty::Unknown
+					},
+					else => if bindings.len() == 1 { walked_type.clone() } else { Ty::Unknown },
+				}
+				part += 1
+				let own_text = own_text_type(its_type)
+				let mut its_origins = origins.clone()
+				if own_text {
+					for root in held_by {
+						let no_callee: String = ""
+						its_origins.insert((root, no_callee))
+					}
+				}
 				let mut item = a_local(
 					at,
 					walk.path,
-					origins.clone(),
+					its_origins,
 					null,
 					false,
-					a_stream || plain,
+					a_stream || plain || own_text,
 				)
 				item.roots = roots.clone()
+				item.made = if taken { Ty::Unknown } else { its_type }
 				bind_local(ask.names.resolve(name).clone(), item, walk)
 				if plain {
 					walk.plain.insert((at, ask.names.resolve(name).clone()))
@@ -3859,6 +3920,11 @@ fn let_statement(
 					origins.insert((held ?? 0, no_callee))
 				}
 			}
+			// So is one over any other text a value of its own holds:
+			// `let w = v[0]`, `v.first() ?? "none"` (#5574).
+			if fixed_let && names.len() == 1 {
+				add_held_texts(value, ask, walk, origins)
+			}
 			// **A struct of its own a call hands back holds text a view can
 			// point into**: `from_dump(res.out)` returned points into this
 			// frame's `res`, which then lives in the keep that view needs. A
@@ -3999,6 +4065,15 @@ fn let_statement(
 		local.own = own
 		local.whole = whole
 		local.roots = roots.clone()
+		if names.len() == 1 {
+			local.made = match ty {
+				null => type_of_place(value, ask, walk),
+				written => type_written(untethered_types(ask), written),
+			}
+			// `let w = v[0]` is text, so a `.clone()` of it is a copy.
+			// So is a view cut from one, `v[0].strip_prefix("a") ?? ""`.
+			local.text = local.text || (fixed && a_text_type(local.made))
+		}
 		local.lends = lends.clone()
 		bind_local(ask.names.resolve(bound).clone(), local, walk)
 		if plain {
@@ -5909,14 +5984,21 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 			ask,
 		) {
 			true => clones_text(inner, ask, walk),
-			false => false,
+			false => reads_own_text(receiver, ask, walk),
 		},
 		// `st[a..].clone()` (#881): a cut of a text, copied, keeps no view of
 		// it; so does `st.after(f.end).clone()`, a trim above.
-		Expr::Index { base, .. } => copies_text(base, ask, walk),
+		// So does an element that is text, `v[0].clone()` (#5574).
+		Expr::Index { base, .. } => copies_text(base, ask, walk)
+			|| reads_own_text(receiver, ask, walk),
 		// `owner.name.clone()`: the text field of a struct of its own, copied.
-		Expr::Field { base, name, .. } => held_text_field(base, ask.names.resolve(name), ask, walk)
-			!= null,
+		Expr::Field { base, name, .. } => held_text_field(
+			base,
+			ask.names.resolve(name),
+			ask,
+			walk,
+		) != null
+			|| reads_own_text(receiver, ask, walk),
 		else => copies_text(receiver, ask, walk),
 	}
 }
@@ -6981,7 +7063,181 @@ fn lent_origins(
 		let no_callee: String = ""
 		out.insert((held ?? 0, no_callee))
 	}
+	add_held_texts(expr, ask, walk, out)
 	return out
+}
+
+// **The values of their own a lent text is a part of** (#5574, ADR-tether-v1
+// D23), each by its `let`: `v[0]`, `made[0].name`, `d.made.name`, `v.first()
+// ?? ""`. A view of one points into the list or the struct the body made,
+// however deep the text lies, so that value goes into the keep whole.
+fn add_held_texts(
+	expr: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+	mut out: collections::BTreeSet[(i64, String)],
+) {
+	for tail in untethered_tails(expr) {
+		match tail {
+			Expr::Coalesce { value, fallback, .. } => {
+				add_held_texts(value, ask, walk, out)
+				add_held_texts(fallback, ask, walk, out)
+				continue
+			}
+			else => {},
+		}
+		if !reads_own_text(tail, ask, walk) {
+			continue
+		}
+		for root in owner_roots(tail, OF_PART, ask, walk) {
+			let no_callee: String = ""
+			out.insert((root, no_callee))
+		}
+	}
+}
+
+// Whether `place` reads text a value of its own holds, where it stands: an
+// element, a field, or an element `first()`, `last()` or `get()` lends.
+fn reads_own_text(place: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	return match place {
+		Expr::Index { .. } | Expr::Field { .. } | Expr::SafeField { .. } => own_text_type(
+			type_of_place(place, ask, walk),
+		),
+		Expr::MethodCall { receiver, method, .. } => {
+			let called = ask.names.resolve(method)
+			(called == "first" || called == "last" || called == "get")
+				&& own_text_type(type_of_items(receiver, ask, walk))
+		}
+		else => false,
+	}
+}
+
+// What the source says a place read out of a local is, by the local's type.
+fn type_of_place(place: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> Ty {
+	// `["a", f"b{n}"]` is a list of text of its own, whichever comes first.
+	if own_text_items_written(place) {
+		let text = Ty::Named { name: "String", args: [], view: false }
+		return Ty::Named { name: "Vec", args: [text], view: false }
+	}
+	let mut here = typed_frame()
+	let root = place_name(place, ask)
+	if root != null {
+		match local_of(root ?? "", walk) {
+			local => note_typed(here, root ?? "", local.made.clone()),
+			null => {},
+		}
+	}
+	return type_made(untethered_types(ask), here, place)
+}
+
+// The name a value is read from, through its fields, elements and methods:
+// `m` of `m.words()[0]`, `path` of `path.strip_prefix("a") ?? ""`.
+fn place_name(value: ref Expr, ask: ref BufferAsk) -> String? {
+	return match value {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		Expr::Field { base, .. } => place_name(base, ask),
+		Expr::SafeField { base, .. } => place_name(base, ask),
+		Expr::Index { base, .. } => place_name(base, ask),
+		Expr::MethodCall { receiver, .. } => place_name(receiver, ask),
+		Expr::Coalesce { value: first, .. } => place_name(first, ask),
+		else => null,
+	}
+}
+
+// What a walk of `list` hands on, and what `first()` reads: an element of it.
+fn type_of_items(list: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> Ty {
+	return match list {
+		Expr::MethodCall { receiver, method, .. } => {
+			if ask.names.resolve(method) == "iter" {
+				return type_of_items(receiver, ask, walk)
+			}
+			Ty::Unknown
+		}
+		else => type_walked(type_of_place(list, ask, walk)),
+	}
+}
+
+// **Whether the `for` at `at` takes the elements it walks** (ADR-views-v5
+// D34), by the test the tiers and the checker make: nothing reads or views
+// the list after the head, and the body hands an element on whole. Said yes
+// until the answers are there (`walked_body`): origins only grow.
+fn takes_its_elements(
+	at: i64,
+	iter: ref Expr,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	body: ref Block,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	mut walk: BufferWalk,
+) -> bool {
+	match iter {
+		Expr::Variable(_, _) => {},
+		else => return false,
+	}
+	walk.asks_takes = true
+	let walks = walk.last_walks ?? return true
+	let last = walks.get(at) ?? return false
+	if last.read || last.viewed {
+		return false
+	}
+	let lending = body_lending_fields(body, ask, unaliased, walk)
+	return a_walked_name_handed_whole(ask.names, walk.kept_params, bindings, body, lending)
+}
+
+// **The fields of the body's literals and `with`s that hold a view**, each by
+// its literal's node and its name, as the checker reads them
+// (`check_core_stmt_lending_fields`, #5140): both must give one answer.
+fn body_lending_fields(
+	body: ref Block,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> collections::BTreeSet[(i64, String)] {
+	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		let of = match expr {
+			Expr::StructLit { name, .. } => ask.names.resolve(name).clone(),
+			Expr::With { base, .. } => {
+				if !named_or_literal(base) {
+					continue
+				}
+				struct_named_by(base, ask, unaliased, walk) ?? continue
+			},
+			else => continue,
+		}
+		for field in lending_fields(of, ask) {
+			out.insert((node_key(expr), field))
+		}
+	}
+	return out
+}
+
+// The bases of a `with` whose struct the checker knows before it checks the
+// body: a name, a literal, or a `with` over one.
+fn named_or_literal(base: ref Expr) -> bool {
+	return match base {
+		Expr::StructLit { .. } => true,
+		Expr::Variable(_, _) => true,
+		Expr::With { base: inner, .. } => named_or_literal(inner),
+		else => false,
+	}
+}
+
+// Text or bytes, its own or a view.
+fn a_text_type(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => name == "str" || a_viewed_buffer(name),
+		else => false,
+	}
+}
+
+// Text or bytes of its own, optional or not.
+fn own_text_type(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, view, .. } => !view && a_viewed_buffer(name),
+		Ty::Nullable(inner) => own_text_type(inner),
+		else => false,
+	}
 }
 
 // The `let` of the struct a lent `base.field` points into, read as it
@@ -8780,6 +9036,7 @@ fn decide(
 		refusals: [],
 		reputs: collections::BTreeMap(),
 		opaque_puts: collections::BTreeSet(),
+		given_up: collections::BTreeSet(),
 		optional_puts: collections::BTreeSet(),
 		late_puts: collections::BTreeMap(),
 		part_puts: [],

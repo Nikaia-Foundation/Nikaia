@@ -327,7 +327,10 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// package reads nothing untrusted, so a trusted program's log is the
 	// bytes it wrote.
 	let escapes = if build.trusted { no_escapes() } else { escaped_sinks(program, words, library) }
-	let package_wide = emit_tables_package_borrowing(units)
+	let package_wide = emit_tables_package_borrowing(
+		units,
+		emit_tables_lent_elsewhere(own_contracts),
+	)
 	let unchecked = build.bounds_removed || build.overflow_removed
 	let fold_callees = emit_holes_fold_callees(parsed, words, tables.grammars)
 	let loop_callees = emit_holes_loop_callees(parsed, words, items)
@@ -596,11 +599,31 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	}
 	// The walk reads the state, so it is done before the state moves.
 	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })
+	let mut give_ups = answer.give_ups
+	// **What only the checker's facts show is given up goes into a keep too**
+	// (ADR-views-v5 D9, #5725).
+	let mut keep_plans: collections::BTreeMap[String, BufferPlan] = if give_ups.kept.is_empty() {
+		collections::BTreeMap()
+	} else {
+		state.keep_plans.clone()
+	}
+	let placed = given_up_places(
+		program,
+		state.facts,
+		ask,
+		fn(e) { emit_holes_literal(parsed, words, e) },
+		give_ups,
+		keep_plans,
+	)
 	state.facts.view_reads = answer.view_reads
 	state.facts.shared_elements = answer.shared_elements
 	state.facts.shared_ahead = answer.shared_ahead
+	if placed {
+		emit_contracts_kept_outside(program, keep_plans, state.facts)
+		state.keep_plans = keep_plans
+	}
 	return EmitContractsMade {
-		give_ups: answer.give_ups,
+		give_ups: give_ups,
 		state: state,
 		order_proofs: order_proofs,
 	}

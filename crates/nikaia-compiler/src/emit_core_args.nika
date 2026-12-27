@@ -44,8 +44,14 @@ fn emit_fitted_names(fit: ref FactCodeFit) -> String {
 }
 
 /// **The kept closure of the shape a place asks for, around kept code that
-/// does less** (ADR-277 D7, D11, #5427), which stands in `__nikaia_kept`.
-fn emit_fitted_kept(fit: ref FactCodeFit, optional: bool, overlaps: bool) -> String {
+/// does less** (ADR-277 D7, D11, #5427), which stands in `__nikaia_kept`. It is
+/// bound as `named` where nothing around it says its type (#4931).
+fn emit_fitted_kept(
+	fit: ref FactCodeFit,
+	optional: bool,
+	overlaps: bool,
+	named: String?,
+) -> String {
 	let args = emit_fitted_names(fit)
 	let call = emit_fitted_call(fit, "(*__nikaia_kept)", args)
 	let body = if fit.pauses {
@@ -53,7 +59,11 @@ fn emit_fitted_kept(fit: ref FactCodeFit, optional: bool, overlaps: bool) -> Str
 	} else {
 		call
 	}
-	let made = f"nikaia_std::func::Kept(std::sync::Arc::new(move |{args}| {body}))"
+	let code = f"std::sync::Arc::new(move |{args}| {body})"
+	let made = match named {
+		null => f"nikaia_std::func::Kept({code})",
+		ty => f"nikaia_std::func::Kept({{ let __nikaia_code: {ty} = {code}; __nikaia_code }})",
+	}
 	if optional {
 		return f"match __nikaia_kept {{ Some(__nikaia_kept) => Some({made}), None => None }}"
 	}
@@ -80,6 +90,19 @@ fn emit_run_opening() -> String {
 /// ...and where what is there is an option of a view of the holder already.
 fn emit_run_whole() -> String {
 	return ".map(|__nikaia_run| &__nikaia_run[..])"
+}
+
+/// How a read opens that is an option of a view already, a map's or a
+/// list's: `index::get` answers an `Option<&T>`, so nothing is opened but text
+/// and a run.
+fn emit_opening_past_a_read(opening: String) -> String {
+	return if opening == ".as_deref()" {
+		".map(std::ops::Deref::deref)"
+	} else if opening == emit_run_opening() {
+		emit_run_whole()
+	} else {
+		""
+	}
 }
 
 fn emit_arg_opening_inside(inner: ref Ty) -> String {
@@ -879,7 +902,14 @@ impl EmitState {
 		callee: String,
 		method_callee: String?,
 		i: i64,
+		node: i64,
 	) -> String {
+		// **A call of code answers by the code's own type** (#5062): the name
+		// it is called by may be a declared function's as well.
+		match self.facts.code_option_args.get(node) {
+			null => {},
+			of_code => return emit_arg_opening_of(of_code),
+		}
 		let key = method_callee ?? callee
 		if self.own_contracts.functions.contains_key(key) {
 			let contract = self.own_contracts.functions.get(key) ?? return ""
@@ -1051,33 +1081,9 @@ impl EmitState {
 					flow,
 					scope,
 				)
-				// **A value lent inside an option is bound without it**: the
-				// parameter's type turns `Some(&text)` into the option of a
-				// `&str` at the call, and a `let` has no such type.
-				let lent_inside = one.buf.starts_with("Some(&")
-					&& one.buf.ends_with(")")
-					&& !one.buf.starts_with("Some(&*")
-					&& !one.buf.starts_with("Some(&mut ")
-					&& emit_leaf_wrapped(self.facts.nullable_args, node_key(arg)).0 == "Some("
-				// **An option made in the call is bound before it is opened**: what
-				// `(made()).as_deref()` views ends with the `let` it stands in.
-				let opening = self.emit_arg_opening(world, callee, method_callee, i)
-				let opened = opening != ""
-					&& one.buf.starts_with("(")
-					&& !one.buf.starts_with("(*")
-					&& one.buf.ends_with(f"){opening}")
-				lets.push(f"let __nikaia_arg{i} = ")
-				if opened {
-					lets.append(one.without("(", f"){opening}"))
-					out.push(f"__nikaia_arg{i}{opening}")
-				} else if lent_inside {
-					lets.append(one.without("Some(&", ")"))
-					out.push(f"Some(&__nikaia_arg{i})")
-				} else {
-					lets.append(one)
-					out.push(f"__nikaia_arg{i}")
-				}
-				lets.push("; ")
+				let node = node_key(arg)
+				let opening = self.emit_arg_opening(world, callee, method_callee, i, node)
+				self.emit_arg_bound_ahead(lets, out, one, opening, i, node)
 			} else {
 				self.emit_core_argument(
 					world,
@@ -1112,6 +1118,45 @@ impl EmitState {
 		if hoisted.len() > 0 {
 			walk.hoisted_lets = lets
 		}
+	}
+
+	/// **The argument `one`, bound ahead of its call** (`hoisted_args`): its
+	/// `let`, and what the call reads of it.
+	fn emit_arg_bound_ahead(
+		ref self,
+		mut lets: EmitOut,
+		mut out: EmitOut,
+		one: EmitOut,
+		opening: String,
+		i: i64,
+		node: i64,
+	) throws {
+		// **A value lent inside an option is bound without it**: the
+		// parameter's type turns `Some(&text)` into the option of a
+		// `&str` at the call, and a `let` has no such type.
+		let lent_inside = one.buf.starts_with("Some(&")
+			&& one.buf.ends_with(")")
+			&& !one.buf.starts_with("Some(&*")
+			&& !one.buf.starts_with("Some(&mut ")
+			&& emit_leaf_wrapped(self.facts.nullable_args, node).0 == "Some("
+		// **An option made in the call is bound before it is opened**: what
+		// `(made()).as_deref()` views ends with the `let` it stands in.
+		let opened = opening != ""
+			&& one.buf.starts_with("(")
+			&& !one.buf.starts_with("(*")
+			&& one.buf.ends_with(f"){opening}")
+		lets.push(f"let __nikaia_arg{i} = ")
+		if opened {
+			lets.append(one.without("(", f"){opening}"))
+			out.push(f"__nikaia_arg{i}{opening}")
+		} else if lent_inside {
+			lets.append(one.without("Some(&", ")"))
+			out.push(f"Some(&__nikaia_arg{i})")
+		} else {
+			lets.append(one)
+			out.push(f"__nikaia_arg{i}")
+		}
+		lets.push("; ")
 	}
 
 	/// One argument.
@@ -1407,7 +1452,7 @@ impl EmitState {
 		// kept there (#1117) is a closure made there, not a place.
 		let lent_option = lend
 			&& before == "Some("
-			&& self.emit_arg_opening(world, callee, method_callee, i) == ""
+			&& self.emit_arg_opening(world, callee, method_callee, i, node) == ""
 		// Text of its own beside a view (#1498) is lent as one there instead.
 		let text_in = lent_option && self.facts.lent_text_views.contains(node)
 		let copy_in = lent_option
@@ -1419,7 +1464,7 @@ impl EmitState {
 		let lent_wide = lend
 			&& !lent_path
 			&& emit_arg_widened(self.facts.nullable_args, node)
-			&& self.emit_arg_opening(world, callee, method_callee, i) == ""
+			&& self.emit_arg_opening(world, callee, method_callee, i, node) == ""
 		if lent_option || lent_path || lent_wide {
 			out.push("&")
 		}
@@ -1468,7 +1513,7 @@ impl EmitState {
 		let mut how: String = ""
 		let mut has_how = false
 		if lend {
-			how = self.emit_arg_opening(world, callee, method_callee, i)
+			how = self.emit_arg_opening(world, callee, method_callee, i, node)
 			has_how = how != ""
 		}
 		// **A map's read is that option already**: `index::get` answers an
@@ -1479,28 +1524,16 @@ impl EmitState {
 				|| self.facts.flat_reads.contains(node)
 				|| self.facts.map_gets.contains(node)
 			if a_map_read {
-				if how == ".as_deref()" {
-					how = ".map(std::ops::Deref::deref)"
-				} else if how == emit_run_opening() {
-					how = emit_run_whole()
-				} else {
-					how = ""
-				}
+				how = emit_opening_past_a_read(how)
 			}
 		}
 		// **So is a name bound to such a read** (#4204): `let one = v.get(0)`
 		// is an `Option<&T>`, whether the checker lends the name or not.
 		if self.emit_arg_a_held_read(arg) {
-			let opening = self.emit_arg_opening(world, callee, method_callee, i)
+			let opening = self.emit_arg_opening(world, callee, method_callee, i, node)
 			if opening != "" {
 				has_how = true
-				how = if opening == ".as_deref()" {
-					".map(std::ops::Deref::deref)"
-				} else if opening == emit_run_opening() {
-					emit_run_whole()
-				} else {
-					""
-				}
+				how = emit_opening_past_a_read(opening)
 			}
 		}
 		// **A kept buffer's option is already the view** (#3405): `let t:
@@ -1519,7 +1552,7 @@ impl EmitState {
 			let views = self.facts.run_option_args[node]
 			if views != null
 				&& ((views ?? false)
-						|| self.emit_arg_opening(world, callee, method_callee, i)
+						|| self.emit_arg_opening(world, callee, method_callee, i, node)
 						== emit_run_opening()) {
 							if before == "Some(" {
 								run_after = self.facts.narrowed_reads.contains_key(node)

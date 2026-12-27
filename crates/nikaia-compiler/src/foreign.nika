@@ -40,9 +40,13 @@ pub enum Seen {
 	/// `Root::Dir` literal, which a `[trust]` `files` list asks about
 	/// (ADR-trust-v1 D2); and the
 	/// binding each argument written as a bare name holds, which names the
-	/// lock a `lock` touch's parameter stands for (ADR-288 D23, #2953).
+	/// lock a `lock` touch's parameter stands for (ADR-288 D23, #2953); and
+	/// the callee's node, which names what the checker saw of this one call
+	/// (`CheckMethodCalls::code_called`), `-1` where `name` is not the one
+	/// written there (`seen_through`).
 	Call {
 		name: String,
+		node: i64,
 		wrote: Wrote?,
 		span: Span,
 		literals: Vec[String?],
@@ -960,6 +964,7 @@ fn a_named_call(
 	}
 	found.seen.push(Seen::Call {
 		name: name,
+		node: node_key(func),
 		wrote: wrote,
 		span: span.clone(),
 		literals: literals,

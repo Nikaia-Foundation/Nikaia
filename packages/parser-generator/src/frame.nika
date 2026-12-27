@@ -804,7 +804,7 @@ fn check_pattern(p: ref ModelPattern, lexical: bool, rule: ref Rule, cx: ref Fra
 		// token would have to consume it, or neither; there is no
 		// `recover(…)` that is sound under a frame. The same recovery is a
 		// frame-local alternative: `(item | until("\n")) "\n"`.
-		ModelPattern::Recover(_, _, _) => throw recover_under_frame(rule, cx)
+		ModelPattern::Recover(_, _, _, _) => throw recover_under_frame(rule, cx)
 		ModelPattern::Group(_, alts) => {
 			for a in alts {
 				check_sequence(a.seq, lexical, rule, cx)
@@ -1184,7 +1184,7 @@ pub fn children(p: ref ModelPattern) -> Vec[ModelPattern] {
 				null => {}
 			}
 		}
-		ModelPattern::Recover(_, body, sync_) => {
+		ModelPattern::Recover(_, body, sync_, _) => {
 			out.push(body.clone())
 			out.push(sync_.clone())
 		}
@@ -1340,7 +1340,7 @@ fn find_par_folds(p: ref ModelPattern, mut out: Vec[ModelPattern]) {
 		ModelPattern::Fold(f) => if f.merge == null {
 			find_par_folds(f.pattern, out)
 		}
-		ModelPattern::Recover(_, body, sync_) => {
+		ModelPattern::Recover(_, body, sync_, _) => {
 			find_par_folds(body, out)
 			find_par_folds(sync_, out)
 		}

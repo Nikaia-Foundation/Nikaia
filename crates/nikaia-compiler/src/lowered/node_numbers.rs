@@ -44,6 +44,7 @@ impl nikaia_std::block::DeepSize for NodeNumbersAgain {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct NodeNumbersState {
+    pub(crate) source: String,
     pub(crate) next: u32,
     pub(crate) spans: Vec<Option<Span>>,
     pub(crate) again: bool,
@@ -60,24 +61,24 @@ pub(crate) struct NodeNumbersState {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for NodeNumbersState {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.written)
+        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.written)
     }
 }
 
-pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: Option<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1 };
+pub fn node_numbers_items(source: &str, items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: Option<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
+    let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_items(items, &mut st);
     NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left }
 }
 
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
+    let mut st = NodeNumbersState { source: String::from(""), next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_expr(expr, &mut st);
     NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
 pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
-    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_alts(alts, &mut st);
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
@@ -95,9 +96,18 @@ impl nikaia_std::block::DeepSize for NodeNumbersItemAgain {
 }
 
 pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
-    let mut st = NodeNumbersState { next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_item(item, &mut st);
     NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn numbers_guard_written(source: &str, cond: &Expr) -> Option<String> {
+    let (start, end) = match pg_read_at(cond) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let written = match fix_cut(source, start as i64, end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let lines: Vec<&str> = nikaia_std::text::text_lines(&written).map(|line| { line.trim() }).collect::<Vec<_>>();
+    Some(format!("`{}`", nikaia_std::block::Text::from(lines.join(" "))))
 }
 
 pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node_id::NodeId {
@@ -307,7 +317,10 @@ pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pa
             let high2 = numbers_maybe_expr(high, st);
             return Pattern::Counted { pat: nikaia_std::block::Boxed::new(inner), low: low2, high: high2, comma };
         },
-        Pattern::Guard { cond, expected } => { return Pattern::Guard { cond: numbers_expr(cond, st), expected }; },
+        Pattern::Guard { cond, expected } => {
+            let named = nikaia_std::index::or_maybe(expected, || numbers_guard_written(&st.source, &cond));
+            return Pattern::Guard { cond: numbers_expr(cond, st), expected: named };
+        },
         Pattern::Choose { value, arms } => {
             let value2 = numbers_expr(value, st);
             let mut arms2: Vec<GrammarArm> = vec![];
