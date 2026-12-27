@@ -220,6 +220,33 @@ fn check_core_args_a_run_parameter(
 	}
 }
 
+/// The node of the lambda an untyped `let` bound that `arg` names (#1043).
+fn check_core_args_let_lambda(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+) -> i64? {
+	return match arg {
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return null
+			let closure = state.facts.let_lambdas.get(local.id) ?? return null
+			node_key(closure)
+		},
+		else => null,
+	}
+}
+
+impl CheckState {
+	/// A kept value handed to a parameter that only runs it, by the argument,
+	/// with the closure between where its own call is not the parameter's.
+	fn a_kept_value_run(mut self, arg: i64, between: FactKeptRun?) sync {
+		self.facts.kept_args.insert(arg)
+		if between != null {
+			self.facts.kept_runs.insert(arg, between ?? return)
+		}
+	}
+}
+
 /// Whether `arg` is a place that holds a kept function value: a field, or a
 /// name that is neither code its function only runs nor a lambda an untyped
 /// `let` bound, which is a closure below (#1043).
@@ -753,13 +780,13 @@ fn check_core_args_other[H: CheckHost](
 	}
 	// **A kept value handed to a parameter that only runs it** is lent as the
 	// closure it holds; a declared function named here is passed as it is.
-	if declared_here
-		&& wants_fn
-		&& found_fn
-		&& runs
-		&& !check_core_args_a_run_parameter(state, world, arg)
-		&& !named {
-		state.facts.kept_args.insert(id_of(arg) as i64)
+	// A lambda an untyped `let` bound is such a value too, once a later use
+	// keeps it (#5663): what this argument then needs waits for that use.
+	let is_run = check_core_args_a_run_parameter(state, world, arg)
+	let let_lambda: i64? = if is_run { check_core_args_let_lambda(state, world, arg) } else {
+		null
+	}
+	if declared_here && wants_fn && found_fn && runs && (!is_run || let_lambda != null) && !named {
 		// **One run by a parameter that may pause** (#832): the
 		// value is a `dyn Fn` returning a boxed future and the parameter an
 		// `AsyncFn`, so an `async` closure awaits it.
@@ -774,17 +801,22 @@ fn check_core_args_other[H: CheckHost](
 					&& taken_whole[i])
 		}
 		let wraps = wants_throwing_fn && !found_throws
-		if wants_pausing_fn || wraps || any_generic {
-			state.facts.kept_runs.insert(
+		let between: FactKeptRun? = if wants_pausing_fn || wraps || any_generic {
+			FactKeptRun {
+				arity: arity,
+				pauses: wants_pausing_fn,
+				awaits: !found_sync,
+				wraps: wraps,
+				copies: copies,
+			}
+		} else { null }
+		if let_lambda == null {
+			state.a_kept_value_run(id_of(arg) as i64, between)
+		} else {
+			state.flow.lambda_runs.entry(let_lambda ?? 0).or_insert([]).push((
 				id_of(arg) as i64,
-				FactKeptRun {
-					arity: arity,
-					pauses: wants_pausing_fn,
-					awaits: !found_sync,
-					wraps: wraps,
-					copies: copies,
-				},
-			)
+				between,
+			))
 		}
 	}
 	// **A kept value a library function only runs** (`xs.iter().map(f)` over

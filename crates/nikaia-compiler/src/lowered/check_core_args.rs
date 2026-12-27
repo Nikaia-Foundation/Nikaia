@@ -136,6 +136,27 @@ pub(crate) fn check_core_args_a_run_parameter(state: &CheckState, world: &CheckW
     }
 }
 
+pub(crate) fn check_core_args_let_lambda(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> Option<i64> {
+    match arg {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let local = match state.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let closure = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(node_key(&closure))
+        },
+        _ => None,
+    }
+}
+
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_kept_value_run(&mut self, arg: i64, between: Option<FactKeptRun>) {
+        self.facts.kept_args.insert(arg);
+        if between.is_some() { self.facts.kept_runs.insert(arg, match between { Some(__nikaia_value) => __nikaia_value, None => return }); }
+    }
+}
+
 pub(crate) fn check_core_args_a_kept_place(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
     match arg {
         Expr::Variable(name, _) => {
@@ -410,12 +431,14 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         if any_generic && declared_here { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
     }
     if declared_here && named && runs && wants_pausing_fn && found_fn { state.facts.sync_functions_run_async.insert(id_of(arg) as i64, arity); }
-    if declared_here && wants_fn && found_fn && runs && !check_core_args_a_run_parameter(&state, world, arg) && !named {
-        state.facts.kept_args.insert(id_of(arg) as i64);
+    let is_run = check_core_args_a_run_parameter(&state, world, arg);
+    let let_lambda: Option<i64> = if is_run { check_core_args_let_lambda(&state, world, arg) } else { None };
+    if declared_here && wants_fn && found_fn && runs && (!is_run || let_lambda.is_some()) && !named {
         let mut copies: Vec<bool> = vec![];
         for i in 0..arity { copies.push(((i) as usize) < lent_variables.len() && *unsafe { nikaia_std::proven::read(&lent_variables, (i) as usize) } && ((i) as usize) < taken_whole.len() && *unsafe { nikaia_std::proven::read(&taken_whole, (i) as usize) }); }
         let wraps = wants_throwing_fn && !found_throws;
-        if wants_pausing_fn || wraps || any_generic { state.facts.kept_runs.insert(id_of(arg) as i64, FactKeptRun { arity, pauses: wants_pausing_fn, awaits: !found_sync, wraps, copies }); }
+        let between: Option<FactKeptRun> = if wants_pausing_fn || wraps || any_generic { Some(FactKeptRun { arity, pauses: wants_pausing_fn, awaits: !found_sync, wraps, copies }) } else { None };
+        if let_lambda.is_none() { state.a_kept_value_run(id_of(arg) as i64, between); } else { state.flow.lambda_runs.entry(nikaia_std::index::or(let_lambda, || 0)).or_insert(vec![]).push((id_of(arg) as i64, between)); }
     }
     if !declared_here && wants_fn && found_fn && found_sync && runs && !found_throws && !named && check_core_args_a_kept_place(&state, world, arg) {
         state.facts.kept_args.insert(id_of(arg) as i64);

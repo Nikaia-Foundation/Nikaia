@@ -1238,8 +1238,13 @@ fn check_core_expr_sent(
 	came_to: ref Ty,
 ) sync {
 	for arg in args {
-		let pauses = state.facts.kept_runs[id_of(arg) as i64]?.pauses ?? false
-		if pauses {
+		let at = id_of(arg) as i64
+		let pauses = state.facts.kept_runs[at]?.pauses ?? false
+		// One a later use may still keep (#5663) is read only where it does.
+		let waits = state.flow.lambda_runs.values().any fn(runs) {
+			runs.iter().any fn(run) { run.0 == at }
+		}
+		if pauses || waits {
 			state.facts.sent_results.insert(callee, came_to.clone())
 		}
 	}
