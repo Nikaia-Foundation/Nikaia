@@ -4475,7 +4475,7 @@ pub mod project_tests {
 }
 pub mod project_write {
     #[allow(unused_imports)]
-    pub use super::{ProjectWriteRefusal, project_write_ledger, project_write_settled, project_write_proofs, project_write_locked_missing};
+    pub use super::{ProjectWriteRefusal, project_write_ledger, project_write_locked_unit, project_write_settled, project_write_proofs, project_write_locked_missing};
 }
 pub mod proofs_answers {
     #[allow(unused_imports)]
@@ -4806,4 +4806,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4ab0198513a6a3db7d82f2be5edf801198ed53486bce7f17af77d2ffc6128e32";
+pub const LOWERED_DIGEST: &str = "b1ee76e68e767e8955f77820a7483b5cbf810dc2ccae23916412b82d16d5efda";

@@ -403,6 +403,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 					config: config,
 					generics: rule.generics,
 					copied_for: rule.copied_for,
+					unread: rule.unread,
 				})
 			}
 			return Item::Grammar(GrammarDef {

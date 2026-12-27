@@ -466,6 +466,9 @@ pub struct Lowered {
     /// has written the file its key names** (#2446): `None` where the
     /// entry was recorded at once, or the cache answered.
     pub pending: Option<PendingRecord>,
+    /// **The unit `nikaia.lock` holds an old record of** (#5833), where the
+    /// build is `--locked`: the drive refuses it once the ledgers held.
+    pub stale_unit: Option<String>,
     /// **`<package>.h`**, where this build makes a library and the package
     /// exports entry points (ADR-284 D12).
     pub header: Option<String>,
@@ -1137,33 +1140,35 @@ pub fn lower_explaining(
     want: Explain,
 ) -> Result<Lowered> {
     let open = modules::Open::new();
-    let (out, proofs, exported, pending, inputs, raw_path_checks, map) = with_lower_host(
-        input,
-        settings,
-        no_cache,
-        packages,
-        allowlist,
-        &open,
-        false,
-        want,
-        |host, in_project| match crate::proofs::with_walks(want.walk_folder(), || {
-            block_on(project_lower::project_lower_reading(host, in_project))
-        })? {
-            Ok(out) => {
-                host.bound(&out.rust)?;
-                Ok((
-                    out,
-                    host.proofs.take(),
-                    host.exported.take(),
-                    host.pending.take(),
-                    host.inputs(),
-                    host.raw_path_checks.take(),
-                    host.map.take(),
-                ))
-            }
-            Err(error) => Err(host.failed.take().unwrap_or_else(|| anyhow!("{error}"))),
-        },
-    )??;
+    let (out, proofs, exported, pending, stale_unit, inputs, raw_path_checks, map) =
+        with_lower_host(
+            input,
+            settings,
+            no_cache,
+            packages,
+            allowlist,
+            &open,
+            false,
+            want,
+            |host, in_project| match crate::proofs::with_walks(want.walk_folder(), || {
+                block_on(project_lower::project_lower_reading(host, in_project))
+            })? {
+                Ok(out) => {
+                    host.bound(&out.rust)?;
+                    Ok((
+                        out,
+                        host.proofs.take(),
+                        host.exported.take(),
+                        host.pending.take(),
+                        host.stale_unit(),
+                        host.inputs(),
+                        host.raw_path_checks.take(),
+                        host.map.take(),
+                    ))
+                }
+                Err(error) => Err(host.failed.take().unwrap_or_else(|| anyhow!("{error}"))),
+            },
+        )??;
     let (rust, ledger) = (out.rust, out.ledger);
 
     // **A library's entry points get their wrappers and their header**
@@ -1224,6 +1229,7 @@ pub fn lower_explaining(
         moved: out.moved,
         proofs,
         pending,
+        stale_unit,
         header,
         python,
         node,
@@ -1567,6 +1573,53 @@ struct LowerHost<'a> {
     failed: RefCell<Option<anyhow::Error>>,
 }
 
+/// **Set for the `rustc` wrapper of a `--locked` build**
+/// (`project_drive_cargo_env`): it lowers the program again, and leaves
+/// `nikaia.lock` alone as its drive does (#5833).
+const LOCKED_VAR: &str = "NIKAIA_LOCKED";
+
+/// The lock written after a lowering, which a `--locked` build never does
+/// (#5833).
+fn save_lock(cache: &Cache) -> Result<()> {
+    if crate::proofs::locked() || std::env::var_os(LOCKED_VAR).is_some() {
+        return Ok(());
+    }
+    cache.save()
+}
+
+impl LowerHost<'_> {
+    /// The lock's line of this unit renewed after a hit (#5833).
+    fn renew_lock(&self) {
+        let mut cache = self.cache.borrow_mut();
+        let Some(cache) = cache.as_mut() else {
+            return;
+        };
+        if cache.refresh(&self.unit, &self.key_source.borrow(), &self.layout.root)
+            && let Err(error) = save_lock(cache)
+        {
+            eprintln!("warning: the build cache could not be updated: {error:#}");
+        }
+    }
+
+    /// This unit where the build is `--locked` and the committed lock holds
+    /// an old record of it (#5833). Read from the file, not from the cache at
+    /// hand: a miss has recorded this build there, and `--no-cache` has none.
+    fn stale_unit(&self) -> Option<String> {
+        if !crate::proofs::locked() || !self.layout.in_project {
+            return None;
+        }
+        Cache::open(
+            &self.layout.lock,
+            &self.layout.store,
+            env!("NIKAIA_RUSTC_VERSION"),
+            crate::compiler_identity(),
+        )
+        .ok()?
+        .stale(&self.unit, &self.key_source.borrow(), &self.layout.root)
+        .then(|| self.unit.clone())
+    }
+}
+
 /// An own unit checked ahead, by its place: what its check gave, what it
 /// said, and its facts (#3112).
 type OwnAhead = BTreeMap<
@@ -1640,7 +1693,7 @@ impl PendingRecord {
                 &choices,
                 &self.artifacts,
             )?;
-            cache.save()
+            save_lock(&cache)
         });
         if let Err(error) = stored {
             eprintln!("warning: the build cache could not be updated: {error:#}");
@@ -2210,7 +2263,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 _ => None,
             })
             .collect::<Option<Vec<_>>>()?;
-        Some(project_lower::ProjectLowerArtifacts {
+        let made = project_lower::ProjectLowerArtifacts {
             rust: get(RUST).to_text(),
             ledger: get(CONTRACTS).to_text(),
             derived: get(DERIVED).to_text(),
@@ -2222,7 +2275,10 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 .into_iter()
                 .map(str::to_text)
                 .collect(),
-        })
+        };
+        drop(cache);
+        self.renew_lock();
+        Some(made)
     }
 
     fn record(&self, made: &project_lower::ProjectLowerArtifacts) {
@@ -2239,7 +2295,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
                 &self.choices(),
                 &artifacts,
             )
-            .and_then(|()| cache.save());
+            .and_then(|()| save_lock(cache));
         if let Err(error) = stored {
             // The outputs are in hand; only the next build is slower.
             eprintln!("warning: the build cache could not be updated: {error:#}");
@@ -3360,6 +3416,12 @@ pub fn write_ledger(path: &Path, ledger: &str, locked: bool) -> Result<()> {
         path, ledger, locked, &mut whole,
     ))
     .map_err(write_refusal)
+}
+
+/// `--locked`'s refusal of a `nikaia.lock` that holds an old record of
+/// `unit` (#5833).
+fn refuse_stale_unit(path: &Path, unit: &str) -> Result<()> {
+    project_write::project_write_locked_unit(path, unit).map_err(write_refusal)
 }
 
 /// The lines the build produced that the committed ledger does not have, each
@@ -5717,6 +5779,9 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             write_proofs(root, lowered.proofs.as_ref(), locked, at != 0)?;
             write_ledger(&root.join("nikaia.contracts"), &lowered.ledger, locked)?;
             write_ledger(&root.join("nikaia.derived"), &lowered.derived, locked)?;
+            if let Some(unit) = lowered.stale_unit.take() {
+                refuse_stale_unit(&root.join("nikaia.lock"), &unit)?;
+            }
             // **Now the entry its key names exists** (#2446).
             if let (Some(pending), Some(book)) = (lowered.pending.take(), lowered.proofs.as_ref()) {
                 pending.record(book, at != 0);

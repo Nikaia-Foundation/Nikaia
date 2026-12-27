@@ -603,6 +603,28 @@ impl Cache {
         serde_json::from_str(&self.store.get(&key)?).ok()
     }
 
+    /// **Whether the lock records `unit` as something else than what it is
+    /// now** (#5833): its source or a file it read changed, that file is
+    /// gone, or the lock names other units and not this one. A lock that
+    /// names none, as before the first build, is not stale.
+    pub fn stale(&self, unit: &str, source: &str, asset_root: &Path) -> bool {
+        !self.lock.units.is_empty()
+            && self.lock.units.get(unit) != self.current_record(unit, source, asset_root).as_ref()
+    }
+
+    /// **The lock's line of a unit the store answered, as it is now**
+    /// (#5833): a hit's inputs are the build's as much as a miss's, so the
+    /// lock a warm build leaves is the one a cold build writes. Whether the
+    /// line changed.
+    pub fn refresh(&mut self, unit: &str, source: &str, asset_root: &Path) -> bool {
+        let Some(record) = self.current_record(unit, source, asset_root) else {
+            return false;
+        };
+        let changed = self.lock.units.get(unit) != Some(&record);
+        self.lock.units.insert(unit.to_string(), record);
+        changed
+    }
+
     /// Records a freshly built unit: its inputs into the lockfile, everything
     /// it produced into the store. `assets` is what the build actually read -
     /// an empty map is correct for a unit that read nothing.
