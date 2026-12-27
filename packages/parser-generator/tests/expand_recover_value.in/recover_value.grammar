@@ -1,0 +1,46 @@
+// A `recover` that makes a value of what failed (Nikaia #5074): its closure is
+// a third argument, `rt::recover_with` gets the body twice, and every entry
+// forgets the place of an earlier input. No cut to recover from, a cut no
+// action can be mistaken for, and one that is noted because the closure of an
+// inner `recover` may leave early.
+grammar! {
+    grammar Plain {
+        pub file -> Vec<i64> = xs:recover(stmt, ";", |error, range| -(range.start as i64))* -> { xs }
+        stmt -> i64 = "let" n:dec<i64>(digit+) ";" -> { n }
+    }
+}
+
+grammar! {
+    grammar Cut {
+        pub file -> Vec<Stmt> = xs:recover(stmt, ";", |error, range| Stmt::Bad(error, range))* -> { xs }
+        stmt -> Stmt = "let" => n:NUM ";" -> { Stmt::Let(n) }
+        NUM -> i64 = n:dec<i64>(digit+) -> { n }
+    }
+}
+
+grammar! {
+    grammar Noted {
+        pub file -> Vec<Option<i64>> = xs:recover(block, "}")* -> { xs }
+        block -> i64 = "{" => n:recover(stmt, ";", |e, _| { if e.offset > 3 { return 0; } 1 }) "}" -> { n }
+        stmt -> i64 = "let" => n:dec<i64>(digit+) -> { n }
+    }
+}
+
+// The steps of a stream know where they lie, also behind bytes it dropped.
+grammar! {
+    grammar Lines {
+        WS -> () = "" -> { () }
+        #[stream]
+        pub file -> Vec<i64> = xs:fold(line, Vec::new, |mut v: Vec<i64>, x: i64| { v.push(x); v }) eof -> { xs }
+        line -> i64 = "k" => until(","; keep: 4) "," x:recover(NUM, ";", |error, range| -1) "\n" -> { x }
+        NUM -> i64 = "n" v:dec<i64>(digit+) ";" -> { v }
+    }
+}
+
+// There is no fourth argument.
+grammar! {
+    grammar Four {
+        pub file -> Vec<i64> = xs:recover(stmt, ";", |e, r| 0, 1)* -> { xs }
+        stmt -> i64 = n:dec<i64>(digit+) -> { n }
+    }
+}

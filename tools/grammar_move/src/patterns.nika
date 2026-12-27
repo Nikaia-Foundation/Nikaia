@@ -345,9 +345,13 @@ pub fn pattern_text(mut w: Writer, rule: String, p: ref parser_generator::ModelP
 			}
 		}
 		parser_generator::ModelPattern::SpanBinding(q, id) => f"{id}:span({pattern_text(w, rule, q)})",
-		parser_generator::ModelPattern::Recover(b, body, sync_) => {
+		parser_generator::ModelPattern::Recover(b, body, sync_, make) => {
 			note(w, rule, "`recover`")
-			f"{binding(b)}/* rust: recover */({pattern_text(w, rule, body)}, {pattern_text(w, rule, sync_)})"
+			let value = match make {
+				given => f", {parser_generator::show(given)}",
+				null => "",
+			}
+			f"{binding(b)}/* rust: recover */({pattern_text(w, rule, body)}, {pattern_text(w, rule, sync_)}{value})"
 		}
 		parser_generator::ModelPattern::Peek(q, b) => f"{binding(b)}peek({pattern_text(w, rule, q)})",
 		parser_generator::ModelPattern::Not(q) => f"not({pattern_text(w, rule, q)})",

@@ -265,7 +265,7 @@ fn validate_pattern(
 		ModelPattern::Bracketed(seq) => validate_pattern_sequence(seq, all_defs, params)
 		ModelPattern::Braced(seq) => validate_pattern_sequence(seq, all_defs, params)
 		ModelPattern::Parenthesized(seq) => validate_pattern_sequence(seq, all_defs, params)
-		ModelPattern::Recover(_, body, sync_) => {
+		ModelPattern::Recover(_, body, sync_, _) => {
 			validate_pattern(body, all_defs, params)
 			validate_pattern(sync_, all_defs, params)
 		}
@@ -383,7 +383,7 @@ fn validate_no_bindings(pattern: ref ModelPattern) throws {
 				message: "Span bindings (@) are not allowed inside 'until' patterns."
 			}
 		}
-		ModelPattern::Recover(b, body, sync_) => {
+		ModelPattern::Recover(b, body, sync_, _) => {
 			if b != null {
 				throw binding_in_until()
 			}
@@ -499,7 +499,7 @@ fn validate_args_recursive(
 			ModelPattern::Bracketed(seq) => validate_args_recursive(seq, rule_map)
 			ModelPattern::Braced(seq) => validate_args_recursive(seq, rule_map)
 			ModelPattern::Parenthesized(seq) => validate_args_recursive(seq, rule_map)
-			ModelPattern::Recover(_, body, sync_) => {
+			ModelPattern::Recover(_, body, sync_, _) => {
 				validate_args_recursive([body.clone()], rule_map)
 				validate_args_recursive([sync_.clone()], rule_map)
 			}

@@ -114,7 +114,7 @@ fn edge_walk(p: ref ModelPattern, k_in: i64) -> i64 {
 				null => {}
 			}
 		}
-		ModelPattern::Recover(_, body, sync_) => {
+		ModelPattern::Recover(_, body, sync_, _) => {
 			k = edge_walk(body, k)
 			k = edge_walk(sync_, k)
 		}
@@ -324,7 +324,7 @@ fn swallows_far(
 				null => false
 			}
 		}
-		ModelPattern::Recover(_, _, _) => true
+		ModelPattern::Recover(_, _, _, _) => true
 		ModelPattern::RuleCall(_, path, _, args) => {
 			match path_last(path) {
 				s => if rules.contains_key(s) {
