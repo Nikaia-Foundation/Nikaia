@@ -1,0 +1,13 @@
+1. **Most time:** waiting, not turns. The first reproduction, an uncached `lower-std --sysroot` of a copy of HEAD, took 3m39s, and the build cycle took about 10 minutes. Tracing the cause took about 8 turns.
+2. **Looked up:** where NK1105's message is raised (`owned_text_into_a_literal_binding`, `check_exprs.nika`); where the per-body text sets are computed (`check_function_fn`); that `lower-std` checks a std file with its `test` blocks still in place (`sysroot.rs`), while `modules.rs` turns them into functions first; and that ADR-282 D31 makes the literal owned. The brief could have named the `check_program.nika` vs `check_function.nika` split.
+3. **Checks run:** the probe on a copy of HEAD (before and after), the new test before and after (both settings), `nikaia_test_std`, the fixpoint build, fmt, clippy and pre-push. Wasted: the first `probe.nika --file` call, which refuses paths outside the repo, and one scratch project made without `src/main.nika`. Clippy was not needed for a change that only touched lowered Rust, but it was cheap.
+4. **Change that would have saved the most:** builder-facts *Probes* could say that a defect that "shows only in lower-std, not in `nikaia test`" is reproduced by a one-file std copy (`within = "std"`) run with `lower-std --sysroot`, as `lower_std_doc_edit_relowers_one_file.nika` does. That takes seconds instead of 3.5 minutes on a full copy.
+5. **What the issue lacked:**
+   - `broke I5`: the Found had no snippet or command as it ran; I rebuilt the probe from the prose.
+   - `broke I7`: the cause was marked only "suspected", with no file named.
+   - `knowledge: Lowering and lower-std | lower-std checks a std file's test blocks in place via check_program_body before turning them into functions, so a check that needs function-level setup must also be in check_program_body.`
+6. **Traps for the next builder:**
+   - `Fact: Lowering and lower-std | lower-std checks a std file's `test` blocks as Item::Test through check_program_body (check_program.nika), while user projects turn them into functions first (modules.rs), so a test block can pass `nikaia test` and fail lower-std.`
+   - `Fact: Probes | scripts/probe.nika --file refuses a path outside the working directory; run `target/fast/nikaia run F.nika` from the scratchpad instead.`
+   - `Fact: Probes | `nikaia check` of a file skips its `test` blocks (ADR-269 D1); only `nikaia test` or lower-std checks them.`
+7. **Work area:** `Fact: Lowering and lower-std | a full uncached `lower-std --sysroot` of a copy of HEAD took 3m39s on 2026-11-22 (HEAD 2b881f94a); a one-file std copy as in tests/compiler/tests/lower_std_test_block_grown_literal.nika runs in seconds.`
