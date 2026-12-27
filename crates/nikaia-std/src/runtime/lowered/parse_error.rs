@@ -15,7 +15,7 @@ pub struct EngineFailure {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EngineFailure {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.also) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.not_text)
+        nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.also) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.not_text)
     }
 }
 

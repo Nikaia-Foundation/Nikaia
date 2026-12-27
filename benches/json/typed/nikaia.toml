@@ -1,0 +1,11 @@
+# The program `bench.nika` builds as `typed`, here as the package it checks in:
+# `bench.nika` copies `typed.nika` into a project of its own with its build
+# settings (README, *How it is measured*).
+[package]
+name = "typed"
+version = "0.1.0"
+
+# The file name comes from the command line, as the Rust programs take it
+# (ADR-raw-sinks-1).
+[allow]
+untrusted-paths-read = ["args"]
