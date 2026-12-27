@@ -577,7 +577,7 @@ impl EmitState {
         }
         #[allow(unused_mut)] let mut target_parts: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut head_parts = head_parts;
         if borrows { target_parts.push(self.lifetime_args(&target_name, "'a")); }
-        target_parts.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { target_parts.push(self.emit_item_ty(world, walk, host, g, &EmitLifetimes::Elided)); }
+        target_parts.reserve(target.generics.iter().size_hint().0); for g in target.generics.iter() { target_parts.push(self.emit_item_ty(world, walk, host, g, &EmitLifetimes::Elided)); } ::core::mem::drop(declares_names);
         let mut declares = emit_angled(&head_parts); #[allow(unused_mut, clippy::redundant_locals)] let mut target_parts = target_parts;
         let mut applied = emit_angled(&target_parts);
         if has_trait && trait_text == "Fatal" && !emit_item_declares_trait(world, "Fatal") {

@@ -116,7 +116,7 @@ impl CheckState {
             }
             let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => __nikaia_value, None => return false };
             if ty.is_a_view() { continue; }
-            if check_core_stmt_element_view(self, world, leaf, &ty, want) != 1 { return false; }
+            if check_core_stmt_element_view(self, world, leaf, &ty, want) != 1 { return false; } ::core::mem::drop(ty);
             lent.push(node_key(leaf));
         }
         if nulls == 0 || lent.is_empty() { return false; }
@@ -302,7 +302,7 @@ impl CheckState {
         for one in coalesces.iter() {
             let one = *one;
             self.a_coalesce_is_viewed(world, one);
-        }
+        } ::core::mem::drop(coalesces);
         self.facts.lent_fields.extend(lent.iter().cloned());
         self.facts.lent_fields.extend(parts);
         self.facts.lent_reads.extend(lent);
@@ -373,7 +373,7 @@ impl CheckState {
                 if !ty.fits(&run) { return false; }
                 continue;
             }
-            if !check_core_stmt_a_whole_run_viewed(&ty, &run) || !check_arm_is_a_place(leaf) || !self.names_what_stands_here(world, leaf) { return false; }
+            if !check_core_stmt_a_whole_run_viewed(&ty, &run) || !check_arm_is_a_place(leaf) || !self.names_what_stands_here(world, leaf) { return false; } ::core::mem::drop(ty);
             lent.push(node_key(leaf));
         }
         if lent.is_empty() { return false; }
@@ -563,7 +563,7 @@ impl CheckState {
         }
         let bound: Ty = match view { Some(__nikaia_value) => __nikaia_value, None => return None };
         let of = unviewed_type(&bound);
-        for ty in held { if the_types_meet_with_holes(&of, &ty).is_none() { return None; } }
+        for ty in held { if the_types_meet_with_holes(&of, &ty).is_none() { return None; } } ::core::mem::drop(of);
         if !self.views_and_made_arms_bound(world, value) { return None; }
         Some(bound)
     }
@@ -623,7 +623,7 @@ impl CheckState {
                 owned += 1;
                 absent = true;
             } else { return None; }
-        }
+        } ::core::mem::drop(maybe_text);
         if lent.is_empty() && (only_lent || views == 0 || owned == 0) { return None; }
         if views_only && (owned > 0 || absent) { return None; }
         for node in self.choice_nodes(world, value) { self.arm_disagreements.remove(&node); }
@@ -888,7 +888,7 @@ impl CheckState {
             let root = match self.rooted_at(world, place) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let id = match self.binding_id(&root) { Some(__nikaia_value) => __nikaia_value, None => continue };
             check_core_stmt_an_arm_part_viewed(&mut *self, id, &root);
-        }
+        } ::core::mem::drop(chosen);
         self.facts.mut_view_reads.insert(node_key(value), String::from(""));
         true
     }
@@ -1576,7 +1576,7 @@ impl CheckState {
                 if refused { continue; }
             }
             self.expect_kept_moved(world, &ty, want, Some(arm), keeper, span, &here, what, &mut *message);
-        }
+        } ::core::mem::drop(arms);
         if mixed && a_view {
             let whole = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             let nullable = matches!(want, Ty::Nullable(_));

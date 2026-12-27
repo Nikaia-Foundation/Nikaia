@@ -65,7 +65,7 @@ impl CheckState {
         self.facts.unbuilt_loops.remove(&before);
         self.facts.unbuilt_chains.remove(&before);
         let held = match self.binding(list) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if !named_walk_copying_list(&held.ty) || named_walk_rebound(world, block, at, list) { return; }
+        if !named_walk_copying_list(&held.ty) || named_walk_rebound(world, block, at, list) { return; } ::core::mem::drop(held);
         let mut reads = NamedReads { outer: collections::BTreeSet::new(), bound: collections::BTreeSet::new() };
         if !self.a_named_chain_reads(world, chain, &mut reads) || reads.outer.contains(nikaia_std::index::as_text(&list)) { return; }
         if typed && !named_walk_typed_chain(world, chain) { return; }

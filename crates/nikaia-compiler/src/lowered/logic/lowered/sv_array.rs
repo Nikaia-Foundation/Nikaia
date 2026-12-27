@@ -198,7 +198,7 @@ pub(crate) fn sv_array_facts(arena: &mut TermArena, facts: &[i64], lemmas: &[SvA
             let hit = out.select_at(nikaia_std::block::Text::from(l.x.to_string()), nikaia_std::block::Text::from(l.y.to_string()), &sort);
             let under = out.select_at(a, nikaia_std::block::Text::from(l.y.to_string()), &sort);
             let same = match sv_lvv(arena, "=", &hit, &under) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let at = match sv_lvv(arena, "=", i, &nikaia_std::block::Text::from(l.y.to_string())) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let at = match sv_lvv(arena, "=", i, &nikaia_std::block::Text::from(l.y.to_string())) { Some(__nikaia_value) => __nikaia_value, None => return None }; ::core::mem::drop(st);
             out.facts.push(arena.or(vec![same, at]));
         } else if l.kind == "ext" {
             let sx = match arrays.get(nikaia_std::index::as_text(&l.x)) {

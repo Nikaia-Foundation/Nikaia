@@ -81,11 +81,12 @@ pub struct RecGraph {
     pub open: collections::BTreeMap<String, String>,
     pub handed: Vec<collections::BTreeMap<i64, Vec<RecHanded>>>,
     pub limits: Vec<Vec<i64>>,
+    pub feeds: Vec<Vec<i64>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RecGraph {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.limits)
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.feeds)
     }
 }
 
@@ -868,7 +869,7 @@ pub(crate) fn rec_joined(functions: Vec<RecFunction>, inner: collections::BTreeS
     edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match anything.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     let group = rec_components(&edges, -1);
     let known = rec_components(&edges, unknown);
-    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open, handed: vec![], limits: vec![] }
+    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open, handed: vec![], limits: vec![], feeds: vec![] }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1047,6 +1048,12 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
             out.push(rec_form(String::from("height"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
         }
     }
+    for k in 0..function.params.len() as i64 {
+        if !nikaia_std::index::or(function.fixed.get::<usize>(nikaia_std::count::of(k)).copied(), || true) && seen_keeps_names(match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }) {
+            let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }).to_string());
+            out.push(rec_form(String::from("unseen"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
+        }
+    }
     out
 }
 
@@ -1139,6 +1146,11 @@ pub(crate) fn rec_level(graph: &RecGraph, step: &RecStep, mine: &MeasureForm, th
     let calls = match graph.handed.get::<usize>(nikaia_std::count::of(step.from)) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
     let handed: &[RecHanded] = match calls.get(&site.node) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
     if mine.kind != theirs.kind || (handed.len() as i64) != callee.params.len() as i64 { return MEASURE_OPEN; }
+    if mine.kind == "unseen" {
+        let keys = match handed.get::<usize>(nikaia_std::count::of(theirs.a)).and_then(|__nikaia_it| __nikaia_it.seen.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
+        if keys.of != mine.a { return MEASURE_OPEN; }
+        return if keys.added { MEASURE_SMALLER } else { MEASURE_KEPT };
+    }
     let part = parts_of(&nikaia_std::index::or(match handed.get::<usize>(nikaia_std::count::of(theirs.a)).map(|__nikaia_it| &__nikaia_it.parts) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
@@ -1361,6 +1373,22 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
             let (value, ty) = match pair { Some(__nikaia_value) => __nikaia_value, None => return out };
             out.class = "D";
             out.reason = format!("linear: each way round goes into a part of `{}`, or keeps it and goes into a part of its type `{}`", value, ty);
+            return out;
+        }
+    }
+    let unseen = rec_choice(graph, &members, &steps, &forms, levels, MEASURE_SMALLER, "unseen", false);
+    if unseen.is_some() {
+        let seen = rec_choice_shown(head, &match unseen { Some(__nikaia_value) => __nikaia_value, None => return out }, &forms);
+        out.class = "D";
+        out.reason = format!("linear: each way round adds a name to `{}`{}", seen, seen_from(graph, head));
+        return out;
+    }
+    for kind in ["inside", "height"] {
+        let pair = rec_tuple(graph, &members, &steps, &forms, levels, "unseen", kind);
+        if pair.is_some() {
+            let (seen, value) = match pair { Some(__nikaia_value) => __nikaia_value, None => return out };
+            out.class = "D";
+            out.reason = format!("linear: each way round adds a name to `{}`{}, or keeps it and goes into a part of `{}`", seen, seen_from(graph, head), value);
             return out;
         }
     }

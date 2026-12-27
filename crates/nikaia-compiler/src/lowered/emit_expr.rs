@@ -854,6 +854,10 @@ impl EmitState {
     pub(crate) fn emit_expr_variable<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         let text = emit_text(world, name);
+        if choice_arms_of(&text).is_some() {
+            out.push(&format!("(*{})", text));
+            return Ok(());
+        }
         if self.emit_stmt_lent_here(&walk, &text, at) {
             out.push(&format!("(*{})", self.emit_expr_read_name(world, name, node)));
             return Ok(());
@@ -938,7 +942,7 @@ impl EmitState {
                 },
                 _ => { },
             }; },
-        }
+        } ::core::mem::drop(place);
         let text = self.emit_code_name(world, name, node);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)

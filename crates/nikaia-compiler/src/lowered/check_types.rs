@@ -358,7 +358,7 @@ pub(crate) fn code_param_as_written(part: &Ty) -> String {
             None => None,
         }, || "".into());
         return format!("mut {}", item);
-    }
+    } ::core::mem::drop(changed);
     if part.is_a_view() { return part.owned().text(); }
     let plain = part.text();
     let copies = match part {

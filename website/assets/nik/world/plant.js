@@ -9,6 +9,8 @@ import { SCALE, FENCE, PITCH } from './network.js'
 import { outline } from './ground.js'
 import { labels, sheetOf } from './labels.js'
 import { monitors } from './monitor.js'
+import { mast, cranes, MAST } from './cranes.js'
+import { trains } from './trains.js'
 
 export const LEVEL = .625
 const YELLOW = [.93, .6, .05], ORANGE = [.93, .27, .04], TEAL = [.03, .36, .42], INK = [.05, .05, .06], RED = [.8, .05, .05], PALE = [.9, .88, .82], BLUE = [.05, .3, .75], GREEN = [.08, .55, .2]
@@ -59,9 +61,9 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
     // Takes over the count a list carries: a shaft that couples to it and a window for the number.
     gauge: { build: (s) => { s.box(0, .5, -.95, 1.5, 1, .5, TEAL).box(0, 1.03, -.95, 1.6, .07, .56, STEEL).box(0, .74, -.69, 1, .46, .04, INK); for (const x of [-.6, .6]) s.ball(x, .74, -.68, .05, GOLD); s.box(0, .74, -.72, 1.12, .56, .03, GOLD) },
       signs: (s, n) => { on(s, -.12, .26, -.66, 1, 'length', 'name'); on(s, .58, .26, -.66, .42, '', 'crab') } },
-    gripper: { build: (s) => { legs(s, 1.95, .72); s.box(0, 1.95, -.85, 1.6, .15, .16, TEAL).box(0, 1.95, -.45, .14, .14, .9, TEAL).box(0, 2.06, -.8, .55, .16, .4, ORANGE) },
+    gripper: { build: (s) => { mast(s, make.tones, YELLOW); s.box(0, .3, -.82, 1.24, .6, .12, TEAL).box(0, .61, -.82, 1.3, .04, .16, STEEL).box(0, .03, -.82, 1.34, .06, .3, IRON) },
       signs: (s, n) => on(s, 0, .28, -.72, 1.15, `${n.kids[0]?.name ?? ''}[ ]`, 'name') },
-    putter: { build: (s) => { legs(s, 1.95, .72); s.box(0, 1.95, -.85, 1.6, .15, .16, GREEN).box(0, 1.95, -.45, .14, .14, .9, GREEN).box(0, 2.06, -.8, .55, .16, .4, GOLD); for (let i = 0; i < 4; i++) s.box(0, 1.16 + i * .06, -.8, .1 + i * .11, .06, .08, GOLD); s.box(0, 1.52, -.8, .14, .3, .08, GOLD) },
+    putter: { build: (s) => { mast(s, make.tones, YELLOW); s.box(0, .3, -.82, 1.4, .6, .12, GREEN).box(0, .61, -.82, 1.46, .04, .16, STEEL).box(0, .03, -.82, 1.5, .06, .3, IRON) },
       signs: (s, n) => on(s, 0, .28, -.72, 1.3, `${n.kids.find((k) => k.role === 'target')?.kids[0]?.name ?? ''}[ ] =`, 'name') },
     // A door over the track. It opens for a yes and for nothing else.
     lock: { build: (s) => { for (const z of [-.8, .8]) s.box(0, .9, z, .2, 1.8, .2, STONE).box(0, .05, z, .44, .1, .44, STONE); s.box(0, 1.86, 0, .26, .2, 1.95, INK) },
@@ -144,8 +146,16 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
     return m
   }
   const at = (x, y, z, turn = 0, axis = 'Z', k = 1) => new M4().makeTranslation(x, y, z).multiply(new M4()['makeRotation' + axis](turn)).multiply(new M4().makeScale(k, k, k))
-  mover('claw', 'gripper', at(0, 1.5, 0), (s) => { s.box(0, .1, 0, .74, .12, .24, ORANGE).post(0, .14, 0, .12, .09, .16, IRON, 12); for (const e of [-1, 1]) s.box(e * .36, -.16, 0, .07, .5, .22, ORANGE).box(e * .32, -.4, 0, .1, .08, .22, IRON) })
-  mover('setter', 'putter', at(0, 1.5, 0), (s) => { s.box(0, .1, 0, .74, .12, .24, GOLD).post(0, .14, 0, .12, .09, .16, IRON, 12); for (const e of [-1, 1]) s.box(e * .36, -.16, 0, .07, .5, .22, GOLD).box(e * .32, -.4, 0, .1, .08, .22, IRON) })
+  const lift = cranes(THREE, mover, movers, make.tones)
+  for (const k of ['gripper', 'putter']) for (const s of by[k] || []) lift.home(s)
+  // The telescope on the gauge turns to the list and reads its count from afar. Its eye looks along +z.
+  mover('scope', 'gauge', at(0, 1.36, -.86), (s) => {
+    const tube = (y, r, top, long, z, tone) => s.turned(new M4().makeRotationX(Math.PI / 2).setPosition(0, 0, z), (t) => t.post(0, 0, 0, r, top, long, tone, 20))
+    tube(0, .085, .1, .42, -.2, YELLOW); tube(0, .12, .13, .13, .2, INK); tube(0, .135, .135, .025, .32, GOLD); tube(0, .105, .105, .012, .325, [.25, .5, .62]); tube(0, .06, .06, .12, -.31, INK); tube(0, .07, .07, .03, -.33, GOLD); tube(0, .095, .095, .025, -.02, GOLD)
+    s.box(0, .13, 0, .03, .05, .22, INK); for (const x of [-.12, .12]) s.box(x, -.06, 0, .03, .2, .07, STEEL).ball(x * 1.15, 0, 0, [.02, .045, .045], GOLD)
+    s.box(0, -.15, 0, .28, .03, .12, STEEL)
+  })
+  const aim = (s, x, y, z) => { const dx = x, dy = y - 1.36, dz = z + .86; movers.scope.set(s, new M4().makeRotationY(Math.atan2(dx, dz)).multiply(new M4().makeRotationX(-Math.atan2(dy, Math.hypot(dx, dz)))).setPosition(0, 1.36, -.86)) }
   mover('door', 'lock', at(0, 0, -.68), (s) => { for (const y of [.3, .62, .94]) for (let i = 0; i < 4; i++) s.box(0, y, .2 + i * .33, .09, .2, .33, i % 2 ? PALE : RED); for (const z of [.1, 1.26]) s.box(.01, .62, z, .13, .9, .09, IRON) })
   mover('beam', 'scales', at(0, 1.42, -.72), (s) => s.box(0, 0, 0, 1.9, .08, .1, GOLD).ball(0, 0, .04, .09, GOLD))
   for (const e of [-1, 1]) mover(e < 0 ? 'panL' : 'panR', 'scales', at(e * .88, .8, -.72), (s) => { s.post(0, 0, 0, .3, .38, .07, GOLD, 18); for (const a of [-.28, .28]) s.box(a, .32, 0, .02, .62, .02, IRON) })
@@ -159,7 +169,6 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   mover('turn', 'spare', at(-.8, 1.42, -.72), (s) => { s.box(0, 0, 0, .7, .16, .08, GOLD); for (let i = 0; i < 5; i++) s.box(.4 + i * .06, 0, 0, .06, .44 - i * .09, .08, GOLD) })
   mover('leaf', 'flip', at(0, 1.1, -.85), (s) => s.box(0, .26, .05, .86, .5, .05, GREEN).box(0, .26, 0, .92, .56, .05, STEEL).box(0, .26, -.05, .86, .5, .05, RED))
   mover('wheel', 'crank', at(0, .82, -.55), (s) => { for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; s.ball(Math.sin(a) * .36, Math.cos(a) * .36, 0, .06, ORANGE) } for (const a of [0, Math.PI / 3, -Math.PI / 3]) s.box(0, 0, 0, .05, .7, .05, ORANGE, undefined, undefined, a); s.box(0, .36, .12, .07, .07, .26, WOOD) })
-  mover('plug', 'gauge', at(0, .3, -.6), (s) => flat(s, (t) => t.post(0, -.5, -.3, .07, .07, .5, STEEL, 12).post(0, -.05, -.3, .17, .17, .1, GOLD, 12)))
   // A yes falls on this plate, and its weight pushes the rod.
   mover('pedal', 'points', PEDAL(at, 0), (s) => s.box(0, 0, 0, .66, .07, .42, ORANGE).box(0, .06, .2, .66, .1, .04, IRON).box(0, -.22, 0, .1, .4, .1, IRON))
   // The gear a new list rides over: every block turns it one tooth on.
@@ -167,6 +176,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   mover('cog', 'siding', at(...COG), cogwheel(8, .27, .1, GOLD))
   // Gears that roll beside a list that stands in its yard: one block, one tooth.
   const rollers = many(cogwheel(5, ROLL, .12, GOLD), Array.from({ length: 16 }, () => new M4())); rollers.count = 0
+  const cars = trains(THREE, make, group)
   const lampAt = { racks: [-1.1, 2.02, -1.02], stencil: [0, 1.92, -.86], strip: [2.2, 1.5, -.86], scales: [0, 1.75, -.8], barrier: [0, 2.1, -.72], lock: [0, 2.1, .8], spare: [-.8, 1.8, -.72] }
   const lit = new Map(), lampSlots = slots.filter((s) => lampAt[s.is])
   let lamps = null
@@ -329,7 +339,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
     for (const net of all) { const a = (x - net.ox) / SCALE, b = (z - net.oz) / SCALE; for (const s of net.slots) if (Math.abs(a - s.x) < s.w / 2 + .1 && b > s.z - 1.6 && b < s.z + .9) return s }
     return null
   }
-  return { group, grow, screens, slots, by, movers, racked, unrack, throw_, rollers, lamp, text, live, moving, signs, sign, find, base, at, proved, open, refused, nets, written: written_, contract: (s) => s.contract }
+  return { group, grow, screens, slots, by, movers, racked, unrack, throw_, rollers, cars, cranes: lift, aim, lamp, text, live, moving, signs, sign, find, base, at, proved, open, refused, nets, written: written_, contract: (s) => s.contract }
 }
 
 /* The racks: height of the gear, its reach, one tooth, where a rack that is in

@@ -169,7 +169,7 @@ pub(crate) fn check_core_a_kept_element_handed_back(state: &mut CheckState, worl
         };
         let at = check_span_at(world, whole, span);
         if held == a_string_type() {
-            if check_reference_nullable(&ty) { check_core_a_lent_value_handed_back(state, world, element, &ty, expected, &at); } else { check_core_a_kept_text_handed_back(state, world, whole, expected, &at); }
+            if check_reference_nullable(&ty) { check_core_a_lent_value_handed_back(state, world, element, &ty, expected, &at); } else { ::core::mem::drop(ty); check_core_a_kept_text_handed_back(state, world, whole, expected, &at); }
             refused = true;
         } else if !holds_a_view(&held) && state.does_not_copy(world, &held) {
             let read = check_core_element_read_of(element);
@@ -276,7 +276,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             let a_read_viewed = ty.is_a_view() && check_core_leaves_list_of_a_read(&local.view_of).is_some();
             if !state.does_not_copy(world, &ty) && !(a_read_viewed && state.does_not_copy(world, &ty.owned())) { return; }
             if a_mut_parameter {
-                check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed");
+                ::core::mem::drop(local); check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed");
                 return;
             }
             if a_let_view {
@@ -361,7 +361,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                 Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
                 _ => return,
             };
-            if !state.does_not_copy(world, &held_ty) { return; }
+            if !state.does_not_copy(world, &held_ty) { return; } ::core::mem::drop(ty);
             let read = format!("{}.{}({})", held, name, shown);
             check_core_leaves_an_element_read_given_away(state, &read, &held, &read, &format!("{}?", read), false, None, span);
             return;
@@ -454,7 +454,7 @@ pub(crate) fn check_core_a_kept_lambda<H: CheckHost>(state: &mut CheckState, wor
         None => None,
     };
     if names.is_none() {
-        check_core_a_kept_value(state, world, host, want, value, span);
+        ::core::mem::drop(names); check_core_a_kept_value(state, world, host, want, value, span);
         return;
     }
     state.scope.push(nikaia_std::index::or(names, || vec![].into()));
@@ -1336,7 +1336,7 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
         if interpolated && state.facts.walk.on { parts_seen.push(held.shown()); }
         if !is_text_type(&held.unseen()) { all_text = false; }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
-    }
+    } ::core::mem::drop(walked); ::core::mem::drop(seen);
     if all_text { state.facts.text_formats.insert(id_of(literal) as i64); }
     if interpolated && state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Text(parts_seen)); }
     if interpolated && names.contains(&true) { state.facts.path_holes.insert(id_of(literal) as i64, names); }
@@ -1493,8 +1493,8 @@ pub(crate) fn check_core_lambda_lends_a_view<H: CheckHost>(state: &mut CheckStat
             _ => false,
         };
     }
-    if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() { return false; }
-    if is_text_type(&ty) { return false; }
+    if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() { return false; } ::core::mem::drop(wanted);
+    if is_text_type(&ty) { return false; } ::core::mem::drop(ty);
     state.facts.lent_reads.insert(node_key(value));
     true
 }
@@ -1564,7 +1564,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
             }
         }
         seen.push_in(one.ty.clone(), nikaia_std::block::place::Block);
-    }
+    } ::core::mem::drop(seen);
     if ends_in_a_return && first.is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); } else if ends_in_a_return && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match returns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.ty.is_open_integer() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { result = Ty::OpenInteger; }
     check_core_lambda_some_at_plain_ends(state, &returns, ends_in_a_return, &tail, body, result)
 }
@@ -1578,7 +1578,7 @@ pub(crate) fn check_core_lambda_some_at_plain_ends(state: &mut CheckState, retur
     if tail_plain { plain = Some(tail.clone()); } else if !ends_in_a_return && check_function_is_nullable(tail) { nullable = true; }
     for one in returns.iter() { if check_function_is_nullable(&one.ty) { nullable = true; } else if plain.is_none() && one.value.len() == 1 && check_core_lambda_plain(&one.ty) { plain = Some(one.ty.clone()); } }
     let held: Ty = match plain { Some(__nikaia_value) => __nikaia_value, None => return result };
-    if !nullable { return result; }
+    if !nullable { ::core::mem::drop(held); return result; }
     if tail_plain { for value in block_tail(body) { state.some_at_the_tails(value); } }
     for one in returns.iter() { if !check_function_is_nullable(&one.ty) && check_core_lambda_plain(&one.ty) { for value in one.value.iter() { state.some_at_the_tails(value); } } }
     Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(held))
@@ -2000,7 +2000,7 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     if !not_pure.is_empty() {
         not_pure.push(String::from("An `assert` states something that's true. Its condition may not pause, fail, touch the outside world or change a value."));
         state.findings.push(check_refusal("NK1194", span, String::from("An `assert` condition can't change anything."), not_pure, Some(String::from("Compute the value first with `let`, then `assert` something about it."))));
-    }
+    } else { ::core::mem::drop(not_pure); }
     let mut left: Option<String> = None;
     let mut right: Option<String> = None;
     match condition {

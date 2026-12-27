@@ -302,7 +302,7 @@ pub(crate) fn check_core_ops_parts(left: &Ty, right: &Ty, lent: bool, read: bool
             _ => { return FactCompared::Same; },
         }; },
         _ => { },
-    }
+    } ::core::mem::drop(on_left);
     if !apart || !read && (copies_as_a_view(&l) || copies_as_a_view(&r)) { return FactCompared::Same; }
     if l.is_a_view() { FactCompared::Left } else { FactCompared::Right }
 }
@@ -902,7 +902,7 @@ pub(crate) fn check_core_ops_a_boxed_move(state: &mut CheckState, world: &CheckW
                     let found = match state.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return };
                     if found.changing || check_core_ops_a_lent_parameter(&state, world, &found) { return; }
                     match found.ty {
-                        Ty::Named { view, .. } => { if !view { state.facts.boxed_moves.insert(id_of(value) as i64); } },
+                        Ty::Named { view, .. } => { if !view { ::core::mem::drop(found); state.facts.boxed_moves.insert(id_of(value) as i64); } },
                         _ => { },
                     }
                 },
@@ -1511,7 +1511,7 @@ pub(crate) fn check_core_ops_written_against(state: &mut CheckState, world: &Che
         if own.is_some() && at < given.len() as i64 {
             let name: String = nikaia_std::block::Text::from(world.words.resolve(p).to_string());
             check_core_ops_written_fits(state, &name, nikaia_std::index::or(own.as_ref(), || &Ty::Unknown), unsafe { nikaia_std::proven::read(&given, (at) as usize) }, span);
-        }
+        } ::core::mem::drop(own);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
 }
@@ -1669,7 +1669,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     state.leave_boundary(&saved);
     state.scope.pop();
     state.repeats.pop();
-    if check_core_ops_a_fn((declared).as_ref()) && (!given.is_empty() || params.is_empty()) { return check_core_ops_use_closed(nikaia_std::index::or(declared.as_ref(), || &Ty::Unknown), &taken, &tail); }
+    if check_core_ops_a_fn((declared).as_ref()) && (!given.is_empty() || params.is_empty()) { return check_core_ops_use_closed(nikaia_std::index::or(declared.as_ref(), || &Ty::Unknown), &taken, &tail); } ::core::mem::drop(declared);
     let mut own: Vec<Ty> = vec![];
     if !asked { own = match check_core_ops_all_written(&written) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown }; }
     let nothing = match tail {

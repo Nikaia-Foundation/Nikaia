@@ -157,6 +157,28 @@ fn check_core_args_code_wanted(
 		return
 	}
 	match want {
+		Ty::Fn { .. } => {
+			let code = check_core_args_code_bound(state, world, want, bound)
+			if check_core_code_told(code) {
+				check_core_code_wanted(state, world, arg, code)
+			} else {
+				check_core_code_wanted(state, world, arg, Ty::Unknown)
+			}
+		},
+		else => check_core_code_wanted(state, world, arg, want),
+	}
+}
+
+/// The function type `want` with what `bound` says of its type parameters:
+/// one that is a parameter of the code itself is handed by value where it is
+/// a copy. Any other type is only substituted.
+fn check_core_args_code_bound(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+) -> Ty sync {
+	return match want {
 		Ty::Fn { params, result, is_sync, can_throw, spelled } => {
 			let mut handed: Vec[Ty] = []
 			for p in params {
@@ -168,33 +190,19 @@ fn check_core_args_code_wanted(
 				}
 				handed.push(if copied { own } else { told })
 			}
-			let mut code = Ty::Fn {
+			let back: Ty? = match result {
+				null => null,
+				one => substitute(one, bound),
+			}
+			Ty::Fn {
 				params: handed,
-				result: null,
+				result: back,
 				is_sync: is_sync,
 				can_throw: can_throw,
 				spelled: spelled.clone(),
 			}
-			if result != null {
-				let back = substitute(result ?? Ty::Unknown, bound)
-				code = match code {
-					Ty::Fn { params: own, .. } => Ty::Fn {
-						params: own,
-						result: back,
-						is_sync: is_sync,
-						can_throw: can_throw,
-						spelled: spelled.clone(),
-					},
-					else => code,
-				}
-			}
-			if check_core_code_told(code) {
-				check_core_code_wanted(state, world, arg, code)
-			} else {
-				check_core_code_wanted(state, world, arg, Ty::Unknown)
-			}
 		},
-		else => check_core_code_wanted(state, world, arg, want),
+		else => substitute(want, bound),
 	}
 }
 
@@ -595,6 +603,24 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 	return Ty::Named { name: "Vec", args: [element], view: false }
 }
 
+/// **A choice between lambdas for a parameter that only runs its code** (Part
+/// I 5.4 A, #5263) is noted, and the file read again with it written as the
+/// one lambda it is (`written_choice.nika`).
+fn check_core_args_choice_noted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	want: ref Ty,
+) sync {
+	let code = match want {
+		Ty::Fn { params, .. } => params.len() as i64,
+		else => return,
+	}
+	let noted = choice_noted(code, arg) ?? return
+	let stands = world.here.spans.get(id_of(arg)) ?? return
+	state.facts.spreads.insert(stands.start as i64, noted)
+}
+
 /// **Any other argument**: walked, and recorded where a declared function or a
 /// kept value lands in a parameter that only runs it (#502, #516). `changes` is
 /// whether the parameter is `mut`, of a named function or of a function type.
@@ -612,6 +638,9 @@ fn check_core_args_other[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let runs = !keeps && check_core_args_runs(callee, at)
+	if runs && callee != null && at < expected.len() as i64 {
+		check_core_args_choice_noted(state, world, arg, expected[at])
+	}
 	// **A parameter that only borrows takes nothing out of `self`** (0.0.252).
 	let mut lends = false
 	let mut wants_fn = false

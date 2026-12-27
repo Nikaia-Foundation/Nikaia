@@ -1054,9 +1054,9 @@ pub(crate) fn open_walk_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
                 let p = *p;
                 if at < types.len() as i64 && open_walk_an_item(unsafe { nikaia_std::proven::read(&types, (at) as usize) }, held) { out.push(nikaia_std::block::Text::from(world.words.resolve(p).to_string())); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } ::core::mem::drop(types);
         },
-        _ => { },
+        _ => { ::core::mem::drop(types); },
     }
     out
 }
@@ -1295,7 +1295,7 @@ impl CheckState {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::index::or(open_walk_named(inner), || "".into()) },
             _ => String::from(""),
         };
-        if handed != held { return found; }
+        if handed != held { ::core::mem::drop(result); return found; }
         self.flow.open_answers.insert(id_of(receiver) as i64, vec![number]);
         self.a_number_typed(number);
         Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::OpenInteger))
