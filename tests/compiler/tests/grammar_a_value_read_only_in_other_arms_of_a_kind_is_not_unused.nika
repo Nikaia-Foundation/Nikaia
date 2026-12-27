@@ -1,0 +1,36 @@
+// Known defect: A grammar rule's value read in only some arms of `match T::kind` is warned of as unused (#5753)
+//
+// Each copy of a rule keeps the one arm its type takes, so the copy for `i64`
+// reads neither `lax` nor `n` nor `deep`; other arms do, so none is unused.
+// So does an entry's copy, a value handed on through `members`, and a value
+// the arm that leaves it unread has no action for.
+
+struct Point { x: i64, y: i64 }
+
+grammar J {
+	entry rule read[T](strict: bool; deep: bool = false) -> T = v:Value[T](strict, 0; deep: deep) eof -> {
+		v
+	}
+	rule Value[T](lax: bool, n: i64; deep: bool = false) -> T = match T::kind {
+		I64 => dec[i64](digit+)
+		Text => "'" t:text(alpha1) "'" -> { if lax { f"{t}!" } else { f"{t}{n}" } }
+		List(E) => "[" xs:list(Value[E](lax, n + 1; deep: deep), ",") "]" -> { xs }
+		Struct => "{" p:members[T](Key, Value[_](lax, n; deep: true), ",") "}" -> { p }
+	}
+	rule Key -> ref String = k:text(alpha1) ":" -> { k }
+}
+
+grammar One {
+	entry rule read[T](lax: bool) -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		List(E) => if(lax) "[" v:dec[i64](digit+) "]" -> { [v] }
+	}
+}
+
+fn main() throws {
+	println(f"{J::read[Vec[i64]]("[5,6]", true).len()}")
+	println(J::read[Vec[String]]("['a','b']", false; deep: true).join(","))
+	println(f"{J::read[Point]("{x:1,y:2}", true).y}")
+	println(f"{One::read[i64]("7", true)}")
+	println(f"{One::read[Vec[i64]]("[8]", true)[0]}")
+}
