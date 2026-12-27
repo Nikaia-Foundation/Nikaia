@@ -1,0 +1,121 @@
+// Known defect: a boxed part of a `mut` parameter handed on and then assigned is refused (#5316)
+
+/// **A part in a box an arm assigns goes back where it was** (Part I 6.5,
+/// ADR-views-v5 D18, D20, ADR-246 D2): a hand-over takes the value out of
+/// the box, and the assignment writes a new one into it.
+enum Tree {
+	Leaf,
+	Node(Tree, i64),
+	Two { l: Tree, r: Tree },
+	May(Tree?, String),
+}
+
+struct Held { tree: Tree, n: i64 }
+
+fn sum(t: Tree) -> i64 {
+	return match t {
+		Tree::Node(a, n) => n + sum(a),
+		Tree::Two { l, r } => sum(l) * 100 + sum(r),
+		Tree::May(m, s) => if m == null { 7000 } else { s.bytes.len() },
+		Tree::Leaf => 1,
+	}
+}
+
+fn handed_on(mut t: Tree, mut all: Vec[Tree]) {
+	match t {
+		Tree::Node(left, _) => {
+			all.push(left)
+			left = Tree::Leaf
+		},
+		else => return,
+	}
+}
+
+fn wrapped(mut t: Tree) {
+	match t {
+		Tree::Node(left, n) => {
+			left = Tree::Node(left, n * 10)
+		},
+		else => return,
+	}
+}
+
+fn swapped(mut t: Tree) {
+	match t {
+		Tree::Two { l, r } => {
+			let mine = l
+			l = r
+			r = mine
+		},
+		else => return,
+	}
+}
+
+fn deep(mut t: Tree, mut all: Vec[Tree]) {
+	match t {
+		Tree::Node(Tree::Node(a, _), _) => {
+			all.push(a)
+			a = Tree::Node(Tree::Leaf, 50)
+		},
+		else => return,
+	}
+}
+
+fn maybe(mut t: Tree) -> Tree? {
+	match t {
+		Tree::May(m, _) => {
+			let mine = m
+			m = null
+			return mine
+		},
+		else => return null,
+	}
+}
+
+fn of_a_field(mut h: Held) -> Tree {
+	match h.tree {
+		Tree::Node(left, _) => {
+			let mine = left
+			left = Tree::Node(Tree::Leaf, 3)
+			return mine
+		},
+		else => return Tree::Leaf,
+	}
+}
+
+fn on_branches(mut t: Tree, mut all: Vec[Tree], c: bool) {
+	match t {
+		Tree::Node(left, _) => {
+			all.push(left)
+			if c {
+				left = Tree::Leaf
+			} else {
+				t = Tree::Leaf
+			}
+		},
+		else => return,
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[Tree] = []
+	let mut t = Tree::Node(Tree::Node(Tree::Leaf, 2), 4)
+	handed_on(t, all)
+	println(f"{sum(t)} {all.len()} {sum(all[0])}")
+	wrapped(t)
+	println(sum(t))
+	deep(t, all)
+	println(f"{sum(t)} {all.len()} {sum(all[1])}")
+	let mut two = Tree::Two { l: Tree::Node(Tree::Leaf, 1), r: Tree::Node(Tree::Leaf, 2) }
+	swapped(two)
+	println(sum(two))
+	let mut may = Tree::May(Tree::Node(Tree::Leaf, 8), "abc")
+	println(sum(may))
+	println(f"{sum(maybe(may) ?? Tree::Leaf)} {sum(may)}")
+	let mut h = Held { tree: Tree::Node(Tree::Node(Tree::Leaf, 5), 6), n: 1 }
+	println(f"{sum(of_a_field(h))} {sum(h.tree)} {h.n}")
+	on_branches(t, all, true)
+	println(f"{sum(t)} {all.len()}")
+	on_branches(t, all, false)
+	println(f"{sum(t)} {all.len()}")
+}
