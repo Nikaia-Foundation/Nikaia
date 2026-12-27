@@ -154,6 +154,7 @@ impl EmitState {
 		walk.kept_names.clear()
 		walk.hulled_lets.clear()
 		walk.lent_names = []
+		walk.part_names.clear()
 		// **The result type of the group's function**, where this body is
 		// the body of a pausing group (ADR-async-v7 D21, #3103); a body
 		// written inside it is not.
