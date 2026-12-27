@@ -113,6 +113,12 @@ pub struct ProjectTestsOutcome {
     pub bounds: Vec<(String, Bytes, Bytes)>,
     pub unordered: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsOutcome {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ended_well) + nikaia_std::__nikaia_deep_size!(self.stopped) + nikaia_std::__nikaia_deep_size!(self.passed) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.unordered)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OutputTest {
@@ -126,6 +132,12 @@ pub struct OutputTest {
     pub stdin: Bytes,
     pub args: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OutputTest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.dir) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.stops) + nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.inputs) + nikaia_std::__nikaia_deep_size!(self.stdin) + nikaia_std::__nikaia_deep_size!(self.args)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProgramTest {
@@ -138,6 +150,12 @@ pub struct ProgramTest {
     pub asserts: Option<Bytes>,
     pub sharing: Option<Bytes>,
     pub stdin: Bytes,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProgramTest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.dir) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.stops) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.asserts) + nikaia_std::__nikaia_deep_size!(self.sharing) + nikaia_std::__nikaia_deep_size!(self.stdin)
+    }
 }
 
 pub(crate) fn shown_path(path: &std::path::Path, root: &std::path::Path) -> String {
@@ -937,6 +955,12 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
 pub enum ProjectTestsRefusal {
     Refused(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl ProjectTestsRefusal {
     pub fn message(&self) -> String {
@@ -959,6 +983,12 @@ pub struct ProjectTestsRan {
     pub stderr: Bytes,
     pub timed_out: bool,
     pub capped: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsRan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.timed_out) + nikaia_std::__nikaia_deep_size!(self.capped)
+    }
 }
 
 pub(crate) fn project_tests_time_limit() -> i64 {
@@ -1018,11 +1048,23 @@ pub struct ProjectTestsBatchBuilt {
     pub binary: Option<fs::Path>,
     pub timed_out: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsBatchBuilt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binary) + nikaia_std::__nikaia_deep_size!(self.timed_out)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectTestsBatched {
     pub binary: fs::Path,
     pub entry: fs::Path,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsBatched {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binary) + nikaia_std::__nikaia_deep_size!(self.entry)
+    }
 }
 
 pub fn project_tests_times_file(cache: &std::path::Path, root: &std::path::Path) -> fs::Path {
@@ -1162,6 +1204,12 @@ pub struct ProjectTestsSetting {
     pub taken: collections::BTreeMap<String, ProjectTestsOutcome>,
     pub batched: collections::BTreeMap<String, ProjectTestsBatched>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsSetting {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.batched)
+    }
+}
 
 #[allow(clippy::too_many_arguments)]
 pub async fn project_tests_setting<H: ProjectTestsProgramHost>(host: &H, programs: &[ProgramTest], root: &std::path::Path, setting: &str, own: &std::path::Path, shared: &std::path::Path, runs: &std::path::Path, keys: &collections::BTreeMap<String, String>) -> Result<ProjectTestsSetting, std::boxed::Box<dyn std::error::Error>> {
@@ -1179,6 +1227,12 @@ pub struct ProjectTestsKeeping {
     pub file: fs::Path,
     pub key: String,
     pub entry: fs::Path,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsKeeping {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.entry)
+    }
 }
 
 pub fn project_tests_keeping(name: &str, setting: &str, shared: &std::path::Path, runs: &std::path::Path, keys: &collections::BTreeMap<String, String>) -> Option<ProjectTestsKeeping> {
@@ -1376,6 +1430,12 @@ pub struct ProjectTestsReports {
     pub asserts: String,
     pub sharing: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsReports {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.asserts) + nikaia_std::__nikaia_deep_size!(self.sharing)
+    }
+}
 
 pub async fn project_tests_reports<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, own: &std::path::Path) -> Result<ProjectTestsReports, std::boxed::Box<dyn std::error::Error>> {
     let mut found = ProjectTestsReports { bounds: String::from(""), asserts: String::from(""), sharing: String::from("") };
@@ -1469,6 +1529,12 @@ pub enum ProjectTestsBlessed {
     Unchanged,
     Written,
     Refused(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsBlessed {
+    fn heap(&self) -> usize {
+        match self { Self::Unchanged => 0, Self::Written => 0, Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn project_tests_blessed_line(label: &str, blessed: &ProjectTestsBlessed) -> Result<bool, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
@@ -1577,6 +1643,12 @@ pub struct ProjectTestsFailed {
     pub outcomes: Vec<(String, ProjectTestsOutcome)>,
     pub output: Option<OutputTest>,
     pub printed: Option<Bytes>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsFailed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.outcomes) + nikaia_std::__nikaia_deep_size!(self.output) + nikaia_std::__nikaia_deep_size!(self.printed)
+    }
 }
 
 pub trait ProjectTestsHost {
@@ -1699,11 +1771,23 @@ pub(crate) struct ProjectTestsLast {
     pub(crate) reaching: Option<collections::BTreeSet<String>>,
     pub(crate) program_reaches: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsLast {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.runs) + nikaia_std::__nikaia_deep_size!(self.digests) + nikaia_std::__nikaia_deep_size!(self.reaching) + nikaia_std::__nikaia_deep_size!(self.program_reaches)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ProjectTestsLastAt {
     pub(crate) file: fs::Path,
     pub(crate) key: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsLastAt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.key)
+    }
 }
 
 pub(crate) async fn project_tests_reaching(r#gen: &std::path::Path, mark: &str, unread: &[String]) -> Option<collections::BTreeSet<String>> {

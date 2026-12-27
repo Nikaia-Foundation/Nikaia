@@ -8,6 +8,12 @@ pub enum CheckCopyable {
     NotAStruct,
     Unnamed,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCopyable {
+    fn heap(&self) -> usize {
+        match self { Self::AnEnum => 0, Self::AView => 0, Self::NotAStruct => 0, Self::Unnamed => 0 }
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

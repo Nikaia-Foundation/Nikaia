@@ -11,6 +11,12 @@ pub struct ProveLedgered {
     pub asked: collections::BTreeSet<String>,
     pub summaries: collections::BTreeMap<String, Ensured>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveLedgered {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.summaries)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProveTold {
@@ -24,11 +30,23 @@ pub struct ProveTold {
     pub(crate) always: collections::BTreeSet<String>,
     pub(crate) rules: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveTold {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.rest) + nikaia_std::__nikaia_deep_size!(self.rest_told) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.told) + nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.always) + nikaia_std::__nikaia_deep_size!(self.rules)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProvePart {
     pub(crate) keys: collections::BTreeSet<String>,
     pub told: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProvePart {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.told)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

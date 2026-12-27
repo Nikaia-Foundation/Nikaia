@@ -281,6 +281,26 @@ fn check_core_call_on_fallback(
 	return null
 }
 
+/// **Whether a type holds nothing the program declares**, so comparing two of
+/// its values runs none of the program's code. `false` where that is not known.
+fn check_core_call_on_outside(state: ref CheckState, world: ref CheckWorld, on: ref Ty) -> bool sync {
+	match on {
+		Ty::Named { name, args, .. } => {
+			if world.own.types.contains_key(name) || state.type_parameters.contains_key(name) {
+				return false
+			}
+			if !compares_by_itself(name) && !world.library.types.contains_key(name) {
+				return false
+			}
+			return args.iter().all(fn(arg) { check_core_call_on_outside(state, world, arg) })
+		}
+		Ty::Tuple(parts) => {
+			return parts.iter().all(fn(part) { check_core_call_on_outside(state, world, part) })
+		}
+		else => return false,
+	}
+}
+
 /// **`compare` and `eq` are the language's** (ADR-traits-order-v1 D2): by a bound, or by
 /// what the language orders or equates.
 fn check_core_call_on_comparable(
@@ -316,6 +336,42 @@ fn check_core_call_on_comparable(
 		on,
 		wants_order,
 	)
+}
+
+/// **`a.compare(b)` and `a.eq(b)` of what the language orders or equates**
+/// (ADR-traits-order-v1 D2, D4), a tuple among it: files how the two are
+/// lent and what the call reaches, and hands back `Ordering` or `bool`;
+/// `null` where it is no such call, with the argument not yet read.
+fn check_core_call_on_compared[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	on: ref Ty,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	entry: String,
+	span: ref Span,
+) -> Ty? sync {
+	let wants_order = entry == "compare"
+	if (!wants_order && entry != "eq") || args.len() != 1 {
+		return null
+	}
+	if !check_core_call_on_comparable(state, world, on, wants_order) {
+		return null
+	}
+	let given = check_core_expr(state, world, host, args[0], span)
+	let code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
+	state.facts.standard_compares.insert(id_of(receiver) as i64, code)
+	if check_core_call_on_outside(state, world, on) {
+		state.facts.compares_outside.insert(id_of(receiver) as i64)
+	}
+	check_core_call_on_quiet(state, receiver)
+	if wants_order {
+		check_core_call_on_reached(state, "Ord::compare")
+		return check_core_call_on_named("Ordering")
+	}
+	check_core_call_on_reached(state, "Eq::eq")
+	return check_core_call_on_named("bool")
 }
 
 /// Whether `on` is a type parameter in scope bound by the language's `Clone`.
@@ -527,23 +583,9 @@ fn check_core_call_on_undescribed[H: CheckHost](
 			else => on.clone(),
 		}
 	}
-	if (entry == "compare" || entry == "eq") && args.len() == 1 {
-		let wants_order = entry == "compare"
-		if check_core_call_on_comparable(state, world, on, wants_order) {
-			let given = check_core_expr(state, world, host, args[0], span)
-			let code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
-			state.facts.standard_compares.insert(id_of(receiver) as i64, code)
-			if wants_order {
-				check_core_call_on_reached(state, "Ord::compare")
-			} else {
-				check_core_call_on_reached(state, "Eq::eq")
-			}
-			check_core_call_on_quiet(state, receiver)
-			if wants_order {
-				return check_core_call_on_named("Ordering")
-			}
-			return check_core_call_on_named("bool")
-		}
+	let compared: Ty? = check_core_call_on_compared(state, world, host, on, receiver, args, entry, span)
+	if compared != null {
+		return compared ?? Ty::Unknown
 	}
 	// **`into.add(part)` feeds an `impl Hash`'s hasher** (ADR-010 D12): the
 	// part hashes itself, so it has to hash (NK1260); it never pauses.
@@ -3690,6 +3732,27 @@ fn check_core_call_on[H: CheckHost](
 		return result
 	}
 	if !has_name {
+		// **A tuple has no ledger name, and is compared by its parts**
+		// (ADR-traits-order-v1 D4).
+		let a_tuple = match on {
+			Ty::Tuple(_) => true,
+			else => false,
+		}
+		if a_tuple {
+			let compared: Ty? = check_core_call_on_compared(
+				state,
+				world,
+				host,
+				on,
+				receiver,
+				args,
+				entry,
+				span,
+			)
+			if compared != null {
+				return compared ?? Ty::Unknown
+			}
+		}
 		for a in args {
 			check_core_expr(state, world, host, a, span)
 		}
@@ -4328,7 +4391,9 @@ fn check_core_call_on_own_kept_as_a_view(
 			&& !check_steps_fits(state, have, want)
 			&& check_steps_fits(state, have, check_core_call_on_its_own(want))
 		if asked
-			&& (own_text || check_core_call_on_own_value(state, world, args[i], have, want)) {
+			&& (own_text
+					|| !check_core_call_on_lends_a_local(state, world, receiver, args[i])
+						&& check_core_call_on_own_value(state, world, args[i], have, want)) {
 			let said = spoken_in(
 				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
 				have,
@@ -4343,6 +4408,37 @@ fn check_core_call_on_own_kept_as_a_view(
 			))
 		}
 		i += 1
+	}
+}
+
+/// **A local given by its name to a list the body made too is lent** (#5294,
+/// ADR-views-v5 D5): no value of its own is kept as a view there, and one that
+/// ends before the list does is refused by `check_core_call_on_part_outlived`.
+/// A receiver that is a parameter, or a view of one, outlives every local.
+fn check_core_call_on_lends_a_local(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	given: ref Expr,
+) -> bool sync {
+	let named = match check_peeled(given) {
+		Expr::Variable(_, _) => true,
+		else => false,
+	}
+	if !named {
+		return false
+	}
+	let held: String = check_core_call_on_place_root(world, receiver) ?? return false
+	let holder = state.binding_view(held) ?? return false
+	if holder.changing || !holder.view_of.is_empty() {
+		return false
+	}
+	return holder.written_mut || match holder.without_mut {
+		null => false,
+		how => match how.kind {
+			CheckKind::Let | CheckKind::Immutable => true,
+			else => false,
+		},
 	}
 }
 
@@ -4521,23 +4617,36 @@ fn check_core_call_on_part_outlived(
 		return
 	}
 	let part = check_peeled(given)
-	let is_a_part = match part {
-		Expr::Field { .. } => true,
-		Expr::Index { .. } => true,
-		else => false,
-	}
-	if !is_a_part {
-		return
+	// **A name whole too** (#5294), but for text, which is refused by its type.
+	// In the list's own block it is lent: the list is bound after it there
+	// (`check_core_view_list_rebound`).
+	let whole = match part {
+		Expr::Field { .. } => false,
+		Expr::Index { .. } => false,
+		Expr::Variable(_, _) => true,
+		else => return,
 	}
 	let root: String = check_core_call_on_place_root(world, part) ?? return
 	let held: String = check_core_call_on_place_root(world, receiver) ?? return
 	if root == "self" || root == held {
 		return
 	}
+	if whole && (is_text_type(have) || state.frame_holding(root) <= state.frame_holding(held)) {
+		return
+	}
+	// **Only one the body made** (#3890), and only where its list is a local
+	// too: `check_core_call_on_own_value` refuses it at any other.
+	if whole
+		&& (!check_core_call_on_lends_a_local(state, world, receiver, part)
+				|| !check_core_call_on_made_here(state, world, part)) {
+		return
+	}
 	let made = state.binding(root) ?? return
 	let holder = state.binding(held) ?? return
 	if made.id <= holder.id
 		|| made.lent
+		// What an arm binds stands in the value it opens, which lives on.
+		|| (whole && state.arm_bound.contains_key(made.id))
 		|| made.ty.is_a_view()
 		|| made.changing
 		|| !made.view_of.is_empty()
@@ -4548,8 +4657,10 @@ fn check_core_call_on_part_outlived(
 	if kind != CheckKind::Let {
 		return
 	}
+	let which = if whole { f"`{root}`" } else { f"a part of `{root}`" }
+	let handed = if whole { "value" } else { "part" }
 	let said = spoken_in(
-		f"This value is a part of `{root}`, which this body owns, but `{written}` keeps a view of it where `{want.text()}` is declared, and `{held}` outlives `{root}`.",
+		f"This value is {which}, which this body owns, but `{written}` keeps a view of it where `{want.text()}` is declared, and `{held}` outlives `{root}`.",
 		want,
 		null,
 	)
@@ -4558,7 +4669,7 @@ fn check_core_call_on_part_outlived(
 		check_span_at(world, given, span),
 		said,
 		[],
-		"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the part itself or a copy of it with `.clone()`.",
+		f"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the {handed} itself or a copy of it with `.clone()`.",
 	))
 }
 

@@ -1,0 +1,39 @@
+// **A `@stream` walk over a lambda's own `mut` parameter** (#4697): the
+// parameter is lent on to the walk as a named function's is, and read again
+// after it.
+
+use std::net
+
+struct Event {
+	word: String,
+}
+
+grammar Events {
+	@stream entry rule events -> Event = event*
+	rule event -> Event = "[" w:until("]") "]" ";" -> { Event { word: w } }
+}
+
+fn over(mut s: net::Stream, body: fn(mut net::Stream) -> i64 throws) -> i64 throws {
+	return body(s)
+}
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let client = async(detached) fn {
+		let mut c = net::connect(at)
+		c.write("[abc];[d")
+		c.write("e];")
+	}
+	let mut input = net::Stream::of(listener.accept())
+	let n = over(input, fn(mut s) {
+		let mut n = 0
+		for ev in Events::events(s) {
+			n += ev.word.bytes.len()
+		}
+		let mut rest: Vec[u8] = []
+		return n + s.read(rest)
+	})
+	println(f"walked: {n}")
+	client.join()
+}

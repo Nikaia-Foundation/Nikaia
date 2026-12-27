@@ -17,12 +17,24 @@ pub struct DerivedClaim {
     pub flipped: bool,
     pub measured: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedClaim {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.left) + nikaia_std::__nikaia_deep_size!(self.strict) + nikaia_std::__nikaia_deep_size!(self.right) + nikaia_std::__nikaia_deep_size!(self.length) + nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.apart) + nikaia_std::__nikaia_deep_size!(self.room) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.flipped) + nikaia_std::__nikaia_deep_size!(self.measured)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct DerivedStep {
     pub(crate) param: String,
     pub(crate) scale: i64,
     pub(crate) steps: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedStep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.steps)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -36,6 +48,12 @@ pub struct DerivedFunction {
     pub leaves: Vec<DerivedGrowth>,
     pub across: Option<Vec<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedFunction {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.position) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.claims) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.across)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DerivedGrowth {
@@ -45,6 +63,12 @@ pub struct DerivedGrowth {
     pub by: i64,
     pub scale: i64,
     pub floor: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedGrowth {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.claim) + nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.by) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.floor)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -57,6 +81,12 @@ pub struct Derived {
     pub gates: collections::BTreeMap<String, String>,
     pub foreign: collections::BTreeMap<String, DerivedFunction>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Derived {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.order) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.answers) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.foreign)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct DerivedScan {
@@ -68,11 +98,18 @@ pub(crate) struct DerivedScan {
     pub(crate) taken: collections::BTreeMap<String, Vec<String>>,
     pub(crate) tall: TallTypes,
     pub(crate) limits: Vec<i64>,
+    pub(crate) answered: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.tall) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.answered)
+    }
 }
 
 pub(crate) fn most_claims() -> i64 { 12 }
 
-pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new(), beside: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), tall: no_tall_types(), limits: vec![] } }
+pub(crate) fn derived_scan() -> DerivedScan { DerivedScan { calls: collections::BTreeMap::new(), values: collections::BTreeSet::new(), locals: vec![], reads: collections::BTreeMap::new(), beside: collections::BTreeSet::new(), taken: collections::BTreeMap::new(), tall: no_tall_types(), limits: vec![], answered: collections::BTreeSet::new() } }
 
 pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeMap::new(), order: vec![], walked: 0, answers: collections::BTreeMap::new(), entry: collections::BTreeMap::new(), gates: collections::BTreeMap::new(), foreign: collections::BTreeMap::new() } }
 
@@ -80,6 +117,12 @@ pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeM
 pub(crate) struct DerivedMet {
     pub(crate) called: collections::BTreeSet<String>,
     pub(crate) valued: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedMet {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.valued)
+    }
 }
 
 pub(crate) fn derived_defined(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
@@ -253,6 +296,12 @@ pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&Derive
 pub struct BoundsMentions {
     pub(crate) called: collections::BTreeMap<String, i64>,
     pub(crate) valued: collections::BTreeMap<String, i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsMentions {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.valued)
+    }
 }
 
 pub fn bounds_mentions(files: &[&BoundsBeside]) -> BoundsMentions {
@@ -551,6 +600,7 @@ pub(crate) fn derived_body(args: &[FnArg], config: &[ConfigParam], body: &Block,
     for (name, _) in defaults.calls.iter() { scan.values.insert(nikaia_std::block::Text::from(name.to_string())); }
     for name in defaults.values.iter() { scan.values.insert(nikaia_std::block::Text::from(name.to_string())); }
     let mut own = derived_scan();
+    own.answered = scan.answered.copy_owned();
     derived_bound_block(body, &derived_arg_names(args), words, &mut own);
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, sites) in own.calls.iter() {
@@ -1011,6 +1061,12 @@ pub struct DerivedCount {
     pub scale: i64,
     pub offset: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedCount {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.offset)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DerivedCounted {
@@ -1021,12 +1077,24 @@ pub struct DerivedCounted {
     pub by_signed: bool,
     pub grows: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedCounted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.by_param) + nikaia_std::__nikaia_deep_size!(self.by_signed) + nikaia_std::__nikaia_deep_size!(self.grows)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct DerivedTally {
     pub(crate) through: bool,
     pub(crate) at: DerivedCount,
     pub(crate) out: DerivedCount,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedTally {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.out)
+    }
 }
 
 pub(crate) fn derived_none() -> DerivedCount { DerivedCount { by: String::from(""), scale: 0, offset: 0 } }
@@ -1515,6 +1583,10 @@ pub(crate) fn derived_scaled(scaled: &mut Vec<DerivedClaim>, list: &str, index: 
 }
 
 pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTreeMap<String, DerivedStep>, steps: &collections::BTreeMap<String, (i64, DerivedStep)>, words: &winnow_grammar::InternerContext) -> Option<DerivedStep> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -1527,7 +1599,7 @@ pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTr
         },
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) { return derived_step(expr, ints, lets, steps, words); }
+            if ty.generics.is_empty() && is_whole_number(words.resolve(ty.name)) { return break '__nikaia_again expr; }
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -1558,6 +1630,12 @@ pub(crate) fn derived_step(expr: &Expr, ints: &[String], lets: &collections::BTr
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn derived_number(expr: &Expr) -> Option<i64> {
@@ -2035,8 +2113,9 @@ pub(crate) fn derived_symbol(name: Option<winnow_grammar::Symbol>, words: &winno
     scan.values.insert(nikaia_std::block::Text::from(words.resolve(named).to_string()));
 }
 
-pub(crate) fn derived_method_site(call: &Expr, method: winnow_grammar::Symbol, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+pub(crate) fn derived_method_site(call: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
     let text = nikaia_std::block::Text::from(words.resolve(method).to_string());
+    if scan.answered.contains(nikaia_std::index::as_text(&text)) && derived_on_self(receiver, words) { return; }
     let mut sites = nikaia_std::index::or(match *nikaia_std::index::get(&scan.calls, &text) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -2045,7 +2124,50 @@ pub(crate) fn derived_method_site(call: &Expr, method: winnow_grammar::Symbol, a
     scan.calls.insert(text, sites);
 }
 
+pub(crate) fn derived_on_self(receiver: &Expr, words: &winnow_grammar::InternerContext) -> bool {
+    match receiver {
+        Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "self" },
+        _ => false,
+    }
+}
+
+pub fn derived_answered(item: &Item, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    match item {
+        Item::Impl { trait_name, methods, .. } => {
+            let trait_name = *trait_name;
+            if trait_name.is_some() { return out; }
+            for method in methods.iter() {
+                match &method.node {
+                    Item::Fn { name, receiver, .. } => {
+                        let name = *name;
+                        let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        if receiver.is_some() { out.insert(nikaia_std::block::Text::from(words.resolve(named).to_string())); }
+                    },
+                    _ => { },
+                }
+            }
+        },
+        _ => { },
+    }
+    out
+}
+
+pub(crate) fn derived_field(name: winnow_grammar::Symbol, value: Option<&Expr>, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+    match value {
+        Some(given) => { derived_expr(given, at, words, scan); },
+        None => {
+            let text = nikaia_std::block::Text::from(words.resolve(name).to_string());
+            if !derived_a_local(&scan, &text) { scan.values.insert(text); }
+        },
+    }
+}
+
 pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -2078,66 +2200,60 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            derived_method_site(expr, method, at, words, scan);
+            derived_method_site(expr, receiver, method, at, words, scan);
             derived_expr(receiver, at, words, scan);
             derived_all(args, at, words, scan);
             derived_settings(config, at, words, scan);
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            derived_method_site(expr, method, at, words, scan);
+            derived_method_site(expr, receiver, method, at, words, scan);
             derived_expr(receiver, at, words, scan);
             derived_all(args, at, words, scan);
             derived_settings(config, at, words, scan);
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); derived_expr(base, at, words, scan); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); derived_expr(base, at, words, scan); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             derived_expr(lhs, at, words, scan);
-            derived_expr(rhs, at, words, scan);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); derived_expr(inner, at, words, scan); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); derived_expr(inner, at, words, scan); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); derived_expr(inner, at, words, scan); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); derived_expr(inner, at, words, scan); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             derived_expr(base, at, words, scan);
-            derived_expr(index, at, words, scan);
+            break '__nikaia_again index;
         },
         Expr::Tuple(parts, _) => { derived_all(parts, at, words, scan); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             derived_expr(value, at, words, scan);
-            derived_expr(count, at, words, scan);
+            break '__nikaia_again count;
         },
         Expr::ListLit { items, .. } => { derived_all(items, at, words, scan); },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             derived_expr(value, at, words, scan);
-            derived_expr(fallback, at, words, scan);
+            break '__nikaia_again fallback;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             derived_expr(start, at, words, scan);
-            derived_expr(end, at, words, scan);
+            break '__nikaia_again end;
         },
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
             scan.values.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()));
-            for field in fields.iter() {
-                scan.values.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string()));
-                derived_maybe((field.value).as_ref(), at, words, scan);
-            }
+            for field in fields.iter() { derived_field(field.name, (field.value).as_ref(), at, words, scan); }
         },
         Expr::With { base, fields, .. } => {
             let base = nikaia_std::boxed::open(base);
             derived_expr(base, at, words, scan);
-            for field in fields.iter() {
-                scan.values.insert(nikaia_std::block::Text::from(words.resolve(field.name).to_string()));
-                derived_maybe((field.value).as_ref(), at, words, scan);
-            }
+            for field in fields.iter() { derived_field(field.name, (field.value).as_ref(), at, words, scan); }
         },
         Expr::Block(block, _) => { derived_block(block, words, scan); },
         Expr::AsyncGroup(block, _, _, _, _) => { derived_block(block, words, scan); },
@@ -2168,8 +2284,8 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
                 derived_expr(&arm.body, at, words, scan);
             }
         },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); derived_expr(body, at, words, scan); },
-        Expr::Throw(thrown, _) => { let thrown = nikaia_std::boxed::open(thrown); derived_expr(thrown, at, words, scan); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body; },
+        Expr::Throw(thrown, _) => { let thrown = nikaia_std::boxed::open(thrown); break '__nikaia_again thrown; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); derived_maybe((value).as_ref(), at, words, scan); },
         Expr::Break(_) => { },
         Expr::Continue(_) => { },
@@ -2196,16 +2312,25 @@ pub(crate) fn derived_expr(expr: &Expr, at: i64, words: &winnow_grammar::Interne
         Expr::LitChar(_, _) => { },
         Expr::LitStr { .. } => { },
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
-pub(crate) fn derived_item_names(item: &Item, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn derived_item_names(item: &Item, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { derived_names_beside(item, &collections::BTreeSet::new(), words, out); }
+
+pub fn derived_names_beside(item: &Item, answered: &collections::BTreeSet<String>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
     let mut scan = derived_scan();
+    scan.answered = answered.copy_owned();
     match item {
         Item::Fn { args, config, body, .. } => {
             for param in config.iter() { derived_expr(&param.default, 0, words, &mut scan); }
             derived_bound_block(body, &derived_arg_names(args), words, &mut scan);
         },
-        Item::Impl { methods, .. } => { for method in methods.iter() { derived_item_names(&method.node, words, out); } },
+        Item::Impl { methods, .. } => { for method in methods.iter() { derived_names_beside(&method.node, answered, words, out); } },
         Item::Struct { fields, rules, .. } => {
             for field in fields.iter() {
                 let given = match field.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -2237,14 +2362,18 @@ pub(crate) fn derived_alts(alts: &[GrammarAlt], words: &winnow_grammar::Interner
 }
 
 pub(crate) fn derived_pattern(pattern: &Pattern, words: &winnow_grammar::InternerContext, scan: &mut DerivedScan) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { derived_pattern(&part.node, words, scan); } },
         Pattern::Choice(parts) => { for part in parts.iter() { derived_pattern(&part.node, words, scan); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); derived_pattern(&pat.node, words, scan); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Literal(_) => { },
         Pattern::Ref { args, .. } => { for arg in args.iter() { derived_pattern(&arg.node, words, scan); } },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); derived_pattern(&pat.node, words, scan); },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); derived_pattern(&pat.node, words, scan); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Cut => { },
         Pattern::Fold(spec) => {
             derived_all(&spec.args, 0, words, scan);
@@ -2280,8 +2409,14 @@ pub(crate) fn derived_pattern(pattern: &Pattern, words: &winnow_grammar::Interne
         Pattern::Members { key, sep, .. } => {
             let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
             derived_pattern(&key.node, words, scan);
-            derived_pattern(&sep.node, words, scan);
+            break '__nikaia_again &sep.node;
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -2295,6 +2430,12 @@ pub(crate) struct DerivedGuard {
     pub(crate) fixed: Option<i64>,
     pub(crate) other: String,
     pub(crate) length: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedGuard {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.op) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.other) + nikaia_std::__nikaia_deep_size!(self.length)
+    }
 }
 
 pub(crate) fn derived_guards(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<DerivedClaim>> {

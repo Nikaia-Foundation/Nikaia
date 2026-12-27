@@ -259,6 +259,12 @@ pub struct KeepGround {
     pub(crate) own_methods: compiler::MethodIndex,
     pub(crate) library_methods: compiler::MethodIndex,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepGround {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.contexts) + nikaia_std::__nikaia_deep_size!(self.given_up) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods)
+    }
+}
 
 pub(crate) fn keep_ground(units: &[&Parsed], ledger: &compiler::Ledger, library: &compiler::Ledger) -> KeepGround {
     let package = keep_beside(units);

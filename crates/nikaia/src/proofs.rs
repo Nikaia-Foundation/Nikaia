@@ -309,7 +309,8 @@ pub fn units_digests_here() -> Vec<(PathBuf, String)> {
 
 /// The text of the file [`with_units`] names at place `at`, a value only the
 /// host holds (ADR-platform-layer-v1 D5).
-pub fn unit_text_here(at: usize) -> Option<String> {
+pub fn unit_text_here(at: i64) -> Option<String> {
+    let at = usize::try_from(at).ok()?;
     UNITS.with(|held| held.borrow().get(at).map(|unit| unit.source.clone()))
 }
 
@@ -382,11 +383,11 @@ pub fn for_unit<R>(path: &Path, source: &str, dependency: bool, run: impl FnOnce
 
 /// `run` with every question it asks placed in the function `name`, whose
 /// declaration starts at byte `at` of the file.
-pub fn in_function<R>(name: &str, at: usize, run: impl FnOnce() -> R) -> R {
+pub fn in_function<R>(name: &str, at: i64, run: impl FnOnce() -> R) -> R {
     let outer = THREAD.with(|t| {
         let mut t = t.borrow_mut();
         let name = t.function.replace(name.to_text());
-        (name, std::mem::replace(&mut t.function_at, at as i64))
+        (name, std::mem::replace(&mut t.function_at, at))
     });
     let out = run();
     THREAD.with(|t| {

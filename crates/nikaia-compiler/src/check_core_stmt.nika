@@ -1061,7 +1061,8 @@ fn check_core_stmt_a_part_of_an_owned_parameter(
 /// `mut self`, of a `mut` parameter or of a `let mut` view, bound to one name
 /// without a type. 1 where the name is only read (a view), 2 where the body
 /// keeps it (a taking: `flow.kept_names`), 0 where it is no such `let`. Not
-/// inside a lambda, which is a function of its own.
+/// over a name a lambda around captures; a lambda's own `mut` parameter is a
+/// function's (#4697).
 fn check_core_stmt_over_a_changing_part(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -1079,12 +1080,10 @@ fn check_core_stmt_over_a_changing_part(
 		else => return 0,
 	}
 	let path = dotted_path(world, value) ?? return 0
-	for around in state.repeats {
-		if around.what == "lambda" {
-			return 0
-		}
-	}
 	let root = a_root_segment(path)
+	if state.captured_by_a_lambda(root) {
+		return 0
+	}
 	if root == "self" {
 		if !state.changing_self {
 			return 0
@@ -1695,10 +1694,14 @@ fn check_core_stmt_a_view_home(
 			CheckHome::Argument(path, method, at) => {
 				let on = check_core_stmt_path_type(state, world, path)
 				match on {
+					// A type parameter's method is its trait's (#5050).
 					Ty::Named { name: owner, .. } => {
-						let wanted = check_function_held_param(world, f"{owner}::{method}", at)
-						wanted != null
-							&& check_core_stmt_holds_view_of(wanted ?? Ty::Unknown, found)
+						let owners = state.type_parameters[owner]?.clone() ?? [owner.clone()]
+						owners.iter().any(fn(one) {
+							let wanted = check_function_held_param(world, f"{one}::{method}", at)
+							wanted != null
+								&& check_core_stmt_holds_view_of(wanted ?? Ty::Unknown, found)
+						})
 					},
 					else => false,
 				}
@@ -3086,6 +3089,12 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
+		// Its type is still open, but it settles to a whole number only (Part I
+		// 2.4), so a call's result is a number of the bounds walk here too:
+		// `let mut at = 0` and then `let after = at.saturating_add(3)`.
+		if check_core_stmt_a_call(value) || check_core_stmt_a_choice(value) {
+			state.facts.whole_fields.insert(id_of(value) as i64)
+		}
 	} else if ty == null
 		&& names.len() == 1
 		&& shape.len() == 0
@@ -13445,6 +13454,10 @@ fn check_core_returned_leaves(
 	candidates: ref collections::BTreeSet[String],
 	mut calls: Vec[(String, String)],
 ) sync {
+	// Without a candidate there is no name to look for.
+	if candidates.is_empty() {
+		return
+	}
 	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in(expr, world.words, read)
 	for named in read {
@@ -13546,6 +13559,9 @@ fn check_core_returned_beside(
 	world: ref CheckWorld,
 	candidates: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
+	if candidates.is_empty() {
+		return collections::BTreeSet()
+	}
 	return match world.package {
 		null => check_core_returned_counted(
 			world,

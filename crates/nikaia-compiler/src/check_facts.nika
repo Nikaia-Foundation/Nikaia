@@ -486,6 +486,11 @@ pub struct CheckFacts {
 	/// (ADR-traits-order-v1 D2), by the receiver: which side is a view (bit 0 the receiver,
 	/// bit 1 the argument), so the emitter writes `std::cmp::Ord::cmp(&*a, &b)`.
 	pub standard_compares: collections::BTreeMap[i64, i64],
+	/// **Of those, the ones that run nothing of the program**, by the
+	/// receiver: the type is the language's or a library's, and so is all it
+	/// holds, so no `compare` or `eq` written here is meant. What asks whether
+	/// a function comes back to itself follows none (`recursion.nika`).
+	pub compares_outside: collections::BTreeSet[i64],
 	pub count_args: collections::BTreeSet[i64],
 	pub path_methods: collections::BTreeMap[i64, bool],
 	pub map_keys: collections::BTreeMap[(i64, bool), FactKeyForm],
@@ -758,6 +763,9 @@ pub struct CheckFacts {
 	/// slot declared before the statement, filled only on `null`; `true`
 	/// where the answer is a view of text.
 	pub slot_fallbacks: collections::BTreeMap[i64, bool],
+	/// Those of `slot_fallbacks` whose left side a test proved not `null`
+	/// (#4761): the fallback is never made, and has no slot.
+	pub unmade_fallbacks: collections::BTreeSet[i64],
 	/// **The `??`s of a chain that ends in a jump, whose left sides are text
 	/// of its own and views of text** (#5178, ADR-text-representation-v2
 	/// D14): each left side answers `&str`. True where it is made here and
@@ -946,6 +954,15 @@ pub struct CheckFacts {
 	/// of a turn-local function. The emitter opens the body with a
 	/// `block::Turn`, which goes back to the mark on every way out.
 	pub turn_loops: collections::BTreeSet[i64],
+	/// **The self calls that start their function's body again** (#4761), by
+	/// the function's key (`tail_calls.nika`).
+	pub tail_calls: collections::BTreeMap[String, Vec[TailCall]],
+	/// Those inside the value handed back, which fill a hole
+	/// (ADR-tail-calls-v1 D2, `tail_holes.nika`).
+	pub tail_holes: collections::BTreeMap[String, TailHoles],
+	/// The functions whose every self call something is added to, or is
+	/// multiplied (ADR-tail-calls-v1 D5, `tail_adds.nika`).
+	pub tail_adds: collections::BTreeMap[String, TailAdds],
 	/// **The arguments lent in a turn that are not dropped** (ADR-327 D18,
 	/// *Built whole in the turn*), by the argument's key: the result of a
 	/// call that builds it whole in the turn, of a type that holds nothing
@@ -2145,6 +2162,7 @@ impl CheckFacts {
 			bytes_splits: collections::BTreeSet(),
 			char_patterns: collections::BTreeMap(),
 			standard_compares: collections::BTreeMap(),
+			compares_outside: collections::BTreeSet(),
 			count_args: collections::BTreeSet(),
 			path_methods: collections::BTreeMap(),
 			map_keys: collections::BTreeMap(),
@@ -2225,6 +2243,7 @@ impl CheckFacts {
 			text_owned_fallbacks: collections::BTreeSet(),
 			lent_map_fallbacks: collections::BTreeSet(),
 			slot_fallbacks: collections::BTreeMap(),
+			unmade_fallbacks: collections::BTreeSet(),
 			jump_lefts: collections::BTreeMap(),
 			map_gets: collections::BTreeSet(),
 			held_reads: collections::BTreeMap(),
@@ -2268,6 +2287,9 @@ impl CheckFacts {
 			placed_maps: collections::BTreeSet(),
 			rebuilt_sites: collections::BTreeMap(),
 			turn_loops: collections::BTreeSet(),
+			tail_calls: collections::BTreeMap(),
+			tail_holes: collections::BTreeMap(),
+			tail_adds: collections::BTreeMap(),
 			unwalked_in_turn: collections::BTreeSet(),
 			unwalked_in_block: collections::BTreeSet(),
 			unwalked_after: collections::BTreeMap(),

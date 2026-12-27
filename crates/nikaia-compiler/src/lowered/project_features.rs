@@ -8,11 +8,23 @@ pub(crate) struct FeatureLexer {
     pub(crate) string: bool,
     pub(crate) hashes: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FeatureLexer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.comment) + nikaia_std::__nikaia_deep_size!(self.string) + nikaia_std::__nikaia_deep_size!(self.hashes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FeatureLine {
     pub(crate) words: Vec<String>,
     pub(crate) last: scalar,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FeatureLine {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.last)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -27,12 +39,24 @@ pub(crate) struct FeatureItem {
     pub(crate) methods: Vec<String>,
     pub(crate) owners: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FeatureItem {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.header) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.owners)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FeatureRoots {
     pub(crate) name: String,
     pub(crate) roots: Vec<i64>,
     pub(crate) implied: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FeatureRoots {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.implied)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -43,6 +67,12 @@ pub struct FeaturesMade {
     pub names: Vec<String>,
     pub homes: Vec<(String, String)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FeaturesMade {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.table) + nikaia_std::__nikaia_deep_size!(self.optional) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.homes)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct FeaturesRefusal {
@@ -51,6 +81,12 @@ pub struct FeaturesRefusal {
     pub entry: String,
     pub message: String,
     pub help: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FeaturesRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.feature) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
 }
 
 impl FeaturesRefusal {
@@ -408,6 +444,12 @@ pub(crate) struct FeaturesReach {
     pub(crate) reached: Vec<Vec<bool>>,
     pub(crate) core: Vec<bool>,
     pub(crate) default: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FeaturesReach {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lines) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.core) + nikaia_std::__nikaia_deep_size!(self.default)
+    }
 }
 
 pub(crate) fn features_applied(rust: &str, manifest: &str, features: &[ManifestFeature], package: &str) -> Result<FeaturesMade, nikaia_std::error::Thrown<FeaturesRefusal>> {

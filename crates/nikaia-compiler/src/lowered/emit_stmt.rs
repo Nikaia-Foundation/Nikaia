@@ -127,6 +127,12 @@ pub(crate) struct EmitStmtKept {
     pub(crate) replaced: bool,
     pub(crate) either: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitStmtKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.optional) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.either)
+    }
+}
 
 pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, optional: false, packed: false, holding: None, placed: false, replaced: false, either: false } }
 
@@ -683,7 +689,7 @@ impl EmitState {
                 let is_return = matches!(tail, EmitTail::Return);
                 if value.is_some() {
                     let given = match value { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    if is_return {
+                    if self.emit_tail_left(world, walk, out, host, Option::as_ref(value), at, depth, here, scope)? { out.push(&if is_return { String::from("") } else { String::from(";") }); } else if is_return {
                         let start = out.mark();
                         self.emit_core_handed_back(world, walk, out, host, given, at, depth, here, scope)?;
                         if out.block_headed_from(start) {

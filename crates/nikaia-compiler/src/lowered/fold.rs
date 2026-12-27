@@ -6,6 +6,12 @@ pub struct Constant {
     pub value: Integer,
     pub pinned: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Constant {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.pinned)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Folded {
@@ -13,6 +19,12 @@ pub enum Folded {
     Overflows(Constant),
     TooLarge(bool),
     Nothing,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Folded {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Overflows(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::TooLarge(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Nothing => 0 }
+    }
 }
 
 pub(crate) const I8_LOW: u64 = 128;
@@ -139,10 +151,20 @@ pub(crate) fn written_in_literals(expr: &Expr) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn shifts_literals(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); shifts_literals(expr) },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); (*op == BinaryOp::Shl || *op == BinaryOp::Shr) && written_in_literals(lhs) && written_in_literals(rhs) || shifts_literals(lhs) || shifts_literals(rhs) },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

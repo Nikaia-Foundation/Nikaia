@@ -272,6 +272,12 @@ pub(crate) struct CheckCopyCall {
     pub(crate) callee: String,
     pub(crate) here: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCopyCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.here)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -327,6 +333,12 @@ pub(crate) struct CheckWalkHome {
     pub(crate) target: Option<Type>,
     pub(crate) generics: Vec<GenericParam>,
     pub(crate) bounds: Vec<GenericParam>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalkHome {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.bounds)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

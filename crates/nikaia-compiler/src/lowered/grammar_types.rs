@@ -8,6 +8,12 @@ pub struct GrammarTypesCall {
     pub types: Vec<Type>,
     pub function: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.function)
+    }
+}
 
 pub(crate) fn grammar_types_copy_name(words: &winnow_grammar::InternerContext, rule: &str, types: &[Type]) -> String {
     let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -33,6 +39,12 @@ pub struct GrammarTypesRefusal {
     pub note: String,
     pub help: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.note) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrammarTypesExpanded {
@@ -40,12 +52,24 @@ pub struct GrammarTypesExpanded {
     pub refused: Vec<GrammarTypesRefusal>,
     pub again: Vec<(u32, u32)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesExpanded {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct GrammarTypesWanted {
     pub(crate) call: GrammarTypesCall,
     pub(crate) from: i64,
     pub(crate) path: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesWanted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -60,17 +84,35 @@ pub(crate) struct GrammarTypesWork {
     pub(crate) path: Vec<String>,
     pub(crate) again: Vec<(u32, u32)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesWork {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.queue) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.impls) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrammarTypesStruct {
     pub params: Vec<String>,
     pub fields: Vec<GrammarTypesField>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesStruct {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrammarTypesField {
     pub name: String,
     pub ty: Type,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesField {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -81,6 +123,12 @@ pub struct GrammarTypesShared {
     pub function: bool,
     pub file: i64,
     pub id: u32,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesShared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -103,6 +151,12 @@ pub struct GrammarTypesPackage {
     pub shapes_beside: collections::BTreeMap<String, String>,
     pub copied: collections::BTreeSet<String>,
     pub taken: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesPackage {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.chooses) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.impls) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.offered) + nikaia_std::__nikaia_deep_size!(self.forwards) + nikaia_std::__nikaia_deep_size!(self.hidden) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.shapes_walked) + nikaia_std::__nikaia_deep_size!(self.shapes_beside) + nikaia_std::__nikaia_deep_size!(self.copied) + nikaia_std::__nikaia_deep_size!(self.taken)
+    }
 }
 
 pub fn grammar_types_package() -> GrammarTypesPackage { GrammarTypesPackage { rules: collections::BTreeSet::new(), entries: collections::BTreeSet::new(), chooses: false, shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), declared: collections::BTreeSet::new(), made: collections::BTreeSet::new(), offered: collections::BTreeSet::new(), forwards: collections::BTreeMap::new(), hidden: collections::BTreeSet::new(), asked: vec![], open: collections::BTreeSet::new(), shapes_walked: collections::BTreeMap::new(), shapes_beside: collections::BTreeMap::new(), copied: collections::BTreeSet::new(), taken: collections::BTreeSet::new() } }
@@ -625,29 +679,39 @@ pub(crate) fn grammar_types_wanted(def: &GrammarDef) -> bool {
 }
 
 pub(crate) fn grammar_types_has_members(pattern: &Spanned<Pattern>) -> bool {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
     match &pattern.node {
         Pattern::Members { .. } => { return true; },
         Pattern::Seq(parts) => { for part in parts.iter() { if grammar_types_has_members(part) { return true; } } },
         Pattern::Choice(parts) => { for part in parts.iter() { if grammar_types_has_members(part) { return true; } } },
         Pattern::Bind { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         Pattern::Repeat { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         Pattern::Group(inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            return grammar_types_has_members(inner);
+            return break '__nikaia_again inner;
         },
         Pattern::Counted { pat, .. } => {
             let pat = nikaia_std::boxed::open(pat);
-            return grammar_types_has_members(pat);
+            return break '__nikaia_again pat;
         },
         _ => { },
     }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn grammar_types_called(words: &winnow_grammar::InternerContext, rule: &str, types: &[Type]) -> String {
@@ -761,13 +825,17 @@ pub(crate) fn grammar_types_reached(rules: &[GrammarRule], seeds: Vec<String>, w
 }
 
 pub(crate) fn grammar_types_calls_in(pattern: &Pattern, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter() { grammar_types_calls_in(&part.node, words, out); } },
         Pattern::Choice(parts) => { for part in parts.iter() { grammar_types_calls_in(&part.node, words, out); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_calls_in(&pat.node, words, out); },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_calls_in(&pat.node, words, out); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_types_calls_in(&inner.node, words, out); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_calls_in(&pat.node, words, out); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &inner.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node; },
         Pattern::Ref { name, args, .. } => {
             let name = *name;
             out.insert(format!("{}", words.resolve(name)));
@@ -792,9 +860,15 @@ pub(crate) fn grammar_types_calls_in(pattern: &Pattern, words: &winnow_grammar::
             }
             for field in fields.iter() { out.insert(format!("{}", words.resolve(field.value))); }
             grammar_types_calls_in(&key.node, words, out);
-            grammar_types_calls_in(&sep.node, words, out);
+            break '__nikaia_again &sep.node;
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 
@@ -1175,6 +1249,12 @@ pub struct GrammarTypesAsked {
     pub callee: String,
     pub untyped: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesAsked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.func) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.untyped)
+    }
+}
 
 pub(crate) fn grammar_types_asked(expr: &Expr, walk: &GrammarTypesWalk, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<GrammarTypesAsked> {
     match expr {
@@ -1241,6 +1321,12 @@ pub(crate) fn grammar_types_asked_of(segments: &[winnow_grammar::Symbol], index:
 pub(crate) struct GrammarTypesBracket {
     pub(crate) types: Vec<Type>,
     pub(crate) value: Option<u32>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesBracket {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub(crate) fn grammar_types_bracket(index: &Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> GrammarTypesBracket {
@@ -1321,6 +1407,12 @@ pub(crate) struct GrammarTypesWalk {
     pub(crate) taken: collections::BTreeSet<String>,
     pub(crate) refused_untyped: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.putting) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.forwards) + nikaia_std::__nikaia_deep_size!(self.hidden) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.call_ids) + nikaia_std::__nikaia_deep_size!(self.refused_at) + nikaia_std::__nikaia_deep_size!(self.refused_callee) + nikaia_std::__nikaia_deep_size!(self.copied) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.refused_untyped)
+    }
+}
 
 pub(crate) fn grammar_types_asking(package: &GrammarTypesPackage, aliases: &collections::BTreeMap<String, String>, within: bool) -> GrammarTypesWalk {
     let mut hidden: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
@@ -1351,13 +1443,17 @@ pub(crate) fn grammar_types_walk_alts(alts: &mut Vec<GrammarAlt>, words: &winnow
 }
 
 pub(crate) fn grammar_types_walk_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, walk: &mut GrammarTypesWalk) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &mut Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { for part in parts.iter_mut() { grammar_types_walk_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } },
         Pattern::Choice(parts) => { for part in parts.iter_mut() { grammar_types_walk_pattern(&mut (*part).node, words, &mut &mut *intern, walk); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_walk_pattern(&mut pat.node, words, &mut &mut *intern, walk); },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_walk_pattern(&mut pat.node, words, &mut &mut *intern, walk); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); grammar_types_walk_pattern(&mut pat.node, words, &mut &mut *intern, walk); },
-        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); grammar_types_walk_pattern(&mut inner.node, words, &mut &mut *intern, walk); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
+        Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut inner.node; },
         Pattern::Guard { cond, .. } => { grammar_types_walk_expr(&mut *cond, words, &mut &mut *intern, walk); },
         Pattern::Fold(spec) => {
             grammar_types_walk_expr(&mut spec.init, words, &mut &mut *intern, walk);
@@ -1366,6 +1462,12 @@ pub(crate) fn grammar_types_walk_pattern(pattern: &mut Pattern, words: &winnow_g
         },
         Pattern::Choose { arms, .. } => { for arm in arms.iter_mut() { grammar_types_walk_alts(&mut (*arm).alts, words, &mut &mut *intern, walk); } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 

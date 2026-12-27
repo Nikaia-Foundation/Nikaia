@@ -1,0 +1,44 @@
+// #5050, ADR-views-v5 D2: a trait's signature fixes `keep` for every
+// implementation, for a view as for any value. `Last` keeps the view it is
+// handed, alone and out of a struct, where `Sink` lends it: NK1264 at each.
+// `Sum` only reads them and is not refused.
+struct E { n: i64 }
+
+struct Held { e: ref E }
+
+trait Sink {
+	fn put(mut self, e: ref E)
+	fn hold(mut self, held: Held)
+}
+
+struct Last { last: ref E }
+
+impl Sink for Last {
+	fn put(mut self, e: ref E) {
+		self.last = e
+	}
+
+	fn hold(mut self, held: Held) {
+		self.last = held.e
+	}
+}
+
+struct Sum { n: i64 }
+
+impl Sink for Sum {
+	fn put(mut self, e: ref E) {
+		self.n += e.n
+	}
+
+	fn hold(mut self, held: Held) {
+		self.n += held.e.n
+	}
+}
+
+fn main() throws {
+	let a = E { n: 1 }
+	let first = E { n: 0 }
+	let mut l = Last { last: first }
+	l.put(a)
+	println(l.last.n)
+}

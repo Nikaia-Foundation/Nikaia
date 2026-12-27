@@ -20,16 +20,34 @@ pub struct LoopRecord {
     pub past: collections::BTreeMap<String, String>,
     pub tail: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopRecord {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.problem) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.ranged) + nikaia_std::__nikaia_deep_size!(self.grows) + nikaia_std::__nikaia_deep_size!(self.capped) + nikaia_std::__nikaia_deep_size!(self.counter) + nikaia_std::__nikaia_deep_size!(self.turns) + nikaia_std::__nikaia_deep_size!(self.asserts) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.past) + nikaia_std::__nikaia_deep_size!(self.tail)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LoopTurn {
     pub constraints: Vec<i64>,
     pub values: collections::BTreeMap<String, i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopTurn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constraints) + nikaia_std::__nikaia_deep_size!(self.values)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LoopFound {
     pub parts: Vec<(i64, String)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parts)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -40,6 +58,12 @@ pub(crate) struct LoopPath {
     pub(crate) asserted: Vec<i64>,
     pub(crate) caps: collections::BTreeMap<String, LoopCap>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopPath {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constraints) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.unread) + nikaia_std::__nikaia_deep_size!(self.asserted) + nikaia_std::__nikaia_deep_size!(self.caps)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LoopCap {
@@ -47,11 +71,23 @@ pub(crate) struct LoopCap {
     pub(crate) top: i64,
     pub(crate) strict: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopCap {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.top) + nikaia_std::__nikaia_deep_size!(self.strict)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct LoopEnd {
     pub(crate) kind: String,
     pub(crate) path: LoopPath,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 pub(crate) fn loop_paths_most() -> i64 { 32 }
@@ -357,9 +393,13 @@ pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut L
 }
 
 pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, named: &mut Vec<String>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); loop_bits(arena, expr, path, ints, &mut &mut *pinned, words, named); },
-        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); loop_bits(arena, expr, path, ints, &mut &mut *pinned, words, named); },
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+        Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             loop_bits(arena, lhs, path, ints, &mut &mut *pinned, words, named);
@@ -400,6 +440,12 @@ pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut Lo
             named.push(name);
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -808,10 +854,15 @@ pub(crate) fn loop_binds_again(block: &Block, name: &str, words: &winnow_grammar
 }
 
 pub(crate) fn loop_read_parts(arena: &mut logic::TermArena, cond: &Expr, path: &LoopPath, ints: &collections::BTreeSet<String>, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, words: &winnow_grammar::InternerContext, holds: bool) -> Vec<i64> {
+    let mut cond = cond;
+    let mut holds = holds;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match cond {
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
-            if *op == UnaryOp::Not { return loop_read_parts(arena, expr, path, ints, &mut &mut *pinned, words, !holds); }
+            if *op == UnaryOp::Not { return break '__nikaia_again (expr, !holds); }
         },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
@@ -825,6 +876,13 @@ pub(crate) fn loop_read_parts(arena: &mut logic::TermArena, cond: &Expr, path: &
     }
     let c = match loop_read(arena, cond, path, ints, &mut &mut *pinned, words, true) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     vec![if holds { c } else { arena.not(c) }]
+} };
+        #[allow(unused_assignments)]
+        {
+            cond = __nikaia_next.0;
+            holds = __nikaia_next.1;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1500,6 +1558,11 @@ pub(crate) fn loop_unrolled(arena: &mut logic::TermArena, record: &LoopRecord, s
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn loop_atoms(arena: &mut logic::TermArena, c: i64, negated: bool, out: &mut Vec<i64>) {
+    let mut c = c;
+    let mut negated = negated;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (i64, bool) = '__nikaia_again: { return {
     match arena.at(c) {
         logic::SolverTerm::And(ref parts) => {
             if !negated {
@@ -1517,13 +1580,20 @@ pub(crate) fn loop_atoms(arena: &mut logic::TermArena, c: i64, negated: bool, ou
                 }
             }
         },
-        logic::SolverTerm::Not(a) => { loop_atoms(arena, a, !negated, out); },
+        logic::SolverTerm::Not(a) => { break '__nikaia_again (a, !negated); },
         logic::SolverTerm::Lt(a, b) => { out.push(if negated { arena.ge(a, b) } else { c }); },
         logic::SolverTerm::Le(a, b) => { out.push(if negated { arena.gt(a, b) } else { c }); },
         logic::SolverTerm::Gt(a, b) => { out.push(if negated { arena.le(a, b) } else { c }); },
         logic::SolverTerm::Ge(a, b) => { out.push(if negated { arena.lt(a, b) } else { c }); },
         logic::SolverTerm::Eq(a, b) => { if !negated { out.push(c); } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            c = __nikaia_next.0;
+            negated = __nikaia_next.1;
+        }
     }
 }
 
@@ -1696,6 +1766,12 @@ pub(crate) fn loop_common_atoms(arena: &mut logic::TermArena, paths: &[Vec<i64>]
 pub(crate) struct LoopBound {
     pub(crate) op: String,
     pub(crate) value: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopBound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.op) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub(crate) fn loop_constant_limit(arena: &logic::TermArena, c: i64, name: &str) -> Option<LoopBound> {
@@ -2022,6 +2098,12 @@ pub(crate) fn loop_name_of(word: &str) -> Option<String> {
 pub(crate) struct LoopParsed {
     pub(crate) term: i64,
     pub(crate) rest: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LoopParsed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.rest)
+    }
 }
 
 pub(crate) fn loop_term_of(arena: &mut logic::TermArena, word: &str) -> Option<LoopParsed> {

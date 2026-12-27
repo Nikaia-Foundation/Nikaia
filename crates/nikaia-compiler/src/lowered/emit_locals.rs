@@ -9,6 +9,12 @@ pub(crate) struct NnState {
     pub(crate) spoiled: collections::BTreeSet<winnow_grammar::Symbol>,
     pub(crate) seen: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NnState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.symbols) + nikaia_std::__nikaia_deep_size!(self.spoiled) + nikaia_std::__nikaia_deep_size!(self.seen)
+    }
+}
 
 pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i64>>) -> Vec<winnow_grammar::Symbol> {
     let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
@@ -32,27 +38,32 @@ pub fn nonnegative_locals(body: &Block, handed: Option<&collections::BTreeSet<i6
 }
 
 pub fn nonnegative_rebound(body: &Block) -> collections::BTreeSet<winnow_grammar::Symbol> {
-    let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
-    let visited = visited_in_block(body);
-    nn_every(body, &visited, &mut state);
+    let state = nn_bound(body);
     let mut out: collections::BTreeSet<winnow_grammar::Symbol> = state.spoiled.copy_owned();
     for (name, _) in state.declared.iter() {
         let name = *name;
         out.insert(name);
     }
+    out
+}
+
+pub(crate) fn nn_bound(body: &Block) -> NnState {
+    let mut state = NnState { declared: collections::BTreeMap::new(), candidates: collections::BTreeMap::new(), symbols: vec![], spoiled: collections::BTreeSet::new(), seen: collections::BTreeSet::new() };
+    let visited = visited_in_block(body);
+    nn_every(body, &visited, &mut state);
     for expr in visited.iter() {
         let expr = *expr;
         match expr {
             Expr::Closure { params, .. } => {
                 for p in params.iter() {
                     let p = *p;
-                    out.insert(p);
+                    nn_declare(p, &mut state);
                 }
             },
             _ => { },
         }
     }
-    out
+    state
 }
 
 pub(crate) fn nn_every_declaration(state: &NnState, name: winnow_grammar::Symbol) -> bool {

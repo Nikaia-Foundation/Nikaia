@@ -6,6 +6,12 @@ pub enum SvDimacsRead {
     Query(SvQuery),
     Failed(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDimacsRead {
+    fn heap(&self) -> usize {
+        match self { Self::Query(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub(crate) fn sv_dimacs_lit(n: i64) -> u32 { if n > 0 { u32::try_from((unsafe { nikaia_std::proven::sub::<i64>(n, 1) }) * 2).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from((unsafe { nikaia_std::proven::sub::<i64>(-n, 1) }) * 2 + 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } }
 
@@ -14,11 +20,23 @@ pub(crate) struct SvDimacsFile {
     pub(crate) vars: i64,
     pub(crate) inputs: SvInputs,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDimacsFile {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.vars) + nikaia_std::__nikaia_deep_size!(self.inputs)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum SvDimacsParsed {
     File(SvDimacsFile),
     Failed(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDimacsParsed {
+    fn heap(&self) -> usize {
+        match self { Self::File(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Failed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn sv_dimacs_parse(source: &str) -> SvDimacsParsed {

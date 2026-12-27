@@ -114,6 +114,12 @@ pub(crate) struct WalkFiles {
     pub(crate) records: Vec<Vec<u8>>,
     pub(crate) facts: CheckTexts,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkFiles {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.texts) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.went) + nikaia_std::__nikaia_deep_size!(self.ways) + nikaia_std::__nikaia_deep_size!(self.worked) + nikaia_std::__nikaia_deep_size!(self.records) + nikaia_std::__nikaia_deep_size!(self.facts)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct WalkStep {
@@ -122,6 +128,12 @@ pub(crate) struct WalkStep {
     pub(crate) start: i64,
     pub(crate) end: i64,
     pub(crate) function: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkStep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.up) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.function)
+    }
 }
 
 pub fn check_walk_files_of(path: &str, source: &str, units: &[i64], functions: &CheckTreeFunctions, all: &CheckWalks) -> Option<(Vec<u8>, Vec<u8>)> {
@@ -335,6 +347,12 @@ pub(crate) struct WalkWay {
     pub(crate) last: i64,
     pub(crate) built: collections::BTreeMap<(i64, i64, i64, i64), Vec<i64>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkWay {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bytes) + nikaia_std::__nikaia_deep_size!(self.depths) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.built)
+    }
+}
 
 impl WalkWay {
     pub(crate) fn begun() -> WalkWay { WalkWay { bytes: vec![], depths: vec![], last: -1, built: collections::BTreeMap::new() } }
@@ -417,6 +435,12 @@ pub(crate) fn check_walk_files_once(known: &mut collections::BTreeMap<Vec<u8>, i
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CheckWalkFailed {
     Said(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckWalkFailed {
+    fn heap(&self) -> usize {
+        match self { Self::Said(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 impl CheckWalkFailed {

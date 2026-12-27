@@ -9,6 +9,12 @@ pub enum Instruction {
     Sha256,
     ByteLookup,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Instruction {
+    fn heap(&self) -> usize {
+        match self { Self::Crc32c => 0, Self::Bmi2 => 0, Self::Avx2 => 0, Self::Sha256 => 0, Self::ByteLookup => 0 }
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
