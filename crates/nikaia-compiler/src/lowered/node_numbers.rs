@@ -56,28 +56,29 @@ pub(crate) struct NodeNumbersState {
     pub(crate) plan: Option<SpreadPlan>,
     pub(crate) spreads: Vec<(i64, SpreadCall)>,
     pub(crate) spread_left: bool,
+    pub(crate) written: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for NodeNumbersState {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left)
+        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.written)
     }
 }
 
 pub fn node_numbers_items(source: &str, items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: Option<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false };
+    let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_items(items, &mut st);
     NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left }
 }
 
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { source: String::from(""), next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false };
+    let mut st = NodeNumbersState { source: String::from(""), next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_expr(expr, &mut st);
     NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
 pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
-    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_alts(alts, &mut st);
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
@@ -95,7 +96,7 @@ impl nikaia_std::block::DeepSize for NodeNumbersItemAgain {
 }
 
 pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
-    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
     let numbered = numbers_item(item, &mut st);
     NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
 }
@@ -558,15 +559,58 @@ pub(crate) fn numbers_spread_out(expr: Expr, at: i64, width: i64, st: &mut NodeN
         },
         _ => { },
     }
+    let (out, number) = numbers_bound_before(call, lets, nikaia_std::index::or(read, || (0, 0)), st);
+    st.spreads.push((number, SpreadCall { at, width, value }));
+    out
+}
+
+pub(crate) fn numbers_bound_before(call: Expr, lets: Vec<Spanned<Stmt>>, r#where: (u32, u32), st: &mut NodeNumbersState) -> (Expr, i64) {
     let binds = !lets.is_empty();
-    let r#where = nikaia_std::index::or(read, || (0, 0));
     let around = numbers_id_where(binds, r#where, st);
     let mut block = numbers_block(Block { stmts: lets }, st);
     let written = numbers_expr(call, st);
-    st.spreads.push((id_of(&written) as i64, SpreadCall { at, width, value }));
-    if !binds { return written; }
+    let number = id_of(&written) as i64;
+    st.written = number;
+    if !binds { return (written, number); }
     block.stmts.push(Spanned { node: Stmt::Expr(written), span: Span { start: r#where.0, end: r#where.1 }, doc: None, attributes: vec![] });
-    Expr::Block(block, around)
+    (Expr::Block(block, around), number)
+}
+
+pub(crate) fn numbers_choice_out(expr: Expr, st: &mut NodeNumbersState) -> Expr {
+    let plan = match match st.plan.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return expr };
+    let r#where = nikaia_std::index::or(pg_read_at(&expr), || (0, 0));
+    let mut lets: Vec<Spanned<Stmt>> = vec![];
+    let call = choice_written_before(&plan, expr, &mut lets);
+    let (out, _) = numbers_bound_before(call, lets, r#where, st);
+    out
+}
+
+pub(crate) fn numbers_choice(expr: &Expr, st: &NodeNumbersState) -> bool {
+    let plan = match st.plan.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !plan.choices.is_empty() && choice_before(plan, expr)
+}
+
+pub(crate) fn numbers_args(args: Vec<Expr>, st: &mut NodeNumbersState) -> Vec<Expr> {
+    let mut out: Vec<Expr> = vec![];
+    for arg in args.into_iter() {
+        if !is_a_choice(&arg) {
+            out.push(numbers_expr(arg, st));
+            continue;
+        }
+        let (written, left) = match st.plan {
+            None => (arg, false),
+            Some(ref plan) => {
+                let left = choice_left(plan, &arg);
+                (choice_written_inside(plan, arg), left)
+            },
+        };
+        st.spread_left = st.spread_left || left;
+        out.push(numbers_expr(written, st));
+    }
+    out
 }
 
 pub(crate) fn numbers_id_where(binds: bool, r#where: (u32, u32), st: &mut NodeNumbersState) -> node_id::NodeId {
@@ -576,12 +620,11 @@ pub(crate) fn numbers_id_where(binds: bool, r#where: (u32, u32), st: &mut NodeNu
 }
 
 pub(crate) fn numbers_spread_made(expr: &Expr, st: &NodeNumbersState) -> bool {
-    let last = &match st.spreads.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
     match expr {
         Expr::Block(block, _) => {
             let end = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return false };
             match &end.node {
-                Stmt::Expr(call) => (id_of(call) as i64) == last.0,
+                Stmt::Expr(call) => (id_of(call) as i64) == st.written,
                 _ => false,
             }
         },
@@ -599,6 +642,7 @@ pub(crate) fn numbers_as_a_lambda(expr: Expr, st: &mut NodeNumbersState) -> Expr
 pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
     let spread = numbers_spread(&expr, &st);
     if spread.is_some() { return numbers_spread_out(expr, spread.as_ref().unwrap().0, spread.as_ref().unwrap().1, st); }
+    if numbers_choice(&expr, &st) { return numbers_choice_out(expr, st); }
     match expr {
         Expr::LitInt { value, negative, id } => { return Expr::LitInt { value, negative, id: numbers_id(id, st) }; },
         Expr::Match { value, arms, id } => {
@@ -692,7 +736,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let id2 = numbers_id(id, st);
             st.spread_left = st.spread_left || numbers_a_spread(&func, &st);
             let func2 = numbers_expr(func, st);
-            let args2 = numbers_exprs(args, st);
+            let args2 = numbers_args(args, st);
             let config2 = numbers_config(config, st);
             return Expr::Call { func: nikaia_std::block::Boxed::new(func2), args: args2, config: config2, id: id2 };
         },
@@ -708,7 +752,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let receiver = nikaia_std::boxed::open(receiver);
             let id2 = numbers_id(id, st);
             let receiver2 = numbers_expr(receiver, st);
-            let args2 = numbers_exprs(args, st);
+            let args2 = numbers_args(args, st);
             let config2 = numbers_config(config, st);
             return Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver2), method, types, args: args2, config: config2, id: id2 };
         },
@@ -753,7 +797,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let receiver = nikaia_std::boxed::open(receiver);
             let id2 = numbers_id(id, st);
             let receiver2 = numbers_expr(receiver, st);
-            let args2 = numbers_exprs(args, st);
+            let args2 = numbers_args(args, st);
             let config2 = numbers_config(config, st);
             return Expr::SafeMethod { receiver: nikaia_std::block::Boxed::new(receiver2), method, args: args2, config: config2, id: id2 };
         },

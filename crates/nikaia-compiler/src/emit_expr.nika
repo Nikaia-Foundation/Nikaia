@@ -2205,6 +2205,12 @@ impl EmitState {
 	) sync throws {
 		let at = node_key(node)
 		let text = emit_text(world, name)
+		// **The arm of a choice between lambdas** is read through its view
+		// (#5263, `emit_stmt_chosen_let`).
+		if choice_arms_of(text) != null {
+			out.push(f"(*{text})")
+			return
+		}
 		if self.emit_stmt_lent_here(walk, text, at) {
 			out.push(f"(*{self.emit_expr_read_name(world, name, node)})")
 			return

@@ -1,0 +1,10 @@
+// A list of literals typed `Vec[String]` goes to a function whose brackets
+// name `String` and a type no argument says (#3972).
+fn count[T, U](items: Vec[T]) -> i64 {
+	return items.len()
+}
+
+fn main() throws {
+	let names: Vec[String] = ["a", "b"]
+	println(f"{count[String, i64](names)}")
+}

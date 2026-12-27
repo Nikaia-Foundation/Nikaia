@@ -90,7 +90,7 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
                 let k = *k;
                 let (param, _) = &match signature.params.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 held.push(nikaia_std::block::Text::from(param.to_string()));
-            }
+            } ::core::mem::drop(signature);
             contract.height = held;
         }
     }

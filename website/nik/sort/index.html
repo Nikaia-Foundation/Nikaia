@@ -17,9 +17,11 @@ description: >-
   </div>
   <div class="nik-stage">
     <img class="nik-still" src="{{ "/assets/nik/world/still-sort.webp" | relative_url }}" alt="Three fields with railway tracks and small machines between snowy mountains, joined by rainbows" width="1600" height="900">
-    <canvas id="nik-world" tabindex="0" role="img" aria-label="A landscape made from a sorting program, with Nik the flying squirrel. Drag to look around, use the arrow keys to move, tap a thing for its code."></canvas>
+    <canvas id="nik-world" tabindex="0" role="img" aria-label="A landscape made from a sorting program, with Nik the flying squirrel. Drag to look around, use two fingers to zoom and turn, tap a machine to go there and see its code."></canvas>
     <div id="nik-names" aria-hidden="true"></div>
     <p id="nik-from" hidden></p>
+    <button id="nik-prev" class="nik-step" type="button" aria-label="Previous machine" hidden>‹</button>
+    <button id="nik-next" class="nik-step" type="button" aria-label="Next machine" hidden>›</button>
     <button id="nik-push" type="button" aria-label="Push the flag back into the list" hidden></button>
     <div id="nik-code" aria-live="polite" hidden><code id="nik-line"></code><p id="nik-what"></p><button id="nik-shut" type="button" aria-label="Close">×</button></div>
     <div id="nik-load" role="status" hidden>

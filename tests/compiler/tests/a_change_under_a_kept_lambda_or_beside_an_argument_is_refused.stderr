@@ -1,0 +1,47 @@
+error[NK2305]: `w` is changed here, but `f` reads it when it runs and is used later.
+   --> tests/a_change_under_a_kept_lambda_or_beside_an_argument_is_refused.nika:29:2
+    |
+ 28 | 	let f = fn(x: i64) { x + w[0] }
+    |      - the lambda bound here reads `w`
+ 29 | 	w.push(3)
+    |  ^ `w` changes here
+ 30 | 	println(f"{f(1)}")
+    |          - `f` is used here, after the change
+    |
+    = help: Use `f` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `n` is changed here, but `it` reads it when it runs and is used later.
+   --> tests/a_change_under_a_kept_lambda_or_beside_an_argument_is_refused.nika:37:2
+    |
+ 36 | 	let it = v.iter().map(fn(x) { x + n })
+    |      -- the lambda bound here reads `n`
+ 37 | 	n = 2
+    |  ^ `n` changes here
+ 38 | 	println(it.count())
+    |          -- `it` is used here, after the change
+    |
+    = help: Use `it` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `r` is read here, but `add` changes it in the same call.
+   --> tests/a_change_under_a_kept_lambda_or_beside_an_argument_is_refused.nika:43:2
+    |
+ 43 | 	r.add(r.t[0])
+    |  ^ `add` changes `r` and is handed a view into it
+    |
+    = note: `add` changes `r`, which it is called on, for the whole call, so no argument it borrows reads `r`.
+    = help: Hand `add` a copy of what it reads, with `.clone()`.
+error[NK2305]: `r` is read here, but `take_in` changes it in the same call.
+   --> tests/a_change_under_a_kept_lambda_or_beside_an_argument_is_refused.nika:49:2
+    |
+ 49 | 	r.take_in(r.t.get(0)?.trim() ?? "")
+    |  ^ `take_in` changes `r` and is handed a view into it
+    |
+    = note: `take_in` changes `r`, which it is called on, for the whole call, so no argument it borrows reads `r`.
+    = help: Hand `take_in` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `push_str` changes it in the same call.
+   --> tests/a_change_under_a_kept_lambda_or_beside_an_argument_is_refused.nika:56:2
+    |
+ 56 | 	w[0].push_str(if n == 2 { w[1] } else { "x" })
+    |  ^ `push_str` changes `w` and is handed a view into it
+    |
+    = note: `push_str` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Read what `push_str` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+5 changes to data a view still to be used may point into

@@ -1,0 +1,53 @@
+// An element of a list, or a part of one, that a move would take out of the
+// list is `NK1131`: assigned to an owner (#5553), taken by `??` out of a
+// call's list (#5094), returned from a `ref Vec[T]` parameter (#4893).
+struct In { name: String }
+
+struct Sp { node: In }
+
+fn to_a_name(n: i64) throws {
+	let b: Vec[String] = [f"k{n}"]
+	let mut s = String()
+	println(s)
+	s = b[0]
+	println(f"{s} {b[0]}")
+}
+
+fn to_an_element(n: i64) throws {
+	let b: Vec[String] = [f"k{n}"]
+	let mut a: Vec[String] = [""]
+	a[0] = b[0]
+	println(f"{a[0]} {b[0]}")
+}
+
+fn from_a_list_in_a_list(n: i64) throws {
+	let b: Vec[Vec[String]] = [[f"k{n}"]]
+	let mut s = String()
+	println(s)
+	s = b[0][0]
+	let mut a: Vec[String] = [""]
+	a[0] = b[0][0]
+	println(f"{s} {a[0]} {b[0][0]}")
+}
+
+fn mk() -> Vec[Vec[i64]?] {
+	return [[1, 2]]
+}
+
+fn by_a_fallback() throws {
+	let v = mk()[0] ?? []
+	println(v.len())
+}
+
+fn pick(items: ref Vec[Sp], i: i64) -> In {
+	return items[i].node
+}
+
+fn main() throws {
+	to_a_name(3)
+	to_an_element(3)
+	from_a_list_in_a_list(3)
+	by_a_fallback()
+	let items = [Sp { node: In { name: "a" } }]
+	println(pick(items, 0).name)
+}

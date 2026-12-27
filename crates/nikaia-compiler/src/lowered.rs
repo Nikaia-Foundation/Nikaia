@@ -3215,6 +3215,17 @@ mod recursion_parts_lowered {
 pub use recursion_parts_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_seen_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_seen.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_seen_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_stack_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3686,6 +3697,17 @@ mod written_lowered {
 }
 #[allow(unused_imports)]
 pub use written_lowered::*;
+
+#[allow(unsafe_code)]
+mod written_choice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/written_choice.rs");
+}
+#[allow(unused_imports)]
+pub use written_choice_lowered::*;
 
 pub mod assets {
     #[allow(unused_imports)]
@@ -4568,6 +4590,10 @@ pub mod recursion_parts {
     #[allow(unused_imports)]
     pub use super::{RecPart, RecHanded, PART_NONE, PART_KEPT, PART_SMALLER, recursion_parts};
 }
+pub mod recursion_seen {
+    #[allow(unused_imports)]
+    pub use super::{RecKeys};
+}
 pub mod recursion_stack {
     #[allow(unused_imports)]
     pub use super::{recursion_stack_report};
@@ -4731,6 +4757,10 @@ pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
 }
+pub mod written_choice {
+    #[allow(unused_imports)]
+    pub use super::{ChoiceNames, choice_names, choice_arms_of, choice_noted, choice_left, choice_written_inside, choice_before, choice_written_before};
+}
 pub mod json {
     #[allow(unused_imports)]
     use super::{scalar, IntoEither, IntoEitherMaybe, TextQuoted};
@@ -4821,4 +4851,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "c5b2cc67b92aecd3fc97a057ba476cb7fb2f9c90e8376ef9463b862f1acb8589";
+pub const LOWERED_DIGEST: &str = "d09b5ceedb7d14d29b56cabf91f0aef7fa4f22b6237731aa7c337f2ab384ac71";

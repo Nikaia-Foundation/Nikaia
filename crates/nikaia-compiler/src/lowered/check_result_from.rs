@@ -134,7 +134,7 @@ pub(crate) fn result_from_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
             let parameters = result_from_parameters(view, (receiver).as_ref(), args);
             mut_from_names(view, &key, args, &parameters, out);
             if ret_from.is_empty() { return; }
-            if result_from_names(view, &key, &item.span, ret_from, &parameters, out) { return; }
+            if result_from_names(view, &key, &item.span, ret_from, &parameters, out) { return; } ::core::mem::drop(parameters);
             let named: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { view.text(*source) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             let sources = match *nikaia_std::index::get(&reached, &key) { Some(__nikaia_value) => __nikaia_value, None => return }; #[allow(clippy::redundant_locals)] let named = named;
             for source in sources.iter() {

@@ -1,0 +1,9 @@
+// A `std` type that lists no fields is not made by naming one (#4684).
+use std::collections
+use std::fs
+
+fn main() throws {
+	let s = collections::HashSet { capacity: 8 }
+	let f = fs::File { path: "x" }
+	println("a")
+}

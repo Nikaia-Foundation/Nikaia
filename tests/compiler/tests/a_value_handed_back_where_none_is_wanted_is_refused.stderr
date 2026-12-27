@@ -1,0 +1,50 @@
+error[NK1104]: You're returning `i64`, but the function declares no result.
+   --> tests/a_value_handed_back_where_none_is_wanted_is_refused.nika:17:2
+    |
+ 17 | 	return k
+    |  ^^^^^^^^
+    |
+    = help: Declare what it hands back, `-> i64`, or write `return` alone.
+error[NK1104]: You're returning a value, but the function declares no result.
+   --> tests/a_value_handed_back_where_none_is_wanted_is_refused.nika:20:17
+    |
+ 20 | fn a_number() { return 3 }
+    |                 ^^^^^^^^
+    |
+    = help: Declare what it hands back, `-> T`, or write `return` alone.
+error[NK1104]: You're returning `String`, but the function declares no result.
+   --> tests/a_value_handed_back_where_none_is_wanted_is_refused.nika:22:15
+    |
+ 22 | fn a_text() { return "x" }
+    |               ^^^^^^^^^^
+    |
+    = help: Declare what it hands back, `-> String`, or write `return` alone.
+error[NK1103]: This `catch` hands back `i64`, but the value it guards is `()`.
+   --> tests/a_value_handed_back_where_none_is_wanted_is_refused.nika:27:2
+    |
+ 27 | 	let below = s.set(9; after: 7) catch { -1 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back a `()`, or `null` to make the value a `()?` (Part I 7.1).
+error[NK1103]: This `catch` hands back `i64`, but the value it guards is `()`.
+   --> tests/a_value_handed_back_where_none_is_wanted_is_refused.nika:28:2
+    |
+ 28 | 	let above = s.set(9; after: 7) catch { 3 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back a `()`, or `null` to make the value a `()?` (Part I 7.1).
+error[NK1103]: This `catch` hands back `i64`, but the value it guards is `()`.
+   --> tests/a_value_handed_back_where_none_is_wanted_is_refused.nika:29:2
+    |
+ 29 | 	let named = s.set(9; after: 7) catch { k }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back a `()`, or `null` to make the value a `()?` (Part I 7.1).
+error[NK1103]: This `catch` hands back `i64`, but the value it guards is `()`.
+   --> tests/a_value_handed_back_where_none_is_wanted_is_refused.nika:30:2
+    |
+ 30 | 	let own = check(9) catch { -1 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back a `()`, or `null` to make the value a `()?` (Part I 7.1).
+7 type errors

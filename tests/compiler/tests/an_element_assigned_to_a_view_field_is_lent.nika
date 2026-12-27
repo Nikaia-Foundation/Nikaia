@@ -1,0 +1,12 @@
+// A field that holds a view of text takes an element of a list, which stays in
+// the list; only an owner is refused it (#5553).
+struct Best { name: ref String }
+
+fn main() throws {
+	let n = 3
+	let b: Vec[String] = [f"k{n}", f"l{n}"]
+	let mut s = Best { name: b[1] }
+	println(s.name)
+	s.name = b[0]
+	println(f"{s.name} {b[0]}")
+}

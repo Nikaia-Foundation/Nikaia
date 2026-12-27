@@ -1,0 +1,57 @@
+// A struct that views text made in a turn of a loop keeps that text: assigned
+// whole to a name of the function, made in place or by a call (#5260), and put
+// into a `mut` parameter's list from a `String` parameter (#5405).
+struct Event { name: String }
+
+struct Raw { raw: String }
+
+fn in_place() throws {
+	let a = f"q{1}"
+	let mut e = Event { name: a.trim() }
+	println(e.name)
+	for i in 0..<3 {
+		let b = f"a b{i}"
+		e = Event { name: b.split(" ").last() ?? "" }
+		println(e.name)
+	}
+}
+
+fn pick(i: i64) -> Event {
+	let b = f"a c{i}"
+	return Event { name: b.split(" ").last() ?? "" }
+}
+
+fn by_a_call() throws {
+	let a = f"r{1}"
+	let mut e = Event { name: a.trim() }
+	println(e.name)
+	for i in 0..<3 {
+		e = pick(i)
+		println(e.name)
+	}
+}
+
+fn make(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"made {n}")
+	return s
+}
+
+fn hold(t: String, mut out: Vec[Raw]) {
+	out.push(Raw { raw: t })
+}
+
+fn into_a_list() throws {
+	let mut out: Vec[Raw] = []
+	for i in 0..<2 {
+		let t = make(i)
+		hold(t, out)
+	}
+	println(f"{out[0].raw}, {out[1].raw}")
+}
+
+fn main() throws {
+	in_place()
+	by_a_call()
+	into_a_list()
+}

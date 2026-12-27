@@ -1,0 +1,17 @@
+// `?? return f(f"…")` hands back a struct that views the text made in the
+// fallback, as a `return` of its own does (#4232).
+struct Out { n: i64, why: String }
+
+fn refused(why: String) -> Out { return Out { n: 0, why: why } }
+
+fn build(a: i64, b: i64) -> Out {
+	if a < 0 { return refused(f"a {a} negative") }
+	let d = a.checked_sub(b) ?? return refused(f"{a} too wide")
+	return Out { n: d, why: "" }
+}
+
+fn main() throws {
+	println(build(5, 2).n)
+	println(build(-1, 2).why)
+	println(build(5, -9223372036854775807).why)
+}

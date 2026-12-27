@@ -1,0 +1,9 @@
+error[NK1131]: You can't give away `ps[0].b` here: it is part of an element of `ps`, which keeps it.
+  --> tests/a_field_of_an_element_assigned_to_another_is_refused.nika:7:2
+   |
+ 7 | 	ps[0].a = ps[0].b
+   |  ^^^^^^^^^^^^^^^^^
+   |
+   = note: `ps[0]` reads an element `ps` keeps, and what `ps` keeps is lent, whether `ps` is owned here or borrowed. Giving it away by value would take it out of `ps`, and Nikaia never copies behind your back.
+   = help: Write `ps[0].b.clone()` for a copy.
+1 type error

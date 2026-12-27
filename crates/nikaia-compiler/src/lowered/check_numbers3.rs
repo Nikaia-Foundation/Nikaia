@@ -362,7 +362,7 @@ impl CheckState {
                             let literal = *literal;
                             if !integer_fits(&literal.1, "i32") { suffixed = true; }
                         }
-                        if ty != "i64" && suffixed || in_place {
+                        if ty != "i64" && suffixed || in_place || typed && of_a_map {
                             for literal in put.1.iter() {
                                 let literal = *literal;
                                 self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(ty.to_string()));

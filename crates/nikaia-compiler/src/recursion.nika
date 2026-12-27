@@ -83,6 +83,9 @@ pub struct RecGraph {
 	/// (`recursion_parts`).
 	pub handed: Vec[collections::BTreeMap[i64, Vec[RecHanded]]],
 	pub limits: Vec[Vec[i64]],
+	/// Of each function, the parameters the names its cycle adds to a set come
+	/// from (`recursion_seen`).
+	pub feeds: Vec[Vec[i64]],
 }
 
 /// What the walk of one body carries.
@@ -1640,6 +1643,7 @@ fn rec_joined(
 		open: open,
 		handed: [],
 		limits: [],
+		feeds: [],
 	}
 }
 
@@ -1820,7 +1824,7 @@ fn rec_limits(graph: ref RecGraph, k: i64) -> Vec[i64] {
 /// not change, the whole numbers, the lengths, their distances, the type it is
 /// handed, and the distance of a whole number to the constants of `limits`; of
 /// each parameter the two sizes of a value it may take apart, those the body
-/// changes last. What a call hands on of one is counted from its entry
+/// changes last; of one that keeps names, those not in it yet. What a call hands on of one is counted from its entry
 /// (`recursion_parts`), so a change after it does not matter.
 fn rec_forms(
 	function: ref RecFunction,
@@ -1923,6 +1927,12 @@ fn rec_forms(
 			&& !rec_shared(ty, own) {
 			out.push(rec_form("inside", k, k, name.clone(), name.clone(), name.clone()))
 			out.push(rec_form("height", k, k, name.clone(), name.clone(), name))
+		}
+	}
+	for k in 0..<function.params.len() {
+		if !(function.fixed.get(k) ?? true) && seen_keeps_names(function.types.get(k) ?? continue) {
+			let name = function.params[k].clone()
+			out.push(rec_form("unseen", k, k, name.clone(), name.clone(), name))
 		}
 	}
 	return out
@@ -2066,6 +2076,13 @@ fn rec_level(
 	let handed: ref Vec[RecHanded] = calls.get(site.node) ?? return MEASURE_OPEN
 	if mine.kind != theirs.kind || handed.len() != callee.params.len() {
 		return MEASURE_OPEN
+	}
+	if mine.kind == "unseen" {
+		let keys = handed.get(theirs.a)?.seen ?? return MEASURE_OPEN
+		if keys.of != mine.a {
+			return MEASURE_OPEN
+		}
+		return if keys.added { MEASURE_SMALLER } else { MEASURE_KEPT }
 	}
 	let part = parts_of(handed.get(theirs.a)?.parts?.clone() ?? [], mine.a)
 	let found = if mine.kind == "inside" { part.size } else { part.height }
@@ -2400,6 +2417,23 @@ fn rec_answer(
 			let (value, ty) = pair ?? return out
 			out.class = "D"
 			out.reason = f"linear: each way round goes into a part of `{value}`, or keeps it and goes into a part of its type `{ty}`"
+			return out
+		}
+	}
+	// The names not seen yet, alone or before the size of a value.
+	let unseen = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, "unseen", false)
+	if unseen != null {
+		let seen = rec_choice_shown(head, unseen ?? return out, forms)
+		out.class = "D"
+		out.reason = f"linear: each way round adds a name to `{seen}`{seen_from(graph, head)}"
+		return out
+	}
+	for kind in ["inside", "height"] {
+		let pair = rec_tuple(graph, members, steps, forms, levels, "unseen", kind)
+		if pair != null {
+			let (seen, value) = pair ?? return out
+			out.class = "D"
+			out.reason = f"linear: each way round adds a name to `{seen}`{seen_from(graph, head)}, or keeps it and goes into a part of `{value}`"
 			return out
 		}
 	}

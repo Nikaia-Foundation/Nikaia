@@ -190,7 +190,7 @@ pub fn emit_seeds_read(analysed: &mut impl ::core::ops::FnMut(&EmitSeedsTables) 
         for name in bad.iter() {
             tables.excluded.insert(nikaia_std::block::Text::from(name.to_string()));
             tables.barriers.insert(nikaia_std::block::Text::from(name.to_string()));
-        }
+        } ::core::mem::drop(bad);
         tables.count_types(&declared);
         emit_seeds_read_barriers(&mut tables, units);
     }

@@ -1,0 +1,85 @@
+// A choice between lambdas that pause, handed to code that only runs them, is lent
+// as one lambda is: in a kept lambda, a loop's condition and a task too (#5263).
+
+use std::time
+
+struct Held {
+	f: fn(i64) -> i64,
+}
+
+fn go(f: fn(i64) -> i64) -> i64 {
+	return f(1) + f(2)
+}
+
+fn slow(x: i64) -> i64 {
+	time::sleep(1.millis())
+	return x * 2
+}
+
+fn slow_ready() -> bool {
+	time::sleep(1.millis())
+	return true
+}
+
+fn held(a: i64) -> Held {
+	return Held { f: fn(x) {
+		let xs = [x, a]
+		go(if a > 2 { fn(y) { slow(y) + xs.len() } } else { fn(y) { y } })
+	} }
+}
+
+fn held_asked(a: i64) -> Held {
+	return Held { f: fn(x) {
+		let xs = [x, a]
+		go(if slow_ready() { fn(y) { slow(y) + xs.len() } } else { fn(y) { y } })
+	} }
+}
+
+fn maybe(o: String?) -> i64 {
+	return go(match o { null => fn(x) { x }, k => fn(x) { x + k.bytes.len() } })
+}
+
+fn in_loop() throws {
+	let mut i = 0
+	while go(if slow_ready() { fn(x) { x + i } } else { fn(x) { x } }) < 9 {
+		i += 1
+	}
+	println(i)
+}
+
+fn main() throws {
+	let a = 3
+	let mut n = 0
+	println(go(if a > 2 { fn(x) {
+		n += slow(x)
+		n
+	} } else { fn(x) { x } }))
+	println(n)
+	println(go(if slow_ready() { fn(x) {
+		n += slow(x)
+		n
+	} } else { fn(x) { x } }))
+	println(n)
+	println(held(3).f(1))
+	println(held_asked(3).f(1))
+	println(maybe("abc"))
+	println(maybe(null))
+	in_loop()
+	let t = async go(if slow_ready() { fn(x) { slow(x) } } else { fn(x) { x } })
+	println("beside")
+	println(t)
+	let xs = [1, 2, 3]
+	println(go(if a > 2 { if a > 5 { fn(x) { x } } else { fn(x) { x * 10 } } } else {
+		fn(x) { 0 }
+	}))
+	println(go(if a > 2 {
+		n = 7
+		fn(x) { x } } else { fn(x) { 0 } }))
+	println(xs.iter().map(if a > 2 && xs.len() > 2 { fn(x: i64) { x + 1 } } else {
+		fn(y) { y }
+	}).sum())
+	let m = xs.iter().map(if slow_ready() { fn(x) { x + a } } else { fn(x) { x } }).filter(fn(x) {
+		x > 4
+	})
+	println(m.count())
+}
