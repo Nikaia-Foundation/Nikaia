@@ -92,7 +92,20 @@ pub struct RulesChecked {
 	pub failed: collections::BTreeSet[i64],
 }
 
+/// What a walk knows of the code around the body it reads.
+///
+/// **Two layers** (#5048): `shared` holds what no file's walk changes, built
+/// once per check, and the tables here what this walk adds to it. They are
+/// read through `around_function`, `around_changes`, `around_receiver`,
+/// `changes_argument`, `around_lands` and `around_frame`, this walk's first.
 pub struct Around {
+	/// What the package's ledger, the library and every file say, built
+	/// before the walks (`bounds_shared`); empty where the walk builds its
+	/// tables whole (`shared_at` below 0).
+	pub shared: Shared[BoundsShared],
+	/// The walked file's place among the files `shared` was built of, whose
+	/// own entries do not count for itself; -1 where `shared` is empty.
+	pub shared_at: i64,
 	pub functions: collections::BTreeMap[String, Vec[bool]],
 	pub changing_methods: collections::BTreeSet[String],
 	/// Of each of `changing_methods`, which arguments it takes `mut`
@@ -124,12 +137,12 @@ pub struct Around {
 	/// **The field types of the package** (`fields_types` of every file,
 	/// #3974): `T.f` of a plain field, `T.f[]` of a list's items, by which
 	/// a proof walk tells the type of a value a body reads out of a list
-	/// (`rules_typed_loops`).
+	/// (`rules_typed_loops`). Empty where `shared` has them (`around_types`).
 	pub rule_types: collections::BTreeMap[String, String],
 	/// **The plain fields of each type**, name and type by the name of the
 	/// type that holds them: `rule_types` read once, so that a walk down
 	/// from a value asks the one type it stands at and not every field of
-	/// the package (`rules_places`).
+	/// the package (`rules_places`). As `rule_types` (`around_fields`).
 	pub rule_fields: collections::BTreeMap[String, Vec[(String, String)]],
 	/// **The rules that hold, by type**, found by the first body that
 	/// needs them and kept for the bodies after it that walk the same
@@ -693,7 +706,7 @@ fn lose_by_method(
 	}
 	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3); a
 	// function field may be called `push` too (#4775).
-	if around.changing_methods.contains(method) {
+	if around_changes(around, method) {
 		let mut at = 0
 		for arg in args {
 			if changes_argument(around, method, at) {
@@ -708,11 +721,75 @@ fn lose_by_method(
 /// `at`** (ADR-views-v5 D3, #2946): only one it takes `mut` does, where
 /// `changing_params` knows the method; every one where it does not.
 fn changes_argument(around: ref Around, method: String, at: i64) -> bool {
-	let params = around.changing_params.get(method) ?? return true
-	if at >= 0 && at < params.len() {
-		return params[at]
+	let own = around.changing_params.get(method)
+	let shared = around.shared.changing_params.get(method)
+	if own == null || shared == null {
+		let params = own ?? shared ?? return true
+		return at < 0 || at >= params.len() || params[at]
 	}
-	return true
+	let known = own ?? return true
+	let beneath = shared ?? return true
+	if at < 0 || (at >= known.len() && at >= beneath.len()) {
+		return true
+	}
+	return (at < known.len() && known[at]) || (at < beneath.len() && beneath[at])
+}
+
+/// The parameters of the free function or the constructor `name`, `true`
+/// where one is `mut` (`Around.functions`), this walk's or the shared ones.
+fn around_function(around: ref Around, name: String) -> Vec[bool]? {
+	let own = around.functions.get(name)
+	if own != null {
+		return own?.clone()
+	}
+	return around.shared.functions.get(name)?.clone()
+}
+
+/// Whether a method `name` takes a parameter `mut` (`Around.changing_methods`).
+fn around_changes(around: ref Around, name: String) -> bool {
+	return around.changing_methods.contains(name) || around.shared.changing_methods.contains(name)
+}
+
+/// Whether a method `name` takes its receiver `mut`
+/// (`Around.changing_receivers`).
+fn around_receiver(around: ref Around, name: String) -> bool {
+	return around.changing_receivers.contains(name)
+		|| around.shared.changing_receivers.contains(name)
+}
+
+/// The arguments a call of `key` makes one longer (`Around.lands`).
+fn around_lands(around: ref Around, key: String) -> Vec[i64]? {
+	let own = around.lands.get(key)
+	if own != null {
+		return own?.clone()
+	}
+	return around.shared.lands.get(key)?.clone()
+}
+
+/// The frame of the function `key` (`Around.frames`): this file's own, else
+/// that of the file beside it.
+fn around_frame(around: ref Around, key: String) -> BoundsChanged? {
+	let own = around.frames.get(key)
+	if own != null {
+		return own?.clone()
+	}
+	return around.shared.frames.get(key)?.clone()
+}
+
+/// The field types of the package (`Around.rule_types`).
+fn around_types(around: ref Around) -> ref collections::BTreeMap[String, String] {
+	if around.shared_at >= 0 {
+		return around.shared.types
+	}
+	return around.rule_types
+}
+
+/// The plain fields of each type (`Around.rule_fields`).
+fn around_fields(around: ref Around) -> ref collections::BTreeMap[String, Vec[(String, String)]] {
+	if around.shared_at >= 0 {
+		return around.shared.fields
+	}
+	return around.rule_fields
 }
 
 /// A call handed a list: lost unless the callee is a function of this
@@ -743,8 +820,7 @@ fn callee_params(
 ) -> Vec[bool]? {
 	return match func {
 		Expr::Variable(name, _) => {
-			let params = around.functions.get(words.resolve(name)) ?? return null
-			params.clone()
+			around_function(around, words.resolve(name))
 		},
 		// A variant's constructor, `Enum::Variant` (#3371).
 		Expr::Path(segments, _) => {
@@ -755,8 +831,7 @@ fn callee_params(
 				}
 				joined.push_str(words.resolve(segment))
 			}
-			let params = around.functions.get(joined) ?? return null
-			params.clone()
+			around_function(around, joined)
 		},
 		else => null,
 	}

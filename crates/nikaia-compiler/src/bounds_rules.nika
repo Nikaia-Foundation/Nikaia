@@ -209,6 +209,72 @@ fn rules_may_open(
 	return false
 }
 
+/// The plain type each function of the package returns ([`fields_returns`]),
+/// this file's and those of `beside`, the last file's where two say one.
+fn rules_returns(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
+	let mut out = fields_returns(program, words)
+	for other in beside {
+		for (f, ty) in other.returns {
+			out.insert(f.clone(), ty.clone())
+		}
+	}
+	return out
+}
+
+/// The field types of the package ([`fields_types`]), as [`rules_returns`].
+fn rules_package_types(
+	program: ref Program,
+	beside: ref Vec[ref BoundsBeside],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
+	let mut out = fields_types(program, words)
+	for other in beside {
+		for (key, ty) in other.field_types {
+			out.insert(key.clone(), ty.clone())
+		}
+	}
+	return out
+}
+
+/// What the walk of file `at` reads: the shared table, or its own where it
+/// has none.
+fn rules_layer(
+	own: ref collections::BTreeMap[String, String],
+	shared: ref collections::BTreeMap[String, String],
+	at: i64,
+) -> ref collections::BTreeMap[String, String] {
+	return if at < 0 { own } else { shared }
+}
+
+/// **The fields `file` changes**, or hands to a call that may
+/// ([`rules_changed_name`]): no rule over one is a candidate elsewhere.
+fn rules_file_changed(
+	file: ref BoundsBeside,
+	around: ref Around,
+	returns: ref collections::BTreeMap[String, String],
+	types: ref collections::BTreeMap[String, String],
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for name in file.changed {
+		out.insert(rules_changed_name(name, returns, types))
+	}
+	for name in fields_handed_written(file.handed, around) {
+		out.insert(rules_changed_name(name, returns, types))
+	}
+	return out
+}
+
+/// A method's frame without its receiver (#4466).
+fn rules_frame_kept(frame: ref BoundsChanged) -> BoundsChanged {
+	let mut kept = frame.clone()
+	kept.values.remove("#self")
+	return kept
+}
+
 /// **Every candidate of the program**, read with the frames `context`
 /// holds, and beside them the fields of the types searched that no
 /// candidate is read over (`Type.field`, `Type.field[]` of its elements,
@@ -234,31 +300,37 @@ fn rules_candidates(
 	// program no other package imports. A field, `pub` or not, is a
 	// candidate only where no file beside writes, empties or reorders it, or
 	// hands it on (`BoundsBeside.changed`, #1755).
-	let a_program = rules_a_program(program, beside, words)
+	// What only the files beside say of it is read off the shared tables
+	// (#5048), the walked file's own entries left out; `at` is -1 where the
+	// walk has none.
+	let shared = context.around.shared
+	let at = context.around.shared_at
+	let a_program = if at >= 0 {
+		shared.has_main
+	} else {
+		rules_a_program(program, beside, words)
+	}
 	// A field written through a local bound to a call (`f().field`) is
 	// named with the type `f` declares as its result, in whichever file of
 	// the package `f` is; bare where none is known (#1930).
-	let mut returns = fields_returns(program, words)
-	for other in beside {
-		for (f, ty) in other.returns {
-			returns.insert(f.clone(), ty.clone())
-		}
+	let own_returns: collections::BTreeMap[String, String] = if at < 0 {
+		rules_returns(program, beside, words)
+	} else {
+		collections::BTreeMap()
 	}
+	let returns = rules_layer(own_returns, shared.returns, at)
 	// A path through a type another file declares (`Holder.others[].rows`)
 	// is read with the field types of every file of the package (#1924).
-	let mut types = fields_types(program, words)
-	for other in beside {
-		for (key, ty) in other.field_types {
-			types.insert(key.clone(), ty.clone())
-		}
+	let own_types: collections::BTreeMap[String, String] = if at < 0 {
+		rules_package_types(program, beside, words)
+	} else {
+		collections::BTreeMap()
 	}
+	let types = rules_layer(own_types, shared.types, at)
 	let mut lost: collections::BTreeSet[String] = collections::BTreeSet()
-	for other in beside {
-		for name in other.changed {
-			lost.insert(rules_changed_name(name, returns, types))
-		}
-		for name in fields_handed_written(other.handed, context.around) {
-			lost.insert(rules_changed_name(name, returns, types))
+	if at < 0 {
+		for other in beside {
+			lost.extend(rules_file_changed(other, context.around, returns, types))
 		}
 	}
 	// Nor where the file's own tests change it (ADR-prover-loops-v1 D18).
@@ -309,8 +381,11 @@ fn rules_candidates(
 				held.insert(owner.clone(), places)
 				for field in fields {
 					let ty = words.resolve(field.ty.name)
-					let unlost = !lost.contains(words.resolve(field.name))
-						&& !lost.contains(f"{owner}.{words.resolve(field.name)}")
+					let alone = words.resolve(field.name).clone()
+					let full = f"{owner}.{alone}"
+					let unlost = !lost.contains(alone) && !lost.contains(full)
+						&& !shared_beside(shared.rules_lost, alone, at)
+						&& !shared_beside(shared.rules_lost, full, at)
 					let outside = field.is_public && is_public && !a_program
 					if opened && unlost && outside {
 						open.insert(f"{owner}.{words.resolve(field.name)}")
@@ -385,7 +460,7 @@ fn rules_candidates(
 		}
 	}
 	if lists.is_empty() {
-		return ([], collections::BTreeSet(), types, collections::BTreeSet())
+		return ([], collections::BTreeSet(), own_types, collections::BTreeSet())
 	}
 	// **What a method of such a type writes, its own type's methods aside**:
 	// they are checked themselves, so a call to one writes nothing here.
@@ -413,15 +488,23 @@ fn rules_candidates(
 	// above (`lost`), so a call of it here changes only what it takes `mut`
 	// besides its receiver. Written whole, its receiver dropped every rule
 	// of the type wherever one of its methods called one in another file.
-	for other in beside {
-		for (key, frame) in other.frames {
-			let at = key.find("::") ?? continue
-			if !lists.contains_key(key.before(at.start)) {
-				continue
+	if at >= 0 {
+		for (owner, _) in lists {
+			let methods = shared.methods.get(owner) ?? continue
+			for method in methods {
+				if method.at != at {
+					quiet.around.frames.insert(method.key.clone(), method.kept.clone())
+				}
 			}
-			let mut kept = frame.clone()
-			kept.values.remove("#self")
-			quiet.around.frames.insert(key.clone(), kept)
+		}
+	} else {
+		for other in beside {
+			for (key, frame) in other.frames {
+				let cut = key.find("::") ?? continue
+				if lists.contains_key(key.before(cut.start)) {
+					quiet.around.frames.insert(key.clone(), rules_frame_kept(frame))
+				}
+			}
 		}
 	}
 	let mut dropped: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1056,7 +1139,7 @@ fn rules_candidates(
 						rule.by = rules_after()
 					}
 	}
-	return (out, unread, types, open)
+	return (out, unread, own_types, open)
 }
 
 /// **The positions the program reads into its lists, and off what**
@@ -3323,7 +3406,7 @@ fn rules_settle(
 		ruled.insert(rule.owner.clone())
 	}
 	for of in ruled {
-		for place in rules_places(values, of, context.around.rule_fields) {
+		for place in rules_places(values, of, around_fields(context.around)) {
 			roots.insert(place, of.clone())
 		}
 	}
@@ -3442,7 +3525,7 @@ fn rules_element_locals(
 	let before = typed.clone()
 	rules_typed_loops(
 		body,
-		context.around.rule_types,
+		around_types(context.around),
 		shape_bound_counts(args, body, context.around, words),
 		typed,
 		words,
@@ -4180,7 +4263,7 @@ fn rules_locals(
 			out.insert(name.clone(), of.clone())
 		}
 	}
-	let places = rules_places(typed, owner, context.around.rule_fields)
+	let places = rules_places(typed, owner, around_fields(context.around))
 	if places.is_empty() {
 		return out
 	}

@@ -960,6 +960,23 @@ pub(crate) fn call_path(func: &Expr, names: &winnow_grammar::InternerContext) ->
     }
 }
 
+pub(crate) fn filled_callee(func: &Expr, asked: &Asked<'_, '_, '_>, scope: &collections::BTreeMap<String, Ty>) -> Option<String> {
+    let base = match func {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+        _ => return None,
+    };
+    match base {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named = asked.names.resolve(name);
+            if scope.contains_key(nikaia_std::index::as_text(&named)) || !asked.own.functions.contains_key(nikaia_std::index::as_text(&named)) { return None; }
+            Some(nikaia_std::block::Text::from(named.to_string()))
+        },
+        Expr::Path(segments, _) => Some(joined_segments(segments, asked.names)),
+        _ => None,
+    }
+}
+
 pub(crate) const RESULT: &str = "<result>";
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -1301,7 +1318,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let callee = call_path(func, asked.names);
+            let callee = nikaia_std::index::or_maybe(call_path(func, asked.names), || filled_callee(func, asked, &walk.scope));
             let path = nikaia_std::index::or(match callee.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,

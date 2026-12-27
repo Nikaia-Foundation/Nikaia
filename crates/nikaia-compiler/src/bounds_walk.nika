@@ -4873,7 +4873,9 @@ fn bounding_known_of(
 	// asked again never has the facts it had before.
 	let read = bounding_apart_read(walk, asked, all)
 	for (name, axiom) in walk.axioms {
-		if !walk.unsized_names.contains(name) && !bounding_apart_unread(walk, name, read) && bounding_axiom_stands(walk, facts, name) {
+		if !walk.unsized_names.contains(name)
+			&& !bounding_apart_unread(walk, name, read)
+			&& bounding_axiom_stands(walk, facts, name) {
 			for fact in axiom {
 				all.push(fact)
 			}
@@ -4980,7 +4982,8 @@ fn bounding_apart_unread(walk: ref BoundsWalk, name: String, read: ref Vec[bool]
 		return false
 	}
 	let id = walk.arena.variable_id(name) ?? return false
-	return !bounding_was_read(read, id) && (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
+	return !bounding_was_read(read, id)
+		&& (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
 }
 
 /// The axiom `held` of the number of its own `name`, which says only what
@@ -6745,7 +6748,7 @@ fn bounding_pushed(
 	if method != "push"
 		|| args.len() != 1
 		|| name.contains("[")
-		|| context.around.changing_receivers.contains(method)
+		|| around_receiver(context.around, method)
 		|| facts.ints.contains(name) {
 		return null
 	}
@@ -7185,7 +7188,7 @@ fn bounding_grown_inner(
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 ) -> String? {
-	if !only_adds(method) || context.around.changing_receivers.contains(method) {
+	if !only_adds(method) || around_receiver(context.around, method) {
 		return null
 	}
 	return match receiver {
@@ -11917,11 +11920,11 @@ fn bounding_stmt_walked(
 			return true
 		},
 		Stmt::Break => {
-			bounding_turn_end(walk, facts, true, true, ask)
+			bounding_turn_end(walk, facts, walk.at, true, ask)
 			return true
 		},
 		Stmt::Continue => {
-			bounding_turn_end(walk, facts, true, false, ask)
+			bounding_turn_end(walk, facts, walk.at, false, ask)
 			return true
 		},
 		Stmt::Expr(expr) => return bounding_expr_leaves(
@@ -13772,6 +13775,33 @@ fn bounding_loop_guesses(
 			}
 		}
 	}
+	// **Two names a turn sets from one value move towards each other**
+	// (#5396): a binary search's `low = middle` and `high = middle` offer
+	// `low <= high`, and of each what held of the other where the loop is
+	// reached, `low <= xs.len()` of `high == xs.len()`.
+	let mut set: Vec[(String, String, bool)] = []
+	bounding_names_set(body, entry, changed, words, set)
+	for (a, from, a_moved) in set {
+		for (b, of, b_moved) in set {
+			if a == b || from != of || bound.contains(a) || bound.contains(b) {
+				continue
+			}
+			let x = walk.arena.var(a)
+			let y = walk.arena.var(b)
+			let mut guesses = [walk.arena.le(x, y)]
+			if a_moved || b_moved {
+				let one = walk.arena.int(1)
+				let past = walk.arena.add(y, one)
+				guesses.push(walk.arena.le(x, past))
+			}
+			guesses.extend(bounding_said_of_another(walk, entry, changed, a, b))
+			for guess in guesses {
+				if !out.contains(guess) {
+					out.push(guess)
+				}
+			}
+		}
+	}
 	for each in body.stmts {
 		let guard = bounding_break_guard(each.node) ?? continue
 		let denied = bounding_denial(walk, guard, entry, context, program, words) ?? continue
@@ -13860,6 +13890,96 @@ fn bounding_remainders_set(
 			else => {},
 		}
 	}
+}
+
+/// **The whole-number names of `changed` that `block` sets to another name**,
+/// at any depth of its `if`s, with that name and whether a constant is added
+/// or taken (#5396): `low = middle + 1` is `(low, middle, true)`.
+fn bounding_names_set(
+	block: ref Block,
+	entry: ref BoundsFacts,
+	changed: ref BoundsChanged,
+	words: ref winnow_grammar::InternerContext,
+	mut out: Vec[(String, String, bool)],
+) {
+	for each in block.stmts {
+		match each.node {
+			Stmt::Assign { target, op, value } => {
+				if op != null {
+					continue
+				}
+				let place = path_of(target, words) ?? continue
+				if !entry.ints.contains(place) || !bounding_changes_name(changed, place) {
+					continue
+				}
+				let mut moved = false
+				let from = match value {
+					Expr::Variable(name, _) => words.resolve(name).clone(),
+					Expr::Binary { op, lhs, rhs, .. } => {
+						let literal = match rhs {
+							Expr::LitInt { .. } => true,
+							else => false,
+						}
+						if !literal || (op != BinaryOp::Add && op != BinaryOp::Sub) {
+							continue
+						}
+						moved = true
+						match lhs {
+							Expr::Variable(name, _) => words.resolve(name).clone(),
+							else => continue,
+						}
+					},
+					else => continue,
+				}
+				let made = (place.clone(), from, moved)
+				if !out.contains(made) {
+					out.push(made)
+				}
+			},
+			Stmt::Expr(expr) => match expr {
+				Expr::If { then_branch, else_branch, .. } => {
+					bounding_names_set(then_branch, entry, changed, words, out)
+					let other = else_branch ?? continue
+					bounding_names_set(other, entry, changed, words, out)
+				},
+				else => {},
+			},
+			else => {},
+		}
+	}
+}
+
+/// What `entry` holds of `name` and of no other name the loop changes, said
+/// of `other`: an equality as its two halves.
+fn bounding_said_of_another(
+	mut walk: BoundsWalk,
+	entry: ref BoundsFacts,
+	changed: ref BoundsChanged,
+	name: String,
+	other: String,
+) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	given.insert(name.clone(), walk.arena.var(other))
+	for fact in entry.facts {
+		if !walk.arena.mentions(fact, name) {
+			continue
+		}
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		walk.arena.variables(fact, read)
+		if read.iter().any(fn(r) { r != name && bounding_changes_name(changed, r) }) {
+			continue
+		}
+		let said = walk.arena.substitute(fact, given)
+		match walk.arena.at(said) {
+			logic::SolverTerm::Eq(a, b) => {
+				out.push(walk.arena.le(a, b))
+				out.push(walk.arena.ge(a, b))
+			},
+			else => out.push(said),
+		}
+	}
+	return out
 }
 
 /// **What held of the value a changed name starts with, said of the name**
@@ -14226,12 +14346,13 @@ fn bounding_changes_name(changed: ref BoundsChanged, name: String) -> bool {
 
 /// **An end of a turn, a `continue` or a `break`** (ADR-prover-loops-v1 D4): each
 /// candidate of the innermost loop whose invariant is being checked is asked
-/// of what holds here; one that does not follow is dropped. `jump` where it
-/// is a `break` or a `continue`, counted by where it stands.
+/// of what holds here; one that does not follow is dropped. `jump` is where a
+/// `break` or a `continue` stands, by which it is counted: a statement's
+/// first byte, or `bounding_jump_place` of one inside an expression.
 fn bounding_turn_end(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
-	jump: bool,
+	jump: i64?,
 	leaves: bool,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
@@ -14239,12 +14360,18 @@ fn bounding_turn_end(
 	bounding_turn_frame(walk, facts, jump, leaves, ask)
 }
 
+/// Where a `break` or a `continue` inside an expression stands: a number no
+/// statement starts at, so two in one statement are two ways out.
+fn bounding_jump_place(expr: ref Expr) -> i64 {
+	return -1 - node_key(expr)
+}
+
 /// The innermost frame's guesses checked at an end of a turn, and the
 /// frame below too where the innermost forwards to it (#3536).
 fn bounding_turn_frame(
 	mut walk: BoundsWalk,
 	facts: ref BoundsFacts,
-	jump: bool,
+	jump: i64?,
 	leaves: bool,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
@@ -14252,8 +14379,8 @@ fn bounding_turn_frame(
 	if frame.forward {
 		bounding_turn_frame(walk, facts, jump, leaves, ask)
 	}
-	if jump {
-		frame.jumps.insert(walk.at)
+	if jump != null {
+		frame.jumps.insert(jump ?? 0)
 	}
 	for k in 0..<frame.guesses.len() {
 		if leaves && walk.leaving.contains(frame.guesses[k]) {
@@ -14558,7 +14685,7 @@ fn bounding_while(
 	let through = bounding_pairs_frame(walk, body, pair_facts, words)
 	walk.rule_loops.push(kept)
 	if !bounding_block(walk, body, inner, context, program, words, ask) {
-		bounding_turn_end(walk, inner, false, false, ask)
+		bounding_turn_end(walk, inner, null, false, ask)
 	}
 	walk.rule_loops.pop()
 	let kept_pairs = bounding_pairs_kept(walk, through)
@@ -17604,7 +17731,7 @@ fn bounding_for(
 	let through = bounding_pairs_frame(walk, body, pair_facts, words)
 	walk.rule_loops.push(kept.clone())
 	if !bounding_block(walk, body, inner, context, program, words, ask) {
-		bounding_turn_end(walk, inner, false, false, ask)
+		bounding_turn_end(walk, inner, null, false, ask)
 	}
 	// **The handler runs at a head whose step failed**, before a binding
 	// has a value; it ends at the loop's end or, by `continue`, at a head.
@@ -17622,7 +17749,7 @@ fn bounding_for(
 		bounding_forget(walk, failed, error)
 		failed.ints.remove(error)
 		if !bounding_block(walk, handler ?? return, failed, context, program, words, ask) {
-			bounding_turn_end(walk, failed, false, false, ask)
+			bounding_turn_end(walk, failed, null, false, ask)
 		}
 	}
 	walk.rule_loops.pop()
@@ -18550,11 +18677,11 @@ fn bounding_expr_leaves(
 			return true
 		},
 		Expr::Break(_) => {
-			bounding_turn_end(walk, facts, true, true, ask)
+			bounding_turn_end(walk, facts, bounding_jump_place(expr), true, ask)
 			return true
 		},
 		Expr::Continue(_) => {
-			bounding_turn_end(walk, facts, true, false, ask)
+			bounding_turn_end(walk, facts, bounding_jump_place(expr), false, ask)
 			return true
 		},
 		Expr::Throw(value, _) => {
@@ -19260,7 +19387,15 @@ fn bounding_expr_walked(
 					words,
 				)
 				let key = bounding_variable(func, words) ?? ""
-				bounding_by_frame(walk, facts, given, func, args, context.around.lands[key], words)
+				bounding_by_frame(
+					walk,
+					facts,
+					given,
+					func,
+					args,
+					around_lands(context.around, key),
+					words,
+				)
 				let handed = frame_handed(args, words)
 				rules_places_given(
 					walk,
@@ -19810,11 +19945,11 @@ fn bounding_method_call(
 	if walk.checking {
 		let mut handed: Vec[String] = []
 		let mut hands: Vec[i64] = []
-		if context.around.changing_receivers.contains(method) {
+		if around_receiver(context.around, method) {
 			// An inner list (`t.col[c]`) is part of its list (ADR-prover-found-facts-v1 D7).
 			handed.push(path_of(receiver, words) ?? rules_inner_of(receiver, words) ?? "self")
 		}
-		if context.around.changing_methods.contains(method) {
+		if around_changes(context.around, method) {
 			for at in 0..<args.len() {
 				if changes_argument(context.around, method, at) {
 					hands.push(at)
@@ -19842,7 +19977,15 @@ fn bounding_method_call(
 	if frame != null {
 		let known = frame ?? nothing_changed()
 		let key = f"{context.std_receivers.get(node_key(call)) ?? ""}::{method}"
-		bounding_by_frame(walk, facts, known, receiver, args, context.around.lands[key], words)
+		bounding_by_frame(
+			walk,
+			facts,
+			known,
+			receiver,
+			args,
+			around_lands(context.around, key),
+			words,
+		)
 		let written = frame_at_call(known, receiver_path, frame_handed(args, words))
 		rules_span_flush(walk, facts, ask)
 		rules_after_call(walk, facts, call, path_of(receiver, words), context, false, written)
@@ -19861,7 +20004,7 @@ fn bounding_method_call(
 	let grown = bounding_grown_inner(receiver, method, context, words)
 	if grown != null {
 		bounding_forget_element(walk, facts, grown ?? "", false)
-	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	} else if around_receiver(context.around, method) || !keeps_length(method) {
 		bounding_forget_aliases(walk, facts, receiver, words)
 	}
 	if receiver_path != null {
@@ -19906,7 +20049,7 @@ fn bounding_method_call(
 		if pushed != null {
 			bounding_forget_pushed(walk, facts, name)
 			bounding_push(walk, facts, pushed ?? 0)
-		} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+		} else if around_receiver(context.around, method) || !keeps_length(method) {
 			bounding_forget_parts(walk, facts, name)
 		} else if !keeps_items(method) {
 			// One that moves or overwrites its items (`sort`, `fill`) changes
@@ -19938,7 +20081,7 @@ fn bounding_method_call(
 	// **Only a `mut` parameter changes what it is handed** (ADR-views-v5 D3):
 	// every other argument is `ref`, or a `Bytes` or a text view that no
 	// method changes (ADR-320), and keeps its length and its values.
-	if context.around.changing_methods.contains(method) {
+	if around_changes(context.around, method) {
 		for at in 0..<args.len() {
 			if !changes_argument(context.around, method, at) {
 				continue
@@ -20596,6 +20739,11 @@ fn bounding_children(
 				rules_exit(walk, facts, value, false, context, program, words, ask)
 			}
 		},
+		// **A `break` or a `continue` inside an expression ends the turn too**
+		// (#5396), `let x = xs.get(i) ?? break`: what a head was given must
+		// hold there, as at one that is a statement.
+		Expr::Break(_) => bounding_turn_end(walk, facts, bounding_jump_place(expr), true, ask),
+		Expr::Continue(_) => bounding_turn_end(walk, facts, bounding_jump_place(expr), false, ask),
 		Expr::Coalesce { value, fallback, .. } => {
 			// **The fallback runs where the value is `null`** (#4790): what
 			// its call ensures of the number it hands back holds where it
@@ -20979,14 +21127,14 @@ fn changed_by_method(
 	// changes nothing of the list, whichever of `std`'s methods it is; only
 	// one of the program's own may take its receiver `mut`.
 	let on = context.std_receivers.get(node_key(call)) ?? ""
-	if is_whole_number(on) && !context.around.changing_receivers.contains(method) {
+	if is_whole_number(on) && !around_receiver(context.around, method) {
 		changed_by_arguments(method, args, context, words, out)
 		return
 	}
 	let grown = bounding_grown_inner(receiver, method, context, words)
 	if grown != null {
 		out.elements.insert(grown ?? "")
-	} else if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+	} else if around_receiver(context.around, method) || !keeps_length(method) {
 		bounding_element_changed(receiver, words, out)
 	}
 	let receiver_path = path_of(receiver, words)
@@ -21001,7 +21149,7 @@ fn changed_by_method(
 		// A method that may change its receiver changes the paths of fields
 		// from it (ADR-prover-walk-v1 D3); one that moves or overwrites its items,
 		// each element read by its index (D33).
-		if context.around.changing_receivers.contains(method) || !keeps_length(method) {
+		if around_receiver(context.around, method) || !keeps_length(method) {
 			out.parts.insert(name)
 		} else if !keeps_items(method) {
 			out.elements.insert(f"{name}|*|")
@@ -21019,7 +21167,7 @@ fn changed_by_arguments(
 	words: ref winnow_grammar::InternerContext,
 	mut out: BoundsChanged,
 ) {
-	if !context.around.changing_methods.contains(method) {
+	if !around_changes(context.around, method) {
 		return
 	}
 	for at in 0..<args.len() {
@@ -21045,7 +21193,7 @@ fn changed_by_arguments(
 /// frame.
 fn called_frame(call: ref Expr, method: String, context: ref BoundsContext) -> BoundsChanged? {
 	let owner = context.std_receivers.get(node_key(call)) ?? return null
-	return context.around.frames.get(f"{owner}::{method}")?.clone()
+	return around_frame(context.around, f"{owner}::{method}")
 }
 
 /// The frame of the free function a call names.
@@ -21055,7 +21203,7 @@ fn called_function_frame(
 	words: ref winnow_grammar::InternerContext,
 ) -> BoundsChanged? {
 	let name = bounding_variable(func, words) ?? return null
-	return context.around.frames.get(name)?.clone()
+	return around_frame(context.around, name)
 }
 
 /// The paths of fields a call hands its callee, by position.

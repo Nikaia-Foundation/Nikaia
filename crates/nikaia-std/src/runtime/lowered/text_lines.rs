@@ -31,7 +31,7 @@ impl<'a> TextLines<'a> {
         if rest.is_empty() { return None; }
         let ended = rest.ends_with("\n");
         let body = nikaia_std::index::or(rest.strip_suffix("\n"), || std::convert::AsRef::<str>::as_ref(rest));
-        let mut line = body;
+        let mut line: &str = body;
         match nikaia_std::text::rfind(&body, &'\n') {
             None => { self.rest = ""; },
             Some(m) => {
