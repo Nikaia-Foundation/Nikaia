@@ -1,4 +1,4 @@
-// Known defect: a field's default with a text or bool fallback has no type (#5883)
+// A field's default with a text or bool fallback is typed in each turn (#5883)
 //
 // `field.default` is a `T?` (ADR-331 D5) whose `T` is each turn's field, so
 // `field.default ?? "none"` is typed in each turn, and so is what is read of

@@ -96,7 +96,17 @@ fn check_core_places_bound(bound: ref collections::BTreeMap[String, Ty], p: Stri
 /// unrolling.
 fn check_core_places_unrolled_default(unrolling: CheckUnrolling?) -> Ty {
 	let u: ref CheckUnrolling = unrolling ?? return Ty::Unknown
-	return Ty::Nullable(u.field.ty.clone())
+	return Ty::Nullable(check_core_places_default_held(u.field.ty))
+}
+
+/// **What the default of a field of type `field` holds** (ADR-331 D5, #5883):
+/// a value the build made and no struct holds, so its text is of its own also
+/// where the field's text is a view, and one of a `T?` field is one `T?`.
+fn check_core_places_default_held(field: ref Ty) -> Ty {
+	return match field {
+		Ty::Nullable(inner) => check_core_places_default_held(inner),
+		else => if is_text_type(field) { unviewed_type(field) } else { field.clone() },
+	}
 }
 
 /// The types a cast may name (`OFFERED`).
