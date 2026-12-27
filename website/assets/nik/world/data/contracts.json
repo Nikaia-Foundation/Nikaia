@@ -1,0 +1,122 @@
+{
+ "println": {
+  "pub": true,
+  "panics": false,
+  "throws": [
+   "io::IoError"
+  ],
+  "sync": true,
+  "touches": [
+   "stdout line"
+  ],
+  "locks": true,
+  "signature": "(text: ?)"
+ },
+ "String::len": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(ref self) -> i64"
+ },
+ "Vec::len": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(self: ref Vec[?]) -> i64"
+ },
+ "str::len": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(self: ref String) -> i64"
+ },
+ "String::is_empty": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(ref self) -> bool"
+ },
+ "Vec::is_empty": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(self: ref Vec[?]) -> bool"
+ },
+ "str::is_empty": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(self: ref String) -> bool"
+ },
+ "String::push": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "keeps": [
+   "c"
+  ],
+  "signature": "(ref mut self, c: scalar)"
+ },
+ "Vec::push": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "keeps": [
+   "value"
+  ],
+  "signature": "[T](mut self: ref Vec[T], value: T)"
+ },
+ "Vec::clone": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "[T](self: ref Vec[T]) -> Vec[T]"
+ },
+ "String::clone": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(ref self) -> String"
+ },
+ "str::clone": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(self: ref String) -> String"
+ },
+ "str::replace": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(self: ref String, from: ?, to: ref String) -> String"
+ },
+ "i64::checked_mul": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "signature": "(self, i64) -> i64?"
+ },
+ "i64::checked_add": {
+  "pub": true,
+  "panics": false,
+  "sync": true,
+  "touches": [],
+  "ensures": [
+   "result == null || result == self + other"
+  ],
+  "signature": "(self, other: i64) -> i64?"
+ }
+}
