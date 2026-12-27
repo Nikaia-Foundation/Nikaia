@@ -1131,7 +1131,8 @@ fn fmt_broken(line: ref FmtLine, open: i64, close: i64) -> Vec[FmtLine] sync {
 	let mut listed = false
 	for k in open + 1..<close {
 		let t = (toks.get(k) ?? break).clone()
-		let level = t.kind == FmtKind::Punct && shape.depth[k] == inside
+		let depth = shape.depth.get(k) ?? break
+		let level = t.kind == FmtKind::Punct && depth == inside
 		if level && t.text == "," {
 			item.push(t)
 			items.push(item)
@@ -1151,8 +1152,9 @@ fn fmt_broken(line: ref FmtLine, open: i64, close: i64) -> Vec[FmtLine] sync {
 	}
 	for each in items {
 		let mut toks_of = each.clone()
+		let first = toks_of.get(0) ?? continue
 		let end = toks_of.last() ?? continue
-		if listed && end.text != "," && toks_of[0].text != ".." {
+		if listed && end.text != "," && first.text != ".." {
 			toks_of.push(fmt_comma())
 		}
 		pieces.push(FmtLine { toks: toks_of, blank: false })
