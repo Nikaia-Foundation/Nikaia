@@ -641,9 +641,14 @@ fn constructs_grammar_pattern(
 				constructs_alts(walk, spans, arm.alts, at)
 			}
 		},
-		Pattern::Members { key, sep, .. } => {
+		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
 			constructs_grammar_pattern(walk, spans, key, line)
+			constructs_grammar_pattern(walk, spans, value, line)
 			constructs_grammar_pattern(walk, spans, sep, line)
+			for one in [on_null, on_unknown] {
+				let rule = one ?? continue
+				constructs_grammar_pattern(walk, spans, rule, line)
+			}
 		},
 		else => {},
 	}

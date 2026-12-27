@@ -1,0 +1,26 @@
+// The Worker that serves the packages' pages at packages.nikaia-lang.org.
+//
+// Written in the Nikaia repository, `tools/registry/workflows/`, and copied to
+// the index's root; `registry -- workflows` there says where the two differ.
+//
+// It has no script: `_site`, which `pages.yml` writes, is served as static
+// assets (the directory below is relative to this file).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nikaia-verified-registry",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "./_site",
+    // `/base85n/` finds `base85n/index.html`.
+    "html_handling": "auto-trailing-slash",
+    // The pages have no 404 page of their own: a miss is a bare 404.
+    "not_found_handling": "none"
+  },
+  // The zone nikaia-lang.org must be in the same Cloudflare account. Deploying
+  // creates the DNS record and the certificate for this hostname.
+  "routes": [
+    { "pattern": "packages.nikaia-lang.org", "custom_domain": true }
+  ],
+  // Required by Wrangler even though this Worker has no bindings to preview.
+  "previews": {}
+}

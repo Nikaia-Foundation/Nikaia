@@ -3373,6 +3373,7 @@ fn drive_killed(said: String) -> bool {
 	return said.contains("signal: 9, SIGKILL")
 		|| said.contains("terminated by signal 9")
 		|| said.contains("nikaia check was ended by a signal")
+		|| said.contains("nikaia check failed (exit -1,")
 }
 
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
@@ -13505,6 +13506,10 @@ fn main() throws {
 		// EXIT is the absolute path drive_waiter_start wrote, below the
 		// working directory: joined again under its root (ADR-raw-sinks-1 D18).
 		drive_ci_wait(args[2], args[3], drive_abs(args[4]), on)
+		return
+	}
+	if args.len() == 2 && args[1] == "--killed-beside" {
+		println(if drive_killed(drive_stdin()) { "again alone" } else { "red" })
 		return
 	}
 	if args.len() == 2 && args[1] == "--docs-only" {
