@@ -1,0 +1,4 @@
+Fact: Checker and views | `vc_view_of` (view_changes.nika) is also asked for call arguments and struct literal fields, so a rule meant only for what a `let` binds goes into `vc_way_view` with `lent` true, called from `vc_let` (8f57d1d0, 2026-12-27)
+Fact: Checker and views | A question about an arm's leaf is asked after the arm's scope has closed, so whether its root was a reference below is read from `flow.lent_root_reads`, filled at each read of a name (8f57d1d0, 2026-12-27)
+Fact: Checker and views | A new position that only reads a choice calls `lent_choice_read` in check_arm_leaves.nika right after `check_core_expr` and uses the view type it returns (8f57d1d0, 2026-12-27)
+Fact: Core | `--bless-stderr` also records a false warning as expected, so read each new `.stderr` of a program that runs before keeping it (2026-12-27)
