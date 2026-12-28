@@ -1051,6 +1051,22 @@ pub(crate) fn check_core_ops_outlives_the_slot(state: &CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_written_lists(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fallback: &Expr, other: &Ty, inner: &Ty) -> Ty {
+    let mut built: Option<Ty> = None;
+    let mut all = true;
+    for leaf in state.value_leaves(world, fallback) {
+        let made: Option<Ty> = match leaf {
+            Expr::ListLit { .. } => nikaia_std::index::or_maybe(state.text_literal(world, inner, leaf, true), || state.tuple_list_literal(world, other, inner, leaf)),
+            _ => None,
+        };
+        if made.is_none() { all = false; } else { built = std::convert::identity(made); }
+    }
+    if !all { return other.clone(); }
+    nikaia_std::index::or(built, || other.clone().into())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, value: &Expr, fallback: &Expr, span: &Span) -> Ty {
     let outer = state.flow.read_a_map;
     state.flow.read_a_map = false;
@@ -1082,6 +1098,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let nullable = check_core_ops_nullable(&left);
     let inner = check_core_ops_inside(&left);
     let place = check_core_ops_place(value);
+    if nullable { other = check_core_ops_written_lists(state, world, fallback, &other, &inner); }
     if nullable && written_in_literals(fallback) {
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }

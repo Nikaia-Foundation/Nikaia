@@ -1711,6 +1711,38 @@ fn check_core_ops_outlives_the_slot(
 	}
 }
 
+/// **A list of text written as the fallback is the list the left side holds**
+/// (ADR-text-representation-v2 D4): `names?.clone() ?? ["?"]` over a
+/// `Vec[String]?` builds each `String` where the list is kept, as `let v:
+/// Vec[String] = ["?"]` does, and so does each end of a choice. The type the
+/// fallback comes to.
+fn check_core_ops_written_lists(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	fallback: ref Expr,
+	other: ref Ty,
+	inner: ref Ty,
+) -> Ty sync {
+	let mut built: Ty? = null
+	let mut all = true
+	for leaf in state.value_leaves(world, fallback) {
+		let made: Ty? = match leaf {
+			Expr::ListLit { .. } => state.text_literal(world, inner, leaf, true)
+				?? state.tuple_list_literal(world, other, inner, leaf),
+			else => null,
+		}
+		if made == null {
+			all = false
+		} else {
+			built = made
+		}
+	}
+	if !all {
+		return other.clone()
+	}
+	return built ?? other.clone()
+}
+
 fn check_core_ops_coalesce[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1764,6 +1796,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 	let nullable = check_core_ops_nullable(left)
 	let inner = check_core_ops_inside(left)
 	let place = check_core_ops_place(value)
+	if nullable {
+		other = check_core_ops_written_lists(state, world, fallback, other, inner)
+	}
 	// **A number falling back for an unsigned value is of its type** (#1297,
 	// Part I 2.2): a literal takes the type its place expects where it fits,
 	// so `m.get(k) ?? 4294967295` of a `u32` map is a `u32`, not the `i64` a
