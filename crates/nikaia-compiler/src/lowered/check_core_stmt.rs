@@ -3099,13 +3099,13 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(path.as_deref(), || "").to_string());
         let choices = state.branch.copy_owned();
         let binding = state.binding_id(&a_root_segment(&written));
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding, at: span.start as i64, choices, index: None });
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding, at: span.start as i64, choices, index: None, ends: -1, skips: vec![] });
         state.written_at.push((written, span.start as i64, nikaia_std::index::or(binding, || -1)));
     }
     let element = state.an_element_path(world, target, false);
     if path.is_none() && element.is_some() {
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string());
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned(), index: state.binding_id(&the_index_of_an_element(&written)) });
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned(), index: state.binding_id(&the_index_of_an_element(&written)), ends: -1, skips: vec![] });
     }
     let shared = check_core_stmt_shared(&state, world, target);
     state.a_change_through_a_reading_pointer(world, target, span);
@@ -4560,7 +4560,10 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },
         Stmt::Assign { target, op, value, .. } => {
             let changes_from = state.flow.changes_bound.len() as i64;
+            let gave = state.gives.len() as i64;
+            let ways_from = state.ways_out.len() as i64;
             let assigned = check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span);
+            if op.is_none() { state.an_assignment_ends(gave, ways_from, span); }
             state.lanes_assigned(world, target, (op).as_ref(), value, changes_from);
             assigned
         },

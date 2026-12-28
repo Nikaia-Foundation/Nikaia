@@ -256,11 +256,13 @@ pub struct CheckGive {
     pub at: i64,
     pub choices: Vec<(i64, i64)>,
     pub index: Option<i64>,
+    pub ends: i64,
+    pub skips: Vec<(i64, bool)>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckGive {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.index)
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.skips)
     }
 }
 
@@ -294,11 +296,12 @@ pub struct CheckWayOut {
     pub loop_frame: i64,
     pub in_loop: i64,
     pub lambda: i64,
+    pub lands: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckWayOut {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.loop_frame) + nikaia_std::__nikaia_deep_size!(self.in_loop) + nikaia_std::__nikaia_deep_size!(self.lambda)
+        nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.loop_frame) + nikaia_std::__nikaia_deep_size!(self.in_loop) + nikaia_std::__nikaia_deep_size!(self.lambda) + nikaia_std::__nikaia_deep_size!(self.lands)
     }
 }
 

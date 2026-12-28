@@ -14,6 +14,8 @@ impl nikaia_std::block::DeepSize for CheckUse {
     }
 }
 
+pub(crate) const READS_NO_END: i64 = 9223372036854775807;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CheckKeptUse {
     pub(crate) at: i64,
@@ -168,7 +170,7 @@ impl CheckState {
                 if how == "break" || how == "continue" { loop_frame = unsafe { nikaia_std::proven::read(&self.repeats, (at) as usize) }.frame; }
             }
         }
-        self.ways_out.push(CheckWayOut { how: nikaia_std::block::Text::from(how.to_string()), word: nikaia_std::block::Text::from(word.to_string()), at: leaves, seq: self.read_seq, choices: self.branch.copy_owned(), span: span.clone(), loop_frame, in_loop, lambda: self.lambda_around() });
+        self.ways_out.push(CheckWayOut { how: nikaia_std::block::Text::from(how.to_string()), word: nikaia_std::block::Text::from(word.to_string()), at: leaves, seq: self.read_seq, choices: self.branch.copy_owned(), span: span.clone(), loop_frame, in_loop, lambda: self.lambda_around(), lands: -1 });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -241,6 +243,57 @@ impl CheckState {
         let read = match self.reads_on_paths.get_mut::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
         read.target = true;
         if list.is_some() && read.element.is_none() { read.element = Some(format!("{}[…]", read.path)); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_assignment_ends(&mut self, gave: i64, from: i64, span: &Span) {
+        let written: String = match match self.gives.get::<usize>(nikaia_std::count::of(gave)).map(|__nikaia_it| __nikaia_it.path.as_str()) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        let bound = self.frame_of(&a_root_segment(&written));
+        let mut skips: Vec<(i64, bool)> = vec![];
+        for at in from..self.ways_out.len() as i64 {
+            let way = match self.ways_out.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            if way.lands < 0 && way.how != "return" { skips.push((at, way.how == "continue" && bound < way.loop_frame)); }
+        }
+        let give = match self.gives.get_mut::<usize>(nikaia_std::count::of(gave)) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if give.at != span.start as i64 { return; }
+        give.ends = span.end as i64;
+        give.skips = skips;
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn failures_reach_the_handler(&mut self, from: i64) {
+        let lambda = self.lambda_around();
+        let last = self.read_seq;
+        for at in from..self.ways_out.len() as i64 {
+            let way = match self.ways_out.get_mut::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => break };
+            if way.lands < 0 && way.lambda == lambda && (way.how == "fails" || way.how == "throw") { way.lands = last; }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn jumps_reach_the_end(&mut self, loop_at: i64) {
+        let last = self.read_seq;
+        for way in self.ways_out.iter_mut() { if (*way).in_loop == loop_at && ((*way).how == "break" || (*way).how == "continue") { (*way).lands = last; } }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn given_from(&self, give: &CheckGive, from: i64, seq: i64, choices: &[(i64, i64)]) -> Option<(i64, i64)> {
+        if give.at >= from { return Some((give.at, READS_NO_END)); }
+        if from >= give.ends { return None; }
+        let mut lost: i64 = READS_NO_END;
+        for (at, again) in give.skips.iter() {
+            let at = *at;let again = *again;
+            let way = match self.ways_out.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let after = way.at > from || way.at == from && way.seq >= seq;
+            if !after || choices_apart(&way.choices, choices) { continue; }
+            if again { return None; }
+            if way.lands >= 0 && way.lands < lost { lost = way.lands; }
+        }
+        Some((give.ends.saturating_sub(1), lost))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -430,13 +483,33 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn first_read_after(&self, taken: &CheckTaken) -> Option<CheckUse> {
+        let mut best = self.first_read_not_given(taken, &vec![]);
+        if best < 0 { return None; }
+        let mut every: i64 = READS_NO_END;
+        let mut back: Vec<(i64, i64)> = vec![];
+        for give in self.gives.iter() {
+            if !self.gives_it_back(give, taken) || choices_apart(&give.choices, &taken.choices) { continue; }
+            let (first, lost) = match self.given_from(give, taken.from, taken.seq, &taken.choices) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if lost < READS_NO_END { back.push((first, lost)); } else if first < every { every = first; }
+        }
+        if every < READS_NO_END { back.push((every, READS_NO_END)); }
+        if !back.is_empty() {
+            best = self.first_read_not_given(taken, &back);
+            if best < 0 { return None; }
+        }
+        let read = match self.reads_on_paths.get::<usize>(nikaia_std::count::of(best)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        Some(CheckUse { at: read.at, path: read.shown(), index: best })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn first_read_not_given(&self, taken: &CheckTaken, back: &[(i64, i64)]) -> i64 {
         let mut best: i64 = -1;
         let mut at: i64 = 0;
         while at < self.reads_on_paths.len() as i64 {
             let read = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (at) as usize) };
             let mut before_the_end = true;
             if taken.until.is_some() { before_the_end = read.at < nikaia_std::index::or(taken.until, || 0); }
-            if read.binding == taken.binding && read.touches(&taken.path) && !read.only_writes(&taken.path) && !choices_apart(&taken.choices, &read.choices) && before_the_end && !self.flow.landed_reads.contains(&at) && (read.at > taken.at || read.seq > taken.seq && (read.at == taken.at || read.at == taken.from && !self.read_in_another_arm(read, taken))) {
+            if read.binding == taken.binding && read.touches(&taken.path) && !read.only_writes(&taken.path) && !choices_apart(&taken.choices, &read.choices) && before_the_end && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match back.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { read.at > one.0 && read.seq <= one.1 }) { __nikaia_found = true; break; } } __nikaia_found } } }) && !self.flow.landed_reads.contains(&at) && (read.at > taken.at || read.seq > taken.seq && (read.at == taken.at || read.at == taken.from && !self.read_in_another_arm(read, taken))) {
                 if best < 0 { best = at; } else {
                     let held = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) };
                     if read.at < held.at || read.at == held.at && read.seq < held.seq { best = at; }
@@ -444,10 +517,7 @@ impl CheckState {
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
-        if best < 0 { return None; }
-        let used = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }.at;
-        for give in self.gives.iter() { if self.gives_it_back(give, taken) && give.at >= taken.from && give.at < used && !choices_apart(&give.choices, &taken.choices) { return None; } }
-        Some(CheckUse { at: used, path: (*unsafe { nikaia_std::proven::read(&self.reads_on_paths, (best) as usize) }).shown(), index: best })
+        best
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -786,6 +856,7 @@ impl CheckState {
         let last = unsafe { nikaia_std::proven::sub::<i64>(self.repeats.len() as i64, 1) };
         if last < 0 { return; }
         let ending = unsafe { nikaia_std::proven::read(&self.repeats, (last) as usize) }.opened;
+        self.jumps_reach_the_end(ending);
         let held = unsafe { nikaia_std::proven::read(&self.repeats, (last) as usize) }.held.copy_owned();
         (*unsafe { nikaia_std::proven::slot(&mut self.repeats, (last) as usize) }).held = vec![];
         for taking in held.iter() {
@@ -1031,6 +1102,7 @@ impl CheckState {
         for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); }
         self.handed = vec![];
         self.gives = vec![];
+        self.ways_out = vec![];
         for one in found.iter() { self.findings.push(one.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1119,7 +1191,6 @@ impl CheckState {
         let gives = self.gives.copy_owned();
         let ways = self.ways_out.copy_owned();
         self.parts_out = vec![];
-        self.ways_out = vec![];
         let mut reports: Vec<CheckMissing> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for index in 0..outs.len() as i64 {
             let out = (*unsafe { nikaia_std::proven::read(&outs, (index) as usize) }).clone();
@@ -1153,7 +1224,11 @@ impl CheckState {
                 let mut choices: Vec<(i64, i64)> = vec![];
                 if position.2 >= 0 { choices = (&ways[nikaia_std::index::at(position.2)]).choices.copy_owned(); }
                 let mut held: Vec<Vec<(i64, i64)>> = vec![];
-                for give in gives.iter() { if give.at >= from && give.at < position.0 && (give.binding == out.subject_binding && a_path_revives(&give.path, &out.subject) || !out.whole && a_path_revives(&give.path, &out.part) && self.gives_it_back(give, &taken)) { held.push(give.choices.copy_owned()); } }
+                for give in gives.iter() {
+                    let (first, lost) = match self.given_from(give, from, seq, &taking_choices) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let before = position.2 >= 0 && position.1 < lost;
+                    if position.0 > first && (before || lost == READS_NO_END) && (give.binding == out.subject_binding && a_path_revives(&give.path, &out.subject) || !out.whole && a_path_revives(&give.path, &out.part) && self.gives_it_back(give, &taken)) { held.push(give.choices.copy_owned()); }
+                }
                 let mut base = taking_choices.copy_owned();
                 base.extend(choices);
                 let given_back = gives_cover(&held, &base, &self.flow.choice_arms);
