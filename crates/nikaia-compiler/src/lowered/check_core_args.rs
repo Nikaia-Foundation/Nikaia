@@ -692,8 +692,41 @@ pub(crate) fn check_core_argument_fits<H: CheckHost>(state: &mut CheckState, wor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_running_told(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], patterns: &[Ty], said: &[String], bound: &mut collections::BTreeMap<String, Ty>) -> bool {
+    let mut told = false;
+    for (arg, pattern) in args.iter().zip(patterns.iter()) {
+        let (names, types) = match arg {
+            Expr::Closure { params, types, .. } => (&(params)[..], &(types)[..]),
+            _ => continue,
+        };
+        let wanted = match pattern {
+            Ty::Fn { params, .. } => params,
+            _ => continue,
+        };
+        let written: Vec<Option<Ty>> = check_core_ops_written(world, types, names.len() as i64);
+        for (own, want) in written.iter().zip(wanted.iter()) {
+            let ty: &Ty = match own { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let name: String = match want {
+                Ty::Var { name, view } => { let view = *view; if view { continue; } else { nikaia_std::block::Text::from(name.to_string()) } },
+                _ => continue,
+            };
+            let now: Ty = match match bound.get(nikaia_std::index::as_text(&name)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if nikaia_std::list::contains(&said, &name) || wholly_known(&now) || !wholly_known(ty) || !now.fits(ty) { continue; } ::core::mem::drop(now);
+            bound.insert(name, ty.clone());
+            told = true;
+        }
+    }
+    told
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], patterns: &[Ty], bound: &mut collections::BTreeMap<String, Ty>, expected: &mut Vec<Ty>, declared_here: bool, callee: Option<&FnContract>, span: &Span) -> Vec<Ty> {
+    let said: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bound.keys() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::block::Text::from(name.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut out: Vec<Ty> = vec![];
     let mut at: i64 = 0;
     for arg in args.iter() {
@@ -714,7 +747,8 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
         if ((at) as usize) < patterns.len() {
             let before = bound.len() as i64;
             bind(unsafe { nikaia_std::proven::read(&patterns, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, bound);
-            if (bound.len() as i64) > before {
+            let told = check_core_args_running_told(world, args, patterns, &said, bound);
+            if told || (bound.len() as i64) > before {
                 let mut later: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 while later < expected.len() as i64 && later < patterns.len() as i64 {
                     { let __nikaia_stored = substitute(unsafe { nikaia_std::proven::read(&patterns, (later) as usize) }, &bound); unsafe { nikaia_std::proven::write(&mut *expected, (later) as usize, __nikaia_stored) }; }

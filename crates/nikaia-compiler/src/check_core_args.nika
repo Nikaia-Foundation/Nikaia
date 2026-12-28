@@ -1393,6 +1393,46 @@ fn check_core_argument_fits[H: CheckHost](
 	))
 }
 
+/// **The type a lambda writes on its running value is the variable's** where
+/// the arguments left it open (ADR-285 D24, #6051): `fold(0, fn(all: u64, x)
+/// { … })` starts at a `u64` and hands one back, as `let all: u64 = …` around
+/// the call says. A variable an argument gave a known type keeps it, and the
+/// lambda is weighed against that. Hands back whether a variable was told.
+fn check_core_args_running_told(
+	world: ref CheckWorld,
+	args: ref Vec[Expr],
+	patterns: ref Vec[Ty],
+	said: ref Vec[String],
+	mut bound: collections::BTreeMap[String, Ty],
+) -> bool sync {
+	let mut told = false
+	for (arg, pattern) in args.iter().zip(patterns.iter()) {
+		let (names, types) = match arg {
+			Expr::Closure { params, types, .. } => (params, types),
+			else => continue,
+		}
+		let wanted = match pattern {
+			Ty::Fn { params, .. } => params,
+			else => continue,
+		}
+		let written: Vec[Ty?] = check_core_ops_written(world, types, names.len() as i64)
+		for (own, want) in written.iter().zip(wanted.iter()) {
+			let ty: ref Ty = own ?? continue
+			let name: String = match want {
+				Ty::Var { name, view } => if view { continue } else { name.clone() },
+				else => continue,
+			}
+			let now: Ty = bound.get(name)?.clone() ?? continue
+			if said.contains(name) || wholly_known(now) || !wholly_known(ty) || !now.fits(ty) {
+				continue
+			}
+			bound.insert(name, ty.clone())
+			told = true
+		}
+	}
+	return told
+}
+
 /// **Arguments walked in order, each binding what the next ones are handed**
 /// (ADR-372 D2): the accumulator of `fold(init, step, merge)` is what `init`
 /// makes, and `step` and `merge` are handed that. A variable of the signature
@@ -1410,6 +1450,8 @@ fn check_core_arguments_bound[H: CheckHost](
 	callee: ref FnContract?,
 	span: ref Span,
 ) -> Vec[Ty] sync {
+	// What the receiver and the call's brackets said, which no lambda says anew.
+	let said: Vec[String] = bound.keys().map(fn(name) { name.clone() }).collect()
 	let mut out: Vec[Ty] = []
 	let mut at = 0
 	for arg in args {
@@ -1473,7 +1515,8 @@ fn check_core_arguments_bound[H: CheckHost](
 		if at < patterns.len() {
 			let before = bound.len()
 			bind(patterns[at], out[at], bound)
-			if bound.len() > before {
+			let told = check_core_args_running_told(world, args, patterns, said, bound)
+			if told || bound.len() > before {
 				let mut later = at + 1
 				while later < expected.len() && later < patterns.len() {
 					expected[later] = substitute(patterns[later], bound)

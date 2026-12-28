@@ -1703,6 +1703,8 @@ fn check_core_method_called[H: CheckHost](
 		// Of a type said elsewhere: `fold::[u64](0, …)`, `let` or not.
 		state.open_part_asked(answer.first() ?? -1, inside, span)
 	} else if a_tuple(inside) && answer.len() > 1 {
+		// A part of a type said elsewhere asks its number for it (#6051).
+		state.open_parts_met(answer, Ty::Unknown, [], inside, span)
 		state.flow.open_answers.insert(id_of(receiver) as i64, answer)
 	}
 	if state.flow.walk_lent {

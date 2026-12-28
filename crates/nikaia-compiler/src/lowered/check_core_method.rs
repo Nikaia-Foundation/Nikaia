@@ -1066,7 +1066,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         state.flow.open_items.insert(id_of(expr) as i64, number);
         if args.is_empty() { let typed = state.open_number_typed(world, expr); }
         if name == "sum" && args.is_empty() { state.flow.open_sums.insert(id_of(receiver) as i64, number); }
-    } else if answer.len() == 1 { state.open_part_asked(nikaia_std::index::or(answer.first().copied(), || -1), &inside, span); } else if a_tuple(&inside) && answer.len() > 1 { state.flow.open_answers.insert(id_of(receiver) as i64, answer); }
+    } else if answer.len() == 1 { state.open_part_asked(nikaia_std::index::or(answer.first().copied(), || -1), &inside, span); } else if a_tuple(&inside) && answer.len() > 1 {
+        state.open_parts_met(&answer, &Ty::Unknown, &vec![], &inside, span);
+        state.flow.open_answers.insert(id_of(receiver) as i64, answer);
+    }
     if state.flow.walk_lent { let lent = state.flow.lent_walks.insert(id_of(expr) as i64); }
     state.flow.walk_lent = false;
     state.flow.receiver_from_text = false;
