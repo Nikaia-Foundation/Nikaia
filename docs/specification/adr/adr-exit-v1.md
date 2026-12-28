@@ -155,6 +155,18 @@ one panics at the call. An operating system cuts the number to one byte, so
 | any error leaves `main` | 1, the error printed |
 | the program's arguments do not parse | 2 |
 | `cleanup-deadline` expires | 70 |
+| a panic leaves `main` | 101, the panic's message printed |
+
+Where a panic is a trap (`wasm32-unknown`) there is no status; the caller gets
+`E_PANICKED` (Part III A.2).
+
+### D11 — An exit travels in the generated code as an error does.
+
+A function whose `exits` (D7) is *yes* returns the exit to its caller, frame by
+frame, up to `main`. The source shows none of it: no `throws`, and no `catch`
+sees it. A function that cannot exit carries nothing. It is never an unwinding
+panic, so every target takes the same way, the browser included, where the code
+goes to the JavaScript that called the module.
 
 ## 5. Reasons
 
@@ -176,6 +188,11 @@ one panics at the call. An operating system cuts the number to one byte, so
 * **D9:** a wrong code that reads as success is the worst answer a tool can
   give.
 
+* **D10:** 101 tells a bug from an error that `main` let out, and the tests of
+  stops already expect it (ADR-269).
+* **D11:** a panic runs no pausable cleanup, and on `wasm32-unknown` it stops
+  at once and runs none; the way of an error does both on every target.
+
 ## 6. Consequences
 
 * ADR-343 and ADR-345 describe what the compiler does until this is built. The
@@ -191,9 +208,4 @@ one panics at the call. An operating system cuts the number to one byte, so
 
 ## 7. What this does not decide
 
-* By which means the runtime carries an exit out (an unwinding that parks the
-  pausable cleanups, or a hidden channel). D3's order and completeness are the
-  measure on every target, also where a panic traps at once
-  (`wasm32-unknown`).
-* The status after a panic in `main`, which Part III A.2 does not name.
 * A signal-driven shutdown (`SIGTERM`).
