@@ -736,9 +736,9 @@ impl EmitState {
                         return Err(nikaia_std::error::throwing(EmitRefused { message: format!("The template hole `{{{}}}` can't be read. {}", expr, said), at: flow.refused_at() }, &"emit_core_template_segments"));
                     }
                     let parsed = match self.template_holes.get(&(site, nikaia_std::block::Text::from(expr.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    out.push(&format!("{}__html.push_str(&::nikaia_std::html::Render::render(&", pad));
+                    out.push(&format!("{}(", pad));
                     self.emit_expr(world, walk, out, host, &parsed, depth, flow, scope)?;
-                    out.push("));\n");
+                    out.push(").render_into(&mut __html);\n");
                 },
                 Segment::For { binding, collection, body } => {
                     out.push(&format!("{}for {} in {}.iter() {{\n", pad, binding, collection));
@@ -786,7 +786,7 @@ impl EmitState {
         }
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let close = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
-        out.push(&format!("{{\n{}let mut __html = String::with_capacity({});\n", pad, literal_length(&segments)));
+        out.push(&format!("{{\n{}#[allow(unused_imports)]\n{}use ::html::Render as _;\n{}#[allow(dead_code)]\n{}trait __HtmlView {{ fn render_into(&self, page: &mut String); }}\n{}impl __HtmlView for str {{ fn render_into(&self, page: &mut String) {{ page.push_str(&::html::escape(self)); }} }}\n{}let mut __html = String::with_capacity({});\n", pad, pad, pad, pad, pad, pad, literal_length(&segments)));
         self.emit_core_template_segments(world, walk, out, host, site, &segments, depth + 1, flow, scope)?;
         out.push(&format!("{}__html\n{}}}", pad, close));
         Ok(())

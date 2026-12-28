@@ -62,7 +62,6 @@ pub mod grammar;
 pub mod graphemes;
 pub mod hash;
 pub mod hint;
-pub mod html;
 pub mod index;
 pub mod io;
 pub mod kind;
@@ -528,7 +527,6 @@ pub mod prelude {
     pub use crate::hash::{TrustedMap, TrustedSet};
     // `bigint::BigInt::of(7)` after `use std::bigint` (Part I 2.2, #2706).
     pub use crate::bigint;
-    pub use crate::html;
     // `path::is_component(name)` (ADR-raw-sinks-1 D14). Here for `net`'s
     // reason: a module reached through its prefix has to be in scope in the
     // generated file.

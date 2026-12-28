@@ -67,16 +67,21 @@ fn instructions(label: &'static str, rust: &str, args: &[&str]) -> Run {
     std::fs::write(&source, rust).expect("write the Rust");
 
     let binary = dir.join("bench");
-    let compiled = common::compile(
-        &source,
-        &[
-            "--crate-type",
-            "bin",
-            "-O",
-            "-o",
-            binary.to_str().expect("utf-8 path"),
-        ],
-    );
+    // A template escapes through the official package `html` (ADR-338 D2).
+    let html = rust
+        .contains("::html::")
+        .then(|| format!("html={}", common::html_crate(&dir).display()));
+    let mut args_of_rustc = vec![
+        "--crate-type",
+        "bin",
+        "-O",
+        "-o",
+        binary.to_str().expect("utf-8 path"),
+    ];
+    if let Some(html) = &html {
+        args_of_rustc.extend(["--extern", html]);
+    }
+    let compiled = common::compile(&source, &args_of_rustc);
     assert!(
         compiled.status.success(),
         "{label} did not compile:\n{}",

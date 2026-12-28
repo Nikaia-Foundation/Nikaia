@@ -131,7 +131,7 @@ pub trait ProjectMembersHost {
     fn offers_copies(&self, root: &std::path::Path) -> bool;
 }
 
-pub(crate) fn project_members_official() -> Vec<(&'static str, &'static str)> { vec![("db", "0.1.0"), ("gzip", "0.1.0"), ("json", "0.1.0"), ("toml", "0.1.0")] }
+pub(crate) fn project_members_official() -> Vec<(&'static str, &'static str)> { vec![("db", "0.1.0"), ("gzip", "0.1.0"), ("html", "0.1.0"), ("http1", "0.1.0"), ("json", "0.1.0"), ("toml", "0.1.0")] }
 
 pub(crate) async fn project_members_taken_in<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, host: &H) -> Vec<(String, fs::Path)> {
     let src = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src")));
@@ -167,6 +167,8 @@ pub(crate) async fn project_members_used(dir: &std::path::Path) -> collections::
     }
     out
 }
+
+pub(crate) fn project_members_is_official(name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match project_members_official().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |listed| { ::core::convert::AsRef::<str>::as_ref(&(listed.0)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn project_members_holds_sources(dir: &std::path::Path) -> bool {
     let names = match fs::read_dir(dir, &fs::Root::Anywhere) {
@@ -252,7 +254,7 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
         }
         seen.insert_in(nikaia_std::fs::path::clone(&(root)), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
         let dependency = match host.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_packages_in").into()) };
-        if announce && dependency.has_build { nikaia_std::io::eprintln(format_args!("note: `{}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.", nikaia_std::text::escape_control(&format!("{}", name))))?; }
+        if announce && dependency.has_build && nikaia_std::list::contains(&manifest.keys, &name) { nikaia_std::io::eprintln(format_args!("note: `{}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.", nikaia_std::text::escape_control(&format!("{}", name))))?; }
         out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(name.to_string()), renames: project_members_renames_in(&dependency, &root, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, &root, host).await, root, lowered: project_members_lowered_crate(manifest, &name), beneath: false });
     }
     out.extend(beneath);

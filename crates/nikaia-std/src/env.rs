@@ -36,6 +36,16 @@ pub(crate) fn pairs() -> Vec<(crate::bytes::Bytes, crate::bytes::Bytes)> {
         .collect()
 }
 
+/// **The words the program was started with, as the operating system holds
+/// them** (#2637): raw bytes, the program's own name first, bytes that are not
+/// Unicode included. The one primitive under `cli::args`, which is Nikaia
+/// (`runtime/cli.nika`, ADR-platform-layer-v1).
+pub(crate) fn words() -> crate::block::List<crate::bytes::Bytes> {
+    std::env::args_os()
+        .map(|word| crate::bytes::Bytes::from(word.into_encoded_bytes()))
+        .collect()
+}
+
 /// `env::vars(prefix)`: its Nikaia half, `runtime/env.nika` (#1601, ADR-397).
 pub use crate::runtime::vars;
 

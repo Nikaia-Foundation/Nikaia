@@ -841,6 +841,10 @@ struct FnDecl {
 	/// its trait's (ADR-views-v5 D32): lent as views even in a trait's
 	/// method, since the trait lowers them so.
 	fed: Vec[i64],
+	/// The parameters the result's written `from` names (ADR-views-v5 D8,
+	/// #2744): the result views them, so they are lent also where text of
+	/// its own goes into the result beside them.
+	sources: Vec[i64],
 	/// A method that takes `ref mut self` or `mut self`: it may change its
 	/// subject.
 	changes_self: bool,
@@ -1065,6 +1069,7 @@ fn declare_rules(
 				fed: [],
 				changes_self: false,
 				makes_its_text: false,
+				sources: [],
 			},
 		)
 	}
@@ -1079,8 +1084,8 @@ fn declare_function(
 	beside_calls: ref collections::BTreeSet[String],
 	trait_fed: ref Vec[i64],
 ) {
-	let (name, generics, receiver, args, config, ret_type, is_public) = match item {
-		Item::Fn { name, generics, receiver, args, config, ret_type, is_public, .. } => (
+	let (name, generics, receiver, args, config, ret_type, is_public, ret_from) = match item {
+		Item::Fn { name, generics, receiver, args, config, ret_type, is_public, ret_from, .. } => (
 			name,
 			generics,
 			receiver,
@@ -1088,6 +1093,7 @@ fn declare_function(
 			config,
 			ret_type,
 			is_public,
+			ret_from,
 		),
 		else => return,
 	}
@@ -1124,6 +1130,12 @@ fn declare_function(
 		changes.push(arg.mutable)
 		keeps.push(arg.keep)
 	}
+	let mut sources: Vec[i64] = []
+	for (at, arg) in args.iter().enumerate() {
+		if ret_from.iter().any(fn(source) { names.resolve(source) == names.resolve(arg.name) }) {
+			sources.push(at as i64)
+		}
+	}
 	let mut options: Vec[(String, Type)] = []
 	for option in config {
 		options.push((names.resolve(option.name).clone(), option.ty.clone()))
@@ -1149,6 +1161,7 @@ fn declare_function(
 			fed: fed,
 			changes_self: changes_self,
 			makes_its_text: late_makes_its_text(item, names),
+			sources: sources,
 		},
 	)
 }
@@ -10962,8 +10975,14 @@ fn method_kinds(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Kinds {
-	for arg in args {
-		tie_stored(receiver, arg, ask, walk)
+	// **Text a text grows by is copied into it** (ADR-text-representation-v2
+	// D7, #2744): `page.push_str(escape(name))` leaves no view of `name` in
+	// `page`, so what the argument views ends with the statement. A type of
+	// the program may declare a method of that name and keep what it is given.
+	if !changes_only_text(method) || walk.declared.methods.contains_key(method) {
+		for arg in args {
+			tie_stored(receiver, arg, ask, walk)
+		}
 	}
 	walk.read_here = true
 	let mut received = tier_expr(receiver, ask, walk)
@@ -13011,7 +13030,11 @@ fn decide_tiers(
 	// A parameter lent where what it went into did not end a view is kept
 	// from the next walk on.
 	for (from, to) in flows.lent_into {
-		if lent.contains(from) && !same_tier(out[to]?.clone() ?? Tier::Owned, Tier::View) {
+		let tier = out[to]?.clone() ?? Tier::Owned
+		if mixed(tier) && a_written_source(from, to, flows, declared) {
+			continue
+		}
+		if lent.contains(from) && !same_tier(tier, Tier::View) {
 			unlent.insert(from.clone())
 			lent.remove(from)
 		}
@@ -13124,6 +13147,7 @@ fn lent_parameters(
 			// beside text of its own it stays lent, and the result is mixed.
 			let beside_own = (into.owned || into.either)
 				&& !a_free_published_result(to, flows, declared)
+				&& !a_written_source(from, to, flows, declared)
 			let mut kept = beside_own
 				|| into.still
 				|| flows.in_maps.contains(to)
@@ -13520,6 +13544,36 @@ fn a_free_published_result(word: String, flows: ref Flows, declared: ref TextDec
 		else => false,
 	}
 	return published && !fixed_by_publishing(word, flows, declared)
+}
+
+/// **A parameter the written `from` of the result it goes into names**
+/// (ADR-views-v5 D8, #2744): `fn escape(text: String) -> String from text`
+/// hands back a view of `text` or text of its own beside it, so `text` is
+/// lent and the result mixed, whatever this package hands it.
+fn a_written_source(
+	from: String,
+	to: String,
+	flows: ref Flows,
+	declared: ref TextDeclared,
+) -> bool {
+	let source = flows.known[from] ?? return false
+	let target = flows.known[to] ?? return false
+	if source.path.len() > 0 || target.path.len() > 0 {
+		return false
+	}
+	let (key, at) = match source.owner {
+		TextOwner::Param(key, at) => (key.clone(), at),
+		else => return false,
+	}
+	let its_own = match target.owner {
+		TextOwner::Returned(back) => back == key,
+		else => false,
+	}
+	if !its_own {
+		return false
+	}
+	let function = declared.fns[key] ?? return false
+	return function.sources.contains(at)
 }
 
 /// Whether a position is published, whatever it is.

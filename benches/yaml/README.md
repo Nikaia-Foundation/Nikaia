@@ -5,7 +5,7 @@ the tuned Rust YAML libraries, at three levels:
 
 | comparison | Nikaia | Rust |
 |---|---|---|
-| the event stream | [`events.nika`](events/events.nika): `yaml::documents`, `yaml::events` | [`events_libyaml.rs`](src/bin/events_libyaml.rs): `unsafe-libyaml` 0.2, serde_yaml 0.9's parser (libyaml translated to Rust), through its C API; [`events_saphyr.rs`](src/bin/events_saphyr.rs): `saphyr-parser` 0.0.6, the maintained successor of yaml-rust |
+| the event stream | [`events.nika`](events/events.nika): a `for` over `yaml::Yaml::events` | [`events_libyaml.rs`](src/bin/events_libyaml.rs): `unsafe-libyaml` 0.2, serde_yaml 0.9's parser (libyaml translated to Rust), through its C API; [`events_saphyr.rs`](src/bin/events_saphyr.rs): `saphyr-parser` 0.0.6, the maintained successor of yaml-rust |
 | the tree | [`load.nika`](load/load.nika): `yaml::load` | [`load_serde_yaml.rs`](src/bin/load_serde_yaml.rs): `serde_yaml::Value`, one per document; [`load_saphyr.rs`](src/bin/load_saphyr.rs): `saphyr::Yaml::load_from_str` |
 | typed records | [`facade/src/main.rs`](facade/src/main.rs): `#[derive(Deserialize)]` through `nikaia_yaml::from_str`, the package's serde_yaml facade (#1439) | [`typed_serde_yaml.rs`](src/bin/typed_serde_yaml.rs): the same program over `serde_yaml::from_str` |
 
@@ -246,11 +246,14 @@ from `callgrind_annotate` of `events.off`, checks off:
   4,986 to 4,846 million); the scalar readers cut at text positions
   (#2453), so the UTF-8 check left (`from_utf8`, 2.3 % of large) is the
   grammar's text captures over `Bytes` (ADR-grammar-input-v1 D2).
-* **The streaming entry itself**: `for e in yaml::Yaml::events(input)`
-  prints the same events at 40,279 million on deep, against 140.6 through
-  `documents` and `events`: the stream's driver parses the rule's prefix
-  again in its diagnosing pass (`Stream::attempt`, 99 %). The bench keeps
-  `documents` and `events` until that is fixed.
+* **The streaming entry itself**: fixed (#2708). `for e in
+  yaml::Yaml::events(input)` runs its body inside the parse, with no thread,
+  and its events view the input. Printing each event of deep with
+  `yaml::event_line` counts 84.3 million, against 88.9 through `documents`
+  and `events`; it was 188.8 against 157.7 while the parse ran on a thread
+  and handed over owned events (2026-11-22); the other fixes above lowered
+  both since. Checks off, callgrind, built as above, outputs identical
+  (2026-12-28, on `bb75d508b3`).
 
 The typed row is the tree row: `nikaia_yaml::from_str` counts 4,466 million
 against `yaml::load`'s 4,986 million on the same input, checks off, so the

@@ -1339,9 +1339,13 @@ impl EmitState {
 						}
 					}
 					let parsed = self.template_holes.get((site, expr.clone())) ?? return
-					out.push(f"{pad}__html.push_str(&::nikaia_std::html::Render::render(&")
+					// **One call for every hole, and its type chooses**
+					// (ADR-017 D1, D2): `html::Render`, reached through any
+					// reference; a view of text is `escape`'s
+					// (`emit_core_template`).
+					out.push(f"{pad}(")
 					self.emit_expr(world, walk, out, host, parsed, depth, flow, scope)
-					out.push("));\n")
+					out.push(").render_into(&mut __html);\n")
 				},
 				// The loop of the language below, over the captured collection:
 				// **`.iter()` and not `&`** (ADR-views-v5 D5), for a name that may
@@ -1427,7 +1431,10 @@ impl EmitState {
 		let close = "    ".repeat(depth)
 		// The compiler knows every literal byte of this template, so it knows what
 		// the result is at least as long as (ADR-178 section 1).
-		out.push(f"{{\n{pad}let mut __html = String::with_capacity({literal_length(segments)});\n")
+		// **A view of text is escaped as text of its own is** (ADR-017 D1, D4):
+		// the package implements `Render` for `String`, which below is text of
+		// its own, so the `str` a view is goes to `escape` here.
+		out.push(f"{{\n{pad}#[allow(unused_imports)]\n{pad}use ::html::Render as _;\n{pad}#[allow(dead_code)]\n{pad}trait __HtmlView {{ fn render_into(&self, page: &mut String); }}\n{pad}impl __HtmlView for str {{ fn render_into(&self, page: &mut String) {{ page.push_str(&::html::escape(self)); }} }}\n{pad}let mut __html = String::with_capacity({literal_length(segments)});\n")
 		self.emit_core_template_segments(
 			world,
 			walk,

@@ -1,10 +1,10 @@
-// HTML escaping (moved from html.rs's unit tests, #2082): each of the five
+// HTML escaping (#2082): each of the five
 // characters that change the meaning, the ampersand first, text that is not
 // ASCII passing through whole, escapes at either end and doubled, and escaping
 // twice showing. In a template the type decides (ADR-017 D2): text is
 // escaped, `html::Raw` is not, a view of text renders as the text, a number
 // writes itself.
-use std::html
+use html
 
 fn show(markup: html::Raw, view: String, n: i64, yes: bool, x: f64) -> String {
     return dsl html {

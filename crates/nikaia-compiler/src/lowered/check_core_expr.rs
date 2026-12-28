@@ -1054,7 +1054,10 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     }
     check_core_expr_unanswered(state);
     check_core_holes(state, world, host, expr, span);
-    if plain && name == "html" && !is_deferred("html", content) { return check_core_expr_named("String"); }
+    if plain && name == "html" && !deferred {
+        state.a_template_without_its_package(&world.here, span);
+        return check_core_expr_named("String");
+    }
     if plain && deferred { return check_core_expr_view("str"); }
     Ty::Unknown
 }

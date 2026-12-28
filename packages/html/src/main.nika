@@ -1,0 +1,165 @@
+// The official `html` package (ADR-338 D2, ADR-017): the escaping a
+// template's contract rests on.
+//
+//     use html
+//     let page = dsl html { <p>{name}</p> } eod
+//
+// A template escapes every hole, and the one way to say "this is already
+// markup" is the type `Raw` (ADR-017 D1, D2). Both need `escape`, and it is
+// here rather than in the compiler, so that there is one implementation, and a
+// renderer written by hand gets exactly what a template gets (D4).
+
+/// **Text that is already markup** (ADR-017 D2): a template writes it as it
+/// is. A type and not a mark at the hole, so what is markup is decided where
+/// the value is made. `html::Raw(markup)` is the one constructor, and the one
+/// line to review: everything after it trusts this call. A part of `markup`
+/// from outside the program meets `is_plain` first (ADR-raw-sinks-1 D2).
+pub struct Raw {
+	markup: String,
+}
+
+impl Raw {
+	/// Promise that `markup` is already HTML.
+	pub fn new(keep markup: String) -> Raw sync {
+		return Raw { markup: markup }
+	}
+
+	/// `text`, escaped: markup made out of what is not markup yet.
+	pub fn escaped(text: String) -> Raw sync {
+		return Raw { markup: escaped_text(text) }
+	}
+
+	/// The markup, for whoever writes it out.
+	pub fn as_str(self) -> String sync {
+		return self.markup
+	}
+}
+
+/// **`text`, safe in an HTML text node or a quoted attribute value**: `&`,
+/// `<`, `>`, `"` and `'` written as entities. Handed back as it is, with no
+/// memory asked for, where it holds none of them. Escaping twice shows
+/// (`&amp;lt;`), which is why markup has a type of its own.
+///
+/// It does **not** make text safe in a `<script>`, in CSS, in an attribute
+/// without quotes or in a URL; a template refuses a hole there (ADR-017 D3).
+pub fn escape(text: String) -> String from text sync {
+	if is_plain(text) {
+		return text
+	}
+	return escaped_text(text)
+}
+
+fn escaped_text(text: String) -> String sync {
+	// Room for a few entities: one apostrophe is the ordinary case, not a text
+	// of apostrophes.
+	let mut out = String(capacity: text.bytes.len() + 16)
+	for c in text.scalars {
+		match c {
+			'&' => out.push_str("&amp;"),
+			'<' => out.push_str("&lt;"),
+			'>' => out.push_str("&gt;"),
+			'"' => out.push_str("&quot;"),
+			'\'' => out.push_str("&#39;"),
+			else => out.push(c),
+		}
+	}
+	return out
+}
+
+/// **Whether `part` holds none of the five characters markup reads as more
+/// than text** (ADR-raw-sinks-1 D2): `&`, `<`, `>`, `"` and `'`, the
+/// precondition of `Raw(markup)` on each part from outside the program. A pure
+/// `bool` call, so a guard on it is a fact the prover reads (ADR-381). The
+/// empty text is plain.
+pub fn is_plain(part: String) -> bool sync {
+	// All five are ASCII, and no byte of a longer character is below 128, so
+	// the bytes answer for the characters.
+	return !part.bytes.iter().any(fn(b) {
+		b == '&' || b == '<' || b == '>' || b == '"' || b == '\''
+	})
+}
+
+/// **What a part that is not plain throws** (ADR-raw-sinks-1 D7, #2524):
+/// under `raw-sinks = "warn"` a part from outside that reaches `Raw(markup)`
+/// unproved is checked where the value is made, and `NotPlain` carries it,
+/// escaped the way the log escapes it (ADR-398 D4).
+pub enum HtmlError {
+	NotPlain(String),
+}
+
+impl Error for HtmlError {
+	fn message(self) -> String {
+		return match self {
+			HtmlError::NotPlain(part) => f"a part of html::Raw is not plain text: {part}",
+		}
+	}
+}
+
+/// **What may stand in a template's hole, and how it is written** (ADR-017
+/// D2): `Raw` as it is, text escaped, a number or a `bool` as it prints, which
+/// holds none of the five characters. A type of a program's own stands in a
+/// hole once it implements this. `render_into` writes the value at the end of
+/// `page`.
+pub trait Render {
+	fn render_into(self, mut page: String) sync
+}
+
+impl Render for Raw {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(self.markup)
+	}
+}
+
+impl Render for String {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(escape(self))
+	}
+}
+
+impl Render for bool {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}
+
+impl Render for u8 {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}
+
+impl Render for i32 {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}
+
+impl Render for u32 {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}
+
+impl Render for i64 {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}
+
+impl Render for u64 {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}
+
+impl Render for f32 {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}
+
+impl Render for f64 {
+	fn render_into(self, mut page: String) sync {
+		page.push_str(f"{self}")
+	}
+}

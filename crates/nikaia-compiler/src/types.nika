@@ -210,7 +210,7 @@ fn known_names(
 		known.insert(key.clone())
 		library_module(key, known)
 	}
-	// A type `std` declares only through its functions (`html::Raw::new`)
+	// A type `std` declares only through its functions (`time::Duration::new`)
 	// is known by them, and each function's module is a module of `std`.
 	for (key, _) in library.functions {
 		let before = before_last_segment(key)

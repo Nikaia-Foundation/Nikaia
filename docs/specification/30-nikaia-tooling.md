@@ -1802,10 +1802,16 @@ option chooses the executor and nothing else.
 HTML escaping, on which a template's contract rests.
 
 ```nika
-pub fn escape(text: String) -> String            // for a text node or a quoted attribute
-pub fn is_plain(text: String) -> bool           // none of the five characters `escape` handles
-pub struct Raw                             // "this is already markup"
-impl Raw { pub fn(markup: String) -> Raw } // html::Raw(markup): the audit point, and the only constructor
+pub fn escape(text: String) -> String from text  // for a text node or a quoted attribute
+pub fn is_plain(part: String) -> bool           // none of the five characters `escape` handles
+pub struct Raw                                  // "this is already markup"
+impl Raw {
+    pub fn(keep markup: String) -> Raw          // html::Raw(markup): the audit point
+    pub fn escaped(text: String) -> Raw         // markup made by escaping `text`
+    pub fn as_str(self) -> String               // the markup, to write it out
+}
+pub trait Render { fn render_into(self, mut page: String) sync }  // what may stand in a hole
+pub enum HtmlError { NotPlain(String) }         // a part from outside that is not plain (14.2)
 ```
 
 A template grammar escapes **every hole, unconditionally**. No flag at a hole turns it off, and
@@ -1821,9 +1827,12 @@ in a URL. A hole in one of those positions is a compile error naming the positio
 
 **The template, and where it is compiled.** `dsl html { … } eod` is compiled where it is
 written: the body is split into literal markup and holes at compile time, and the output is plain
-string building. The escaping is a compile-time property.
+string building. The escaping is a compile-time property. The holes are escaped by the package, so the
+file writes `use html`; a template without it is `NK1117`.
 
 ```nika
+use html
+
 fn row(name: String, shade: String) -> String {
     return dsl html {
         <tr class="{shade}"><td>{name}</td></tr>
@@ -1836,8 +1845,8 @@ the newline after `{` and the indentation before `} eod` — is not markup and i
 whitespace inside the body is kept exactly.
 
 What may go in a hole is decided by the **type**, through the `Render` trait: a `Raw` renders
-itself, text renders escaped, and a type with no impl cannot be placed in a template. The
-compiler emits the same call for every hole; the type chooses. The rule holds on every hole,
+itself, text renders escaped, a type of the program's own implements `html::Render`, and a type
+with no impl cannot be placed in a template. The compiler emits the same call for every hole; the type chooses. The rule holds on every hole,
 including one whose type the checker does not know.
 
 **Control flow is written as an element:**

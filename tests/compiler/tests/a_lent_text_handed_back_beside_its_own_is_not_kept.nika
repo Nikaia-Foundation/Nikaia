@@ -1,0 +1,51 @@
+// ADR-views-v5 D8, D12, ADR-text-representation-v2 D14 (#2744): handing a
+// lent text back beside text of its own keeps nothing, so no `keep` is asked
+// for it where the file writes `keep` elsewhere, and the caller goes on using
+// what it handed over. A written `from` makes the result a view of the text
+// it names whatever this file hands the function: `quoted` is only given text
+// of its own, and is asked for no memory where it hands its text back. Text
+// put into another text is copied there, so `framed`, which grows its caller's
+// text by what `quoted` hands back, needs no text of its own.
+use std::mem
+
+struct Bag {
+	items: Vec[String],
+}
+
+impl Bag {
+	fn add(mut self, keep item: String) {
+		self.items.push(item)
+	}
+}
+
+fn pick(s: String, fold: bool) -> String {
+	if fold {
+		return f"{s} folded"
+	}
+	return s
+}
+
+pub fn quoted(text: String, plain: bool) -> String from text {
+	return if plain { text } else { f"\"{text}\"" }
+}
+
+fn framed(name: String, mut page: String) {
+	page.push_str(quoted(name, false))
+	page.push_str(name)
+}
+
+fn main() throws {
+	let base = f" a {1} "
+	println(f"[{pick(base.trim(), false)}] [{pick(base, true)}]")
+	let start = mem::allocations()
+	let same = quoted(base, true)
+	let asked = mem::allocations() - start
+	println(f"[{same}] [{quoted(base, false)}] [{base}]")
+	println(f"memory asked for the view: {asked}")
+	let mut page = String()
+	framed(base, page)
+	println(page)
+	let mut bag = Bag { items: [] }
+	bag.add(base)
+	println(bag.items.len())
+}
