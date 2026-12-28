@@ -32,6 +32,11 @@ pub(crate) fn emit_tail_name(param: &str) -> String {
     nikaia_std::block::Text::from(nikaia_std::index::or(named.strip_prefix("mut "), || std::convert::AsRef::<str>::as_ref(named)).to_string())
 }
 
+pub(crate) fn emit_tail_plain_name(param: &str) -> String {
+    let named = emit_tail_name(param);
+    if named.starts_with("r#") { nikaia_std::block::Text::from(named.replace("r#", "")) } else { named }
+}
+
 pub(crate) fn emit_tail_type(param: &str) -> String {
     if !param.contains(':') { return nikaia_std::block::Text::from(nikaia_std::index::or(param.strip_prefix("mut "), || std::convert::AsRef::<str>::as_ref(param)).replace("self", "Self")); }
     let written = match param.split_once(": ") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -98,7 +103,7 @@ impl EmitState {
         let found = match self.facts.tail_calls.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return EmitTailLoop::nothing() };
         if self.kani.is_some() || self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key)) { return EmitTailLoop::nothing(); }
         let mut planned = EmitTailLoop::nothing();
-        planned.params = params.copy_owned();
+        planned.params = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |param| { if self.emit_fn_lent_copy(key, &emit_tail_plain_name(param)) { nikaia_std::block::Text::from(param.replace(": &", ": ")) } else { nikaia_std::block::Text::from(param.to_string()) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         planned.recv = recv;
         if returned.contains("either_text") { planned.typed = nikaia_std::block::Text::from(returned.to_string()); }
         for call in found.iter() {
@@ -319,6 +324,11 @@ impl EmitState {
                 continue;
             }
             if i >= 0 && i < args.len() as i64 {
+                let again = nikaia_std::index::or(match method_callee.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || nikaia_std::block::Text::from(callee.to_string()).into());
+                if self.emit_fn_lent_copy(&again, &emit_tail_plain_name(param)) { one.push("*"); }
                 self.emit_core_argument(world, walk, &mut one, host, &if method_callee.is_none() { nikaia_std::block::Text::from(callee.to_string()) } else { emit_text_method(world, node) }, (match method_callee.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,

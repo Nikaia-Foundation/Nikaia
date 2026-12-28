@@ -1738,6 +1738,11 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             Expr::Closure { .. } => { closure = true; },
             _ => { },
         }
+        let result = match state.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        check_core_call_placed(state, given, (result).as_ref()); ::core::mem::drop(result);
         if check_core_call_wanted(world, given, (state.expected).as_ref()).is_some() { closure = true; }
         if !lending && !refused && !state.flow.lambda_returns.is_empty() { lambda_view = check_core_lambda_lends_a_view(state, world, host, given, span); }
         if !lending && !refused && !lambda_view {

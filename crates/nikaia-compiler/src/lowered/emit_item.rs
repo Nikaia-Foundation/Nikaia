@@ -57,13 +57,18 @@ pub(crate) fn emit_item_public_type(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
 }
 
 #[inline(always)]
-pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, wanted: &str) -> Option<TraitMethod> {
+pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: &str, trait_args: &[Type], wanted: &str) -> Option<TraitMethod> {
     for item in world.items.iter() {
         match &item.node {
-            Item::Trait { name, methods, .. } => {
+            Item::Trait { name, methods, generics, .. } => {
                 let name = *name;
                 if emit_text(world, name) == trait_name {
-                    for m in methods.iter() { if emit_text(world, m.node.name) == wanted { return Some(m.node.clone()); } }
+                    for m in methods.iter() {
+                        if emit_text(world, m.node.name) == wanted {
+                            let given: Vec<(winnow_grammar::Symbol, Type)> = generics.iter().zip(trait_args.iter()).map(|pair| { (pair.0.name, pair.1.clone()) }).collect::<Vec<_>>();
+                            return Some(emit_item_with_arguments(m.node.clone(), &given));
+                        }
+                    }
                     return None;
                 }
             },
@@ -71,6 +76,20 @@ pub(crate) fn emit_item_trait_method(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '
         }
     }
     None
+}
+
+#[inline(always)]
+pub(crate) fn emit_item_with_arguments(method: TraitMethod, given: &[(winnow_grammar::Symbol, Type)]) -> TraitMethod {
+    if given.is_empty() { return method; }
+    let mut out = method;
+    for arg in out.args.iter_mut() { (*arg).ty = types_put_in((*arg).ty.clone(), given); }
+    for option in out.config.iter_mut() { (*option).ty = types_put_in((*option).ty.clone(), given); }
+    let result = match out.ret_type.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if result.is_some() { out.ret_type = Some(types_put_in(match result { Some(__nikaia_value) => __nikaia_value, None => return out }, given)); }
+    out
 }
 
 pub(crate) fn emit_item_lent_view(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> Option<Type> {
@@ -661,7 +680,7 @@ impl EmitState {
         let mut wider: Vec<Option<TraitMethod>> = vec![];
         let mut any_wider = false;
         wider.reserve(methods.iter().size_hint().0); for method in methods.iter() {
-            let w = self.emit_declared_wider(world, has_trait, &trait_text, &target_name, &method.node);
+            let w = self.emit_declared_wider(world, has_trait, &trait_text, trait_args, &target_name, &method.node);
             if w.is_some() { any_wider = true; }
             wider.push(w);
         }
@@ -840,6 +859,9 @@ impl EmitState {
                     reference = "&mut ";
                 }
                 if walk_runs && !arg.ty.is_nullable && host.overlaps_user_code() && self.emit_fn_code_at_once(&key, &emit_text(world, arg.name)) { written = emit_fn_code_that_crosses(&written); }
+            } else if !arg.mutable && !arg.keep && !arg.ty.is_view && arg.ty.is_tuple && !arg.ty.is_nullable && self.emit_fn_lends(world, &key, at) {
+                reference = "&";
+                written = self.emit_item_ty(world, walk, host, &arg.ty, &EmitLifetimes::Elided);
             } else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world, &key, at) {
                 let mut viewed = arg.ty.clone();
                 viewed.is_view = true;
@@ -1082,14 +1104,14 @@ impl EmitState {
         }
         self.emit_item_ty(world, walk, host, ty, &EmitLifetimes::Elided)
     }
-    pub(crate) fn emit_declared_wider(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, has_trait: bool, trait_name: &str, target: &str, method: &Item) -> Option<TraitMethod> {
+    pub(crate) fn emit_declared_wider(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, has_trait: bool, trait_name: &str, trait_args: &[Type], target: &str, method: &Item) -> Option<TraitMethod> {
         if !has_trait { return None; }
         match method {
             Item::Fn { name, can_throw, .. } => {
                 let can_throw = *can_throw; let name = *name;
                 let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let text = emit_text(world, symbol);
-                let declared = match emit_item_trait_method(world, trait_name, &text) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let declared = match emit_item_trait_method(world, trait_name, trait_args, &text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let pauses_less = !declared.is_sync && !call_pauses(&self.own_contracts, &format!("{}::{}", target, text));
                 let fails_less = declared.can_throw && !can_throw;
                 if pauses_less || fails_less { return Some(declared); }

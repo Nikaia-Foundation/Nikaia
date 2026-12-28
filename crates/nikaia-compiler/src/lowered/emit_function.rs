@@ -291,6 +291,10 @@ impl EmitState {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         emit_arg_lends_own(c, at, world.library, &self.described)
     }
+    pub(crate) fn emit_fn_lent_copy(&self, key: &str, name: &str) -> bool {
+        let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        lent_and_read_first(c, name)
+    }
     pub(crate) fn emit_fn_written_as_view(&self, key: &str, at: i64) -> bool {
         let c = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match c.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -860,7 +864,8 @@ impl EmitState {
                 let on_a_cycle = code_on_a_cycle(&self.code_cycle_graph, &self.own_contracts, &key);
                 walk.dyn_code = on_a_cycle;
                 #[allow(unused_mut)] let mut either_first: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open;
-                let mut changed_over: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
+                #[allow(unused_mut)] let mut read_first: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first;
+                let mut changed_over: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(clippy::redundant_locals)] let named = named; #[allow(unused_mut, clippy::redundant_locals)] let mut lengths = lengths; #[allow(unused_mut, clippy::redundant_locals)] let mut open = open; #[allow(unused_mut, clippy::redundant_locals)] let mut either_first = either_first; #[allow(unused_mut, clippy::redundant_locals)] let mut read_first = read_first;
                 let mut k: i64 = 0;
                 for each in args.iter() {
                     if emit_text(world, each.ty.name) == "meta::Field" {
@@ -973,6 +978,7 @@ impl EmitState {
                     } else {
                         if reference == "&mut " && !has_declared_by { spelled = emit_changed_param(&spelled, &mut changed_over); }
                         params.push(format!("{}: {}{}", local, reference, spelled));
+                        if reference == "&" && self.emit_fn_lent_copy(&key, &pname) { read_first.push(format!("let {} = *{};", local, local)); }
                     }
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
@@ -1028,6 +1034,8 @@ impl EmitState {
                 if shared && source_stored && nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'r: 'a")); } else if shared { declared.insert(0, String::from("'r")); }
                 for named in changed_over.iter() { declared.insert(0, nikaia_std::block::Text::from(named.to_string())); }
                 if !either_first.is_empty() { declared.insert(0, String::from("'e")); }
+                let publishes_either = !either_first.is_empty();
+                either_first.extend(read_first);
                 walk.either_prelude = either_first;
                 let mut returned: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
                 match ret_type {
@@ -1051,7 +1059,7 @@ impl EmitState {
                             let mut lifetimes_of_args = false;
                             for each in args.iter() { if self.carries_a_view(world, &each.ty) && !(each.ty.either && each.ty.generics.is_empty()) { lifetimes_of_args = true; } }
                             let mut result: EmitLifetimes = lifetimes;
-                            if has_kept && self.tethered_position(&key, "<result>") { result = kept_lt; } else if lifted_whole { result = EmitLifetimes::SharedIn; } else if shared { result = EmitLifetimes::Shared; } else if widens { result = EmitLifetimes::Static; } else if !inner_views.is_empty() || self_views { result = EmitLifetimes::Named; } else if emit_is_elided(&lifetimes) && receiver.is_none() && !walk.either_prelude.is_empty() && !lifetimes_of_args { result = EmitLifetimes::Each; }
+                            if has_kept && self.tethered_position(&key, "<result>") { result = kept_lt; } else if lifted_whole { result = EmitLifetimes::SharedIn; } else if shared { result = EmitLifetimes::Shared; } else if widens { result = EmitLifetimes::Static; } else if !inner_views.is_empty() || self_views { result = EmitLifetimes::Named; } else if emit_is_elided(&lifetimes) && receiver.is_none() && publishes_either && !lifetimes_of_args { result = EmitLifetimes::Each; }
                             let fast = standalone && self.fast_slots.contains(nikaia_std::index::as_text(&(format!("r:{}", own_name))));
                             let outer = walk.trusting;
                             walk.trusting = fast;

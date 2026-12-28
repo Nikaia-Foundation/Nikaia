@@ -1089,8 +1089,8 @@ fn check_core_keep_copy(
 fn check_walk_parts(
 	mut state: CheckState,
 	world: ref CheckWorld,
-	name: ref String,
-	on: ref String,
+	name: String,
+	on: String,
 	fields: ref Vec[FieldContract],
 ) -> Vec[(String, String, Vec[FieldContract])] sync {
 	let mut out: Vec[(String, String, Vec[FieldContract])] = []
@@ -1459,6 +1459,12 @@ fn check_core_type_argument_here(
 	span: ref Span,
 ) -> Ty sync {
 	let named = check_core_type_argument(state, world, arg, callee, span)
+	// **The caller's own type parameter is a type in its body** (ADR-295 D1,
+	// #5986): `one[T]()` in `fn first[T]() -> T` hands back a `T`.
+	let own = check_core_local_named(world, arg)
+	if named.is_unknown() && state.type_parameters.contains_key(own) {
+		return Ty::Named { name: own, args: [], view: false }
+	}
 	if !named.is_unknown() || !check_core_a_held_type(world, arg) {
 		return named
 	}

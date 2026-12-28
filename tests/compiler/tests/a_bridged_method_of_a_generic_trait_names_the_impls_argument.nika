@@ -1,0 +1,31 @@
+// #5941: a method that does less than its trait allows is reached through a
+// bridge (ADR-288 D25), which is written with the arguments the `impl` gives
+// the trait, not with the trait's own parameters.
+
+trait Map2[K, V] {
+	fn put(ref self, k: K, v: V) -> i64 throws
+	fn all(ref self, vs: Vec[V]) -> V throws
+}
+
+struct P { n: i64 }
+
+struct Q { s: i64 }
+
+impl Map2[P, i64] for Q {
+	fn put(ref self, k: P, v: i64) -> i64 {
+		return self.s + k.n * v
+	}
+
+	fn all(ref self, vs: Vec[i64]) -> i64 {
+		return vs.len()
+	}
+}
+
+fn through[M: Map2[P, i64]](m: M) -> i64 throws {
+	return m.put(P { n: 5 }, 2) + m.all([1, 2])
+}
+
+fn main() throws {
+	let q = Q { s: 1 }
+	println(f"{q.put(P { n: 3 }, 4)} {through(q)}")
+}

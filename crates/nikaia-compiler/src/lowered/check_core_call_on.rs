@@ -379,6 +379,10 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_through_a_bound(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, bound: &str, declared: &FnContract) -> FnContract {
     let mut contract = declared.clone();
+    contract.lends = nikaia_std::index::or(match declared.signature.as_ref().map(|__nikaia_it| &__nikaia_it.params) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || vec![].into()).iter().enumerate().map(|(at, item)| (at as i64, item)).filter(move |one| { lends_in_own(declared, one.0, &vec![world.library]) }).map(|one| { nikaia_std::block::Text::from(one.1.0.to_string()) }).collect::<Vec<_>>();
     contract.signature = check_core_call_on_self_signature((contract.signature).as_ref(), parameter);
     if !state.projection_fixes.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &state.projection_fixes); }
     let replaced = state.bound_replacements(world, parameter, bound);
@@ -2142,7 +2146,9 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if walks && !hands_back_a_sequence && shape_lends(on) { state.facts.lent_walks.insert(node); }
     let paused = if raced_end { check_core_call_on_raced(state, &key, receiver, args, shaped, span) } else { check_crossings_a_lambda_that_pauses_at_an_entry(state, &key, receiver, on, args, lambda_at, shaped, span) };
     let receiver_seen = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64));
-    let answered = state.open_item_answered(contract, receiver, items, paused);
+    let mut answered = state.open_item_answered(contract, receiver, items, paused);
+    let place = state.flow.placed_calls.remove(&node);
+    if place.is_some() { answered = check_core_call_of_its_place(state, world, &key, contract, nikaia_std::index::or(place.as_ref(), || &Ty::Unknown), &bound, answered, span); }
     state.stamped_through(contract, &found, receiver_seen, answered)
 }
 

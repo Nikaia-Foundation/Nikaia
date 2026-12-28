@@ -932,6 +932,8 @@ pub(crate) fn check_core_slots(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_type_argument_here(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, callee: &str, span: &Span) -> Ty {
     let named = check_core_type_argument(state, world, arg, callee, span);
+    let own = check_core_local_named(world, arg);
+    if named.is_unknown() && state.type_parameters.contains_key(nikaia_std::index::as_text(&own)) { return Ty::Named { name: own, args: vec![], view: false }; }
     if !named.is_unknown() || !check_core_a_held_type(world, arg) { return named; }
     match arg {
         Expr::Field { base, .. } => {

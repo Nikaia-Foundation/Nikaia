@@ -644,6 +644,11 @@ fn check_core_call_on_through_a_bound(
 	declared: ref FnContract,
 ) -> FnContract sync {
 	let mut contract = declared.clone()
+	// **What the trait lends is lent whatever is put in for its parameters**
+	// (#5941): `n` of `s.put(n)` for `x: T` under `[S: Store[i64]]` is `&n`.
+	contract.lends = (declared.signature?.params?.clone() ?? []).iter().enumerate().filter(
+		fn(one) { lends_in_own(declared, one.0, [world.library]) }
+	).map(fn(one) { one.1.0.clone() }).collect()
 	contract.signature = check_core_call_on_self_signature(contract.signature, parameter)
 	// **A bound's fixed associated type is the type itself**
 	// (ADR-associated-types-v1 D4): `first` of `[S: Source[Item = i64]]` hands
@@ -3665,7 +3670,22 @@ fn check_core_call_on_described[H: CheckHost](
 		)
 	}
 	let receiver_seen = state.flow.stamped_receivers.contains(id_of(receiver) as i64)
-	let answered = state.open_item_answered(contract, receiver, items, paused)
+	let mut answered = state.open_item_answered(contract, receiver, items, paused)
+	// **A result no argument types is of the type its place declares** (Part
+	// I 4.7, #5988): `let a: A = s.pick()`, as a function's is (#5871).
+	let place = state.flow.placed_calls.remove(node)
+	if place != null {
+		answered = check_core_call_of_its_place(
+			state,
+			world,
+			key,
+			contract,
+			place ?? Ty::Unknown,
+			bound,
+			answered,
+			span,
+		)
+	}
 	return state.stamped_through(contract, found, receiver_seen, answered)
 }
 

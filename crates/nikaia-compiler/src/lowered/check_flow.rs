@@ -399,6 +399,7 @@ pub struct CheckFlow {
     pub collect_misfits: collections::BTreeSet<i64>,
     pub code_wanted: collections::BTreeMap<i64, Ty>,
     pub code_leaves: collections::BTreeMap<i64, (Ty, i64)>,
+    pub placed_calls: collections::BTreeMap<i64, Ty>,
     pub code_names: collections::BTreeMap<i64, Vec<CheckLocal>>,
     pub code_parts: collections::BTreeMap<i64, String>,
     pub pos_result: Option<CheckPosText>,
