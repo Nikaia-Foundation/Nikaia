@@ -1,0 +1,13 @@
+1. **Most cost:** getting the speed n-body to count fewer instructions than the plain one. I ran the harness five times at about 4 minutes each. The versions were `Vec` fields (938/step), then an unbounded pair counter `k` (451), then `4*i+j-1` slots (249.5), then hoisted masses (372.5, reverted), then the revert. Next came two lower-std/build cycles for the constructor-typing defect, since the first fix missed list literals.
+2. **Looked up:** where simd methods are declared (`std.contracts`, not a `.nika` ledger); that `std.contracts` is baked into the binary; and that NK1171 is the "has no method" code a refusal could reuse. Also NK1245's path through `lambda_expected` and the way arguments are typed (`check_core_arguments_given`), and that `assume` needs `unsafe`. Finally, the D13 counter limit of the bounds walk.
+3. **Checks run:** old-binary lower-std; build plus fixpoint, three cycles; nikaia-std `--lib simd::`; `it simd::`, twice; clippy; pre-push, three times; the three tests with `--both-settings` and their fails-before runs; and `game.nika`, five times. Wasted: the second `it simd::` run (the checker change could not touch Rust tests) and the hoisted-mass harness run (the opcode histogram already pointed at shuffles, not broadcasts).
+4. **One change:** for a benchmark row, tell the builder to run `check --bounds` on the program first and require every index and operation proved before the first callgrind count. That would have saved two harness runs.
+5. **Issue:**
+   - `rules-gap`: the issue didn't say that simd constructors take their type only from a typed `let` (NK1245 everywhere else).
+   - `rules-gap`: it didn't say Rust #9's rsqrt costs *more* instructions, so it cannot be the gap by counts.
+   - `broke I5`: no ruled-out path for writing the speed program (counter-indexed pairs stay checked).
+   - `wrong`: none.
+6. **Facts:**
+   - Fact: Core | A `simd::splat`/`load`/`Fixed::from` takes its type from a typed `let`, field, list, argument, assignment or result (since d97c0cfe), never from the other operand of `+` or `*`; write `let m: simd::Fixed[f64, 4] = simd::splat(x)` first.
+   - Fact: Core | A benchmark program indexed by a counter bumped inside nested `for` loops keeps every such index checked (ADR-361 D13) and blocks LLVM's unrolling; index by a linear form of the loop variables (`4 * i + j - 1`) so the walk proves it.
+   - Fact: Core | simd's methods are declared in `crates/nikaia-std/std.contracts` (built into the binary, so a change needs only a rebuild) and lane rules live in `check_simd.nika`; a method-only refusal belongs in `a_lane_method_not_offered` there.
