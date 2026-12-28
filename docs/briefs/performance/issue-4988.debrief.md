@@ -1,0 +1,12 @@
+1. Two build and `lower-std` cycles cost the most time; the second came from a literal below zero, which I found only after the first build. Reproducing #4991 took three rounds of probes, because the prover hid the defect wherever it knew the list's length.
+2. I had to look up where a `for`'s own number is made (`check_core_stmt_for_a_range`), where its type is decided (`check_numbers3.nika`), and that `unsigned_literals` carries the suffix.
+3. Ran: probes, `it` modules, `tests/compiler` filters, `--known`, clippy, fmt, pre-push. Wasted: clippy ran twice (I cut the first output before its result); two `it` tests failed on my own slips (a wrong guess at a slice's lowering, missing `// the end included` markers) and were rerun; the `known_defect` filter printed nothing; the channel probe never got past its own refusals, so sending such a loop's number on a channel is untested.
+4. In `builder.md`: "probe a literal in each written form (plain, `-n`, `-(n)`, an operation) before the first build" would have saved the second cycle.
+5. - `broke I7`: the cause named the lowered text (`for i in 0..2` with no type), but not the file and function that leave the type out.
+   - `rules-gap`: #4991 was named as the same cause, but its probe was not inlined, so I could not say `Fixes` for it.
+6. - Fact: Probes | To see an unproved index (`index::at`), pass the list as a `ref Vec[T]` parameter; with a list built in `main` the prover often proves the read, and an NK1343 there stays hidden.
+   - Fact: Core | An inclusive `for i in a..b {` head in any `.nika` file needs `// the end included` at its end, or `range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning` fails.
+   - Fact: Lowering and lower-std | `-2` is folded in `emit_expr.nika`'s unary case, not written by the `LitInt` arm, so a change to literal suffixes must cover both.
+   - Fact: Probes | `Vec.get(i)` with a negative `i` stops the program ("a count cannot be negative") and does not give `null`.
+7. - Fact: Numbers typed by use | An open number's entry is made in `check_core_stmt.nika` or `check_numbers4.nika` and decided in `check_numbers3.nika`; `number_lets` writes its type at a `let`, `unsigned_literals` on the literals, and `open_literal_lists` / `open_literal_loops` mark the numbers whose literals carry it.
+   - Fact: Numbers typed by use | Check with `nikaia test --both-settings --filter number` (105 tests), `range` (26) and `loop_` (136) in `tests/compiler`, all green on 2026-12-24 with the build committed as 2273ddcb7f.
