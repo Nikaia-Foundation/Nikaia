@@ -1,4 +1,4 @@
-// ADR-352 D1 per position, #902: no arm before takes `R::Opaque(null)`, so
+// ADR-patterns-v1 D37 per position, #902: no arm before takes `R::Opaque(null)`, so
 // `name` may still be `null` and stays a `String?`.
 enum R { Opaque(String?), Method }
 

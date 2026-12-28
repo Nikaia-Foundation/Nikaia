@@ -1,4 +1,4 @@
-// ADR-347 D1, D4: an enum of exactly one variant is built and matched by its
+// ADR-patterns-v1 D31, D34: an enum of exactly one variant is built and matched by its
 // type's name - a positional, a named-field and a unit variant, `std`'s
 // `process::Exit` - both at the value and in a pattern, and `std`'s through a
 // `use ... as` alias at the value.

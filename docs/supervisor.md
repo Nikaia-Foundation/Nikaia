@@ -1318,6 +1318,10 @@ own driver run:
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
   way through a program as JSON, for the website's landscape. It raises no
   version (`--no-bump`).
+* **Range lane, `docs/briefs/ranges/`** (owner, 2026-12-28): the issues
+  labelled `ranges`: the spelling of a range, `a..=b` and `a..<b` in every
+  place and no bare `a..b` (ADR-patterns-v1 D28 to D30, #5963). It raises no
+  version (`--no-bump`).
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.

@@ -374,7 +374,7 @@ impl CheckState {
 
 	/// `NK1144`: `let _ = expr` over a value made there that has something to
 	/// end, which ends on that line
-	/// ([ADR-291](../../docs/specification/adr/adr-291.md) D7).
+	/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D7).
 	fn an_ignored_value_that_ends(ref mut self, ty: ref Ty, span: ref Span) sync {
 		let shown = ty.shown()
 		let mut warned: CheckFinding = check_refusal(

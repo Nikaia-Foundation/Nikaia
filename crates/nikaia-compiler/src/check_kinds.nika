@@ -126,7 +126,7 @@ fn kind_names_a_value_of_the_inner(pattern: ref MatchPattern) -> bool {
 }
 
 /// `Some` for the pattern `Some(x)` and `None` for the pattern `None`, one
-/// segment each (ADR-352 D5); a path of two or more is an enum's variant.
+/// segment each (ADR-patterns-v1 D41); a path of two or more is an enum's variant.
 fn kind_some_or_none(world: ref CheckWorld, pattern: ref MatchPattern) -> String? sync {
 	match pattern {
 		MatchPattern::Tuple { path, .. } => {
@@ -386,7 +386,7 @@ impl CheckState {
 	}
 
 	/// **`NK1256`: `null` matched on a value that cannot be `null`**
-	/// (ADR-352 D3). Where the type is not known nothing is claimed.
+	/// (ADR-patterns-v1 D39). Where the type is not known nothing is claimed.
 	fn a_null_arm_on_a_plain_value(
 		ref mut self,
 		world: ref CheckWorld,
@@ -418,7 +418,7 @@ impl CheckState {
 	/// Only where both sides are certain - a number, text, a `bool`, a `char`,
 	/// or one of the program's structs or enums; a number against a `char` is
 	/// not asked. A `T?` is `NK1205`'s, and a type not known stays `?`
-	/// (ADR-291 D3).
+	/// (ADR-patterns-v1 D3).
 	fn a_pattern_of_another_type(
 		ref mut self,
 		world: ref CheckWorld,
@@ -614,8 +614,8 @@ impl CheckState {
 		return self.enums.contains_key(owner) && owner != kind
 	}
 
-	/// **`NK2704` and `NK2705`: `Some(x)` and `None` over a `T?`** (ADR-352
-	/// D5). A `T?` has no constructors: its nothing is `null`, its value the
+	/// **`NK2704` and `NK2705`: `Some(x)` and `None` over a `T?`** (ADR-patterns-v1
+	/// D41). A `T?` has no constructors: its nothing is `null`, its value the
 	/// `T` itself. Only a `T?` subject is asked, so a type of the program's
 	/// own with a variant called `Some` or `None` keeps its meaning.
 	fn a_some_or_none_over_a_nullable(
@@ -663,7 +663,7 @@ impl CheckState {
 	/// **`NK1117`: a pattern `name(…)` whose one-word name nothing declares**
 	/// (#2033). A variant's pattern names its enum, `Message::Write(text)`,
 	/// and a one-variant enum's short form, `Exit(c)`, is rewritten to that
-	/// before the check (ADR-347); a bare name binds (Part I 3.4). So
+	/// before the check (ADR-patterns-v1); a bare name binds (Part I 3.4). So
 	/// `some(_)`, `foo(_)` is no pattern of a value of a certain type, which
 	/// the backend would only refuse later. Asked where the subject's type is
 	/// certain, so a `match` on a kind keeps its `Maybe(A)` (ADR-type-kinds-v1 D4).
@@ -786,7 +786,7 @@ impl CheckState {
 			else => return,
 		}
 		// **A `match` with a `null` arm matches the `T` in its other arms**
-		// (ADR-352 D1): the nothing has its arm, so a variant says enough.
+		// (ADR-patterns-v1 D37): the nothing has its arm, so a variant says enough.
 		if shapes_has_a_null_arm(arms) {
 			return
 		}

@@ -1,5 +1,5 @@
 //! A field in a struct pattern takes a pattern
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md) D25, #573): `x: 0`
+//! ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D25, #573): `x: 0`
 //! tests the field, `x: px` binds it to `px`, `center: Point { x, .. }` reaches
 //! inside, and `x` alone is `x: x`.
 //!

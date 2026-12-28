@@ -1,4 +1,4 @@
-// ADR-352 D1 per position, #902: a variant's value narrows as a tuple's
+// ADR-patterns-v1 D37 per position, #902: a variant's value narrows as a tuple's
 // position and a struct's field do - a bare name at a `T?` value is the `T`
 // once an earlier arm of the same variant took `null` there and everything
 // else.

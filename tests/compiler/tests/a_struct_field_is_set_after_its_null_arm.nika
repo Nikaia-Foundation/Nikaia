@@ -1,4 +1,4 @@
-// ADR-352 D1 per position, #886: a struct's field narrows as a tuple's
+// ADR-patterns-v1 D37 per position, #886: a struct's field narrows as a tuple's
 // position does - a bare name at a `T?` field is the `T` once an earlier arm
 // took `null` there and everything else.
 enum Color { Red, Blue }

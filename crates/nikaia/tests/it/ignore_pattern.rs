@@ -1,5 +1,5 @@
 //! `_` is the ignore pattern
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md)).
+//! ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)).
 //!
 //! `_` existed in one place, a `match` arm. Everywhere else a value arrived it
 //! had to be given a name whether or not the body wanted it — a tuple's second

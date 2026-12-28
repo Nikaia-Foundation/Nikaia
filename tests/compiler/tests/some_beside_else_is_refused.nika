@@ -1,4 +1,4 @@
-// #825, ADR-352 D5: `Some(x)` beside `else` was accepted as an unknown variant.
+// #825, ADR-patterns-v1 D41: `Some(x)` beside `else` was accepted as an unknown variant.
 fn pick(o: i64?) -> i64 {
     return match o {
         Some(x) => x + 1,
