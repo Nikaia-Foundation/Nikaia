@@ -380,14 +380,14 @@ pub fn sv_alg_model_holds(dimacs: &str, model: &[bool]) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn sv_alg_dimacs(atoms: u32, clauses: &[Vec<u32>]) -> String {
-    let mut lines: Vec<String> = nikaia_std::block::List::from_array_in([format!("p cnf {} {}", atoms, clauses.len() as i64)], nikaia_std::block::place::Block);
+    let mut lines: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::__nikaia_sized_format!([__nikaia_f0 = atoms, __nikaia_f1 = clauses.len() as i64] 47, "p cnf {} {}", __nikaia_f0, __nikaia_f1)], nikaia_std::block::place::Block);
     for clause in clauses.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         words.reserve_in(clause.iter().size_hint().0, nikaia_std::block::place::Block); for l in clause.iter() {
             let l = *l;
             let v = (unsafe { nikaia_std::proven::add::<u32>(l / 2u32, 1u32) }) as i64;
-            words.push_in(if l % 2u32 == 1u32 { format!("{}", unsafe { nikaia_std::proven::neg::<i64>(v) }) } else { format!("{}", v) }, nikaia_std::block::place::Block);
+            words.push_in(if l % 2u32 == 1u32 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::neg::<i64>(v) }] 20, "{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v] 20, "{}", __nikaia_f0) }, nikaia_std::block::place::Block);
         }
         words.push_in(String::from("0"), nikaia_std::block::place::Turn);
         lines.push_in(nikaia_std::block::Text::from(words.join(" ")), nikaia_std::block::place::Block);

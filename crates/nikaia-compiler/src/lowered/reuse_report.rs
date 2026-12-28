@@ -32,7 +32,7 @@ impl ReuseWalk {
     pub(crate) fn said(&mut self, at: i64, owner: &str, reused: bool, what: &str) {
         let line = self.line(at);
         let kind = if reused { "reused" } else { "new" };
-        self.lines.push(ReuseLine { line, reused, text: format!("{}:{}: in {}, {}: {}\n", self.path, line, owner, kind, what) });
+        self.lines.push(ReuseLine { line, reused, text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.path, __nikaia_f1 = line, __nikaia_f2 = owner, __nikaia_f3 = kind, __nikaia_f4 = what] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}:{}: in {}, {}: {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4) });
     }
 }
 
@@ -77,7 +77,7 @@ pub(crate) fn reuse_item(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
                 None => String::from("new"),
                 Some(name) => view.text(name),
             };
-            let owner = if of == "" { nikaia_std::block::Text::from(named.to_string()) } else { format!("{}::{}", of, named) };
+            let owner = if of == "" { nikaia_std::block::Text::from(named.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) };
             let never = if of != "" { "a method has no version that works in what it is handed" } else if !generics.is_empty() { "a generic function has no version that works in what it is handed" } else if !config.is_empty() || spread.is_some() { "a function with options has no version that works in what it is handed" } else { "" };
             let key = if never == "" { nikaia_std::block::Text::from(named.to_string()) } else { String::from("") };
             let around = ReuseBody { owner, key, never };
@@ -111,37 +111,29 @@ pub(crate) fn reuse_body(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
                 };
                 for at in rebuild_own_parts(view, &tree, func) {
                     let part = match given.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    reuse_box(walk, view, ledger, facts, around, args, &arms, &tree, &part, start);
+                    let node = node_key(&part);
+                    reuse_box(walk, view, ledger, facts, around, args, &arms, &tree, &part, node, start);
                 }
             },
             Expr::StructLit { name, fields, .. } => {
                 let name = *name;
                 let tree = view.text(name);
-                let own = reuse_own_fields(view, &tree);
+                let own = rebuild_own_fields(view, &tree);
                 for field in fields.iter() {
-                    let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let value: &Expr = match &field.value {
+                        None => expr,
+                        Some(given) => given,
+                    };
                     let none = matches!(value, Expr::LitNull(_));
-                    if own.contains(nikaia_std::index::as_text(&(view.text(field.name)))) && !none { reuse_box(walk, view, ledger, facts, around, args, &arms, &tree, value, start); }
+                    if nikaia_std::list::contains(&own, &view.text(field.name)) && !none {
+                        let node = field_key(expr, fields, field);
+                        reuse_box(walk, view, ledger, facts, around, args, &arms, &tree, value, node, start);
+                    }
                 }
             },
             _ => { },
         }
     }
-}
-
-pub(crate) fn reuse_own_fields(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, named: &str) -> collections::BTreeSet<String> {
-    let mut own: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for item in view.items.iter() {
-        match &item.node {
-            Item::Struct { name, fields, .. } => {
-                let name = *name;
-                if view.text(name) != named { continue; }
-                for field in fields.iter() { if view.text(field.ty.name) == named && !field.ty.is_view && !field.ty.is_tuple { own.insert(view.text(field.name)); } }
-            },
-            _ => { },
-        }
-    }
-    own
 }
 
 pub(crate) fn reuse_call(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, around: &ReuseBody, arms: &[&MatchArm], expr: &Expr) {
@@ -149,26 +141,34 @@ pub(crate) fn reuse_call(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
     let note = match facts.reuse_notes.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return };
     if facts.tree_takes.contains_key(&node) || reuse_a_part(view, arms, expr) { return; }
     if !facts.owned_args.contains(&node) && !note.taken {
-        let read = if note.read >= 0 { format!(" at line {}", walk.line(note.read)) } else { String::from("") };
-        walk.said(note.at, &around.owner, false, &format!("`{}` makes a new result, {}{}", note.key, note.why, read));
+        let read = if note.read >= 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.line(note.read)] 29, " at line {}", __nikaia_f0) } else { String::from("") };
+        walk.said(note.at, &around.owner, false, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = note.key, __nikaia_f1 = note.why, __nikaia_f2 = read] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` makes a new result, {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         return;
     }
     if note.larger {
-        walk.said(note.at, &around.owner, false, &format!("`{}` makes a new result, its elements are larger than those of {}", note.key, note.whose));
+        walk.said(note.at, &around.owner, false, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = note.key, __nikaia_f1 = note.whose] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` makes a new result, its elements are larger than those of {}", __nikaia_f0, __nikaia_f1));
         return;
     }
     let sized = if note.r#unsized { ", where an element is not larger" } else { "" };
-    walk.said(note.at, &around.owner, true, &format!("`{}` works in the memory of {}{}", note.key, note.whose, sized));
+    walk.said(note.at, &around.owner, true, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = note.key, __nikaia_f1 = note.whose, __nikaia_f2 = sized] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` works in the memory of {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
 }
 
 #[inline(always)]
 pub(crate) fn reuse_a_part(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[&MatchArm], expr: &Expr) -> bool {
+    let base = match expr {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); copy_run_variable(view.words, base) },
+        _ => String::from(""),
+    };
     let named = copy_run_variable(view.words, expr);
-    if named == "" { return false; }
+    if named == "" && base == "" { return false; }
     for arm in arms.iter() {
         let arm = *arm;
         let parts = match &arm.pattern {
             MatchPattern::Tuple { parts, .. } => parts,
+            MatchPattern::Path(one) => {
+                if base != "" && one.len() == 1 && view.text(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }) == base { return true; }
+                continue;
+            },
             _ => continue,
         };
         for part in parts.iter() {
@@ -183,8 +183,7 @@ pub(crate) fn reuse_a_part(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_,
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn reuse_box(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], arms: &[&MatchArm], tree: &str, value: &Expr, start: i64) {
-    let node = node_key(value);
+pub(crate) fn reuse_box(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], arms: &[&MatchArm], tree: &str, value: &Expr, node: i64, start: i64) {
     let span = parsed_span_of(view.spans, id_of(value));
     let at = match span {
         None => start,
@@ -192,37 +191,42 @@ pub(crate) fn reuse_box(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_, 
     };
     if facts.boxes_kept.contains(&node) {
         let whose = copy_run_variable(view.words, value);
-        let what = if whose == "" { String::from("the box it was in") } else { format!("the box of `{}`", whose) };
+        let what = if whose == "" { String::from("the box it was in") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whose] 13 + nikaia_std::block::room(__nikaia_f0), "the box of `{}`", __nikaia_f0) };
         walk.said(at, &around.owner, true, &what);
         return;
     }
     for arm in arms.iter() {
         let arm = *arm;
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(&arm.body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { node_key(one) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(&arm.body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { node_key(one) == node_key(value) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let slot = nikaia_std::index::or(facts.tree_slots.get(&node), || -1);
         if slot >= 0 {
-            walk.said(at, &around.owner, true, &reuse_part_named(view, arm, slot));
+            walk.said(at, &around.owner, true, &reuse_part_named(view, arm, tree, slot));
             return;
         }
         let why = nikaia_std::index::or(facts.reuse_arms.get(&node_key(&arm.body)), || "");
         if why != "" {
-            walk.said(at, &around.owner, false, &format!("a box for `{}`, {}", tree, why));
+            walk.said(at, &around.owner, false, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tree, __nikaia_f1 = why] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "a box for `{}`, {}", __nikaia_f0, __nikaia_f1));
             return;
         }
     }
     let why = reuse_never(view, ledger, facts, around, args, tree);
-    walk.said(at, &around.owner, false, &format!("a box for `{}`, {}", tree, why));
+    walk.said(at, &around.owner, false, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tree, __nikaia_f1 = why] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "a box for `{}`, {}", __nikaia_f0, __nikaia_f1));
 }
 
-pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arm: &MatchArm, slot: i64) -> String {
-    let unnamed = format!("the box of part {} of the pattern", slot.wrapping_add(1));
+pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arm: &MatchArm, tree: &str, slot: i64) -> String {
+    let unnamed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slot.wrapping_add(1)] 51, "the box of part {} of the pattern", __nikaia_f0);
     let parts = match &arm.pattern {
         MatchPattern::Tuple { parts, .. } => parts,
+        MatchPattern::Path(one) => {
+            let own = rebuild_own_fields(view, tree);
+            let field = match own.get::<usize>(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return unnamed };
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return unnamed }), __nikaia_f1 = field] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the box of `{}.{}`", __nikaia_f0, __nikaia_f1);
+        },
         _ => return unnamed,
     };
     let part = match parts.get::<usize>(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return unnamed };
     match part {
-        MatchPattern::Path(one) => { if one.len() == 1 { return format!("the box of `{}`", view.text(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return unnamed })); } },
+        MatchPattern::Path(one) => { if one.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(match one.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return unnamed })] 13 + nikaia_std::block::room(__nikaia_f0), "the box of `{}`", __nikaia_f0); } },
         _ => { },
     }
     unnamed
@@ -232,13 +236,13 @@ pub(crate) fn reuse_part_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn reuse_never(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, facts: &CheckFacts, around: &ReuseBody, args: &[FnArg], tree: &str) -> String {
     let mut handed: String = String::from("");
     for arg in args.iter() { if handed == "" && view.text(arg.ty.name) == tree { handed = view.text(arg.name); } }
-    if handed == "" { return format!("no `{}` is handed in", tree); }
+    if handed == "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tree] 18 + nikaia_std::block::room(__nikaia_f0), "no `{}` is handed in", __nikaia_f0); }
     if around.never != "" { return nikaia_std::block::Text::from(around.never.to_string()); }
     let contract = match ledger.functions.get(nikaia_std::index::as_text(&around.key)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("the function has no contract") };
-    if contract.rebuilds.is_empty() || !rebuilds_a_tree(contract) { return String::from("only an enum taken apart by one `match` is rebuilt in its own boxes"); }
+    if contract.rebuilds.is_empty() || !rebuilds_a_tree(contract) { return String::from("only a tree taken apart by one `match` is rebuilt in its own boxes"); }
     if !contract.sync_claim.is_sync() { return String::from("the function may pause"); }
-    if rebuilds_parameter(contract) == "" { return if nikaia_std::list::contains(&contract.keeps, unsafe { nikaia_std::proven::read(&contract.rebuilds, (0) as usize) }) { format!("a part of `{}` goes into the result as it is", handed) } else { format!("`{}` is not only read here", handed) }; }
-    if !facts.owned_calls.contains(nikaia_std::index::as_text(&around.key)) { return format!("no call in this file hands `{}` over", handed); }
+    if rebuilds_parameter(contract) == "" { return if nikaia_std::list::contains(&contract.keeps, unsafe { nikaia_std::proven::read(&contract.rebuilds, (0) as usize) }) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handed] 42 + nikaia_std::block::room(__nikaia_f0), "a part of `{}` goes into the result as it is", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handed] 24 + nikaia_std::block::room(__nikaia_f0), "`{}` is not only read here", __nikaia_f0) }; }
+    if !facts.owned_calls.contains(nikaia_std::index::as_text(&around.key)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handed] 34 + nikaia_std::block::room(__nikaia_f0), "no call in this file hands `{}` over", __nikaia_f0); }
     String::from("the arm takes no box apart")
 }
 
@@ -275,14 +279,14 @@ pub(crate) fn reuse_list(walk: &mut ReuseWalk, view: &ParsedView<'_, '_, '_, '_,
     if at < 0 { return; }
     let mut list: String = String::from("");
     for arg in args.iter() { if list == "" && view.text(arg.ty.name) == "Vec" { list = view.text(arg.name); } }
-    let mut why = if list == "" { String::from("no list is handed in") } else if around.never != "" { nikaia_std::block::Text::from(around.never.to_string()) } else { format!("the body is not one walk over `{}` that makes one element for each", list) };
+    let mut why = if list == "" { String::from("no list is handed in") } else if around.never != "" { nikaia_std::block::Text::from(around.never.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 64 + nikaia_std::block::room(__nikaia_f0), "the body is not one walk over `{}` that makes one element for each", __nikaia_f0) };
     match ledger.functions.get(nikaia_std::index::as_text(&around.key)) {
         None => { },
         Some(contract) => { if !contract.rebuilds.is_empty() {
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.reuse_notes.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |note| { note.key == around.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
-            why = format!("no call in this file hands `{}` over", *unsafe { nikaia_std::proven::read(&contract.rebuilds, (0) as usize) });
+            why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&contract.rebuilds, (0) as usize) }] 34 + nikaia_std::block::room(__nikaia_f0), "no call in this file hands `{}` over", __nikaia_f0);
         } },
     }
-    walk.said(at, &around.owner, false, &format!("a list, {}", why));
+    walk.said(at, &around.owner, false, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 8 + nikaia_std::block::room(__nikaia_f0), "a list, {}", __nikaia_f0));
 }
 

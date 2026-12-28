@@ -632,7 +632,16 @@ fn text_made_in_place_is_lent_to_a_pattern() {
              return rest.len() + head.len() + line.split(f\"{n};\").count()\n\
          }\n",
     );
-    assert!(emitted.contains("strip_prefix(&*format!("), "{emitted}");
-    assert!(emitted.contains("strip_suffix(&*format!("), "{emitted}");
-    assert!(emitted.contains("split(&*format!("), "{emitted}");
+    assert!(
+        emitted.contains("strip_prefix(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("strip_suffix(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("split(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
 }

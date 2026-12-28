@@ -1,0 +1,36 @@
+// An `f"…"` appended to a text that one of its holes reads, by its name or
+// through a view of it, is made before the text is lent (#4772): writing it
+// straight into the text would read and change that at once.
+
+struct Page {
+	text: String,
+	title: String,
+}
+
+fn wrap(mut out: String, k: String) {
+	let v = out.trim()
+	out.push_str(f"<{v}{k}>")
+}
+
+fn main() throws {
+	let mut s = "a b"
+	s.push_str(" c ")
+	let v = s.trim()
+	s.push_str(f"<{v}>")
+	println(s)
+	let w = s.trim()
+	s += f"[{w}|{1}]"
+	println(s)
+	s += f"({s.bytes.len()})"
+	wrap(s, "k")
+	println(s)
+	let mut page = Page { text: " x ", title: "t" }
+	let shown = page.text.trim()
+	page.text += f"{shown}{page.title}"
+	page.text.push_str(f"{page.title}{page.text}")
+	println(page.text)
+	let mut lines: Vec[String] = ["one"]
+	lines[0] += f"{page.title}{1}"
+	lines[0].push_str(f"{2}{0.5}")
+	println(lines[0])
+}

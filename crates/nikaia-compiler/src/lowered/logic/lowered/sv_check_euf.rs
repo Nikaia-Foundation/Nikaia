@@ -342,14 +342,14 @@ pub(crate) fn sv_euf_close(atoms: &[SvAtom], apps: &[SvApp], index: &mut SvEufIn
 }
 
 pub(crate) fn sv_check_euf(atoms: &[SvAtom], apps: &[SvApp], index: &mut SvEufIndex, columns: u32, lits: &[u32]) -> String {
-    if index.top_col >= columns as i64 { return format!("application column {} does not exist", index.top_col); }
-    if index.top_arg >= columns as i64 { return format!("argument column {} does not exist", index.top_arg); }
+    if index.top_col >= columns as i64 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index.top_col] 54, "application column {} does not exist", __nikaia_f0); }
+    if index.top_arg >= columns as i64 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index.top_arg] 51, "argument column {} does not exist", __nikaia_f0); }
     let width = index.root.len() as i64;
     for l in lits.iter() {
         let l = *l;
         match sv_euf_sides(atoms, (l / 2u32) as i64) {
             None => { },
-            Some((x, y)) => { if (x as i64) >= width || (y as i64) >= width { return format!("equality column {} or {} does not exist", x, y); } },
+            Some((x, y)) => { if (x as i64) >= width || (y as i64) >= width { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x, __nikaia_f1 = y] 75, "equality column {} or {} does not exist", __nikaia_f0, __nikaia_f1); } },
         }
     }
     let mut adds: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -537,7 +537,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let clauses = nikaia_std::block::List::from_array_in([vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(4u32, false)], vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(2u32, false)], vec![sv_lit(1u32, true), sv_lit(0u32, true), sv_lit(3u32, false)], vec![sv_lit(1u32, true), sv_lit(4u32, false)]], nikaia_std::block::place::Block);
     out.reserve_in(clauses.iter().size_hint().0, nikaia_std::block::place::Block); for c in clauses.iter() {
         let why = sv_check_euf(&atoms, &apps, &mut index, 6u32, c);
-        out.push_in(format!("{} {}", if why == "" { "holds" } else { "refused" }, index.held.len() as i64), nikaia_std::block::place::Block);
+        out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = if why == "" { "holds" } else { "refused" }, __nikaia_f1 = index.held.len() as i64] 21 + nikaia_std::block::room(__nikaia_f0), "{} {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
     }
     match (&(nikaia_std::block::Text::from(out.join(", "))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "holds 1, holds 2, holds 2, refused 1") { nikaia_std::abort::assertion_failed("assert(out.join(\", \") == \"holds 1, holds 2, holds 2, refused 1\")", None, &[("out.join(\", \")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())

@@ -42,8 +42,8 @@ pub(crate) fn sv_check_test_units(atoms: Vec<SvAtom>, columns: u32) -> SvQuery {
 
 pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> String {
     let v = sv_check(query, &log.steps);
-    if v.ok { return format!("{}: accepted ({} steps)\n", name, log.steps.len() as i64); }
-    format!("{}: rejected at step {}: {}\n", name, v.step, v.reason)
+    if v.ok { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = log.steps.len() as i64] 41 + nikaia_std::block::room(__nikaia_f0), "{}: accepted ({} steps)\n", __nikaia_f0, __nikaia_f1); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = v.step, __nikaia_f2 = v.reason] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}: rejected at step {}: {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

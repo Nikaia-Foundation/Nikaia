@@ -239,10 +239,10 @@ pub(crate) fn emit_zeroed_list(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_,
     let bs = zero_bytes(value);
     let placed = if place == "" { "nikaia_std::block::place::Outside" } else { place };
     let pattern = zero_struct(world, value, &bs);
-    if pattern.is_some() { return Some(format!("nikaia_std::block::zeroed_list!({}, {}, {}, {})", value, count, placed, nikaia_std::index::or(pattern.as_deref(), || ""))); }
+    if pattern.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value, __nikaia_f1 = count, __nikaia_f2 = placed, __nikaia_f3 = nikaia_std::index::or(pattern.as_deref(), || "")] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "nikaia_std::block::zeroed_list!({}, {}, {}, {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
     if zero_space(&bs, zero_part(value, &bs, 0)) != bs.len() as i64 { return None; }
-    if place == "" { return Some(format!("nikaia_std::block::List::zeroed({}, {})", value, count)); }
-    Some(format!("nikaia_std::block::List::zeroed_in({}, {}, {})", value, count, place))
+    if place == "" { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value, __nikaia_f1 = count] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::block::List::zeroed({}, {})", __nikaia_f0, __nikaia_f1)); }
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value, __nikaia_f1 = count, __nikaia_f2 = place] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "nikaia_std::block::List::zeroed_in({}, {}, {})", __nikaia_f0, __nikaia_f1, __nikaia_f2))
 }
 
 pub(crate) fn zero_bytes(text: &str) -> Vec<i64> {
@@ -315,11 +315,11 @@ pub(crate) fn zero_parts_until(text: &str, bs: &[i64], at: i64, close: i64) -> i
 pub(crate) fn zero_literal(word: &str) -> bool {
     let mut core = nikaia_std::block::Text::from(word.to_string());
     let radix = nikaia_std::index::or_maybe(word.strip_prefix("0x"), || nikaia_std::index::or_maybe(word.strip_prefix("0o"), || word.strip_prefix("0b")));
-    if radix.is_some() { core = format!("0{}", nikaia_std::index::or(radix, || "")); } else {
+    if radix.is_some() { core = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(radix, || "")] 1 + nikaia_std::block::room(__nikaia_f0), "0{}", __nikaia_f0); } else {
         for suffix in ["i8", "i16", "i32", "i64", "i128", "isize", "u8", "u16", "u32", "u64", "u128", "usize", "f32", "f64"] {
             let bare = word.strip_suffix(::core::convert::AsRef::<str>::as_ref(suffix));
             if bare.is_some() {
-                core = format!("{}", nikaia_std::index::or(bare, || ""));
+                core = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(bare, || "")] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 break;
             }
         }
@@ -357,7 +357,7 @@ pub(crate) fn zero_struct(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>,
         if zero_at(bs, end) == 44 { i = zero_space(bs, unsafe { nikaia_std::proven::add::<i64>(end, 1) }); } else if zero_at(bs, end) == 125 { i = end; } else { return None; }
     }
     if unsafe { nikaia_std::proven::add::<i64>(i, 1) } != bs.len() as i64 { return None; }
-    Some(format!("{} {{ {} }}", name, nikaia_std::block::Text::from(fields.join(", "))))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(fields.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1))
 }
 
 pub(crate) fn zero_declared_plain(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {

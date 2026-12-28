@@ -21,9 +21,9 @@ measured again: their figures are of 2026-12-23.
 | nqueens (13) | lists shared between branches | c0f153f7d4 | 10,549,331,223 / 44,304,008 / 191,152 | 4,837,318,238 / 4,675,089 / 161,236 | 4,612,099,349 / – / 97,876 | – ¹ |
 | rbtree (200000) | persistent tree updated in place | c0f153f7d4 | 714,758,222 / 3,160,128 / 7,604 | 271,214,625 / 200,006 / 11,500 | 268,093,358 / – / 11,220 ³ | – ¹ |
 | rbtree-ck (4000) | old versions kept (sharing) | c0f153f7d4 | 237,839,055 / 1,639,497 / 51,716 | 26,544,984 / 91,383 / 3,124 | 6,908,891 / – / 11,276 ³ | – ¹ |
-| wordfreq (1000000) | many small strings, hash map | c0f153f7d4 | 699,306,543 / 1,000,024 / 5,024 | 578,607,431 / 50,022 / 6,064 | | |
+| wordfreq (1000000) | many small strings, hash map | c0f153f7d4; Nikaia 6acd81d277 | 661,393,921 / 1,000,023 / 13,084 ³ | 578,607,431 / 50,022 / 6,064 | | |
 | buffers (2000) | large lists that grow and are dropped | c0f153f7d4 | 2,937,826,656 / 53,066 / 2,624 | 2,354,784,314 / 23 / 2,748 | | |
-| tasks (1000000) | values made in parallel tasks, sent back | c0f153f7d4; Nikaia 0944923223 ² | 815,907,600 / ² / 12,976 ³ | 873,514,313 / 1,001,265 / 22,320 | | |
+| tasks (1000000) | values made in parallel tasks, sent back | c0f153f7d4; Nikaia 6acd81d277 ² | 641,512,644 / ² / 13,084 ³ | 873,514,313 / 1,001,265 / 22,320 | | |
 
 **allocs**: Nikaia: `mem::allocations()` of the main thread at exit (its
 small-block allocator, `crates/unsafe/task-block`, is inlined, so callgrind
@@ -37,12 +37,12 @@ a copy of the tree at each insert. Their figures are left out until a port is
 shown to keep its values unique.
 
 ² tasks does not build on c0f153f7d4: the compiler refuses its `par_iter` with
-an internal error (#6055). The Nikaia figures are of 2026-12-23, by the
-compiler of 0944923223 with the same program. tasks allocates in the worker threads,
-which `mem::allocations()` of the main thread does not count (1,074). callgrind
-counted 1,001,134 `__rust_alloc` and 999,966 `__rust_realloc` calls in the
-workers: one allocation per label, as in Rust, and one growth per label (see
-below).
+an internal error (#6055). The Nikaia figures of tasks and wordfreq are of
+2026-12-28, by the compiler of 6acd81d277. tasks allocates in the worker threads,
+which `mem::allocations()` of the main thread does not count. callgrind counts
+1,001,096 allocations and fewer than 100 `__rust_realloc` calls: one allocation
+per label, as in Rust, since an f-string of texts and numbers is made at its
+size (#4772; before, 999,966 `__rust_realloc` calls and 815,907,600 Ir).
 
 ³ Probably too high. Linux carries the peak of the process that starts a program
 over into its `ru_maxrss`, and nearly every small program measured that day read
@@ -55,9 +55,8 @@ otherwise. Whether Koka and Lean ran to the end was not recorded.
 ## Where Nikaia stands
 
 Nikaia needs fewer instructions than the Rust version in binarytrees (6.2 times
-fewer than `Box` trees), cfold (1.5 times fewer) and, in the count of
-2026-12-23, tasks. Its peak is lower in binarytrees, rbtree, wordfreq and
-buffers.
+fewer than `Box` trees), cfold (1.5 times fewer) and tasks (1.4 times
+fewer). Its peak is lower in binarytrees, rbtree and buffers.
 
 ### Behind because the program writes a copy
 
@@ -91,8 +90,6 @@ allocations on 2026-12-23.
 * buffers: a list that grows past a page in a task block is copied whole at
   every growth (#4771). `memcpy` takes 673,190,208 Ir, more than the whole
   distance to Rust.
-* tasks: the text of an f-string is not sized ahead, so each label grows once
-  (#4772). It is ahead of Rust in instructions all the same.
 
 ## Method
 

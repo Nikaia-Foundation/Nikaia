@@ -29,7 +29,7 @@ pub(crate) fn nearest_name(name: &str, among: &[String]) -> Option<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn with_article(what: &str) -> String { format!("{} {}", article(what), what) }
+pub(crate) fn with_article(what: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article(what), __nikaia_f1 = what] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -59,16 +59,16 @@ pub fn article(what: &str) -> String {
 }
 
 pub fn counted(n: i64, what: &str) -> String {
-    if n == 1 { return format!("1 {}", what); }
-    format!("{} {}s", n, what)
+    if n == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 2 + nikaia_std::block::room(__nikaia_f0), "1 {}", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = what] 22 + nikaia_std::block::room(__nikaia_f1), "{} {}s", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn names_listed(names: &[String]) -> String {
     if names.is_empty() { return String::from("no fields"); }
-    if names.len() == 1 { return format!("`{}`", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }); }
+    if names.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&names, (0) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0); }
     let mut rest: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for k in 0..unsafe { nikaia_std::proven::sub::<i64>(names.len() as i64, 1) } { rest.push_in(format!("`{}`", *unsafe { nikaia_std::proven::read(&names, (k) as usize) }), nikaia_std::block::place::Block); }
-    format!("{} and `{}`", nikaia_std::block::Text::from(rest.join(", ")), *unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) })
+    for k in 0..unsafe { nikaia_std::proven::sub::<i64>(names.len() as i64, 1) } { rest.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&names, (k) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(rest.join(", ")), __nikaia_f1 = *unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) }] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} and `{}`", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn brace_groups(text: &str) -> Vec<String> {
@@ -151,7 +151,7 @@ pub(crate) fn not_promised_note(callee: &str) -> String {
         package = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
         function = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).to_string());
     } ::core::mem::drop(parts);
-    format!("`{}` is `{}`'s, and its source doesn't say `sync`. That its body doesn't pause today is not a promise another package can rely on: write `sync` after the result of `{}` in `{}` to make it.", callee, package, function, package)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = package, __nikaia_f2 = function, __nikaia_f3 = package] 180 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is `{}`'s, and its source doesn't say `sync`. That its body doesn't pause today is not a promise another package can rely on: write `sync` after the result of `{}` in `{}` to make it.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 pub(crate) fn is_a_lookup(key: &str) -> bool {
@@ -160,8 +160,8 @@ pub(crate) fn is_a_lookup(key: &str) -> bool {
 }
 
 pub(crate) fn boxed_member(owner: &str, at: i64, field: &str) -> String {
-    if at >= 0 { return format!("{}#{}", owner, at); }
-    if !field.is_empty() { return format!("{}.{}", owner, field); }
+    if at >= 0 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1); }
+    if !field.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1); }
     nikaia_std::block::Text::from(owner.to_string())
 }
 

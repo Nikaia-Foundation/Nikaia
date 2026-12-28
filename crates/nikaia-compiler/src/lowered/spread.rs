@@ -57,9 +57,9 @@ pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar:
     }
     let word = intern("@spread");
     let mut parts: Vec<winnow_grammar::Symbol> = vec![];
-    for i in 0..wide { parts.push(intern(&format!("{}", i))); }
+    for i in 0..wide { parts.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 20, "{}", __nikaia_f0))); }
     let mut names: Vec<winnow_grammar::Symbol> = vec![];
-    for i in 0..named { names.push(intern(&format!("__spread{}", i))); }
+    for i in 0..named { names.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 28, "__spread{}", __nikaia_f0))); }
     let mut lazy: Vec<winnow_grammar::Symbol> = vec![];
     lazy.reserve(LAZY_STEPS.iter().size_hint().0); for step in LAZY_STEPS.iter() { lazy.push(intern(step)); }
     SpreadPlan { word, widths, parts, names, choices, lazy }

@@ -136,7 +136,7 @@ pub(crate) fn untracked_in(body: &Block, readers: &collections::BTreeSet<String>
         let list = match std_list_bound(&unsafe { nikaia_std::proven::read(&body.stmts, (k) as usize) }.node, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut again = false;
         for j in 0..body.stmts.len() as i64 { if j != k && rebinds_in_statement(&unsafe { nikaia_std::proven::read(&body.stmts, (j) as usize) }.node, &list, words) { again = true; } }
-        if !again { extra.insert(format!("{}.push", list)); }
+        if !again { extra.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 5 + nikaia_std::block::room(__nikaia_f0), "{}.push", __nikaia_f0)); }
     }
     let mut found = tally();
     tally_block(body, &Ask::Untracked(extra), readers, false, words, &mut found);
@@ -441,14 +441,14 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
                 if deferred { add_variable(receiver, words, &mut tally.names); }
                 let on = nikaia_std::index::or(variable_text(receiver, words), || "".into());
                 let name = words.resolve(method);
-                let on_key = format!("{}.{}", on, name);
-                let bare = format!(".{}", name);
+                let on_key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+                let bare = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
                 if deferred || !readers.contains(nikaia_std::index::as_text(&bare)) && !extra.contains(nikaia_std::index::as_text(&bare)) && (on == "" || !readers.contains(nikaia_std::index::as_text(&on_key)) && !extra.contains(nikaia_std::index::as_text(&on_key))) { add_variables(args, words, &mut tally.names); }
             },
             Expr::SafeMethod { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if deferred { add_variable(receiver, words, &mut tally.names); }
-                let bare = format!(".{}", words.resolve(method));
+                let bare = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
                 if deferred || !readers.contains(nikaia_std::index::as_text(&bare)) && !extra.contains(nikaia_std::index::as_text(&bare)) { add_variables(args, words, &mut tally.names); }
             },
             Expr::Call { func, args, .. } => {

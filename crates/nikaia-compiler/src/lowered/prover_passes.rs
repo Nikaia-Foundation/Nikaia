@@ -149,7 +149,7 @@ pub(crate) fn published_contracts(walk: &ProverWalk) -> collections::BTreeMap<St
         let mut entry = nikaia_std::index::or(published.remove(nikaia_std::index::as_text(&function)), || Published::nothing());
         for claim in pre.claims.iter() {
             entry.requires.push(ledger_term_text(&walk.arena, claim.term));
-            entry.from.push(format!("assert({})", claim.written));
+            entry.from.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim.written] 8 + nikaia_std::block::room(__nikaia_f0), "assert({})", __nikaia_f0));
         }
         published.insert(nikaia_std::block::Text::from(function.to_string()), entry);
     }
@@ -164,7 +164,7 @@ pub(crate) fn published_contracts(walk: &ProverWalk) -> collections::BTreeMap<St
     for (function, entry) in published.iter() {
         let mut full = entry.clone();
         let posts = nikaia_std::index::or(standing_posts(&walk.state.postconditions, function), || vec![].into());
-        for post in posts.iter() { full.from.push(format!("assert({})", post.written)); }
+        for post in posts.iter() { full.from.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = post.written] 8 + nikaia_std::block::room(__nikaia_f0), "assert({})", __nikaia_f0)); }
         let exits = nikaia_std::index::or(match *nikaia_std::index::get(&walk.state.summaries, function) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

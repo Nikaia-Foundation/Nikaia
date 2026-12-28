@@ -8,6 +8,6 @@ pub fn an(ty: &str) -> String {
     let spelled = two.len() > 1 && (*unsafe { nikaia_std::proven::read(&two, (1) as usize) }).is_ascii_digit();
     let vowel_sound = if two.is_empty() { false } else if spelled { "aefhilmnorsx".contains((*unsafe { nikaia_std::proven::read(&two, (0) as usize) }).to_ascii_lowercase()) } else { "aeio".contains((*unsafe { nikaia_std::proven::read(&two, (0) as usize) }).to_ascii_lowercase()) };
     let article = if vowel_sound { "an" } else { "a" };
-    format!("{} `{}`", article, ty)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = ty] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} `{}`", __nikaia_f0, __nikaia_f1)
 }
 

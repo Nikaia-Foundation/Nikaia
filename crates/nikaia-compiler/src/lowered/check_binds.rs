@@ -140,7 +140,7 @@ impl CheckState {
     pub(crate) fn nested_pattern_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, top: &[Ty], shape: &[i64], count: i64, site: &str, span: &Span) -> Vec<Ty> {
         let mut out: Vec<Ty> = vec![];
         if shape.len() == 1 && *unsafe { nikaia_std::proven::read(&shape, (0) as usize) } == -1 {
-            self.findings.push(check_refusal("NK1259", span, format!("{} can't take a variant apart.", site), vec![String::from("A variant may not be the one the value holds, and a binding has no other branch to go to.")], Some(String::from("Take the value apart with a `match`, which has an arm for each case."))));
+            self.findings.push(check_refusal("NK1259", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site] 28 + nikaia_std::block::room(__nikaia_f0), "{} can't take a variant apart.", __nikaia_f0), vec![String::from("A variant may not be the one the value holds, and a binding has no other branch to go to.")], Some(String::from("Take the value apart with a `match`, which has an arm for each case."))));
             for _ in 0..count { out.push(Ty::Unknown); }
             return out;
         }

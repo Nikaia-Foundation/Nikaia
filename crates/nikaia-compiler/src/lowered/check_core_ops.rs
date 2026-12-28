@@ -9,7 +9,7 @@ pub(crate) fn check_core_ops_base(name: &str) -> String {
     let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
     if parts.is_empty() { return nikaia_std::block::Text::from(name.to_string()); }
     let last = unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) };
-    format!("{}", *unsafe { nikaia_std::proven::read(&parts, (last) as usize) })
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (last) as usize) }] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)
 }
 
 pub(crate) fn check_core_ops_a_lent_copy(ty: &Ty) -> bool {
@@ -1173,11 +1173,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     }
     if nullable && inner.is_open() && !leaves && !(inner.is_open_integer() && other.is_open_integer()) && !(!state.open_numbers_in(world, value).is_empty() && check_core_ops_kind(&other) != "") && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
         let shown = arith_shown(&written_expression(world.words, value));
-        state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
+        state.findings.push(check_refusal("NK1342", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 100 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", __nikaia_f0), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }
     if nullable && other == Ty::Tuple(vec![]) && inner != Ty::Tuple(vec![]) && !inner.is_unknown() && !inner.is_open() && !leaves && !state.jumps(world, fallback) {
         let held = inner.shown();
-        state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` hands back nothing, but the left side holds `{}`.", held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.")], Some(format!("Write a `{}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.", held))));
+        state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 73 + nikaia_std::block::room(__nikaia_f0), "The fallback of this `??` hands back nothing, but the left side holds `{}`.", __nikaia_f0), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a call that hands back nothing gives no value.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 125 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback, or one that never comes back: `return`, `throw`, `panic(…)` or a call of a `-> never` function.", __nikaia_f0))));
         return inner;
     }
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
@@ -1359,8 +1359,8 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && check_core_ops_own_type(&inner) && !state.jumps(world, fallback) {
         if check_core_ops_a_number_written(fallback) {
             let held = inner.shown();
-            state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` is a number, but the left side holds `{}`.", held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a number is not made into another type.")], Some(format!("Write a `{}` as the fallback.", held))));
-        } else if !other.is_unknown() && !check_core_ops_nullable(&other) { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { format!("The fallback of this `??` is `{}`, but the left side holds `{}`.", found, wanted) }); }
+            state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 66 + nikaia_std::block::room(__nikaia_f0), "The fallback of this `??` is a number, but the left side holds `{}`.", __nikaia_f0), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a number is not made into another type.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 27 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback.", __nikaia_f0))));
+        } else if !other.is_unknown() && !check_core_ops_nullable(&other) { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = wanted] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is `{}`, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1) }); }
     }
     if nullable && !from_a_map && !state.jumps(world, fallback) {
         let held_open = inner.is_open() && !state.open_numbers_in(world, value).is_empty();
@@ -1370,9 +1370,9 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         if check_core_ops_a_number_written(fallback) { given_kind = String::from("number"); }
         if held_kind != "" && given_kind != "" && held_kind != given_kind {
             let held = inner.shown();
-            let mut given: String = format!("`{}`", other.shown());
+            let mut given: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other.shown()] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
             if check_core_ops_a_number_written(fallback) { given = String::from("a number"); }
-            state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` is {}, but the left side holds `{}`.", given, held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5).")], Some(format!("Write a `{}` as the fallback.", held))));
+            state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = held] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is {}, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 27 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback.", __nikaia_f0))));
         }
         if held_kind == "number" && given_kind == "number" {
             let held = inner.shown();
@@ -1381,8 +1381,8 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             if written == "integer" && held_float || written == "float" && !held_float {
                 let mut given: &'static str = "an integer";
                 if written == "float" { given = "a float"; }
-                state.findings.push(check_refusal("NK1103", span, format!("The fallback of this `??` is {}, but the left side holds `{}`.", given, held), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); an integer and a float are not made into one another (Part I 2.4).")], Some(format!("Write a `{}` as the fallback.", held))));
-            } else if written == "" && !inner.is_a_view() && !other.is_a_view() { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { format!("The fallback of this `??` is `{}`, but the left side holds `{}`.", found, wanted) }); }
+                state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given, __nikaia_f1 = held] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is {}, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); an integer and a float are not made into one another (Part I 2.4).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 27 + nikaia_std::block::room(__nikaia_f0), "Write a `{}` as the fallback.", __nikaia_f0))));
+            } else if written == "" && !inner.is_a_view() && !other.is_a_view() { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = wanted] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The fallback of this `??` is `{}`, but the left side holds `{}`.", __nikaia_f0, __nikaia_f1) }); }
         }
     }
     let lends = place && state.a_coalesce_that_may_lend(world, value, &left, fallback, &other).is_some();
@@ -1430,9 +1430,9 @@ pub(crate) fn check_core_ops_a_pair_split(state: &mut CheckState, world: &CheckW
         names.push_in(if name.starts_with("__nikaia_tuple") { String::from("(…)") } else { nikaia_std::block::Text::from(name.to_string()) }, nikaia_std::block::place::Block);
     }
     let joined = nikaia_std::block::Text::from(names.join(", "));
-    let notes: Vec<String> = vec![nikaia_std::block::Text::from(format!("The place hands it one value, a `{}`, and a lambda takes what it is handed.", (*unsafe { nikaia_std::proven::read(&handed, (0) as usize) }).shown()).to_string())];
-    let help: String = format!("Take the tuple apart in the parameter, with brackets around the names: `fn(({})) {{ … }}`.", joined); #[allow(clippy::redundant_locals)] let notes = notes;
-    state.findings.push(check_refusal("NK1101", span, format!("This lambda takes {} arguments, but it is handed one tuple.", names.len() as i64), notes, Some(help)));
+    let notes: Vec<String> = vec![nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (*unsafe { nikaia_std::proven::read(&handed, (0) as usize) }).shown()] 73 + nikaia_std::block::room(__nikaia_f0), "The place hands it one value, a `{}`, and a lambda takes what it is handed.", __nikaia_f0).to_string())];
+    let help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 88 + nikaia_std::block::room(__nikaia_f0), "Take the tuple apart in the parameter, with brackets around the names: `fn(({})) {{ … }}`.", __nikaia_f0); #[allow(clippy::redundant_locals)] let notes = notes;
+    state.findings.push(check_refusal("NK1101", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names.len() as i64] 77, "This lambda takes {} arguments, but it is handed one tuple.", __nikaia_f0), notes, Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1447,7 +1447,7 @@ pub(crate) fn check_core_ops_none_named(state: &mut CheckState, declared: Option
     if handed == 0 { return; }
     let notes: Vec<String> = vec![String::from("A lambda takes the arguments it names, so `fn { … }` takes none (Part I 5.3).")];
     let help: String = if handed == 1 { String::from("Name the argument, `fn(item) { … }`, or `fn(_) { … }` where the body does not use it.") } else { String::from("Name the arguments, `fn(a, b) { … }`, or `_` for one the body does not use.") }; #[allow(clippy::redundant_locals)] let notes = notes;
-    state.findings.push(check_refusal("NK1101", span, format!("This lambda takes no arguments, but it is handed {}.", counted(handed, "argument")), notes, Some(help)));
+    state.findings.push(check_refusal("NK1101", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = counted(handed, "argument")] 50 + nikaia_std::block::room(__nikaia_f0), "This lambda takes no arguments, but it is handed {}.", __nikaia_f0), notes, Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1566,7 +1566,7 @@ pub(crate) fn check_core_ops_written_fits(state: &mut CheckState, name: &str, wr
     if place.fits(written) { return; }
     let was = written.text();
     let wanted = place.text();
-    state.findings.push(check_refusal("NK1102", span, format!("This lambda's `{}` is written `{}`, but the place it is handed to gives it `{}`.", name, was, wanted), vec![String::from("A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).")], Some(format!("Write `{}: {}`, or leave the type out and let the place say it.", name, wanted))));
+    state.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = was, __nikaia_f2 = wanted] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This lambda's `{}` is written `{}`, but the place it is handed to gives it `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}: {}`, or leave the type out and let the place say it.", __nikaia_f0, __nikaia_f1))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

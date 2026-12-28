@@ -32,12 +32,12 @@ pub fn recursion_stack_report(graph: &RecGraph, levels: &[collections::BTreeMap<
             if reason.contains("through the function value") { kept += 1; }
         }
         if class != "A" && function.pauses {
-            reason = format!("{}; pauses, so its frames are on the heap", reason);
+            reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reason] 39 + nikaia_std::block::room(__nikaia_f0), "{}; pauses, so its frames are on the heap", __nikaia_f0);
             heap += 1;
         }
         counts.insert(nikaia_std::block::Text::from(class.to_string()), nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&class)), || 0).saturating_add(1));
         let line = rec_line(&starts, function.at);
-        (*unsafe { nikaia_std::proven::slot(&mut out, (unit) as usize) }).push_str(&format!("{}:{}: {} `{}`: {}\n", path, line, class, function.key, reason));
+        (*unsafe { nikaia_std::proven::slot(&mut out, (unit) as usize) }).push_str(&nikaia_std::__nikaia_short_format!("{}:{}: {} `{}`: {}\n", path, line, class, function.key, reason));
     }
     if !out.is_empty() {
         let last = unsafe { nikaia_std::proven::sub::<i64>(out.len() as i64, 1) };
@@ -121,19 +121,19 @@ pub(crate) fn rec_row_of(rows: &[RecRow], k: i64) -> RecRow {
 pub(crate) fn rec_unknown(graph: &RecGraph, k: i64) -> (String, bool) {
     let group = match graph.group.get::<usize>(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
     let asked = match graph.functions.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
-    for call in asked.opaque.iter() { return (format!("{}", call.said), call.value); }
+    for call in asked.opaque.iter() { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call.said] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0), call.value); }
     for site in asked.sites.iter() {
         let why = graph.open.get(nikaia_std::index::as_text(&site.callee));
-        if why.is_some() { return (format!("the function value `{}`: {}", site.callee, nikaia_std::index::or(why, || "")), true); }
+        if why.is_some() { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site.callee, __nikaia_f1 = nikaia_std::index::or(why, || "")] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the function value `{}`: {}", __nikaia_f0, __nikaia_f1), true); }
     }
     for other in 0..graph.functions.len() as i64 {
         if nikaia_std::index::or(graph.group.get::<usize>(nikaia_std::count::of(other)).copied(), || -1) != group || other == k { continue; }
-        for call in unsafe { nikaia_std::proven::read(&graph.functions, (other) as usize) }.opaque.iter() { return (format!("{} (in `{}`)", call.said, unsafe { nikaia_std::proven::read(&graph.functions, (other) as usize) }.key), call.value); }
+        for call in unsafe { nikaia_std::proven::read(&graph.functions, (other) as usize) }.opaque.iter() { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call.said, __nikaia_f1 = unsafe { nikaia_std::proven::read(&graph.functions, (other) as usize) }.key] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} (in `{}`)", __nikaia_f0, __nikaia_f1), call.value); }
     }
     for p in 0..graph.places.len() as i64 {
         if nikaia_std::index::or(graph.group.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(graph.functions.len() as i64, p) })).copied(), || -1) == group {
             let why = graph.open.get(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&graph.places, (p) as usize) })));
-            if why.is_some() { return (format!("the function value `{}`: {}", *unsafe { nikaia_std::proven::read(&graph.places, (p) as usize) }, nikaia_std::index::or(why, || "")), true); }
+            if why.is_some() { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&graph.places, (p) as usize) }, __nikaia_f1 = nikaia_std::index::or(why, || "")] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the function value `{}`: {}", __nikaia_f0, __nikaia_f1), true); }
         }
     }
     (String::from("a call"), false)

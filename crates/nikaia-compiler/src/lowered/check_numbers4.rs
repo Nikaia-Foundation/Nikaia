@@ -95,7 +95,7 @@ impl CheckState {
                 let field: String = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
                 { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.open_tuple_of(world, base).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                     let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, part) = __nikaia_item; 
-                    if format!("{}", i) == field { return part; }
+                    if nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 20, "{}", __nikaia_f0) == field { return part; }
                 } } } }
                 -1
             },
@@ -225,7 +225,7 @@ impl CheckState {
     pub(crate) fn open_part_roots(&self, parts: &[i64]) -> Vec<i64> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { if an_open_part(part) { self.open_root(part) } else { part } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_tuples_written(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], name: &str, span: &Span) -> Vec<i64> { self.open_tuples_in(world, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &format!("{}[…]", name), span) }
+    pub(crate) fn open_tuples_written(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], name: &str, span: &Span) -> Vec<i64> { self.open_tuples_in(world, ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}[…]", __nikaia_f0), span) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn open_tuples_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: Vec<&Expr>, name: &str, span: &Span) -> Vec<i64> {
@@ -251,7 +251,7 @@ impl CheckState {
                             let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                             if an_open_part(number) { self.open_number_given(world, number, &part, span); } else {
                                 number = self.literals_placed(world, &part, span);
-                                self.open_number_named(number, format!("{}.{}", name, i));
+                                self.open_number_named(number, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1));
                             }
                         },
                         _ => {
@@ -267,7 +267,7 @@ impl CheckState {
                     let held = match item {
                         Expr::Tuple(parts, _) => {
                             let part = match parts.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            self.open_tuples_in(world, vec![part], &format!("{}.{}", name, i), span)
+                            self.open_tuples_in(world, vec![part], &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1), span)
                         },
                         _ => self.open_nest_of(nikaia_std::index::or(self.open_tuple_of(world, item).get::<usize>(nikaia_std::count::of(i)).copied(), || -1)),
                     };
@@ -414,12 +414,12 @@ impl CheckState {
             Expr::Field { base, name: field, .. } => {
                 let base = nikaia_std::boxed::open(base); let field = *field;
                 let held: String = match base {
-                    Expr::Variable(name, _) => { let name = *name; format!("{}", world.words.resolve(name)) },
+                    Expr::Variable(name, _) => { let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
                     _ => return None,
                 };
                 let local = match self.binding(&held) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let opens = match self.flow.open_fields.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                let wanted: String = format!("{}", world.words.resolve(field));
+                let wanted: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(field)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
                 for open in opens.iter() { if open.0 == wanted { return Some((open.1, open.2)); } }
                 return None;
             },
@@ -942,7 +942,7 @@ impl CheckState {
     pub(crate) fn open_low_half(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, entry: &str, span: &Span) -> i64 {
         let number = match self.open_numbers_in(world, receiver).first().copied() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
         let at = (id_of(receiver) as i64).saturating_sub(1i64 << 62i64);
-        let made = format!("{}.{}(…).0", written_expression(world.words, receiver), entry);
+        let made = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(world.words, receiver), __nikaia_f1 = entry] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}(…).0", __nikaia_f0, __nikaia_f1);
         let mut low = check_core_stmt_open_number(&made, false, span);
         low.joined = at;
         self.flow.open_numbers.insert(at, low);
@@ -1026,10 +1026,10 @@ impl CheckState {
         let hole: String = String::from("\u{0}");
         let wanted = want.shown();
         let said = message(&hole, &wanted);
-        let text = nikaia_std::search::replaced(said, &format!("`{}`", hole), &"a number");
+        let text = nikaia_std::search::replaced(said, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hole] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), &"a number");
         let mut note: String = String::from("A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.");
         if a_float_type(want) { note = String::from("A number nothing typed takes one of the integer types its uses ask for, and a float is none of them (Part I 2.4)."); }
-        let mut help: String = format!("Make it a `{}`, or give the number to a place that holds one.", wanted);
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 59 + nikaia_std::block::room(__nikaia_f0), "Make it a `{}`, or give the number to a place that holds one.", __nikaia_f0);
         if wanted == "time::Duration" { help = way_out_of_a_mismatch(&Ty::Named { name: String::from("i64"), args: vec![], view: false }, want); }
         self.findings.push(check_refusal(&code, span, text, vec![note], Some(help)));
         true

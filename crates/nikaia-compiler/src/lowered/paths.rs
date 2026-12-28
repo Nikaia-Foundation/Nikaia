@@ -28,7 +28,7 @@ impl nikaia_std::block::DeepSize for Named {
 
 pub fn after(path: &str, word: &str) -> Option<String> {
     if path == word { return Some(String::from("")); }
-    let lead = format!("{}::", word);
+    let lead = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
     if !path.starts_with(::core::convert::AsRef::<str>::as_ref(&lead)) { return None; }
     let c: Vec<scalar> = nikaia_std::list::scalars(path.chars());
     let w: Vec<scalar> = nikaia_std::list::scalars(lead.chars());
@@ -54,7 +54,7 @@ pub(crate) fn module_of(relative: &str) -> Option<String> {
 pub fn joined(at: &str, name: &str) -> String {
     if at.is_empty() { return nikaia_std::block::Text::from(name.to_string()); }
     if name.is_empty() { return nikaia_std::block::Text::from(at.to_string()); }
-    format!("{}::{}", at, name)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub fn exported(at: &str, text: &str) -> Vec<Export> {

@@ -1977,7 +1977,7 @@ pub(crate) fn pg_number_consumed(n: &Number) -> i64 {
 pub(crate) fn pg_float_may_be(digits: &str, rest: &str) -> bool {
     if rest.starts_with('.') || rest.starts_with('e') { return true; }
     if rest.is_empty() && digits.as_bytes().len() <= 18 { return true; }
-    !matches!(number_at(&format!("{}{}", digits, rest), false), Number::Refused { .. })
+    !matches!(number_at(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = digits, __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), false), Number::Refused { .. })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1994,7 +1994,7 @@ pub(crate) fn pg_number_taken(n: &Number) -> Result<(u64, bool), nikaia_std::err
 // this was written - see `contracts::sync`.
 pub(crate) fn pg_number_text(n: (u64, bool)) -> String {
     let sign = if n.1 { "-" } else { "" };
-    format!("{}{}", sign, n.0)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = n.0] 20 + nikaia_std::block::room(__nikaia_f0), "{}{}", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2008,7 +2008,7 @@ pub fn pg_render(source: &str) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(ts.iter().size_hint().0, nikaia_std::block::place::Block); for t in ts.iter() {
         let b = if t.broke { "\\n" } else { "" };
-        parts.push_in(format!("{}{}@{}", b, pg_kind_text(&t.kind), t.start), nikaia_std::block::place::Block);
+        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b, __nikaia_f1 = pg_kind_text(&t.kind), __nikaia_f2 = t.start] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}@{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join(" | "))
 }
@@ -2041,20 +2041,20 @@ pub fn pg_count(source: &str) -> String {
             PgKind::Other(_) => { other += 1; },
         }
     }
-    format!("{} words, {} names, {} docs, {} literals, {} other, {} after a line break", words, names, docs, literals, other, breaks)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words, __nikaia_f1 = names, __nikaia_f2 = docs, __nikaia_f3 = literals, __nikaia_f4 = other, __nikaia_f5 = breaks] 181, "{} words, {} names, {} docs, {} literals, {} other, {} after a line break", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)
 }
 
 pub(crate) fn pg_kind_text(kind: &PgKind) -> String {
     match kind {
-        PgKind::Keyword(w) => format!("kw {}", w),
-        PgKind::Reserved(w) => format!("res {}", w),
-        PgKind::Name(w) => format!("name {}", w),
+        PgKind::Keyword(w) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 3 + nikaia_std::block::room(__nikaia_f0), "kw {}", __nikaia_f0),
+        PgKind::Reserved(w) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 4 + nikaia_std::block::room(__nikaia_f0), "res {}", __nikaia_f0),
+        PgKind::Name(w) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 5 + nikaia_std::block::room(__nikaia_f0), "name {}", __nikaia_f0),
         PgKind::Underscore => String::from("_"),
-        PgKind::Str(t) => format!("str {}", t),
-        PgKind::Char(t) => format!("char {}", t),
-        PgKind::Digits(t) => format!("digits {}", t),
-        PgKind::Doc(d) => format!("doc {}", nikaia_std::block::Text::from(d.replace("\n", "\\n"))),
-        PgKind::Other(c) => format!("other {}", c),
+        PgKind::Str(t) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 4 + nikaia_std::block::room(__nikaia_f0), "str {}", __nikaia_f0),
+        PgKind::Char(t) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 5 + nikaia_std::block::room(__nikaia_f0), "char {}", __nikaia_f0),
+        PgKind::Digits(t) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 7 + nikaia_std::block::room(__nikaia_f0), "digits {}", __nikaia_f0),
+        PgKind::Doc(d) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(d.replace("\n", "\\n"))] 4 + nikaia_std::block::room(__nikaia_f0), "doc {}", __nikaia_f0),
+        PgKind::Other(c) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 6 + nikaia_std::block::room(__nikaia_f0), "other {}", __nikaia_f0),
     }
 }
 
@@ -2142,16 +2142,16 @@ pub fn pg_head(kind: &str, source: &str) -> String {
                 bounds.push_in(nikaia_std::block::Text::from(words.resolve(b).to_string()), nikaia_std::block::place::Block);
             }
             let name = words.resolve(g.name); #[allow(unused_mut, clippy::redundant_locals)] let mut bounds = bounds;
-            parts.push_in(if bounds.is_empty() { format!("{}", name) } else { format!("{}: {}", name, nikaia_std::block::Text::from(bounds.join(" + "))) }, nikaia_std::block::place::Block);
+            parts.push_in(if bounds.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(bounds.join(" + "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1) }, nikaia_std::block::place::Block);
         }
-        return format!("[{}]", nikaia_std::block::Text::from(parts.join(", ")));
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0);
     }
     if kind == "from" {
         let f = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_a_from()) {
             Ok(value) => value,
             Err(error) => { return pg_refused(&format!("{}", error)); },
         };
-        return format!("from {}", words.resolve(f));
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(f)] 5 + nikaia_std::block::room(__nikaia_f0), "from {}", __nikaia_f0);
     }
     if kind == "tail" {
         let (r, p) = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_fn_tail()) {
@@ -2159,7 +2159,7 @@ pub fn pg_head(kind: &str, source: &str) -> String {
             Err(error) => { return pg_refused(&format!("{}", error)); },
         };
         let (ret, from) = nikaia_std::index::or(r, || (None.into(), vec![].into()));
-        return format!("{}{}", pg_result_text((ret).as_ref(), &from, &words), pg_promise_text(p.0, &p.1, p.2, &words));
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pg_result_text((ret).as_ref(), &from, &words), __nikaia_f1 = pg_promise_text(p.0, &p.1, p.2, &words)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     }
     match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_fn_word()) {
         Ok(_) => {},
@@ -2172,7 +2172,7 @@ pub(crate) fn pg_receiver_text(r: &Receiver) -> String {
     if r.is_keep { return String::from("keep self"); }
     let m = if r.is_mut { "mut " } else { "" };
     let v = if r.is_ref { "ref " } else { "" };
-    format!("{}{}self", v, m)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v, __nikaia_f1 = m] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}self", __nikaia_f0, __nikaia_f1)
 }
 
 #[inline(always)]
@@ -2183,8 +2183,8 @@ pub(crate) fn pg_result_text(ret: Option<&Type>, from: &[winnow_grammar::Symbol]
         let f = *f;
         names.push_in(nikaia_std::block::Text::from(words.resolve(f).to_string()), nikaia_std::block::place::Block);
     }
-    let tail = if names.is_empty() { String::from("") } else { format!(" from {}", nikaia_std::block::Text::from(names.join(" | "))) };
-    format!(" -> {}{}", pg_type_text(t, words), tail)
+    let tail = if names.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(" | "))] 6 + nikaia_std::block::room(__nikaia_f0), " from {}", __nikaia_f0) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pg_type_text(t, words), __nikaia_f1 = tail] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), " -> {}{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn pg_promise_text(is_sync: bool, by: &[winnow_grammar::Symbol], can_throw: bool, words: &winnow_grammar::InternerContext) -> String {
@@ -2193,9 +2193,9 @@ pub(crate) fn pg_promise_text(is_sync: bool, by: &[winnow_grammar::Symbol], can_
         let b = *b;
         names.push_in(nikaia_std::block::Text::from(words.resolve(b).to_string()), nikaia_std::block::place::Block);
     }
-    let s = if is_sync { String::from(" sync") } else if names.is_empty() { String::from("") } else { format!(" sync({})", nikaia_std::block::Text::from(names.join(", "))) };
+    let s = if is_sync { String::from(" sync") } else if names.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(", "))] 7 + nikaia_std::block::room(__nikaia_f0), " sync({})", __nikaia_f0) };
     let t = if can_throw { " throws" } else { "" };
-    format!("{}{}", s, t)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s, __nikaia_f1 = t] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn pg_type_text(t: &Type, words: &winnow_grammar::InternerContext) -> String {
@@ -2208,33 +2208,33 @@ pub(crate) fn pg_type_text(t: &Type, words: &winnow_grammar::InternerContext) ->
         let k = if *(&code.param_keeps[(i) as usize]) { "keep " } else { "" };
         let n = match *(&code.param_names[(i) as usize]) {
             None => String::from(""),
-            Some(name) => format!("{}: ", words.resolve(name)),
+            Some(name) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0), "{}: ", __nikaia_f0),
         };
-        params.push_in(format!("{}{}{}", k, n, a), nikaia_std::block::place::Block);
+        params.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = n, __nikaia_f2 = a] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     let tail = pg_result_text((*code.result).as_ref(), &code.result_from, words); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     let s = if code.is_sync { " sync" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
     let c = if code.can_throw { " throws" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
-    let code_text = format!("fn({}){}{}{}", nikaia_std::block::Text::from(params.join(", ")), tail, s, c); ::core::mem::drop(args); ::core::mem::drop(params);
-    if t.is_nullable { format!("({})?", code_text) } else { code_text }
+    let code_text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(params.join(", ")), __nikaia_f1 = tail, __nikaia_f2 = s, __nikaia_f3 = c] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "fn({}){}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); ::core::mem::drop(args); ::core::mem::drop(params);
+    if t.is_nullable { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = code_text] 3 + nikaia_std::block::room(__nikaia_f0), "({})?", __nikaia_f0) } else { code_text }
 }
 
 pub(crate) fn pg_plain_type_text(t: &Type, args: &[String], words: &winnow_grammar::InternerContext) -> String {
     let q = if t.is_nullable { "?" } else { "" };
-    if t.is_tuple { return format!("({}){}", nikaia_std::block::Text::from(args.join(", ")), q); }
+    if t.is_tuple { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(args.join(", ")), __nikaia_f1 = q] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({}){}", __nikaia_f0, __nikaia_f1); }
     let view = if t.is_view { "ref " } else { "" };
     let m = if t.is_mut { "mut " } else { "" };
-    let list = if args.is_empty() { String::from("") } else { format!("[{}]", nikaia_std::block::Text::from(args.join(", "))) };
+    let list = if args.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(args.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0) };
     match t.count {
-        None => format!("{}{}{}{}{}", view, m, words.resolve(t.name), list, q),
-        Some(n) => format!("#{}", n),
+        None => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view, __nikaia_f1 = m, __nikaia_f2 = words.resolve(t.name), __nikaia_f3 = list, __nikaia_f4 = q] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}{}{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4),
+        Some(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "#{}", __nikaia_f0),
     }
 }
 
 pub(crate) fn pg_refused(message: &str) -> String {
-    let at = match nikaia_std::text::find_first(&message, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return format!("refused: {}", message) };
-    format!("refused: {}", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&message, 0, __nikaia_at) } })
+    let at = match nikaia_std::text::find_first(&message, &"\n") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = message] 9 + nikaia_std::block::room(__nikaia_f0), "refused: {}", __nikaia_f0) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&message, 0, __nikaia_at) } }] 9 + nikaia_std::block::room(__nikaia_f0), "refused: {}", __nikaia_f0)
 }
 
 #[derive(Debug, Clone, PartialEq)]

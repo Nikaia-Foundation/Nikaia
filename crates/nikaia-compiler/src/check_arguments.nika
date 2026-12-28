@@ -339,6 +339,20 @@ fn check_arguments_a_print(written: String) -> bool sync {
 		|| written == "eprint"
 }
 
+/// Whether the function `key` of `std` takes its parameter `name` only to
+/// append it or to write it out (#4772).
+fn check_arguments_reads_text(key: String, name: String) -> bool sync {
+	if name != "text" && name != "data" && name != "bytes" {
+		return false
+	}
+	return key == "String::push_str"
+		|| key == "fs::write"
+		|| key == "fs::File::write"
+		|| key == "fs::Writer::write"
+		|| key == "net::Connection::write"
+		|| key == "net::Connection::write(within)"
+}
+
 /// The number a call on a number written as its receiver is made on.
 fn check_arguments_literal_receiver(value: ref Expr) -> Integer? sync {
 	return match value {
@@ -1071,6 +1085,11 @@ fn check_arguments[H: CheckHost](
 			) {
 				continue
 			}
+		}
+		// **An `f"…"` appended or written out is only read there** (#4772).
+		if check_arguments_reads_text(key, name) && given_here != null {
+			let value = given_here ?? continue
+			state.a_format_only_read(value)
 		}
 		// The view is the compiler's `&` (ADR-views-v5 D1): `es.push(n.raw)`
 		// lowers `es.push(&n.raw)`.

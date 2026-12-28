@@ -15,14 +15,14 @@ pub fn changed_contracts(now: &Ledger, committed: &Ledger, keepers: &collections
         for param in new.at_once.iter() { if !nikaia_std::list::contains(&old.at_once, &param) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it runs `{}` from tasks at once now, and ran it one call at a time.\n   = note: a caller that hands it a lambda changing what it captures is refused now (NK2104).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, param)); }; } }
         if !keepers.contains_key(nikaia_std::index::as_text(&key)) { out.push_str(&keeps_moved(key, old, new)); }
         out.push_str(&sources_moved(key, old, new));
-        out.push_str(&mixed_moved(&format!("`{}`", key), &old.mixed, &new.mixed));
+        out.push_str(&mixed_moved(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), &old.mixed, &new.mixed));
         let names = condition_names(new);
         if !implies(&old.requires, &new.requires, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` asks more of its callers than the committed ledger says.\n   = note: it required {}, and now requires {}.\n   = note: a caller that showed what it required before may now stop where it is checked.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.requires), conditions_said(&new.requires))); }; }
         if !implies(&new.ensures, &old.ensures, &names) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1208]: `{}` promises less than the committed ledger says.\n   = note: it ensured {}, and now ensures {}.\n   = note: a caller's proof that relied on what it ensured may no longer hold.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, conditions_said(&old.ensures), conditions_said(&new.ensures))); }; }
     }
     for (key, new) in now.types.iter() {
         let old = match committed.types.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if new.public && mine(key) { out.push_str(&mixed_moved(&format!("the type `{}`", key), &old.mixed, &new.mixed)); }
+        if new.public && mine(key) { out.push_str(&mixed_moved(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 11 + nikaia_std::block::room(__nikaia_f0), "the type `{}`", __nikaia_f0), &old.mixed, &new.mixed)); }
         if !new.public || !mine(key) || old.rules.is_empty() && new.rules.is_empty() { continue; }
         let names = field_names(new);
         let was = rule_claims(&old.rules);
@@ -58,7 +58,7 @@ pub(crate) fn rule_claims(rules: &[String]) -> Vec<String> {
 pub(crate) fn field_names(contract: &TypeContract) -> collections::BTreeSet<String> {
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for field in contract.fields.iter() {
-        if has_a_length(&type_name_of(&field.ty)) { names.insert(format!("{}.len()", field.name)); }
+        if has_a_length(&type_name_of(&field.ty)) { names.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.name] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0)); }
         names.insert(nikaia_std::block::Text::from(field.name.to_string()));
     }
     names
@@ -74,7 +74,7 @@ pub(crate) fn column_moved(key: &str, old: &FnContract, new: &FnContract, by_par
             None => None,
         }, || vec![].into());
         let mut who = String::from("its signature marks it `keep`"); #[allow(clippy::redundant_locals)] let impls = impls;
-        if !impls.is_empty() { who = format!("{} keeps it", nikaia_std::block::Text::from(impls.join(", "))); }
+        if !impls.is_empty() { who = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(impls.join(", "))] 9 + nikaia_std::block::room(__nikaia_f0), "{} keeps it", __nikaia_f0); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1265]: the trait method `{}` keeps `{}` now, and the committed ledger says it runs it.\n   = note: {}.\n   = note: a caller that lends into `{}` through the trait is refused now.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, parameter, who, parameter)); };
     }
     for parameter in old.keeps.iter() {
@@ -108,7 +108,7 @@ pub(crate) fn sources_moved(key: &str, old: &FnContract, new: &FnContract) -> St
 pub(crate) fn sources_said(list: &[String]) -> String {
     if list.is_empty() { return String::from("no parameter"); }
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    said.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for source in list.iter() { said.push_in(format!("`{}`", source), nikaia_std::block::place::Block); }
+    said.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for source in list.iter() { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(said.join(" or "))
 }
 
@@ -118,7 +118,7 @@ pub(crate) fn condition_names(contract: &FnContract) -> collections::BTreeSet<St
     names.insert(String::from("result"));
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return names };
     for (name, ty) in signature.params.iter() {
-        if has_a_length(&type_name_of(ty)) { names.insert(format!("{}.len()", name)); }
+        if has_a_length(&type_name_of(ty)) { names.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0)); }
         names.insert(nikaia_std::block::Text::from(name.to_string()));
     }
     names
@@ -134,7 +134,7 @@ pub(crate) fn type_name_of(ty: &Ty) -> String {
 pub(crate) fn conditions_said(list: &[String]) -> String {
     if list.is_empty() { return String::from("nothing"); }
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    said.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for condition in list.iter() { said.push_in(format!("`{}`", condition), nikaia_std::block::place::Block); }
+    said.reserve_in(list.iter().size_hint().0, nikaia_std::block::place::Block); for condition in list.iter() { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = condition] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(said.join(" and "))
 }
 

@@ -3,9 +3,9 @@
 7
 -- its calls, lowered
 let a = xlib::keep(line);
-let b = xlib::keep(format!("x{}", 2));
+let b = xlib::keep(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = 2] 21, "x{}", __nikaia_f0));
 let c = xlib::maybe(Some(line));
-let d = xlib::maybe(Some(format!("y{}", 3)));
+let d = xlib::maybe(Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = 3] 21, "y{}", __nikaia_f0)));
 let e = xlib::maybe(None::<&str>);
 let f = xlib::keep(base);
 -- the library's ledger

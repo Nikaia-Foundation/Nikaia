@@ -332,7 +332,7 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
                 },
                 _ => not_run(String::from("It did not hand back a whole number.")),
             },
-            compiler::CheckComputed::Forbidden { ref callee, ref because } => not_run(format!("`{}` may not run while the program is built: {}", callee, because)),
+            compiler::CheckComputed::Forbidden { ref callee, ref because } => not_run(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = because] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` may not run while the program is built: {}", __nikaia_f0, __nikaia_f1)),
             compiler::CheckComputed::Stopped(ref detail) => stopped_as_said(detail),
             _ => not_run(String::from("This compiler can't compile it while the program is built.")),
         }
@@ -343,7 +343,7 @@ impl<'a> Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
 // this was written - see `contracts::sync`.
 pub(crate) fn stopped_as_said(detail: &str) -> compiler::ProveClaimRun {
     let over = nikaia_std::text::text_lines(&detail).find_map(|line| { line.strip_prefix("nikaia-build-time: ") });
-    if over.is_some() { return not_run(format!("It went past what a build-time run may spend: {}", over.as_ref().unwrap().trim())); }
+    if over.is_some() { return not_run(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over.as_ref().unwrap().trim()] 46 + nikaia_std::block::room(__nikaia_f0), "It went past what a build-time run may spend: {}", __nikaia_f0)); }
     let line = nikaia_std::index::or(nikaia_std::text::text_lines(&detail).find(|&line| { line.contains("the program stopped") }), || std::convert::AsRef::<str>::as_ref(detail));
     let said = match line.split_once("the program stopped: ") {
         None => line,
