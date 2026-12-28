@@ -235,8 +235,12 @@ pub(crate) fn field_key(literal: &Expr, fields: &[FieldInit], init: &FieldInit) 
         if field.name == init.name { break; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
-    node_key(literal).wrapping_mul(65536).wrapping_add(at).wrapping_neg().wrapping_sub(1)
+    field_place_key(literal, at)
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn field_place_key(literal: &Expr, at: i64) -> i64 { node_key(literal).wrapping_mul(65536).wrapping_add(at).wrapping_neg().wrapping_sub(1) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

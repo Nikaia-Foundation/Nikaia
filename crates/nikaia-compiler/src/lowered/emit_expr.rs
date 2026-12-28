@@ -428,6 +428,18 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
+        if self.facts.moved_reads.contains(&key) {
+            out.push("&{ ");
+            self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(" }");
+            return Ok(());
+        }
+        if self.facts.lent_texts.contains(&key) {
+            out.push("::core::convert::AsRef::<str>::as_ref(");
+            self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")");
+            return Ok(());
+        }
         self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
         if self.facts.lent_option_results.contains(&node_key(node)) { out.push(".as_ref()"); }
         Ok(())
@@ -477,6 +489,10 @@ impl EmitState {
     pub(crate) fn emit_expr_written_arms<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
+        if self.facts.lent_heads.contains(&at) { out.push("&*"); }
+        let changed = self.facts.mut_arm_reads.contains(&at);
+        if changed { out.push("&mut "); }
+        let flow = if changed { flow.place() } else { flow };
         let outer = out.postfix_at;
         out.postfix_at = match node {
             Expr::Field { .. } => out.buf.as_bytes().len() as i64,
@@ -617,7 +633,7 @@ impl EmitState {
                 let qualified = unaliased_in(world.aliases, &nikaia_std::block::Text::from(path.join("::")));
                 let constructor = format!("{}::new", qualified);
                 if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
-                    out.push(&constructor);
+                    out.push(&self.seeded_maker(&walk, &qualified, "new", constructor));
                     return Ok(());
                 }
                 if path.len() == 2 && world.library.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
@@ -627,7 +643,9 @@ impl EmitState {
                     out.push(&format!("{}::{}", module, made));
                     return Ok(());
                 }
-                out.push(&self.path(world, walk.trusting, walk.unpinned, &path));
+                let made = self.path(world, walk.trusting, walk.unpinned, &path);
+                let last = unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) };
+                if last > 0 { out.push(&self.seeded_maker(&walk, unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(last, 1)) as usize) }, unsafe { nikaia_std::proven::read(&path, (last) as usize) }, made)); } else { out.push(&made); }
             },
             Expr::Dsl { target, package, context, content, .. } => {
                 let context = *context; let package = *package; let target = *target;
@@ -878,7 +896,8 @@ impl EmitState {
         }
         if self.constructs_by_name(world, &text) {
             if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
-            out.push(&self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(text.to_string()), String::from("new")]));
+            let made = self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(text.to_string()), String::from("new")]);
+            out.push(&self.seeded_maker(&walk, &text, "new", made));
             return Ok(());
         }
         if self.emit_expr_kept_function(world, walk, out, host, node, depth, &flow, scope)? { return Ok(()); }

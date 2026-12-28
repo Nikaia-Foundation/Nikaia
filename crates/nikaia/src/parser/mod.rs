@@ -3962,8 +3962,32 @@ grammar! {
         rule ident_tail -> Symbol = "," n:NAME -> { n }
 
         rule assign_stmt -> Stmt =
-            target:postfix_expr op:assign_op value:expr semi?
+            target:target_tuple "=" value:expr semi?
+            -> { Stmt::Assign { target, op: None, value } }
+          | target:postfix_expr op:assign_op value:expr semi?
             -> { Stmt::Assign { target, op, value } }
+
+        // **A tuple on the left of `=`** (ADR-tuple-assignment-v1 D2): each
+        // position is a place, `_` or a tuple of these. The numbering pass
+        // writes the assignments out (`tuple_assign.nika`).
+        rule target_tuple -> Expr =
+            "(" head:target_part tail:target_tail+ ","? ")" -> {
+                let mut parts = vec![head];
+                parts.extend(tail);
+                Expr::Tuple(parts, NodeId::parsed())
+            }
+          | "(" t:target_tuple ")" -> { t }
+
+        rule target_tail -> Expr = "," p:target_part -> { p }
+
+        rule target_part -> Expr @=
+            t:target_tuple -> { t }
+          | UNDERSCORE -> { Expr::Variable(_state.intern("_"), NodeId::parsed()) }
+          | e:expr -> {
+                let at = _state.user().cut(_span.clone());
+                let name = _state.intern(&nikaia_compiler::tuple_assign::tuple_part_name(_span.start as i64));
+                nikaia_compiler::tuple_assign::tuple_part(name, ast::spanned(e, at))
+            }
 
         // The compound forms first: a bare `=` would take the first character
         // of `+=` and leave an expression that cannot parse.

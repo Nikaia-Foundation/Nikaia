@@ -283,8 +283,9 @@ pub fn corpus_findings(
     let reads = nikaia::testing::assets::Reads::at(root).building_in(build_time_dir);
     // **A file of `std`'s own source is checked as `std` is** (`@twin_of` is
     // its own, ADR-text-representation-v2 D43; its helpers, #1606).
-    let within_std = path.components().any(|c| c.as_os_str() == "nikaia-std")
-        && path.components().any(|c| c.as_os_str() == "src");
+    // So is the parser generator's runtime, a module of `std` (#3931).
+    let has = |name: &str| path.components().any(|c| c.as_os_str() == name);
+    let within_std = has("nikaia-std") && has("src") || has("parser-generator") && has("runtime");
     let checked = |own: &nikaia::testing::contracts::Ledger, modules: &BTreeSet<String>| {
         let mut checked = nikaia::testing::check::check_against(
             parsed,

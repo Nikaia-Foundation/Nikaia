@@ -7,9 +7,11 @@ notation and writes the Rust that winnow-grammar's `grammar!` macro writes
 for it, token for token but for the names of its own locals (*Hygiene*
 below), or refuses the grammar with the macro's message. **The Nikaia compiler
 expands every `grammar` of a program with it** (#3925): it links the package,
-and no `grammar!` is left in the Rust it writes. The runtime that the generated parsers call is not here: it goes into
-`nikaia-std` (#3931). The compiler and the tools take this package by path;
-std does not need it.
+and no `grammar!` is left in the Rust it writes. The runtime that the
+generated parsers call is in `runtime/`: a package of its own, which
+`lower-std` lowers and `nikaia-std` compiles as its module `parser_runtime`
+(#3931). The compiler and the tools take the generator by path; std does not
+need it.
 
 It was written as a port of the macro (keywan-ghadami/winnow-grammar#85, at
 831e1c2), moved here by #4133 and brought up to winnow-grammar 6dfda8e by

@@ -596,8 +596,8 @@ impl EmitState {
 			// `f"..."` is a `String` whether or not anyone put a hole in it.
 			Expr::LitInterpolated { parts, .. } => {
 				// **A file's name in a hole** (ADR-319 D4).
-				if self.facts.path_holes.contains_key(node_key(node)) {
-					let names = self.facts.path_holes.get(node_key(node)) ?? return
+				let names = self.path_names(walk, node_key(node))
+				if !names.is_empty() {
 					self.emit_core_joined_name(
 						world,
 						walk,

@@ -1,0 +1,69 @@
+// Known defect: a `let` over `q.of(value)` moves the field out of a lent value (#5884)
+//
+// `q.of(value)` is the place `value.a` of the turn's field (ADR-304 D2), so a
+// plain `let` over it is a view of the field, as `let v = value.a` is
+// (ADR-views-v5 D5), and one over a number holds the number.
+struct Held {
+	n: i64,
+	name: String,
+	all: Vec[String],
+	flag: bool,
+}
+
+struct Texts {
+	a: String,
+	b: String,
+}
+
+struct Maybes {
+	a: String?,
+	b: String?,
+}
+
+fn made(n: i64) -> String {
+	return f"made {n}"
+}
+
+fn shown[T: Struct](value: T) throws {
+	for q in T::fields {
+		let v = q.of(value)
+		println(f"{q.name} {v:?}")
+	}
+}
+
+fn printed[T: Struct](value: T) throws {
+	for q in T::fields {
+		let v = q.of(value)
+		println(v)
+		println(v + "!")
+		println(v.bytes.len())
+	}
+}
+
+fn fallen[T: Struct](value: T) throws {
+	for q in T::fields {
+		let v = q.of(value)
+		println(v ?? "none")
+		println(v == null)
+	}
+}
+
+// A `let` that writes its type is the same view.
+fn typed[T: Struct](value: T) throws {
+	for q in T::fields {
+		let v: String = q.of(value)
+		println(f"<{v}>")
+	}
+}
+
+fn main() throws {
+	let held = Held { n: 1, name: made(2), all: [made(4), made(5)], flag: true }
+	shown(held)
+	println(held.name)
+	let texts = Texts { a: made(6), b: made(7) }
+	printed(texts)
+	println(texts.a)
+	typed(texts)
+	println(texts.b)
+	fallen(Maybes { a: made(8), b: null })
+}

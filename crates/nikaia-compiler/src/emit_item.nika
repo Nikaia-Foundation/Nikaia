@@ -144,6 +144,13 @@ fn emit_item_summed(parts: ref Vec[String]) -> String {
 	return if parts.is_empty() { "0" } else { parts.join(" + ") }
 }
 
+/// Whether a type holds `Self` in a part of it (`Self?`, `Vec[Self]`, a tuple
+/// of one); `inside` where the type is such a part itself.
+fn emit_item_holds_self(world: ref EmitWorld, ty: ref Type, inside: bool) -> bool {
+	return ((inside || ty.is_nullable) && !ty.is_tuple && emit_text(world, ty.name) == "Self")
+		|| ty.generics.iter().any(fn(part) { emit_item_holds_self(world, part, true) })
+}
+
 impl EmitState {
 	/// The names the input lifetime reaches a function through, at a method's offset.
 	fn emit_item_carries(ref self, at: i64) -> collections::BTreeSet[String] {
@@ -840,7 +847,22 @@ impl EmitState {
 				for g in generics {
 					declared.push(self.emit_item_bounded(world, walk, host, g))
 				}
-				out.push(f"{vis}trait {escaped_name(emit_text(world, name))}{emit_angled(declared)} {{\n")
+				// **A part of a signature holds a value of its own**: `-> Self?`
+				// is Rust's `Option<Self>` and `-> Self throws` a `Result` of
+				// it, which only a sized type fits.
+				let sized = methods.iter().any(fn(method) {
+					(method.node.ret_type != null
+							&& emit_item_holds_self(
+								world,
+								method.node.ret_type ?? return false,
+								method.node.can_throw,
+							))
+						|| method.node.args.iter().any(fn(arg) {
+							emit_item_holds_self(world, arg.ty, false)
+						})
+				})
+				let over = if sized { ": Sized" } else { "" }
+				out.push(f"{vis}trait {escaped_name(emit_text(world, name))}{emit_angled(declared)}{over} {{\n")
 				// `type Slice: Eq` is `type Slice: Eq;` (ADR-associated-types-v1 D7).
 				for t in types {
 					out.push(f"    type {self.emit_item_bounded(world, walk, host, t)};\n")

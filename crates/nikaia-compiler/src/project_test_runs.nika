@@ -559,13 +559,17 @@ fn project_test_runs_tree(dir: ref fs::Path) -> String? {
 }
 
 /// **`std` as a program links it, by content** (#5402): the sources of
-/// `nikaia-std` and of the crates under it, below the sysroot's `crates/`. By
+/// `nikaia-std` and of the crates under it, below the sysroot's `crates/`, and
+/// of the parser runtime it includes. By
 /// content, not by time: a checkout or a rebuilt compiler writes them again as
 /// they were.
 fn project_test_runs_std(sources: ref fs::Path) -> String? {
 	let own = project_test_runs_tree(sources.join("nikaia-std")) ?? return null
 	let under = project_test_runs_tree(sources.join("unsafe")) ?? return null
-	return hash::sha256_hex(f"{own}\n{under}".bytes().collect())
+	// The parser runtime, which `std` includes from beside the sysroot (#3931):
+	// without it no `std` builds, so what cannot be read counts as empty.
+	let parser = project_test_runs_tree(sources.join("..").join(SYSROOT_PARSER_RUNTIME)) ?? ""
+	return hash::sha256_hex(f"{own}\n{under}\n{parser}".bytes().collect())
 }
 
 /// **Of each package, a crate's name and its Rust, whether it reaches
