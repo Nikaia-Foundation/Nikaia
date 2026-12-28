@@ -19,7 +19,10 @@
 
 use shared_bytes::Shared;
 
-pub use crate::byteset::{Blocks, ByteSet, Few, FindAll, Needle, Scan, Searched, Split, split};
+pub use crate::byteset::{
+    Blocks, ByteSet, Few, FindAll, Needle, Scan, Searched, Split, first_of_three, first_of_two,
+    split,
+};
 
 /// A run of bytes that several holders may share
 /// ([ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md) D20, ADR-373 D1):
