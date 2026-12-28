@@ -122,6 +122,7 @@ pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &Ch
     };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let at: i64 = match local.empty_list { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+    if state.flow.empty_arguments.contains_key(&at) { return -1; }
     let of_a_map = reads && state.flow.empty_maps.contains(&at);
     let of_a_set = looks_up && a_set_type(nikaia_std::index::or(*nikaia_std::index::get(&state.flow.empty_types, &at), || ""));
     if !counts && !of_a_map && !of_a_set { return -1; }

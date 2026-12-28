@@ -932,16 +932,12 @@ pub(crate) fn check_core_struct_literal<H: CheckHost>(state: &mut CheckState, wo
         for f in d.iter() { if f.default.is_empty() && !seen.contains(nikaia_std::index::as_text(&f.name)) { missing.push(nikaia_std::block::Text::from(f.name.to_string())); } }
         if !missing.is_empty() { state.fields_left_out(&name, &missing, span); }
     }
-    let owner = state.variant_owner.get(nikaia_std::index::as_text(&name));
-    if owner.is_some() {
-        let o = match owner { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        return check_core_places_named(o);
-    }
-    let parameters = state.parameters_of(world, &name);
-    if parameters.is_empty() { ::core::mem::drop(parameters); return check_core_places_named(&name); }
+    let of = nikaia_std::index::or(state.variant_owner.get(nikaia_std::index::as_text(&name)), || &name);
+    let parameters = state.parameters_of(world, of);
+    if parameters.is_empty() { return check_core_places_named(of); }
     let mut args: Vec<Ty> = vec![];
     args.reserve(parameters.iter().size_hint().0); for p in parameters.iter() { args.push(check_core_places_bound(&bound, p)); } ::core::mem::drop(parameters);
-    Ty::Named { name, args, view: false }
+    Ty::Named { name: nikaia_std::block::Text::from(of.to_string()), args, view: false }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

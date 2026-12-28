@@ -9,6 +9,13 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."BesideOutcome::waits"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "[E](self: ref BesideOutcome[E]) -> bool"
+
 [fn."FieldsInterner::resolve"]
 pub = true
 sync = "inferred"
@@ -194,11 +201,26 @@ touches = []
 views = ["word: borrowed"]
 signature = "(ref self, word: String) -> bool"
 
+[fn."beside_cut"]
+pub = true
+sync = "inferred"
+keeps = ["why"]
+panics = false
+touches = []
+signature = "[E](keep why: E, at: i64) -> BesideOutcome[E]"
+
 [fn."beside_grow"]
 sync = true
 panics = false
 touches = []
 signature = "(mut t: String)"
+
+[fn."beside_sum"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(o: BesideOutcome[i64]) -> i64"
 
 [fn."code_beside_each"]
 pub = true
@@ -939,6 +961,14 @@ types = ["Item = i64"]
 [type."BesideHolder"]
 pub = true
 fields = ["pub held: $T", "pub change: fn(mut String) sync"]
+
+[type."BesideOutcome"]
+pub = true
+params = ["E"]
+variants = ["Back($E)", "Cut { why: $E, at: i64 }", "Wait"]
+compares = true
+equates = true
+hashes = true
 
 [type."BesideStep"]
 pub = true

@@ -692,7 +692,7 @@ fn check_tree_item(
 			check_tree_block(walk, here, "body", body)
 			here
 		},
-		Item::Enum { name, variants, is_public, is_extern } => {
+		Item::Enum { name, generics, variants, is_public, is_extern } => {
 			let here = check_tree_named_item(
 				walk,
 				up,
@@ -705,6 +705,7 @@ fn check_tree_item(
 				]),
 				span,
 			)
+			check_tree_generics(walk, here, "generics", generics)
 			for variant in variants {
 				let at = walk.other(
 					here,

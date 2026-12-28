@@ -105,6 +105,7 @@ pub(crate) fn generic_names(names: &winnow_grammar::InternerContext, item: &Item
     match item {
         Item::Fn { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Struct { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
+        Item::Enum { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Trait { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         Item::Impl { generics, .. } => { out.reserve(generics.iter().size_hint().0); for parameter in generics.iter() { out.push(nikaia_std::block::Text::from(names.resolve(parameter.name).to_string())); } },
         _ => { },
@@ -116,6 +117,7 @@ pub(crate) fn bounds_of(names: &winnow_grammar::InternerContext, item: &Item, tr
     match item {
         Item::Fn { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Struct { generics, .. } => { bounds_in(names, generics, traits, span, out); },
+        Item::Enum { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Trait { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         Item::Impl { generics, .. } => { bounds_in(names, generics, traits, span, out); },
         _ => { },
@@ -136,6 +138,7 @@ pub(crate) fn trait_arguments_written(names: &winnow_grammar::InternerContext, i
     match item {
         Item::Fn { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
         Item::Struct { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
+        Item::Enum { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
         Item::Trait { generics, .. } => { bound_arguments_written(names, generics, known, span, out); },
         Item::Impl { trait_args, methods, .. } => {
             for a in trait_args.iter() { written_at(names, a, known, false, span, out); }

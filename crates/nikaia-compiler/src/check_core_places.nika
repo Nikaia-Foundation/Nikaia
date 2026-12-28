@@ -1595,21 +1595,18 @@ fn check_core_struct_literal[H: CheckHost](
 			state.fields_left_out(name, missing, span)
 		}
 	}
-	// **A variant's literal is its `enum`** and not the variant.
-	let owner = state.variant_owner.get(name)
-	if owner != null {
-		let o = owner ?? return Ty::Unknown
-		return check_core_places_named(o)
-	}
-	let parameters = state.parameters_of(world, name)
+	// **A variant's literal is a value of its `enum`** and not of the variant
+	// (ADR-generic-enums-v1 D2).
+	let of = state.variant_owner.get(name) ?? name
+	let parameters = state.parameters_of(world, of)
 	if parameters.is_empty() {
-		return check_core_places_named(name)
+		return check_core_places_named(of)
 	}
 	let mut args: Vec[Ty] = []
 	for p in parameters {
 		args.push(check_core_places_bound(bound, p))
 	}
-	return Ty::Named { name: name, args: args, view: false }
+	return Ty::Named { name: of.clone(), args: args, view: false }
 }
 
 /// **`value with { field: … }`** (ADR-118 D1): a copy of a struct with named

@@ -608,9 +608,10 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             comptime_reach_fn_surely(words, &item.node, &mut certain, &mut called);
             sure = Some(certain);
         },
-        Item::Enum { name, variants, .. } => {
+        Item::Enum { name, generics, variants, .. } => {
             let name = *name;
             names.push(nikaia_std::block::Text::from(words.resolve(name).to_string()));
+            comptime_reach_generics(words, generics, &mut reads);
             for variant in variants.iter() {
                 comptime_reach_attributes(words, &variant.attributes, &mut reads);
                 match &variant.fields {

@@ -491,7 +491,7 @@ impl EmitState {
 			Item::Grammar(def) => {
 				self.emit_grammar(world, walk, out, host, def, at as i64)
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, generics, variants, is_public, is_extern } => {
 				out.push(test_gate)
 				out.push(self.derives(world, name))
 				// **A tagged union in C's layout** (ADR-284 D32).
@@ -507,10 +507,19 @@ impl EmitState {
 				) { "pub " } else {
 					""
 				}
-				let mut params = ""
+				let mut declared: Vec[String] = []
+				let mut applied: Vec[String] = []
 				if self.borrowing.contains(enum_name) {
-					params = "<'a>"
+					declared.push("'a")
+					applied.push("'a")
 				}
+				let own_bounds = self.emit_item_declared_bounds(world, generics)
+				for g in own_bounds {
+					declared.push(self.emit_item_bounded(world, walk, host, g))
+					applied.push(escaped_name(world.words.resolve(g.name)))
+				}
+				let params = emit_angled(declared)
+				let given = emit_angled(applied)
 				out.push(f"{vis}enum {escaped_name(enum_name)}{params} {{\n")
 				for variant in variants {
 					let owner = emit_text(world, variant.name)
@@ -554,11 +563,21 @@ impl EmitState {
 						},
 					}
 				}
+				// **A parameter no variant names is held** by a variant nobody
+				// builds (ADR-generic-enums-v1 D6): its first value has no
+				// values, so it takes no room.
+				let hidden = self.phantoms.get(enum_name)
+				if hidden != null {
+					for each in hidden {
+						out.push(f"    #[doc(hidden)]\n    #[allow(dead_code)]\n    {each.0}(::core::convert::Infallible, ::core::marker::PhantomData<fn() -> {escaped_name(each.1)}>),\n")
+					}
+				}
+				let has_hidden = hidden != null
 				out.push("}\n")
-				let leaves = emit_item_constants(world, variants)
+				let leaves = emit_item_constants(world, variants, has_hidden)
 				if leaves != "" && self.facts.constant_boxes.types.contains(enum_name) {
 					out.push(test_gate)
-					out.push(f"#[automatically_derived]\nunsafe impl{params} nikaia_std::block::Constants for {escaped_name(enum_name)}{params} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {leaves} }}\n    }}\n}}\n")
+					out.push(f"#[automatically_derived]\nunsafe impl{params} nikaia_std::block::Constants for {escaped_name(enum_name)}{given} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {leaves} }}\n    }}\n}}\n")
 				}
 				// **What it holds on the heap** (ADR-327 D9, decision (a)):
 				// each variant's fields, walked where their type has `DeepSize`.
@@ -589,8 +608,11 @@ impl EmitState {
 							},
 						}
 					}
+					if has_hidden {
+						arms.push("_ => 0")
+					}
 					out.push(test_gate)
-					out.push(f"#[automatically_derived]\nimpl{params} nikaia_std::block::DeepSize for {escaped_name(enum_name)}{params} {{\n    fn heap(&self) -> usize {{\n        match self {{ {arms.join(", ")} }}\n    }}\n}}\n")
+					out.push(f"#[automatically_derived]\nimpl{params} nikaia_std::block::DeepSize for {escaped_name(enum_name)}{given} {{\n    fn heap(&self) -> usize {{\n        match self {{ {arms.join(", ")} }}\n    }}\n}}\n")
 				}
 			},
 			Item::Struct { name, generics, fields, is_public, is_extern, .. } => {
@@ -2380,8 +2402,13 @@ fn emit_item_handed(handles: ref Vec[String], given: String) -> String {
 }
 
 /// The arms that give an enum's variants without values as constants
-/// (ADR-246 D6), `""` where it has none.
-fn emit_item_constants(world: ref EmitWorld, variants: ref Vec[EnumVariant]) -> String {
+/// (ADR-246 D6), `""` where it has none. `has_hidden`: a variant the compiler
+/// wrote stands beside them (ADR-generic-enums-v1 D6).
+fn emit_item_constants(
+	world: ref EmitWorld,
+	variants: ref Vec[EnumVariant],
+	has_hidden: bool,
+) -> String {
 	let mut arms: Vec[String] = []
 	for variant in variants {
 		match variant.fields {
@@ -2392,7 +2419,7 @@ fn emit_item_constants(world: ref EmitWorld, variants: ref Vec[EnumVariant]) -> 
 			else => {},
 		}
 	}
-	if !arms.is_empty() && arms.len() < variants.len() {
+	if !arms.is_empty() && (has_hidden || arms.len() < variants.len()) {
 		arms.push("_ => None")
 	}
 	return arms.join(", ")

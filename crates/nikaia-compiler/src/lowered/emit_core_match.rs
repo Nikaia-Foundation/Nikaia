@@ -1247,9 +1247,30 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, nests, &arm.body, within, flow, scope, &lead)?;
             out.push(",\n");
         }
+        if self.emit_match_leaves_a_hidden_variant(world, arms, else_unreachable) { out.push(&format!("{}#[allow(unreachable_patterns)] _ => unreachable!(),\n", pad)); }
         out.push(&format!("{}}}", close));
         Ok(())
     }
+    pub(crate) fn emit_match_leaves_a_hidden_variant(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm], else_unreachable: bool) -> bool {
+        if self.phantoms.is_empty() { return false; }
+        let mut found = false;
+        for arm in arms.iter() {
+            if emit_match_is_otherwise(&arm.pattern) && arm.guard.is_none() && !else_unreachable { return false; }
+            found = found || self.emit_match_names_a_hiding_enum(world, &arm.pattern);
+        }
+        found
+    }
+    pub(crate) fn emit_match_names_a_hiding_enum(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
+        match pattern {
+            MatchPattern::Path(path) => self.emit_match_hides(world, path),
+            MatchPattern::Tuple { path, parts } => { self.emit_match_hides(world, path) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { self.emit_match_names_a_hiding_enum(world, p) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+            MatchPattern::Named { path, fields, .. } => { self.emit_match_hides(world, path) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { self.emit_match_names_a_hiding_enum(world, &f.pat) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+            MatchPattern::Or(parts) => { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { self.emit_match_names_a_hiding_enum(world, p) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+            MatchPattern::List(parts) => { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { self.emit_match_names_a_hiding_enum(world, p) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+            _ => false,
+        }
+    }
+    pub(crate) fn emit_match_hides(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol]) -> bool { path.len() == 2 && self.phantoms.contains_key(nikaia_std::index::as_text(&(emit_text(world, *unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]

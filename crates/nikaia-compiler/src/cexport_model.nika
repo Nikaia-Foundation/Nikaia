@@ -867,8 +867,8 @@ fn cx_handled_structs(
 					})
 				}
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
-				if !is_public || is_extern {
+			Item::Enum { name, generics, variants, is_public, is_extern } => {
+				if !is_public || is_extern || generics.len() > 0 {
 					continue
 				}
 				let mut payload = false

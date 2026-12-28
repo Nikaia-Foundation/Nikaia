@@ -83,18 +83,19 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn an_extern_enum(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item, span: &Span) {
         match item {
-            Item::Enum { name, variants, is_public, is_extern } => {
+            Item::Enum { name, generics, variants, is_public, is_extern } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
-                if is_extern { self.an_extern_enum_of(world, name, variants, is_public, span); }
+                if is_extern { self.an_extern_enum_of(world, name, generics, variants, is_public, span); }
             },
             _ => { },
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_extern_enum_of(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, variants: &[EnumVariant], is_public: bool, span: &Span) {
+    pub(crate) fn an_extern_enum_of(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, generics: &[GenericParam], variants: &[EnumVariant], is_public: bool, span: &Span) {
         let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
         if !is_public { self.findings.push(check_refusal("NK1237", span, format!("`{}` is `extern` but not `pub`.", written), vec![ext_an_enum_note()], Some(format!("Write `pub extern enum {}`, or leave out `extern` for an enum only this program uses.", written)))); }
+        if !generics.is_empty() { self.findings.push(check_refusal("NK1145", span, format!("`{}` is an `extern` enum with type parameters, and C's layout has none.", written), vec![ext_an_enum_note()], Some(format!("Declare one `extern` enum for each type `{}` is used with.", written)))); }
         for variant in variants.iter() {
             let variant_name = nikaia_std::block::Text::from(world.words.resolve(variant.name).to_string());
             match &variant.fields {

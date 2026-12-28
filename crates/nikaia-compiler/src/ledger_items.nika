@@ -829,17 +829,21 @@ fn declare_items(
 				// **An `enum` is a type a consumer has to know the cases of**
 				// (Part I 3.4), so a `match` over a dependency's `enum` can be
 				// shown total.
-				Item::Enum { name, variants, is_public, .. } => {
-					ledger.types.insert(
-						view.text(name),
-						declared_enum(
-							view.words,
-							view.aliases,
-							variants,
-							is_public,
-							borrowing_names,
-						),
+				Item::Enum { name, generics, variants, is_public, .. } => {
+					let mut contract = declared_enum(
+						view.words,
+						view.aliases,
+						generics,
+						variants,
+						is_public,
+						borrowing_names,
 					)
+					// The order a consumer binds the arguments of
+					// `Outcome[i64]` in (ADR-generic-enums-v1 D5).
+					contract.params = generics.iter().map(fn(generic) {
+						view.text(generic.name)
+					}).collect()
+					ledger.types.insert(view.text(name), contract)
 				},
 				Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
 					let key = view.text(name)

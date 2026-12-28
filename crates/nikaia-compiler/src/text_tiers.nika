@@ -666,8 +666,8 @@ pub fn tier_beside_fields(files: ref Vec[ParsedView]) -> collections::BTreeMap[S
 				// (#4500): a positional part by its place, `0`, `1`, ..., a
 				// named one by its name, so that a binding of a match over a
 				// lent value of an enum another file declares is lent too.
-				Item::Enum { name, variants, is_public, is_extern } => {
-					if is_public && !is_extern {
+				Item::Enum { name, generics, variants, is_public, is_extern } => {
+					if is_public && !is_extern && generics.len() == 0 {
 						for variant in variants {
 							let mut held: Vec[FieldContract] = []
 							match variant.fields {
@@ -976,9 +976,10 @@ fn declared_of(
 			// **A variant's payload is a position as a field is** (ADR-text-representation-v2
 			// D2, D12, #680). Not one of a `pub extern enum`, which crosses
 			// to C by value.
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, generics, variants, is_public, is_extern } => {
 				let owner = names.resolve(name).clone()
 				declared.types.insert(owner.clone())
+				declare_open_types(owner, generics, names, declared)
 				if is_public {
 					declared.public_enums.insert(owner.clone())
 				}
@@ -14605,7 +14606,7 @@ fn sf_slice_fields(
 					}
 				}
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, variants, is_public, is_extern, .. } => {
 				let of = words.resolve(name).clone()
 				if !is_extern && !is_public && !owned_items.contains(of) {
 					for mut variant in variants {
@@ -15066,9 +15067,9 @@ fn sv_view_fields(
 					types.insert(words.resolve(name).clone())
 				}
 			},
-			Item::Enum { name, .. } => {
+			Item::Enum { name, generics, .. } => {
 				let of = words.resolve(name)
-				if !plain.contains(of) {
+				if generics.is_empty() && !plain.contains(of) {
 					types.insert(of.clone())
 				}
 			},
@@ -16219,7 +16220,7 @@ fn hb_private_fields(
 					)
 				}
 			},
-			Item::Enum { name, variants, is_public, is_extern } => {
+			Item::Enum { name, variants, is_public, is_extern, .. } => {
 				if is_public || is_extern || thrown.contains(words.resolve(name)) {
 					continue
 				}

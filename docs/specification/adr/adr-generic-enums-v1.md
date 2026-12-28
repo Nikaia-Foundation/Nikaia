@@ -107,8 +107,9 @@ its variants with the arguments put in.
 
 ### D5 — The ledger records them
 
-An enum's entry carries its parameters and their bounds beside its variants, so
-that another package reads the same type.
+An enum's entry carries its parameters beside its variants, as a struct's entry
+does, so that another package reads the same type. The bounds of both are
+recorded with #6222, which checks them where the type is used.
 
 ### D6 — A parameter no variant names is held as a struct's is
 

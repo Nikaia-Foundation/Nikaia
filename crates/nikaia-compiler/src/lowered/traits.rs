@@ -503,6 +503,7 @@ pub(crate) fn generic_trait_refusals(asking: &CheckComparable<'_, '_, '_, '_, '_
                 bound_arguments_met(asking, world, view, generics, &item.span, &mut refused);
                 projections_declared(world, view, generics, args, (ret_type).as_ref(), "", &item.span, &mut refused);
             },
+            Item::Enum { generics, .. } => { bounds_counted(world, view, generics, &item.span, &mut refused); },
             Item::Struct { generics, .. } => { bounds_counted(world, view, generics, &item.span, &mut refused); },
             Item::Trait { name, generics, methods, .. } => {
                 let name = *name;

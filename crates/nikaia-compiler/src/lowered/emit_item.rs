@@ -267,15 +267,26 @@ impl EmitState {
         let test_gate = if only_in_tests { "#[cfg(test)]\n" } else { "" };
         match &written.node {
             Item::Grammar(def) => { self.emit_grammar(world, walk, out, host, def, at as i64)?; },
-            Item::Enum { name, variants, is_public, is_extern } => {
+            Item::Enum { name, generics, variants, is_public, is_extern } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 out.push(test_gate);
                 out.push(&self.derives(world, name));
                 if is_extern { out.push("#[repr(C)]\n"); }
                 let enum_name = emit_text(world, name);
                 let vis = if is_public || self.every_item_public || self.named_by_main(world, &enum_name) { "pub " } else { "" };
-                let mut params = "";
-                if self.borrowing.contains(nikaia_std::index::as_text(&enum_name)) { params = "<'a>"; }
+                #[allow(unused_mut)] let mut declared: Vec<String> = vec![];
+                let mut applied: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut declared = declared;
+                if self.borrowing.contains(nikaia_std::index::as_text(&enum_name)) {
+                    declared.push(String::from("'a"));
+                    applied.push(String::from("'a"));
+                }
+                let own_bounds = self.emit_item_declared_bounds(world, generics);
+                for g in own_bounds.iter() {
+                    declared.push(self.emit_item_bounded(world, walk, host, g));
+                    applied.push(escaped_name(world.words.resolve(g.name)));
+                }
+                let params = emit_angled(&declared);
+                let given = emit_angled(&applied);
                 out.push(&format!("{}enum {}{} {{\n", vis, escaped_name(&enum_name), params));
                 for variant in variants.iter() {
                     let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -305,11 +316,14 @@ impl EmitState {
                         },
                     }
                 }
+                let hidden = self.phantoms.get(nikaia_std::index::as_text(&enum_name));
+                if hidden.is_some() { for each in hidden.unwrap().iter() { out.push(&format!("    #[doc(hidden)]\n    #[allow(dead_code)]\n    {}(::core::convert::Infallible, ::core::marker::PhantomData<fn() -> {}>),\n", each.0, escaped_name(&each.1))); } }
+                let has_hidden = hidden.is_some();
                 out.push("}\n");
-                let leaves = emit_item_constants(world, variants);
+                let leaves = emit_item_constants(world, variants, has_hidden);
                 if leaves != "" && self.facts.constant_boxes.types.contains(nikaia_std::index::as_text(&enum_name)) {
                     out.push(test_gate);
-                    out.push(&format!("#[automatically_derived]\nunsafe impl{} nikaia_std::block::Constants for {}{} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {} }}\n    }}\n}}\n", params, escaped_name(&enum_name), params, leaves));
+                    out.push(&format!("#[automatically_derived]\nunsafe impl{} nikaia_std::block::Constants for {}{} {{\n    fn constant(&self) -> Option<*const Self> {{\n        match self {{ {} }}\n    }}\n}}\n", params, escaped_name(&enum_name), given, leaves));
                 }
                 if !variants.is_empty() {
                     let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -339,8 +353,9 @@ impl EmitState {
                             },
                         }
                     }
+                    if has_hidden { arms.push_in(String::from("_ => 0"), nikaia_std::block::place::Block); }
                     out.push(test_gate);
-                    out.push(&format!("#[automatically_derived]\nimpl{} nikaia_std::block::DeepSize for {}{} {{\n    fn heap(&self) -> usize {{\n        match self {{ {} }}\n    }}\n}}\n", params, escaped_name(&enum_name), params, nikaia_std::block::Text::from(arms.join(", "))));
+                    out.push(&format!("#[automatically_derived]\nimpl{} nikaia_std::block::DeepSize for {}{} {{\n    fn heap(&self) -> usize {{\n        match self {{ {} }}\n    }}\n}}\n", params, escaped_name(&enum_name), given, nikaia_std::block::Text::from(arms.join(", "))));
                 }
             },
             Item::Struct { name, generics, fields, is_public, is_extern, .. } => {
@@ -1270,7 +1285,7 @@ pub(crate) fn emit_item_handed(handles: &[String], given: String) -> String {
     given
 }
 
-pub(crate) fn emit_item_constants(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, variants: &[EnumVariant]) -> String {
+pub(crate) fn emit_item_constants(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, variants: &[EnumVariant], has_hidden: bool) -> String {
     let mut arms: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for variant in variants.iter() {
         match &variant.fields {
@@ -1281,7 +1296,7 @@ pub(crate) fn emit_item_constants(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, 
             _ => { },
         }
     }
-    if !arms.is_empty() && (arms.len() as i64) < variants.len() as i64 { arms.push_in(String::from("_ => None"), nikaia_std::block::place::Block); }
+    if !arms.is_empty() && (has_hidden || (arms.len() as i64) < variants.len() as i64) { arms.push_in(String::from("_ => None"), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(arms.join(", "))
 }
 

@@ -250,7 +250,7 @@ fn library_module(key: String, mut known: collections::BTreeSet[String]) {
 	}
 }
 
-// The type parameters a function or a struct declares.
+// The type parameters a function, a struct or an enum declares.
 fn generic_names(names: ref winnow_grammar::InternerContext, item: ref Item) -> Vec[String] {
 	let mut out: Vec[String] = []
 	match item {
@@ -260,6 +260,12 @@ fn generic_names(names: ref winnow_grammar::InternerContext, item: ref Item) -> 
 			}
 		}
 		Item::Struct { generics, .. } => {
+			for parameter in generics {
+				out.push(names.resolve(parameter.name).clone())
+			}
+		}
+		// **An enum's as a struct's** (ADR-generic-enums-v1 D1).
+		Item::Enum { generics, .. } => {
 			for parameter in generics {
 				out.push(names.resolve(parameter.name).clone())
 			}
@@ -294,6 +300,7 @@ fn bounds_of(
 	match item {
 		Item::Fn { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Struct { generics, .. } => bounds_in(names, generics, traits, span, out),
+		Item::Enum { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Trait { generics, .. } => bounds_in(names, generics, traits, span, out),
 		Item::Impl { generics, .. } => bounds_in(names, generics, traits, span, out),
 		else => {},
@@ -337,6 +344,7 @@ fn trait_arguments_written(
 	match item {
 		Item::Fn { generics, .. } => bound_arguments_written(names, generics, known, span, out),
 		Item::Struct { generics, .. } => bound_arguments_written(names, generics, known, span, out),
+		Item::Enum { generics, .. } => bound_arguments_written(names, generics, known, span, out),
 		Item::Trait { generics, .. } => bound_arguments_written(names, generics, known, span, out),
 		Item::Impl { trait_args, methods, .. } => {
 			for a in trait_args {
@@ -683,7 +691,18 @@ fn item_types(
 			for method in methods {
 				let mut here = known.clone()
 				here.extend(generic_names(names, method.node))
-				item_types(names, method.node, here, plain, views, own, items, prefix, method.span, out)
+				item_types(
+					names,
+					method.node,
+					here,
+					plain,
+					views,
+					own,
+					items,
+					prefix,
+					method.span,
+					out,
+				)
 			}
 		}
 		// **A rule's value is read as a function's parameter is**
@@ -950,8 +969,8 @@ fn a_body_takes_text(
 				for at in 0..<args.len() {
 					if a_name_is(names, args[at], parameter)
 						&& a_callee_takes_text(names, func, at, items, seen) {
-							return true
-						}
+						return true
+					}
 				}
 			},
 			else => {},

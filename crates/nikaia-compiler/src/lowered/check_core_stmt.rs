@@ -2423,6 +2423,14 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             _ => { },
         }
     }
+    if ty.is_none() && pending.is_none() && !ignored && names.len() == 1 && shape.is_empty() {
+        let open = check_core_stmt_an_open_type(world, value, &bound);
+        if open != "" {
+            state.flow.empty_lists.insert(span.start as i64, (nikaia_std::block::Text::from(name.to_string()), Span { start: span.start, end: span.end }));
+            state.flow.empty_arguments.insert(span.start as i64, open);
+            pending = Some(span.start as i64);
+        }
+    }
     if alias.is_some() && ty.is_some() { bound = nikaia_std::index::or(state.lookup(nikaia_std::index::or(alias.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()), || "")), || bound.clone().into()); }
     let mut constant: Option<Integer> = None;
     let mut followed: Option<Integer> = None;
@@ -2914,6 +2922,38 @@ pub(crate) fn check_core_stmt_an_untyped_map(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_open_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty) -> String {
+    let of = check_core_stmt_collection_named(ty);
+    let built = match value {
+        Expr::StructLit { .. } => true,
+        Expr::Path(segments, _) => check_core_stmt_a_variant_of(world, segments, &of),
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Path(segments, _) => check_core_stmt_a_variant_of(world, segments, &of),
+            _ => false,
+        } },
+        _ => false,
+    };
+    if !built { return String::from(""); }
+    match ty {
+        Ty::Named { args, .. } => {
+            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.is_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return String::from(""); }
+            let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |arg| { if arg.is_unknown() { String::from("i64") } else { arg.shown() } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            format!("{}[{}]", of, nikaia_std::block::Text::from(shown.join(", ")))
+        },
+        _ => String::from(""),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_variant_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, segments: &[winnow_grammar::Symbol], of: &str) -> bool {
+    if segments.len() < 2 { return false; }
+    let owner = match segments.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 2) })).copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    world.words.resolve(owner) == of
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_collection_named(ty: &Ty) -> String {
     match ty {
         Ty::Named { name, .. } => type_last_segment(name),
@@ -3006,6 +3046,23 @@ pub(crate) fn check_core_stmt_an_untyped_null(state: &CheckState, world: &CheckW
     } { Some(__nikaia_value) => __nikaia_value, None => return none };
     let whole = nikaia_std::text::find_first(&held.0, &".").is_none();
     if part == "" && !whole || part != "" && held.0 != part { return none; }
+    (at, held)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_an_open_argument(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> (i64, (String, Span)) {
+    let none: (i64, (String, Span)) = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
+    let name: String = match value {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+        _ => return none,
+    };
+    let at = check_core_expr_empty_list(state, &name);
+    if at < 0 || !state.flow.empty_arguments.contains_key(&at) { return none; }
+    let held: (String, Span) = match match *nikaia_std::index::get(&state.flow.empty_lists, &at) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return none };
     (at, held)
 }
 
@@ -4072,7 +4129,7 @@ pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &C
     let none: (i64, (String, Span)) = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let name: String = match check_core_stmt_a_list_named(world, iter) { Some(__nikaia_value) => __nikaia_value, None => return none };
     let at = check_core_expr_empty_list(state, &name);
-    if at < 0 || state.flow.empty_maps.contains(&at) || state.flow.empty_nulls.contains(&at) { return none; }
+    if at < 0 || state.flow.empty_maps.contains(&at) || state.flow.empty_nulls.contains(&at) || state.flow.empty_arguments.contains_key(&at) { return none; }
     let held: (String, Span) = match match *nikaia_std::index::get(&state.flow.empty_lists, &at) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -8985,10 +9042,10 @@ pub(crate) fn check_core_bare_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     }
     for item in world.here.items.iter() {
         match &item.node {
-            Item::Enum { name, is_extern, .. } => {
+            Item::Enum { name, generics, is_extern, .. } => {
                 let is_extern = *is_extern; let name = *name;
                 let named = format!("{}", world.words.resolve(name));
-                if !is_extern && !dropped.contains(nikaia_std::index::as_text(&named)) { bare.insert(named); }
+                if !is_extern && generics.is_empty() && !dropped.contains(nikaia_std::index::as_text(&named)) { bare.insert(named); }
             },
             Item::Struct { name, generics, is_extern, .. } => {
                 let is_extern = *is_extern; let name = *name;

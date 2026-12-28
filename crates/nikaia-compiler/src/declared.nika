@@ -801,10 +801,15 @@ fn optional_ty(
 fn declared_enum(
 	names: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
+	generics: ref Vec[GenericParam],
 	variants: ref Vec[EnumVariant],
 	is_public: bool,
 	borrowing: ref collections::BTreeSet[String],
 ) -> TypeContract {
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	for generic in generics {
+		parameters.insert(names.resolve(generic.name).clone())
+	}
 	let mut cases: Vec[VariantContract] = []
 	let mut tethered: Vec[String] = []
 	for variant in variants {
@@ -819,7 +824,7 @@ fn declared_enum(
 				for ty in types {
 					holds.push(FieldContract {
 						name: f"{at}",
-						ty: written_ty(names, aliases, ty),
+						ty: written_ty(names, aliases, ty).parameterise(parameters),
 						public: true,
 						default: "",
 						attributes: [],
@@ -836,7 +841,7 @@ fn declared_enum(
 				for field in fields {
 					holds.push(FieldContract {
 						name: names.resolve(field.name).clone(),
-						ty: written_ty(names, aliases, field.ty),
+						ty: written_ty(names, aliases, field.ty).parameterise(parameters),
 						public: true,
 						default: "",
 						attributes: [],

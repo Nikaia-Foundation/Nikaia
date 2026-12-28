@@ -983,9 +983,10 @@ grammar ParserGrammar {
 	// A name, a name with positional types, a name with named fields (Part I
 	// 4.4).
 	rule enum_item -> Item =
-		vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME "{" variants:enum_variants "}" -> {
+		vis:kw_pub? laid_out:kw_extern? KW_ENUM name:NAME generics:generic_list? "{" variants:enum_variants "}" -> {
 			Item::Enum {
 				name: name,
+				generics: generics ?? [],
 				variants: variants,
 				is_public: vis != null,
 				is_extern: laid_out != null,

@@ -188,10 +188,10 @@ impl EmitState {
                     let bare = world.words.resolve(name);
                     if fatal.contains(nikaia_std::index::as_text(&bare)) && generics.is_empty() && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    nikaia_std::process::fatal::<{}>();\n", text, escaped_name(bare)); }
                 },
-                Item::Enum { name, .. } => {
+                Item::Enum { name, generics, .. } => {
                     let name = *name;
                     let bare = world.words.resolve(name);
-                    if fatal.contains(nikaia_std::index::as_text(&bare)) && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    nikaia_std::process::fatal::<{}>();\n", text, escaped_name(bare)); }
+                    if fatal.contains(nikaia_std::index::as_text(&bare)) && generics.is_empty() && !self.borrowing.contains(nikaia_std::index::as_text(&bare)) { text = format!("{}    nikaia_std::process::fatal::<{}>();\n", text, escaped_name(bare)); }
                 },
                 _ => { },
             }

@@ -32,26 +32,33 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn collect_types_beside(&mut self, other: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) {
         match item {
-            Item::Enum { name, variants, .. } => {
+            Item::Enum { name, generics, variants, .. } => {
                 let name = *name;
                 let owner = other.text(name);
+                #[allow(unused_mut)] let mut order: Vec<String> = vec![];
+                let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
+                order.reserve(generics.iter().size_hint().0); for generic in generics.iter() {
+                    order.push(other.text(generic.name));
+                    parameters.insert(other.text(generic.name));
+                }
                 for variant in variants.iter() {
                     let key = format!("{}::{}", owner, other.text(variant.name));
                     match &variant.fields {
                         VariantFields::Named(fields) => {
                             let mut held: Vec<FieldContract> = vec![];
-                            held.reserve(fields.iter().size_hint().0); for field in fields.iter() { held.push(FieldContract { name: other.text(field.name), ty: written_ty(other.words, other.aliases, &field.ty), public: true, default: String::from(""), attributes: vec![] }); }
+                            held.reserve(fields.iter().size_hint().0); for field in fields.iter() { held.push(FieldContract { name: other.text(field.name), ty: written_ty(other.words, other.aliases, &field.ty).parameterise(&parameters), public: true, default: String::from(""), attributes: vec![] }); }
                             self.variant_owner.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(owner.to_string()));
                             self.structs.insert(key, held);
                         },
                         VariantFields::Tuple(types) => {
                             let mut parts: Vec<Ty> = vec![];
-                            parts.reserve(types.iter().size_hint().0); for ty in types.iter() { parts.push(written_ty(other.words, other.aliases, ty)); }
+                            parts.reserve(types.iter().size_hint().0); for ty in types.iter() { parts.push(written_ty(other.words, other.aliases, ty).parameterise(&parameters)); }
                             self.variant_parts.insert(key, parts);
                         },
                         _ => { },
                     }
                 }
+                if !order.is_empty() { self.struct_parameters.insert(owner, order); }
             },
             Item::Struct { name, generics, fields, .. } => {
                 let name = *name;
@@ -105,7 +112,8 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn collect_struct(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, generics: &[GenericParam], fields: &[FieldDef], span: &Span) {
+    #[inline(always)]
+    pub(crate) fn collect_parameters(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol, generics: &[GenericParam]) -> collections::BTreeSet<String> {
         #[allow(unused_mut)] let mut order: Vec<String> = vec![];
         let mut parameters: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
         let mut bounds: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
@@ -122,6 +130,14 @@ impl CheckState {
             }
         }
         if !bounds.is_empty() { self.declared_bounds.insert(format!("{} {{}}", world.here.text(name)), bounds); }
+        if !order.is_empty() { self.struct_parameters.insert(world.here.text(name), order); }
+        parameters
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn collect_struct(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, generics: &[GenericParam], fields: &[FieldDef], span: &Span) {
+        let parameters = self.collect_parameters(world, name, generics);
         for field in fields.iter() { self.nameable(&world.here.text(field.name), &field.span, "a field"); }
         let mut held: Vec<FieldContract> = vec![];
         held.reserve(fields.iter().size_hint().0); for field in fields.iter() {
@@ -132,15 +148,15 @@ impl CheckState {
             }
             held.push(FieldContract { name: world.here.text(field.name), ty: ty.parameterise(&parameters), public: field.is_public, default: collect_default_written((field.default).as_ref()), attributes: vec![] });
         }
-        let own = world.here.text(name); #[allow(unused_mut, clippy::redundant_locals)] let mut order = order;
+        let own = world.here.text(name);
         self.nameable(&own, span, "a struct");
-        if !order.is_empty() { self.struct_parameters.insert(nikaia_std::block::Text::from(own.to_string()), order); }
         self.structs.insert(own, held);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn collect_enum(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, variants: &[EnumVariant], span: &Span) {
+    pub(crate) fn collect_enum(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &collections::BTreeMap<String, Vec<Ty>>, name: winnow_grammar::Symbol, generics: &[GenericParam], variants: &[EnumVariant], span: &Span) {
         let own = world.here.text(name);
+        let parameters = self.collect_parameters(world, name, generics);
         self.nameable(&own, span, "an enum");
         for variant in variants.iter() { self.nameable(&world.here.text(variant.name), span, "a variant"); }
         for variant in variants.iter() {
@@ -149,7 +165,7 @@ impl CheckState {
                     let mut held: Vec<FieldContract> = vec![];
                     held.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                         let ty = self.collect_declared(world, beside, &field.ty, &field.span);
-                        held.push(FieldContract { name: world.here.text(field.name), ty, public: true, default: String::from(""), attributes: vec![] });
+                        held.push(FieldContract { name: world.here.text(field.name), ty: ty.parameterise(&parameters), public: true, default: String::from(""), attributes: vec![] });
                     }
                     let key = format!("{}::{}", own, world.here.text(variant.name));
                     self.variant_owner.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(own.to_string()));
@@ -167,12 +183,13 @@ impl CheckState {
                 VariantFields::Tuple(types) => {
                     let mut parts: Vec<Ty> = vec![];
                     for ty in types.iter() {
-                        parts.push(written_ty(world.here.words, world.here.aliases, ty));
-                        payloads.push(written_ty(world.here.words, world.here.aliases, ty));
+                        let part = written_ty(world.here.words, world.here.aliases, ty).parameterise(&parameters);
+                        parts.push(part.clone());
+                        payloads.push(part);
                     }
                     self.variant_parts.insert(format!("{}::{}", own, world.here.text(variant.name)), parts);
                 },
-                VariantFields::Named(fields) => { payloads.reserve(fields.iter().size_hint().0); for field in fields.iter() { payloads.push(written_ty(world.here.words, world.here.aliases, &field.ty)); } },
+                VariantFields::Named(fields) => { payloads.reserve(fields.iter().size_hint().0); for field in fields.iter() { payloads.push(written_ty(world.here.words, world.here.aliases, &field.ty).parameterise(&parameters)); } },
             }
         }
         self.enum_payloads.insert(nikaia_std::block::Text::from(own.to_string()), payloads);
@@ -191,7 +208,7 @@ impl CheckState {
             self.collect_docs(&world.here, item);
             match &item.node {
                 Item::Struct { name, generics, fields, .. } => { let name = *name; self.collect_struct(world, &world.parts_beside, name, generics, fields, &item.span); },
-                Item::Enum { name, variants, .. } => { let name = *name; self.collect_enum(world, &world.parts_beside, name, variants, &item.span); },
+                Item::Enum { name, generics, variants, .. } => { let name = *name; self.collect_enum(world, &world.parts_beside, name, generics, variants, &item.span); },
                 _ => { },
             }
         }

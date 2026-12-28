@@ -3934,6 +3934,20 @@ fn check_core_stmt_let[H: CheckHost](
 			else => {},
 		}
 	}
+	// **A value of a generic type one of whose parameters it does not name**
+	// (ADR-generic-enums-v1 D2) is asked as an empty list is: a later use may
+	// say it.
+	if ty == null && pending == null && !ignored && names.len() == 1 && shape.len() == 0 {
+		let open = check_core_stmt_an_open_type(world, value, bound)
+		if open != "" {
+			state.flow.empty_lists.insert(
+				span.start as i64,
+				(name.clone(), Span { start: span.start, end: span.end }),
+			)
+			state.flow.empty_arguments.insert(span.start as i64, open)
+			pending = span.start as i64
+		}
+	}
 	// **A second name of code run in place is of that code's type**, whatever
 	// wider one its `let` writes: the code is run as it is lowered (#5290).
 	if alias != null && ty != null {
@@ -4990,6 +5004,47 @@ fn check_core_stmt_an_untyped_map(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// The type to write for `value`, a literal or a variant of a generic type
+/// that leaves one of its parameters unsaid: `Outcome[i64]`, or `""` for any
+/// other value.
+fn check_core_stmt_an_open_type(world: ref CheckWorld, value: ref Expr, ty: ref Ty) -> String sync {
+	let of = check_core_stmt_collection_named(ty)
+	let built = match value {
+		Expr::StructLit { .. } => true,
+		Expr::Path(segments, _) => check_core_stmt_a_variant_of(world, segments, of),
+		Expr::Call { func, .. } => match func {
+			Expr::Path(segments, _) => check_core_stmt_a_variant_of(world, segments, of),
+			else => false,
+		},
+		else => false,
+	}
+	if !built {
+		return ""
+	}
+	return match ty {
+		Ty::Named { args, .. } => {
+			if !args.iter().any(fn(arg) { arg.is_unknown() }) {
+				return ""
+			}
+			let shown: Vec[String] = args
+				.iter()
+				.map(fn(arg) { if arg.is_unknown() { "i64" } else { arg.shown() } })
+				.collect()
+			f"{of}[{shown.join(", ")}]"
+		},
+		else => "",
+	}
+}
+
+/// Whether the path names a variant of the type `of`: `Outcome::Waiting`.
+fn check_core_stmt_a_variant_of(world: ref CheckWorld, segments: ref Vec[winnow_grammar::Symbol], of: String) -> bool sync {
+	if segments.len() < 2 {
+		return false
+	}
+	let owner = segments.get(segments.len() - 2) ?? return false
+	return world.words.resolve(owner) == of
+}
+
 /// The name of a type, without its module: `HashMap`.
 fn check_core_stmt_collection_named(ty: ref Ty) -> String sync {
 	return match ty {
@@ -5103,6 +5158,26 @@ fn check_core_stmt_an_untyped_null(
 	if (part == "" && !whole) || (part != "" && held.0 != part) {
 		return none
 	}
+	return (at, held)
+}
+
+/// **A name whose type has a parameter nothing has said yet**: its mark's key
+/// and entry, or `-1`. A `match` that binds nothing of it puts the mark back.
+fn check_core_stmt_an_open_argument(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> (i64, (String, Span)) sync {
+	let none = (-1, (String(), Span { start: 0, end: 0 }))
+	let name: String = match value {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return none,
+	}
+	let at = check_core_expr_empty_list(state, name)
+	if at < 0 || !state.flow.empty_arguments.contains_key(at) {
+		return none
+	}
+	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none
 	return (at, held)
 }
 
@@ -6844,7 +6919,11 @@ fn check_core_stmt_an_empty_list_walked(
 	let none = (-1, (String(), Span { start: 0, end: 0 }))
 	let name: String = check_core_stmt_a_list_named(world, iter) ?? return none
 	let at = check_core_expr_empty_list(state, name)
-	if at < 0 || state.flow.empty_maps.contains(at) || state.flow.empty_nulls.contains(at) {
+	if at < 0
+		|| state.flow.empty_maps.contains(at)
+		|| state.flow.empty_nulls.contains(at)
+		|| state.flow.empty_arguments.contains_key(at)
+	{
 		return none
 	}
 	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none
@@ -14920,9 +14999,9 @@ fn check_core_bare_types(world: ref CheckWorld) -> collections::BTreeSet[String]
 	}
 	for item in world.here.items {
 		match item.node {
-			Item::Enum { name, is_extern, .. } => {
+			Item::Enum { name, generics, is_extern, .. } => {
 				let named = f"{world.words.resolve(name)}"
-				if !is_extern && !dropped.contains(named) {
+				if !is_extern && generics.len() == 0 && !dropped.contains(named) {
 					bare.insert(named)
 				}
 			},

@@ -221,9 +221,31 @@ pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, i
                 }
                 if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
             },
+            Item::Enum { name, generics, variants, .. } => {
+                let name = *name;
+                let mut hidden: Vec<(String, String)> = vec![];
+                let mut at = 0;
+                for g in generics.iter() {
+                    let parameter = words.resolve(g.name);
+                    if !emit_tables_a_variant_names(words, variants, parameter) { hidden.push((format!("__NikaiaPhantom{}", at), nikaia_std::block::Text::from(parameter.to_string()))); }
+                    at += 1;
+                }
+                if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
+            },
             _ => { },
         }
     }
+}
+
+pub(crate) fn emit_tables_a_variant_names(words: &winnow_grammar::InternerContext, variants: &[EnumVariant], parameter: &str) -> bool {
+    for variant in variants.iter() {
+        match &variant.fields {
+            VariantFields::Unit => { },
+            VariantFields::Tuple(types) => { for ty in types.iter() { if emit_tables_type_names(words, ty, parameter) { return true; } } },
+            VariantFields::Named(fields) => { for field in fields.iter() { if emit_tables_type_names(words, &field.ty, parameter) { return true; } } },
+        }
+    }
+    false
 }
 
 pub(crate) fn emit_tables_type_names(words: &winnow_grammar::InternerContext, ty: &Type, parameter: &str) -> bool {
@@ -292,9 +314,9 @@ pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_
                     let name = *name;
                     if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string())); }
                 },
-                Item::Enum { name, .. } => {
+                Item::Enum { name, generics, .. } => {
                     let name = *name;
-                    out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string()));
+                    if generics.is_empty() { out.insert(nikaia_std::block::Text::from(unit.words.resolve(name).to_string())); }
                 },
                 _ => { },
             }
@@ -380,11 +402,11 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
 }
 
 pub fn emit_tables_lent_elsewhere(ledger: &Ledger) -> collections::BTreeSet<String> {
-    ledger.types.iter().filter(|&__nikaia_tuple17947| {
-        let (name, contract) = __nikaia_tuple17947;
+    ledger.types.iter().filter(|&__nikaia_tuple19131| {
+        let (name, contract) = __nikaia_tuple19131;
         name.contains("::") && !contract.tethered.is_empty()
-    }).map(|__nikaia_tuple18033| {
-        let (name, _) = __nikaia_tuple18033;
+    }).map(|__nikaia_tuple19217| {
+        let (name, _) = __nikaia_tuple19217;
         nikaia_std::block::Text::from(name.to_string())
     }).collect()
 }

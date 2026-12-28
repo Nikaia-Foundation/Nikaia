@@ -890,6 +890,14 @@ pub(crate) fn check_core_expr_function_value(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_expr_a_bare_variant(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: String) -> Ty {
+    let mut open: Vec<Ty> = vec![];
+    for _ in state.parameters_of(world, &owner) { open.push(Ty::Unknown); }
+    Ty::Named { name: owner, args: open, view: false }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, segments: &[winnow_grammar::Symbol], span: &Span) -> Ty {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(segments.iter().size_hint().0, nikaia_std::block::place::Block); for segment in segments.iter() {
@@ -900,7 +908,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
     if names.len() == 2 {
         let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
         let member = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (1) as usize) }).to_string());
-        if state.is_variant(&ty, &member) { return check_core_expr_named(&ty); }
+        if state.is_variant(&ty, &member) { return check_core_expr_a_bare_variant(&state, world, ty); }
         let constant_key = world.here.unaliased(&format!("{}::{}", ty, member));
         let constant: Option<Ty> = nikaia_std::index::or_maybe(match *nikaia_std::index::get(&world.library.constants, &constant_key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -928,7 +936,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
     }
     if names.len() == 3 {
         let owner = world.here.unaliased(&format!("{}::{}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, *unsafe { nikaia_std::proven::read(&names, (1) as usize) }));
-        if check_core_expr_a_bare_case(world.library, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) || check_core_expr_a_bare_case(world.own, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) { return check_core_expr_named(&owner); }
+        if check_core_expr_a_bare_case(world.library, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) || check_core_expr_a_bare_case(world.own, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) { return check_core_expr_a_bare_variant(&state, world, owner); }
         let key = world.here.unaliased(&nikaia_std::block::Text::from(names.join("::")));
         return nikaia_std::index::or(check_core_expr_function_value(state, world, expr, &key, span), || Ty::Unknown);
     }
@@ -1045,8 +1053,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_60948 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_60948);
+        let __keep_61491 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_61491);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

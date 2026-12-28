@@ -1145,8 +1145,9 @@ fn comptime_piece(
 			comptime_reach_fn_surely(words, item.node, certain, called)
 			sure = certain
 		},
-		Item::Enum { name, variants, .. } => {
+		Item::Enum { name, generics, variants, .. } => {
 			names.push(words.resolve(name).clone())
+			comptime_reach_generics(words, generics, reads)
 			// A variant's name reaches no enum: a run holds a value of the enum
 			// only where what it reaches names its type, and a bare `Struct` is
 			// the kind of `T: Struct`, never `Item::Struct` (#3600).

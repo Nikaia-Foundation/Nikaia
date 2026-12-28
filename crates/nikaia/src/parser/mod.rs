@@ -2425,9 +2425,16 @@ grammar! {
             vis:kw_pub?
             laid_out:kw_extern?
             KW_ENUM name:NAME
+            generics:generic_list?
             "{" variants:enum_variants "}"
             -> {
-                Item::Enum { name, variants, is_public: vis.is_some(), is_extern: laid_out.is_some() }
+                Item::Enum {
+                    name,
+                    generics: generics.unwrap_or_default(),
+                    variants,
+                    is_public: vis.is_some(),
+                    is_extern: laid_out.is_some(),
+                }
             }
 
         rule enum_variants -> Vec<EnumVariant> =

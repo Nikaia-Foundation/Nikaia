@@ -1276,7 +1276,7 @@ pub(crate) fn check_core_holes_an_empty_element(state: &CheckState, world: &Chec
         _ => return none,
     };
     let at = check_core_expr_empty_list(state, &name);
-    if at < 0 || state.flow.empty_maps.contains(&at) { return none; }
+    if at < 0 || state.flow.empty_maps.contains(&at) || state.flow.empty_arguments.contains_key(&at) { return none; }
     let held: (String, Span) = match match *nikaia_std::index::get(&state.flow.empty_lists, &at) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

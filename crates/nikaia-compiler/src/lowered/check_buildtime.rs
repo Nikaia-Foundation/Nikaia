@@ -56,9 +56,20 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn an_argument_nothing_says(&mut self, name: &str, wanted: &str, span: &Span) { self.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}` is.", name), vec![String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(format!("Write the type down where the value is made, such as `let {}: {} = …`, or pass it to a parameter that declares one.", name, wanted)))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn an_empty_list_with_no_element_type(&mut self, name: &str, span: &Span) {
         if self.flow.empty_nulls.contains(&(span.start as i64)) {
             self.a_null_with_no_type(name, span);
+            return;
+        }
+        let wanted: String = nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.empty_arguments, &(span.start as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if wanted != "" {
+            self.an_argument_nothing_says(name, &wanted, span);
             return;
         }
         let is_map = self.flow.empty_maps.contains(&(span.start as i64));

@@ -1312,7 +1312,9 @@ fn check_core_flow_variant_set(
 	let mut set: Vec[i64] = []
 	let parts: Vec[MatchPattern] = check_core_flow_variant_values(pattern) ?? return set
 	let key = check_core_flow_variant_key(state, world, pattern, typed)
-	let types: Vec[Ty] = state.variant_parts[key]?.clone() ?? return set
+	let declared: Vec[Ty] = state.variant_parts[key]?.clone() ?? return set
+	let bound = state.arguments_of(world, typed)
+	let types: Vec[Ty] = declared.iter().map(fn(ty) { substitute(ty, bound) }).collect()
 	if types.len() != parts.len() {
 		return set
 	}
@@ -1845,6 +1847,24 @@ fn check_core_flow_types_nothing(pattern: ref MatchPattern) -> bool sync {
 		MatchPattern::Otherwise => true,
 		MatchPattern::Path(segments) => segments.len() == 1,
 		else => check_core_flow_a_null_pattern(pattern),
+	}
+}
+
+/// Whether `pattern` gives no name to anything of what is matched, so that
+/// the arm says nothing of its type.
+fn check_core_flow_binds_nothing(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::RestNamed(_) => false,
+		MatchPattern::Path(segments) => segments.len() > 1,
+		MatchPattern::List(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::Or(parts) => parts.iter().all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::Tuple { parts, .. } => parts
+			.iter()
+			.all(fn(part) { check_core_flow_binds_nothing(part) }),
+		MatchPattern::Named { fields, .. } => fields
+			.iter()
+			.all(fn(field) { check_core_flow_binds_nothing(field.pat) }),
+		else => true,
 	}
 }
 
@@ -3040,6 +3060,13 @@ fn check_core_flow_match[H: CheckHost](
 	} else {
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
+	// **Arms that bind nothing say nothing of a type's open parameter**
+	// (ADR-generic-enums-v1 D2).
+	let open_argument = if arms.iter().all(fn(arm) { check_core_flow_binds_nothing(arm.pattern) }) {
+		check_core_stmt_an_open_argument(state, world, value)
+	} else {
+		(-1, (String(), Span { start: 0, end: 0 }))
+	}
 	let mut on = check_core_expr(state, world, host, value, span)
 	// **A choice a `match` is over is lent** (ADR-views-v5 D5, #5761).
 	if is_a_choice(value) {
@@ -3047,6 +3074,9 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	if untyped_null.0 >= 0 {
 		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
+	}
+	if open_argument.0 >= 0 {
+		state.flow.empty_lists.insert(open_argument.0, open_argument.1.clone())
 	}
 	state.flow.read_a_map = outer_read || state.flow.read_a_map
 	// **A name an enclosing arm bound** (`match_on_a_lent_name.rs`): where that arm

@@ -453,9 +453,9 @@ pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
                         out.insert(file.text(name), held);
                     }
                 },
-                Item::Enum { name, variants, is_public, is_extern } => {
+                Item::Enum { name, generics, variants, is_public, is_extern } => {
                     let is_extern = *is_extern; let is_public = *is_public; let name = *name;
-                    if is_public && !is_extern {
+                    if is_public && !is_extern && generics.is_empty() {
                         for variant in variants.iter() {
                             let mut held: Vec<FieldContract> = vec![];
                             match &variant.fields {
@@ -664,10 +664,11 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                     declared.fields.insert(key, FieldDecl { ty: field.ty.clone(), published: is_public && field.is_public, beside: beside_calls.contains(nikaia_std::index::as_text(&(format!(".{}", names.resolve(field.name))))) });
                 }
             },
-            Item::Enum { name, variants, is_public, is_extern } => {
+            Item::Enum { name, generics, variants, is_public, is_extern } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 let owner = nikaia_std::block::Text::from(names.resolve(name).to_string());
                 declared.types.insert(nikaia_std::block::Text::from(owner.to_string()));
+                declare_open_types(&owner, generics, names, &mut declared);
                 if is_public { declared.public_enums.insert(nikaia_std::block::Text::from(owner.to_string())); }
                 if !is_extern {
                     for variant in variants.iter() {
@@ -2826,7 +2827,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_147245 = nikaia_std::tether::Keep::new();
+                let __keep_147345 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -9524,7 +9525,7 @@ pub(crate) fn sf_slice_fields(program: &mut Program, words: &winnow_grammar::Int
                     }
                 }
             },
-            Item::Enum { name, ref mut variants, is_public, is_extern } => {
+            Item::Enum { name, ref mut variants, is_public, is_extern, .. } => {
                 let of = nikaia_std::block::Text::from(words.resolve(name).to_string());
                 if !is_extern && !is_public && !owned_items.contains(nikaia_std::index::as_text(&of)) { for variant in variants.iter_mut() { sf_variant_views(&of, &mut *variant, words, &own, package); } }
             },
@@ -9827,10 +9828,10 @@ pub(crate) fn sv_view_fields(program: &mut Program, words: &winnow_grammar::Inte
                 let is_extern = *is_extern; let name = *name;
                 if !is_extern && generics.is_empty() { types.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); }
             },
-            Item::Enum { name, .. } => {
+            Item::Enum { name, generics, .. } => {
                 let name = *name;
                 let of = words.resolve(name);
-                if !plain.contains(nikaia_std::index::as_text(&of)) { types.insert(nikaia_std::block::Text::from(of.to_string())); }
+                if generics.is_empty() && !plain.contains(nikaia_std::index::as_text(&of)) { types.insert(nikaia_std::block::Text::from(of.to_string())); }
             },
             _ => { },
         }
@@ -10497,7 +10498,7 @@ pub(crate) fn hb_private_fields(items: &[Spanned<Item>], words: &winnow_grammar:
                 if is_public || thrown.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { continue; }
                 for field in fields.iter() { hb_private_field(format!("{}.{}", words.resolve(name), words.resolve(field.name)), &field.ty, words, &mut out); }
             },
-            Item::Enum { name, variants, is_public, is_extern } => {
+            Item::Enum { name, variants, is_public, is_extern, .. } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 if is_public || is_extern || thrown.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { continue; }
                 for variant in variants.iter() {
@@ -10770,7 +10771,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_547087 = nikaia_std::tether::Keep::new();
+    let __keep_547228 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

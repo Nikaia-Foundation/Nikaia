@@ -478,12 +478,14 @@ fn type_text(contract: ref TypeContract) -> String {
 	if contract.public {
 		out.push_str("pub = true\n")
 	}
+	// The order the arguments are written in, for a struct (ADR-295 D2) and
+	// for an enum (ADR-generic-enums-v1 D5).
+	if contract.params.len() > 0 {
+		out.push_str(f"params = [{quoted_all(contract.params)}]\n")
+	}
 	if contract.fields.len() > 0 {
 		// `pub ` in front, where it is - the same word the source writes, so
 		// the line reads as the declaration it came from.
-		if contract.params.len() > 0 {
-			out.push_str(f"params = [{quoted_all(contract.params)}]\n")
-		}
 		let mut fields: Vec[String] = []
 		for field in contract.fields {
 			let word = if field.public { "pub " } else { "" }

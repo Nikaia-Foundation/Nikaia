@@ -291,7 +291,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 				ret_from: ret_from,
 			}
 		},
-		Item::Enum { name, variants, is_public, is_extern } => {
+		Item::Enum { name, generics, variants, is_public, is_extern } => {
 			let mut variants2: Vec[EnumVariant] = []
 			for v in variants.drain() {
 				let attributes = numbers_attributes(v.attributes, st)
@@ -311,6 +311,7 @@ fn numbers_item(item: Item, mut st: NodeNumbersState) -> Item {
 			}
 			return Item::Enum {
 				name: name,
+				generics: generics,
 				variants: variants2,
 				is_public: is_public,
 				is_extern: is_extern,

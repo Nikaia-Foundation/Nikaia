@@ -27,8 +27,8 @@ impl EmitState {
 						&& receiver == null
 						&& spread == null
 						&& (ret_type == null || main_never(world, ret_type)) {
-							return can_throw
-						}
+						return can_throw
+					}
 				},
 				else => {},
 			}
@@ -338,8 +338,8 @@ impl EmitState {
 			for member in members {
 				if emit_is_fatal(self.own_contracts, member)
 					|| emit_is_fatal(world.library, member) {
-						fatal_member = true
-					}
+					fatal_member = true
+				}
 				if self.borrows_named(world, member) {
 					borrows = true
 				}
@@ -362,12 +362,14 @@ impl EmitState {
 					if fatal.contains(bare)
 						&& generics.len() == 0
 						&& !self.borrowing.contains(bare) {
-							text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
-						}
+						text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
+					}
 				},
-				Item::Enum { name, .. } => {
+				Item::Enum { name, generics, .. } => {
 					let bare = world.words.resolve(name)
-					if fatal.contains(bare) && !self.borrowing.contains(bare) {
+					if fatal.contains(bare)
+						&& generics.len() == 0
+						&& !self.borrowing.contains(bare) {
 						text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
 					}
 				},

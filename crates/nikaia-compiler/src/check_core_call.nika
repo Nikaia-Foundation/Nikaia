@@ -947,18 +947,21 @@ fn check_core_call_variant_parts[H: CheckHost](
 	name: String,
 	span: ref Span,
 ) -> Ty sync {
-	let parts: Vec[Ty] = state.variant_parts[name]?.clone() ?? []
+	let declared: Vec[Ty] = state.variant_parts[name]?.clone() ?? []
 	let found = check_core_arguments_given(
 		state,
 		world,
 		host,
 		args,
-		parts,
+		declared,
 		false,
 		null,
 		collections::BTreeMap(),
 		span,
 	)
+	let own = check_core_call_owner(name)
+	let bound = check_core_call_parts_bind(state, world, name, args, declared, found)
+	let parts: Vec[Ty] = declared.iter().map(fn(part) { substitute(part, bound) }).collect()
 	let mut i = -1
 	for arg in args {
 		i += 1
@@ -1028,7 +1031,55 @@ fn check_core_call_variant_parts[H: CheckHost](
 			fn(was, wanted) { f"`{name}` holds `{wanted}`, but you're giving it `{was}`." },
 		)
 	}
-	return check_core_call_named(check_core_call_owner(name))
+	let parameters = state.parameters_of(world, own)
+	if parameters.is_empty() {
+		return check_core_call_named(own)
+	}
+	// A parameter this variant does not name is filled from the type the place
+	// declares (ADR-generic-enums-v1 D2).
+	let filled: Vec[Ty] = parameters.iter().map(fn(p) {
+		bound.get(p)?.clone() ?? Ty::Unknown
+	}).collect()
+	return Ty::Named { name: own, args: filled, view: false }
+}
+
+/// What the values handed to a variant say of its enum's type parameters
+/// (ADR-generic-enums-v1 D2), a value at a `T?` read as the `T` it is put in
+/// for. A text literal where a bound wants a `String` is one, as at a struct's
+/// field.
+fn check_core_call_parts_bind(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	args: ref Vec[Expr],
+	declared: ref Vec[Ty],
+	found: ref Vec[Ty],
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for ((part, value), arg) in declared.iter().zip(found.iter()).zip(args.iter()) {
+		let var = check_arguments_var_name(part)
+		if var != null
+			&& a_text_literal_expr(arg)
+			&& check_arguments_a_bound_wants_string(
+				state,
+				world,
+				f"{check_core_call_owner(name)} {{}}",
+				var ?? "",
+			) {
+				state.facts.owned_texts.insert(id_of(arg) as i64)
+				bind(part, string_ty(), bound)
+				continue
+			}
+		match part {
+			Ty::Fn { .. } => {},
+			Ty::Nullable(inner) => match value {
+				Ty::Nullable(held) => bind(inner, held, bound),
+				else => bind(inner, value, bound),
+			},
+			else => bind(part, value, bound),
+		}
+	}
+	return bound
 }
 
 /// Whether a variant's part holds a view that is no text: what it is given
