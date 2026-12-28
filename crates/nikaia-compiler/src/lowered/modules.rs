@@ -1057,7 +1057,7 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
             Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
             None => None,
         }, || nikaia_std::fs::path::text_of(&(path)).into());
-        mark_trusted(&mut inferred.ledger, &calls, &file, &host.unit_source(at), &trust);
+        mark_trusted(&mut inferred.ledger, &calls, &file, host.unit_source(at), &trust);
     }
     match shared {
         Some(ref key) => { host.batch_remember_ledger(key, from, to, &inferred.ledger); },
@@ -1166,7 +1166,7 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
         let mut said: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
         for (parameter, impls) in by_parameter.iter() {
             let mut named: Vec<String> = vec![];
-            named.reserve(impls.iter().size_hint().0); for keeper in impls.iter() { named.push(modules_keeper_said(keeper, &nikaia_std::fs::path::text_of(&(host.unit_path(keeper.unit))), &host.unit_source(keeper.unit))); }
+            named.reserve(impls.iter().size_hint().0); for keeper in impls.iter() { named.push(modules_keeper_said(keeper, &nikaia_std::fs::path::text_of(&(host.unit_path(keeper.unit))), host.unit_source(keeper.unit))); }
             said.insert(nikaia_std::block::Text::from(parameter.to_string()), named);
         }
         keepers_said.insert(nikaia_std::block::Text::from(method.to_string()), said);

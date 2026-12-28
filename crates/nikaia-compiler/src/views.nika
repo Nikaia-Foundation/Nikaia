@@ -4026,11 +4026,11 @@ fn descend(
 				}
 				if literal
 					&& ((callee != "" && unit.package.read_by_free.contains(f"{callee}#{i}"))
-						|| read_by_a_path_call(unit, asked, func, i)) {
-					descend(unit, asked, args[i], span, own_buffer, here)
-				} else {
-					stores(unit, asked, args[i], span, own_buffer, here)
-				}
+							|| read_by_a_path_call(unit, asked, func, i)) {
+								descend(unit, asked, args[i], span, own_buffer, here)
+							} else {
+								stores(unit, asked, args[i], span, own_buffer, here)
+							}
 			}
 			stores_config(unit, asked, config, span, own_buffer, here)
 		}
@@ -4721,7 +4721,7 @@ fn rsrc_textless(unit: ref Unit, asked: ref Asked, ty: ref Type, open: Vec[Strin
 fn rsrc_library_copy(asked: ref Asked, name: String) -> bool {
 	let copies = asked.library.types[name]?.copies ?? false
 	let tethered = asked.library.types[name]?.tethered?.len() ?? 1
-	return copies && tethered == 0
+	return copies && tethered == 0 && !std_view_name(name)
 }
 
 // Whether a type a ledger writes may hold a view. What it does not say, it
@@ -4737,6 +4737,10 @@ fn rsrc_ty_holds_view(asked: ref Asked, ty: ref Ty) -> bool {
 			let own = asked.own.types[name]?.tethered?.len() ?? -1
 			if own >= 0 {
 				return own > 0
+			}
+			// `std`'s own views of a text name no field that holds it (#5897).
+			if std_view_name(name) {
+				return true
 			}
 			let library = asked.library.types[name]?.tethered?.len() ?? -1
 			if library >= 0 {
@@ -4773,6 +4777,10 @@ fn rsrc_type_holds_view(asked: ref Asked, ty: ref Type) -> bool {
 	let own = asked.own.types[name]?.tethered?.len() ?? -1
 	if own >= 0 {
 		return own > 0
+	}
+	// `std`'s own views of a text name no field that holds it (#5897).
+	if std_view_name(name) {
+		return true
 	}
 	let library = asked.library.types[name]?.tethered?.len() ?? -1
 	if library >= 0 {
@@ -5513,7 +5521,11 @@ fn rsrc_struct_fields(
 			// **A field whose type holds no view** (ADR-views-v5 D5, #1637)
 			// owns a parameter taken by value given to it whole: a sibling
 			// `ref` field does not make it a view of that parameter.
-			if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) {
+			// So does a field of any other type that is no `ref` (#5897): a
+			// type parameter's name says nothing of views, but the value moved
+			// in whole is the struct's, and what that value views is not the
+			// parameter's own text.
+			if written == named && !ty.either && whole && !ty.is_view {
 				moves_in = true
 			}
 			// Nor is it a view of anything its value is built from (#4262):

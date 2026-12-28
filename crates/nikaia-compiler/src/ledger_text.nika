@@ -337,6 +337,12 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.copies_whole.len() > 0 {
 		out.push_str(f"copies_whole = [{quoted_all(contract.copies_whole)}]\n")
 	}
+	// **The result points past the receiver** (Part III 13.5
+	// `views_through`, #5897): a caller in another package may change the
+	// receiver while it holds the result.
+	if contract.views_through {
+		out.push_str("views_through = true\n")
+	}
 	// **The parameters the result copies a run of** (Part III 13.5
 	// `copies_run`, ADR-views-v5 D35): a caller in another package reads the
 	// run in place where no program could tell, and is warned (`NK2310`).

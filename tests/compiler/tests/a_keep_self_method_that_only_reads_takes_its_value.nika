@@ -1,0 +1,36 @@
+// A value read after a `keep self` method that only reads it reached rustc (#5897)
+//
+// The author's word decides a receiver, whatever the body does with it
+// (ADR-views-v5 D1, D2): `count` hands nothing on, and its value is gone all
+// the same. The compiler had concluded the receiver from the body, so only
+// rustc said it (`NK1343`, "borrow of moved value"). A `Point` is copied, so
+// it stays.
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+impl Point {
+	fn sum(keep self) -> i64 {
+		return self.x + self.y
+	}
+}
+
+struct Words {
+	n: i64,
+	words: Vec[String],
+}
+
+impl Words {
+	fn count(keep self) -> i64 {
+		return self.words.len() as i64 + self.n
+	}
+}
+
+fn main() throws {
+	let p = Point { x: 1, y: 2, }
+	println(f"{p.sum()}{p.x}")
+	let a = Words { n: 4, words: ["a"], }
+	println(f"{a.count()}")
+	println(f"{a.n}")
+}

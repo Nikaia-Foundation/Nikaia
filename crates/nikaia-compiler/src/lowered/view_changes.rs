@@ -2324,6 +2324,15 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             if vc_a_walk(value, ask) { return vc_walk_view(at, name, value, outer, ask); }
             if ask.names.resolve(method) == "get" { return vc_got_view(at, name, value, outer, ask); }
             if !ask.receiver_views.contains(&(id_of(value) as i64)) { return None; }
+            let past = vc_past_receiver(value, ask);
+            if past != "" {
+                let mut kept = match vc_all_named(&past, outer) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                kept.from = format!("`{}` keeps the views of `{}` here", name, past);
+                kept.help = Some(format!("Use `{}` before this change.", name));
+                kept.name = nikaia_std::block::Text::from(name.to_string());
+                kept.made = at.clone();
+                return Some(kept);
+            }
             let mut view = match vc_text_view(at, name, receiver, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
             view.unsure = view.unsure || ask.view_holders.contains(&(id_of(receiver) as i64));
             if !ask.receiver_views.contains(&(id_of(receiver) as i64)) { view.reference = false; }
@@ -3295,6 +3304,32 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
         for inner in block.stmts.iter() {
             vc_stored_in(&inner.node, at, false, &inner_loops, &mut inner_declared, outer, ask, walk, out);
             vc_lent_let(inner, ask, &mut inner_loops);
+        }
+    }
+}
+
+pub(crate) fn vc_past_receiver(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::MethodCall { receiver, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            let key = nikaia_std::index::or(ask.callees.get(&(id_of(receiver) as i64)), || "");
+            let own = nikaia_std::index::or(ask.own.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.views_through), || false);
+            let through = own || nikaia_std::index::or(ask.library.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.views_through), || false);
+            match receiver {
+                Expr::Variable(name, _) => { let name = *name; if through { nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) } else { String::from("") } },
+                _ => break '__nikaia_again receiver,
+            }
+        },
+        _ => String::from(""),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
         }
     }
 }

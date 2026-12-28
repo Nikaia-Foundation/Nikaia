@@ -1,0 +1,26 @@
+// one `keep self` call on a local, and one on a part of a kept `self`, take what they are given (#1241)
+//
+// The other half of `a_keep_self_call_refuses_a_second_use_and_a_lent_part`
+// (ADR-views-v5 D2): `give` keeps its `self`, so it may give a part away.
+struct Box { name: String }
+
+impl Box {
+	fn take(keep self) -> String {
+		return self.name
+	}
+}
+
+struct Outer { part: Box }
+
+impl Outer {
+	fn give(keep self) -> String {
+		return self.part.take()
+	}
+}
+
+fn main() throws {
+	let b = Box { name: "hi" }
+	println(b.take())
+	let o = Outer { part: Box { name: "ho" } }
+	println(o.give())
+}

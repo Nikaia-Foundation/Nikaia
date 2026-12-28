@@ -2979,7 +2979,7 @@ pub(crate) fn rsrc_library_copy(asked: &Asked<'_, '_, '_>, name: &str) -> bool {
         Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
         None => None,
     }, || 1);
-    copies && tethered == 0
+    copies && tethered == 0 && !std_view_name(name)
 }
 
 pub(crate) fn rsrc_ty_holds_view(asked: &Asked<'_, '_, '_>, ty: &Ty) -> bool {
@@ -2996,6 +2996,7 @@ pub(crate) fn rsrc_ty_holds_view(asked: &Asked<'_, '_, '_>, ty: &Ty) -> bool {
                 None => None,
             }, || -1);
             if own >= 0 { return own > 0; }
+            if std_view_name(name) { return true; }
             let library = nikaia_std::index::or(match (*nikaia_std::index::get(&asked.library.types, name)).as_ref().map(|__nikaia_it| &__nikaia_it.tethered) {
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
@@ -3028,6 +3029,7 @@ pub(crate) fn rsrc_type_holds_view(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool
         None => None,
     }, || -1);
     if own >= 0 { return own > 0; }
+    if std_view_name(name) { return true; }
     let library = nikaia_std::index::or(match (*nikaia_std::index::get(&asked.library.types, name)).as_ref().map(|__nikaia_it| &__nikaia_it.tethered) {
         Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
         None => None,
@@ -3301,7 +3303,7 @@ pub(crate) fn rsrc_struct_fields(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, her
             if written == named && ty.either && rsrc_text_or_none(asked, ty) { mixed_field = true; }
             if written == named && !ty.is_view && !ty.either && (rsrc_plain_text(asked, ty) || rsrc_scalar(asked, ty)) { owning = true; }
             if written == named && ty.either && rsrc_text_or_none(asked, ty) && whole { moves_in = true; }
-            if written == named && !ty.either && whole && !rsrc_type_holds_view(asked, ty) { moves_in = true; }
+            if written == named && !ty.either && whole && !ty.is_view { moves_in = true; }
             if written == named && !ty.either && !rsrc_type_holds_view(asked, ty) { owning = true; }
         }
         if moves_in { more = rsrc_moved_in(&more, &rsrc_bare_name(asked, (field.value).as_ref(), named)); }
