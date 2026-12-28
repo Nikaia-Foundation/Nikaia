@@ -478,7 +478,7 @@ pub(crate) fn parts_change(walk: &mut PartsWalk, on: &Expr, effect: &PartsEffect
             let name = *name;
             straight = match env.get(nikaia_std::index::as_text(&(words.resolve(name)))).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         },
-        Expr::Field { name, .. } => { let name = *name; match parts_field_holds(words.resolve(name), "", own, library) {
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; match parts_field_holds(words.resolve(name), &parts_owner(base, facts), "", own, library) {
             PARTS_HOLDS_NUMBER => { return; },
             PARTS_HOLDS_PLAIN => { sized = true; },
             _ => { },
@@ -528,10 +528,19 @@ pub(crate) const PARTS_HOLDS_TYPE: i64 = 2;
 
 pub(crate) const PARTS_HOLDS_MORE: i64 = 3;
 
-pub(crate) fn parts_field_holds(name: &str, wanted: &str, own: &Ledger, library: &Ledger) -> i64 {
+pub(crate) fn parts_owner(base: &Expr, facts: &CheckFacts) -> String {
+    nikaia_std::index::or(match facts.field_owners.get(&(id_of(base) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into())
+}
+
+pub(crate) fn parts_field_holds(name: &str, owner: &str, wanted: &str, own: &Ledger, library: &Ledger) -> i64 {
+    let known = own.types.contains_key(nikaia_std::index::as_text(&owner)) || library.types.contains_key(nikaia_std::index::as_text(&owner));
     let mut most: i64 = -1;
     for ledger in [own, library] {
-        for (_, contract) in ledger.types.iter() {
+        for (key, contract) in ledger.types.iter() {
+            if known && key != owner { continue; }
             for field in contract.fields.iter() { if field.name == name { most = most.max(parts_type_holds(&field.ty, wanted, own)); } }
             for variant in contract.variants.iter() { for field in variant.holds.iter() { if field.name == name { most = most.max(parts_type_holds(&field.ty, wanted, own)); } } }
         }
@@ -610,10 +619,12 @@ pub(crate) fn parts_assign(walk: &mut PartsWalk, target: &Expr, value: &Expr, gi
             parts_change(walk, base, &effect, env, program, words, facts, own, library, around);
             return;
         },
-        Expr::Field { name, .. } => {
-            let name = *name;
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
             let wanted = parts_lowest(value, words, own);
-            if !wanted.is_empty() && parts_field_holds(words.resolve(name), &wanted, own, library) <= PARTS_HOLDS_TYPE { effect = PartsEffect { adds: parts_never(), sized: true, lost: false }; }
+            let owner = parts_owner(base, facts);
+            let holds = parts_field_holds(words.resolve(name), &owner, &wanted, own, library);
+            if !wanted.is_empty() && holds <= PARTS_HOLDS_TYPE { effect = PartsEffect { adds: parts_never(), sized: true, lost: false }; }
         },
         _ => { },
     }
@@ -637,7 +648,9 @@ pub(crate) fn parts_lent(expr: &Expr, env: &collections::BTreeMap<String, i64>, 
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
-            if parts_field_holds(words.resolve(name), "", own, library) > PARTS_HOLDS_NUMBER { break '__nikaia_again base; }
+            let owner = parts_owner(base, facts);
+            let holds = parts_field_holds(words.resolve(name), &owner, "", own, library);
+            if holds > PARTS_HOLDS_NUMBER { break '__nikaia_again base; }
         },
         Expr::Binary { .. } => { },
         Expr::Unary { .. } => { },
