@@ -11627,7 +11627,7 @@ fn extends_linked(
 	mut walk: TierWalk,
 ) -> bool {
 	let from = extend_source(items, ask)
-	let found = place_of(from, ask, walk) ?? return false
+	let found = source_of(from, ask, walk) ?? return false
 	return a_container(ask.names, found.ty)
 		&& a_container(ask.names, place.ty)
 		&& found.ty.generics.len() == place.ty.generics.len()
@@ -11638,9 +11638,11 @@ fn extends_linked(
 /// so the two element positions are linked, as a list handed whole is
 /// (ADR-text-representation-v2 D16); `a.extend(b)` with literals in `b` and text of its own in
 /// `a` is one type below, not a `&str` going into an `EitherText`.
+/// What a function of the program hands back is declared too: `a.extend(f())`
+/// is `a.extend(b)` with `b` naming the call.
 fn extended_from(place: ref InnerList, items: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
 	let from = extend_source(items, ask)
-	let found = place_of(from, ask, walk) ?? return
+	let found = source_of(from, ask, walk) ?? return
 	link(found, [], place.at, place.path.clone(), ask, walk)
 }
 
@@ -11671,7 +11673,7 @@ fn pair_kinds(
 	mut walk: TierWalk,
 ) -> Kinds {
 	let from = extend_source(pairs, ask)
-	let found = place_of(from, ask, walk) ?? return given.clone()
+	let found = source_of(from, ask, walk) ?? return given.clone()
 	if !a_map(ask.names, found.ty) {
 		return given.clone()
 	}
