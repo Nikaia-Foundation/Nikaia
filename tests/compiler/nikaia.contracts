@@ -401,10 +401,11 @@ signature = "(x: ref LentItem, f: fn(ref LentItem) -> i64 sync) -> i64"
 [fn."lent_list_lengths"]
 pub = true
 sync = "inferred"
+keeps = ["first", "second"]
 panics = false
 touches = []
 views = ["first: borrowed", "second: borrowed"]
-signature = "(first: ref LentWords, second: ref LentWords) -> Vec[i64]"
+signature = "(keep first: ref LentWords, keep second: ref LentWords) -> Vec[i64]"
 
 [fn."limits_beside"]
 pub = true
