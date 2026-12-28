@@ -1,0 +1,3 @@
+Fact: Core | A background chain that ends in another command (`lower-std > F; tail F; git status`) reports exit code 0 even when `lower-std` was refused, so read its output or stop the chain on failure before building (2026-12-28, 4330d7558a)
+Fact: Core | All files of `crates/nikaia-compiler/src` share their names, so look up each new function name with `scripts/where.nika` before the first `lower-std`; a clash (`NK1148`) shows only after about 50 s of lowering (2026-12-28, 4330d7558a)
+Fact: Probes | `.get(i)` on a `Vec[T?]` hands back a flattened `T?`, so one `??` covers both a missing index and a `null` element, and a second one is `NK1216` (2026-12-28, 4330d7558a)
