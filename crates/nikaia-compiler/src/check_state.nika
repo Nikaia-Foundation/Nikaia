@@ -278,7 +278,7 @@ fn the_list_of_an_element(path: String) -> String? sync {
 		return null
 	}
 	let from = path.find("[") ?? return null
-	return path.before(from.start).clone()
+	return path.before(from.start)
 }
 
 /// What stands in the brackets of an element's path: `0`, `i`; `""` where

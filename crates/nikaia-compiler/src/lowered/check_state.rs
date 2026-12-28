@@ -183,7 +183,7 @@ impl CheckRead {
     // this was written - see `contracts::sync`.
     pub(crate) fn touches(&self, taken: &str) -> bool {
         let list = match the_list_of_an_element(taken) { Some(__nikaia_value) => __nikaia_value, None => return a_path_overlaps(&self.path, taken) };
-        if self.path != list { return a_path_overlaps(&self.path, &list); }
+        if self.path != list { return a_path_overlaps(&self.path, list); }
         let element = match self.element.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         element != "" && !elements_apart(element, taken)
     }
@@ -191,17 +191,17 @@ impl CheckRead {
     // this was written - see `contracts::sync`.
     pub(crate) fn only_writes(&self, taken: &str) -> bool {
         if !self.target { return false; }
-        if self.element.is_some() && nikaia_std::index::or(the_list_of_an_element(taken), || "".into()) == self.path { return true; }
+        if self.element.is_some() && nikaia_std::index::or(the_list_of_an_element(taken), || "") == self.path { return true; }
         a_path_revives(&self.shown(), taken)
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn the_list_of_an_element(path: &str) -> Option<String> {
+pub(crate) fn the_list_of_an_element(path: &str) -> Option<&str> {
     if !path.ends_with(']') { return None; }
     let from = match nikaia_std::text::find_first(&path, &"[") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::block::Text::from({ let __nikaia_at = (from.start).byte(); unsafe { nikaia_std::proven::text_cut(&path, 0, __nikaia_at) } }.to_string()))
+    Some({ let __nikaia_at = (from.start).byte(); unsafe { nikaia_std::proven::text_cut(&path, 0, __nikaia_at) } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
