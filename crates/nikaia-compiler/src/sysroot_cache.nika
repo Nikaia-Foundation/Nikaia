@@ -112,6 +112,15 @@ pub fn sysroot_parser_runtime_dir(root: ref fs::Path) -> fs::Path sync {
 	return root.join("..").join(SYSROOT_PARSER_RUNTIME)
 }
 
+/// **The same directory as Cargo's dependency files name it**: `std`'s
+/// `lib.rs` includes the module as `../../../packages/…`, and `rustc` writes
+/// that path unresolved behind `std`'s `src`. A path is matched to the roots
+/// of a build's record by its text (`project_drive_rooted`), so the root is
+/// written the same way.
+pub fn sysroot_parser_runtime_included(root: ref fs::Path) -> fs::Path sync {
+	return sysroot_std_dir(root).join("src/../../..").join(SYSROOT_PARSER_RUNTIME)
+}
+
 /// **The toolchain's packages `lower-std` lowers, in order**: the compiler's,
 /// `std`'s run-time one, and, each where it has a manifest, the parser
 /// runtime (#3931) and `crates/nikaia`'s (ADR-294 D23); a sysroot copied
