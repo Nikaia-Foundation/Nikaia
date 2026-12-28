@@ -1,0 +1,2 @@
+Fact: Core | Do not edit a `.nika` source while `lower-std` runs: it can cache the old output under the new sources and then say "unchanged"; `NIKAIA_LOWER_CACHE_SALT=x` gets past it (2026-12-27, a6754f9c)
+Fact: Core | To check an emitter change for regressions without the full suite, run `nikaia lower` with the old and new binary on copies of `tests/compiler/tests/*.nika` and compare the output: 5,221 programs on 4 cores took under half an hour (2026-12-27, a6754f9c)
