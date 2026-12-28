@@ -3014,6 +3014,19 @@ sync = true
 touches = []
 signature = "() -> (u64, u64)"
 
+# **A list summed a block at a time** (#5310): a platform primitive
+# (ADR-platform-layer-v1 D2, ADR-checked-sum-blocks-v1 D5), SSE2 on x86-64. The
+# sum so far and the elements at the front of the list, up to the first block
+# whose sum could leave the type, and how many that was; elsewhere none. Not
+# `std`'s surface: the compiler writes the call into a `for` that only adds a
+# list up, and the loop's own `+=` adds what is left.
+[fn."num::sum_blocks"]
+pub = false
+panics = false
+sync = true
+touches = []
+signature = "(of: ref Vec[i64], before: i64) -> (i64, i64)"
+
 # ## The environment (#922)
 #
 # **`env::var(name)` is the value of an environment variable, null where it is
