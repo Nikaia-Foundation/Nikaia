@@ -579,6 +579,8 @@ pub(crate) fn comptime_bundle_declared(manifest: &str, table: &str, named: &str)
 pub(crate) fn comptime_bundle_library(flavour: &ComptimeBundleFlavour, dependencies: &[(String, String)]) -> String {
     let mut text: String = String::from("");
     for (dependency, value) in dependencies.iter() { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{} = {}\n", dependency, value)); }; }
+    let incremental = nikaia_std::index::or(env::var("CARGO_INCREMENTAL"), || "unset".into());
+    { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("CARGO_INCREMENTAL {}\n", incremental)); };
     let key = comptime_bundle_digest(&text);
     let short: String = key.chars().take(16).collect();
     let base = match flavour {

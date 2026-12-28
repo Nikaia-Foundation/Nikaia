@@ -118,23 +118,23 @@ pub fn sv_dimacs_line_tuned(source: &str, budget: i64, max_rows: i64, gather: i6
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 2, 0, SV_DIMACS_KEEP, stats) }
+pub fn sv_dimacs_line_limited(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, stats: bool) -> String { sv_dimacs_line_set(source, budget, max_rows, gather, concat, steps, true, 0, 0, 2, 0, true, SV_DIMACS_KEEP, stats) }
 
 pub const SV_DIMACS_KEEP: i64 = 262144;
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, keep: i64, stats: bool) -> String {
+pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, stats: bool) -> String {
     let cnf = match sv_dimacs_parse(source) {
         SvDimacsParsed::File(c) => c,
         SvDimacsParsed::Failed(ref why) => return format!("malformed ({})", why),
     };
-    sv_dimacs_file_line(&cnf, budget, max_rows, gather, concat, steps, minimize, sym, bva, elim, walk, keep, stats)
+    sv_dimacs_file_line(&cnf, budget, max_rows, gather, concat, steps, minimize, sym, bva, elim, walk, subsume, keep, stats)
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, keep: i64, stats: bool) -> String {
+pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, subsume: bool, keep: i64, stats: bool) -> String {
     let rich = sym > 0 || bva > 0;
     let whole = rich || keep == 0;
     let mut query = if whole { sv_dimacs_query(cnf) } else { sv_stream_query(vec![], vec![]) };
@@ -142,6 +142,7 @@ pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64
     s.book.log.limit = steps;
     s.minimize = minimize;
     s.inproc.elim = elim;
+    s.inproc.subsume = subsume;
     s.walk.effort = walk;
     if keep > 0 && rich {
         s.book.log.stream_rich(query, keep);
@@ -163,6 +164,7 @@ pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64
         if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; symmetry breaks {}", a.breaks))); }
         if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; bva definitions {}, clauses replaced {}, clauses added {}", a.defined, a.replaced, a.added))); }
         if s.inproc.rounds > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; inprocessing rounds {}, satisfied clauses dropped {}", s.inproc.rounds, s.inproc.satisfied))); }
+        if s.inproc.subsumed + s.inproc.strengthened > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; clauses subsumed {}, strengthened {}, promoted {}", s.inproc.subsumed, s.inproc.strengthened, s.inproc.promoted))); }
         if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; variables eliminated {}, by a gate {}, clauses removed {}, resolvents {}", s.inproc.eliminated, s.inproc.gates, s.inproc.removed, s.inproc.resolvents))); }
         if s.walk.walks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; walks {}, improved {}, flips {}, steps {}, false clauses left {}", s.walk.walks, s.walk.improved, s.walk.flips, s.walk.steps, s.walk.least))); }
         if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", g.switched_off, s.xor_dense_components(), g.checks, g.hits))); }

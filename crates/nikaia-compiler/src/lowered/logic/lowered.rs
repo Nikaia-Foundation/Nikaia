@@ -602,6 +602,17 @@ mod sv_stream_lowered {
 pub use sv_stream_lowered::*;
 
 #[allow(unsafe_code)]
+mod sv_subsume_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/sv_subsume.rs");
+}
+#[allow(unused_imports)]
+pub use sv_subsume_lowered::*;
+
+#[allow(unsafe_code)]
 mod sv_sym_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -864,6 +875,7 @@ pub mod sv_stream {
     #[allow(unused_imports)]
     pub use super::{SvStream, SvRich, SvInputs};
 }
+pub mod sv_subsume {}
 pub mod sv_sym {
     #[allow(unused_imports)]
     pub use super::{SvBreak, sv_sym_breaks};
@@ -963,4 +975,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "59ebd60ecded04c2b2e5ac549dafe2c28bde44b0ecf4486a3f8abbe6c8535b2b";
+pub const LOWERED_DIGEST: &str = "1cb9f94b01b2305aaa530b6fa99cffe9a6b45f03bd1bae389939de13adb27511";
