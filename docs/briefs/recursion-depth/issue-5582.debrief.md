@@ -1,0 +1,2 @@
+Fact: Core | To split lowered work into two commits, lower the first state in a scratch worktree with `lower-std --sysroot WORKTREE/crates` and stage its `lowered.rs` with `--partial`; without `--sysroot` the command lowers the checkout the binary was built from (2026-12-27, `b1b10e1ff3`).
+Fact: Core | `.get(-1)` on a list traps at run time with "a count cannot be negative", so guard an index that may be -1 first (2026-12-27, `14b5e4edf3`).

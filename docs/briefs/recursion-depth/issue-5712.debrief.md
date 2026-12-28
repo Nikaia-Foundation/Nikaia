@@ -1,0 +1,1 @@
+Fact: Lowering | A call of a `throws`-typed function value that the checker finds sure is recorded in `sure_code_calls` (`check_facts.nika`, filled by `code_typed_throws_is_called` in `check_may_fail.nika`) and its `Result` is opened by `emit_call_sure_code` in `emit_core_calls.nika`; a new way to call a function value needs both (2026-12-28, e318d444).
