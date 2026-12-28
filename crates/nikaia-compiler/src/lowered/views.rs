@@ -1295,11 +1295,11 @@ pub(crate) fn note_handed(asked: &Asked<'_, '_, '_>, receiver: &Expr, method: wi
     let on = type_made(asked, &here, receiver);
     let signature = match method_of(asked, &on, method) { Some(__nikaia_value) => __nikaia_value, None => return };
     let itself = &match signature.params.first() { Some(__nikaia_value) => __nikaia_value, None => return };
-    let taking = match signature.params.iter().nth(nikaia_std::count::of(position)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let taking = &match signature.params.iter().nth(nikaia_std::count::of(position)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
     bind(&itself.1, &on, &mut bound);
-    match taking.1 {
-        Ty::Fn { ref params, .. } => { here.handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { substitute(each, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); },
+    match &taking.1 {
+        Ty::Fn { params, .. } => { here.handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { substitute(each, &bound) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); },
         _ => { },
     }
 }
@@ -2173,7 +2173,7 @@ pub(crate) fn changed_by_callee(asked: &Asked<'_, '_, '_>, callee: &str, at: i64
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return true };
-    let taking = match signature.params.iter().nth(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let taking = &match signature.params.iter().nth(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return true };
     nikaia_std::list::contains(&signature.mutable, &taking.0)
 }
 
