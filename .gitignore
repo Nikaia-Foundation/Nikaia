@@ -91,6 +91,7 @@ node_modules/
 /tests/language/target
 /tests/build-time/target
 /tests/compiler/target
+/tests/compiler/directory_packages/*/target
 
 # A package built in place keeps its build tree beside it.
 # One may lie deeper: packages/logic/rod.
