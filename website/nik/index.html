@@ -2,7 +2,7 @@
 layout: home
 title: Nik in the Nikaia compiler
 description: >-
-  A file of the Nikaia compiler as a landscape: every function a field of tracks and machines, every call a rainbow, and Nik on the way the checker takes.
+  The Nikaia compiler as a landscape: every file a mountain, every function a tower on the railway to its summit, and one file open to look inside.
 ---
 <!-- A landscape made from what the compiler says about a program
      (assets/nik/world/). The still picture is there at once; assets/js/nik.js
@@ -11,28 +11,29 @@ description: >-
   <div class="nik-top">
     <div>
       <h1 id="nik-heading">Nik in the Nikaia compiler</h1>
-      <p>This landscape is <code>parse_numbers.nika</code>, the file with which the compiler reads numbers. <a href="{{ "/nik/sort/" | relative_url }}">See a sorting program with a mistake</a></p>
+      <p>Each of the 331 mountains is a file of the compiler, and its 14,050 functions stand as towers along the railways. The red flag marks <code>parse_numbers.nika</code>, the file you can go into. <a href="{{ "/nik/sort/" | relative_url }}">See a sorting program with a mistake</a></p>
     </div>
     <dl id="nik-counts" aria-label="What Nik has checked so far"></dl>
   </div>
   <div class="nik-stage">
-    <img class="nik-still" src="{{ "/assets/nik/world/still-compiler.webp" | relative_url }}" alt="Fields with railway tracks and small machines between snowy mountains, joined by rainbows" width="1600" height="900">
-    <canvas id="nik-world" tabindex="0" role="img" aria-label="A landscape made from a file of the compiler, with Nik the flying squirrel on the way of the checker. Drag to look around, use two fingers to zoom and turn, tap a machine to go there and see its code."></canvas>
+    <img class="nik-still" src="{{ "/assets/nik/world/still-compiler.webp" | relative_url }}" alt="Several hundred mountains in a green land, each with a railway winding up to its summit past rows of towers" width="1600" height="900">
+    <canvas id="nik-world" tabindex="0" role="img" aria-label="A landscape made from the files of the compiler, with Nik the flying squirrel. Drag to look around, use two fingers to zoom and turn, tap a mountain to see which file it is, and tap a machine to let it work."></canvas>
     <div id="nik-names" aria-hidden="true"></div>
     <p id="nik-from" hidden></p>
     <button id="nik-prev" class="nik-step" type="button" aria-label="Previous machine" hidden>‹</button>
     <button id="nik-next" class="nik-step" type="button" aria-label="Next machine" hidden>›</button>
-    <div id="nik-code" aria-live="polite" hidden><code id="nik-line"></code><p id="nik-what"></p><button id="nik-shut" type="button" aria-label="Close">×</button></div>
+    <div id="nik-code" aria-live="polite" hidden><code id="nik-line"></code><p id="nik-what"></p><div id="nik-try" role="group" aria-label="Let this machine work" hidden></div><button id="nik-shut" type="button" aria-label="Close">×</button></div>
     <div id="nik-load" role="status" hidden>
       <p id="nik-message"></p>
       <progress id="nik-bar" max="1" value="0" aria-label="Loading progress" hidden></progress>
-      <button id="nik-ask" type="button" hidden>Load the 3D landscape (0.7 MB)</button>
+      <button id="nik-ask" type="button" hidden>Load the 3D landscape (0.9 MB)</button>
     </div>
   </div>
   <div class="nik-line">
     <p id="nik-say" aria-live="polite"></p>
     <div id="nik-tools" class="nik-later" role="group" aria-label="What to look at" hidden>
-      <button type="button" data-view="world">World</button>
+      <button type="button" data-view="all">Compiler</button>
+      <button type="button" data-view="world">One file</button>
       <button type="button" data-view="gate">Gate</button>
       <button type="button" data-view="machines">Machines</button>
       <button type="button" data-view="run">Running</button>
