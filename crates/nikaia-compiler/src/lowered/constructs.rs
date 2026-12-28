@@ -431,7 +431,7 @@ pub(crate) fn constructs_pattern(walk: &mut ConstructsWalk, spans: &collections:
             walk.found(String::from("MatchPattern::Or"), line);
             for part in parts.iter() { constructs_pattern(walk, spans, part, line); }
         },
-        MatchPattern::Range { start, end } => {
+        MatchPattern::Range { start, end, .. } => {
             walk.found(String::from("MatchPattern::Range"), line);
             constructs_expr(walk, spans, start, line);
             constructs_expr(walk, spans, end, line);

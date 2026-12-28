@@ -4208,21 +4208,12 @@ grammar! {
                 }
             }
 
-        // `..<` first, and `..=` before the bare `..`: a PEG keeps the first
+        // `..<` and `..=` before the bare `..`: a PEG keeps the first
         // alternative that matches, so `..` would take the two dots of either
         // and leave the third character stranded.
-        //
-        // **`..=` is a refusal and not a spelling** (D5). It was the inclusive
-        // range this language had, and D4 makes `..` that range - so keeping it
-        // would be the two-spellings defect of
-        // [ADR-140](../../../../docs/specification/adr/adr-140.md) introduced by
-        // the record that argues *one meaning per spelling*.
         rule range_tail -> (bool, Expr) =
             "..<" e:or_expr -> { (false, e) }
-          | "..=" fail(
-                "Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a \
-                 range that stops before it."
-            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
+          | "..=" e:or_expr -> { (true, e) }
           | ".." e:or_expr -> { (true, e) }
 
         // **Every operator level folds a head and its steps, each step with the
@@ -4476,6 +4467,13 @@ grammar! {
                     start: nikaia_std::block::Boxed::new(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }),
                     end: nikaia_std::block::Boxed::new(end),
                     inclusive: false, id: NodeId::parsed()
+                })
+            }
+          | same_line "[" "..=" end:or_expr "]" -> {
+                Postfix::Index(Expr::Range {
+                    start: nikaia_std::block::Boxed::new(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }),
+                    end: nikaia_std::block::Boxed::new(end),
+                    inclusive: true, id: NodeId::parsed()
                 })
             }
           | same_line "[" ".." end:or_expr "]" -> {
@@ -4878,10 +4876,7 @@ grammar! {
         // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29).
         rule head_range_tail -> (bool, Expr) =
             "..<" e:head_or -> { (false, e) }
-          | "..=" fail(
-                "Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a \
-                 range that stops before it."
-            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
+          | "..=" e:head_or -> { (true, e) }
           | ".." e:head_or -> { (true, e) }
 
         // **Neither connective can begin a block**, which is the whole of why
@@ -5407,6 +5402,11 @@ grammar! {
 
         rule match_or_tail -> MatchPattern = "|" p:match_alternative -> { p }
 
+        rule pattern_range_tail -> (bool, Expr) =
+            "..<" e:pattern_lit -> { (false, e) }
+          | "..=" e:pattern_lit -> { (true, e) }
+          | ".." e:pattern_lit -> { (true, e) }
+
         rule match_alternative -> MatchPattern =
             KW_ELSE -> { MatchPattern::Otherwise }
           | UNDERSCORE fail(
@@ -5415,16 +5415,11 @@ grammar! {
                  element, and isn't used for the whole arm."
             ) -> { MatchPattern::Otherwise }
           // **A range before a bare literal**, or the literal takes the start
-          // and leaves the `..` stranded. Inclusive at both ends (D3), and
-          // `..<` is deliberately not here: a pattern is one shape, and an
-          // exclusive range is written by moving the end (D4).
-          | start:pattern_lit ".." end:pattern_lit -> {
-                MatchPattern::Range { start, end }
+          // and leaves the two dots stranded (ADR-patterns-v1 D28).
+          | start:pattern_lit end:pattern_range_tail -> {
+                let (inclusive, end) = end;
+                MatchPattern::Range { start, end, inclusive }
             }
-          | pattern_lit "..<" fail(
-                "A pattern can't use `..<`. Pattern ranges include both ends, so \
-                 move the end instead: `200..299`."
-            ) -> { MatchPattern::Literal(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
           // **`null` is a pattern over a `T?`**
           // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D37): the
           // arm taken where the value is not set. A literal node, so every walk
@@ -5522,7 +5517,7 @@ grammar! {
         //     true asfoo     ->  `true as foo`
         //     returnx        ->  `return x`
         //     assert c       ->  `let c = true as sert; c;`
-        //     forx in 0..3   ->  `for x in 0..3`
+        //     forx in 0..=3   ->  `for x in 0..=3`
         //
         // The last one is the shape that matters most: it is a **valid program
         // with a different meaning**, because it binds `x` where the source says

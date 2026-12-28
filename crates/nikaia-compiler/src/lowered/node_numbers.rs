@@ -488,10 +488,10 @@ pub(crate) fn numbers_match_pattern(pattern: MatchPattern, st: &mut NodeNumbersS
             return MatchPattern::Named { path, fields: fields2, rest };
         },
         MatchPattern::Or(parts) => { return MatchPattern::Or(numbers_match_patterns(parts, st)); },
-        MatchPattern::Range { start, end } => {
+        MatchPattern::Range { start, end, inclusive } => {
             let start2 = numbers_expr(start, st);
             let end2 = numbers_expr(end, st);
-            return MatchPattern::Range { start: start2, end: end2 };
+            return MatchPattern::Range { start: start2, end: end2, inclusive };
         },
         other => { return other; },
     }

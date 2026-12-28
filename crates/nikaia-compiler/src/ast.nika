@@ -489,7 +489,7 @@ pub enum Expr {
 		id: node_id::NodeId,
 	},
 
-	/// Kap 3.3: `0..n` and `0..=n`. What a `for` counts over, and the reason
+	/// Kap 3.3: `0..<n` and `0..=n`. What a `for` counts over, and the reason
 	/// the loop needs no index arithmetic of its own.
 	Range {
 		start: Expr,
@@ -1299,14 +1299,14 @@ pub enum MatchPattern {
 	/// that keeps the arm's body answerable: a name the body reads has to be
 	/// bound whichever alternative matched. `NK1155` is the refusal.
 	Or(Vec[MatchPattern]),
-	/// `200..299` - a range, **inclusive at both ends**
+	/// `200..=299` or `200..<300` - a range of numbers or of characters
 	/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D28).
-	///
-	/// A pattern is a set of values and a reader reads it as one; there is no
-	/// counting-to-`n` in it. The record writes it `200..=299` and takes
-	/// `200..<300` beside it; this tree has only the one that includes its end
-	/// until #5963 is built.
-	Range { start: Expr, end: Expr },
+	Range {
+		start: Expr,
+		end: Expr,
+		/// `..=`, which includes its end.
+		inclusive: bool,
+	},
 }
 
 pub struct GenericParam {

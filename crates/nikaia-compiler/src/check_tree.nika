@@ -1622,8 +1622,9 @@ fn check_tree_pattern(
 			let here = walk.pattern(up, role, "Or", null, null)
 			check_tree_patterns(walk, here, "items", parts)
 		},
-		MatchPattern::Range { start, end } => {
-			let here = walk.pattern(up, role, "Range", null, null)
+		MatchPattern::Range { start, end, inclusive } => {
+			let dots = if inclusive { "..=" } else { "..<" }
+			let here = walk.pattern(up, role, "Range", dots, null)
 			check_tree_expr(walk, here, "start", start)
 			check_tree_expr(walk, here, "end", end)
 		},

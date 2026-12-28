@@ -2042,9 +2042,7 @@ grammar ParserGrammar {
 
 	rule range_tail -> (bool, Expr) =
 		"..<" e:or_expr -> { (false, e) }
-		| "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.") -> {
-			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
-		}
+		| "..=" e:or_expr -> { (true, e) }
 		| ".." e:or_expr -> { (true, e) }
 
 	// **Every operator level folds a head and its steps, each step with the
@@ -2236,6 +2234,7 @@ grammar ParserGrammar {
 		}
 		| "?." name:SEGMENT -> { Postfix::SafeField(name) }
 		| same_line "[" "..<" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, false)) }
+		| same_line "[" "..=" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true)) }
 		| same_line "[" ".." end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true)) }
 		| same_line "[" start:or_expr ".." "]" -> { Postfix::IndexFrom(start, intern("len")) }
 		| same_line "[" index:expr "]" -> { Postfix::Index(index) }
@@ -2453,9 +2452,7 @@ grammar ParserGrammar {
 
 	rule head_range_tail -> (bool, Expr) =
 		"..<" e:head_or -> { (false, e) }
-		| "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.") -> {
-			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
-		}
+		| "..=" e:head_or -> { (true, e) }
 		| ".." e:head_or -> { (true, e) }
 
 	rule head_or -> Expr = range:span(e:head_or_bare) -> { pg_at(e, range) }
@@ -2859,23 +2856,17 @@ grammar ParserGrammar {
 
 	rule match_or_tail -> MatchPattern = "|" p:match_alternative -> { p }
 
-	// The catch-all arm is `else` (ADR-patterns-v1 D16). A range before a bare literal,
-	// inclusive (ADR-patterns-v1 D28); `null` over a `T?` (D37); lists (D42);
+	// The catch-all arm is `else` (ADR-patterns-v1 D16). A range before a bare literal
+	// (ADR-patterns-v1 D28); `null` over a `T?` (D37); lists (D42);
 	// a tuple, bare or a variant's.
 	rule match_alternative -> MatchPattern =
 		KW_ELSE -> { MatchPattern::Otherwise }
 		| UNDERSCORE fail("The catch-all arm of a `match` is written `else`. Write `else => \"other\"`: `_` ignores a part of a value, like a tuple element, and isn't used for the whole arm.") -> {
 			MatchPattern::Otherwise
 		}
-		| start:pattern_lit ".." end:pattern_lit -> {
-			MatchPattern::Range { start: start, end: end }
-		}
-		| pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.") -> {
-			MatchPattern::Literal(Expr::LitInt {
-				value: 0,
-				negative: false,
-				id: node_id::NodeId::parsed(),
-			})
+		| start:pattern_lit end:pattern_range_tail -> {
+			let (inclusive, end) = end
+			MatchPattern::Range { start: start, end: end, inclusive: inclusive }
 		}
 		| KW_NULL -> {
 			MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed()))
@@ -2897,6 +2888,11 @@ grammar ParserGrammar {
 			MatchPattern::Named { path: path, fields: [], rest: true }
 		}
 		| path:pattern_path -> { MatchPattern::Path(path) }
+
+	rule pattern_range_tail -> (bool, Expr) =
+		"..<" e:pattern_lit -> { (false, e) }
+		| "..=" e:pattern_lit -> { (true, e) }
+		| ".." e:pattern_lit -> { (true, e) }
 
 	rule pattern_fields -> Vec[PatternField] = head:pattern_field tail:pattern_field_tail
 		* -> { pg_cons(head, tail) }
@@ -4051,7 +4047,7 @@ fn pg_one_binary(head: Expr, start: u32, tail: (BinaryOp, Expr, Span, u32)?) -> 
 	}
 }
 
-// `[..<b]` and `[..b]`: the range from `0` (Part I 2.6).
+// `[..<b]` and `[..=b]`: the range from `0` (Part I 2.6).
 fn pg_from_zero(end: Expr, inclusive: bool) -> Expr sync {
 	return Expr::Range {
 		start: pg_int((0, false)),

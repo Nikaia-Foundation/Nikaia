@@ -14,7 +14,7 @@ fn emit(source: &str) -> String {
         .rust
 }
 
-/// Kap 3.3: `0..<n` is what a `for` counts over, and `0..n` is the same range
+/// Kap 3.3: `0..<n` is what a `for` counts over, and `0..=n` is the same range
 /// with its end in it ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)
 /// D28).
 #[test]
@@ -38,20 +38,7 @@ fn a_range_is_an_expression() {
     );
 
     assert!(emit("fn main() { for i in 0..<5 { } }").contains("for i in 0..5 {"));
-    assert!(emit("fn main() { for i in 0..5 { } }").contains("for i in 0..=5 {"));
-
-    // **`..=` is withdrawn** (D5): it was the inclusive range and `..` is that
-    // range now, so keeping it would be two spellings of one meaning.
-    let refused =
-        parse_to_ast("fn main() { for i in 0..=5 { } }").expect_err("`..=` does not parse");
-    assert!(
-        refused.to_text().contains("Nikaia has no `..=`"),
-        "{refused}"
-    );
-    let help = nikaia::testing::diagnostics::refused_finding(&refused)
-        .and_then(|f| f.help.clone())
-        .unwrap_or_default();
-    assert!(help.contains("`0..n` already includes `n`"), "{help}");
+    assert!(emit("fn main() { for i in 0..=5 { } }").contains("for i in 0..=5 {"));
 }
 
 /// A range binds looser than the arithmetic in it, which is the reading a loop

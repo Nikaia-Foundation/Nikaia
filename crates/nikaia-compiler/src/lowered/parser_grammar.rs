@@ -2182,8 +2182,8 @@ grammar! {
         rule range_tail -> (bool, Expr) =
             "..<" e:or_expr
             -> { (false, e) }
-          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | "..=" e:or_expr
+            -> { (true, e) }
           | ".." e:or_expr
             -> { (true, e) }
 
@@ -2510,6 +2510,8 @@ grammar! {
             -> { Postfix::SafeField(name) }
           | __nikaia_same_line "[" "..<" end:or_expr "]"
             -> { Postfix::Index(pg_from_zero(end, false)) }
+          | __nikaia_same_line "[" "..=" end:or_expr "]"
+            -> { Postfix::Index(pg_from_zero(end, true)) }
           | __nikaia_same_line "[" ".." end:or_expr "]"
             -> { Postfix::Index(pg_from_zero(end, true)) }
           | __nikaia_same_line "[" start:or_expr ".." "]"
@@ -2746,8 +2748,8 @@ grammar! {
         rule head_range_tail -> (bool, Expr) =
             "..<" e:head_or
             -> { (false, e) }
-          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | "..=" e:head_or
+            -> { (true, e) }
           | ".." e:head_or
             -> { (true, e) }
 
@@ -3288,10 +3290,11 @@ grammar! {
             -> { MatchPattern::Otherwise }
           | UNDERSCORE fail("The catch-all arm of a `match` is written `else`. Write `else => \"other\"`: `_` ignores a part of a value, like a tuple element, and isn't used for the whole arm.")
             -> { MatchPattern::Otherwise }
-          | start:pattern_lit ".." end:pattern_lit
-            -> { MatchPattern::Range { start, end } }
-          | pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.")
-            -> { MatchPattern::Literal(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | start:pattern_lit end:pattern_range_tail
+            -> {
+                let (inclusive, end) = end;
+                MatchPattern::Range { start, end, inclusive }
+            }
           | KW_NULL
             -> { MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed())) }
           | l:pattern_lit
@@ -3313,6 +3316,14 @@ grammar! {
             -> { MatchPattern::Named { path, fields: vec![], rest: true } }
           | path:pattern_path
             -> { MatchPattern::Path(path) }
+
+        rule pattern_range_tail -> (bool, Expr) =
+            "..<" e:pattern_lit
+            -> { (false, e) }
+          | "..=" e:pattern_lit
+            -> { (true, e) }
+          | ".." e:pattern_lit
+            -> { (true, e) }
 
         rule pattern_fields -> Vec<PatternField> =
             head:pattern_field tail:pattern_field_tail*
@@ -5775,8 +5786,8 @@ grammar! {
         rule range_tail -> (bool, Expr) =
             "..<" e:or_expr
             -> { (false, e) }
-          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | "..=" e:or_expr
+            -> { (true, e) }
           | ".." e:or_expr
             -> { (true, e) }
 
@@ -6103,6 +6114,8 @@ grammar! {
             -> { Postfix::SafeField(name) }
           | __nikaia_same_line "[" "..<" end:or_expr "]"
             -> { Postfix::Index(pg_from_zero(end, false)) }
+          | __nikaia_same_line "[" "..=" end:or_expr "]"
+            -> { Postfix::Index(pg_from_zero(end, true)) }
           | __nikaia_same_line "[" ".." end:or_expr "]"
             -> { Postfix::Index(pg_from_zero(end, true)) }
           | __nikaia_same_line "[" start:or_expr ".." "]"
@@ -6339,8 +6352,8 @@ grammar! {
         rule head_range_tail -> (bool, Expr) =
             "..<" e:head_or
             -> { (false, e) }
-          | "..=" fail("Nikaia has no `..=`. `0..n` already includes `n`; write `0..<n` for a range that stops before it.")
-            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | "..=" e:head_or
+            -> { (true, e) }
           | ".." e:head_or
             -> { (true, e) }
 
@@ -6881,10 +6894,11 @@ grammar! {
             -> { MatchPattern::Otherwise }
           | UNDERSCORE fail("The catch-all arm of a `match` is written `else`. Write `else => \"other\"`: `_` ignores a part of a value, like a tuple element, and isn't used for the whole arm.")
             -> { MatchPattern::Otherwise }
-          | start:pattern_lit ".." end:pattern_lit
-            -> { MatchPattern::Range { start, end } }
-          | pattern_lit "..<" fail("A pattern can't use `..<`. Pattern ranges include both ends, so move the end instead: `200..299`.")
-            -> { MatchPattern::Literal(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
+          | start:pattern_lit end:pattern_range_tail
+            -> {
+                let (inclusive, end) = end;
+                MatchPattern::Range { start, end, inclusive }
+            }
           | KW_NULL
             -> { MatchPattern::Literal(Expr::LitNull(node_id::NodeId::parsed())) }
           | l:pattern_lit
@@ -6906,6 +6920,14 @@ grammar! {
             -> { MatchPattern::Named { path, fields: vec![], rest: true } }
           | path:pattern_path
             -> { MatchPattern::Path(path) }
+
+        rule pattern_range_tail -> (bool, Expr) =
+            "..<" e:pattern_lit
+            -> { (false, e) }
+          | "..=" e:pattern_lit
+            -> { (true, e) }
+          | ".." e:pattern_lit
+            -> { (true, e) }
 
         rule pattern_fields -> Vec<PatternField> =
             head:pattern_field tail:pattern_field_tail*

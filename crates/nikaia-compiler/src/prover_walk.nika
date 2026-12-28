@@ -6737,9 +6737,8 @@ fn prover_arm_own_names(
 }
 
 /// **What a pattern says of the matched value**: `true` or `false` of a
-/// condition the prover reads (`truth`), a whole-number literal or an
-/// inclusive range of a whole number it reads (`number`), an or-pattern of
-/// such; else nothing.
+/// condition the prover reads (`truth`), a whole-number literal or a range of
+/// a whole number it reads (`number`), an or-pattern of such; else nothing.
 fn prover_pattern_fact(
 	mut arena: logic::TermArena,
 	pattern: ref MatchPattern,
@@ -6762,14 +6761,14 @@ fn prover_pattern_fact(
 				?? return null
 			arena.equal(v, l)
 		},
-		MatchPattern::Range { start, end } => {
+		MatchPattern::Range { start, end, inclusive } => {
 			let v = number ?? return null
 			let low = lin_term(start, words, fn(name) { false }, fn(name) { null }, arena.nodes)
 				?? return null
 			let high = lin_term(end, words, fn(name) { false }, fn(name) { null }, arena.nodes)
 				?? return null
 			let above = arena.le(low, v)
-			let below = arena.le(v, high)
+			let below = if inclusive { arena.le(v, high) } else { arena.lt(v, high) }
 			arena.and([above, below])
 		},
 		MatchPattern::Or(alternatives) => {
@@ -19436,7 +19435,7 @@ fn prover_rechain(mut scope: ProverScope, chained: ref Vec[LoopRecord], history:
 
 /// **The length a `for` walks** (ADR-prover-loops-v1 D13), read where the loop is
 /// reached: `xs.len()` of a list the walk follows, or `hi - lo` of a slice
-/// `xs[lo..<hi]` (`hi - lo + 1` of `xs[lo..hi]`), whose bounds the slice
+/// `xs[lo..<hi]` (`hi - lo + 1` of `xs[lo..=hi]`), whose bounds the slice
 /// itself checks. Nothing for anything else.
 fn prover_walked_length(
 	mut walk: ProverWalk,

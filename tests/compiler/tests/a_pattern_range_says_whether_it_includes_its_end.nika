@@ -1,0 +1,38 @@
+// A range in a pattern says whether it includes its end: `..=` takes it,
+// `..<` stops before it (ADR-patterns-v1 D28).
+
+fn digits(n: i64) -> String {
+	return match n {
+		0..<10 => "one",
+		10..<100 => "two",
+		100..=999 => "three",
+		else => "more",
+	}
+}
+
+fn letter(c: scalar) -> String {
+	return match c {
+		'a'..<'f' | 'x'..='z' => "taken",
+		else => "left",
+	}
+}
+
+fn pair(p: (i64, i64)) -> String {
+	return match p {
+		(0, 1..<3) => "low",
+		(0, 3..=4) => "high",
+		else => "none",
+	}
+}
+
+fn main() throws {
+	for n in [-1, 0, 9, 10, 99, 100, 999, 1000] {
+		println(f"{n} {digits(n)}")
+	}
+	for c in ['a', 'e', 'f', 'x', 'z'] {
+		println(f"{c} {letter(c)}")
+	}
+	for k in 0..<6 {
+		println(f"{k} {pair((0, k))}")
+	}
+}

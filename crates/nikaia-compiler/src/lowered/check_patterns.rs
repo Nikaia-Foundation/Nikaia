@@ -408,15 +408,17 @@ impl CheckState {
 // this was written - see `contracts::sync`.
 pub(crate) fn a_pattern_range_without_a_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, span: &Span) {
     match pattern {
-        MatchPattern::Range { start, end } => {
+        MatchPattern::Range { start, end, inclusive } => {
+            let inclusive = *inclusive;
             let low_text = written_expression(world.words, start);
             let high_text = written_expression(world.words, end);
+            let dots = if inclusive { "..=" } else { "..<" };
             let ordered = pattern_range_order(host, start, end);
             if ordered.is_none() {
-                state.findings.push(check_refusal("NK1433", span, format!("The pattern `{}..{}` is no range: its ends aren't two numbers or two characters.", low_text, high_text), vec![String::from("A range in a pattern goes from one number to another, or from one character to another.")], Some(String::from("Write two numbers or two characters, or name the values one by one: `a | b`."))));
+                state.findings.push(check_refusal("NK1433", span, format!("The pattern `{}{}{}` is no range: its ends aren't two numbers or two characters.", low_text, dots, high_text), vec![String::from("A range in a pattern goes from one number to another, or from one character to another.")], Some(String::from("Write two numbers or two characters, or name the values one by one: `a | b`."))));
                 return;
             }
-            if nikaia_std::index::or(ordered, || 0) > 0 { state.findings.push(check_refusal("NK1433", span, format!("The range `{}..{}` holds no value, so this arm can never match.", low_text, high_text), vec![format!("A range goes up from its first end, and `{}` comes after `{}`.", low_text, high_text)], Some(format!("Write the smaller end first: `{}..{}`.", high_text, low_text)))); }
+            if nikaia_std::index::or(ordered, || 0) > 0 { state.findings.push(check_refusal("NK1433", span, format!("The range `{}{}{}` holds no value, so this arm can never match.", low_text, dots, high_text), vec![format!("A range goes up from its first end, and `{}` comes after `{}`.", low_text, high_text)], Some(format!("Write the smaller end first: `{}{}{}`.", high_text, dots, low_text)))); } else if ordered.unwrap() == 0 && !inclusive { state.findings.push(check_refusal("NK1433", span, format!("The range `{}{}{}` holds no value, so this arm can never match.", low_text, dots, high_text), vec![format!("`..<` stops before its end, and there is no value between `{}` and `{}`.", low_text, high_text)], Some(format!("Write the value alone, `{}`, or include the end: `{}..={}`.", low_text, low_text, high_text)))); }
         },
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { a_pattern_range_without_a_value(state, world, host, alternative, span); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { a_pattern_range_without_a_value(state, world, host, part, span); } },
