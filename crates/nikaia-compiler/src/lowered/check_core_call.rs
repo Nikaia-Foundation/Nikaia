@@ -1336,7 +1336,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     let have = callee.is_some();
     let mut place: Option<Ty> = None;
     let asks_its_place = match callee {
-        Some(ref known) => check_core_call_typed_by_its_place(known).is_some(),
+        Some(ref known) => !check_core_call_typed_by_its_place(world, &key, known).is_empty(),
         None => false,
     };
     if asks_its_place {
@@ -1469,7 +1469,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         let lanes_written = check_simd_count_of(&check_simd_made(None, name, args));
         if lanes_wanted > 0 && lanes_written > 0 && lanes_wanted != lanes_written { state.findings.push(a_list_the_wrong_length_for_its_array(lanes_written, lanes_wanted, span, false)); }
     }
-    let made = if widened.is_some() { nikaia_std::index::or(widened, || Ty::Unknown) } else if lanes && described.is_unknown() { check_simd_made((wanted).as_ref(), name, args) } else if place.is_some() && described.is_unknown() { check_core_call_of_its_place(state, world, &key, &contract, nikaia_std::index::or(place.as_ref(), || &Ty::Unknown), span) } else { described };
+    let made = if widened.is_some() { nikaia_std::index::or(widened, || Ty::Unknown) } else if lanes && described.is_unknown() { check_simd_made((wanted).as_ref(), name, args) } else if place.is_some() { let mut __nikaia_slot_1 = None; check_core_call_of_its_place(state, world, &key, &contract, nikaia_std::index::or(place.as_ref(), || &Ty::Unknown), match filled { Some(__nikaia_value) => __nikaia_value, None => &*__nikaia_slot_1.insert(collections::BTreeMap::new()) }, described, span) } else { described };
     if lanes && name == "simd::splat" && args.len() == 1 && !check_simd_kind(&made).is_empty() {
         let lane = match made {
             Ty::Named { args: ref lane_args, .. } => if !lane_args.is_empty() { (*unsafe { nikaia_std::proven::read(&lane_args, (0) as usize) }).clone() } else { Ty::Unknown },
@@ -1538,15 +1538,18 @@ pub(crate) fn check_core_call_of_a_bound(state: &CheckState, world: &CheckWorld<
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_typed_by_its_place(contract: &FnContract) -> Option<String> {
-    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let parameter: String = match result {
-        Ty::Var { name, view } => { let view = *view; if view { return None; } else { nikaia_std::block::Text::from(name.to_string()) } },
-        _ => return None,
+pub(crate) fn check_core_call_typed_by_its_place(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract) -> Vec<String> {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let whole = match result {
+        Ty::Var { view, .. } => { let view = *view; if view { return vec![]; } else { true } },
+        _ => false,
     };
-    if check_core_call_param_names(signature, &parameter) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |option| { check_core_call_ty_names(&option.ty, &parameter) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
-    Some(parameter)
+    if !whole && !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return vec![]; }
+    let mut named: Vec<String> = vec![];
+    check_core_call_variables_in(result, &mut named);
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match named.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&parameter| { !check_core_call_param_names(signature, parameter) && (whole || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { check_core_call_ty_names(&param.1, parameter) }) { __nikaia_found = true; break; } } __nikaia_found } } })) && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |option| { check_core_call_ty_names(&option.ty, parameter) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |parameter| { nikaia_std::block::Text::from(parameter.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1575,7 +1578,7 @@ pub(crate) fn check_core_call_asks_its_place(world: &CheckWorld<'_, '_, '_, '_, 
     };
     let name = match check_core_call_free_callee(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let found: CheckResolved<'_> = match resolve_call(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    check_core_call_typed_by_its_place(found.contract).is_some()
+    !check_core_call_typed_by_its_place(world, &found.key, found.contract).is_empty()
 } };
         #[allow(unused_assignments)]
         {
@@ -1586,22 +1589,78 @@ pub(crate) fn check_core_call_asks_its_place(world: &CheckWorld<'_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_of_its_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, place: &Ty, span: &Span) -> Ty {
-    let parameter = match check_core_call_typed_by_its_place(contract) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-    let held: Ty = match place {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); unviewed_type(inner) },
-        _ => unviewed_type(place),
-    };
-    if !wholly_known(&held) || check_arguments_names_a_var(&held) { return Ty::Unknown; }
-    match held {
-        Ty::Pointed { .. } | Ty::Fn { .. } | Ty::Seq { .. } | Ty::Never => { return Ty::Unknown; },
-        _ => { },
+pub(crate) fn check_core_call_place_node(value: &Expr) -> Option<i64> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); Some(node_key(receiver)) },
+        Expr::TryCatch { expr: guarded, .. } => { let guarded = nikaia_std::boxed::open(guarded); break '__nikaia_again guarded },
+        _ => None,
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_placed(state: &mut CheckState, value: &Expr, want: Option<&Ty>) {
+    let node = match check_core_call_place_node(value) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let place = match want { Some(__nikaia_value) => __nikaia_value, None => return };
+    if !place.is_unknown() { state.flow.placed_calls.insert(node, place.clone()); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_call_of_its_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, contract: &FnContract, place: &Ty, said: &collections::BTreeMap<String, Ty>, made: Ty, span: &Span) -> Ty {
+    let mut asked = check_core_call_typed_by_its_place(world, key, contract);
+    asked.retain(|parameter| {
+        nikaia_std::index::or(match said.get(nikaia_std::index::as_text(&parameter)) {
+            Some(__nikaia_it) => Some(__nikaia_it.is_open()),
+            None => None,
+        }, || true)
+    });
+    let result = match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return made };
+    if asked.is_empty() { return made; }
+    let whole = matches!(result, Ty::Var { .. });
+    if whole && !made.is_unknown() { return made; }
+    let held: Ty = match place {
+        Ty::Nullable(inner) if !check_overflow_a_nullable(result) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => place.clone(),
+    };
+    let mut found: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
+    check_core_call_place_binds(result, &held, &mut found);
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
-    bound.insert(parameter, held.clone());
+    for parameter in asked.iter() {
+        let ty = unviewed_type(match found.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue });
+        if !wholly_known(&ty) || check_arguments_names_a_var(&ty) { continue; }
+        match ty {
+            Ty::Pointed { .. } | Ty::Fn { .. } | Ty::Seq { .. } | Ty::Never => { },
+            _ => { bound.insert(nikaia_std::block::Text::from(parameter.to_string()), ty); },
+        }
+    } ::core::mem::drop(asked);
+    if bound.is_empty() { return made; }
     state.a_bound_the_argument_does_not_meet(world, key, &bound, span);
     check_crossings_a_standard_bound_not_met(state, world, key, &bound, span);
-    held
+    if whole { substitute(result, &bound) } else { made }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_place_binds(pattern: &Ty, place: &Ty, out: &mut collections::BTreeMap<String, Ty>) {
+    match pattern {
+        Ty::Tuple(parts) => { match place {
+            Ty::Tuple(given) => { for (part, one) in parts.iter().zip(given.iter()) { check_core_call_place_binds(part, one, out); } },
+            _ => { },
+        }; },
+        _ => { bind(pattern, place, out); },
+    }
 }
 
 pub(crate) fn check_core_call_a_run_read(made: &Ty) -> Ty {

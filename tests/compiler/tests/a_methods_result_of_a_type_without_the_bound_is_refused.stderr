@@ -1,0 +1,9 @@
+error[NK1164]: `S::pick` needs a `Made` here, but `B` isn't one.
+   --> tests/a_methods_result_of_a_type_without_the_bound_is_refused.nika:18:2
+    |
+ 18 | 	let b: B = s.pick()
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `S::pick` declares `[T: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+1 type error

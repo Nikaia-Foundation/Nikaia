@@ -48,7 +48,7 @@ impl CodeNames {
 impl CodeNames {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn eq(&self, _other: &Self) -> bool { true }
+    pub fn eq(&self, _other: &CodeNames) -> bool { true }
 }
 impl ::core::cmp::PartialEq for CodeNames {
     fn eq(&self, other: &Self) -> bool { CodeNames::eq(self, other) }

@@ -3644,7 +3644,22 @@ fn check_core_call_on_described[H: CheckHost](
 		)
 	}
 	let receiver_seen = state.flow.stamped_receivers.contains(id_of(receiver) as i64)
-	let answered = state.open_item_answered(contract, receiver, items, paused)
+	let mut answered = state.open_item_answered(contract, receiver, items, paused)
+	// **A result no argument types is of the type its place declares** (Part
+	// I 4.7, #5988): `let a: A = s.pick()`, as a function's is (#5871).
+	let place = state.flow.placed_calls.remove(node)
+	if place != null {
+		answered = check_core_call_of_its_place(
+			state,
+			world,
+			key,
+			contract,
+			place ?? Ty::Unknown,
+			bound,
+			answered,
+			span,
+		)
+	}
 	return state.stamped_through(contract, found, receiver_seen, answered)
 }
 

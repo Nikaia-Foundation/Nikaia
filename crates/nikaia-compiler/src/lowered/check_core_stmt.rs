@@ -1836,6 +1836,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
     state.flow.reaching = check_core_stmt_reaching(world, ty);
+    if ty.is_some() && check_core_call_place_node(value).is_some() {
+        let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+        check_core_call_placed(state, value, Some(&written_ty(world.words, world.here.aliases, t)));
+    }
     if ty.is_some() && (check_core_stmt_expects_a_lambda(value) || check_simd_a_call(world, value) || check_core_call_asks_its_place(world, value)) {
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         state.flow.lambda_expected = Some(written_ty(world.words, world.here.aliases, t));
@@ -3204,6 +3208,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if !code_keys.is_empty() { state.stored_frames.push(CheckStoredCode::empty()); }
     if op.is_none() && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(&into) { state.flow.lambda_expected = Some(into.clone()); }
     if op.is_none() && check_core_places_a_view_kept_here(&state, world, target, &into) { state.parts_a_view_keeps(world, &into, value); }
+    if op.is_none() { check_core_call_placed(state, value, Some(&into)); }
     if op.is_none() && check_core_call_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
     if op.is_none() { check_core_code_wanted(state, world, value, &into); }
     let mut found = check_core_expr(state, world, host, value, span);
@@ -4583,6 +4588,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || Ty::Unknown);
+                check_core_call_placed(state, expr, Some(&wanted));
                 state.flow.lambda_expected = if check_core_is_code(&wanted) && check_core_stmt_expects_a_lambda(expr) { Some(wanted.clone()) } else { check_core_call_wanted(world, expr, (state.expected).as_ref()) };
                 if holds_kept_code(&wanted) { code = Some(wanted.clone()); }
                 check_core_code_wanted(state, world, expr, nikaia_std::index::or(code.as_ref(), || &Ty::Never));

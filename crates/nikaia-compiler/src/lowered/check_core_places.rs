@@ -754,6 +754,7 @@ pub(crate) fn check_core_places_a_field_given<H: CheckHost>(state: &mut CheckSta
     let mut made_here = false;
     if init.value.is_some() {
         let made: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+        check_core_call_placed(state, made, (expected).as_ref());
         made_here = check_core_call_wanted(world, made, (expected).as_ref()).is_some();
     }
     if check_core_places_of_the_fields_type((init.value).as_ref(), code_field) || made_here { state.flow.lambda_expected = expected; } else if init.value.is_some() {

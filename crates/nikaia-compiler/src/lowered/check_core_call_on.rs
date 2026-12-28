@@ -2133,7 +2133,9 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     if walks && !hands_back_a_sequence && shape_lends(on) { state.facts.lent_walks.insert(node); }
     let paused = if raced_end { check_core_call_on_raced(state, &key, receiver, args, shaped, span) } else { check_crossings_a_lambda_that_pauses_at_an_entry(state, &key, receiver, on, args, lambda_at, shaped, span) };
     let receiver_seen = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64));
-    let answered = state.open_item_answered(contract, receiver, items, paused);
+    let mut answered = state.open_item_answered(contract, receiver, items, paused);
+    let place = state.flow.placed_calls.remove(&node);
+    if place.is_some() { answered = check_core_call_of_its_place(state, world, &key, contract, nikaia_std::index::or(place.as_ref(), || &Ty::Unknown), &bound, answered, span); }
     state.stamped_through(contract, &found, receiver_seen, answered)
 }
 

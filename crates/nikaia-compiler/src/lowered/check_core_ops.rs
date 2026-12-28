@@ -1103,6 +1103,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let from_a_map = check_core_ops_from_a_map(&state, world, value, read_now);
     let from = state.taken_so_far();
     state.flow.lending_let = lending;
+    check_core_call_placed(state, fallback, Some(&check_core_ops_inside(&left)));
     state.flow.lambda_expected = check_core_call_wanted(world, fallback, Some(&check_core_ops_inside(&left)));
     check_core_code_wanted(state, world, fallback, &check_core_ops_inside(&left));
     let mut other = check_core_expr(state, world, host, fallback, span);

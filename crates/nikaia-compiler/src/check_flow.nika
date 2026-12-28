@@ -789,6 +789,9 @@ pub struct CheckFlow {
 	/// **The values that go to a place of code** (#4910, #5056), until each is
 	/// walked: the type of the place, and how many frames of names it knows.
 	pub code_leaves: collections::BTreeMap[i64, (Ty, i64)],
+	/// **The type a place declares for a method call put there** (Part I 4.7,
+	/// #5988), by the call's receiver, until the call is typed.
+	pub placed_calls: collections::BTreeMap[i64, Ty],
 	/// The names the arm of such a value bound, for when it is kept.
 	pub code_names: collections::BTreeMap[i64, Vec[CheckLocal]],
 	/// **The names an arm of a `match` over a parameter of code binds**, by
@@ -1301,6 +1304,7 @@ impl CheckFlow {
 			viewed_parts: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
+			placed_calls: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),
 			code_parts: collections::BTreeMap(),
 			pos_result: null,
