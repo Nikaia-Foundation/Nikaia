@@ -15,6 +15,7 @@ import { trains } from './trains.js'
 export const LEVEL = .625
 const YELLOW = [.93, .6, .05], ORANGE = [.93, .27, .04], TEAL = [.03, .36, .42], INK = [.05, .05, .06], RED = [.8, .05, .05], PALE = [.9, .88, .82], BLUE = [.05, .3, .75], GREEN = [.08, .55, .2]
 const list = (t) => /^(ref )?(mut )?(Vec|Array|String|Bytes|Seq|str)/.test(t || '')
+export const ARMS = { stencil: [.84, 1.72, -.78], strip: [2.42, 1.72, -.78] }
 export const opName = { '&&': 'and', '||': 'or', '*': '×', '/': '÷', '<=': '≤', '>=': '≥', '!=': '≠', '==': '=' }
 export const shown = (n) => n == null ? '' : n.kind === 'LitNull' ? 'nothing' : n.kind === 'LitStr' ? `"${n.value ?? n.name ?? ''}"` : String(n.value ?? n.name ?? '').replace(/^'(.+)'$/, '$1')
 
@@ -57,6 +58,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   // A length comes from the crab: a small mark says so.
   const measures = (n) => n?.name === 'len' || !!n?.kids?.some(measures)
   let rackBoard;
+  const pole = (s, x) => s.box(x, .04, -.84, .3, .08, .3, IRON).post(x, .08, -.84, .05, .04, 1.72, PALE, 12).ball(x, 1.84, -.84, .07, GOLD)
   const KIND = {
     // Takes over the count a list carries: a shaft that couples to it and a window for the number.
     gauge: { build: (s) => { s.box(0, .5, -.95, 1.5, 1, .5, TEAL).box(0, 1.03, -.95, 1.6, .07, .56, STEEL).box(0, .74, -.69, 1, .46, .04, INK); for (const x of [-.6, .6]) s.ball(x, .74, -.68, .05, GOLD); s.box(0, .74, -.72, 1.12, .56, .03, GOLD) },
@@ -70,16 +72,16 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
       signs: (s) => on(s, 0, 2.3, -.1, 1.5, 'must hold', 'name', .15) },
     coupler: { build: (s) => { s.box(0, .35, -.85, 1.7, .7, .45, TEAL).box(0, .74, -.85, 1.8, .07, .5, STEEL); s.box(-.55, .95, -.6, .5, .16, .16, ORANGE).box(.55, .95, -.6, .5, .16, .16, ORANGE).box(-.32, .85, -.6, .1, .32, .16, IRON).box(.32, 1.02, -.6, .1, .32, .16, IRON) },
       signs: (s) => { on(s, -.2, .37, -.61, 1.1, 'push', 'name'); on(s, .62, .4, -.6, .55, '', 'crab') } },
-    stencil: { build: (s) => { legs(s, 1.1, .55); s.box(0, 1.25, -.86, 1.36, 1.06, .12, BLUE).box(0, .66, -.8, 1.5, .1, .24, STEEL) },
+    stencil: { build: (s) => { legs(s, 1.1, .55); pole(s, .84); s.box(0, 1.25, -.86, 1.36, 1.06, .12, BLUE).box(0, .66, -.8, 1.5, .1, .24, STEEL) },
       signs: (s, n) => { const lit = n.kids.find((k) => k.kind.startsWith('Lit')), t = lit ? shown(lit) || ' ' : opName[n.name]; on(s, 0, 1.27, -.79, t.length > 1 ? 1.24 : .9, t, 'hole', 0, t.length < 2); if (n.name === '!=') on(s, 0, .38, -.76, .9, 'not', 'name') } },
-    strip: { build: (s) => { for (const x of [-2, 2]) s.box(x, .5, -.85, .12, 1, .12, TEAL).box(x, .04, -.85, .3, .08, .3, IRON); s.box(0, 1.02, -.86, 4.7, .6, .12, BLUE).box(0, .68, -.8, 4.7, .1, .2, STEEL); for (let i = 0; i < 11; i++) s.box(-1.4 + i * .28, .78, -.78, .03, .1, .04, PALE) },
+    strip: { build: (s) => { pole(s, 2.42); for (const x of [-2, 2]) s.box(x, .5, -.85, .12, 1, .12, TEAL).box(x, .04, -.85, .3, .08, .3, IRON); s.box(0, 1.02, -.86, 4.7, .6, .12, BLUE).box(0, .68, -.8, 4.7, .1, .2, STEEL); for (let i = 0; i < 11; i++) s.box(-1.4 + i * .28, .78, -.78, .03, .1, .04, PALE) },
       signs: (s, n) => { const two = n.name === '&&', a = two ? n.kids[0].kids[1] : n.kids[1], down = !two && n.name.startsWith('<')
         if (two || !down) on(s, -1.95, 1.04, -.78, .55, shown(a), 'hole', 0, true)
         if (two || down) on(s, 1.95, 1.04, -.78, .55, shown(two ? n.kids[1].kids[1] : a), 'hole', 0, true)
         on(s, 0, .34, -.78, 1.5, two ? 'between' : down ? 'up to' : 'from', 'name') } },
     scales: { build: (s) => { s.box(0, .08, -.8, 1.1, .16, .5, WOOD).post(0, .16, -.8, .09, .06, 1.25, GOLD, 14).ball(0, 1.46, -.8, .11, GOLD) }, signs: (s, n) => on(s, 0, .5, -.66, .8, opName[n.name] || n.name) },
-    counter: { build: (s) => { s.box(0, .55, -.88, 1.8, 1.1, .5, TEAL).box(0, 1.13, -.88, 1.9, .07, .56, STEEL).box(0, .8, -.62, 1.3, .5, .05, INK); for (const x of [-.62, .62]) s.post(x, 1.16, -.88, .2, .13, .26, ORANGE, 14) },
-      signs: (s, n) => on(s, 0, .3, -.6, .66, opName[n.name] || n.name) },
+    counter: { build: (s) => { s.box(0, .55, -.88, 1.8, 1.1, .5, TEAL).box(0, 1.13, -.88, 1.9, .07, .56, STEEL).box(0, .8, -.62, 1.3, .5, .05, INK).box(0, 1.6, -.98, 1.7, .9, .08, TEAL).box(0, 2.07, -.95, 1.8, .06, .2, STEEL); for (const x of [-.62, .62]) s.post(x, 2.1, -.9, .13, .2, .26, ORANGE, 14) },
+      signs: (s, n) => on(s, 0, 2.28, -.86, .56, opName[n.name] || n.name) },
     barrier: { build: (s) => { s.box(0, .75, -.72, .2, 1.5, .2, PALE).box(0, .06, -.72, .5, .12, .4, IRON) }, signs: (s, n) => on(s, 0, 1.72, -.68, .85, opName[n.name], 'name') },
     hoop: { build: (s) => { for (const z of [-.72, .72]) s.box(0, .8, z, .16, 1.6, .16, STONE).box(0, .05, z, .4, .1, .4, STONE); s.box(0, 1.66, 0, .2, .16, 1.75, GOLD) },
       signs: (s, n) => { on(s, 0, 1.85, .9, 1.3, String(n.type || n.name || '').replace(/^ref /, '').slice(0, 10), 'sign', .15); if (n.name && n.kind === 'FnArg') on(s, 0, .3, .82, .9, n.name, 'name') } },
@@ -96,8 +98,8 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
     stepper: { build: (s) => rackBoard(s), signs: (s, n) => on(s, -.55, .3, -.7, 1.3, `each ${n.name || ''}`.trim(), 'name') },
     leave: { build: (s) => s.post(0, 0, -.8, .08, .06, 1.2, WOOD, 12).box(0, .04, -.8, .4, .08, .4, STONE), signs: (s, n) => on(s, .1, 1.1, -.7, 1.4, { Return: 'home', Break: 'out', Continue: 'again' }[n.kind], 'home', .1) },
     // The switch: a leaf on an axle, yes on one side and no on the other. It turns every answer over.
-    flip: { build: (s) => { legs(s, 1.15, .62); s.box(0, .1, -.85, 1.24, .2, .4, TEAL).box(0, 1.1, -.85, 1.3, .07, .07, STEEL); for (const x of [-.62, .62]) s.ball(x, 1.1, -.85, .1, GOLD) },
-      signs: (s) => on(s, 0, .38, -.6, .9, 'not', 'name') },
+    flip: { build: (s) => { s.box(0, .3, -.86, 1.5, .6, .4, TEAL).box(0, .62, -.86, 1.6, .06, .46, STEEL).post(-.12, .64, -.72, .1, .06, .5, GOLD, 12).ball(-.12, 1.17, -.72, .09, GOLD); s.box(.5, 1.2, -.98, .62, 1.2, .06, STEEL); for (const x of [.2, .8]) s.box(x, 1.45, -.86, .06, 1.7, .3, TEAL); s.box(.5, 1.33, -.76, .56, .26, .05, TEAL).box(.5, 1.95, -.76, .56, .3, .05, TEAL).box(.5, 2.3, -.86, .72, .08, .36, STEEL) },
+      signs: (s) => on(s, 0, .34, -.63, .9, 'not', 'name') },
     // Points with a spare: what comes full goes straight on, for an empty one the spare lies ready beside the track.
     spare: { build: (s) => { s.box(-.8, .08, -.75, .7, .16, .5, IRON).post(-.8, .16, -.75, .06, .05, 1.1, IRON, 12); s.box(.65, .2, -.95, 1.1, .4, .7, WOOD).box(.65, .43, -.95, 1.2, .06, .8, PLANK); s.box(.65, .47, -.62, 1.2, .1, .06, WOOD) },
       signs: (s, n) => { const k = n.kids[1], home = k.kind === 'Return'; on(s, -.8, .42, -.48, .9, 'if empty'); on(s, .65, home ? .8 : .24, -.56, home ? 1 : .8, home ? 'home' : 'spare', home ? 'home' : 'name', home ? .1 : .25) } },
@@ -167,12 +169,21 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   mover('bar', 'barrier', at(0, .72, -.6), (s) => { for (let i = 0; i < 5; i++) s.box(0, 0, .16 + i * .28, .1, .13, .28, i % 2 ? PALE : RED); s.ball(0, 0, 0, .13, IRON) })
   mover('arrow', 'points', at(0, 1.42, -.72), (s) => { s.box(0, 0, 0, .7, .16, .08, GOLD); for (let i = 0; i < 5; i++) s.box(.4 + i * .06, 0, 0, .06, .44 - i * .09, .08, GOLD) })
   mover('turn', 'spare', at(-.8, 1.42, -.72), (s) => { s.box(0, 0, 0, .7, .16, .08, GOLD); for (let i = 0; i < 5; i++) s.box(.4 + i * .06, 0, 0, .06, .44 - i * .09, .08, GOLD) })
-  mover('leaf', 'flip', at(0, 1.1, -.85), (s) => s.box(0, .26, .05, .86, .5, .05, GREEN).box(0, .26, 0, .92, .56, .05, STEEL).box(0, .26, -.05, .86, .5, .05, RED))
+  const cogwheel = (teeth, r, thick, tone) => (s) => { flat(s, (t) => t.post(0, 0, -thick / 2, r * .86, r * .86, thick, tone, 24).post(0, 0, -thick * .7, r * .22, r * .22, thick * 1.4, IRON, 12)); for (let i = 0; i < teeth; i++) { const a = i * Math.PI * 2 / teeth; s.box(Math.sin(a) * r * .95, Math.cos(a) * r * .95, 0, r * Math.min(.3, 2.2 / teeth), r * .3, thick, tone, undefined, undefined, -a) } s.box(0, r * .5, thick * .55, r * .13, r * .5, .02, INK) }
+  // The switch that turns an answer over is a rocker with a cup on one side and a slide on the
+  // other. Behind the window the slide shows green; a yes in the cup is heavy and lifts it to red.
+  mover('rocker', 'flip', at(-.12, 1.17, -.66), (s) => { s.box(.04, 0, 0, 1.28, .07, .08, GOLD).post(-.56, .03, 0, .2, .27, .1, ORANGE, 18).box(-.56, .02, 0, .1, .08, .1, IRON); flat(s, (t) => t.post(0, 0, -.06, .1, .1, .14, IRON, 14)) })
+  mover('slide', 'flip', at(.5, 1.63, -.84), (s) => s.box(0, 0, 0, .5, .32, .05, GREEN).box(0, -.32, 0, .5, .32, .05, RED).box(0, -.47, .1, .08, .08, .22, IRON))
+  // An arm as on a railway: up is yes, level is no.
+  const arm = (s) => s.box(.24, 0, 0, .5, .13, .05, RED).box(.42, 0, .03, .07, .13, .02, PALE).ball(0, 0, .02, .07, IRON)
+  mover('arm', 'stencil', at(...ARMS.stencil), arm); mover('armB', 'strip', at(...ARMS.strip), arm)
+  // The counter turns three wheels: one for each number, and the one between them for the sum.
+  mover('wheelL', 'counter', at(-.52, 1.55, -.8), cogwheel(8, .24, .1, ORANGE)); mover('wheelR', 'counter', at(.52, 1.55, -.8), cogwheel(8, .24, .1, ORANGE)); mover('wheelM', 'counter', at(0, 1.55, -.8), cogwheel(10, .3, .1, GOLD))
+  mover('stamp', 'card', at(0, .86, -.42), (s) => s.post(0, .05, 0, .06, .06, .5, IRON, 12).box(0, 0, 0, .7, .1, .42, STEEL).box(0, .08, 0, .5, .08, .3, ORANGE))
   mover('wheel', 'crank', at(0, .82, -.55), (s) => { for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; s.ball(Math.sin(a) * .36, Math.cos(a) * .36, 0, .06, ORANGE) } for (const a of [0, Math.PI / 3, -Math.PI / 3]) s.box(0, 0, 0, .05, .7, .05, ORANGE, undefined, undefined, a); s.box(0, .36, .12, .07, .07, .26, WOOD) })
   // A yes falls on this plate, and its weight pushes the rod.
   mover('pedal', 'points', PEDAL(at, 0), (s) => s.box(0, 0, 0, .66, .07, .42, ORANGE).box(0, .06, .2, .66, .1, .04, IRON).box(0, -.22, 0, .1, .4, .1, IRON))
   // The gear a new list rides over: every block turns it one tooth on.
-  const cogwheel = (teeth, r, thick, tone) => (s) => { flat(s, (t) => t.post(0, 0, -thick / 2, r * .86, r * .86, thick, tone, 24).post(0, 0, -thick * .7, r * .22, r * .22, thick * 1.4, IRON, 12)); for (let i = 0; i < teeth; i++) { const a = i * Math.PI * 2 / teeth; s.box(Math.sin(a) * r * .95, Math.cos(a) * r * .95, 0, r * Math.min(.3, 2.2 / teeth), r * .3, thick, tone, undefined, undefined, -a) } s.box(0, r * .5, thick * .55, r * .13, r * .5, .02, INK) }
   mover('cog', 'siding', at(...COG), cogwheel(8, .27, .1, GOLD))
   // Gears that roll beside a list that stands in its yard: one block, one tooth.
   const rollers = many(cogwheel(5, ROLL, .12, GOLD), Array.from({ length: 16 }, () => new M4())); rollers.count = 0
