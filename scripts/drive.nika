@@ -3271,16 +3271,27 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		drive_log("LOCAL ledgers --check (the work gate's log)")
 		process::command("rm", ["-f", drive_work_log()]).run()
 		let log = drive_abs(drive_work_log())
-		let mut check = drive_step_start(
-			"ledgers",
-			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
-		)
+		let command = f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'"
+		let mut check = drive_step_start("ledgers", command)
 		while check.try_wait() == null {
 			drive_beside_feed(waiting, beside, room - 3)
 			drive_beside_judged(late, alone, beside)
 			process::command("sleep", ["1"]).run()
 		}
-		let (ok, text) = drive_step_end("ledgers", check)
+		let (mut ok, mut text) = drive_step_end("ledgers", check)
+		// Killed beside the others: again once they have ended, before the work
+		// gate reads its log.
+		if !ok && drive_killed(text) {
+			drive_log("LOCAL ledgers --check killed by the kernel beside the other steps: runs again alone")
+			while beside.len() > 0 {
+				drive_beside_judged(late, alone, beside)
+				process::command("sleep", ["1"]).run()
+			}
+			process::command("rm", ["-f", drive_work_log()]).run()
+			let again = process::command("sh", ["-c", f"{{ {command}; }} 2>&1"]).run()
+			ok = again.ok
+			text = again.stdout.clone()
+		}
 		if !ok { logged = false }
 		drive_judged(
 			reds,
@@ -3485,12 +3496,14 @@ fn drive_beside_feed(
 }
 
 // Whether SAID tells of a step the kernel ended: Cargo's words, those of
-// `xargs`, or those of scripts/unproved.nika, whose killed check leaves no
+// `xargs`, the shell's own line, which is all scripts/ledgers.nika prints of a
+// killed build, or those of scripts/unproved.nika, whose killed check leaves no
 // signal number.
 fn drive_killed(said: String) -> bool {
 	// The second is how `xargs` says it.
 	return said.contains("signal: 9, SIGKILL")
 		|| said.contains("terminated by signal 9")
+		|| said.contains("\nKilled\n")
 		|| said.contains("nikaia check was ended by a signal")
 		|| said.contains("nikaia check failed (exit -1,")
 }
