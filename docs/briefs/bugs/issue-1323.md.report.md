@@ -1,0 +1,22 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_core_stmt.nika crates/nikaia-std/src/compiler/check_crossings.nika crates/nikaia-std/src/compiler/check_pauses.nika crates/nikaia-std/src/compiler/check_state.nika crates/nikaia-std/src/compiler/check_takes.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_crossings.rs crates/nikaia-std/src/compiler/lowered/check_pauses.rs crates/nikaia-std/src/compiler/lowered/check_state.rs crates/nikaia-std/src/compiler/lowered/check_takes.rs tests/compiler/tests/a_cleanup_that_says_sync_settles_in_a_sync_function.nika tests/compiler/tests/a_cleanup_that_says_sync_settles_in_a_sync_function.stdout tests/compiler/tests/a_pausing_cleanup_in_a_sync_function_is_nk2202.nika tests/compiler/tests/a_pausing_cleanup_in_a_sync_function_is_nk2202.stderr
+Commit: A value whose cleanup may pause, bound in a `sync` function, is NK2202
+Body: check_crossings calls the new CheckState::a_pausing_cleanup_in_a_sync_body where a held value's cleanup pauses (a `let` or a kept parameter) and inside_a_sync_function is set. For a `let` the refusal waits in cleanups_pending (CheckPendingCleanup.handed_on: true) until the block's end. There any taking of the value (closed_by_hand), a `return r` on the let's own path, or `r` as the block's value (a_pausing_cleanup_returned, called from check_core_stmt_return and check_core_block) drops it, because the value then dies elsewhere. Without the wait, `fn mk() -> Log sync { let l = Log {..}; return l }` was wrongly refused. No Rust written by hand: the .rs files are lowered output.
+Fixes: #1323
+Pushed: local 0411e3c1f211c711fa144160bf791fd5398e85d8
+Tests: new tests/compiler a_pausing_cleanup_in_a_sync_function_is_nk2202 (refuses make and half_handed_back, passes handed_back and tail) and a_cleanup_that_says_sync_settles_in_a_sync_function (runs), both --both-settings; the NK2202 test failed on the unfixed binary ($S/old/nikaia: no refusal). Filters cleanup/sync/drop_/close/return: 8+107+3+6+50 passed. it tests cleanup_points:: contracts:: pausing_lambdas:: racing:: cleanup: 97 passed. lower-std fixpoint clean; pre-push green.
+Gate: green
+Deviation: none
+Found: an unbound value whose cleanup may pause, made in a `sync` function, passes check and panics at runtime. Probe: `use std::fs` / `struct Res { name: String }` / `impl Cleanup for Res { fn cleanup(ref mut self) throws { fs::write(f"nk1323-{self.name}", fs::scratch(), "x") } }` / `fn make() sync throws { Res { name: "a" } }` / `fn main() throws { make() }`. `nikaia run` on HEAD gives "panicked ... a call the compiler proved cannot pause paused ... this is a Nikaia compiler bug"; it should be NK2202 like `let _r = Res {..}` (ADR-297 D3, #1323). Cause suspected in check_crossings_a_value_with_a_cleanup_made (check_crossings.nika): it records the settle without knowing whether the temporary dies there or is returned. To settle it, trace the probe through that function.
+Found: a value whose cleanup may pause, handed to a `sync` function's unused kept parameter, passes check and panics at runtime. Probe: the same `Res` and cleanup, then `fn make() sync throws { take(Res { name: "a" }) }` / `fn take(r: Res) sync throws { }` / `fn main() throws { make() }`. HEAD gives the same "a call the compiler proved cannot pause paused" panic; it should be NK2202 in `take` (or `make`), ADR-297 D3. Cause unknown: check_crossings_a_value_with_a_cleanup_dying (which refuses a kept parameter) does not fire for `r`, maybe because `r` is never read. To settle it, trace `take` through check_crossings.
+Needs: none
+Changelog: A `sync` function that holds a value whose cleanup may pause is now refused with NK2202 naming the value and its cleanup, instead of panicking at runtime; a value returned or handed on from it, or one whose cleanup says `sync`, still builds.
+Issue: broke I3: the probe does not parse (`type`, `cleanup Res {}`, `sync fn`), and it said rustc refuses the `.await`, but today the program builds and panics at runtime in settle_after_sync
+Owner: none
+Comment: none
+Friction: none
+Disk freed: none; target/nikaia-project-tests 485M, / 20G free of 252G, no new cache entry over 100 MB
+Reviewed: 54deb52b2e9db43d60a0a0afdacabef84fdca232dd04354e3950a3edbfead4d1
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk

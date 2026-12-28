@@ -1,0 +1,49 @@
+Result: done
+Tests: the issue's probe prints `4`; its known defect was moved into `tests/` by `nikaia test --known`; 5 new test programs pass with `--both-settings` and fail on `$NIKAIA_OLD`; 508 related `tests/compiler` programs passed one build before the last (which only removed two needless clones), the one failure being my new `.stderr` test before it was blessed; 211 filtered `it` tests passed; `unproved --check` current; clippy without errors
+Gate: green
+Deviation: fixed two further defects as own commits (`-> Self` in an `impl`'s result; `Self` in a part of a trait's signature and `-> Self throws`), because the probe's neighbours needed them; the unmet bound of `make[B]()` and NK1126 for a function no bound declares went into the last commit; added prose to Part I 4.6 and 4.7 and the NK1126 row of Part III, which the work order does not name
+Found: a number for a trait's type parameter is an internal error, with methods too: `trait Store[T] { fn put(ref self, x: T) -> i64 }  impl Store[i64] for Shelf { fn put(ref self, x: i64) -> i64 { return self.s + x } }` gives NK1343, "Rustc output: method `put` has an incompatible type for trait."; `x: Self.Item` with `type Item = i64` fails the same way
+Found: an unmet bound inside a result is not NK1164: `fn many[C: Made]() -> Vec[C] { return Vec() }` with `let h: Vec[B] = many()`, `B` without an `impl Made`, gives NK1343, "Rustc output: the trait bound `B: Made` is not satisfied."
+Found: a wrong type returned for `Self` is not refused by the checker: `impl A { fn of(x: i64) -> Self { return B { n: x } } }` gives NK1343, "Rustc output: mismatched types."
+Found: a false warning "Unreachable call." on `return ns.iter().map(fn(n) { c.of(n) }).collect()` where the trait's `of` is not `sync`; the program runs correctly, and the old compiler warns too
+Found: a list's element type does not reach a call in it: `let h: Vec[A] = [make()]` gives NK1245, "The compiler can't tell what type `make()` is."
+Found: `docs/warnings.baseline` is out of date: `scripts/warnings.nika` prints "warnings green: 522 in 328 files counted, none above the census" and names many files as "0, the census says N", with the old compiler as well
+Needs: none
+Changelog: A trait function can be called on a type parameter, `C::empty()`, a generic result no argument names takes the type its place declares, `let a: A = make()`, and `-> Self` in an `impl` is that type.
+Issue: broke I7, the cause was neither traced nor suspected: the probe held two separate gaps, the call through the bound and the result only its place types
+Owner: none
+Comment: #5898, `C::f(…)` through a bound works, but a trait with a type parameter or associated type filled by a number (`impl Store[i64]`, `type Item = i64`) and taken as a plain parameter is still NK1343
+Comment: #5899, the same as for #5898: trait functions on a type parameter work, also failing and pausing ones, but a number for a trait's own type parameter is still NK1343
+Friction: three full build cycles, two of about 6 minutes, because the keep pass, the pausing graph and `-> Self throws` showed only after the first build; and over 10 minutes comparing the warning census, which was only out of date
+Pushed: local d6b0a49ef5bf7cc510e8660d053a7d1cb4ddc704
+Commit: A trait function is called on a type parameter, `C::empty()` (Fixes #5871)
+Files: tests/compiler/tests/known/a_function_of_a_trait_is_called_on_a_type_parameter.nika tests/compiler/tests/known/a_function_of_a_trait_is_called_on_a_type_parameter.stdout crates/nikaia-compiler/src/declared.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/declared.rs tests/compiler/tests/self_in_an_impl_result_is_the_impl_type.nika tests/compiler/tests/self_in_an_impl_result_is_the_impl_type.stderr tests/compiler/tests/self_in_an_impl_result_is_the_impl_type.stdout crates/nikaia-compiler/src/emit_item.nika crates/nikaia-compiler/src/lowered/emit_item.rs tests/compiler/tests/a_traits_signature_holds_self_in_a_part.nika tests/compiler/tests/a_traits_signature_holds_self_in_a_part.stdout crates/nikaia-compiler/src/calls.nika crates/nikaia-compiler/src/check_arith.nika crates/nikaia-compiler/src/check_core_args.nika crates/nikaia-compiler/src/check_core_call.nika crates/nikaia-compiler/src/check_core_call_on.nika crates/nikaia-compiler/src/check_core_leaves.nika crates/nikaia-compiler/src/check_core_ops.nika crates/nikaia-compiler/src/check_core_places.nika crates/nikaia-compiler/src/check_core_stmt.nika crates/nikaia-compiler/src/check_decls.nika crates/nikaia-compiler/src/check_facts.nika crates/nikaia-compiler/src/check_task_pauses.nika crates/nikaia-compiler/src/emit_below.nika crates/nikaia-compiler/src/emit_calls.nika crates/nikaia-compiler/src/emit_core_below.nika crates/nikaia-compiler/src/emit_core_calls.nika crates/nikaia-compiler/src/emit_core_flow.nika crates/nikaia-compiler/src/emit_core_reads.nika crates/nikaia-compiler/src/emit_misc.nika crates/nikaia-compiler/src/emit_reach.nika crates/nikaia-compiler/src/emit_stmt.nika crates/nikaia-compiler/src/keeps.nika crates/nikaia-compiler/src/lowered/calls.rs crates/nikaia-compiler/src/lowered/check_arith.rs crates/nikaia-compiler/src/lowered/check_core_args.rs crates/nikaia-compiler/src/lowered/check_core_call.rs crates/nikaia-compiler/src/lowered/check_core_call_on.rs crates/nikaia-compiler/src/lowered/check_core_leaves.rs crates/nikaia-compiler/src/lowered/check_core_ops.rs crates/nikaia-compiler/src/lowered/check_core_places.rs crates/nikaia-compiler/src/lowered/check_core_stmt.rs crates/nikaia-compiler/src/lowered/check_decls.rs crates/nikaia-compiler/src/lowered/check_facts.rs crates/nikaia-compiler/src/lowered/check_task_pauses.rs crates/nikaia-compiler/src/lowered/emit_below.rs crates/nikaia-compiler/src/lowered/emit_calls.rs crates/nikaia-compiler/src/lowered/emit_core_below.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/emit_core_flow.rs crates/nikaia-compiler/src/lowered/emit_core_reads.rs crates/nikaia-compiler/src/lowered/emit_misc.rs crates/nikaia-compiler/src/lowered/emit_reach.rs crates/nikaia-compiler/src/lowered/emit_stmt.rs crates/nikaia-compiler/src/lowered/keeps.rs crates/nikaia-compiler/src/lowered/order.rs crates/nikaia-compiler/src/lowered/recursion.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-compiler/src/order.nika crates/nikaia-compiler/src/recursion.nika docs/specification/10-nikaia-light.md docs/specification/30-nikaia-tooling.md tests/compiler/tests/a_function_of_a_trait_is_called_on_a_type_parameter.nika tests/compiler/tests/a_function_of_a_trait_is_called_on_a_type_parameter.stdout tests/compiler/tests/a_function_through_a_bound_is_called_as_the_traits.nika tests/compiler/tests/a_function_through_a_bound_is_called_as_the_traits.stdout tests/compiler/tests/a_result_no_argument_types_is_of_its_places_type.nika tests/compiler/tests/a_result_no_argument_types_is_of_its_places_type.stdout tests/compiler/tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika tests/compiler/tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.stderr
+
+> The issue's probe now prints `4`, and #5871 is finished: the last commit says `Fixes #5871`. There are four local commits and nothing is pushed.
+> 
+> **What works now**
+> - **Calling a trait function on a type parameter:** `C::f(…)` with `[C: Made]` is the trait's `f`, with `Self` read as `C`. This also covers failing and pausing functions, `keep`/`mut`/lent arguments, options, parameters bound on an `impl`, recursion, and traits from another package.
+> - **A result only its place can type:** `let a: A = make()` works. So does the same call as an argument, a field, an assignment, a returned value, after `??`, or under a `catch`.
+> - **`-> Self` in an `impl`:** it now means that type. `A::of(3)` was refused before, even with the type written down. This is its own commit.
+> - **`Self?`, `Vec[Self]`, `(Self, i64)` and `-> Self throws` in a trait:** these were internal errors. This is also its own commit.
+> - **Clearer refusals:** an unmet bound is NK1164, also for `make[B]()`, which was an internal error. A function no bound declares is NK1126.
+> 
+> **How I checked it**
+> - The known defect moved into `tests/`. Five new test programs fail on the old compiler and pass on the new one in both settings.
+> - 508 related test programs, 211 Rust tests, clippy, the proof check and pre-push (1,399 expectation tests) are green. Of these, the 508 ran one build before the last, which only removed two needless copies.
+> 
+> **Beyond the issue:** I added a few sentences on both rules to Part I 4.6 and 4.7, and to the NK1126 row in Part III. Typing a result by its place is now written there as a general rule, so please check that wording. No ADR was needed.
+> 
+> **Still broken, not fixed**
+> - **A number for a trait's own type parameter** is an internal error, for methods too:
+>   ```nika
+>   trait Store[T] { fn put(ref self, x: T) -> i64 }
+>   impl Store[i64] for Shelf { fn put(ref self, x: i64) -> i64 { return self.s + x } }
+>   ```
+>   An associated type (`x: Self.Item`) fails the same way. This may matter for the winnow-grammar move.
+> - **An unmet bound inside a result** is an internal error, not NK1164: `fn many[C: Made]() -> Vec[C]` with `let h: Vec[B] = many()`.
+> - **The wrong type returned for `Self`** is an internal error: `impl A { fn of(x: i64) -> Self { return B { n: x } } }`.
+> - **A call inside a list** still needs its type in brackets: `let h: Vec[A] = [make()]` is NK1245.
+> - **A false "Unreachable call" warning** appears for `ns.iter().map(fn(n) { c.of(n) }).collect()` when `of` may pause.
+> - **`docs/warnings.baseline` is out of date:** it lists far more compiler warnings than are counted now, and the compiler from before my change counts the same 522.
+Supervisor: 2026-12-27: auto-accepted (Result/Deviation as written)
