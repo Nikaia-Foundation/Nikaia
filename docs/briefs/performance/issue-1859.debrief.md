@@ -1,0 +1,8 @@
+1. **Most cost:** waiting on the single `lower-std`/build cycle. The checking and editing took few turns, because the path print (ADR-319 D4) already gave me the pattern to copy (`path_holes` → `emit_call_print`).
+2. **Looked up:** where print calls are lowered (`emit_call_print` in `emit_core_args.nika`), where a print argument's type is seen (the `check_arguments_a_print` block in `check_arguments.nika`), and the NK1201 "no text form" refusal (`a_value_with_no_text_in_a_hole` in `check_exprs.nika`). The issue named only `fs.rs`; these three locations would have saved about 8 turns.
+3. **Checks:** the cycle and a fixpoint rebuild (a no-op), the two new tests under `--both-settings`, four tests that print paths, the nikaia-std `io::` and `fs::` unit tests, clippy, fmt and pre-push. Nothing was wasted. The first `--bless-stderr` also overwrote my hand-written `.stderr` with the lossy text, so I had to fix it by hand.
+4. **Change to builder.md:** say that `--bless-stderr` rewrites every expected `.stderr` in the filter, not only missing ones. Bless refusal tests alone.
+5. **Issue:** `rules-gap`: no *Locations* line naming the checker and emitter functions for print. `rules-gap`: it does not say that test-runner stderr is read lossily, so non-UTF-8 bytes can only be pinned on stdout. `rules-gap`: it does not say that std runtime Rust is needed, or allowed, for the writer.
+6. Fact: Core | `nikaia test` reads a program's stderr as text: a non-UTF-8 byte there is compared as U+FFFD, so pin raw bytes in `.stdout` only.
+   Fact: Core | `--bless-stderr` over several `--filter`s rewrites the `.stderr` of every test it runs, also one you wrote by hand; bless refusal tests on their own.
+   Fact: none further.
