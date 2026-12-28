@@ -3105,6 +3105,17 @@ provenance = "untrusted"
 touches = ["env read"]
 signature = "() -> Vec[(Bytes, Bytes)]"
 
+# The words the program was started with, raw: bytes that are not Unicode
+# included (#2637). The one Rust primitive under `cli::args`, and `std`'s own: a
+# program reads its command line through `cli::args` and `main`'s parameters.
+[fn."env::words"]
+pub = false
+panics = false
+sync = true
+provenance = "untrusted"
+touches = ["args read"]
+signature = "() -> Vec[Bytes]"
+
 # ## The calling thread's memory (ADR-400)
 #
 # **`mem::allocations()` is how many times the calling thread has requested
