@@ -1,0 +1,2 @@
+Fact: Core | Run `nikaia run scripts/unproved.nika -- --check` right after the first `lower-std` of a compiler change, before the build: each unproved `+ 1` in a compiler `.nika` raises the overflow count, and the ledger may not grow (885 for `crates/nikaia-compiler/src`, 2026-12-28, 052cbd7959).
+Fact: Core | To show that a new test in `tests/compiler/tests/` fails on the old binary, `nikaia run` a scratch copy outside the project: on the file in place it only says "is not the entry point of the project", which a `grep` for errors reads as a pass.
