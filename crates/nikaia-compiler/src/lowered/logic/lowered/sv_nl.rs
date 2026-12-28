@@ -58,7 +58,7 @@ pub(crate) fn sv_nl_engine<'k>(arena: &TermArena, facts: &[i64], goal: i64, budg
             if served.contains(&l.def) { continue; }
             let mut probe = arena.clone();
             let id = match sv_lemma_formula(&mut probe, defs, &l) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let key = format!("{} {}", l.schema, probe.text(id));
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l.schema, __nikaia_f1 = probe.text(id)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1);
             if seen.contains(nikaia_std::index::as_text(&key)) { continue; }
             let truth = nikaia_std::index::or(sv_real_truth(&probe, id, &values), || true);
             if !truth {
@@ -299,7 +299,7 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
     let nl = match sv_nl_engine(&arena, &script.assertions, goal, &lg_budget(), "both", &reals, "table=false", &defs, &__keep_11487) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(nl.lemmas.iter().size_hint().0, nikaia_std::block::place::Block); for l in nl.lemmas.iter() { names.push_in(nikaia_std::block::Text::from(l.schema.to_string()), nikaia_std::block::place::Block); }
-    let out = format!("; lemmas [{}]", nikaia_std::block::Text::from(names.join(", ")));
+    let out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(", "))] 11 + nikaia_std::block::room(__nikaia_f0), "; lemmas [{}]", __nikaia_f0);
     let steps = match nl.run.driven {
         SvDriven::Proved(_, ref s) => s.clone(),
         _ => { return out; },
@@ -312,20 +312,20 @@ pub(crate) fn sv_nl_test_lemmas(source: &str) -> String {
             None => "refused (not an instance)",
             Some(ref v) => if v.ok { "accepted" } else { "refused" },
         };
-        return format!("{}; changed {}: {}", out, s, verdict);
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = s, __nikaia_f2 = verdict] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}; changed {}: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     }
     out
 }
 
 pub(crate) fn sv_nl_test_script(logic: &str, status: &str, sort: &str, names: &str, asserts: &str) -> String {
-    let mut text = format!("(set-logic {})\n(set-info :status {})\n", logic, status);
-    for n in names.split(' ') { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const {} {})\n", n, sort))); }
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = logic, __nikaia_f1 = status] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(set-logic {})\n(set-info :status {})\n", __nikaia_f0, __nikaia_f1);
+    for n in names.split(' ') { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = sort] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(declare-const {} {})\n", __nikaia_f0, __nikaia_f1))); }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(text, asserts)), "(check-sat)\n"))
 }
 
 pub(crate) fn sv_nl_test_lines(files: &[(String, String)]) -> String {
     let mut out: String = String::from("");
-    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: {}{}\n", name, sv_line(text, "new:table=false"), sv_nl_test_lemmas(text)))); }
+    for (name, text) in files.iter() { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sv_line(text, "new:table=false"), __nikaia_f2 = sv_nl_test_lemmas(text)] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}.smt2: {}{}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
     out
 }
 

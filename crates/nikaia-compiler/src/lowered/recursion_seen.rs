@@ -122,7 +122,7 @@ pub(crate) fn seen_path(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeM
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let on = match seen_path(walk, base, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(PartsAbsent { slot: on.slot, path: format!("{}.{}", on.path, words.resolve(name)) })
+            Some(PartsAbsent { slot: on.slot, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.path, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) })
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -666,7 +666,7 @@ pub(crate) fn seen_from(graph: &RecGraph, member: i64) -> String {
     for k in nikaia_std::index::or(match graph.feeds.get::<usize>(nikaia_std::count::of(member)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()) { names.push_in(format!("`{}`", match function.params.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block); }
-    if names.is_empty() { String::from("") } else { format!(", all from {}", nikaia_std::block::Text::from(names.join(" and "))) }
+    }, || vec![].into()) { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = match function.params.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
+    if names.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(" and "))] 11 + nikaia_std::block::room(__nikaia_f0), ", all from {}", __nikaia_f0) }
 }
 

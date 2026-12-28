@@ -175,7 +175,7 @@ impl FmtLexer {
             } else {
                 let start = self.at;
                 let kind = self.scan()?;
-                if self.at > self.c.len() as i64 { return Err(nikaia_std::error::throwing(Refused::Because(format!("the text ends inside a token that starts at character {}", start)), &"run")); }
+                if self.at > self.c.len() as i64 { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = start] 74, "the text ends inside a token that starts at character {}", __nikaia_f0)), &"run")); }
                 let mut text: String = String::from("");
                 let mut multi = false;
                 for k in start..self.at {
@@ -207,7 +207,7 @@ impl FmtLexer {
         let d = self.ahead(1);
         if c == '/' && (d == '/' || d == '*') {
             let at = self.at;
-            return Err(nikaia_std::error::throwing(Refused::Because(format!("a comment at character {} that the parser did not see", at)), &"scan"));
+            return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 71, "a comment at character {} that the parser did not see", __nikaia_f0)), &"scan"));
         }
         if c == '"' {
             self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) };
@@ -1002,7 +1002,7 @@ impl FmtRefusal {
     pub fn message(&self) -> String {
         match self {
             FmtRefusal::Refused(why) => nikaia_std::block::Text::from(why.to_string()),
-            FmtRefusal::Failed(doing, why) => format!("{}: {}", doing, why),
+            FmtRefusal::Failed(doing, why) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = doing, __nikaia_f1 = why] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1),
         }
     }
 }
@@ -1021,14 +1021,14 @@ pub trait FmtHost {
 pub async fn fmt_run<H: FmtHost>(host: &H, start: &std::path::Path, named: &[fs::Path], check: bool) -> Result<i32, __NikaiaThrows_FmtRefusal__io_IoError> {
     let mut files: Vec<fs::Path> = vec![];
     if named.is_empty() {
-        let root = match host.package_root(start) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(FmtRefusal::Refused(format!("There's no `nikaia.toml` in {} or any folder above it.\n`nikaia fmt` alone formats a package. To format single files, name them: `nikaia fmt main.nika`.", nikaia_std::fs::path::display(&(start)))), &"fmt_run").into()) };
+        let root = match host.package_root(start) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(FmtRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(start))] 150 + nikaia_std::block::room(__nikaia_f0), "There's no `nikaia.toml` in {} or any folder above it.\n`nikaia fmt` alone formats a package. To format single files, name them: `nikaia fmt main.nika`.", __nikaia_f0)), &"fmt_run").into()) };
         fmt_sources_into(&root, &mut files)?;
     } else { for path in named.iter() { if fmt_is_dir(path) { fmt_sources_into(path, &mut files)?; } else { files.push(nikaia_std::fs::path::clone(&(path))); } } }
     let mut code: i32 = 0;
     for file in files.iter() {
         let source = match fs::read_to_string(file, &fs::Root::Anywhere).await {
             Ok(value) => value,
-            Err(error) => { return Err(nikaia_std::error::throwing(FmtRefusal::Failed(format!("cannot read {}", nikaia_std::fs::path::display(&(file))), format!("{}", error)), &"fmt_run").into()) },
+            Err(error) => { return Err(nikaia_std::error::throwing(FmtRefusal::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(file))] 12 + nikaia_std::block::room(__nikaia_f0), "cannot read {}", __nikaia_f0), format!("{}", error)), &"fmt_run").into()) },
         };
         let formatted = match host.formatted(&source) { __nikaia_result => match __nikaia_result {
             Ok(value) => value,
@@ -1046,7 +1046,7 @@ pub async fn fmt_run<H: FmtHost>(host: &H, start: &std::path::Path, named: &[fs:
         } else {
             match fs::write(file, &fs::Root::Anywhere, formatted, false, true).await {
                 Ok(_) => {},
-                Err(error) => { return Err(nikaia_std::error::throwing(FmtRefusal::Failed(format!("cannot write {}", nikaia_std::fs::path::display(&(file))), format!("{}", error)), &"fmt_run").into()); },
+                Err(error) => { return Err(nikaia_std::error::throwing(FmtRefusal::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(file))] 13 + nikaia_std::block::room(__nikaia_f0), "cannot write {}", __nikaia_f0), format!("{}", error)), &"fmt_run").into()); },
             };
             nikaia_std::io::println(format_args!("formatted {}", nikaia_std::fs::path::display(&(file))))?;
         }
@@ -1063,7 +1063,7 @@ pub fn fmt_sources_under(dir: &std::path::Path) -> Result<Vec<fs::Path>, nikaia_
 pub(crate) fn fmt_sources_into(dir: &std::path::Path, files: &mut Vec<fs::Path>) -> Result<(), nikaia_std::error::Thrown<FmtRefusal>> {
     let names = match fs::read_dir(dir, &fs::Root::Anywhere) {
         Ok(value) => value,
-        Err(error) => { return Err(nikaia_std::error::throwing(FmtRefusal::Failed(format!("cannot read {}", nikaia_std::fs::path::display(&(dir))), format!("{}", error)), &"fmt_sources_into")) },
+        Err(error) => { return Err(nikaia_std::error::throwing(FmtRefusal::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(dir))] 12 + nikaia_std::block::room(__nikaia_f0), "cannot read {}", __nikaia_f0), format!("{}", error)), &"fmt_sources_into")) },
     };
     for name in names.iter() {
         let path = nikaia_std::fs::path::join(&(dir), name);

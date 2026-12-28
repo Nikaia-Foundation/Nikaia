@@ -5539,6 +5539,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		let o: ref BinaryOp = op ?? return check_core_stmt_unit()
 		if check_core_ops_add(o.clone()) {
 			let added = state.facts.appended_texts.insert(span.start as i64)
+			state.a_format_only_read(value)
 		}
 	}
 	// **`x = x.replace(a, b)` replaces in `x`'s buffer** (ADR-text-representation-v2

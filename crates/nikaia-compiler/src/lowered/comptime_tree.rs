@@ -39,7 +39,7 @@ pub fn comptime_sub_program(items: &mut Vec<Spanned<Item>>, source: &[Spanned<It
         let element = match comptime_written_type(&match comptime_element_of(ty) { Some(__nikaia_value) => __nikaia_value, None => return false }, &mut *intern) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut calls: Vec<Expr> = vec![];
         for at in 0..turns.len() as i64 {
-            let name = format!("{}_{}", TURN_MARK, at);
+            let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = TURN_MARK, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}_{}", __nikaia_f0, __nikaia_f1);
             items.push(Spanned { node: comptime_turn_function(unsafe { nikaia_std::proven::read(&turns, (at) as usize) }, &element, &name, &mut *intern), span: Span::nowhere(), doc: None, attributes: vec![] });
             calls.push(comptime_turn_call(unsafe { nikaia_std::proven::read(&turns, (at) as usize) }, &name, &mut *intern));
         }
@@ -669,11 +669,11 @@ pub(crate) fn comptime_piece(item: &Spanned<Item>, words: &winnow_grammar::Inter
             for kind in opaque.iter() { comptime_reach_symbol(words, kind.node.released_by, &mut reads); }
         },
         Item::Test { name, body } => {
-            names.push(format!("test {}", name));
+            names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "test {}", __nikaia_f0));
             comptime_reach_block(words, body, &mut reads);
         },
         Item::Bench { name, body } => {
-            names.push(format!("bench {}", name));
+            names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "bench {}", __nikaia_f0));
             comptime_reach_block(words, body, &mut reads);
         },
         Item::Grammar(def) => {
@@ -1367,7 +1367,7 @@ pub(crate) fn comptime_key_of(words: &winnow_grammar::InternerContext, expr: &Ex
 }
 
 pub(crate) fn comptime_method_key(words: &winnow_grammar::InternerContext, method: winnow_grammar::Symbol, derived: &Ledger, forbidden: &mut impl ::core::ops::FnMut(&str) -> bool) -> Option<String> {
-    let method = format!("::{}", words.resolve(method));
+    let method = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     for (key, _) in derived.functions.iter() { if key.ends_with(&*method) && forbidden(key) { return Some(nikaia_std::block::Text::from(key.to_string())); } }
     None
 }
@@ -1459,7 +1459,7 @@ pub(crate) fn comptime_written_type(ty: &Ty, intern: &mut dyn ::core::ops::FnMut
         },
         Ty::Count(n) => {
             let n = *n;
-            let mut out = comptime_plain(&format!("{}", n), &mut &mut *intern);
+            let mut out = comptime_plain(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0), &mut &mut *intern);
             out.count = Some(n);
             Some(out)
         },
@@ -1524,7 +1524,7 @@ pub(crate) fn comptime_keeping(items: &mut Vec<Spanned<Item>>, words: &winnow_gr
     for item in items.drain(..) {
         match item.node {
             Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
-                let owner = format!("{}::", a_symbols_text(words, Some(target.name)));
+                let owner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a_symbols_text(words, Some(target.name))] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
                 let whole = methods.len() as i64;
                 let mut left = methods;
                 left.retain(|method| { comptime_runs(&method.node, words, &owner, &mut *runs) });
@@ -1542,8 +1542,8 @@ pub(crate) fn comptime_runs(item: &Item, words: &winnow_grammar::InternerContext
     match item {
         Item::Fn { name, .. } => {
             let name = *name;
-            if name.is_none() { return runs(&format!("{}new", owner)); }
-            return runs(&format!("{}{}", owner, a_symbols_text(words, std::convert::identity(name))));
+            if name.is_none() { return runs(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 3 + nikaia_std::block::room(__nikaia_f0), "{}new", __nikaia_f0)); }
+            return runs(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = a_symbols_text(words, std::convert::identity(name))] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1));
         },
         _ => return true,
     }
@@ -1610,7 +1610,7 @@ pub const COMPTIME_RUSTC_SAID: &str = "rustc output: ";
 pub(crate) fn comptime_build_said(detail: &str) -> String {
     let lines: Vec<String> = nikaia_std::text::text_lines(&detail.trim()).map(|line| { nikaia_std::block::Text::from(line.to_string()) }).collect::<Vec<_>>();
     if lines.is_empty() { return nikaia_std::block::Text::from(COMPTIME_NOT_LOWERED.to_string()); }
-    let mut said = format!("{}. The build said:", COMPTIME_NOT_LOWERED); #[allow(clippy::redundant_locals)] let lines = lines;
+    let mut said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = COMPTIME_NOT_LOWERED] 17 + nikaia_std::block::room(__nikaia_f0), "{}. The build said:", __nikaia_f0); #[allow(clippy::redundant_locals)] let lines = lines;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lines.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(COMPTIME_SAID_LINES); for __nikaia_item in __nikaia_cursor {
         if __nikaia_count_1 == 0 { break; } __nikaia_count_1 -= 1; let line = __nikaia_item; 
         { use ::core::fmt::Write as _; let _ = said.write_fmt(format_args!("\n    {}", line)); };
@@ -1673,7 +1673,7 @@ pub(crate) fn comptime_rustc_refusal(program: &str, detail: &str, unit: i64) -> 
         }
     }
     if best < 0 { return None; }
-    Some((format!("{}{}", COMPTIME_RUSTC_SAID, said), if in_unit == unit { at } else { -1 }))
+    Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = COMPTIME_RUSTC_SAID, __nikaia_f1 = said] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), if in_unit == unit { at } else { -1 }))
 }
 
 pub const COMPTIME_STOPPED_AT: &str = "@";
@@ -1809,7 +1809,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         None => {
             match comptime_callee_nothing_declares(host, here, value) {
                 None => { },
-                Some(ref callee) => { return CheckComputed::NotHere(format!("It calls `{}`, which no file of your program declares and `std` doesn't have", callee)); },
+                Some(ref callee) => { return CheckComputed::NotHere(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 74 + nikaia_std::block::room(__nikaia_f0), "It calls `{}`, which no file of your program declares and `std` doesn't have", __nikaia_f0)); },
             }
             return match host.unit_without_its_constants(here, bound, &mut &mut *known, &mut &mut *typed) {
                 None => not_here(COMPTIME_NOT_CARRIED),
@@ -1849,7 +1849,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     let home = host.unit_package(*unsafe { nikaia_std::proven::read(&units, (here) as usize) });
     let others: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&u| { host.unit_package(u).is_some() && host.unit_package(u) != home }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut packages = host.by_package(&others);
-    for name in packages.keys() { host.trace(&format!("{} derived for a build-time run", name)); }
+    for name in packages.keys() { host.trace(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 29 + nikaia_std::block::room(__nikaia_f0), "{} derived for a build-time run", __nikaia_f0)); }
     match comptime_shipped_disagreement(host, &packages) {
         None => { },
         Some((callee, because)) => { return CheckComputed::Forbidden { callee, because }; },
@@ -1876,7 +1876,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
     }
     match comptime_grammar_reached(&pieces, &kept) {
         None => { },
-        Some(ref over) => { return CheckComputed::NotHere(format!("It reaches `dsl {} {{ … }}`, which runs a grammar, and one build-time program isn't built inside another", over)); },
+        Some(ref over) => { return CheckComputed::NotHere(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over] 102 + nikaia_std::block::room(__nikaia_f0), "It reaches `dsl {} {{ … }}`, which runs a grammar, and one build-time program isn't built inside another", __nikaia_f0)); },
     }
     for (name, own) in packages.iter_mut() {
         let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
@@ -1891,7 +1891,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         ComptimeDriven::Program(program) => program,
         ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),
         ComptimeDriven::Refused { message, at } => return CheckComputed::Refused { message, at },
-        ComptimeDriven::Uncrossed { ref ty, ref because } => { return CheckComputed::NotHere(format!("Its type `{}` can't be handed back from the program that computes it: {}", ty, because)); },
+        ComptimeDriven::Uncrossed { ref ty, ref because } => { return CheckComputed::NotHere(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = because] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Its type `{}` can't be handed back from the program that computes it: {}", __nikaia_f0, __nikaia_f1)); },
         ComptimeDriven::NoHandBack => return not_here("Its type can't be handed back from the program that computes it"),
     };
     let mut answer: String = String::from("");
@@ -1908,12 +1908,12 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
         CheckWall::Refused { detail } => CheckComputed::Stopped(detail),
         CheckWall::NowhereToBuild => not_here(NOWHERE),
         CheckWall::InsideAnother { .. } => not_here("It is met while another build-time program is built, and one isn't built inside another"),
-        CheckWall::NoCrossedForm { ref ty, ref because } => CheckComputed::NotHere(format!("`{}` has no form that crosses from build time: {}", ty, because)),
+        CheckWall::NoCrossedForm { ref ty, ref because } => CheckComputed::NotHere(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = because] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no form that crosses from build time: {}", __nikaia_f0, __nikaia_f1)),
         CheckWall::DidNotBuild { ref detail } => match comptime_rustc_refusal(&program, detail, here) {
             None => CheckComputed::NotHere(comptime_build_said(detail)),
             Some((message, at)) => CheckComputed::Refused { message, at },
         },
-        CheckWall::Unwritable { ref dir } => CheckComputed::NotHere(format!("The build-time directory `{}` can't be created or written, and a value that runs code is computed only by compiling it and running it", dir)),
+        CheckWall::Unwritable { ref dir } => CheckComputed::NotHere(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 131 + nikaia_std::block::room(__nikaia_f0), "The build-time directory `{}` can't be created or written, and a value that runs code is computed only by compiling it and running it", __nikaia_f0)),
         CheckWall::Unreadable { .. } => not_here(COMPTIME_NOT_READ),
     }
 }
@@ -1939,14 +1939,14 @@ pub(crate) fn comptime_shipped_disagreement<H: ComptimeComputeHost>(host: &H, pa
             if !contract.touches_known { continue; }
             let ours = comptime_rule_answer(contract);
             let said = match shipped.functions.get(nikaia_std::index::as_text(&function)) {
-                None => format!("has no entry for `{}`", function),
+                None => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 19 + nikaia_std::block::room(__nikaia_f0), "has no entry for `{}`", __nikaia_f0),
                 Some(found) => {
                     let theirs = comptime_rule_answer(found);
                     if theirs == ours { continue; }
-                    format!("says `{}` {}", function, theirs)
+                    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = theirs] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "says `{}` {}", __nikaia_f0, __nikaia_f1)
                 },
             };
-            return Some((format!("{}::{}", name, function), format!("`{}`'s shipped ledger (`nikaia.contracts`) {}, and this build derives from its sources that it {}; a package's functions run at build time only on entries that agree.", name, said, ours)));
+            return Some((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = function] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = said, __nikaia_f2 = ours] 160 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}`'s shipped ledger (`nikaia.contracts`) {}, and this build derives from its sources that it {}; a package's functions run at build time only on entries that agree.", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
         }
     }
     None
@@ -1956,11 +1956,11 @@ pub(crate) fn comptime_shipped_disagreement<H: ComptimeComputeHost>(host: &H, pa
 // this was written - see `contracts::sync`.
 pub(crate) fn comptime_rule_answer(contract: &FnContract) -> String {
     let pauses = if contract.sync_claim.is_sync() { "never pauses" } else { "can pause" };
-    if !contract.touches_known { return format!("{} and touches what nothing says", pauses); }
-    let mut touched: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { format!("`{}`", t.text()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if !contract.touches_known { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pauses] 30 + nikaia_std::block::room(__nikaia_f0), "{} and touches what nothing says", __nikaia_f0); }
+    let mut touched: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.touches.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t.text()] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     touched.sort();
-    if touched.is_empty() { return format!("{} and touches nothing", pauses); }
-    format!("{} and touches {}", pauses, nikaia_std::block::Text::from(touched.join(", ")))
+    if touched.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pauses] 20 + nikaia_std::block::room(__nikaia_f0), "{} and touches nothing", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pauses, __nikaia_f1 = nikaia_std::block::Text::from(touched.join(", "))] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} and touches {}", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

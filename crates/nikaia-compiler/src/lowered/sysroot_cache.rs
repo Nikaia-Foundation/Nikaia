@@ -110,7 +110,7 @@ pub fn sysroot_native_cpu(said: &str) -> String {
         cpu = cut;
     }
     let features: Vec<&str> = nikaia_std::text::text_lines(&said).filter(|&line| { line.starts_with("target_feature=") }).collect::<Vec<_>>();
-    format!("native={};{}", cpu, nikaia_std::block::Text::from(features.join(",")))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cpu, __nikaia_f1 = nikaia_std::block::Text::from(features.join(","))] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "native={};{}", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -192,7 +192,7 @@ pub(crate) fn sysroot_declared_text(source: &str, start: i64, end: i64, cut: &[(
         at = b;
     }
     kept.push_str(sysroot_package_slice(source, at, end));
-    let lines: Vec<String> = nikaia_std::text::text_lines(&kept).filter(|&line| { !line.trim_start().starts_with("//") }).map(|line| { format!("{}\n", line) }).collect::<Vec<_>>();
+    let lines: Vec<String> = nikaia_std::text::text_lines(&kept).filter(|&line| { !line.trim_start().starts_with("//") }).map(|line| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0) }).collect::<Vec<_>>();
     nikaia_std::block::Text::from(lines.join(""))
 }
 
@@ -295,10 +295,10 @@ pub fn sysroot_names(compiler: &str, salt: &str, setting: &str, names: &[String]
         sysroot_row(&mut all, key, &more, format!("code cycle {} {:?}", key, row));
     }
     for (key, row) in fields.iter() { sysroot_row(&mut all, key, &none, format!("fields beside {} {:?}", key, row)); }
-    for (key, row) in fills.filled.iter() { sysroot_row(&mut all, key, &none, format!("filled {} {}", key, row)); }
-    for (key, row) in fills.pieces.iter() { sysroot_row(&mut all, key, &none, format!("pieces {} {}", key, row)); }
-    for key in calls.iter() { sysroot_row(&mut all, key, &none, format!("called beside {}", key)); }
-    for (key, row) in found.iter() { sysroot_row(&mut all, key, &none, format!("found returns {} {}", key, row)); }
+    for (key, row) in fills.filled.iter() { sysroot_row(&mut all, key, &none, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = row] 13 + nikaia_std::block::room(__nikaia_f0), "filled {} {}", __nikaia_f0, __nikaia_f1)); }
+    for (key, row) in fills.pieces.iter() { sysroot_row(&mut all, key, &none, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = row] 13 + nikaia_std::block::room(__nikaia_f0), "pieces {} {}", __nikaia_f0, __nikaia_f1)); }
+    for key in calls.iter() { sysroot_row(&mut all, key, &none, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 14 + nikaia_std::block::room(__nikaia_f0), "called beside {}", __nikaia_f0)); }
+    for (key, row) in found.iter() { sysroot_row(&mut all, key, &none, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = row] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "found returns {} {}", __nikaia_f0, __nikaia_f1)); }
     let mut word_ids: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut word_decls: Vec<Vec<i64>> = vec![];
     for at in 0..all.len() as i64 {
@@ -380,7 +380,7 @@ pub fn sysroot_inlined(files: &[(String, String)]) -> String {
     if files.is_empty() { return String::from(""); }
     let mut text: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&files, (0) as usize) }.1.to_string());
     for at in 1..files.len() as i64 {
-        let replaced = nikaia_std::block::Text::from(text.replace(&*format!("include!(\"{}\");", unsafe { nikaia_std::proven::read(&files, (at) as usize) }.0), &*unsafe { nikaia_std::proven::read(&files, (at) as usize) }.1));
+        let replaced = nikaia_std::block::Text::from(text.replace(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&files, (at) as usize) }.0] 15 + nikaia_std::block::room(__nikaia_f0), "include!(\"{}\");", __nikaia_f0), &*unsafe { nikaia_std::proven::read(&files, (at) as usize) }.1));
         text = replaced;
     }
     text
@@ -428,7 +428,7 @@ pub(crate) fn sysroot_generated(dir: &std::path::Path) -> Vec<String> {
         Err(_error) => { vec![] },
     };
     names.reserve(listed.iter().size_hint().0); for entry in listed.iter() {
-        let name = format!("{}/{}", SYSROOT_COMPILER_FILES, nikaia_std::fs::path::text_of(&(entry)));
+        let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SYSROOT_COMPILER_FILES, __nikaia_f1 = nikaia_std::fs::path::text_of(&(entry))] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1);
         let meta = match fs::metadata(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(name))), &fs::Root::Anywhere) {
             Ok(value) => value,
             Err(_error) => { continue; },
@@ -437,19 +437,19 @@ pub(crate) fn sysroot_generated(dir: &std::path::Path) -> Vec<String> {
             names.push(name);
             continue;
         }
-        names.push(format!("{}/{}", name, SYSROOT_COMPILER_PACKAGE));
+        names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = SYSROOT_COMPILER_PACKAGE] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1));
         let theirs = match fs::read_dir(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(name)))), std::path::Path::new(&(SYSROOT_COMPILER_FILES))), &fs::Root::Anywhere) {
             Ok(value) => value,
             Err(_error) => { vec![] },
         };
-        names.reserve(theirs.iter().size_hint().0); for file in theirs.iter() { names.push(format!("{}/{}/{}", name, SYSROOT_COMPILER_FILES, nikaia_std::fs::path::text_of(&(file)))); }
+        names.reserve(theirs.iter().size_hint().0); for file in theirs.iter() { names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = SYSROOT_COMPILER_FILES, __nikaia_f2 = nikaia_std::fs::path::text_of(&(file))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
     }
     names
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sysroot_pack(files: &[(String, String)]) -> String { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &""; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |file| { format!("{}{}\n{}", SYSROOT_PACKED, file.0, file.1) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) }
+pub fn sysroot_pack(files: &[(String, String)]) -> String { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &""; for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |file| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SYSROOT_PACKED, __nikaia_f1 = file.0, __nikaia_f2 = file.1] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }); if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -458,7 +458,7 @@ pub fn sysroot_unpack(packed: &str) -> Option<Vec<(String, String)>> {
     let pieces: Vec<&str> = packed.split("\n").collect::<Vec<_>>();
     for at in 0..pieces.len() as i64 {
         let line: String = match ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < pieces.len() {
-            true => format!("{}\n", *unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }),
+            true => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0),
             false => nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).to_string()),
         };
         if line.is_empty() { continue; }
@@ -673,16 +673,16 @@ impl nikaia_std::block::DeepSize for SysrootKeptLedger {
 pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(String, String)]) -> Option<String> {
     let mut by_value: String = String::from("");
     for (name, contract) in ledger.functions.iter() {
-        if !contract.by_value.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("v\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.by_value.join(",")))); }
-        if !contract.stores.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("s\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.stores.join(",")))); }
-        if !contract.held_whole.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("h\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.held_whole.join(",")))); }
-        if !contract.rebuilds.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("r\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.rebuilds.join(",")))); }
-        if !contract.lands.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("d\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.lands.join(",")))); }
-        if contract.adds_up { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("a\t{}\t\n", name)); }
+        if !contract.by_value.is_empty() { nikaia_std::block::append(&mut (by_value), format_args!("v\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.by_value.join(",")))); }
+        if !contract.stores.is_empty() { nikaia_std::block::append(&mut (by_value), format_args!("s\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.stores.join(",")))); }
+        if !contract.held_whole.is_empty() { nikaia_std::block::append(&mut (by_value), format_args!("h\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.held_whole.join(",")))); }
+        if !contract.rebuilds.is_empty() { nikaia_std::block::append(&mut (by_value), format_args!("r\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.rebuilds.join(",")))); }
+        if !contract.lands.is_empty() { nikaia_std::block::append(&mut (by_value), format_args!("d\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.lands.join(",")))); }
+        if contract.adds_up { nikaia_std::block::append(&mut (by_value), format_args!("a\t{}\t\n", name)); }
         if name.contains("::") || name.contains('.') {
             match &contract.signature {
                 None => { },
-                Some(signature) => { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("p\t{}\t{}\n", name, nikaia_std::block::Text::from(signature.type_params.join(",")))); },
+                Some(signature) => { nikaia_std::block::append(&mut (by_value), format_args!("p\t{}\t{}\n", name, nikaia_std::block::Text::from(signature.type_params.join(",")))); },
             }
         }
     }
@@ -693,15 +693,15 @@ pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(S
             Lock::Holds => "holds",
             Lock::Undecided => "undecided",
         };
-        by_value += ::core::convert::AsRef::<str>::as_ref(&format!("l\t{}\t{}\n", name, said));
+        nikaia_std::block::append(&mut (by_value), format_args!("l\t{}\t{}\n", name, said));
     }
-    for (name, failing) in ledger.code_throws.iter() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("t\t{}\t{}\n", name, nikaia_std::block::Text::from(failing.join(",")))); }
+    for (name, failing) in ledger.code_throws.iter() { nikaia_std::block::append(&mut (by_value), format_args!("t\t{}\t{}\n", name, nikaia_std::block::Text::from(failing.join(",")))); }
     let mut rows: String = String::from("");
     for (name, row) in found.iter() {
         if name.contains("\t") || name.contains("\n") || name.contains("\0") || row.contains("\n") || row.contains("\0") { return None; }
-        rows += ::core::convert::AsRef::<str>::as_ref(&format!("{}\t{}\n", name, row));
+        nikaia_std::block::append(&mut (rows), format_args!("{}\t{}\n", name, row));
     }
-    let text = format!("{}\n{}\0{}\0{}\0{}", provenance.as_str(), ledger_text(ledger), derived_text(ledger), by_value, rows);
+    let text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = provenance.as_str(), __nikaia_f1 = ledger_text(ledger), __nikaia_f2 = derived_text(ledger), __nikaia_f3 = by_value, __nikaia_f4 = rows] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}\n{}\0{}\0{}\0{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
     let back = match sysroot_ledger_read(&text) { Some(__nikaia_value) => __nikaia_value, None => {
         sysroot_ledger_not_kept("its text cannot be read");
         return None;
@@ -720,10 +720,10 @@ pub(crate) fn sysroot_ledger_not_kept(why: &str) {
 
 pub(crate) fn sysroot_ledger_difference(ledger: &Ledger, back: &Ledger) -> String {
     for (name, contract) in ledger.functions.iter() {
-        let read = match back.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return format!("`{}` is not read back", name) };
-        if read != contract { return format!("`{}` reads back otherwise", name); }
+        let read = match back.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 19 + nikaia_std::block::room(__nikaia_f0), "`{}` is not read back", __nikaia_f0) };
+        if read != contract { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 23 + nikaia_std::block::room(__nikaia_f0), "`{}` reads back otherwise", __nikaia_f0); }
     }
-    for (name, _) in back.functions.iter() { if !ledger.functions.contains_key(nikaia_std::index::as_text(&name)) { return format!("`{}` is read back and was not written", name); } }
+    for (name, _) in back.functions.iter() { if !ledger.functions.contains_key(nikaia_std::index::as_text(&name)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 35 + nikaia_std::block::room(__nikaia_f0), "`{}` is read back and was not written", __nikaia_f0); } }
     String::from("its functions read back the same, something beside them does not")
 }
 
@@ -882,7 +882,7 @@ impl SysrootPhases {
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let entry = nikaia_std::block::Text::from(nikaia_std::concat::plus("[fn.\"take\"]\nsignature = \"(a: String, b: i64) -> i64\"\n", "\n[fn.\"Pool.add\"]\nsignature = \"[U, T](self: ref Pool[T], a: T, b: U)\"\n"));
-    let mut ledger = nikaia_std::index::or(contracts_read_beside(&format!("{}\n{}", ledger_text(&Ledger::blank()), entry), None), || Ledger::blank());
+    let mut ledger = nikaia_std::index::or(contracts_read_beside(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ledger_text(&Ledger::blank()), __nikaia_f1 = entry] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1), None), || Ledger::blank());
     if !(ledger.functions.contains_key("take")) { nikaia_std::abort::assertion_failed("assert(ledger.functions.contains_key(\"take\"))", None, &[]) };
     let take = match nikaia_std::index::get_mut(&mut ledger.functions, "take") { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     take.by_value = vec![String::from("a")];

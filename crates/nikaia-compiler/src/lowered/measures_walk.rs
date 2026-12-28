@@ -53,7 +53,7 @@ pub(crate) const MEASURES_MOST: i64 = 10;
 
 pub(crate) const MEASURES_TRIES: i64 = 3;
 
-pub fn measures_key(node: i64, mine: i64, theirs: i64) -> String { format!("{}|{}|{}", node, mine, theirs) }
+pub fn measures_key(node: i64, mine: i64, theirs: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node, __nikaia_f1 = mine, __nikaia_f2 = theirs] 62, "{}|{}|{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
 
 pub(crate) fn measures_at_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, form: &MeasureForm) -> Option<i64> {
     if form.kind == "value" { return Some(walk.arena.var(&form.first)); }
@@ -315,7 +315,7 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
             let mut guesses = held.copy_owned();
             for k in 0..candidates.len() as i64 {
                 let term = unsafe { nikaia_std::proven::read(&candidates, (k) as usize) }.0;
-                let ghost = walk.arena.var(&format!("measure{}~{}", k, start));
+                let ghost = walk.arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = start] 48, "measure{}~{}", __nikaia_f0, __nikaia_f1));
                 assumed.push(walk.arena.equal(ghost, term));
                 let zero = walk.arena.int(0);
                 let less = walk.arena.lt(term, ghost);
@@ -332,8 +332,8 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 let b = pair.1;
                 let one = &match candidates.get::<usize>(nikaia_std::count::of(a)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let other = &match candidates.get::<usize>(nikaia_std::count::of(b)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let first = walk.arena.var(&format!("measure{}~{}", a, start));
-                let second = walk.arena.var(&format!("measure{}~{}", b, start));
+                let first = walk.arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = start] 48, "measure{}~{}", __nikaia_f0, __nikaia_f1));
+                let second = walk.arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b, __nikaia_f1 = start] 48, "measure{}~{}", __nikaia_f0, __nikaia_f1));
                 let less = walk.arena.lt(one.0, first);
                 let kept_so = walk.arena.le(one.0, first);
                 let next = walk.arena.lt(other.0, second);
@@ -364,7 +364,7 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 let at = unsafe { nikaia_std::proven::add::<i64>(held.len() as i64, nikaia_std::proven::mul::<i64>(2, k)) };
                 if !turned.failed.contains(&at) && !turned.failed.contains(&(unsafe { nikaia_std::proven::add::<i64>(at, 1) })) {
                     let shown = measures_shown(&walk.arena.text(unsafe { nikaia_std::proven::read(&candidates, (k) as usize) }.0));
-                    walk.proven.ended.insert(start, format!("{}|{}", shown, unsafe { nikaia_std::proven::read(&candidates, (k) as usize) }.1));
+                    walk.proven.ended.insert(start, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = unsafe { nikaia_std::proven::read(&candidates, (k) as usize) }.1] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1));
                     return;
                 }
             }
@@ -376,7 +376,7 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 if !turned.failed.contains(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(held.len() as i64, nikaia_std::proven::mul::<i64>(2, candidates.len() as i64)), k) })) && !turned.failed.contains(&a.saturating_mul(2).saturating_add(floors)) && !turned.failed.contains(&b.saturating_mul(2).saturating_add(floors)) {
                     let first = measures_shown(&walk.arena.text(one));
                     let second = measures_shown(&walk.arena.text(two));
-                    walk.proven.ended.insert(start, format!("({}, {})|{} and {}", first, second, one_kind, two_kind));
+                    walk.proven.ended.insert(start, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = second, __nikaia_f2 = one_kind, __nikaia_f3 = two_kind] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "({}, {})|{} and {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
                     return;
                 }
             }

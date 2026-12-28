@@ -47,7 +47,7 @@ pub(crate) fn tail_add_side(own: &TailFunction<'_>, expr: &Expr) -> i64 {
 
 pub(crate) fn tail_add_alike(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, params: &[String], value: &Expr) -> String {
     match value {
-        Expr::LitInt { value: number, negative, .. } => { let negative = *negative; let number = *number; if negative { format!("-{}", number) } else { format!("{}", number) } },
+        Expr::LitInt { value: number, negative, .. } => { let negative = *negative; let number = *number; if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 20, "{}", __nikaia_f0) } },
         _ => {
             let path = match dotted_path(world, value) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
             if nikaia_std::list::contains(&params, &nikaia_std::index::or(path.split('.').next(), || "")) { path } else { String::from("") }
@@ -355,7 +355,7 @@ pub(crate) fn tail_add_types_quiet(ledger: &Ledger, library: bool) -> bool {
             let ends = ::core::convert::AsRef::<str>::as_ref(&(named)) == ::core::convert::AsRef::<str>::as_ref(&("Drop")) || ::core::convert::AsRef::<str>::as_ref(&(named)) == ::core::convert::AsRef::<str>::as_ref(&("Cleanup"));
             for method in methods.iter() {
                 let method = *method;
-                match ledger.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", ty, method)))) {
+                match ledger.functions.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) {
                     Some(contract) => { if !tail_add_quiet(contract) { return false; } },
                     None => { if ends { return false; } },
                 }

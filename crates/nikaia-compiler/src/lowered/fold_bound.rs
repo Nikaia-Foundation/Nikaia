@@ -374,7 +374,7 @@ pub(crate) fn fb_named(words: &winnow_grammar::InternerContext, expr: &Expr, nam
     }
 }
 
-pub(crate) fn fb_key(owner: &str, name: &str) -> String { format!("{}::{}", owner, name) }
+pub(crate) fn fb_key(owner: &str, name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) }
 
 pub(crate) fn fb_expr_blocks(expr: &Expr) -> Vec<&Block> {
     let mut out: Vec<&Block> = vec![];

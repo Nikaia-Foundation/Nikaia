@@ -117,15 +117,15 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_tuple_pattern_that_does_not_fit(&mut self, found: &Ty, width: i64, site: &str, span: &Span) -> bool {
         let what: String = match self.binds_no_tuple_of(found, width) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.findings.push(check_refusal("NK1283", span, format!("{} takes {} parts apart, but the value is {}.", site, width, what), vec![String::from("A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.")], Some(String::from("Bind one name and read the value from it, or write as many names as the tuple has parts."))));
+        self.findings.push(check_refusal("NK1283", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site, __nikaia_f1 = width, __nikaia_f2 = what] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} takes {} parts apart, but the value is {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.")], Some(String::from("Bind one name and read the value from it, or write as many names as the tuple has parts."))));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn binds_no_tuple_of(&self, found: &Ty, width: i64) -> Option<String> {
         match found {
-            Ty::Tuple(parts) => { if !parts.is_empty() && (parts.len() as i64) != width { return Some(format!("a tuple of {}", parts.len() as i64)); } },
-            Ty::Named { name, .. } => { if self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || binds_a_scalar(name) { return Some(format!("a `{}`", name)); } },
+            Ty::Tuple(parts) => { if !parts.is_empty() && (parts.len() as i64) != width { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parts.len() as i64] 31, "a tuple of {}", __nikaia_f0)); } },
+            Ty::Named { name, .. } => { if self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || binds_a_scalar(name) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); } },
             _ => { },
         }
         None
@@ -135,7 +135,7 @@ impl CheckState {
     pub(crate) fn nested_pattern_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, top: &[Ty], shape: &[i64], count: i64, site: &str, span: &Span) -> Vec<Ty> {
         let mut out: Vec<Ty> = vec![];
         if shape.len() == 1 && *unsafe { nikaia_std::proven::read(&shape, (0) as usize) } == -1 {
-            self.findings.push(check_refusal("NK1259", span, format!("{} can't take a variant apart.", site), vec![String::from("A variant may not be the one the value holds, and a binding has no other branch to go to.")], Some(String::from("Take the value apart with a `match`, which has an arm for each case."))));
+            self.findings.push(check_refusal("NK1259", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site] 28 + nikaia_std::block::room(__nikaia_f0), "{} can't take a variant apart.", __nikaia_f0), vec![String::from("A variant may not be the one the value holds, and a binding has no other branch to go to.")], Some(String::from("Take the value apart with a `match`, which has an arm for each case."))));
             for _ in 0..count { out.push(Ty::Unknown); }
             return out;
         }

@@ -265,7 +265,7 @@ impl IpAddr {
     // this was written - see `contracts::sync`.
     pub fn to_text(&self) -> String {
         match self {
-            IpAddr::V4(o) => return format!("{}.{}.{}.{}", *unsafe { nikaia_std::proven::read(&*o, (0) as usize) }, *unsafe { nikaia_std::proven::read(&*o, (1) as usize) }, *unsafe { nikaia_std::proven::read(&*o, (2) as usize) }, *unsafe { nikaia_std::proven::read(&*o, (3) as usize) }),
+            IpAddr::V4(o) => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&*o, (0) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&*o, (1) as usize) }, __nikaia_f2 = *unsafe { nikaia_std::proven::read(&*o, (2) as usize) }, __nikaia_f3 = *unsafe { nikaia_std::proven::read(&*o, (3) as usize) }] 83, "{}.{}.{}.{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3),
             IpAddr::V6(o) => return v6_text(*o),
         }
     }
@@ -288,7 +288,7 @@ pub(crate) fn v6_text(o: [u8; 16]) -> String {
         groups.push_in(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(*nikaia_std::proven::read(&o, (nikaia_std::proven::mul::<i64>(2, i)) as usize) as i64, 256), *nikaia_std::proven::read(&o, (nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(2, i), 1)) as usize) as i64) }, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    if *unsafe { nikaia_std::proven::read(&groups, (0) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (1) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (2) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (3) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (4) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (5) as usize) } == 65535 { return format!("::ffff:{}.{}.{}.{}", *unsafe { nikaia_std::proven::read(&o, (12) as usize) }, *unsafe { nikaia_std::proven::read(&o, (13) as usize) }, *unsafe { nikaia_std::proven::read(&o, (14) as usize) }, *unsafe { nikaia_std::proven::read(&o, (15) as usize) }); }
+    if *unsafe { nikaia_std::proven::read(&groups, (0) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (1) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (2) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (3) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (4) as usize) } == 0 && *unsafe { nikaia_std::proven::read(&groups, (5) as usize) } == 65535 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&o, (12) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&o, (13) as usize) }, __nikaia_f2 = *unsafe { nikaia_std::proven::read(&o, (14) as usize) }, __nikaia_f3 = *unsafe { nikaia_std::proven::read(&o, (15) as usize) }] 90, "::ffff:{}.{}.{}.{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); }
     let mut best: i64 = -1;
     let mut best_len: i64 = 1;
     let mut run: i64 = -1;
@@ -307,13 +307,13 @@ pub(crate) fn v6_text(o: [u8; 16]) -> String {
     let mut next: i64 = 0;
     while next < 8 {
         if next == best {
-            out = format!("{}::", out);
+            out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
             let skip: i64 = best_len;
             if skip < 2 || skip > 8 { return out; }
             next = unsafe { nikaia_std::proven::add::<i64>(next, skip) };
             continue;
         }
-        if !out.is_empty() && !out.ends_with(':') { out = format!("{}:", out); }
+        if !out.is_empty() && !out.ends_with(':') { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out] 1 + nikaia_std::block::room(__nikaia_f0), "{}:", __nikaia_f0); }
         out = format!("{}{:x}", out, *unsafe { nikaia_std::proven::read(&groups, (next) as usize) });
         next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
     }

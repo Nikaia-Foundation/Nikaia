@@ -108,14 +108,14 @@ pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &s
             break;
         } };
         let step = match callers_step(programs, texts, files, &failed, &visited) { Some(__nikaia_value) => __nikaia_value, None => {
-            end = format!("`{}` was removed while its callers' own claims settled", refusal.claim);
+            end = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = refusal.claim] 52 + nikaia_std::block::room(__nikaia_f0), "`{}` was removed while its callers' own claims settled", __nikaia_f0);
             break;
         } };
         let mut calls: i64 = 0;
         for one in failed.iter() { calls = calls.saturating_add(one.calls); }
-        let others = if calls == 2 { String::from(" (nor by 1 other)") } else if calls > 2 { format!(" (nor by {} others)", unsafe { nikaia_std::proven::sub::<i64>(calls, 1) }) } else { String::from("") };
+        let others = if calls == 2 { String::from(" (nor by 1 other)") } else if calls > 2 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::sub::<i64>(calls, 1) }] 37, " (nor by {} others)", __nikaia_f0) } else { String::from("") };
         let place = callers_place(files, step.file, step.at);
-        let unproved = format!("`{}` is not proved by the call {}{}", step.claim, place, others);
+        let unproved = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = step.claim, __nikaia_f1 = place, __nikaia_f2 = others] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is not proved by the call {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         let call = match match step.call.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -131,7 +131,7 @@ pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &s
             break;
         }
         let (_, next) = nikaia_std::index::or(handed, || ("", ""));
-        steps.push_in(format!("{}, which hands on `{}` of `{}`", unproved, next, call.function), nikaia_std::block::place::Block);
+        steps.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unproved, __nikaia_f1 = next, __nikaia_f2 = call.function] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}, which hands on `{}` of `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
         file = step.file;
         within = nikaia_std::block::Text::from(call.function.to_string());
         param = nikaia_std::block::Text::from(next.to_string());
@@ -139,9 +139,9 @@ pub(crate) fn bounds_callers_why(why: &str, function: &str, list: &str, text: &s
         written = nikaia_std::block::Text::from(call.text.to_string());
         below = step.claim.contains(" < ");
     }
-    if end == "" { end = format!("`{}` is on this path already, a recursion", within); }
-    let path = if steps.is_empty() { String::from("") } else { format!("{}: ", nikaia_std::block::Text::from(steps.join("; "))) };
-    format!("{}: {}{}", said, path, end)
+    if end == "" { end = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = within] 39 + nikaia_std::block::room(__nikaia_f0), "`{}` is on this path already, a recursion", __nikaia_f0); }
+    let path = if steps.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(steps.join("; "))] 2 + nikaia_std::block::room(__nikaia_f0), "{}: ", __nikaia_f0) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = path, __nikaia_f2 = end] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn callers_step(programs: &[&Program], texts: &[&winnow_grammar::InternerContext], files: &[BoundsCallerFile], failed: &[CallersRefusal], visited: &collections::BTreeSet<(i64, String)>) -> Option<CallersStep> {
@@ -169,8 +169,8 @@ pub(crate) fn callers_step(programs: &[&Program], texts: &[&winnow_grammar::Inte
 pub(crate) fn callers_place(files: &[BoundsCallerFile], at: i64, byte: i64) -> String {
     let file = match files.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("in another file") };
     let line = bounds_report_line(&file.source, byte);
-    if at == 0 { return format!("on line {}", line); }
-    format!("on line {} of {}", line, file.path)
+    if at == 0 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 28, "on line {}", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line, __nikaia_f1 = file.path] 32 + nikaia_std::block::room(__nikaia_f1), "on line {} of {}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn callers_failed(files: &[BoundsCallerFile], at: i64, function: &str, param: &str, list: &str, strict: bool, text: &str) -> Vec<CallersRefusal> {
@@ -233,7 +233,7 @@ pub(crate) fn callers_reads(claim: &str, param: &str, list: &str, text: &str) ->
 pub(crate) fn callers_paths(text: &str, param: &str) -> Vec<String> {
     #[allow(unused_mut)] let mut out: Vec<String> = vec![];
     let mut word: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
-    for c in format!("{} ", text).chars() {
+    for c in nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 1 + nikaia_std::block::room(__nikaia_f0), "{} ", __nikaia_f0).chars() {
         if c.is_alphanumeric() || c == '_' || c == '.' {
             word.push(c);
             continue;
@@ -258,7 +258,7 @@ pub(crate) fn callers_named(reason: &str, at: i64, function: &str, programs: &[&
         if (k as i64) == at { continue; }
         let program = match programs.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let words = match texts.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
-        if derived_names_it(program, words, function) { return nikaia_std::block::Text::from(reason.replace(&*gate, &*format!("{}, `{}` in {}", gate, function, file.path))); }
+        if derived_names_it(program, words, function) { return nikaia_std::block::Text::from(reason.replace(&*gate, &*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = gate, __nikaia_f1 = function, __nikaia_f2 = file.path] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}, `{}` in {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
     } } } }
     nikaia_std::block::Text::from(reason.to_string())
 }
@@ -274,12 +274,12 @@ pub(crate) fn callers_none(files: &[BoundsCallerFile], at: i64, function: &str, 
         let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for part in row.split("\t") { parts.push_in(nikaia_std::block::Text::from(part.to_string()), nikaia_std::block::place::Block); }
         if ::core::convert::AsRef::<str>::as_ref(&(match parts.get(0) { Some(__nikaia_value) => __nikaia_value, None => continue })) != ::core::convert::AsRef::<str>::as_ref(&(function)) { continue; }
-        for claim in match parts.get(1) { Some(__nikaia_value) => __nikaia_value, None => continue }.split(", ") { if !callers_paths(claim, param).is_empty() && callers_reads(claim, param, list, text) { held.push_in(format!("`{}`", claim), nikaia_std::block::place::Block); } }
+        for claim in match parts.get(1) { Some(__nikaia_value) => __nikaia_value, None => continue }.split(", ") { if !callers_paths(claim, param).is_empty() && callers_reads(claim, param, list, text) { held.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); } }
     }
     let mut read = nikaia_std::block::Text::from(param.to_string()); #[allow(unused_mut, clippy::redundant_locals)] let mut held = held;
     for path in callers_paths(text, param) { if read == param { read = path; } }
-    if held.is_empty() { return format!("no claim on `{}` is proposed for them", read); }
-    format!("they prove {}, and no claim on `{}` that would do here is proposed for them", nikaia_std::block::Text::from(held.join(", ")), read)
+    if held.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read] 35 + nikaia_std::block::room(__nikaia_f0), "no claim on `{}` is proposed for them", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(held.join(", ")), __nikaia_f1 = read] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "they prove {}, and no claim on `{}` that would do here is proposed for them", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn callers_call(programs: &[&Program], texts: &[&winnow_grammar::InternerContext], files: &[BoundsCallerFile], refusal: &CallersRefusal, node: i64) -> Option<CallersCall> {
@@ -335,8 +335,8 @@ pub(crate) fn callers_call_in(function: &str, gate: &str, args: &[FnArg], body: 
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || nikaia_std::block::Text::from(side.param.to_string()).into());
-            let path = format!("{}{}", written_expression(words, value), nikaia_std::index::or(read.strip_prefix(&*side.param), || ""));
-            text = format!("{} {}", text, path);
+            let path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(words, value), __nikaia_f1 = nikaia_std::index::or(read.strip_prefix(&*side.param), || "")] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+            text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = path] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1);
             if side.of == "length" { list = path; }
             fixed = fixed || is_int_literal(value);
             if reason == "" { reason = blocked_argument(value, side.of == "length", side.of == "field", args, body, &sites, words, source, gate); }

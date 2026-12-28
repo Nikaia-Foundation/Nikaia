@@ -22,12 +22,12 @@ impl SvSmtReader {
         let shown = lg_show(sort);
         let items = match sort {
             LgSexp::List(inside) => inside.copy_owned(),
-            LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(format!("the sort {} of {}", shown, name))); },
+            LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the sort {} of {}", __nikaia_f0, __nikaia_f1))); },
         };
-        if items.len() != 3 || !lg_is_atom(&items, 0) || !lg_is_atom(&items, 1) || !lg_is_atom(&items, 2) || lg_atom_at(&items, 0) != "Array" { return Some(SvReadWhy::Unsupported(format!("the sort {} of {}", shown, name))); }
+        if items.len() != 3 || !lg_is_atom(&items, 0) || !lg_is_atom(&items, 1) || !lg_is_atom(&items, 2) || lg_atom_at(&items, 0) != "Array" { return Some(SvReadWhy::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the sort {} of {}", __nikaia_f0, __nikaia_f1))); }
         let index = lg_atom_at(&items, 1);
         let element = lg_atom_at(&items, 2);
-        if !self.array_sort_ok(&index) || !self.array_sort_ok(&element) { return Some(SvReadWhy::Unsupported(format!("the sort {} of {}", shown, name))); }
+        if !self.array_sort_ok(&index) || !self.array_sort_ok(&element) { return Some(SvReadWhy::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the sort {} of {}", __nikaia_f0, __nikaia_f1))); }
         self.ints.insert(nikaia_std::block::Text::from(name.to_string()));
         self.unames.insert(nikaia_std::block::Text::from(name.to_string()));
         self.arrays.insert(name, SvArraySort { index, element });
@@ -59,10 +59,10 @@ impl SvSmtReader {
         match v.clone() {
             SvVal::Lin(ref l) => {
                 if self.is_real(l) { return Some(SvReadWhy::Unsupported(shown)); }
-                if self.array_column(l).is_some() || (sort != "Int") != self.is_uninterpreted(l) { return Some(SvReadWhy::Malformed(format!("an argument of the wrong sort: {}", shown))); }
+                if self.array_column(l).is_some() || (sort != "Int") != self.is_uninterpreted(l) { return Some(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 31 + nikaia_std::block::room(__nikaia_f0), "an argument of the wrong sort: {}", __nikaia_f0))); }
                 None
             },
-            _ => Some(SvReadWhy::Malformed(format!("an argument of the wrong sort: {}", shown))),
+            _ => Some(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 31 + nikaia_std::block::room(__nikaia_f0), "an argument of the wrong sort: {}", __nikaia_f0))),
         }
     }
     pub(crate) fn array_arg_column(&mut self, v: &SvVal) -> Option<String> {
@@ -72,7 +72,7 @@ impl SvSmtReader {
         }
     }
     pub(crate) fn array_app(&mut self, func: String, columns: Vec<String>, declared: bool) -> String {
-        let key = format!("uf {} {}", func, nikaia_std::block::Text::from(columns.join(" ")));
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = func, __nikaia_f1 = nikaia_std::block::Text::from(columns.join(" "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "uf {} {}", __nikaia_f0, __nikaia_f1);
         match self.nl_names.get(nikaia_std::index::as_text(&key)) {
             None => { },
             Some(found) => { return nikaia_std::block::Text::from(found.to_string()); },
@@ -88,14 +88,14 @@ impl SvSmtReader {
         let shown = lg_show(sexp);
         let mut n: i64 = 2;
         if op == "store" { n = 3; }
-        if args.len() != ((n) as usize) { return SvGot::Failed(SvReadWhy::Malformed(format!("{} of {} arguments: {}", op, args.len() as i64, shown))); }
+        if args.len() != ((n) as usize) { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = op, __nikaia_f1 = args.len() as i64, __nikaia_f2 = shown] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} of {} arguments: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
         let mut array: String = String::from("");
         match (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() {
             SvVal::Lin(ref l) => { array = nikaia_std::index::or(self.array_column(l), || "".into()); },
             _ => { },
         }
         let sort = match self.arrays.get(nikaia_std::index::as_text(&array)) {
-            None => { return SvGot::Failed(SvReadWhy::Malformed(format!("{} of a value that is no array: {}", op, shown))); },
+            None => { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = op, __nikaia_f1 = shown] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} of a value that is no array: {}", __nikaia_f0, __nikaia_f1))); },
             Some(found) => found.clone(),
         };
         match self.array_arg_why(sexp, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, &sort.index) {
@@ -160,7 +160,7 @@ impl SvArrFacts {
             None => { },
             Some(name) => { return nikaia_std::block::Text::from(name.to_string()); },
         }
-        let name = format!("|sv!|ar:sel:{}", self.made);
+        let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.made] 32, "|sv!|ar:sel:{}", __nikaia_f0);
         self.made += 1;
         if sort.element != "Int" { self.unames.insert(nikaia_std::block::Text::from(name.to_string())); }
         self.selects.insert(vec![nikaia_std::block::Text::from(b.to_string()), nikaia_std::block::Text::from(j.to_string())], nikaia_std::block::Text::from(name.to_string()));
@@ -210,7 +210,7 @@ pub(crate) fn sv_array_facts(arena: &mut TermArena, facts: &[i64], lemmas: &[SvA
                 Some(found) => found.clone(),
             };
             if sx.index != sy.index || sx.element != sy.element { return None; }
-            let k = format!("|sv!|ar:k:{}", out.made);
+            let k = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out.made] 30, "|sv!|ar:k:{}", __nikaia_f0);
             out.made += 1;
             if sx.index != "Int" { out.unames.insert(nikaia_std::block::Text::from(k.to_string())); }
             let rx = out.select_at(nikaia_std::block::Text::from(l.x.to_string()), nikaia_std::block::Text::from(k.to_string()), &sx);
@@ -353,7 +353,7 @@ pub(crate) fn sv_array_holds(apps: &[SvUfTerm], arrays: &collections::BTreeMap<S
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let head = "(set-logic QF_AX)(declare-sort I 0)(declare-sort E 0)(declare-const a (Array I E))(declare-const i I)(declare-const e E)";
-    let out = sv_uf_test_lines(&vec![(String::from("hit"), format!("(set-info :status unsat){}(assert (not (= (select (store a i e) i) e)))(check-sat)", head)), (String::from("hit sat"), format!("(set-info :status sat){}(declare-const f E)(assert (= (select (store a i e) i) f))(check-sat)", head))]);
+    let out = sv_uf_test_lines(&vec![(String::from("hit"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 80 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(assert (not (= (select (store a i e) i) e)))(check-sat)", __nikaia_f0)), (String::from("hit sat"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 91 + nikaia_std::block::room(__nikaia_f0), "(set-info :status sat){}(declare-const f E)(assert (= (select (store a i e) i) f))(check-sat)", __nikaia_f0))]);
     let expected = vec!["hit new: proved 0", "hit new-fm: proved 0", "hit new-simplex: proved 0", "hit sat new: refuted 2", "hit sat new-fm: refuted 2", "hit sat new-simplex: refuted 2"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -361,7 +361,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let head = "(set-logic QF_AX)(declare-sort I 0)(declare-sort E 0)(declare-const a (Array I E))(declare-const i I)(declare-const j I)(declare-const e E)";
-    let out = sv_uf_test_lines(&vec![(String::from("miss"), format!("(set-info :status unsat){}(assert (not (= i j)))(assert (not (= (select (store a i e) j) (select a j))))(check-sat)", head)), (String::from("miss sat"), format!("(set-info :status sat){}(assert (not (= (select (store a i e) j) (select a j))))(check-sat)", head)), (String::from("swap"), format!("(set-info :status unsat){}(declare-const f E)(assert (not (= i j)))(assert (not (= (store (store a i e) j f) (store (store a j f) i e))))(check-sat)", head))]);
+    let out = sv_uf_test_lines(&vec![(String::from("miss"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 113 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(assert (not (= i j)))(assert (not (= (select (store a i e) j) (select a j))))(check-sat)", __nikaia_f0)), (String::from("miss sat"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 89 + nikaia_std::block::room(__nikaia_f0), "(set-info :status sat){}(assert (not (= (select (store a i e) j) (select a j))))(check-sat)", __nikaia_f0)), (String::from("swap"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 146 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(declare-const f E)(assert (not (= i j)))(assert (not (= (store (store a i e) j f) (store (store a j f) i e))))(check-sat)", __nikaia_f0))]);
     let expected = vec!["miss new: proved 2", "miss new-fm: proved 2", "miss new-simplex: proved 2", "miss sat new: refuted 4", "miss sat new-fm: refuted 4", "miss sat new-simplex: refuted 4", "swap new: proved 7", "swap new-fm: proved 7", "swap new-simplex: proved 7"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -369,7 +369,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let head = "(set-logic QF_AX)(declare-sort I 0)(declare-sort E 0)(declare-const a (Array I E))(declare-const b (Array I E))(declare-const i I)(declare-const e E)";
-    let out = sv_uf_test_lines(&vec![(String::from("ext"), format!("(set-info :status unsat){}(assert (= (store a i e) (store b i e)))(assert (= (select a i) (select b i)))(assert (not (= a b)))(check-sat)", head)), (String::from("ext sat"), format!("(set-info :status sat){}(assert (= (store a i e) (store b i e)))(assert (not (= a b)))(check-sat)", head)), (String::from("self"), format!("(set-info :status unsat){}(assert (= (select a i) e))(assert (not (= (store a i e) a)))(check-sat)", head))]);
+    let out = sv_uf_test_lines(&vec![(String::from("ext"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 135 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(assert (= (store a i e) (store b i e)))(assert (= (select a i) (select b i)))(assert (not (= a b)))(check-sat)", __nikaia_f0)), (String::from("ext sat"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 95 + nikaia_std::block::room(__nikaia_f0), "(set-info :status sat){}(assert (= (store a i e) (store b i e)))(assert (not (= a b)))(check-sat)", __nikaia_f0)), (String::from("self"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 96 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(assert (= (select a i) e))(assert (not (= (store a i e) a)))(check-sat)", __nikaia_f0))]);
     let expected = vec!["ext new: proved 5", "ext new-fm: proved 5", "ext new-simplex: proved 5", "ext sat new: refuted 2", "ext sat new-fm: refuted 2", "ext sat new-simplex: refuted 2", "self new: proved 4", "self new-fm: proved 4", "self new-simplex: proved 4"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -377,7 +377,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let head = "(set-logic QF_ALIA)(declare-const a (Array Int Int))(declare-const i Int)(declare-const j Int)";
-    let out = sv_uf_test_lines(&vec![(String::from("int"), format!("(set-info :status unsat){}(assert (= j (+ i 1)))(assert (> (select (store a i 5) j) (select a (+ i 1))))(check-sat)", head)), (String::from("int hit"), format!("(set-info :status unsat){}(assert (< (select (store a i (+ j 1)) i) j))(check-sat)", head)), (String::from("int sat"), format!("(set-info :status sat){}(assert (= (select a i) 3))(assert (= (select (store a j 4) i) 4))(check-sat)", head)), (String::from("int ite"), format!("(set-info :status unsat){}(assert (= (select (ite (> i 0) (store a i 1) (store a j 1)) (ite (> i 0) i j)) 2))(check-sat)", head))]);
+    let out = sv_uf_test_lines(&vec![(String::from("int"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 113 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(assert (= j (+ i 1)))(assert (> (select (store a i 5) j) (select a (+ i 1))))(check-sat)", __nikaia_f0)), (String::from("int hit"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 80 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(assert (< (select (store a i (+ j 1)) i) j))(check-sat)", __nikaia_f0)), (String::from("int sat"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 99 + nikaia_std::block::room(__nikaia_f0), "(set-info :status sat){}(assert (= (select a i) 3))(assert (= (select (store a j 4) i) 4))(check-sat)", __nikaia_f0)), (String::from("int ite"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 118 + nikaia_std::block::room(__nikaia_f0), "(set-info :status unsat){}(assert (= (select (ite (> i 0) (store a i 1) (store a j 1)) (ite (> i 0) i j)) 2))(check-sat)", __nikaia_f0))]);
     let expected = vec!["int new: proved 30", "int new-fm: proved 18", "int new-simplex: proved 30", "int hit new: proved 5", "int hit new-fm: proved 1", "int hit new-simplex: proved 5", "int sat new: refuted 9", "int sat new-fm: refuted 8", "int sat new-simplex: refuted 9", "int ite new: proved 19", "int ite new-fm: proved 13", "int ite new-simplex: proved 19"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())

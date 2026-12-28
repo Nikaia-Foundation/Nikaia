@@ -124,7 +124,7 @@ pub(crate) fn proofs_book_entry_digest(book: &ProofsBook, key: &str) -> Option<S
     let mut entry = book.entries.get(nikaia_std::index::as_text(&key));
     if entry.is_none() && !book.dropped.contains(nikaia_std::index::as_text(&key)) { entry = book.beneath.entries.get(nikaia_std::index::as_text(&key)); }
     let (kind, body) = proofs_entry_text(match entry { Some(__nikaia_value) => __nikaia_value, None => return None });
-    Some(nikaia_std::block::Text::from(hash::sha256_base85n(&format!("{} {}", kind, body).bytes().collect::<Vec<_>>())))
+    Some(nikaia_std::block::Text::from(hash::sha256_base85n(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = body] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1).bytes().collect::<Vec<_>>())))
 }
 
 pub(crate) fn proofs_book_holds_invariant(book: &ProofsBook, place: &str) -> bool { book.invariants.contains_key(nikaia_std::index::as_text(&place)) || book.beneath.invariants.contains_key(nikaia_std::index::as_text(&place)) }
@@ -262,21 +262,21 @@ pub fn proofs_shown(place: &(Option<String>, Option<i64>, Option<String>), root:
         None => None,
     };
     if path.is_some() {
-        let prefix = format!("{}/", nikaia_std::fs::path::text_of(&(root)));
+        let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::text_of(&(root))] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0);
         let shown: String = nikaia_std::index::or(match path.as_ref().unwrap().strip_prefix(&*prefix) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(path.as_ref().unwrap().to_string()).into());
         let line = place.1;
-        if line.is_some() { file = Some(format!("{}:{}", shown, line.unwrap())); } else { file = Some(shown); }
+        if line.is_some() { file = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = line.unwrap()] 21 + nikaia_std::block::room(__nikaia_f0), "{}:{}", __nikaia_f0, __nikaia_f1)); } else { file = Some(shown); }
     }
     let name = match place.2.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
-    if file.is_some() && name.is_some() { return format!("{}, in `{}`", file.as_ref().unwrap(), name.as_ref().unwrap()); }
+    if file.is_some() && name.is_some() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file.as_ref().unwrap(), __nikaia_f1 = name.as_ref().unwrap()] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, in `{}`", __nikaia_f0, __nikaia_f1); }
     if file.is_some() { return file.unwrap(); }
-    if name.is_some() { return format!("in `{}`", name.as_ref().unwrap()); }
+    if name.is_some() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.as_ref().unwrap()] 5 + nikaia_std::block::room(__nikaia_f0), "in `{}`", __nikaia_f0); }
     String::from("a place the compiler did not name")
 }
 
@@ -786,7 +786,7 @@ pub(crate) fn proofs_cheap(t: &mut ProofsThread, normal: &logic::LgNormal, key: 
     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if book.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     if book.beneath.cheap.contains_key(nikaia_std::index::as_text(&key)) { return proofs_cheap_again(normal, match book.beneath.cheap.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-    if t.counting { logic::sv_count(&format!("book.cheap.solved {}", key)); }
+    if t.counting { logic::sv_count(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 18 + nikaia_std::block::room(__nikaia_f0), "book.cheap.solved {}", __nikaia_f0)); }
     let found = proofs_solved(normal, true);
     if (book.cheap.len() as i64) >= PROOFS_ANSWERED { book.cheap.clear(); }
     book.cheap.insert(nikaia_std::block::Text::from(key.to_string()), proofs_kept(&found.asked, (found.entry).as_ref()));
@@ -869,7 +869,7 @@ pub fn proofs_model_text(model: &logic::LgModel) -> String {
     let mut bits = true;
     let mut i: i64 = 0;
     while i < n {
-        let value = match model.values.get(nikaia_std::index::as_text(&(format!("v{}", i)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return format!("n{}", logic::lg_model_text(model)) };
+        let value = match model.values.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 21, "v{}", __nikaia_f0)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = logic::lg_model_text(model)] 1 + nikaia_std::block::room(__nikaia_f0), "n{}", __nikaia_f0) };
         if value != 0 && value != 1 { bits = false; }
         values.push_in(value, nikaia_std::block::place::Block);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
@@ -878,12 +878,12 @@ pub fn proofs_model_text(model: &logic::LgModel) -> String {
         let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         words.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for value in values.iter() {
             let value = *value;
-            words.push_in(format!("{}", value), nikaia_std::block::place::Block);
+            words.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
         }
-        return format!("d{}", nikaia_std::block::Text::from(words.join(",")));
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(words.join(","))] 1 + nikaia_std::block::room(__nikaia_f0), "d{}", __nikaia_f0);
     }
     let digits = proofs_hex_digits();
-    let mut out = format!("b{}.", n); #[allow(clippy::redundant_locals)] let digits = digits;
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22, "b{}.", __nikaia_f0); #[allow(clippy::redundant_locals)] let digits = digits;
     let mut at: i64 = 0;
     while at < n {
         let mut nibble: i64 = 0;
@@ -909,7 +909,7 @@ pub fn proofs_model_of(text: &str) -> Option<logic::LgModel> {
     if decimal.is_some() {
         let mut i = 0;
         for word in nikaia_std::index::or(decimal, || "").split(',') {
-            values.insert(format!("v{}", i), match text::parse_i64(word) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            values.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 21, "v{}", __nikaia_f0), match text::parse_i64(word) { Some(__nikaia_value) => __nikaia_value, None => return None });
             i += 1;
         }
         return Some(logic::LgModel { values });
@@ -933,7 +933,7 @@ pub fn proofs_model_of(text: &str) -> Option<logic::LgModel> {
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
         let bit = nibble % 2;
-        if i < n { values.insert(format!("v{}", i), bit); } else if bit != 0 { return None; }
+        if i < n { values.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 21, "v{}", __nikaia_f0), bit); } else if bit != 0 { return None; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     Some(logic::LgModel { values })
@@ -955,17 +955,17 @@ pub(crate) fn proofs_dump(normal: &logic::LgNormal, asked: &ProofsAsked) { nikai
     let mut logic = "(set-logic QF_LIA)\n";
     if script.starts_with("(set-logic QF_ALIA)\n") { logic = "(set-logic QF_ALIA)\n"; }
     let rest = script.strip_prefix(::core::convert::AsRef::<str>::as_ref(logic));
-    let named = format!("; nikaia.proofs key {}\n", proofs_key(&normal.text()));
+    let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proofs_key(&normal.text())] 22 + nikaia_std::block::room(__nikaia_f0), "; nikaia.proofs key {}\n", __nikaia_f0);
     if rest.is_some() {
-        let stated = if status != "" { format!("(set-info :status {})\n", status) } else { String::from("") };
-        text = format!("{}{}{}{}", logic, stated, named, nikaia_std::index::or(rest, || ""));
+        let stated = if status != "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = status] 21 + nikaia_std::block::room(__nikaia_f0), "(set-info :status {})\n", __nikaia_f0) } else { String::from("") };
+        text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = logic, __nikaia_f1 = stated, __nikaia_f2 = named, __nikaia_f3 = nikaia_std::index::or(rest, || "")] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
     }
     let key = hash::sha256_hex(normal.text().as_bytes());
     match fs::create_dir(std::path::Path::new(&(dir)), &fs::Root::Anywhere, true) {
         Ok(_) => {},
         Err(_error) => { return; },
     };
-    let mut file = match fs::open(std::path::Path::new(&(format!("{}/{}.smt2", dir, key))), &fs::Root::Anywhere, true, false, true, true) {
+    let mut file = match fs::open(std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir, __nikaia_f1 = key] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}.smt2", __nikaia_f0, __nikaia_f1))), &fs::Root::Anywhere, true, false, true, true) {
         Ok(value) => value,
         Err(_error) => { return; },
     }; let _ = &file;
@@ -1006,7 +1006,7 @@ pub(crate) async fn proofs_search(normal: &logic::LgNormal, key: &str) -> Proofs
     let name = match (hash::base85n_hex(key)).map(|x0| nikaia_std::block::Text::from(x0)) { Some(__nikaia_value) => __nikaia_value, None => return proofs_solve(normal) };
     let shard: String = name.chars().take(2).collect();
     let at = fs::Root::Dir(std::path::PathBuf::from(nikaia_std::block::Text::from(cache.to_string())));
-    let path = format!("{}/{}", shard, name);
+    let path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shard, __nikaia_f1 = name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1);
     let held = match fs::read_to_string(std::path::Path::new(&(path)), &at).await {
         Ok(value) => Some(value),
         Err(_error) => { None },
@@ -1040,8 +1040,8 @@ pub(crate) async fn proofs_search(normal: &logic::LgNormal, key: &str) -> Proofs
         Ok(_) => {},
         Err(_error) => { return found; },
     };
-    let partial = format!("{}.part", path);
-    match fs::write(std::path::Path::new(&(partial)), &at, format!("{}\n{} {}\n", PROOFS_CACHED_FORMAT, kind, body), false, true).await {
+    let partial = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 5 + nikaia_std::block::room(__nikaia_f0), "{}.part", __nikaia_f0);
+    match fs::write(std::path::Path::new(&(partial)), &at, nikaia_std::__nikaia_short_format!("{}\n{} {}\n", PROOFS_CACHED_FORMAT, kind, body), false, true).await {
         Ok(_) => {},
         Err(_error) => { return found; },
     };
@@ -1064,12 +1064,12 @@ pub(crate) fn proofs_cached_dir() -> Option<String> {
     let mut dir = nikaia_std::index::or(env::var("NIKAIA_CACHE_DIR"), || "".into());
     if dir == "" {
         let xdg = nikaia_std::index::or(env::var("XDG_CACHE_HOME"), || "".into());
-        if xdg != "" { dir = format!("{}/nikaia", xdg); } else {
+        if xdg != "" { dir = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = xdg] 7 + nikaia_std::block::room(__nikaia_f0), "{}/nikaia", __nikaia_f0); } else {
             let home = match env::var("HOME") { Some(__nikaia_value) => __nikaia_value, None => return None };
-            dir = format!("{}/.cache/nikaia", home);
+            dir = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = home] 14 + nikaia_std::block::room(__nikaia_f0), "{}/.cache/nikaia", __nikaia_f0);
         }
     }
-    Some(format!("{}/proofs", dir))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 7 + nikaia_std::block::room(__nikaia_f0), "{}/proofs", __nikaia_f0))
 }
 
 pub(crate) fn proofs_cached_entry(text: &str) -> Option<ProofsEntry> {
@@ -1116,7 +1116,7 @@ pub(crate) fn proofs_solved(normal: &logic::LgNormal, cheap: bool) -> ProofsSear
     match answer {
         logic::LgAnswer::Proved { ref certificate } => {
             let why = logic::lg_verify(&normal.arena, &normal.facts, normal.goal, certificate);
-            if why.is_some() { return ProofsSearch { asked: ProofsAsked::Rejected(format!("the solver's proof did not check ({}), which is a fault of the compiler", why.as_ref().unwrap().debug())), entry: None }; }
+            if why.is_some() { return ProofsSearch { asked: ProofsAsked::Rejected(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why.as_ref().unwrap().debug()] 69 + nikaia_std::block::room(__nikaia_f0), "the solver's proof did not check ({}), which is a fault of the compiler", __nikaia_f0)), entry: None }; }
             return ProofsSearch { asked: ProofsAsked::Proved, entry: Some(ProofsEntry::Proved(logic::lg_certificate_text(certificate))) };
         },
         logic::LgAnswer::Refuted { ref model } => {
@@ -1131,7 +1131,7 @@ pub fn proofs_invariants_here(t: &ProofsThread) -> collections::BTreeMap<i64, St
     let mut out: collections::BTreeMap<i64, String> = collections::BTreeMap::new();
     let path = match t.at.file.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
     let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
-    let file = format!("{}:", proofs_file_of(book, path));
+    let file = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proofs_file_of(book, path)] 1 + nikaia_std::block::room(__nikaia_f0), "{}:", __nikaia_f0);
     for (place, parts) in book.beneath.invariants.iter() {
         if book.invariants.contains_key(nikaia_std::index::as_text(&place)) { continue; }
         let rest = match place.strip_prefix(&*file) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1160,7 +1160,7 @@ pub fn proofs_record_at(t: &mut ProofsThread, used: &collections::BTreeMap<i64, 
     if root.is_some() && !nikaia_std::fs::path::starts_with(&(path), root.as_ref().unwrap()) { return; }
     let file = proofs_file_of(book, &path);
     for (at, parts) in used.iter() {
-        let place = format!("{}:{}{}", file, proofs_place_of(*at, &source), kind);
+        let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file, __nikaia_f1 = proofs_place_of(*at, &source), __nikaia_f2 = kind] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}:{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         book.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from(parts.to_string()));
         book.used.insert(place);
     }
@@ -1172,7 +1172,7 @@ pub fn proofs_rules_here(t: &ProofsThread) -> collections::BTreeMap<String, Stri
     let path = match t.at.file.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
     let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return out };
     if book.search_unproved { return out; }
-    let file = __keep_frame.put(format!("{}:", proofs_file_of(book, path)));
+    let file = __keep_frame.put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = proofs_file_of(book, path)] 1 + nikaia_std::block::room(__nikaia_f0), "{}:", __nikaia_f0));
     for (place, parts) in book.beneath.invariants.iter() {
         if book.invariants.contains_key(nikaia_std::index::as_text(&place)) { continue; }
         let rest = match place.strip_prefix(&**file) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1199,7 +1199,7 @@ pub(crate) fn proofs_record_rules(t: &mut ProofsThread, texts: &[String]) {
     let file = proofs_file_of(book, &path);
     let mut k: i64 = 0;
     while ((unsafe { nikaia_std::proven::add::<i64>(k, 1) }) as usize) < texts.len() {
-        let place = format!("{}:{}", file, *unsafe { nikaia_std::proven::read(&texts, (k) as usize) });
+        let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&texts, (k) as usize) }] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1);
         book.invariants.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&texts, (nikaia_std::proven::add::<i64>(k, 1)) as usize) }).to_string()));
         book.used.insert(place);
         k = unsafe { nikaia_std::proven::add::<i64>(k, 2) };
@@ -1374,7 +1374,7 @@ pub fn proofs_place_of(at: i64, source: &str) -> String {
         }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    format!("{}:{}", line, unsafe { nikaia_std::proven::add::<i64>(limit - start, 1) })
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line, __nikaia_f1 = unsafe { nikaia_std::proven::add::<i64>(limit - start, 1) }] 41, "{}:{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub fn proofs_byte_of(place: &str, source: &str) -> Option<i64> {
@@ -1488,7 +1488,7 @@ pub fn proofs_book_render(book: &ProofsBook) -> PbRendered {
         let line = PbLine { key: nikaia_std::block::Text::from(key.to_string()), kind, body };
         lines.push(line);
     }
-    for (place, parts) in book.invariants.iter() { if proofs_book_keeps(book, &book.used, place) { lines.push(PbLine { key: proofs_key(place), kind: String::from("invariant"), body: format!("{} {}", place, parts) }); } }
+    for (place, parts) in book.invariants.iter() { if proofs_book_keeps(book, &book.used, place) { lines.push(PbLine { key: proofs_key(place), kind: String::from("invariant"), body: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place, __nikaia_f1 = parts] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1) }); } }
     for trace in book.traces.iter() {
         if !book.traced.contains(nikaia_std::index::as_text(&trace)) && nikaia_std::index::or(match book.held.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&trace))),

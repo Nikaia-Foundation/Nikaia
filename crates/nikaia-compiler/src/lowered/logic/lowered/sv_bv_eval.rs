@@ -150,13 +150,13 @@ impl SvBvEval {
                 let mut i = w - 1;
                 while i >= 0 {
                     value = value.mul(&two);
-                    if self.bit(&format!("|sv!|p:{}#{}", name, i)) { value = value.add_own(&one); }
+                    if self.bit(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 28 + nikaia_std::block::room(__nikaia_f0), "|sv!|p:{}#{}", __nikaia_f0, __nikaia_f1)) { value = value.add_own(&one); }
                     i = unsafe { nikaia_std::proven::sub::<i64>(i, 1) };
                 }
                 return Some(SvWv::Word(SvWord { width: w, value }));
             },
         }
-        if self.bools.contains(nikaia_std::index::as_text(&name)) { return Some(SvWv::Truth(self.bit(&format!("|sv!|b:{}", name)))); }
+        if self.bools.contains(nikaia_std::index::as_text(&name)) { return Some(SvWv::Truth(self.bit(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "|sv!|b:{}", __nikaia_f0)))); }
         None
     }
     pub(crate) fn value(&mut self, sexp: &LgSexp) -> Option<SvWv> {
@@ -511,7 +511,7 @@ pub(crate) fn sv_bv_eval_indexed(name: &str, idx: &[i64], a: &SvWord) -> Option<
 }
 
 pub(crate) fn sv_bv_eval_test_read(w: i64, body: &str) -> Option<(LgScript, SvBvKept)> {
-    let source = format!("(declare-const x (_ BitVec {}))\n(declare-const y (_ BitVec {}))\n(declare-const b Bool)\n{}(check-sat)\n", w, w, body);
+    let source = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w, __nikaia_f1 = w, __nikaia_f2 = body] 139 + nikaia_std::block::room(__nikaia_f2), "(declare-const x (_ BitVec {}))\n(declare-const y (_ BitVec {}))\n(declare-const b Bool)\n{}(check-sat)\n", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     match sv_smtlib_script(&source) {
         SvSmtRead::Script(ref s, ref sorts) => Some((s.clone(), sorts.bv.clone())),
         _ => None,
@@ -532,8 +532,8 @@ pub(crate) fn sv_bv_eval_test_agree(w: i64, body: &str) -> i64 {
     for code in 0..total {
         let mut values: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
         for i in 0..w {
-            values.insert(format!("|sv!|p:x#{}", i), (code >> i) % 2);
-            values.insert(format!("|sv!|p:y#{}", i), (code >> w + i) % 2);
+            values.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 29, "|sv!|p:x#{}", __nikaia_f0), (code >> i) % 2);
+            values.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 29, "|sv!|p:y#{}", __nikaia_f0), (code >> w + i) % 2);
         }
         values.insert(String::from("|sv!|b:b"), (code >> 2 * w) % 2);
         let mut blasted = false;
@@ -565,7 +565,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         for _ in 0..w { ones = nikaia_std::block::Text::from(nikaia_std::concat::plus(ones, "1")); }
         for body in bodies.iter() {
             let body = *body;
-            let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@W", &format!("{}", w))), &"@ONES", &ones);
+            let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0))), &"@ONES", &ones);
             match ((sv_bv_eval_test_agree(w, &text)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, text) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, text)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } };
         }
     }
@@ -577,7 +577,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     for w in 1i64..5i64 {
         for body in bodies.iter() {
             let body = *body;
-            match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &format!("{}", w))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } };
+            match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } };
         }
     }
     Ok(())
@@ -587,9 +587,9 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     for w in 1i64..5i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut bodies = nikaia_std::block::List::from_array_in([String::from("(assert (= (concat x y) (concat y x)))\n"), String::from("(assert (= ((_ extract @T 0) (concat x y)) (bvnot y)))\n"), String::from("(assert (= ((_ zero_extend 2) x) ((_ sign_extend 2) y)))\n"), String::from("(assert (= ((_ repeat 3) x) (concat y (concat x y))))\n"), String::from("(assert (= ((_ rotate_left 1) x) y))\n"), String::from("(assert (= ((_ rotate_right 3) x) ((_ rotate_left 2) y)))\n"), String::from("(assert (= ((_ rotate_left @W) x) y))\n"), String::from("(assert (= ((_ sign_extend 0) x) ((_ zero_extend 0) y)))\n")], nikaia_std::block::place::Turn);
-        for i in 0..w { for j in 0..i + 1 { bodies.push_in(format!("(assert (= ((_ extract {} {}) x) ((_ extract {} 0) y)))\n", i, j, i - j), nikaia_std::block::place::Block); } }
+        for i in 0..w { for j in 0..i + 1 { bodies.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = j, __nikaia_f2 = i - j] 111, "(assert (= ((_ extract {} {}) x) ((_ extract {} 0) y)))\n", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block); } }
         for body in bodies.iter() {
-            let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@W", &format!("{}", w))), &"@T", &format!("{}", w - 1));
+            let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0))), &"@T", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w - 1] 20, "{}", __nikaia_f0));
             match ((sv_bv_eval_test_agree(w, &text)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, text) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, text)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } };
         }
     }
@@ -597,12 +597,12 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    for w in 1i64..5i64 { for body in ["(assert (= (bvcomp x y) #b1))\n", "(assert (= (bvcomp x y) (ite b #b0 #b1)))\n", "(assert (distinct (bvcomp x (_ bv2 @W)) (bvcomp y y)))\n"] { match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &format!("{}", w))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } }; } }
+    for w in 1i64..5i64 { for body in ["(assert (= (bvcomp x y) #b1))\n", "(assert (= (bvcomp x y) (ite b #b0 #b1)))\n", "(assert (distinct (bvcomp x (_ bv2 @W)) (bvcomp y y)))\n"] { match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } }; } }
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    for w in 1i64..5i64 { for body in ["(assert (= (bvadd x y) (_ bv3 @W)))\n", "(assert (= (bvadd x y x) (ite b y (_ bv1 @W))))\n", "(assert (= (bvneg x) y))\n", "(assert (= (bvsub x y) (bvadd x (bvneg y))))\n", "(assert (= (bvsub x (_ bv1 @W)) y))\n", "(assert (distinct (bvadd x (_ bv0 @W)) (bvneg (bvneg y))))\n"] { match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &format!("{}", w))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } }; } }
+    for w in 1i64..5i64 { for body in ["(assert (= (bvadd x y) (_ bv3 @W)))\n", "(assert (= (bvadd x y x) (ite b y (_ bv1 @W))))\n", "(assert (= (bvneg x) y))\n", "(assert (= (bvsub x y) (bvadd x (bvneg y))))\n", "(assert (= (bvsub x (_ bv1 @W)) y))\n", "(assert (distinct (bvadd x (_ bv0 @W)) (bvneg (bvneg y))))\n"] { match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } }; } }
     Ok(())
 }
 
@@ -610,7 +610,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     for w in 1i64..5i64 {
         for op in ["bvult", "bvule", "bvugt", "bvuge", "bvslt", "bvsle", "bvsgt", "bvsge"] {
             for body in ["(assert (@OP x y))\n", "(assert (= (@OP x (_ bv1 @W)) b))\n", "(assert (not (@OP (bvadd x y) y)))\n"] {
-                let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@OP", op)), &"@W", &format!("{}", w));
+                let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@OP", op)), &"@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0));
                 match ((sv_bv_eval_test_agree(w, &text)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, text) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, text)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } };
             }
         }
@@ -619,7 +619,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    for w in 1i64..5i64 { for body in ["(assert (= (bvmul x y) (_ bv2 @W)))\n", "(assert (= (bvmul x y x) (ite b y (_ bv1 @W))))\n", "(assert (distinct (bvmul x (_ bv3 @W)) (bvadd x x x)))\n", "(assert (= (bvmul x (bvneg y)) (bvneg (bvmul y x))))\n"] { match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &format!("{}", w))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } }; } }
+    for w in 1i64..5i64 { for body in ["(assert (= (bvmul x y) (_ bv2 @W)))\n", "(assert (= (bvmul x y x) (ite b y (_ bv1 @W))))\n", "(assert (distinct (bvmul x (_ bv3 @W)) (bvadd x x x)))\n", "(assert (= (bvmul x (bvneg y)) (bvneg (bvmul y x))))\n"] { match ((sv_bv_eval_test_agree(w, &nikaia_std::block::Text::from(body.replace("@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0))))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\")) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, body.replace(\"@W\", f\"{w}\"))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } }; } }
     Ok(())
 }
 
@@ -627,7 +627,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     for w in 1i64..5i64 {
         for op in ["bvudiv", "bvurem", "bvsdiv", "bvsrem", "bvsmod"] {
             for body in ["(assert (= (@OP x y) (ite b x (_ bv1 @W))))\n", "(assert (distinct (@OP x y) y))\n", "(assert (= (@OP x (_ bv0 @W)) y))\n"] {
-                let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@OP", op)), &"@W", &format!("{}", w));
+                let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@OP", op)), &"@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0));
                 match ((sv_bv_eval_test_agree(w, &text)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, text) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, text)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } };
             }
         }
@@ -641,7 +641,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     for w in 1i64..5i64 {
         for op in ["bvshl", "bvlshr", "bvashr"] {
             for body in ["(assert (= (@OP x y) (ite b x (_ bv1 @W))))\n", "(assert (distinct (@OP x y) y))\n", "(assert (= (@OP x (_ bv@W @W)) y))\n", "(assert (= (@OP (@OP x (_ bv1 @W)) y) (@OP x (bvadd y (_ bv1 @W)))))\n", "(assert (= (@OP (_ bv@W @W) x) y))\n"] {
-                let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@OP", op)), &"@W", &format!("{}", w));
+                let text = nikaia_std::search::replaced(nikaia_std::block::Text::from(body.replace("@OP", op)), &"@W", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 20, "{}", __nikaia_f0));
                 match ((sv_bv_eval_test_agree(w, &text)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1 << 2 * w + 1) { nikaia_std::abort::assertion_failed("assert(sv_bv_eval_test_agree(w, text) == 1 << 2 * w + 1)", None, &[("sv_bv_eval_test_agree(w, text)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("1 << 2 * w + 1", (&&nikaia_std::abort::Operand(&(1 << 2 * w + 1))).shown()), ]) } };
             }
         }

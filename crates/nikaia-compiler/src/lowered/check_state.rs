@@ -474,18 +474,18 @@ pub(crate) fn a_part_assigned(words: &winnow_grammar::InternerContext, target: &
             let base = nikaia_std::boxed::open(base); let name = *name;
             let held = match a_part_assigned(words, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if held.ends_with(']') { return None; }
-            Some(format!("{}.{}", held, words.resolve(name)))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let held = match a_part_assigned(words, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if held.ends_with(']') { return None; }
             let at = match index {
-                Expr::LitInt { value, negative, .. } if { let negative = *negative; !negative } => { let value = *value; format!("{}", value) },
+                Expr::LitInt { value, negative, .. } if { let negative = *negative; !negative } => { let value = *value; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0) },
                 Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
                 _ => return None,
             };
-            Some(format!("{}[{}]", held, at))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1))
         },
         _ => None,
     }

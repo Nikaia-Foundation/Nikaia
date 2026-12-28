@@ -89,7 +89,7 @@ pub(crate) fn floats_operated(op: &BinaryOp, a: f64, b: f64) -> Option<BuildValu
 
 pub(crate) fn texts_operated(op: &BinaryOp, a: &str, b: &str) -> Option<BuildValue> {
     match op {
-        BinaryOp::Add => Some(BuildValue::Text(format!("{}{}", a, b))),
+        BinaryOp::Add => Some(BuildValue::Text(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1))),
         BinaryOp::Eq => Some(BuildValue::Bool(a == b)),
         BinaryOp::Ne => Some(BuildValue::Bool(a != b)),
         _ => None,

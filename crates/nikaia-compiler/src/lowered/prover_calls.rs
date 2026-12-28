@@ -632,7 +632,7 @@ pub(crate) fn outside_fills_stmt<'a>(stmt: &'a Stmt, tainted: &mut collections::
 
 pub(crate) fn outside_field(base: &Expr, name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, state: &ProverState) -> Option<String> {
     let owner = match state.field_owners.get(&(id_of(base) as i64)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let key = format!("{}.{}", owner, words.resolve(name));
+    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     match *nikaia_std::index::get(&state.outside.fields, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -740,7 +740,7 @@ pub(crate) fn prover_outside_function<'a>(found: &mut ProverOutside, item: &'a S
             let name = *name;
             let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return };
             let plain = words.resolve(symbol);
-            let key = if owner.is_some() { format!("{}::{}", nikaia_std::index::or(owner, || ""), plain) } else { nikaia_std::block::Text::from(plain.to_string()) };
+            let key = if owner.is_some() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(owner, || ""), __nikaia_f1 = plain] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(plain.to_string()) };
             let mut tainted: collections::BTreeSet<String> = collections::BTreeSet::new();
             let mut sources: collections::BTreeMap<String, String> = collections::BTreeMap::new();
             if ret_type.is_some() { found.returning.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -1762,7 +1762,7 @@ pub(crate) fn prover_outside_expr(found: &mut ProverOutside, expr: &Expr, key: &
             let owner = words.resolve(name);
             for field in fields.iter() {
                 let named = words.resolve(field.name);
-                let at = format!("{}.{}", owner, named);
+                let at = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = named] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 if found.fields.contains_key(nikaia_std::index::as_text(&at)) { continue; }
                 match &field.value {
                     None => {

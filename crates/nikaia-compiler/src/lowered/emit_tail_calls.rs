@@ -145,7 +145,7 @@ impl EmitState {
         self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
         walk.tail = EmitTailLoop::nothing();
         if !inner.buf.contains("break '__nikaia_again") {
-            if !prelude.is_empty() { inner.insert_after_first_brace(&format!(" {}", nikaia_std::block::Text::from(prelude.join(" ")))); }
+            if !prelude.is_empty() { inner.insert_after_first_brace(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(prelude.join(" "))] 1 + nikaia_std::block::room(__nikaia_f0), " {}", __nikaia_f0)); }
             out.append(&inner);
             return Ok(());
         }
@@ -184,8 +184,8 @@ impl EmitState {
             out.push("{ ");
             out.append(&lets);
         }
-        if planned.typed != "" { out.push(&format!("let __nikaia_never: {} = ", planned.typed)); }
-        out.push(&format!("break {}", planned.label));
+        if planned.typed != "" { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = planned.typed] 23 + nikaia_std::block::room(__nikaia_f0), "let __nikaia_never: {} = ", __nikaia_f0)); }
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = planned.label] 6 + nikaia_std::block::room(__nikaia_f0), "break {}", __nikaia_f0));
         if !parts.is_empty() {
             out.push(&if parts.len() == 1 { String::from(" ") } else { String::from(" (") });
             let count = parts.len() as i64;
@@ -300,11 +300,11 @@ impl EmitState {
             }
             if emit_tail_views(&ty) && emit_tail_made_here(&one.buf) { return Ok(false); }
             if through && i < args.len() as i64 {
-                lets.push(&format!("let __nikaia_arg{} = ", i));
+                lets.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 39, "let __nikaia_arg{} = ", __nikaia_f0));
                 lets.append(&one);
                 lets.push("; ");
                 one = EmitOut::empty();
-                one.push(&format!("__nikaia_arg{}", i));
+                one.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 32, "__nikaia_arg{}", __nikaia_f0));
             }
             parts.push(one);
         } ::core::mem::drop(options);
@@ -321,7 +321,7 @@ impl EmitState {
                             if *unsafe { nikaia_std::proven::read(&call.args, (i) as usize) } == TAIL_SAME {
                                 let at = i.saturating_add(planned.recv);
                                 let name = emit_tail_name(match planned.params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue });
-                                text = nikaia_std::search::replaced(nikaia_std::block::Text::from(text.replace(&*format!("&__nikaia_arg{})", i), &*format!("&{})", name))), &format!("&__nikaia_arg{},", i), &format!("&{},", name));
+                                text = nikaia_std::search::replaced(nikaia_std::block::Text::from(text.replace(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 34, "&__nikaia_arg{})", __nikaia_f0), &*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "&{})", __nikaia_f0))), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 34, "&__nikaia_arg{},", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "&{},", __nikaia_f0));
                             }
                         }
                         lets.push(&text);
@@ -381,7 +381,7 @@ pub(crate) fn emit_tail_frame(out: &mut EmitOut, turn: EmitOut, planned: &EmitTa
         let from = if name == "__nikaia_self" && !bound { String::from("self") } else { nikaia_std::block::Text::from(name.to_string()) };
         types.push_in(emit_tail_type(param), nikaia_std::block::place::Block);
         { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("{}let mut {} = {};\n", pad, name, from)); };
-        let part = if planned.changed.len() == 1 { String::from("") } else { format!(".{}", nth) };
+        let part = if planned.changed.len() == 1 { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nth] 21, ".{}", __nikaia_f0) };
         { puts.write_fmt_in(format_args!("{}        {} = __nikaia_next{};\n", pad, name, part), nikaia_std::block::place::Block); };
         nth += 1;
     }
@@ -391,14 +391,14 @@ pub(crate) fn emit_tail_frame(out: &mut EmitOut, turn: EmitOut, planned: &EmitTa
         if name != "__nikaia_self" && !planned.changed.contains(&place) && emit_tail_words(&inner.buf, &name).is_empty() { { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("{}let _ = &{};\n", pad, name)); }; }
         place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
     }
-    let ty = if types.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&types, (0) as usize) }).to_string()) } else { format!("({})", nikaia_std::block::Text::from(types.join(", "))) };
+    let ty = if types.len() == 1 { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&types, (0) as usize) }).to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(types.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) };
     out.push("{\n");
-    for line in prelude.iter() { out.push(&format!("{}{}\n", pad, line)); }
+    for line in prelude.iter() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = line] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}\n", __nikaia_f0, __nikaia_f1)); }
     out.push(&lets);
-    if planned.holes.on && opens == "" { out.push(&format!("{}let mut __nikaia_hole = __nikaia_hole;\n", pad)); }
-    out.push(&format!("{}loop {{\n{}    #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]\n", pad, pad));
-    out.push(&format!("{}    let __nikaia_next: {} = {}: {{ {}", pad, ty, planned.label, opens));
+    if planned.holes.on && opens == "" { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 40 + nikaia_std::block::room(__nikaia_f0), "{}let mut __nikaia_hole = __nikaia_hole;\n", __nikaia_f0)); }
+    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = pad] 98 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}loop {{\n{}    #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]\n", __nikaia_f0, __nikaia_f1));
+    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = ty, __nikaia_f2 = planned.label, __nikaia_f3 = opens] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}    let __nikaia_next: {} = {}: {{ {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
     out.append(&inner);
-    out.push(&format!(" }};\n{}    #[allow(unused_assignments)]\n{}    {{\n{}{}    }}\n{}}}\n{}}}", pad, pad, puts, pad, pad, nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))));
+    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = pad, __nikaia_f2 = puts, __nikaia_f3 = pad, __nikaia_f4 = pad, __nikaia_f5 = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)))] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), " }};\n{}    #[allow(unused_assignments)]\n{}    {{\n{}{}    }}\n{}}}\n{}}}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5));
 }
 

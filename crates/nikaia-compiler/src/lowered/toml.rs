@@ -1488,7 +1488,7 @@ impl nikaia_std::block::DeepSize for TomlKeyTwice {
 }
 
 impl TomlKeyTwice {
-    pub fn message(&self) -> String { format!("the key `{}` is given twice", self.key) }
+    pub fn message(&self) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.key] 25 + nikaia_std::block::room(__nikaia_f0), "the key `{}` is given twice", __nikaia_f0) }
 }
 impl std::fmt::Display for TomlKeyTwice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1509,7 +1509,7 @@ impl nikaia_std::block::DeepSize for TomlNotTables {
 }
 
 impl TomlNotTables {
-    pub fn message(&self) -> String { format!("`[[{}]]` names a field that is not a list of tables", self.path) }
+    pub fn message(&self) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.path] 49 + nikaia_std::block::room(__nikaia_f0), "`[[{}]]` names a field that is not a list of tables", __nikaia_f0) }
 }
 impl std::fmt::Display for TomlNotTables {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1530,7 +1530,7 @@ impl nikaia_std::block::DeepSize for TomlTablesMixed {
 }
 
 impl TomlTablesMixed {
-    pub fn message(&self) -> String { format!("`[{}]` names a list of tables: each element is a `[[{}]]`", self.path, self.path) }
+    pub fn message(&self) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.path, __nikaia_f1 = self.path] 53 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`[{}]` names a list of tables: each element is a `[[{}]]`", __nikaia_f0, __nikaia_f1) }
 }
 impl std::fmt::Display for TomlTablesMixed {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1551,7 +1551,7 @@ impl nikaia_std::block::DeepSize for TomlTablesNested {
 }
 
 impl TomlTablesNested {
-    pub fn message(&self) -> String { format!("`[[{}]]` inside an element of an array of tables is not read yet", self.path) }
+    pub fn message(&self) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.path] 62 + nikaia_std::block::room(__nikaia_f0), "`[[{}]]` inside an element of an array of tables is not read yet", __nikaia_f0) }
 }
 impl std::fmt::Display for TomlTablesNested {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1648,16 +1648,16 @@ pub(crate) fn toml_said(given: &str) -> String {
     let m: TomlManifest = match nikaia_std::grammar::parse(&*given, Toml::parse_read__TomlManifest()) {
         Ok(value) => value,
         Err(error) => {
-            for line in format!("{}", error).split("\n") { return format!("error: {}", line); }
+            for line in format!("{}", error).split("\n") { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 7 + nikaia_std::block::room(__nikaia_f0), "error: {}", __nikaia_f0); }
             return String::from("error");
         },
     };
     let art = nikaia_std::index::or(m.build.as_ref().and_then(|__nikaia_it| __nikaia_it.artifact.as_deref()), || "-");
     let level = nikaia_std::index::or(m.build.as_ref().and_then(|__nikaia_it| __nikaia_it.wasm.as_ref()).as_ref().and_then(|__nikaia_it| __nikaia_it.opt.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.level), || 0);
-    let opt = if level != 0 { format!("@{}", level) } else { String::from("") };
-    let wasm = format!("{}{}", nikaia_std::index::or(m.build.as_ref().and_then(|__nikaia_it| __nikaia_it.wasm.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.artifact.as_str()), || "-"), opt);
+    let opt = if level != 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = level] 21, "@{}", __nikaia_f0) } else { String::from("") };
+    let wasm = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(m.build.as_ref().and_then(|__nikaia_it| __nikaia_it.wasm.as_ref()).as_ref().map(|__nikaia_it| __nikaia_it.artifact.as_str()), || "-"), __nikaia_f1 = opt] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     let authors = nikaia_std::block::Text::from(m.package.authors.join(","));
-    format!("{} {} {} {} [{}] {} {}", m.package.name, m.package.version, m.package.edition, m.package.publish, authors, art, wasm)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = m.package.name, __nikaia_f1 = m.package.version, __nikaia_f2 = m.package.edition, __nikaia_f3 = m.package.publish, __nikaia_f4 = authors, __nikaia_f5 = art, __nikaia_f6 = wasm] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "{} {} {} {} [{}] {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -1719,14 +1719,14 @@ pub(crate) fn toml_maps_said(given: &str) -> String {
     let m: TomlMaps = match nikaia_std::grammar::parse(&*given, Toml::parse_read__TomlMaps()) {
         Ok(value) => value,
         Err(error) => {
-            for line in format!("{}", error).split("\n") { return format!("error: {}", line); }
+            for line in format!("{}", error).split("\n") { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 7 + nikaia_std::block::room(__nikaia_f0), "error: {}", __nikaia_f0); }
             return String::from("error");
         },
     };
     let mut out = nikaia_std::block::Text::from(m.name.to_string());
-    for (k, v) in nikaia_std::index::or(m.dependencies, || collections::BTreeMap::new().into()) { out += ::core::convert::AsRef::<str>::as_ref(&format!(" dep:{}={}", k, v.path)); }
-    for (k, v) in nikaia_std::index::or(m.features, || collections::BTreeMap::new().into()) { out += ::core::convert::AsRef::<str>::as_ref(&format!(" feat:{}={}", k, nikaia_std::block::Text::from(v.join("+")))); }
-    for (k, v) in nikaia_std::index::or(m.names, || collections::BTreeMap::new().into()) { out += ::core::convert::AsRef::<str>::as_ref(&format!(" name:{}={}", k, v)); }
+    for (k, v) in nikaia_std::index::or(m.dependencies, || collections::BTreeMap::new().into()) { nikaia_std::block::append(&mut (out), format_args!(" dep:{}={}", k, v.path)); }
+    for (k, v) in nikaia_std::index::or(m.features, || collections::BTreeMap::new().into()) { nikaia_std::block::append(&mut (out), format_args!(" feat:{}={}", k, nikaia_std::block::Text::from(v.join("+")))); }
+    for (k, v) in nikaia_std::index::or(m.names, || collections::BTreeMap::new().into()) { nikaia_std::block::append(&mut (out), format_args!(" name:{}={}", k, v)); }
     out
 }
 
@@ -1794,16 +1794,16 @@ pub(crate) fn toml_lock_said(given: &str) -> String {
     let l: TomlLock = match nikaia_std::grammar::parse(&*given, Toml::parse_read__TomlLock()) {
         Ok(value) => value,
         Err(error) => {
-            for line in format!("{}", error).split("\n") { return format!("error: {}", line); }
+            for line in format!("{}", error).split("\n") { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 7 + nikaia_std::block::room(__nikaia_f0), "error: {}", __nikaia_f0); }
             return String::from("error");
         },
     };
-    let mut out = format!("{}", l.version);
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l.version] 20, "{}", __nikaia_f0);
     for p in l.package.iter() {
-        out += ::core::convert::AsRef::<str>::as_ref(&format!(" | {} {} {} [{}]{}", p.name, p.version, nikaia_std::index::or(p.checksum.as_deref(), || "-"), nikaia_std::index::or(match p.dependencies.as_ref() {
+        nikaia_std::block::append(&mut (out), format_args!(" | {} {} {} [{}]{}", p.name, p.version, nikaia_std::index::or(p.checksum.as_deref(), || "-"), nikaia_std::index::or(match p.dependencies.as_ref() {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.join(","))),
             None => None,
-        }, || "".into()), if p.origin.is_some() { format!("@{}", nikaia_std::index::or(p.origin.as_ref().map(|__nikaia_it| __nikaia_it.level), || 0)) } else { String::from("") }));
+        }, || "".into()), if p.origin.is_some() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(p.origin.as_ref().map(|__nikaia_it| __nikaia_it.level), || 0)] 21, "@{}", __nikaia_f0) } else { String::from("") }));
     }
     out
 }

@@ -32,21 +32,21 @@ pub fn restated(reported: &Reported, on_the_line: Option<&str>, source: &str, bo
     if reported.level != "error" { return None; }
     let label = written_or_nothing((reported.label).as_deref());
     let joined = nikaia_std::block::Text::from(reported.notes.join(" "));
-    let all_of_it = format!("{} {} {}", reported.message, label, joined);
+    let all_of_it = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reported.message, __nikaia_f1 = label, __nikaia_f2 = joined] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     let the_shape = all_of_it.contains("is not a future") || all_of_it.contains("can only be applied to values that implement `Try`") || all_of_it.contains("`Result<") || all_of_it.contains("enum `Result`");
     if !the_shape { return None; }
     let at = the_boundary(on_the_line, source, boundaries);
     if at < 0 { return None; }
     let boundary = unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) };
     let word = nikaia_std::block::Text::from(boundary.word.to_string());
-    let below = if !label.is_empty() { format!("{} - {}", reported.message, label) } else { nikaia_std::block::Text::from(reported.message.to_string()) };
-    #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("The Rust compiler said: {}", below)];
+    let below = if !label.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reported.message, __nikaia_f1 = label] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} - {}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(reported.message.to_string()) };
+    #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = below] 24 + nikaia_std::block::room(__nikaia_f0), "The Rust compiler said: {}", __nikaia_f0)];
     if !boundary.moved.is_empty() {
         let moved = nikaia_std::block::Text::from(boundary.moved.join(", "));
-        notes.push(format!("`{}`'s {} changed since it was described.", word, moved));
+        notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = moved] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`'s {} changed since it was described.", __nikaia_f0, __nikaia_f1));
     }
-    let message = if boundary.described { format!("The description of `{}` doesn't match the crate.", word) } else { format!("The ledger of `{}` doesn't match its sources.", word) }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    if boundary.described { notes.push(format!("help: Run `nikaia describe {}` again, and review what changed in `contracts/{}.contracts`.", word, word)); } else { notes.push(format!("help: Build `{}` again: `nikaia build` without `--locked` rebuilds its ledger from its sources.", word)); }
+    let message = if boundary.described { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 46 + nikaia_std::block::room(__nikaia_f0), "The description of `{}` doesn't match the crate.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 43 + nikaia_std::block::room(__nikaia_f0), "The ledger of `{}` doesn't match its sources.", __nikaia_f0) }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    if boundary.described { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = word] 86 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "help: Run `nikaia describe {}` again, and review what changed in `contracts/{}.contracts`.", __nikaia_f0, __nikaia_f1)); } else { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 93 + nikaia_std::block::room(__nikaia_f0), "help: Build `{}` again: `nikaia build` without `--locked` rebuilds its ledger from its sources.", __nikaia_f0)); }
     notes.reserve(reported.notes.iter().size_hint().0); for note in reported.notes.iter() { notes.push(nikaia_std::block::Text::from(note.to_string())); }
     Some(Reported { level: nikaia_std::block::Text::from(reported.level.to_string()), message, label: match reported.label.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -63,7 +63,7 @@ pub(crate) fn the_boundary(on_the_line: Option<&str>, source: &str, boundaries: 
     let line = written_or_nothing(on_the_line);
     let mut in_the_file: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in 0..boundaries.len() as i64 {
-        let called = format!("{}::", unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) }.word);
+        let called = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&boundaries, (at) as usize) }.word] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
         if on_the_line.is_some() && line.contains(::core::convert::AsRef::<str>::as_ref(&called)) { return at; }
         if source.contains(::core::convert::AsRef::<str>::as_ref(&called)) { in_the_file.push_in(at, nikaia_std::block::place::Block); }
     }

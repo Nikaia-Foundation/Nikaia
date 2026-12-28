@@ -316,7 +316,7 @@ pub(crate) fn path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> O
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let inner = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(format!("{}.{}", inner, words.resolve(name)))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
         },
         _ => None,
     }

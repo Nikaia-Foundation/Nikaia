@@ -62,7 +62,7 @@ pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &c
                         Item::Fn { name, body, .. } => {
                             let name = *name;
                             let own = reach_method_name(words, name);
-                            graph.insert(format!("{}::{}", owner, own), reach_edges_of(words, aliases, &index.keys, &index.by_last, body));
+                            graph.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), reach_edges_of(words, aliases, &index.keys, &index.by_last, body));
                         },
                         _ => { },
                     }
@@ -179,7 +179,7 @@ pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases:
                     match &method.node {
                         Item::Fn { name, body, .. } => {
                             let name = *name;
-                            let method_key = format!("{}::{}", owner, reach_method_name(words, name));
+                            let method_key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = reach_method_name(words, name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                             if index.keys.contains(nikaia_std::index::as_text(&method_key)) { graph.insert(method_key, reach_edges_of(words, aliases, &index.keys, &index.by_last, body)); }
                         },
                         _ => { },

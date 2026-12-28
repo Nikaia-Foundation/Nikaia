@@ -103,7 +103,7 @@ pub(crate) fn graph_empty() -> BoundsGraph { BoundsGraph { places: vec![], fixed
 
 pub(crate) fn graph_last(name: &str) -> String {
     let (_, last) = nikaia_std::index::or(name.rsplit_once("::"), || ("", name));
-    format!("{}", last)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)
 }
 
 pub(crate) fn graph_plain(ty: &Type, words: &winnow_grammar::InternerContext) -> String {
@@ -123,7 +123,7 @@ pub(crate) fn graph_declare(item: &Item, owner: &str, words: &winnow_grammar::In
             let ty = nikaia_std::block::Text::from(words.resolve(name).to_string());
             for field in fields.iter() {
                 let named = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
-                let key = format!("{}.{}", ty, named);
+                let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = named] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 declared.lists.insert(nikaia_std::block::Text::from(key.to_string()), graph_list(&field.ty, words));
                 let plain = graph_plain(&field.ty, words);
                 if !plain.is_empty() { declared.field_types.insert(nikaia_std::block::Text::from(key.to_string()), plain); }
@@ -143,7 +143,7 @@ pub(crate) fn graph_declare(item: &Item, owner: &str, words: &winnow_grammar::In
             let name = *name;
             let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
             let mut key = nikaia_std::block::Text::from(words.resolve(named).to_string());
-            if !owner.is_empty() { key = format!("{}::{}", owner, key); }
+            if !owner.is_empty() { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = key] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
             if declared.params.contains_key(nikaia_std::index::as_text(&key)) { declared.twice.insert(nikaia_std::block::Text::from(key.to_string())); }
             let mut params: Vec<String> = vec![];
             params.reserve(args.iter().size_hint().0); for arg in args.iter() { params.push(nikaia_std::block::Text::from(words.resolve(arg.name).to_string())); }
@@ -188,7 +188,7 @@ pub(crate) fn graph_function(item: &Spanned<Item>, owner: &str, file: i64, words
             let name = *name;
             let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };
             let mut key = nikaia_std::block::Text::from(words.resolve(named).to_string());
-            if !owner.is_empty() { key = format!("{}::{}", owner, key); }
+            if !owner.is_empty() { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = key] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
             scan.program = scan.graph.programs.len() as i64;
             scan.graph.programs.push(nikaia_std::block::Text::from(key.to_string()));
             scan.graph.files.push(file);
@@ -201,7 +201,7 @@ pub(crate) fn graph_function(item: &Spanned<Item>, owner: &str, file: i64, words
                 let param = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
                 let plain = graph_plain(&arg.ty, words);
                 if !plain.is_empty() { scan.typed.insert(nikaia_std::block::Text::from(param.to_string()), plain); }
-                if !joined.is_empty() { graph_port(scan, &format!("param {}({})", joined, param), true, "parameter"); }
+                if !joined.is_empty() { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined, __nikaia_f1 = param] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "param {}({})", __nikaia_f0, __nikaia_f1), true, "parameter"); }
             }
             let result = match joined.is_empty() || !declared.results.contains(nikaia_std::index::as_text(&joined)) {
                 true => String::from(""),
@@ -245,11 +245,11 @@ pub(crate) fn graph_block(block: &Block, result: &str, words: &winnow_grammar::I
             Stmt::Return(value) => {
                 let returned = match value { Some(__nikaia_value) => __nikaia_value, None => continue };
                 graph_expr(returned, words, declared, library, scan);
-                if !scan.result.is_empty() { ({ let __nikaia_arg1 = &format!("result {}", scan.result); graph_port(scan, __nikaia_arg1, false, "return") }); }
+                if !scan.result.is_empty() { ({ let __nikaia_arg1 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = scan.result] 7 + nikaia_std::block::room(__nikaia_f0), "result {}", __nikaia_f0); graph_port(scan, __nikaia_arg1, false, "return") }); }
             },
             Stmt::Expr(inner) => {
                 graph_expr(inner, words, declared, library, scan);
-                if at == last && !result.is_empty() && !graph_ends(inner) { graph_port(scan, &format!("result {}", result), false, "return"); }
+                if at == last && !result.is_empty() && !graph_ends(inner) { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = result] 7 + nikaia_std::block::room(__nikaia_f0), "result {}", __nikaia_f0), false, "return"); }
             },
             Stmt::Emit(inner) => { graph_expr(inner, words, declared, library, scan); },
             _ => { },
@@ -282,13 +282,13 @@ pub(crate) fn graph_field(base: &Expr, name: winnow_grammar::Symbol, words: &win
     let field = nikaia_std::block::Text::from(words.resolve(name).to_string());
     let of = graph_type_of(base, words, declared, scan);
     if !of.is_empty() {
-        let key = format!("{}.{}", of, field);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
         if declared.lists.contains_key(nikaia_std::index::as_text(&key)) { return key; }
         return String::from("");
     }
     let owners = match declared.owners.get(nikaia_std::index::as_text(&field)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     if owners.len() != 1 { return String::from(""); }
-    format!("{}.{}", *unsafe { nikaia_std::proven::read(&owners, (0) as usize) }, field)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&owners, (0) as usize) }, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn graph_type_of(expr: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, scan: &GraphScan) -> String {
@@ -341,7 +341,7 @@ pub(crate) fn graph_type_of(expr: &Expr, words: &winnow_grammar::InternerContext
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let of = graph_type_of(receiver, words, declared, scan);
             if of.is_empty() { return String::from(""); }
-            let key = graph_resolved(declared, &format!("{}::{}", of, words.resolve(method)));
+            let key = graph_resolved(declared, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = words.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
             return nikaia_std::index::or(match declared.returns.get(nikaia_std::index::as_text(&key)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -363,7 +363,7 @@ pub(crate) fn graph_callee(func: &Expr, words: &winnow_grammar::InternerContext,
         Expr::Variable(v, _) => { let v = *v; return graph_resolved(declared, words.resolve(v)) },
         Expr::Path(segments, _) => {
             if segments.len() != 2 { return String::from(""); }
-            let key = format!("{}::{}", graph_last(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }));
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = graph_last(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), __nikaia_f1 = words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             return graph_resolved(declared, &key);
         },
         _ => return String::from(""),
@@ -392,11 +392,11 @@ pub(crate) fn graph_written(target: &Expr, read: bool, words: &winnow_grammar::I
             let key = graph_field(base, name, words, declared, &scan);
             if key.is_empty() { return; }
             scan.done.insert(id.get() as i64);
-            if read { graph_port(scan, &format!("field {}", key), true, "read"); }
-            graph_port(scan, &format!("field {}", key), false, "write");
+            if read { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 6 + nikaia_std::block::room(__nikaia_f0), "field {}", __nikaia_f0), true, "read"); }
+            graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 6 + nikaia_std::block::room(__nikaia_f0), "field {}", __nikaia_f0), false, "write");
             if nikaia_std::index::or(declared.lists.get(nikaia_std::index::as_text(&key)), || false) {
-                graph_port(scan, &format!("length {}", key), false, "write");
-                graph_port(scan, &format!("elements {}", key), false, "write");
+                graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "length {}", __nikaia_f0), false, "write");
+                graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "elements {}", __nikaia_f0), false, "write");
             }
         },
         Expr::Index { base, id, .. } => {
@@ -408,9 +408,9 @@ pub(crate) fn graph_written(target: &Expr, read: bool, words: &winnow_grammar::I
                     if key.is_empty() || !nikaia_std::index::or(declared.lists.get(nikaia_std::index::as_text(&key)), || false) { return; }
                     scan.done.insert(id.get() as i64);
                     scan.done.insert(field.get() as i64);
-                    graph_port(scan, &format!("length {}", key), true, "index");
-                    if read { graph_port(scan, &format!("elements {}", key), true, "index"); }
-                    graph_port(scan, &format!("elements {}", key), false, "write");
+                    graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "length {}", __nikaia_f0), true, "index");
+                    if read { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "elements {}", __nikaia_f0), true, "index"); }
+                    graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "elements {}", __nikaia_f0), false, "write");
                 },
                 _ => { },
             }
@@ -433,11 +433,11 @@ pub(crate) fn graph_call(key: &str, args: &[Expr], declared: &GraphDeclared, sca
     let mut at: i64 = 0;
     for param in params.iter() {
         if param != "self" {
-            if ((at) as usize) < args.len() { graph_port(scan, &format!("param {}({})", key, param), false, "argument"); }
+            if ((at) as usize) < args.len() { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = param] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "param {}({})", __nikaia_f0, __nikaia_f1), false, "argument"); }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
     }
-    if declared.results.contains(nikaia_std::index::as_text(&key)) { graph_port(scan, &format!("result {}", key), true, "call"); }
+    if declared.results.contains(nikaia_std::index::as_text(&key)) { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "result {}", __nikaia_f0), true, "call"); }
 }
 
 pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, declared: &GraphDeclared, library: &Ledger, scan: &mut GraphScan) {
@@ -455,8 +455,8 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
                         let key = graph_field(inner, name, words, declared, &scan);
                         if !key.is_empty() && nikaia_std::index::or(declared.lists.get(nikaia_std::index::as_text(&key)), || false) {
                             scan.done.insert(field.get() as i64);
-                            graph_port(scan, &format!("length {}", key), true, "index");
-                            graph_port(scan, &format!("elements {}", key), true, "index");
+                            graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "length {}", __nikaia_f0), true, "index");
+                            graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "elements {}", __nikaia_f0), true, "index");
                         }
                     },
                     _ => { },
@@ -469,7 +469,7 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
             let base = nikaia_std::boxed::open(base); let id = *id; let name = *name;
             if !scan.done.contains(&(id.get() as i64)) {
                 let key = graph_field(base, name, words, declared, &scan);
-                if !key.is_empty() { graph_port(scan, &format!("field {}", key), true, "read"); }
+                if !key.is_empty() { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 6 + nikaia_std::block::room(__nikaia_f0), "field {}", __nikaia_f0), true, "read"); }
             }
             graph_expr(base, words, declared, library, scan);
         },
@@ -485,10 +485,10 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
                     if !key.is_empty() && nikaia_std::index::or(declared.lists.get(nikaia_std::index::as_text(&key)), || false) && !does.is_empty() {
                         joined = true;
                         scan.done.insert(field.get() as i64);
-                        if does == "grows" || does == "shrinks" { graph_port(scan, &format!("length {}", key), false, &called); }
-                        if does == "grows" || does == "reorders" { graph_port(scan, &format!("elements {}", key), false, &called); }
-                        if does == "length" { graph_port(scan, &format!("length {}", key), true, &called); }
-                        if does == "reads" { graph_port(scan, &format!("elements {}", key), true, &called); }
+                        if does == "grows" || does == "shrinks" { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "length {}", __nikaia_f0), false, &called); }
+                        if does == "grows" || does == "reorders" { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "elements {}", __nikaia_f0), false, &called); }
+                        if does == "length" { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "length {}", __nikaia_f0), true, &called); }
+                        if does == "reads" { graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "elements {}", __nikaia_f0), true, &called); }
                     }
                 },
                 _ => { },
@@ -496,7 +496,7 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
             if !joined {
                 let of = graph_type_of(receiver, words, declared, &scan);
                 if !of.is_empty() {
-                    let key = graph_resolved(declared, &format!("{}::{}", of, called));
+                    let key = graph_resolved(declared, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                     if !key.is_empty() { graph_call(&key, args, declared, scan); }
                 }
             }
@@ -516,12 +516,12 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
             let name = *name;
             let ty = nikaia_std::block::Text::from(words.resolve(name).to_string());
             for field in fields.iter() {
-                let key = format!("{}.{}", ty, words.resolve(field.name));
+                let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = words.resolve(field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 if declared.lists.contains_key(nikaia_std::index::as_text(&key)) {
-                    graph_port(scan, &format!("field {}", key), false, "made");
+                    graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 6 + nikaia_std::block::room(__nikaia_f0), "field {}", __nikaia_f0), false, "made");
                     if nikaia_std::index::or(declared.lists.get(nikaia_std::index::as_text(&key)), || false) {
-                        graph_port(scan, &format!("length {}", key), false, "made");
-                        graph_port(scan, &format!("elements {}", key), false, "made");
+                        graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "length {}", __nikaia_f0), false, "made");
+                        graph_port(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 9 + nikaia_std::block::room(__nikaia_f0), "elements {}", __nikaia_f0), false, "made");
                     }
                 }
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -585,7 +585,7 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
             let value = nikaia_std::boxed::open(value);
             let returned = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             graph_expr(returned, words, declared, library, scan);
-            if !scan.result.is_empty() { ({ let __nikaia_arg1 = &format!("result {}", scan.result); graph_port(scan, __nikaia_arg1, false, "return") }); }
+            if !scan.result.is_empty() { ({ let __nikaia_arg1 = &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = scan.result] 7 + nikaia_std::block::room(__nikaia_f0), "result {}", __nikaia_f0); graph_port(scan, __nikaia_arg1, false, "return") }); }
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
@@ -640,7 +640,7 @@ pub(crate) fn graph_published(func: &Expr, words: &winnow_grammar::InternerConte
     let contract = match library.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
     if contract.ensures.is_empty() { return; }
     let fixed = nikaia_std::block::Text::from(contract.ensures.join(", "));
-    let place = graph_place(scan, &format!("result {}", name), &fixed);
+    let place = graph_place(scan, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "result {}", __nikaia_f0), &fixed);
     scan.graph.ports.push(GraphPort { program: scan.program, place, input: true, how: String::from("call"), at: scan.at });
 }
 
@@ -655,8 +655,8 @@ pub fn bounds_graph_trace(graph: &BoundsGraph, file: i64, from: i64, to: i64) ->
     out.reserve_in(shown.iter().size_hint().0, nikaia_std::block::place::Block); for place in shown.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start(); let place = *place;
         if place < 0 || place >= graph.places.len() as i64 || place >= graph.fixed.len() as i64 || place >= graph.readers.len() as i64 { continue; }
-        let mut head = format!("graph place {}", *unsafe { nikaia_std::proven::read(&graph.places, (place) as usize) });
-        if !(*unsafe { nikaia_std::proven::read(&graph.fixed, (place) as usize) }).is_empty() { head = format!("{}, fixed: {}", head, *unsafe { nikaia_std::proven::read(&graph.fixed, (place) as usize) }); }
+        let mut head = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&graph.places, (place) as usize) }] 12 + nikaia_std::block::room(__nikaia_f0), "graph place {}", __nikaia_f0);
+        if !(*unsafe { nikaia_std::proven::read(&graph.fixed, (place) as usize) }).is_empty() { head = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&graph.fixed, (place) as usize) }] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, fixed: {}", __nikaia_f0, __nikaia_f1); }
         out.push_in(head, nikaia_std::block::place::Block);
         for port in graph.ports.iter() {
             if port.program < 0 || port.program >= graph.programs.len() as i64 { continue; }
@@ -665,7 +665,7 @@ pub fn bounds_graph_trace(graph: &BoundsGraph, file: i64, from: i64, to: i64) ->
                     true => "in",
                     false => "out",
                 };
-                out.push_in(format!("  port {} {}: {}", way, *unsafe { nikaia_std::proven::read(&graph.programs, (port.program) as usize) }, port.how), nikaia_std::block::place::Block);
+                out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = way, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&graph.programs, (port.program) as usize) }, __nikaia_f2 = port.how] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "  port {} {}: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
             }
         }
         let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -674,9 +674,9 @@ pub fn bounds_graph_trace(graph: &BoundsGraph, file: i64, from: i64, to: i64) ->
             if reader < 0 || reader >= graph.programs.len() as i64 { continue; }
             names.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&graph.programs, (reader) as usize) }).to_string()), nikaia_std::block::place::Block);
         }
-        if names.is_empty() { out.push_in(String::from("  readers: none"), nikaia_std::block::place::Block); } else { out.push_in(format!("  readers: {}", nikaia_std::block::Text::from(names.join(", "))), nikaia_std::block::place::Block); }
+        if names.is_empty() { out.push_in(String::from("  readers: none"), nikaia_std::block::place::Block); } else { out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(", "))] 11 + nikaia_std::block::room(__nikaia_f0), "  readers: {}", __nikaia_f0), nikaia_std::block::place::Block); }
     }
     if out.is_empty() { return String::from(""); }
-    format!("{}\n", nikaia_std::block::Text::from(out.join("\n")))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(out.join("\n"))] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0)
 }
 

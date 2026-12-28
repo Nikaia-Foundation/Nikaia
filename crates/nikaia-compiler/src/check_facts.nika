@@ -1532,6 +1532,14 @@ pub struct CheckFacts {
 	/// spec, no bound names, every hole a `String` or a `str`. Compared with a
 	/// text, it is checked in place and never built.
 	pub text_formats: collections::BTreeSet[i64],
+	/// **The room each hole of an `f"…"` takes** (#4772), by the literal and
+	/// in the order written: the most bytes its value is written in, or one
+	/// of `HOLE_ROOM_TEXT`, `HOLE_ROOM_OPEN` and `HOLE_ROOM_NONE`.
+	pub format_rooms: collections::BTreeMap[i64, Vec[i64]],
+	/// **An `f"…"` whose text is only read where it stands** (#4772), by the
+	/// literal: appended to a text, or written to a file or a connection. A
+	/// short one is made on the stack.
+	pub short_formats: collections::BTreeSet[i64],
 	/// **`==` and `!=` of a text and a `text_formats` literal** (#2405), by
 	/// the operator's site: the lengths, then the parts, in place.
 	pub compared_formats: collections::BTreeSet[i64],
@@ -2553,6 +2561,8 @@ impl CheckFacts {
 			mixed_comparisons: collections::BTreeMap(),
 			path_holes: collections::BTreeMap(),
 			text_formats: collections::BTreeSet(),
+			format_rooms: collections::BTreeMap(),
+			short_formats: collections::BTreeSet(),
 			compared_formats: collections::BTreeSet(),
 			printed_bytes: collections::BTreeSet(),
 			printed_text: collections::BTreeSet(),

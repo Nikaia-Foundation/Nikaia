@@ -34,9 +34,9 @@ pub fn task_wait_kind(call: &str) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn task_span(ms: i64) -> String {
     let rest = ms % 1000;
-    let mut part = format!("{}", rest);
-    while part.as_bytes().len() < 3 { part = format!("0{}", part); }
-    format!("{}.{} s", ms / 1000, part)
+    let mut part = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rest] 20, "{}", __nikaia_f0);
+    while part.as_bytes().len() < 3 { part = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 1 + nikaia_std::block::room(__nikaia_f0), "0{}", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ms / 1000, __nikaia_f1 = part] 23 + nikaia_std::block::room(__nikaia_f1), "{}.{} s", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -50,19 +50,19 @@ pub(crate) fn task_known(tasks: &[TaskSeen], id: i64) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_lines(tasks: &[TaskSeen], task: &TaskSeen, indent: &str) -> String {
-    let at = if task.started == "" { String::from("") } else { format!(" at {}", task.started) };
-    let mut out = format!("{}task {} `{}`, started{}, {} ago\n", indent, task.id, task.function, at, task_span(task.ran_ms));
-    if task.wait.is_empty() { out = format!("{}{}  running\n", out, indent); } else { out = format!("{}{}  waits at {} in `{}` ({}) for {}\n", out, indent, task.wait, task.call, task_wait_kind(&task.call), task_span(task.waited_ms)); }
-    let deeper = format!("{}  ", indent);
-    for child in tasks.iter() { if child.parent == task.id && child.id != task.id { out = format!("{}{}", out, task_lines(tasks, child, &deeper)); } }
+    let at = if task.started == "" { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = task.started] 4 + nikaia_std::block::room(__nikaia_f0), " at {}", __nikaia_f0) };
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = indent, __nikaia_f1 = task.id, __nikaia_f2 = task.function, __nikaia_f3 = at, __nikaia_f4 = task_span(task.ran_ms)] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}task {} `{}`, started{}, {} ago\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
+    if task.wait.is_empty() { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = indent] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}  running\n", __nikaia_f0, __nikaia_f1); } else { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = indent, __nikaia_f2 = task.wait, __nikaia_f3 = task.call, __nikaia_f4 = task_wait_kind(&task.call), __nikaia_f5 = task_span(task.waited_ms)] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "{}{}  waits at {} in `{}` ({}) for {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5); }
+    let deeper = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = indent] 2 + nikaia_std::block::room(__nikaia_f0), "{}  ", __nikaia_f0);
+    for child in tasks.iter() { if child.parent == task.id && child.id != task.id { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = task_lines(tasks, child, &deeper)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1); } }
     out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn tasks_dump(tasks: &[TaskSeen], pid: i64) -> String {
-    let mut out = format!("tasks of process {}\n", pid);
-    for task in tasks.iter() { if !task_known(tasks, task.parent) { out = format!("{}{}", out, task_lines(tasks, task, "")); } }
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pid] 39, "tasks of process {}\n", __nikaia_f0);
+    for task in tasks.iter() { if !task_known(tasks, task.parent) { out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = task_lines(tasks, task, "")] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1); } }
     out
 }
 

@@ -70,7 +70,7 @@ pub fn format_of(parts: &[FPart]) -> String {
 
 pub(crate) fn a_hole_format(spec: Option<&str>) -> String {
     let held = match spec { Some(__nikaia_value) => __nikaia_value, None => return String::from("{}") };
-    format!("{{:{}}}", held)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 3 + nikaia_std::block::room(__nikaia_f0), "{{:{}}}", __nikaia_f0)
 }
 
 pub fn truncating(method: &str) -> Option<String> {
@@ -106,13 +106,13 @@ pub(crate) fn an_owned_text_name(name: &str, view: bool) -> bool {
 pub(crate) fn option_left_out(default: &str, ty: &Ty) -> String {
     if a_written_absence(default) { return String::from("None"); }
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("Some({})", option_left_out(&a_written_present(default), inner)) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option_left_out(&a_written_present(default), inner)] 6 + nikaia_std::block::room(__nikaia_f0), "Some({})", __nikaia_f0) },
         Ty::Named { name, view, .. } => {
             let view = *view;
             if default.starts_with('[') {
                 let lent = if view { "&" } else { "" };
                 let built = if name == "Array" { "" } else { "vec!" };
-                return format!("{}{}{}", lent, built, default);
+                return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lent, __nikaia_f1 = built, __nikaia_f2 = default] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
             }
             held_text(default, name, view)
         },
@@ -130,8 +130,8 @@ pub(crate) fn a_written_present(literal: &str) -> String {
 
 pub(crate) fn held_text(literal: &str, name: &str, view: bool) -> String {
     if !literal.starts_with("\"") { return nikaia_std::block::Text::from(literal.to_string()); }
-    if name == "fs::Path" { return if view { format!("std::path::Path::new({})", literal) } else { format!("std::path::PathBuf::from({})", literal) }; }
-    if an_owned_text_name(name, view) { return format!("String::from({})", literal); }
+    if name == "fs::Path" { return if view { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = literal] 22 + nikaia_std::block::room(__nikaia_f0), "std::path::Path::new({})", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = literal] 26 + nikaia_std::block::room(__nikaia_f0), "std::path::PathBuf::from({})", __nikaia_f0) }; }
+    if an_owned_text_name(name, view) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = literal] 14 + nikaia_std::block::room(__nikaia_f0), "String::from({})", __nikaia_f0); }
     nikaia_std::block::Text::from(literal.to_string())
 }
 
@@ -147,15 +147,15 @@ pub(crate) fn held_nullable(literal: &str, inner: &Ty) -> String {
     if a_written_absence(literal) { return String::from("None"); }
     let present = a_written_present(literal);
     match inner {
-        Ty::Named { name, view, .. } => { let view = *view; format!("Some({})", held_text(&present, name, view)) },
-        _ => format!("Some({})", present),
+        Ty::Named { name, view, .. } => { let view = *view; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held_text(&present, name, view)] 6 + nikaia_std::block::room(__nikaia_f0), "Some({})", __nikaia_f0) },
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = present] 6 + nikaia_std::block::room(__nikaia_f0), "Some({})", __nikaia_f0),
     }
 }
 
 pub(crate) fn plain_rust_spelling(ty: &Ty) -> String {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; plain_named(name, args, view) },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); format!("::core::option::Option<{}>", plain_rust_spelling(inner)) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plain_rust_spelling(inner)] 24 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option<{}>", __nikaia_f0) },
         _ => String::from("_"),
     }
 }
@@ -168,43 +168,43 @@ pub(crate) fn plain_named(written: &str, args: &[Ty], view: bool) -> String {
     if !args.is_empty() {
         let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         spelled.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in args.iter() { spelled.push_in(plain_rust_spelling(arg), nikaia_std::block::place::Block); }
-        inner = format!("<{}>", nikaia_std::block::Text::from(spelled.join(", ")));
+        inner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(spelled.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "<{}>", __nikaia_f0);
     }
     if view {
         if name == "str" || name == "String" { return String::from("&str"); }
         return String::from("_");
     }
     if name == "str" { return String::from("String"); }
-    format!("{}{}", name, inner)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = inner] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn format_compared_check(kind: &str, pieces: &[String]) -> String {
-    if kind == "!=" { return format!("!({})", format_compared_check("==", pieces)); }
+    if kind == "!=" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = format_compared_check("==", pieces)] 3 + nikaia_std::block::room(__nikaia_f0), "!({})", __nikaia_f0); }
     if pieces.is_empty() { return if kind == "==" { String::from("__nikaia_t.is_empty()") } else { String::from("true") }; }
-    if pieces.len() == 1 && kind != "==" { return format!("__nikaia_t.{}({})", kind, nikaia_std::block::Text::from(pieces.join(""))); }
+    if pieces.len() == 1 && kind != "==" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = nikaia_std::block::Text::from(pieces.join(""))] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "__nikaia_t.{}({})", __nikaia_f0, __nikaia_f1); }
     if kind == "ends_with" {
         let mut reversed = pieces.copy_owned();
         reversed.reverse();
-        return format!("{}.is_some()", format_stripped("__nikaia_t", &reversed, 0, "strip_suffix"));
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = format_stripped("__nikaia_t", &reversed, 0, "strip_suffix")] 10 + nikaia_std::block::room(__nikaia_f0), "{}.is_some()", __nikaia_f0);
     }
     if kind == "==" {
         let mut lengths: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        lengths.reserve_in(pieces.iter().size_hint().0, nikaia_std::block::place::Block); for piece in pieces.iter() { lengths.push_in(format!("{}.len()", piece), nikaia_std::block::place::Block); }
-        return format!("__nikaia_t.len() == {} && {}.is_some()", nikaia_std::block::Text::from(lengths.join(" + ")), format_stripped("__nikaia_t", pieces, 0, "strip_prefix"));
+        lengths.reserve_in(pieces.iter().size_hint().0, nikaia_std::block::place::Block); for piece in pieces.iter() { lengths.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = piece] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0), nikaia_std::block::place::Block); }
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(lengths.join(" + ")), __nikaia_f1 = format_stripped("__nikaia_t", pieces, 0, "strip_prefix")] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "__nikaia_t.len() == {} && {}.is_some()", __nikaia_f0, __nikaia_f1);
     }
     if kind == "contains" {
         let first = nikaia_std::index::or(pieces.first(), || "");
-        let after = format_stripped(&format!("__nikaia_rest[__nikaia_i + {}.len()..]", first), pieces, 1, "strip_prefix");
-        return format!("{{ let mut __nikaia_rest: &str = __nikaia_t; loop {{ match __nikaia_rest.find({}) {{ Some(__nikaia_i) => {{ if {}.is_some() {{ break true; }} match __nikaia_rest[__nikaia_i..].chars().next() {{ Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, }} }}, None => break false, }} }} }}", first, after);
+        let after = format_stripped(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first] 36 + nikaia_std::block::room(__nikaia_f0), "__nikaia_rest[__nikaia_i + {}.len()..]", __nikaia_f0), pieces, 1, "strip_prefix");
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = after] 325 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{ let mut __nikaia_rest: &str = __nikaia_t; loop {{ match __nikaia_rest.find({}) {{ Some(__nikaia_i) => {{ if {}.is_some() {{ break true; }} match __nikaia_rest[__nikaia_i..].chars().next() {{ Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, }} }}, None => break false, }} }} }}", __nikaia_f0, __nikaia_f1);
     }
-    format!("{}.is_some()", format_stripped("__nikaia_t", pieces, 0, "strip_prefix"))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = format_stripped("__nikaia_t", pieces, 0, "strip_prefix")] 10 + nikaia_std::block::room(__nikaia_f0), "{}.is_some()", __nikaia_f0)
 }
 
 pub(crate) fn format_stripped(base: &str, pieces: &[String], from: i64, method: &str) -> String {
     let mut chain: String = String::from("");
     let mut i: i64 = 0;
     for piece in pieces.iter() {
-        if i == from { chain = format!("{}.{}({})", base, method, piece); } else if i > from { { use ::core::fmt::Write as _; let _ = chain.write_fmt(format_args!(".and_then(|__nikaia_r| __nikaia_r.{}({}))", method, piece)); }; }
+        if i == from { chain = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base, __nikaia_f1 = method, __nikaia_f2 = piece] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}.{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2); } else if i > from { { use ::core::fmt::Write as _; let _ = chain.write_fmt(format_args!(".and_then(|__nikaia_r| __nikaia_r.{}({}))", method, piece)); }; }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     chain

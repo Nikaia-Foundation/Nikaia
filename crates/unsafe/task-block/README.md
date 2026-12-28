@@ -60,7 +60,10 @@ push(&mut xs, 7);                   // a full block ends the task, here
   order and printing are the slice's and the `str`'s, so a map keyed by them
   keeps `Vec`'s and `String`'s order. `text::{to_uppercase, to_lowercase,
   replace, replacen, repeat, join, format}` build the allocating text
-  methods' result where the handle says, with no `String` between.
+  methods' result where the handle says, with no `String` between; `format`
+  writes up to 128 bytes on the stack first (`Formatted`), so its text is one
+  allocation of the exact size, and `format_sized` reserves what the caller
+  worked out ahead.
 * **Toward Rust they cross as they are** (D8): `From`/`Into` between `List`
   and `Vec`, `Text` and `String` hand over the same memory where it is
   outside the running task's block; only a value in the block is copied
@@ -122,6 +125,7 @@ push(&mut xs, 7);                   // a full block ends the task, here
 | `Text::as_str`, `as_mut_str` | `str::from_utf8_unchecked` | every append is a whole `str` (or a `char` encoded as one), and `make_ascii_lowercase` changes only ASCII bytes; a `&mut str` can only be changed into UTF-8, and `insert_str`, `remove`, `truncate`, `pop` and `split_off` cut only at character boundaries |
 | `From<Text> for String` | `String::from_utf8_unchecked` | the bytes are the text's, UTF-8 |
 | `Text::bytes_of` | `&T` → `&Text` | the cast is made only where `T`'s `TypeId` is `Text`'s (`text_key::same`), and `Text` has no lifetime parameter, so equal ids mean the same type; a thin pointer cast keeps the address. The std map hashes a key's bytes through it, the same bytes a query of text is hashed by |
+| `Formatted` (`text::format`, a text only read) | `ptr::copy_nonoverlapping` into, and `slice::from_raw_parts` and `str::from_utf8_unchecked` over, the first `len` bytes of a `[MaybeUninit<u8>; 128]` | `write_str` copies a whole `str` only where `128 - len` holds it, from a borrow that cannot lie in the array lent `mut`, and raises `len` by its length: the first `len` bytes are always written and whole `str`s. A longer text goes to a `Text`, and the array is not read again |
 | `impl Send`, `Sync for Boxed<T>` | a box's raw pointer crosses threads | a `Boxed<T>` owns its `T` alone, as a `Box<T>` does; a placed box crosses to no other task (D9), an outside one is the global allocator's, which any thread frees; a shared box hands out only `&T` |
 | `Boxed::at` | `ptr.write(value)` | fresh memory with `T`'s layout from the place's `allocate`, written once |
 | `Boxed::into_inner`, `Drop for Boxed` | `ptr.read()` or `drop_in_place`, then `free` | the value was written at construction; it is read or dropped once (`into_inner` takes the box into `ManuallyDrop`), and the memory freed once after |

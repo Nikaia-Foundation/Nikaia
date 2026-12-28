@@ -30,14 +30,14 @@ impl CheckState {
             MatchPattern::Tuple { path, parts } => {
                 for index in 0..parts.len() as i64 {
                     let part = unsafe { nikaia_std::proven::read(&parts, (index) as usize) };
-                    if !self.boxed_part(world, path, index) || binds_a_part(part) { self.a_pattern_inside_a_box_at(world, part, span, &at); } else { self.a_boxed_part_looked_into(world, path, &format!("part {}", index), part, span, &at); }
+                    if !self.boxed_part(world, path, index) || binds_a_part(part) { self.a_pattern_inside_a_box_at(world, part, span, &at); } else { self.a_boxed_part_looked_into(world, path, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index] 25, "part {}", __nikaia_f0), part, span, &at); }
                 }
             },
             MatchPattern::Named { path, fields, .. } => {
                 for field in fields.iter() {
                     if !self.boxed_field(world, path, field.name) || binds_a_part(&field.pat) { self.a_pattern_inside_a_box_at(world, &field.pat, span, &at); } else {
                         let name = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());
-                        self.a_boxed_part_looked_into(world, path, &format!("field `{}`", name), &field.pat, span, &at);
+                        self.a_boxed_part_looked_into(world, path, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 8 + nikaia_std::block::room(__nikaia_f0), "field `{}`", __nikaia_f0), &field.pat, span, &at);
                     }
                 }
             },
@@ -64,7 +64,7 @@ impl CheckState {
             written.push_in(nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()), nikaia_std::block::place::Block);
         }
         let owner = nikaia_std::block::Text::from(written.join("::"));
-        self.findings.push(check_refusal("NK1193", span, format!("This pattern looks inside {} of `{}`, which holds its own type, {}, and patterns can't look that far yet.", what, owner, why), vec![String::from("A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top.")], Some(String::from("Bind the part to a name here, and `match` on that name inside the arm."))));
+        self.findings.push(check_refusal("NK1193", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = owner, __nikaia_f2 = why] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This pattern looks inside {} of `{}`, which holds its own type, {}, and patterns can't look that far yet.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top.")], Some(String::from("Bind the part to a name here, and `match` on that name inside the arm."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -264,7 +264,7 @@ impl CheckState {
             }
         }
         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&variant)) { missing.push_in(format!("{}::{}", name, variant), nikaia_std::block::place::Block); } }
+        for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&variant)) { missing.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } }
         if !missing.is_empty() {
             let text = nikaia_std::block::Text::from(missing.join("`, `"));
             self.a_case_is_missing(&text, span);
@@ -309,7 +309,7 @@ impl CheckState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || collections::BTreeSet::new().into());
-            for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&(format!("{}::{}", name, variant)))) { missing.push_in(format!("{}::{}", name, variant), nikaia_std::block::place::Block); } }
+            for variant in variants.iter() { if !named.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { missing.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } }
         }
         if !missing.is_empty() {
             let text = nikaia_std::block::Text::from(missing.join("`, `"));
@@ -335,7 +335,7 @@ pub(crate) fn check_boxes_qualified(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 pub(crate) fn check_boxes_path(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], out: &mut collections::BTreeSet<String>) {
     let n = path.len() as i64;
     if n == 1 { out.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string())); } else if n >= 2 {
-        out.insert(format!("{}::{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) })));
+        out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 2)) as usize) }), __nikaia_f1 = world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(n, 1)) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
         let mut whole: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         whole.reserve_in(path.iter().size_hint().0, nikaia_std::block::place::Block); for symbol in path.iter() {
             let symbol = *symbol;

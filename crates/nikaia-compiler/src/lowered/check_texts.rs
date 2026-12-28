@@ -21,14 +21,14 @@ pub(crate) fn check_byte_literal(written: &str) -> String {
     for b in text.bytes() { if byte < 0 { byte = b as i64; } }
     if byte < 0 { byte = 0; }
     let c = (u8::try_from(byte).unwrap_or_else(|_| panic!("the value does not fit in an `u8`"))) as scalar;
-    if byte == 92 || byte == 39 { return format!("b'\\{}'", c); }
-    if byte >= 32 && byte <= 126 { return format!("b'{}'", c); }
+    if byte == 92 || byte == 39 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 9, "b'\\{}'", __nikaia_f0); }
+    if byte >= 32 && byte <= 126 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 7, "b'{}'", __nikaia_f0); }
     let digits = "0123456789abcdef";
     let high = byte / 16;
     let low = byte % 16;
     let h = *(&digits.as_bytes()[nikaia_std::index::at(high)]) as scalar;
     let l = *(&digits.as_bytes()[nikaia_std::index::at(low)]) as scalar;
-    format!("b'\\x{}{}'", h, l)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = h, __nikaia_f1 = l] 14, "b'\\x{}{}'", __nikaia_f0, __nikaia_f1)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -205,7 +205,7 @@ impl CheckState {
                         }, || (2, Span { start: 0u32, end: 0u32 }.into()));
                         let length = wide.0;
                         let note = "A `'…'` is a `u8` only where it is one ASCII character or a `'\\xNN'` (Part I 2.6); in UTF-8 any other scalar is two to four bytes.";
-                        self.findings.push(check_refusal("NK1212", &wide.1, format!("`'{}'` is a scalar of {} bytes, and a `u8` is one.", written, length), vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Its bytes are a text literal's: `\"{}\".bytes`; where one character is meant, ask for a `scalar`.", written))));
+                        self.findings.push(check_refusal("NK1212", &wide.1, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = length] 66 + nikaia_std::block::room(__nikaia_f0), "`'{}'` is a scalar of {} bytes, and a `u8` is one.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 95 + nikaia_std::block::room(__nikaia_f0), "Its bytes are a text literal's: `\"{}\".bytes`; where one character is meant, ask for a `scalar`.", __nikaia_f0))));
                     }
                     return Some(Ty::Named { name: String::from("u8"), args: vec![], view: false });
                 }
@@ -569,9 +569,9 @@ pub(crate) fn check_texts_a_byte_as_a_scalar(written: &str, name: Option<&str>, 
     let value = nikaia_std::index::or(a_high_byte(written), || 128);
     let hex = hex_of(value);
     let note = "Above `\\x7F` a `'\\xNN'` names a byte, which is a `u8` and no `scalar`: the scalar of that number is another character, two bytes in UTF-8 (Part I 2.6).";
-    let mut annotated = format!("`let b: u8 = '{}'`", written);
-    if name.is_some() { annotated = format!("`let {}: u8 = '{}'`", nikaia_std::index::or(name, || ""), written); }
-    check_refusal("NK1212", span, format!("`'{}'` is the byte {}, and it is used as a `scalar`.", written, value), vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("For the scalar U+00{}, write `'\\u{{{}}}'`; for the byte, declare it a `u8`: {}.", nikaia_std::block::Text::from(hex.to_uppercase()), hex, annotated)))
+    let mut annotated = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 16 + nikaia_std::block::room(__nikaia_f0), "`let b: u8 = '{}'`", __nikaia_f0);
+    if name.is_some() { annotated = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(name, || ""), __nikaia_f1 = written] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`let {}: u8 = '{}'`", __nikaia_f0, __nikaia_f1); }
+    check_refusal("NK1212", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = value] 68 + nikaia_std::block::room(__nikaia_f0), "`'{}'` is the byte {}, and it is used as a `scalar`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(hex.to_uppercase()), __nikaia_f1 = hex, __nikaia_f2 = annotated] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "For the scalar U+00{}, write `'\\u{{{}}}'`; for the byte, declare it a `u8`: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)))
 }
 
 impl CheckState {
@@ -597,7 +597,7 @@ impl CheckState {
                     later = scalar_at;
                 }
                 let note = "A `'…'` takes its type from how it's used, `u8` or `scalar`, and these uses want both.";
-                self.findings.push(check_refusal("NK1200", &later, format!("You're using `{}` as {} `{}` and here as {} `{}`.", open.name, an_or_a(&first), first, an_or_a(&second), second), vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Declare its type, `let {}: u8 = '{}'`, and convert with `as` where the other one is needed.", open.name, open.written))));
+                self.findings.push(check_refusal("NK1200", &later, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = open.name, __nikaia_f1 = an_or_a(&first), __nikaia_f2 = first, __nikaia_f3 = an_or_a(&second), __nikaia_f4 = second] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "You're using `{}` as {} `{}` and here as {} `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = open.name, __nikaia_f1 = open.written] 87 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare its type, `let {}: u8 = '{}'`, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1))));
             } else if first_byte.is_some() { self.facts.byte_literals.insert(open.literal); } else if a_high_byte(&open.written).is_some() { self.findings.push(check_texts_a_byte_as_a_scalar(&open.written, Some(&nikaia_std::block::Text::from(open.name.to_string())), &open.at)); }
         }
         self.flow.open_chars.clear();

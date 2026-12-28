@@ -225,7 +225,7 @@ pub(crate) fn kept_result_spelling(ty: &Ty) -> Option<String> {
         Ty::Nullable(inner) => {
             let inner = nikaia_std::boxed::open(inner);
             let name = match integer_named(inner) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(format!("::core::option::Option<{}>", name))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 24 + nikaia_std::block::room(__nikaia_f0), "::core::option::Option<{}>", __nikaia_f0))
         },
         _ => integer_named(ty),
     }
@@ -393,18 +393,18 @@ impl CheckState {
         let name = &local.name;
         let shown = local.ty.owned().shown();
         let mut what = String::from("a `mut` parameter");
-        let mut whose = format!("`mut {}` is passed as `ref mut`, so the caller's `{}` is changed in place and stays the caller's.", name, shown);
-        let mut help = format!("Make a copy before and use the copy inside: `let copy = {}.clone()`. Or, if the function is meant to use up its value, take `keep {}` and change a local of its own: `let mut own = {}`.", name, name, name);
+        let mut whose = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`mut {}` is passed as `ref mut`, so the caller's `{}` is changed in place and stays the caller's.", __nikaia_f0, __nikaia_f1);
+        let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 178 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Make a copy before and use the copy inside: `let copy = {}.clone()`. Or, if the function is meant to use up its value, take `keep {}` and change a local of its own: `let mut own = {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         if name == "self" {
             what = String::from("it");
-            whose = format!("`self` and `mut self` borrow the value, a `{}` that stays the caller's.", shown);
+            whose = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 69 + nikaia_std::block::room(__nikaia_f0), "`self` and `mut self` borrow the value, a `{}` that stays the caller's.", __nikaia_f0);
             help = String::from("Make a copy before and use the copy inside: `let copy = self.clone()`. Or take `keep self` if the method is meant to use up its value.");
         } else if local.view_of != "" {
-            what = format!("an element of `{}`", local.view_of);
-            whose = format!("`{}` is the element of `{}` itself, a `{}` that is changed in place and stays in `{}`.", name, local.view_of, shown, local.view_of);
-            help = format!("Make a copy before and use the copy inside: `let copy = {}.clone()`.", name);
+            what = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local.view_of] 16 + nikaia_std::block::room(__nikaia_f0), "an element of `{}`", __nikaia_f0);
+            whose = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = local.view_of, __nikaia_f2 = shown, __nikaia_f3 = local.view_of] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is the element of `{}` itself, a `{}` that is changed in place and stays in `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
+            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 66 + nikaia_std::block::room(__nikaia_f0), "Make a copy before and use the copy inside: `let copy = {}.clone()`.", __nikaia_f0);
         }
-        self.findings.push(check_refusal("NK1131", span, format!("You can't give `{}` to {} here: {} is only borrowed.", name, who, what), vec![format!("{} A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).", whose)], Some(help)));
+        self.findings.push(check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = who, __nikaia_f2 = what] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You can't give `{}` to {} here: {} is only borrowed.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whose] 133 + nikaia_std::block::room(__nikaia_f0), "{} A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).", __nikaia_f0)], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -474,9 +474,9 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_kept_lambda_changes_a_capture(&mut self, name: &str, span: &Span) {
-        let message = format!("This lambda is kept for later, so it takes its own copy of `{}`; a change it makes never reaches `{}` here.", name, name);
+        let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 103 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This lambda is kept for later, so it takes its own copy of `{}`; a change it makes never reaches `{}` here.", __nikaia_f0, __nikaia_f1);
         let note = nikaia_std::block::Text::from("A function value in a field, a `let`, a result, an element or a `keep` parameter is kept, and a kept lambda moves what it captures (Part I 5.4 C). Only a lambda run in place changes the binding itself (ADR-views-v5 D17).");
-        let help = format!("Hand the value back instead: take `{}` as a parameter and return what it becomes (`fn(v, {}) {{ {} + v }}`), or keep `{}` in a `Shared` value both sides reach.", name, name, name, name);
+        let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name, __nikaia_f3 = name] 149 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Hand the value back instead: take `{}` as a parameter and return what it becomes (`fn(v, {}) {{ {} + v }}`), or keep `{}` in a `Shared` value both sides reach.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
         self.findings.push(check_refusal("NK2101", span, message, vec![note], Some(help)));
     }
 }
@@ -499,7 +499,7 @@ impl CheckState {
             let found = self.binding(name);
             if found.is_some() {
                 let local = match found { Some(__nikaia_value) => __nikaia_value, None => return };
-                if local.written_mut { self.findings.push(check_refusal("NK1229", span, format!("This child captures `{}`, which is `mut`, so its next attempt would not start fresh.", name), vec![String::from("A supervisor calls a child's function again for every attempt (Part II 12.8). What one attempt changed in a captured `mut` binding would still be there.")], Some(format!("Build `{}` inside the child's function, or take `{}.clone()` there.", name, name)))); }
+                if local.written_mut { self.findings.push(check_refusal("NK1229", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 82 + nikaia_std::block::room(__nikaia_f0), "This child captures `{}`, which is `mut`, so its next attempt would not start fresh.", __nikaia_f0), vec![String::from("A supervisor calls a child's function again for every attempt (Part II 12.8). What one attempt changed in a captured `mut` binding would still be there.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Build `{}` inside the child's function, or take `{}.clone()` there.", __nikaia_f0, __nikaia_f1)))); }
             }
         }
     }
@@ -540,7 +540,7 @@ impl CheckState {
         }
         let ty = if kept { view_of_type(&a_string_type()) } else { ty.clone() };
         if lambda_a_text_view(&ty) && self.text_literal(world, &a_string_type(), value, true).is_none() {
-            self.findings.push(check_refusal("NK1104", at, spoken_in(&format!("This lambda returns `{}`, but `{}` returns text of its own.", ty.text(), wanted), &ty, None), vec![String::from("A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.")], Some(String::from("Hand back a copy with `.clone()`."))));
+            self.findings.push(check_refusal("NK1104", at, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty.text(), __nikaia_f1 = wanted] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This lambda returns `{}`, but `{}` returns text of its own.", __nikaia_f0, __nikaia_f1), &ty, None), vec![String::from("A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.")], Some(String::from("Hand back a copy with `.clone()`."))));
             return;
         }
         let name: String = match value {
@@ -550,7 +550,7 @@ impl CheckState {
         if own.contains(nikaia_std::index::as_text(&name)) || lambda_binds(world, body, &name) { return; }
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
         if local.ty != a_string_type() { return; } ::core::mem::drop(local);
-        self.findings.push(check_refusal("NK1104", at, format!("This lambda returns `{}`, which it captures, but `{}` returns text of its own.", name, wanted), vec![String::from("A lambda may run more than once, so what it captures stays with it and is not given away.")], Some(format!("Hand back a copy with `{}.clone()`.", name))));
+        self.findings.push(check_refusal("NK1104", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This lambda returns `{}`, which it captures, but `{}` returns text of its own.", __nikaia_f0, __nikaia_f1), vec![String::from("A lambda may run more than once, so what it captures stays with it and is not given away.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 33 + nikaia_std::block::room(__nikaia_f0), "Hand back a copy with `{}.clone()`.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -580,7 +580,7 @@ impl CheckState {
         if a_text_literal_expr(value) { found = a_string_type(); }
         if text_wanted && (found == a_string_type() || lambda_a_text_view(&found)) { return; }
         found = nikaia_std::index::or(number_where_no_number_is(result, value), || found.into());
-        self.expect_type(world, &found, result, at, "returns", &mut |was, want| { format!("This lambda returns `{}`, but `{}` returns `{}`.", was, wanted, want) });
+        self.expect_type(world, &found, result, at, "returns", &mut |was, want| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = wanted, __nikaia_f2 = want] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This lambda returns `{}`, but `{}` returns `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
     }
 }
 
@@ -886,7 +886,7 @@ pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
 pub(crate) fn made_view_said(ty: &Ty) -> String {
     match ty {
         Ty::Seq { .. } => String::from("This lambda returns a walk (`Seq`): it points into a value the lambda made itself."),
-        _ => spoken_in(&format!("This lambda returns `{}`: it points into a value the lambda made itself.", ty.text()), ty, None),
+        _ => spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty.text()] 70 + nikaia_std::block::room(__nikaia_f0), "This lambda returns `{}`: it points into a value the lambda made itself.", __nikaia_f0), ty, None),
     }
 }
 

@@ -178,7 +178,7 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         joined.push_str(what);
         joined.push_str("\n");
     }
-    let mut out: String = format!("proofs: {},\nproved: &[\n", rust_string(&joined));
+    let mut out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_string(&joined)] 23 + nikaia_std::block::room(__nikaia_f0), "proofs: {},\nproved: &[\n", __nikaia_f0);
     out.push_str(&rows);
     out.push_str("],\n");
     out
