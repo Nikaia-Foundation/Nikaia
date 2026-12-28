@@ -449,6 +449,8 @@ and the refusal says at each site which variant was meant.
 
 ### D34 — `process::exit(code)` throws `process::Exit(code)`.
 
+*Superseded by [ADR-exit-v1](adr-exit-v1.md) D2: `exit` is no error. Not built yet.*
+
 [ADR-345](adr-345.md) D3's error, written short.
 
 ### A variant whose values the arm does not read

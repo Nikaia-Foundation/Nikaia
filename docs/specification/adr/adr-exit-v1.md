@@ -12,7 +12,7 @@ do (#6004)
 [ADR-345](adr-345.md) (D4 is D8 and D10 here; D1, D2, D3, D5 replaced by D1,
 D2, D5). Both stay in place until this is built (section 6)
 **Changes:** the `?` of [ADR-async-v7](adr-async-v7.md) D35; what is said of a
-*fatal* error in [ADR-346](adr-346.md) D5, D6, D7, [ADR-347](adr-347.md) D4,
+*fatal* error in [ADR-346](adr-346.md) D5, D6, D7, [ADR-patterns-v1](adr-patterns-v1.md) D34,
 [ADR-351](adr-351.md) D5, D6, [ADR-357](adr-357.md) D1,
 [ADR-catch-1](adr-catch-1.md) and [ADR-never-v1](adr-never-v1.md) D8
 **Related:** [ADR-297](adr-297.md) D5, D8 (the drain, `cleanup-deadline`);
