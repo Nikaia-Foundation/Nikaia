@@ -276,10 +276,11 @@ macro_rules! __nikaia_short_format {
     }};
 }
 
-/// The bytes of a text hole of an `f"…"` ([`__nikaia_sized_format`]).
+/// The bytes of a text hole of an `f"…"` ([`__nikaia_sized_format`]). Taken as
+/// `&str`, so that a text a lambda holds shared is read through its handle.
 #[inline(always)]
-pub fn room(text: &(impl AsRef<str> + ?Sized)) -> usize {
-    text.as_ref().len()
+pub fn room(text: &str) -> usize {
+    text.len()
 }
 
 /// **An `f"…"` appended is written into the text it goes to** (#4772):

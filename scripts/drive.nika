@@ -2082,7 +2082,12 @@ fn drive_queue_regenerate(
 				"git",
 				["rev-parse", drive_operand(tips[k - 1].clone()) + f"^{{tree}}"],
 			).run().stdout.trim().clone())
-			let exe = drive_tree_exe(lane_tree)
+			// With the batch's declarations: a lane's own do not know what another
+			// lane of the batch declared (#5253, package 28.12-8).
+			let declared = drive_tree_with_staged(lane_tree, "crates/nikaia-std/std.contracts")
+			let mut exe: String = ""
+			if declared != "" && declared != lane_tree { exe = drive_tree_exe(declared) }
+			if exe == "" { exe = drive_tree_exe(lane_tree) }
 			times.push(f"{start}'s build {drive_now() - at}s")
 			if exe == "" {
 				whys.push(f"{start}: its compiler did not build")
@@ -6404,6 +6409,20 @@ fn drive_tree_exe(tree: String) -> String throws {
 	// The `crates/` tree the binary was built from, for drive_proved_start;
 	// gone while a build runs, so a failed one is never taken for the tree.
 	let stamp = f"{target}/fast/nikaia.crates"
+	// Cargo names a crate by its path in the workspace and judges it by file
+	// times, so a library another checkout built into this target directory is
+	// newer than the sources here and taken as fresh (package 28.12-7: a
+	// `task-block` without the names `nikaia-std` imports). `nikaia.d` names the
+	// sources of the last build: when they are another checkout's, the ones here
+	// get a new time, so cargo compiles all of them.
+	let foreign = "{ for (i = 2; i <= NF; i++) if ($i ~ /\\/(crates|packages)\\// && index($i, w \"/crates/\") != 1 && index($i, w \"/packages/\") != 1) f = 1 } END { exit !f }"
+	process::command(
+		"sh",
+		[
+			"-c",
+			f"awk -v w='{want}' '{foreign}' '{target}/fast/nikaia.d' 2>/dev/null && find '{want}/crates' '{want}/packages' -name '*.rs' -exec touch '{{}}' +",
+		],
+	).run()
 	process::command("rm", ["-f", stamp.clone()]).run()
 	// The tree's own manifest, never a Cargo.toml above it: a worktree under
 	// a checkout would otherwise build that checkout (red run 49649507306).
