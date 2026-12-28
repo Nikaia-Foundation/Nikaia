@@ -477,6 +477,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let read = check_core_field(state, world, host, expr, false, base, name, span);
             if other_part.0 >= 0 { state.flow.empty_lists.insert(other_part.0, other_part.1.clone()); }
             check_core_expr_kept_copy(state, world, expr, &read);
+            if state.flow.owned_place_reads.contains(&node_key(check_peeled(base))) && !read.is_a_view() { state.flow.owned_place_reads.insert(node_key(expr)); }
             read
         },
         Expr::SafeField { base, name, .. } => {

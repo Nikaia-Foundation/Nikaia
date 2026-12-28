@@ -4470,6 +4470,9 @@ fn check_core_stmt_let[H: CheckHost](
 		&& check_core_call_on_an_own_let(state, world, value, local) {
 		state.flow.own_names.insert(id)
 	}
+	if check_core_flow_a_reference_below(state, world, value) {
+		state.flow.reference_names.insert(id)
+	}
 	if !check_core_stmt_handed_out(state, world, value) {
 		state.a_name_kept_to_its_end(world, span.start as i64, local)
 	}
