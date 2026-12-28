@@ -1,0 +1,60 @@
+// A list of views filled by `extend` or `push` out of a value still reads that
+// value: a value that itself holds views is not ended while the list is read,
+// even when what it views is handed on afterwards (#5717).
+
+struct Row { name: String, size: i64 }
+
+struct Picked { rows: Vec[ref Row], notes: Vec[Row] }
+
+fn rows(first: i64) -> Vec[Row] {
+	let mut rows = Vec()
+	for at in 0..<3 {
+		rows.push(Row { name: f"row {first + at}", size: first + at })
+	}
+	return rows
+}
+
+fn picked(rows: ref Vec[Row]) -> Picked {
+	let mut some: Vec[ref Row] = Vec()
+	let mut notes: Vec[Row] = Vec()
+	for row in rows {
+		some.push(row)
+		notes.push(Row { name: f"note {row.size}", size: row.size })
+	}
+	return Picked { rows: some, notes }
+}
+
+fn count(rows: Vec[Row]) -> i64 {
+	return rows.len()
+}
+
+fn extended() -> String {
+	let made = rows(1)
+	let held = picked(made)
+	let mut all: Vec[ref Row] = Vec()
+	all.extend(held.notes.iter())
+	let mut text = ""
+	for one in all {
+		text += f"[{one.name}]"
+	}
+	return f"{text} {count(made)}"
+}
+
+fn pushed() -> String {
+	let made = rows(4)
+	let held = picked(made)
+	let mut all: Vec[ref Row] = Vec()
+	for note in held.notes {
+		all.push(note)
+	}
+	let mut text = ""
+	for one in all {
+		text += f"[{one.name}]"
+	}
+	return f"{text} {count(made)}"
+}
+
+fn main() throws {
+	println(extended())
+	println(pushed())
+}
