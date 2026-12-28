@@ -1990,7 +1990,7 @@ impl EmitState {
 		// unwritten.
 		// **One declared `ref Array[T]?` is the option of a run** (#4201), lent
 		// inside it (`emit_stmt_let`).
-		if self.facts.lent_lets.contains(at)
+		if self.let_is_lent(walk, at)
 			&& !written.starts_with("&")
 			&& !self.emit_stmt_a_run_option(world, own) {
 			if self.facts.nullable_sites.get(at) != null {
@@ -2131,7 +2131,7 @@ impl EmitState {
 			let (before, after) = emit_around(self.facts.nullable_sites.get(at))
 			out.push(before)
 			// **Out of a place, the tuple is lent** (#465).
-			if mut_word == "" && self.facts.lent_lets.contains(at) {
+			if mut_word == "" && self.let_is_lent(walk, at) {
 				out.push("&")
 			}
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
@@ -2521,11 +2521,11 @@ impl EmitState {
 		// it is given.
 		// **An owned `T?` under a `ref Array[T]?` is opened** (#4201), as an
 		// argument of that type is.
-		let run_option = before == "" && self.facts.lent_lets.contains(at) && match ty {
+		let run_option = before == "" && self.let_is_lent(walk, at) && match ty {
 			null => false,
 			written => self.emit_stmt_a_run_option(world, written),
 		}
-		if self.facts.lent_lets.contains(at) {
+		if self.let_is_lent(walk, at) {
 			out.push(if run_option { "(&" } else { "&" })
 		}
 		// **A `let` whose annotation is a number and whose value is a `for`
@@ -2564,7 +2564,7 @@ impl EmitState {
 		// **A handle bound again is duplicated** where its name is read
 		// afterwards (Part I 6.2, ADR-312 D1, D2, #1212).
 		if bound != "_"
-			&& !self.facts.lent_lets.contains(at)
+			&& !self.let_is_lent(walk, at)
 			&& self.facts.stored_handles.contains(node_key(value)) {
 			out.push(".clone()")
 		}

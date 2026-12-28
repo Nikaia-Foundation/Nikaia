@@ -448,7 +448,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         if walker.ends_with("::functions") {
             said = format!("This happened while going through `{}` for `{}`, at the function `{}`.", walker, one_type, field.name);
             if inner != "" { said = format!("This happened while going through `{}` for `{}`, at the function `{}` and its parameter `{}`.", walker, one_type, field.name, inner); }
-        }
+        } ::core::mem::drop(field);
         let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut next = before;
         while next < state.findings.len() as i64 {
@@ -459,10 +459,10 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
                 fresh.push_in(found, nikaia_std::block::place::Block);
             }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
-        }
+        } ::core::mem::drop(places);
         state.findings.truncate(nikaia_std::count::of(before));
         for found in fresh.iter() { state.findings.push(found.clone()); }
-    } ::core::mem::drop(handed); ::core::mem::drop(turns);
+    } ::core::mem::drop(handed); ::core::mem::drop(turns); ::core::mem::drop(waiting);
     state.flow.fn_copy = outer_copy;
 }
 

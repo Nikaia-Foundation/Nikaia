@@ -1049,7 +1049,7 @@ impl EmitState {
         let own = match ty { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         let mut written = self.emit_core_ty_counted(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), own, &EmitLifetimes::Elided, &count);
         if emit_text(world, own.name) == "Vec" && own.generics.len() == 1 && !own.is_nullable && !own.is_slice { written = a_list_read_as_a_slice(written); }
-        if self.facts.lent_lets.contains(&at) && !written.starts_with('&') && !self.emit_stmt_a_run_option(world, own) {
+        if self.let_is_lent(&walk, at) && !written.starts_with('&') && !self.emit_stmt_a_run_option(world, own) {
             if self.facts.nullable_sites.get(&at).is_some() { return String::from(""); }
             written = format!("&{}", written);
         }
@@ -1125,7 +1125,7 @@ impl EmitState {
             out.push(&format!("let {}{} = ", pattern, annotation));
             let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
             out.push(&before);
-            if mut_word == "" && self.facts.lent_lets.contains(&at) { out.push("&"); }
+            if mut_word == "" && self.let_is_lent(&walk, at) { out.push("&"); }
             self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
             out.push(&after);
             out.push(";");
@@ -1349,11 +1349,11 @@ impl EmitState {
             out.push(";");
             return Ok(());
         }
-        let run_option = before == "" && self.facts.lent_lets.contains(&at) && match ty {
+        let run_option = before == "" && self.let_is_lent(&walk, at) && match ty {
             None => false,
             Some(written) => self.emit_stmt_a_run_option(world, written),
         };
-        if self.facts.lent_lets.contains(&at) { out.push(&if run_option { String::from("(&") } else { String::from("&") }); }
+        if self.let_is_lent(&walk, at) { out.push(&if run_option { String::from("(&") } else { String::from("&") }); }
         let viewed = match value {
             Expr::Variable(name, _) => { let name = *name; self.facts.viewed_numbers.contains(&(flow.statement, emit_text(world, name))) },
             _ => false,
@@ -1370,7 +1370,7 @@ impl EmitState {
             Some(written) => world.words.resolve(written.name) == "String" && !written.is_view && !written.either && !written.is_nullable && written.generics.is_empty(),
         };
         if declared_text && self.ledger_either_result(world, value) { out.push(".into()"); }
-        if bound != "_" && !self.facts.lent_lets.contains(&at) && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
+        if bound != "_" && !self.let_is_lent(&walk, at) && self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
         out.push(&after);
         out.push(";");
         Ok(())

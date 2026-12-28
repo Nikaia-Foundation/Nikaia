@@ -119,7 +119,7 @@ impl CheckState {
 			)
 		}
 		let at = span.start as i64
-		let lent = self.facts.lent_lets.contains(at)
+		let lent = check_core_let_is_lent(self, at)
 			|| self.a_tuple_over_a_lent_name(world, value)
 			|| self.a_tuple_got_past_a_jump(world, value)
 		let own = !lent && check_core_call_on_all_made_here(self, world, value)

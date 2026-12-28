@@ -3939,7 +3939,7 @@ impl EmitState {
 			Expr::Variable(v, _) => emit_text(world, v),
 			else => return false,
 		}
-		if self.facts.path_holes.contains_key(node_key(args[0]))
+		if !self.path_names(walk, node_key(args[0])).is_empty()
 			|| emit_mentions(world, args[0], local) {
 			return false
 		}
