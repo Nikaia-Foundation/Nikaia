@@ -1,0 +1,2 @@
+Fact: Core | `scripts/warnings.nika -- PATHS` with a compiler `.nika` among the paths ran past the 120 s foreground limit (2026-12-28, 7be3e6994c), so start it in the background.
+Fact: Tests and the gate | A test that builds one project twice and then runs `target/nikaia/bin/<name>` can pass on the first build's program; remove `target/nikaia/bin` and change the source between the builds (2026-12-28, ed318295).
