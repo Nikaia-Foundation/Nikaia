@@ -253,8 +253,7 @@ impl Codegen {
 
     /// One line per key, in key order, so the same table renders the same way
     /// however it was read.
-    #[doc(hidden)]
-    pub fn render(&self) -> String {
+    fn render(&self) -> String {
         nikaia_compiler::sysroot_package::sysroot_package_render(&self.table)
     }
 }
@@ -440,8 +439,7 @@ pub fn lower_compiler_at(dir: &Path, build: crate::emit::Build) -> Result<Packag
 /// with [`crate::manifest::Manifest`] as a project's: the one source of what
 /// the package is. A directory with no manifest says nothing.
 #[derive(Debug, Default)]
-#[doc(hidden)]
-pub struct ToolsManifest {
+struct ToolsManifest {
     /// The manifest read, where there is one: a key of the package.
     path: Option<PathBuf>,
     /// The packages it depends on (#1163), by the name its files `use`, with
@@ -1031,8 +1029,7 @@ fn recursion_package(
 /// is its own (D23): read for its files, and not written, so `writes` is
 /// `false` for it and a file of it the cache answers needs no record of
 /// what it asked.
-#[doc(hidden)]
-pub fn lower_package(
+fn lower_package(
     paths: &[PathBuf],
     manifest: &ToolsManifest,
     build: crate::emit::Build,
@@ -2145,10 +2142,9 @@ pub fn walk_std(sysroot: &Sysroot, folder: &str) -> Result<()> {
 /// `lower-std/`, so `cache::prune` keeps that from piling up.
 /// Failure here is never a failed lowering: no key or an unreadable entry
 /// lowers again, and an entry that cannot be written is not written.
-#[doc(hidden)]
-pub struct LoweredBefore {
-    pub root: PathBuf,
-    pub compiler: Option<String>,
+struct LoweredBefore {
+    root: PathBuf,
+    compiler: Option<String>,
 }
 
 impl LoweredBefore {
@@ -2166,7 +2162,7 @@ impl LoweredBefore {
     /// ([`crate::compiler_identity`]), not the binary's bytes. A rebuild of the same sources, in any
     /// checkout, keeps every entry; a change to the lowering misses once. `NIKAIA_LOWER_CACHE_SALT` in the environment
     /// separates entries by hand while a lowering is being worked on.
-    pub fn open() -> LoweredBefore {
+    fn open() -> LoweredBefore {
         LoweredBefore::with_compiler(&format!(
             "{}{}{}",
             crate::compiler_identity(),
@@ -2176,7 +2172,7 @@ impl LoweredBefore {
     }
 
     /// A cache read and written as the compiler `compiler`.
-    pub fn with_compiler(compiler: &str) -> LoweredBefore {
+    fn with_compiler(compiler: &str) -> LoweredBefore {
         let compiler = Some(compiler.to_text());
         LoweredBefore {
             root: Layout::user_cache_dir().join("lower-std"),
@@ -2185,7 +2181,7 @@ impl LoweredBefore {
     }
 
     /// The key for lowering `files` as `what` (`sysroot_lowered_key`).
-    pub fn key(&self, what: &str, files: &[PathBuf]) -> Option<String> {
+    fn key(&self, what: &str, files: &[PathBuf]) -> Option<String> {
         block_on(sysroot_cache::sysroot_lowered_key(
             self.compiler.as_deref(),
             what,
