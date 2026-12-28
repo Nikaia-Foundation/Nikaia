@@ -1459,6 +1459,21 @@ pub(crate) fn check_core_flow_bound_out_of_a_lent(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_reference_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| {
+        let way = check_peeled(leaf);
+        match way {
+            Expr::Coalesce { value: read, fallback, .. } => {
+                let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
+                check_core_flow_a_reference_below(state, world, read) || check_core_flow_a_reference_below(state, world, fallback)
+            },
+            _ => check_core_stmt_handed_out(state, world, way) || check_core_stmt_a_read_place(way) && !state.flow.owned_place_reads.contains(&node_key(way)),
+        }
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, on: &Ty, member: &Ty, pattern: &MatchPattern) -> bool {
     let whole = match pattern {
         MatchPattern::Path(_) => true,
@@ -1530,8 +1545,10 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
         if local.ty.is_open() { state.open_number_arm(number, id_of(&arm.body) as i64, nikaia_std::block::Text::from(local.name.to_string())); }
     }
     let made = !check_core_stmt_a_read_place(value);
+    let referred = through_the_reference || lent_parts || a_list || listed || got_subject || read_by_reference || check_core_flow_a_reference_below(&state, world, value);
     for local in frame.iter() {
         state.declared_binding(local.id, span, &local.name);
+        if referred { state.flow.reference_names.insert(local.id); }
         if own { state.flow.own_names.insert(local.id); }
         if made { state.a_name_kept_to_its_end(world, id_of(&arm.body) as i64, local); }
     }

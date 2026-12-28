@@ -454,8 +454,8 @@ impl CheckState {
                 Expr::LitStr { .. } => (false, true),
                 _ => (false, false),
             };
-            let copied = check_arm_is_a_place(leaf) && a_copy_by_value(&value_of_a_copy(&ty)) && !self.names_what_stands_here(world, leaf);
-            if copied {
+            let its_own = check_arm_is_a_place(leaf) && !self.names_what_stands_here(world, leaf) && (a_copy_by_value(&value_of_a_copy(&ty)) || self.flow.owned_place_reads.contains(&node_key(leaf)) && self.part_read(leaf).is_none());
+            if its_own {
                 made.push_in(node_key(leaf), nikaia_std::block::place::Block);
                 continue;
             }
