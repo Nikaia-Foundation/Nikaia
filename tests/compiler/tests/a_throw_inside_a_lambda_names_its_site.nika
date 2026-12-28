@@ -1,0 +1,18 @@
+// An error thrown inside a lambda carries the site it was raised at, the
+// function the lambda is written in (ADR-280 D2, #4621).
+struct Late { at: i64 }
+
+impl Error for Late {
+	fn message(ref self) -> String { f"late at {self.at}" }
+}
+
+fn pass(body: fn() sync throws) sync throws { body() }
+
+fn caller() throws {
+	pass fn { throw Late { at: 2 } }
+}
+
+fn main() throws {
+	caller() catch { println(error.full()) }
+	pass fn { throw Late { at: 3 } } catch { println(error.full()) }
+}

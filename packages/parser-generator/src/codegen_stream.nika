@@ -25,7 +25,7 @@ impl Codegen {
 		return q("::winnow_grammar::rt::skip_trivia(#ws, input)", [("ws", ws.clone())])
 	}
 
-	pub fn generate_stream_fns(mut self, rule: ref Rule) -> String {
+	pub fn generate_stream_fns(mut self, rule: ref Rule) -> String sync {
 		let ws = self.ws()
 		let path: StreamPath = self.streams.paths[rule.name]?.clone() ?? return ""
 		let state_bound = self.state_bound()
@@ -156,7 +156,7 @@ impl Codegen {
 		kind: ref Vec[Tok],
 		finish: ref Vec[Tok],
 		params: ref Vec[Vec[Tok]],
-	) -> Vec[Tok] {
+	) -> Vec[Tok] sync {
 		let state_bound = self.state_bound()
 		let vis = rule.vis.clone()
 		let ret = ty_toks(rule.return_type)
@@ -358,7 +358,7 @@ impl Codegen {
 		slice_finish: ref Vec[Tok],
 		params: ref Vec[Vec[Tok]],
 		names: ref Vec[Vec[Tok]],
-	) -> Vec[Tok] {
+	) -> Vec[Tok] sync {
 		let state_bound = self.state_bound()
 		let vis = rule.vis.clone()
 		let ret = ty_toks(rule.return_type)

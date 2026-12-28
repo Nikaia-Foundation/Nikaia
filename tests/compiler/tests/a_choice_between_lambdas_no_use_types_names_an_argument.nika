@@ -1,0 +1,7 @@
+// #5262: a choice between lambdas bound by `let` that no use types is refused
+// with `NK1245` naming an argument (Part I 5.3, ADR-lambdas-v2 D5), not passed
+// to the language below as an `if` between two closures.
+fn main() throws {
+	let a = 3
+	let unused = if a > 2 { fn(x) { x + a } } else { fn(x) { x } }
+}

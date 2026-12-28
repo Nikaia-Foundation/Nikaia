@@ -782,7 +782,7 @@ impl CheckState {
 					handed.push(read)
 				}
 			}
-			if kept.is_empty() || !self.boxes_handed_whole(kept, handed) {
+			if !self.boxes_handed_whole(kept, handed) {
 				continue
 			}
 			// **A read the callee only lends stays a read** (#4763): it
@@ -805,17 +805,17 @@ impl CheckState {
 			if reads != (handed.len() + lends.len()) as i64 {
 				continue
 			}
-			self.facts.boxes_passed.insert((at, name.clone()))
-			for read in handed {
-				if kept.contains(read) {
-					self.facts.boxes_kept.insert(read)
-				} else {
-					self.facts.boxes_opened_at.insert(read)
-				}
+			let opened: Vec[i64] = handed.iter()
+				.filter(fn(read) { !kept.contains(read) })
+				.map(fn(read) { read })
+				.collect()
+			let moves = CheckBoxMoves { kept: kept, opened: opened, lent: lends }
+			// One that goes into no box is opened by the arm, unless its box is
+			// filled again (`rebuild_moved_arm`).
+			if !moves.kept.is_empty() {
+				self.facts.boxes_left_shut(at, name, moves)
 			}
-			for read in lends {
-				self.facts.boxes_peeked_at.insert(read)
-			}
+			self.facts.boxes_movable.insert((at, name.clone()), moves)
 		}
 	}
 
@@ -902,6 +902,26 @@ impl CheckState {
 			else => {},
 		}
 		return out
+	}
+}
+
+/// **How an arm reads a name it bound out of a boxed part** (#4763), by the
+/// reads' nodes: put whole into a box the arm builds, handed on anywhere else,
+/// and lent to a call. There is no other read of it.
+pub struct CheckBoxMoves {
+	pub kept: Vec[i64],
+	pub opened: Vec[i64],
+	pub lent: Vec[i64],
+}
+
+impl CheckFacts {
+	/// **The arm `at` does not open the box of `name`** (#4763): each read
+	/// says for itself how it goes through the box.
+	fn boxes_left_shut(ref mut self, at: i64, name: String, moves: ref CheckBoxMoves) sync {
+		self.boxes_passed.insert((at, name.clone()))
+		self.boxes_kept.extend(moves.kept.iter().map(fn(read) { read }))
+		self.boxes_opened_at.extend(moves.opened.iter().map(fn(read) { read }))
+		self.boxes_peeked_at.extend(moves.lent.iter().map(fn(read) { read }))
 	}
 }
 

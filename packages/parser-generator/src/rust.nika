@@ -25,7 +25,7 @@ pub enum Tok {
 
 // The text of a Rust file or snippet as tokens. What is not Rust (an
 // unclosed group) ends the list where it stops.
-pub fn tokens(text: String) -> Vec[Tok] {
+pub fn tokens(text: String) -> Vec[Tok] sync {
 	let bs = text.bytes
 	let mut lx = Lexer { bs: bs, pos: 0 }
 	return lx.list()

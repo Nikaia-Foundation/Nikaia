@@ -14,7 +14,7 @@ export const WIDE = {
   bow: 2.6, card: 2.2, base: 1.7, siding: 2.2, crank: 1.7, points: 1.8, stepper: 2.7, leave: 1.9, flip: 2, spare: 3, crate: 2, gate: 2.4, crab: 3, lock: 2.4, putter: 2.3,
 }
 /* A cart with its train: the first wagon behind it, the others behind that one. */
-export const TRAIN = { first: 1.4, next: 1.24, most: 4 }
+export const TRAIN = { first: 2.4, next: 1.24, most: 4 }
 /* A list lies this far behind the machines of a loop, so that none stands before it. */
 const CLEAR = 3.3
 const GAP = .5, REST = 1.2, YARD = 1.25, BACK = 1.25, FRONT = 1.1, RETURN = 2.7, LANE = .75
@@ -181,15 +181,17 @@ export function network(name, fn, own, long = 60) {
       const outer = loop
       const inside = loop || { lists: new Set(), node: n }
       loop = inside
-      const c = ofStation(station(n.kind === 'While' ? part(n, 'cond') : part(n, 'iter'), { node: n, is: n.kind === 'While' ? 'points' : 'stepper' }), true)
+      const head = station(n.kind === 'While' ? part(n, 'cond') : part(n, 'iter'), { node: n, is: n.kind === 'While' ? 'points' : 'stepper' })
+      // A crane at the head of a loop has its list in front of it, not on the far side of the way in.
+      const own = !outer && head.slots.some((s) => s.is === 'gripper'), c = ofStation(head, !own)
       const body = block(part(n, 'body'))
       loop = outer
       const deep = (q) => { if (q.kind === 'Variable' && isList(q)) inside.lists.add(q.name); q.kids.forEach(deep) }
-      deep(n)
+      own ? n.kids.filter((k) => k.role !== 'cond' && k.role !== 'iter').forEach(deep) : deep(n)
       const yard = outer ? 0 : inside.lists.size * YARD + (inside.lists.size ? CLEAR : 0)
       const z = c.down + yard + (yard ? .2 : .4) + body.up, x = c.w + 1.6 + train(n)
       const w = Math.max(x + body.w + 2, outer ? 0 : x + 14) + 1.6
-      return { kind: 'loop', node: n, c, body, z, x0: x, yard: outer ? null : { lists: [...inside.lists], z: c.down + .2 }, w, up: BACK, down: z + body.down + 1.4, end: true, first: x }
+      return { kind: 'loop', node: n, c, body, z, x0: x, own, yard: outer || !inside.lists.size ? null : { lists: [...inside.lists], z: c.down + .2 }, w, up: BACK, down: z + body.down + 1.4, end: true, first: x }
     }
     if (['Return', 'Break', 'Continue'].includes(n.kind)) {
       const b = ofStation(station(n.kids, { node: n, is: 'leave', note: n.kind }), loop)
@@ -276,7 +278,7 @@ export function network(name, fn, own, long = 60) {
     }
     /* a loop */
     const mine = b.yard && { lists: b.yard.lists, still: true, x: at(b.first)[0], dir, w: b.w - b.first - 1, z: z + b.yard.z + YARD / 2, step: YARD, node: b.node.id }
-    if (mine) yards.push(mine), b.c.st.slots.forEach((s) => (s.yard = mine))
+    if (mine) yards.push(mine); if (mine && !b.own) b.c.st.slots.forEach((s) => (s.yard = mine))
     const use = yard || mine
     const back = b.z + b.body.down + .7
     track('main', b.node, [at(0), at(b.c.w)])
@@ -416,33 +418,46 @@ export function networks(functions, long) {
 /** Puts the networks on one plain: the largest in the middle, the others in the
     order of the code in a column on each side. In the world one step of a
     network is SCALE long. */
+import { outline } from "./ground.js"
+import { profile, rise, RIM } from "./terrace.js"
 export const SCALE = .5
 
 export function settle(functions) {
   const own = (n) => Object.hasOwn(functions, n), names = Object.keys(functions), size = (n) => Object.keys(functions[n].nodes).length
   const main = names.reduce((a, b) => (size(b) > size(a) ? b : a)), many = size(main) > 200
   const nets = Object.fromEntries(names.map((n) => [n, network(n, functions[n], own, n === main && many ? 110 : 60)]))
+  // A large program is a hillside: every function gets its side view.
+  for (const n of names) { const N = nets[n]; N.side = profile(N, SCALE, many); N.deep = N.side.to(N.h); N.bends = many ? N.side.bends : [] }
   // A few functions stand below each other, as they do in the file.
   if (names.length > 1 && names.length < 5) {
-    const all = names.map((n) => nets[n]), gap = 3, high = all.reduce((k, N) => k + N.h * SCALE + gap, -gap), wide = Math.max(...all.map((N) => N.w)) * SCALE
+    const all = names.map((n) => nets[n]), gap = 3, high = all.reduce((k, N) => k + N.deep + gap, -gap), wide = Math.max(...all.map((N) => N.w)) * SCALE
     let z = -high / 2
-    for (const N of all) { N.ox = -wide / 2; N.oz = z; z += N.h * SCALE + gap }
+    for (const N of all) { N.ox = -wide / 2; N.oz = z; z += N.deep + gap }
     return finish()
   }
   const others = names.filter((n) => n !== main), half = Math.ceil(others.length / 2), M = nets[main], Q = SCALE
-  M.ox = -M.w * Q / 2; M.oz = -M.h * Q / 2
-  const SIDE = 4, LANE = 5.5
+  M.ox = -M.w * Q / 2; M.oz = -M.deep / 2
+  const SIDE = many ? 7.5 : 4, LANE = 5.5
   for (const [side, list] of [[-1, others.slice(0, half)], [1, others.slice(half)]]) {
-    const wide = Math.max(0, ...list.map((n) => nets[n].w)) * Q, free = M.h * Q - list.reduce((s, n) => s + nets[n].h * Q, 0)
-    const gap = Math.max(3, Math.min(9, free / Math.max(1, list.length))), all = list.reduce((s, n) => s + nets[n].h * Q + gap, -gap)
+    const wide = Math.max(0, ...list.map((n) => nets[n].w)) * Q, free = M.deep - list.reduce((s, n) => s + nets[n].deep, 0)
+    const gap = Math.max(3, Math.min(many ? 16 : 9, free / Math.max(1, list.length))), all = list.reduce((s, n) => s + nets[n].deep + gap, -gap)
     let z = -all / 2
-    for (const n of list) { const N = nets[n]; N.ox = side < 0 ? M.ox - SIDE - LANE - wide : -M.ox + LANE + SIDE; N.oz = z; z += N.h * Q + gap }
+    for (const n of list) { const N = nets[n]; N.ox = side < 0 ? M.ox - SIDE - LANE - wide : -M.ox + LANE + SIDE; N.oz = z; z += N.deep + gap; if (many) N.foot = Math.max(0, M.side.y(M.side.back((N.oz + N.deep / 2) - M.oz)) - N.side.y(N.side.back(N.deep / 2)) - 2.5) }
   }
   return finish()
   function finish() {
   const Q = SCALE
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9
-  for (const n of names) { const N = nets[n]; N.at = (x, z) => [N.ox + x * Q, N.oz + z * Q]; x0 = Math.min(x0, N.ox - 6); x1 = Math.max(x1, N.ox + N.w * Q + 3); z0 = Math.min(z0, N.oz - 2); z1 = Math.max(z1, N.oz + N.h * Q + 2) }
-  return { nets, main, plain: { x0, x1, z0, z1 } }
+  for (const n of names) {
+    const N = nets[n]; N.foot ??= 0
+    N.at = (x, z) => [N.ox + x * Q, N.oz + N.side.to(z)]
+    // Over the plain, and back from the land into the function.
+    N.y = (z) => N.foot + N.side.y(z)
+    N.in = (X, Z) => [(X - N.ox) / Q, N.side.back(Z - N.oz)]
+    x0 = Math.min(x0, N.ox - 6); x1 = Math.max(x1, N.ox + N.w * Q + 3); z0 = Math.min(z0, N.oz - 2); z1 = Math.max(z1, N.oz + N.deep + 2)
+  }
+  const decks = many ? names.map((n) => { const N = nets[n], o = outline(N); return { x0: o.x0 - RIM.west, x1: o.x1 + RIM.east, z0: o.z0 - RIM.north, z1: o.z1 + RIM.south, line: N.side.line.map(([, z, y]) => [N.oz + z, N.foot + y]) } }) : []
+  const top = Math.max(0, ...decks.flatMap((d) => d.line.map((p) => p[1])))
+  return { nets, main, lift: (x, z) => (decks.length ? rise(decks, x, z) : 0), plain: { x0, x1, z0, z1, decks, top } }
   }
 }

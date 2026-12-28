@@ -407,7 +407,11 @@ fn check_core_expr_a_map_read(world: ref CheckWorld, expr: ref Expr) -> bool {
 		// **A `get` reached through `?.` is the same read** (#2845):
 		// `v?.get(0)` hands back the view `v.get(0)` does, so a value that
 		// copies is copied out where a `T?` of its own is wanted.
-		Expr::SafeMethod { method, .. } => world.words.resolve(method) == "get",
+		// So is a list's or a sorted set's `first` or `last` (#4604).
+		Expr::SafeMethod { method, .. } => {
+			let name = world.words.resolve(method)
+			name == "get" || name == "first" || name == "last"
+		},
 		else => false,
 	}
 }
@@ -679,6 +683,7 @@ fn check_core_value_of[H: CheckHost](
 			}
 			if args.len() == 0 && world.words.resolve(method) == "len" {
 				state.a_collect_only_counted(world, expr, receiver, span)
+				state.a_length_read(receiver, span)
 			}
 			// A cut at a `text::Pos` or a trim pushed as text of its own
 			// (ADR-text-representation-v2 D32, #1589), as an index cut is.
@@ -1015,6 +1020,7 @@ fn check_core_value_of[H: CheckHost](
 		),
 		Expr::Index { base, index, .. } => {
 			let read = check_core_index(state, world, host, expr, base, index, span)
+			state.an_element_read(world, expr, span)
 			// **An element read by index is lent** (ADR-views-v5 D5, #1424): a
 			// sequence there is not walked out of its list.
 			let holder: String = match dotted_path(world, base) {

@@ -317,6 +317,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn kind_of_the_matched(&self, on: &Ty) -> Option<String> {
+        let mut on = on;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match on {
             Ty::Named { name, .. } => {
                 if kind_a_number_name(name) { return Some(String::from("number")); }
@@ -325,11 +329,17 @@ impl CheckState {
             },
             Ty::Pointed { item, slice, .. } => {
                 let item = nikaia_std::boxed::open(item); let slice = *slice;
-                if !slice { return self.kind_of_the_matched(item); }
+                if !slice { return break '__nikaia_again item; }
             },
             _ => { },
         }
         None
+    } };
+            #[allow(unused_assignments)]
+            {
+                on = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -416,13 +426,23 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn kind_a_certain_subject(&self, on: &Ty) -> bool {
+        let mut on = on;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match on {
             Ty::Nullable(_) => { return true; },
             Ty::Tuple(_) => { return true; },
-            Ty::Named { name, args, .. } => { if (name == "Vec" || name == "Array" || name == "List") && !args.is_empty() { return self.kind_a_certain_subject(unsafe { nikaia_std::proven::read(&args, (0) as usize) }); } },
+            Ty::Named { name, args, .. } => { if (name == "Vec" || name == "Array" || name == "List") && !args.is_empty() { return break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) }; } },
             _ => { },
         }
         self.kind_of_the_matched(on).is_some()
+    } };
+            #[allow(unused_assignments)]
+            {
+                on = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -485,16 +505,26 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn several_arrive(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, guarded: &Expr) -> bool {
+        let mut guarded = guarded;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         let name = match guarded {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match kind_callee_name(world, func) { Some(__nikaia_value) => __nikaia_value, None => return false } },
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.several_arrive(world, inner) },
-            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.several_arrive(world, inner) },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             _ => return false,
         };
         let key = world.here.unaliased(&name);
         let contract = match *nikaia_std::index::get(&world.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
         for member in contract.fails_with.iter() { if throws_given(member) { return false; } }
         contract.fails_with.len() > 1
+    } };
+            #[allow(unused_assignments)]
+            {
+                guarded = __nikaia_next;
+            }
+        }
     }
 }
 

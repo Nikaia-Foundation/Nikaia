@@ -87,7 +87,7 @@ impl CheckState {
                 self.lent_lets.remove(&(nikaia_std::block::Text::from(bound.to_string()), frame));
                 if lent && bound != "_" { self.facts.read_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); } else if a_lambda_s && shape.len() > 1 && !mutable && bound != "_" {
                     self.facts.copied_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string())));
-                    self.open_part_typed(number);
+                    self.a_number_typed(number);
                 }
             } else {
                 self.a_tuple_part_is_lent(lent, &bound, unsafe { nikaia_std::proven::read(&parts, (index) as usize) }, at, frame);
@@ -349,9 +349,9 @@ pub(crate) fn binds_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
                     }
                 }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } ::core::mem::drop(types);
         },
-        _ => { },
+        _ => { ::core::mem::drop(types); },
     }
     out
 }

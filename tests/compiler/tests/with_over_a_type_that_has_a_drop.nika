@@ -1,0 +1,19 @@
+// `X() with { … }` where `X` has an `impl Drop`: the value `X()` made ends as
+// any other does, and the copy has the new field and the other ones (#5873).
+struct X { bits: i64, name: String }
+
+impl X {
+	fn new() -> X { return X { bits: 0, name: "x" } }
+
+	fn again(ref self) -> X { return X() with { bits: self.bits } }
+}
+
+impl Drop for X {
+	fn drop(mut self) { println(f"drop {self.bits} {self.name}") catch {} }
+}
+
+fn main() throws {
+	let a = X { bits: 7, name: "a" }
+	let b = a.again()
+	println(f"{a.bits} {b.bits} {b.name}")
+}

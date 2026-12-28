@@ -291,10 +291,14 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn check_arguments_a_comptime(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>) -> bool {
+        let mut given = given;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: Option<&Expr> = '__nikaia_again: { return {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         match value {
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); match op {
-                UnaryOp::Ref => self.check_arguments_a_comptime(world, Some(expr)),
+                UnaryOp::Ref => break '__nikaia_again Some(expr),
                 _ => false,
             } },
             Expr::Variable(symbol, _) => {
@@ -303,6 +307,12 @@ impl CheckState {
                 self.facts.comptime_names.contains(nikaia_std::index::as_text(&name)) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
             },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                given = __nikaia_next;
+            }
         }
     }
 }
@@ -712,7 +722,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if var == handed_back && (run || viewed_vars.contains(nikaia_std::index::as_text(&var)) || nullable && found_here.is_a_view()) { state.facts.viewed_text_calls.insert(span.start as i64); }
             if run && !nullable && !into_option && !check_arguments_a_cut(Some(value)) {
                 state.facts.lent_slot_runs.insert(id_of(value) as i64);
-                if check_arguments_a_run(&found_here, given_here) { state.facts.lent_run_views.insert(id_of(value) as i64); }
+                if check_arguments_a_run(&found_here, std::convert::identity(given_here)) { state.facts.lent_run_views.insert(id_of(value) as i64); }
             }
             if a_text_literal_expr(value) && !state.facts.owned_texts.contains(&(id_of(value) as i64)) { state.facts.lent_literals.insert(id_of(value) as i64); }
             if viewed_vars.contains(nikaia_std::index::as_text(&var)) && found_here == string_ty() && !a_text_literal_expr(value) { state.facts.lent_text_views.insert(id_of(value) as i64); }
@@ -776,6 +786,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_map_read_kept(world, &found_here, &want, value, span);
+            if !lent { state.a_jump_read_kept(world, &want, value, span); }
         }
         if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };

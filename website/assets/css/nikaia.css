@@ -2720,6 +2720,30 @@ details.study-card {
   overflow-wrap: anywhere;
 }
 
+#nik-try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+#nik-try[hidden] {
+  display: none;
+}
+
+#nik-try span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.nik #nik-try button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid currentColor;
+}
+
 .nik #nik-shut {
   position: absolute;
   top: 4px;
@@ -2742,6 +2766,46 @@ details.study-card {
   box-shadow: 0 0 0 2px var(--nik-guard), inset 0 0 0 2px var(--nik-guard);
   touch-action: none;
   cursor: grab;
+}
+
+/* All fingers on the landscape steer it; the page scrolls beside it. */
+.nik-world canvas {
+  touch-action: none;
+}
+
+.nik .nik-step {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 48px;
+  height: 48px;
+  margin-top: -24px;
+  border: 1px solid var(--nik-line);
+  border-radius: 50%;
+  padding: 0 0 4px;
+  background: var(--nik-sheet);
+  color: inherit;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.nik .nik-step:hover {
+  background: var(--nik-sheet);
+  border-color: currentColor;
+}
+
+#nik-prev {
+  left: 10px;
+}
+
+#nik-next {
+  right: 10px;
+}
+
+.nik .nik-step[hidden] {
+  display: none;
 }
 
 .nik-world .nik-line {

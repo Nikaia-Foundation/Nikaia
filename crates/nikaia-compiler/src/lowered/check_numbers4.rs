@@ -140,6 +140,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn open_tuple_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Vec<i64> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -152,9 +156,15 @@ impl CheckState {
             Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); if open_numbers_a_slice(index) { vec![] } else { self.open_tuples_of(world, base) } },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.open_answer_parts(receiver) },
             Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.open_answer_parts(receiver) },
-            Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); self.open_tuple_of(world, value) },
+            Expr::Coalesce { value, .. } => { let value = nikaia_std::boxed::open(value); break '__nikaia_again value },
             Expr::Field { .. } => self.open_nest_of(self.open_part_named(world, expr)),
             _ => vec![],
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -176,6 +186,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn open_tuples_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Vec<i64> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -189,7 +203,7 @@ impl CheckState {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !args.is_empty() || !types.is_empty() { return vec![]; }
                 let word = world.words.resolve(method);
-                if word == "clone" { return self.open_tuples_of(world, receiver); }
+                if word == "clone" { return break '__nikaia_again receiver; }
                 if word != "collect" { return vec![]; }
                 let walked = self.walk_node(world, receiver);
                 self.open_part_roots(&nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.open_pair_walks, &walked) {
@@ -198,6 +212,12 @@ impl CheckState {
                 }, || vec![].into()))
             },
             _ => vec![],
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -372,6 +392,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn open_list_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<(i64, i64)> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -382,7 +406,7 @@ impl CheckState {
             },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                if open_numbers_a_slice(index) { return self.open_list_of(world, base); }
+                if open_numbers_a_slice(index) { return break '__nikaia_again base; }
                 let outer = match self.open_list_of(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if outer.1 < 2 { return None; }
                 return Some((outer.0, unsafe { nikaia_std::proven::sub::<i64>(outer.1, 1) }));
@@ -413,9 +437,15 @@ impl CheckState {
                     _ => return None,
                 };
                 if held != "SharedMut" && held != "Locked" { return None; }
-                return self.open_list_of(world, receiver);
+                return break '__nikaia_again receiver;
             },
             _ => { return None; },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -471,7 +501,7 @@ impl CheckState {
             },
             Expr::Index { .. } => {
                 let at = self.open_element_of(world, expr);
-                if at.is_some() && !self.a_read_of_a_map(world, expr) { out.push(self.open_root(nikaia_std::index::or(at, || 0))); }
+                if at.is_some() { out.push(self.open_root(nikaia_std::index::or(at, || 0))); }
                 match expr {
                     Expr::Index { base, index, .. } => {
                         let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
@@ -491,35 +521,35 @@ impl CheckState {
                     for at in nikaia_std::index::or(match calls {
                         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
-                    }, || vec![].into()) { out.extend(self.open_numbers_in(world, (&args[nikaia_std::index::at(at)]))); }
+                    }, || vec![].into()) { out.extend_from_slice(&self.open_numbers_in(world, (&args[nikaia_std::index::at(at)]))); }
                 }
             },
             Expr::SafeMethod { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let held = self.open_answer_of(receiver);
-                if self.a_method_of_a_number(receiver) { out.extend(self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); }
+                if self.a_method_of_a_number(receiver) { out.extend_from_slice(&self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); }
             },
             Expr::MethodCall { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let held = self.open_answer_of(receiver);
-                if self.a_method_of_a_number(receiver) { out.extend(self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); } else {
+                if self.a_method_of_a_number(receiver) { out.extend_from_slice(&self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); } else {
                     let item = *nikaia_std::index::get(&self.flow.open_items, &(id_of(expr) as i64));
                     if item.is_some() { out.push(self.open_root(nikaia_std::index::or(item, || 0))); }
                 }
             },
-            Expr::If { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_at_an_end(world, tail)); } },
-            Expr::Match { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_at_an_end(world, tail)); } },
-            Expr::Async(..) => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_in(world, tail)); } },
+            Expr::If { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend_from_slice(&self.open_numbers_at_an_end(world, tail)); } },
+            Expr::Match { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend_from_slice(&self.open_numbers_at_an_end(world, tail)); } },
+            Expr::Async(..) => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend_from_slice(&self.open_numbers_in(world, tail)); } },
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if an_operation_of_one_type(op) {
-                    out.extend(self.open_numbers_in(world, lhs));
-                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { out.extend(self.open_numbers_in(world, rhs)); }
+                    out.extend_from_slice(&self.open_numbers_in(world, lhs));
+                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { out.extend_from_slice(&self.open_numbers_in(world, rhs)); }
                 }
             },
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
-                if *op == UnaryOp::Neg || *op == UnaryOp::Not { out.extend(self.open_numbers_in(world, expr)); }
+                if *op == UnaryOp::Neg || *op == UnaryOp::Not { out.extend_from_slice(&self.open_numbers_in(world, expr)); }
             },
             Expr::Coalesce { value, fallback, .. } => {
                 let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
@@ -529,8 +559,8 @@ impl CheckState {
                 } else {
                     let held = self.open_numbers_in(world, value);
                     if !held.is_empty() {
-                        out.extend(held);
-                        out.extend(self.open_numbers_in(world, fallback));
+                        out.extend_from_slice(&held);
+                        out.extend_from_slice(&self.open_numbers_in(world, fallback));
                     }
                 }
             },
@@ -935,17 +965,13 @@ impl CheckState {
         if numbers.is_empty() { return false; }
         for number in numbers.iter() {
             let number = *number;
-            let head = self.open_root(number);
-            let found = match *nikaia_std::index::get(&self.flow.open_numbers, &head) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let mut entry = found.clone();
-            entry.typed = true;
-            self.flow.open_numbers.insert(head, entry);
+            self.a_number_typed(number);
         }
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn open_part_typed(&mut self, number: i64) {
+    pub(crate) fn a_number_typed(&mut self, number: i64) {
         let entry = match self.flow.open_numbers.get_mut(&self.open_root(number)) { Some(__nikaia_value) => __nikaia_value, None => return };
         entry.typed = true;
     }
@@ -971,7 +997,7 @@ impl CheckState {
         let mut numbers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for value in values.iter() {
             let value = *value;
-            numbers.extend_in(self.open_numbers_in(world, value), nikaia_std::block::place::Block);
+            numbers.extend_from_slice_in(&self.open_numbers_in(world, value), nikaia_std::block::place::Block);
         }
         if numbers.is_empty() { return; }
         let head = self.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) });
@@ -1019,14 +1045,18 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn literals_are(&mut self, value: &Expr, ty: &str) {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::LitInt { .. } => { self.facts.unsigned_literals.insert(id_of(value) as i64, nikaia_std::block::Text::from(ty.to_string())); },
             Expr::Binary { lhs, rhs, op, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 self.literals_are(lhs, ty);
-                if *op != BinaryOp::Shl && *op != BinaryOp::Shr { self.literals_are(rhs, ty); }
+                if *op != BinaryOp::Shl && *op != BinaryOp::Shr { break '__nikaia_again rhs; }
             },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.literals_are(expr, ty); },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
             Expr::If { then_branch, else_branch, .. } => {
                 self.literals_in_the_tail(then_branch, ty);
                 if else_branch.is_some() { self.literals_in_the_tail(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }, ty); }
@@ -1035,6 +1065,12 @@ impl CheckState {
             Expr::Block(block, _) => { self.literals_in_the_tail(block, ty); },
             Expr::AsyncGroup(block, _, _, _, _) => { self.literals_in_the_tail(block, ty); },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1218,9 +1254,9 @@ pub(crate) fn open_walk_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
                 let p = *p;
                 if at < types.len() as i64 && open_walk_an_item(unsafe { nikaia_std::proven::read(&types, (at) as usize) }, held) { out.push(nikaia_std::block::Text::from(world.words.resolve(p).to_string())); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } ::core::mem::drop(types);
         },
-        _ => { },
+        _ => { ::core::mem::drop(types); },
     }
     out
 }
@@ -1494,6 +1530,34 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn open_item_answered(&mut self, contract: &FnContract, receiver: &Expr, items: Option<i64>, found: Ty) -> Ty {
+        let number: i64 = match items { Some(__nikaia_value) => __nikaia_value, None => return found };
+        let unsaid = match found {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_unknown() },
+            _ => false,
+        };
+        if !unsaid { return found; }
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return found };
+        if !signature.takes_a_receiver() || signature.params.is_empty() { return found; }
+        let held: String = match &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1 {
+            Ty::Named { args, .. } => match open_walk_named(match args.last() { Some(__nikaia_value) => __nikaia_value, None => return found }) { Some(__nikaia_value) => __nikaia_value, None => return found },
+            _ => return found,
+        };
+        let result: Ty = match match signature.result.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return found };
+        let handed: String = match result {
+            Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); nikaia_std::index::or(open_walk_named(inner), || "".into()) },
+            _ => String::from(""),
+        };
+        if handed != held { ::core::mem::drop(result); return found; }
+        self.flow.open_answers.insert(id_of(receiver) as i64, vec![number]);
+        self.a_number_typed(number);
+        Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::OpenInteger))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn open_argument_parts(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, span: &Span) -> Vec<i64> {
         match arg {
             Expr::Closure { .. } => {
@@ -1745,13 +1809,13 @@ impl CheckState {
             Expr::Closure { body, .. } => {
                 let last = match body.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let mut held: Vec<i64> = vec![];
-                for tail in block_tail(body) { held.extend(self.open_ends(world, tail, &last.span)); }
+                for tail in block_tail(body) { held.extend_from_slice(&self.open_ends(world, tail, &last.span)); }
                 let mut types: Vec<Ty> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 for one in nikaia_std::index::or(match *nikaia_std::index::get(&self.flow.lambda_gives, &(id_of(lambda) as i64)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || vec![].into()) {
-                    for value in one.value.iter() { held.extend(self.open_ends(world, value, &one.at)); }
+                    for value in one.value.iter() { held.extend_from_slice(&self.open_ends(world, value, &one.at)); }
                     types.push_in(one.ty.clone(), nikaia_std::block::place::Block);
                 }
                 let number = match held.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return None };

@@ -157,6 +157,28 @@ fn check_core_args_code_wanted(
 		return
 	}
 	match want {
+		Ty::Fn { .. } => {
+			let code = check_core_args_code_bound(state, world, want, bound)
+			if check_core_code_told(code) {
+				check_core_code_wanted(state, world, arg, code)
+			} else {
+				check_core_code_wanted(state, world, arg, Ty::Unknown)
+			}
+		},
+		else => check_core_code_wanted(state, world, arg, want),
+	}
+}
+
+/// The function type `want` with what `bound` says of its type parameters:
+/// one that is a parameter of the code itself is handed by value where it is
+/// a copy. Any other type is only substituted.
+fn check_core_args_code_bound(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+) -> Ty sync {
+	return match want {
 		Ty::Fn { params, result, is_sync, can_throw, spelled } => {
 			let mut handed: Vec[Ty] = []
 			for p in params {
@@ -168,33 +190,19 @@ fn check_core_args_code_wanted(
 				}
 				handed.push(if copied { own } else { told })
 			}
-			let mut code = Ty::Fn {
+			let back: Ty? = match result {
+				null => null,
+				one => substitute(one, bound),
+			}
+			Ty::Fn {
 				params: handed,
-				result: null,
+				result: back,
 				is_sync: is_sync,
 				can_throw: can_throw,
 				spelled: spelled.clone(),
 			}
-			if result != null {
-				let back = substitute(result ?? Ty::Unknown, bound)
-				code = match code {
-					Ty::Fn { params: own, .. } => Ty::Fn {
-						params: own,
-						result: back,
-						is_sync: is_sync,
-						can_throw: can_throw,
-						spelled: spelled.clone(),
-					},
-					else => code,
-				}
-			}
-			if check_core_code_told(code) {
-				check_core_code_wanted(state, world, arg, code)
-			} else {
-				check_core_code_wanted(state, world, arg, Ty::Unknown)
-			}
 		},
-		else => check_core_code_wanted(state, world, arg, want),
+		else => substitute(want, bound),
 	}
 }
 
@@ -599,6 +607,24 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 	return Ty::Named { name: "Vec", args: [element], view: false }
 }
 
+/// **A choice between lambdas for a parameter that only runs its code** (Part
+/// I 5.4 A, #5263) is noted, and the file read again with it written as the
+/// one lambda it is (`written_choice.nika`).
+fn check_core_args_choice_noted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	want: ref Ty,
+) sync {
+	let code = match want {
+		Ty::Fn { params, .. } => params.len() as i64,
+		else => return,
+	}
+	let noted = choice_noted(code, arg) ?? return
+	let stands = world.here.spans.get(id_of(arg)) ?? return
+	state.facts.spreads.insert(stands.start as i64, noted)
+}
+
 /// **Any other argument**: walked, and recorded where a declared function or a
 /// kept value lands in a parameter that only runs it (#502, #516). `changes` is
 /// whether the parameter is `mut`, of a named function or of a function type.
@@ -616,6 +642,9 @@ fn check_core_args_other[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let runs = !keeps && check_core_args_runs(callee, at)
+	if runs && callee != null && at < expected.len() as i64 {
+		check_core_args_choice_noted(state, world, arg, expected[at])
+	}
 	// **A parameter that only borrows takes nothing out of `self`** (0.0.252).
 	let mut lends = false
 	let mut wants_fn = false
@@ -939,6 +968,81 @@ fn check_core_args_slot(callee: ref FnContract?, at: i64) -> bool {
 	return at < signature.params.len() as i64 && signature.params[at].0 == ""
 }
 
+/// **A lambda an untyped `let` bound, handed to a type variable the call binds
+/// to a function type** (Part I 5.3, ADR-lambdas-v2 D5, #5713): `hs.push(g)`
+/// over a list of code. Only a parameter or a field written as a function type
+/// says what the lambda is given, so where nothing else did, `NK1245` names the
+/// argument at the `let`. One a use before this one keeps has its type.
+fn check_core_args_lambda_untold(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	callee: ref FnContract?,
+	at: i64,
+	arg: ref Expr,
+	wanted: ref Ty,
+	bound: ref collections::BTreeMap[String, Ty],
+	span: ref Span,
+) sync {
+	if check_core_code_a_choice(arg) {
+		for tail in check_core_code_arms(arg) {
+			check_core_args_lambda_untold(state, world, callee, at, tail, wanted, bound, span)
+		}
+		return
+	}
+	let declared: Vec[Ty] = expected_arguments(callee ?? return)
+	let written = declared.get(at) ?? return
+	let want = substitute(wanted, bound)
+	if a_function_type(written) || !a_function_type(want) {
+		return
+	}
+	let name: String = match arg {
+		Expr::Variable(n, _) => world.words.resolve(n).clone(),
+		else => return,
+	}
+	let local = state.binding(name) ?? return
+	let told = match local.ty {
+		Ty::Fn { params, .. } => !params.iter().any fn(p) { p.holds_unknown() },
+		else => false,
+	}
+	let closure: ref Expr = state.facts.let_lambdas.get(local.id) ?? return
+	if told || state.facts.kept_lambdas.contains_key(node_key(closure)) {
+		return
+	}
+	let first: String = check_core_args_untold_param(world, closure) ?? return
+	let there: Span = state.flow.lambda_lets.get(node_key(closure))?.span?.clone() ?? span.clone()
+	state.flow.unknown_said = state.flow.unknown_said.saturating_add(1)
+	if state.an_error_stands_at(there) {
+		return
+	}
+	let code = if check_core_code_told(want) { want.shown() } else { "fn(i64) -> i64" }
+	state.findings.push(check_refusal(
+		"NK1245",
+		there,
+		f"The compiler can't tell what type `{first}` is.",
+		[
+			f"`{first}` is an argument of the lambda `{name}`, and no use of `{name}` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).",
+			"What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.",
+		],
+		f"Write the type of `{name}`, such as `let {name}: {code} = …`.",
+	))
+}
+
+/// The first parameter of a lambda that says no type, as a message names it.
+fn check_core_args_untold_param(world: ref CheckWorld, closure: ref Expr) -> String? sync {
+	let (params, types) = match closure {
+		Expr::Closure { params, types, .. } => (params, types),
+		else => return null,
+	}
+	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
+	for (param, own) in params.iter().zip(written.iter()) {
+		if own == null {
+			let name: String = world.words.resolve(param).clone()
+			return if name.starts_with("__nikaia_tuple") { "(…)" } else { name }
+		}
+	}
+	return null
+}
+
 /// **Walk a call's arguments, telling a lambda what it will be handed**
 /// (ADR-288). `declared_here` says whether the signature came from this
 /// program's ledger rather than from `std`'s (ADR-277 D12); `callee` is read
@@ -1012,6 +1116,16 @@ fn check_core_arguments_given[H: CheckHost](
 			state.flow.lambda_expected = null
 			if at < expected.len() {
 				code_in_an_argument_handed(state, world, host, arg, out, expected[at], bound, span)
+				check_core_args_lambda_untold(
+					state,
+					world,
+					callee,
+					at,
+					arg,
+					expected[at],
+					bound,
+					span,
+				)
 			}
 		}
 		if declared_here && at < expected.len() {
@@ -1344,6 +1458,16 @@ fn check_core_arguments_bound[H: CheckHost](
 			state.flow.lambda_expected = null
 			if at < expected.len() {
 				code_in_an_argument_handed(state, world, host, arg, out, expected[at], bound, span)
+				check_core_args_lambda_untold(
+					state,
+					world,
+					callee,
+					at,
+					arg,
+					expected[at],
+					bound,
+					span,
+				)
 			}
 		}
 		if at < patterns.len() {
@@ -2060,7 +2184,7 @@ fn check_core_list_literal[H: CheckHost](
 	let mut agreed: Ty = Ty::Unknown
 	let mut has_kind = false
 	let mut first_kind: String = ""
-	let mut first_written: String = ""
+	let mut first_known: Ty = Ty::Unknown
 	let mut said = false
 	let declared: Ty? = state.flow.lambda_expected?.clone()
 	state.flow.lambda_expected = null
@@ -2119,8 +2243,8 @@ fn check_core_list_literal[H: CheckHost](
 			at += 1
 			continue
 		}
-		let handed = check_core_stmt_lent_in(state, world, item, walked[at])
-		state.hands_over(world, item, handed, "put into a list", span)
+		check_core_stmt_text_part(state, world, item, walked[at])
+		state.hands_over(world, item, walked[at], "put into a list", span)
 		check_core_places_store_handle(state, world, item, walked[at])
 		check_core_places_store_run(state, item, walked[at])
 		if check_core_places_a_handle(walked[at]) {
@@ -2249,10 +2373,10 @@ fn check_core_list_literal[H: CheckHost](
 				has_kind = true
 				first_kind = kind
 				// An open number has no width yet: it is named by its kind.
-				first_written = if found.is_open() { "" } else { found.shown() }
+				first_known = if found.is_open() { Ty::Unknown } else { found.clone() }
 			} else if first_kind != kind && !said {
 				said = true
-				state.a_list_whose_elements_disagree(first_kind, first_written, kind, found, span)
+				state.a_list_whose_elements_disagree(first_kind, first_known, kind, found, span)
 			}
 		}
 		if found.is_open() {
@@ -2283,7 +2407,7 @@ fn check_core_list_literal[H: CheckHost](
 			said = true
 			let first = agreed.clone()
 			let kind: String = (element_kind(item, first) ?? "a value").clone()
-			state.a_list_whose_elements_disagree(kind, first.shown(), "a value", found, span)
+			state.a_list_whose_elements_disagree(kind, first, "a value", found, span)
 		}
 		agreed = check_core_args_known_parts(agreed, found)
 	}
@@ -2314,7 +2438,7 @@ fn check_core_list_literal[H: CheckHost](
 			let first: Ty = float ?? Ty::Unknown
 			state.a_list_whose_elements_disagree(
 				"a float",
-				first.shown(),
+				first,
 				"an integer",
 				Ty::Unknown,
 				span,

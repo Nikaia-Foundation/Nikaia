@@ -65,7 +65,7 @@ impl CheckState {
         self.facts.unbuilt_loops.remove(&before);
         self.facts.unbuilt_chains.remove(&before);
         let held = match self.binding(list) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if !named_walk_copying_list(&held.ty) || named_walk_rebound(world, block, at, list) { return; }
+        if !named_walk_copying_list(&held.ty) || named_walk_rebound(world, block, at, list) { return; } ::core::mem::drop(held);
         let mut reads = NamedReads { outer: collections::BTreeSet::new(), bound: collections::BTreeSet::new() };
         if !self.a_named_chain_reads(world, chain, &mut reads) || reads.outer.contains(nikaia_std::index::as_text(&list)) { return; }
         if typed && !named_walk_typed_chain(world, chain) { return; }
@@ -115,6 +115,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_named_consumer(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, list: &str, chain: &Expr, start: i64) {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -142,12 +146,18 @@ impl CheckState {
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 self.a_named_consumer(world, lhs, list, chain, start);
-                if *op != BinaryOp::And && *op != BinaryOp::Or { self.a_named_consumer(world, rhs, list, chain, start); }
+                if *op != BinaryOp::And && *op != BinaryOp::Or { break '__nikaia_again rhs; }
             },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.a_named_consumer(world, expr, list, chain, start); },
-            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.a_named_consumer(world, expr, list, chain, start); },
-            Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); self.a_named_consumer(world, cond, list, chain, start); },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+            Expr::If { cond, .. } => { let cond = nikaia_std::boxed::open(cond); break '__nikaia_again cond; },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -270,6 +280,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_named_part_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, reads: &mut NamedReads) -> bool {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::LitInt { .. } => return true,
             Expr::LitFloat(_, _) => return true,
@@ -281,7 +295,7 @@ impl CheckState {
                 if !reads.bound.contains(nikaia_std::index::as_text(&read)) { reads.outer.insert(read); }
                 return true;
             },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.a_named_part_reads(world, expr, reads) },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr },
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if *op == BinaryOp::Div || *op == BinaryOp::Rem {
@@ -308,6 +322,12 @@ impl CheckState {
                 return true;
             },
             _ => return false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
 }

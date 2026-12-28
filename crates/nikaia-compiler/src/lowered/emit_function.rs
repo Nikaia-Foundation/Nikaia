@@ -212,7 +212,7 @@ impl EmitState {
             let narrowing = self.group_narrowing(world, key, &widened, channel);
             let held_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, held_channel);
             let mut inner = EmitOut::empty();
-            self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, &held_channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_looped(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, &held_channel)?;
             if pausing != "" {
                 out.push(&format!("{{ {}({}", narrowing.0, self.emit_async_head(&held_ret)));
                 out.append(&inner);
@@ -467,6 +467,10 @@ impl EmitState {
         Some(true)
     }
     pub(crate) fn emit_ty_parts(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, out: &mut EmitTyParts) {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
             Ty::Named { name, args, view } => {
                 let view = *view;
@@ -493,7 +497,7 @@ impl EmitState {
                     None => { if !emit_a_known_part(name) { out.known = false; } },
                 }
             },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.emit_ty_parts(world, inner, out); },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
             Ty::Tuple(parts) => { for part in parts.iter() { self.emit_ty_parts(world, part, out); } },
             Ty::Count(_) => { },
             Ty::Pointed { slice, .. } => {
@@ -504,6 +508,12 @@ impl EmitState {
                 } else { out.known = false; }
             },
             _ => { out.known = false; },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
         }
     }
     pub(crate) fn emit_result_reads_through(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &Type, ret_type: Option<&Type>) -> bool {
@@ -1129,7 +1139,7 @@ impl EmitState {
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = format!("{} where {}", ret, joined);
-                }
+                } ::core::mem::drop(clauses);
                 let ended = emit_seeds_end(walk, begun.seeded, begun.base);
                 declared.reserve(ended.declared.iter().size_hint().0); for each in ended.declared.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 let outer_unpinned = walk.unpinned;
@@ -1363,7 +1373,7 @@ impl EmitState {
                 }
                 if !checks.is_empty() && copy || value_lets != "" {
                     out.push("{ ");
-                    if copy { out.push(&check_lines); }
+                    if copy && !walk.tail.calls.is_empty() { walk.tail.checks = check_lines; } else if copy { out.push(&check_lines); }
                     out.push(&value_lets);
                     pending = Some("}");
                 }
@@ -1776,12 +1786,12 @@ pub(crate) fn emit_bound_or_assigned(body: &Block) -> Vec<u32> {
     let mut out: Vec<u32> = emit_bound_or_assigned_here(body);
     for each in visited_in_block(body) {
         match each {
-            Expr::Block(inner, _) => { out.extend(emit_bound_or_assigned_here(inner)); },
-            Expr::Unsafe(inner, _) => { out.extend(emit_bound_or_assigned_here(inner)); },
+            Expr::Block(inner, _) => { out.extend_from_slice(&emit_bound_or_assigned_here(inner)); },
+            Expr::Unsafe(inner, _) => { out.extend_from_slice(&emit_bound_or_assigned_here(inner)); },
             Expr::If { then_branch, else_branch, .. } => {
-                out.extend(emit_bound_or_assigned_here(then_branch));
+                out.extend_from_slice(&emit_bound_or_assigned_here(then_branch));
                 match else_branch {
-                    Some(inner) => { out.extend(emit_bound_or_assigned_here(inner)); },
+                    Some(inner) => { out.extend_from_slice(&emit_bound_or_assigned_here(inner)); },
                     None => { },
                 }
             },
@@ -1798,13 +1808,13 @@ pub(crate) fn emit_bound_or_assigned_here(block: &Block) -> Vec<u32> {
             Stmt::Let { value, .. } => { out.push(id_of(value)); },
             Stmt::Assign { target, .. } => { out.push(id_of(target)); },
             Stmt::For { body, handler, .. } => {
-                out.extend(emit_bound_or_assigned_here(body));
+                out.extend_from_slice(&emit_bound_or_assigned_here(body));
                 match handler {
                     None => { },
-                    Some(caught) => { out.extend(emit_bound_or_assigned_here(caught)); },
+                    Some(caught) => { out.extend_from_slice(&emit_bound_or_assigned_here(caught)); },
                 }
             },
-            Stmt::While { body, .. } => { out.extend(emit_bound_or_assigned_here(body)); },
+            Stmt::While { body, .. } => { out.extend_from_slice(&emit_bound_or_assigned_here(body)); },
             _ => { },
         }
     }

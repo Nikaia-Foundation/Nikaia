@@ -965,7 +965,7 @@ pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> 
         let end = (*(&toks_of[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(toks_of.len() as i64, 1) })])).clone();
         if listed && end.text != "," && unsafe { nikaia_std::proven::read(&toks_of, (0) as usize) }.text != ".." { toks_of.push(fmt_comma()); }
         pieces.push(FmtLine { toks: toks_of, blank: false });
-    }
+    } ::core::mem::drop(items);
     pieces.push(FmtLine { toks: fmt_slice(&toks, close, toks.len() as i64), blank: false });
     pieces
 }

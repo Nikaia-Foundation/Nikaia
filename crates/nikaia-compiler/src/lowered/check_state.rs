@@ -134,11 +134,26 @@ pub struct CheckTaken {
     pub binding: Option<i64>,
     pub copy_at: i64,
     pub node: i64,
+    pub index: Option<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckTaken {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.until) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.copy_at) + nikaia_std::__nikaia_deep_size!(self.node)
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.until) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.copy_at) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.index)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CheckTakenSoFar {
+    pub walked: i64,
+    pub handed: i64,
+    pub concatenations: i64,
+    pub handles: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTakenSoFar {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.concatenations) + nikaia_std::__nikaia_deep_size!(self.handles)
     }
 }
 
@@ -149,13 +164,67 @@ pub struct CheckRead {
     pub choices: Vec<(i64, i64)>,
     pub seq: i64,
     pub binding: Option<i64>,
+    pub element: Option<String>,
+    pub target: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckRead {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.binding)
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.element) + nikaia_std::__nikaia_deep_size!(self.target)
     }
 }
+
+impl CheckRead {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn shown(&self) -> String {
+        let element = nikaia_std::index::or(self.element.as_deref(), || "");
+        if element == "" { nikaia_std::block::Text::from(self.path.to_string()) } else { nikaia_std::block::Text::from(element.to_string()) }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn touches(&self, taken: &str) -> bool {
+        let list = match the_list_of_an_element(taken) { Some(__nikaia_value) => __nikaia_value, None => return a_path_overlaps(&self.path, taken) };
+        if self.path != list { return a_path_overlaps(&self.path, &list); }
+        let element = match self.element.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+        element != "" && !elements_apart(element, taken)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn only_writes(&self, taken: &str) -> bool {
+        if !self.target { return false; }
+        if self.element.is_some() && nikaia_std::index::or(the_list_of_an_element(taken), || "".into()) == self.path { return true; }
+        a_path_revives(&self.shown(), taken)
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn the_list_of_an_element(path: &str) -> Option<String> {
+    if !path.ends_with(']') { return None; }
+    let from = match nikaia_std::text::find_first(&path, &"[") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(nikaia_std::block::Text::from({ let __nikaia_at = (from.start).byte(); unsafe { nikaia_std::proven::text_cut(&path, 0, __nikaia_at) } }.to_string()))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn the_index_of_an_element(path: &str) -> String {
+    if !path.ends_with(']') { return String::from(""); }
+    let from = match nikaia_std::text::find_first(&path, &"[") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    nikaia_std::block::Text::from(nikaia_std::index::or({ let __nikaia_at = (from.end).byte(); unsafe { nikaia_std::proven::text_from(&path, __nikaia_at) } }.strip_suffix(']'), || "").to_string())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn elements_apart(a: &str, b: &str) -> bool {
+    let one = the_index_of_an_element(a);
+    let other = the_index_of_an_element(b);
+    one != other && a_literal_index(&one) && a_literal_index(&other)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_literal_index(index: &str) -> bool { index != "" && index.as_bytes().iter().copied().all(|b| { b >= 48 && b <= 57 }) }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckPartOut {
@@ -187,11 +256,12 @@ pub struct CheckGive {
     pub binding: Option<i64>,
     pub at: i64,
     pub choices: Vec<(i64, i64)>,
+    pub index: Option<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckGive {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices)
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.index)
     }
 }
 
@@ -303,7 +373,8 @@ pub(crate) fn a_path_overlaps(read: &str, taken: &str) -> bool {
 
 pub(crate) fn a_path_revives(written: &str, taken: &str) -> bool {
     if written == taken { return true; }
-    taken.starts_with(::core::convert::AsRef::<str>::as_ref(written)) && nikaia_std::index::or(taken.strip_prefix(::core::convert::AsRef::<str>::as_ref(written)), || "").starts_with('.')
+    let rest = match taken.strip_prefix(::core::convert::AsRef::<str>::as_ref(written)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    rest.starts_with('.') || rest.starts_with('[')
 }
 
 pub(crate) fn choices_apart(a: &[(i64, i64)], b: &[(i64, i64)]) -> bool {
@@ -360,10 +431,7 @@ impl CheckRepeats {
     }
     pub(crate) fn a_lambda(frame: i64) -> CheckRepeats { CheckRepeats { frame, what: String::from("lambda"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened: -1, held: vec![] } }
     pub(crate) fn takes_again(&self, path: &str) -> bool { !(self.leaves || self.revives(path)) }
-    pub fn revives(&self, path: &str) -> bool {
-        let root: String = nikaia_std::block::Text::from(nikaia_std::index::or(path.split('.').next(), || "").to_string());
-        self.revived.contains(nikaia_std::index::as_text(&root)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { ::core::convert::AsRef::<str>::as_ref(&(path)) == ::core::convert::AsRef::<str>::as_ref(&(part)) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(part)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
-    }
+    pub fn revives(&self, path: &str) -> bool { self.revived.contains(nikaia_std::index::as_text(&(a_root_segment(path)))) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_path_revives(part, path) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 }
 
 pub(crate) fn what_a_loop_does(words: &winnow_grammar::InternerContext, block: &Block, found: &mut CheckRepeats, shadowed: &[String]) {
@@ -372,14 +440,14 @@ pub(crate) fn what_a_loop_does(words: &winnow_grammar::InternerContext, block: &
         match &stmt.node {
             Stmt::Break => { found.leaves = true; },
             Stmt::Return(_) => { found.leaves = true; },
-            Stmt::Assign { target, .. } => {
+            Stmt::Assign { target, op, .. } if op.is_none() => {
                 match target {
                     Expr::Variable(name, _) => {
                         let name = *name;
                         let written = words.resolve(name);
                         if !nikaia_std::list::contains(&own, &written) { found.revived.insert(nikaia_std::block::Text::from(written.to_string())); }
                     },
-                    Expr::Field { .. } => {
+                    Expr::Field { .. } | Expr::Index { .. } => {
                         let part = nikaia_std::index::or(a_part_assigned(words, target), || "".into());
                         if part != "" && !nikaia_std::list::contains(&own, &a_root_segment(&part)) { found.revived_parts.insert(part); }
                     },
@@ -407,7 +475,19 @@ pub(crate) fn a_part_assigned(words: &winnow_grammar::InternerContext, target: &
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let held = match a_part_assigned(words, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if held.ends_with(']') { return None; }
             Some(format!("{}.{}", held, words.resolve(name)))
+        },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let held = match a_part_assigned(words, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if held.ends_with(']') { return None; }
+            let at = match index {
+                Expr::LitInt { value, negative, .. } if { let negative = *negative; !negative } => { let value = *value; format!("{}", value) },
+                Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
+                _ => return None,
+            };
+            Some(format!("{}[{}]", held, at))
         },
         _ => None,
     }

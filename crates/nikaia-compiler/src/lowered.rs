@@ -3215,6 +3215,17 @@ mod recursion_parts_lowered {
 pub use recursion_parts_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_seen_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_seen.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_seen_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_stack_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3676,6 +3687,17 @@ mod written_lowered {
 #[allow(unused_imports)]
 pub use written_lowered::*;
 
+#[allow(unsafe_code)]
+mod written_choice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/written_choice.rs");
+}
+#[allow(unused_imports)]
+pub use written_choice_lowered::*;
+
 pub mod assets {
     #[allow(unused_imports)]
     pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries, assets_read_in};
@@ -3811,7 +3833,7 @@ pub mod check_binds {
 pub mod check_boundary {}
 pub mod check_boxes {
     #[allow(unused_imports)]
-    pub use super::{CheckDepth};
+    pub use super::{CheckDepth, CheckBoxMoves};
 }
 pub mod check_buildtime {}
 pub mod check_buildtime2 {}
@@ -3897,7 +3919,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckInnerLoop, CheckInnerPlace, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -3986,7 +4008,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4386,7 +4408,7 @@ pub mod package_graph {
 }
 pub mod package_plan {
     #[allow(unused_imports)]
-    pub use super::{BoundsPlan, BoundsOffers, BoundsSaid, bounds_free_functions, bounds_publishes_height, bounds_package_heights, bounds_package_weight, bounds_package_plan, bounds_package_offers, bounds_package_foreign, bounds_package_said_once, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
+    pub use super::{BoundsPlan, BoundsOffers, BoundsSaid, bounds_free_functions, bounds_methods, bounds_publishes_height, bounds_package_heights, bounds_package_weight, bounds_package_plan, bounds_package_offers, bounds_package_foreign, bounds_package_said_once, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4491,7 +4513,7 @@ pub mod prove_kept {
 }
 pub mod prove_run {
     #[allow(unused_imports)]
-    pub use super::{PROVE_RUN_ROUNDS, ProveClaimRun, ProveComptimes, ProveFailures, prove_failures, ProveWalked, prove_comptimes_of, prove_rounds, prove_answer, prove_model, prove_implies, prove_with_published, published_only, prove_outside};
+    pub use super::{PROVE_RUN_ROUNDS, ProveClaimRun, ProveComptimes, ProveFailures, prove_failures, ProveWalked, prove_comptimes_of, prove_rounds, prove_left_open, ProveRelated, prove_answer, prove_model, prove_implies, prove_with_published, published_only, prove_outside};
 }
 pub mod prove_terms {
     #[allow(unused_imports)]
@@ -4556,6 +4578,10 @@ pub mod recursion_depth {
 pub mod recursion_parts {
     #[allow(unused_imports)]
     pub use super::{RecPart, RecHanded, PART_NONE, PART_KEPT, PART_SMALLER, recursion_parts};
+}
+pub mod recursion_seen {
+    #[allow(unused_imports)]
+    pub use super::{RecKeys};
 }
 pub mod recursion_stack {
     #[allow(unused_imports)]
@@ -4716,6 +4742,10 @@ pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
 }
+pub mod written_choice {
+    #[allow(unused_imports)]
+    pub use super::{ChoiceNames, choice_names, choice_arms_of, choice_noted, choice_left, choice_written_inside, choice_before, choice_written_before};
+}
 pub mod json {
     #[allow(unused_imports)]
     use super::{scalar, IntoEither, IntoEitherMaybe, TextQuoted};
@@ -4806,4 +4836,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "61d5b924263104d8eef14145ff8609c128fd0ae085c905151b32642a9f890f55";
+pub const LOWERED_DIGEST: &str = "5896bd355353ab509974708bc94f1109dab1cf19def2b55a199a2b9a7d86e2fc";

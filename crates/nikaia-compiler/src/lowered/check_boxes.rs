@@ -424,7 +424,6 @@ impl CheckState {
             None => None,
         }, || collections::BTreeSet::new().into());
         for name in self.boxes_bound_whole(world, pattern) {
-            let _nikaia_turn = nikaia_std::block::Turn::start();
             if guarded.contains(nikaia_std::index::as_text(&name)) || lent.contains(nikaia_std::index::as_text(&name)) || self.facts.changed_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) || self.facts.cloned_bindings.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) { continue; }
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if local.lent || self.narrowing.in_place_refs.contains(&local.id) || self.narrowing.lent_part_refs.contains(&local.id) || self.narrowing.got_refs.contains(&local.id) || self.narrowing.option_refs.contains(&local.id) { continue; }
@@ -438,11 +437,11 @@ impl CheckState {
                 let id = *id;let read = *read;
                 if id == local.id { handed.push(read); }
             }
-            if kept.is_empty() || !self.boxes_handed_whole(&kept, &handed) { continue; }
-            let mut lends: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            if !self.boxes_handed_whole(&kept, &handed) { continue; }
+            let mut lends: Vec<i64> = vec![];
             for (id, read) in self.facts.boxes_lent.iter() {
                 let id = *id;let read = *read;
-                if id == local.id && !handed.contains(&read) { lends.push_in(read, nikaia_std::block::place::Block); }
+                if id == local.id && !handed.contains(&read) { lends.push(read); }
             }
             if guard.is_some() {
                 let g: &Expr = match guard { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -450,15 +449,11 @@ impl CheckState {
             }
             let reads = check_boxes_reads_deep(world, host, body, &name);
             if reads != (unsafe { nikaia_std::proven::add::<i64>(handed.len() as i64, lends.len() as i64) }) as i64 { continue; }
-            self.facts.boxes_passed.insert((at, nikaia_std::block::Text::from(name.to_string())));
-            for read in handed.iter() {
-                let read = *read;
-                if kept.contains(&read) { self.facts.boxes_kept.insert(read); } else { self.facts.boxes_opened_at.insert(read); }
-            }
-            for read in lends.iter() {
-                let read = *read;
-                self.facts.boxes_peeked_at.insert(read);
-            }
+            let opened: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match handed.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(&__nikaia_item, |&read| { !kept.contains(&read) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |read| { read }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            let moves = CheckBoxMoves { kept, opened, lent: lends };
+            if !moves.kept.is_empty() { self.facts.boxes_left_shut(at, &name, &moves); }
+            self.facts.boxes_movable.insert((at, nikaia_std::block::Text::from(name.to_string())), moves);
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -514,6 +509,30 @@ impl CheckState {
             _ => { },
         }
         out
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckBoxMoves {
+    pub kept: Vec<i64>,
+    pub opened: Vec<i64>,
+    pub lent: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckBoxMoves {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.lent)
+    }
+}
+
+impl CheckFacts {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn boxes_left_shut(&mut self, at: i64, name: &str, moves: &CheckBoxMoves) {
+        self.boxes_passed.insert((at, nikaia_std::block::Text::from(name.to_string())));
+        self.boxes_kept.extend(moves.kept.iter().copied().map(|read| { read }));
+        self.boxes_opened_at.extend(moves.opened.iter().copied().map(|read| { read }));
+        self.boxes_peeked_at.extend(moves.lent.iter().copied().map(|read| { read }));
     }
 }
 

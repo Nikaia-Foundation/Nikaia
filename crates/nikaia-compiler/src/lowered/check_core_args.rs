@@ -95,6 +95,19 @@ pub(crate) fn check_core_args_is_lambda(arg: &Expr, expected: &[Ty], at: i64) ->
 pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty, bound: &collections::BTreeMap<String, Ty>) {
     if !check_core_code_a_choice(arg) { return; }
     match want {
+        Ty::Fn { .. } => {
+            let code = check_core_args_code_bound(&state, world, want, bound);
+            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { ::core::mem::drop(code); check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+        },
+        _ => { check_core_code_wanted(state, world, arg, want); },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_args_code_bound(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
+    match want {
         Ty::Fn { params, result, is_sync, can_throw, spelled } => {
             let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
             let mut handed: Vec<Ty> = vec![];
@@ -107,17 +120,13 @@ pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckW
                 };
                 handed.push(if copied { own } else { told });
             }
-            let mut code = Ty::Fn { params: handed, result: nikaia_std::block::Boxed::new(None), is_sync, can_throw, spelled: spelled.clone() };
-            if result.is_some() {
-                let back = substitute(nikaia_std::index::or(result, || &Ty::Unknown), bound);
-                code = match code {
-                    Ty::Fn { params: own, .. } => Ty::Fn { params: own, result: nikaia_std::block::Boxed::new(Some(back)), is_sync, can_throw, spelled: spelled.clone() },
-                    _ => code,
-                };
-            }
-            if check_core_code_told(&code) { check_core_code_wanted(state, world, arg, &code); } else { check_core_code_wanted(state, world, arg, &Ty::Unknown); }
+            let back: Option<Ty> = match result {
+                None => None,
+                Some(one) => Some(substitute(one, bound)),
+            };
+            Ty::Fn { params: handed, result: nikaia_std::block::Boxed::new(back), is_sync, can_throw, spelled: spelled.clone() }
         },
-        _ => { check_core_code_wanted(state, world, arg, want); },
+        _ => substitute(want, bound),
     }
 }
 
@@ -306,7 +315,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     }
                     let mut out: Option<Ty> = None;
                     let walked = check_core_args_walked(&written, &came_to);
-                    if walked.is_some() { out = std::convert::identity(walked); } else if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_open() { out = Some(written); }
+                    if walked.is_some() { out = std::convert::identity(walked); } else { ::core::mem::drop(walked); if !written.is_open() && !check_core_args_open_option(&written) { out = Some(written); } else if !came_to.is_unknown() { out = Some(came_to); } else if !written.is_open() { out = Some(written); } }
                     let mut spelled = CodeNames::none();
                     for p in params.iter() {
                         let p = *p;
@@ -346,9 +355,22 @@ pub(crate) fn check_core_args_walked(written: &Ty, came_to: &Ty) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_choice_noted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty) {
+    let code = match want {
+        Ty::Fn { params, .. } => params.len() as i64,
+        _ => return,
+    };
+    let noted = match choice_noted(code, arg) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let stands = match world.here.spans.get(&id_of(arg)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.facts.spreads.insert(stands.start as i64, noted);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, expected: &[Ty], declared_here: bool, callee: Option<&FnContract>, at: i64, keeps: bool, changes: bool, span: &Span) -> Ty {
     let runs = !keeps && check_core_args_runs(callee, at);
+    if runs && callee.is_some() && at < expected.len() as i64 { check_core_args_choice_noted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); }
     let mut lends = false;
     let mut wants_fn = false;
     let mut wants_pausing_fn = false;
@@ -508,6 +530,58 @@ pub(crate) fn check_core_args_slot(callee: Option<&FnContract>, at: i64) -> bool
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_args_lambda_untold(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: Option<&FnContract>, at: i64, arg: &Expr, wanted: &Ty, bound: &collections::BTreeMap<String, Ty>, span: &Span) {
+    if check_core_code_a_choice(arg) {
+        for tail in check_core_code_arms(arg) { check_core_args_lambda_untold(state, world, callee, at, tail, wanted, bound, span); }
+        return;
+    }
+    let declared: Vec<Ty> = expected_arguments(match callee { Some(__nikaia_value) => __nikaia_value, None => return });
+    let written = match declared.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let want = substitute(wanted, bound);
+    if a_function_type(&written) || !a_function_type(&want) { return; }
+    let name: String = match arg {
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
+        _ => return,
+    };
+    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let told = match local.ty {
+        Ty::Fn { ref params, .. } => !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    };
+    let closure: &Expr = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if told || state.facts.kept_lambdas.contains_key(&node_key(closure)) { return; }
+    let first: String = match check_core_args_untold_param(world, closure) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let there: Span = nikaia_std::index::or(match state.flow.lambda_lets.get(&node_key(closure)).map(|__nikaia_it| &__nikaia_it.span) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || span.clone());
+    state.flow.unknown_said = state.flow.unknown_said.saturating_add(1);
+    if state.an_error_stands_at(&there) { return; }
+    let code = if check_core_code_told(&want) { want.shown() } else { String::from("fn(i64) -> i64") };
+    state.findings.push(check_refusal("NK1245", &there, format!("The compiler can't tell what type `{}` is.", first), vec![format!("`{}` is an argument of the lambda `{}`, and no use of `{}` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).", first, name, name), String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(format!("Write the type of `{}`, such as `let {}: {} = …`.", name, name, code))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_args_untold_param(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, closure: &Expr) -> Option<String> {
+    let (params, types) = match closure {
+        Expr::Closure { params, types, .. } => (&(params)[..], &(types)[..]),
+        _ => return None,
+    };
+    let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
+    for (param, own) in params.iter().zip(written.iter()) {
+        if own.is_none() {
+            let name: String = nikaia_std::block::Text::from(world.words.resolve(*param).to_string());
+            return Some(if name.starts_with("__nikaia_tuple") { String::from("(…)") } else { name });
+        }
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], expected: &[Ty], declared_here: bool, callee: Option<&FnContract>, brackets: &collections::BTreeMap<String, Ty>, span: &Span) -> Vec<Ty> {
     let mut out: Vec<Ty> = vec![];
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
@@ -522,7 +596,10 @@ pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, w
             if ((at) as usize) < expected.len() { check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
             out.push(check_core_args_other(state, world, host, arg, expected, declared_here, callee, at, false, check_core_args_changes(callee, at), span));
             state.flow.lambda_expected = None;
-            if ((at) as usize) < expected.len() { code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span); }
+            if ((at) as usize) < expected.len() {
+                code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+                check_core_args_lambda_untold(state, world, callee, at, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+            }
         }
         if declared_here && ((at) as usize) < expected.len() { bind(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, &mut bound); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -629,7 +706,10 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
             if ((at) as usize) < expected.len() { check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
             out.push(check_core_args_other(state, world, host, arg, &expected, declared_here, callee, at, false, check_core_args_changes(callee, at), span));
             state.flow.lambda_expected = None;
-            if ((at) as usize) < expected.len() { code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span); }
+            if ((at) as usize) < expected.len() {
+                code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+                check_core_args_lambda_untold(state, world, callee, at, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+            }
         }
         if ((at) as usize) < patterns.len() {
             let before = bound.len() as i64;
@@ -783,7 +863,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = writing;
     let outer_inside = state.inside_a_door;
     state.inside_a_door = true;
-    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true, met_at_call: false }, span);
+    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true, met_at_call: false }, span); ::core::mem::drop(held);
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }
@@ -1050,7 +1130,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     let mut agreed: Ty = Ty::Unknown;
     let mut has_kind = false;
     let mut first_kind: String = String::from("");
-    let mut first_written: String = String::from("");
+    let mut first_known: Ty = Ty::Unknown;
     let mut said = false;
     let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1099,13 +1179,13 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             continue;
         }
-        let handed = check_core_stmt_lent_in(&state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
-        state.hands_over(world, item, &handed, "put into a list", span);
+        check_core_stmt_text_part(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+        state.hands_over(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, "put into a list", span);
         check_core_places_store_handle(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         check_core_places_store_run(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-    }
+    } ::core::mem::drop(views_of);
     let given = walked.copy_owned();
     walked = check_core_code_widened(&state, world, items, &walked);
     let mut a_null = false;
@@ -1196,10 +1276,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             if !has_kind {
                 has_kind = true;
                 first_kind = kind;
-                first_written = if found.is_open() { String::from("") } else { found.shown() };
+                first_known = if found.is_open() { Ty::Unknown } else { found.clone() };
             } else if first_kind != kind && !said {
                 said = true;
-                state.a_list_whose_elements_disagree(&first_kind, &first_written, &kind, &found, span);
+                state.a_list_whose_elements_disagree(&first_kind, &first_known, &kind, &found, span);
             }
         }
         if found.is_open() {
@@ -1224,7 +1304,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             said = true;
             let first = agreed.clone();
             let kind: String = nikaia_std::block::Text::from(nikaia_std::index::or(element_kind(item, &first), || "a value".into()).to_string());
-            state.a_list_whose_elements_disagree(&kind, &first.shown(), "a value", &found, span);
+            state.a_list_whose_elements_disagree(&kind, &first, "a value", &found, span);
         }
         agreed = check_core_args_known_parts(&agreed, &found);
     }
@@ -1241,7 +1321,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         if float.is_some() && an_integer {
             said = true;
             let first: Ty = nikaia_std::index::or(float, || Ty::Unknown);
-            state.a_list_whose_elements_disagree("a float", &first.shown(), "an integer", &Ty::Unknown, span);
+            state.a_list_whose_elements_disagree("a float", &first, "an integer", &Ty::Unknown, span);
         }
     }
     let common = check_core_args_plain_name(&agreed); #[allow(unused_mut, clippy::redundant_locals)] let mut integers = integers;
@@ -1351,7 +1431,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
             let mut fails: bool = can_throw;
             let mut placed = false;
             let found = check_core_arguments_to_code(state, world, host, args, params, world.words.resolve(method), span);
-            check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span);
+            check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span); ::core::mem::drop(found);
             match on {
                 Ty::Named { name, .. } => {
                     let key = format!("{}.{}", name, world.words.resolve(method));
@@ -1436,7 +1516,7 @@ pub(crate) fn check_core_args_declared_nulls(item: &Expr, found: &Ty, declared: 
             return Ty::Tuple(out);
         },
         _ => { },
-    }
+    } ::core::mem::drop(element); ::core::mem::drop(wants);
     found.clone()
 }
 

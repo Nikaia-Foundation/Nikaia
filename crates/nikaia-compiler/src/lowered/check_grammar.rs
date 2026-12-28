@@ -180,13 +180,13 @@ pub(crate) fn grammar_stream_refused(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || Ty::Unknown);
-    if wanted.is_unknown() { return Some(grammar_stream_refusal(&entry, &rule.span, "it names no item type", format!("Write the type of one item after the arrow: `@stream entry rule {} -> Item = item*`.", entry))); }
+    if wanted.is_unknown() { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, "it names no item type", format!("Write the type of one item after the arrow: `@stream entry rule {} -> Item = item*`.", entry))); }
     if emitted {
-        for alt in rule.alts.iter() { if alt.action.is_some() { return Some(grammar_stream_refusal(&entry, &rule.span, "it has an action", String::from("Leave the action out: the items are handed over by `emit` in the rules below it, so the entry builds nothing."))); } }
+        ::core::mem::drop(wanted); for alt in rule.alts.iter() { if alt.action.is_some() { return Some(grammar_stream_refusal(&entry, &rule.span, "it has an action", String::from("Leave the action out: the items are handed over by `emit` in the rules below it, so the entry builds nothing."))); } }
         return None;
     }
-    if rule.alts.len() != 1 { return Some(grammar_stream_refusal(&entry, &rule.span, &format!("it has {} alternatives", rule.alts.len() as i64), String::from("Put the choice into the item's rule, and leave the entry one repetition: `item*`."))); }
-    if unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.action.is_some() { return Some(grammar_stream_refusal(&entry, &rule.span, "it has an action", String::from("Leave the action out: each item goes to the caller as it is parsed, so there is no list for an action to read."))); }
+    if rule.alts.len() != 1 { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, &format!("it has {} alternatives", rule.alts.len() as i64), String::from("Put the choice into the item's rule, and leave the entry one repetition: `item*`."))); }
+    if unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.action.is_some() { ::core::mem::drop(wanted); return Some(grammar_stream_refusal(&entry, &rule.span, "it has an action", String::from("Leave the action out: each item goes to the caller as it is parsed, so there is no list for an action to read."))); }
     let found = grammar_stream_paths(world, &unsafe { nikaia_std::proven::read(&rule.alts, (0) as usize) }.pattern.node, &wanted, results, rules);
     if found == 1 { return None; }
     let item = wanted.text();
@@ -279,9 +279,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn pattern_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> Ty {
+        let mut pattern = pattern;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Pattern = '__nikaia_again: { return {
         match pattern {
             Pattern::Repeat { pat, rep } => { let pat = nikaia_std::boxed::open(pat); self.repeat_type(world, &pat.node, rep, rules) },
-            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); self.pattern_type(world, &pat.node, rules) },
+            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
             Pattern::Choice(alternatives) => self.choice_type(world, alternatives, rules),
             Pattern::Ref { name, generics, args, .. } => { let name = *name; self.reference_type(world, name, generics, args, rules) },
             Pattern::Call { name, .. } => { let name = *name; nikaia_std::index::or(match *nikaia_std::index::get(&self.rule_results, &(nikaia_std::block::Text::from(world.words.resolve(name).to_string()))) {
@@ -292,6 +296,12 @@ impl CheckState {
             Pattern::Literal(_) => pattern_text(),
             Pattern::Members { ty, .. } => if ty.generics.is_empty() && !ty.is_tuple { pattern_named(world.words.resolve(ty.name), ty.is_nullable) } else { Ty::Unknown },
             _ => Ty::Unknown,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                pattern = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -640,7 +650,7 @@ impl CheckState {
                     if !defaulted && !unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty.is_nullable { self.findings.push(check_refusal("NK1312", &pattern.span, format!("The field `{}` of `{}` is never read, and nothing fills it.", field, owner), vec![format!("`{}` names it `null`, so no member is read into it.", bound)], Some(format!("Give `{}` a default, make it a `T?`, or give it a name.", field)))); }
                 },
             }
-        }
+        } ::core::mem::drop(contracts);
         self.facts.member_names.insert(format!("{}:{}", pattern.span.start, owner), names);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -996,7 +1006,7 @@ impl CheckState {
                 let mut bound: Vec<(String, Ty)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 for element in seq.iter() {
                     let (called, read) = grammar_repeated_call(world, &element.node);
-                    if found.is_none() && called != "" { for (name, ty) in bound.iter() { if found.is_none() && nikaia_std::list::contains(&read, &name) && grammar_ty_views(ty, &borrowing) { found = Some(grammar_viewing_label_refusal(name, ty, book, entry, &called, span)); } } }
+                    if found.is_none() && called != "" { for (name, ty) in bound.iter() { if found.is_none() && nikaia_std::list::contains(&read, &name) && grammar_ty_views(ty, &borrowing) { found = Some(grammar_viewing_label_refusal(name, ty, book, entry, &called, span)); } } ::core::mem::drop(read); } else { ::core::mem::drop(read); }
                     for local in self.bindings_of(world, &element.node, &rules) { bound.push_in((nikaia_std::block::Text::from(local.name.to_string()), local.ty.clone()), nikaia_std::block::place::Block); }
                 }
             }

@@ -85,7 +85,7 @@ pub(crate) fn tail_add_basic(ty: &Ty) -> bool { copies_plainly(ty) || is_whole_n
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_add_of(&self, judge: &TailJudge<'_, '_, '_, '_>, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) -> Option<TailAdd> {
+    pub(crate) fn tail_add_of(&self, judge: &TailJudge<'_, '_, '_, '_>, sum: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) -> Option<TailAdd> {
         let world = judge.world;
         let (added, call, site, before, times) = match sum {
             Expr::Binary { op, lhs, rhs, span, .. } => {
@@ -107,7 +107,7 @@ impl CheckState {
         let mut around = held.copy_owned();
         around.push(added);
         let one = match self.tail_answer_of(judge, call, names, &around, loops) { Some(__nikaia_value) => __nikaia_value, None => return None }; ::core::mem::drop(around);
-        Some(TailAdd { node: node_key(sum), call: one, site, before, times, added: tail_add_alike(world, judge.params, added) })
+        Some(TailAdd { node: node_key(sum), call: TailCall { leaves: false, ..one.clone() }, site, before, times, added: tail_add_alike(world, judge.params, added) })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -335,7 +335,7 @@ pub(crate) fn tail_adds_taken(function: &RecFunction, facts: &CheckFacts, own: &
         let name = unsafe { nikaia_std::proven::read(&function.params, (k) as usize) };
         let given = nikaia_std::list::contains(&contract.keeps, &name) || nikaia_std::list::contains(&contract.by_value, &name);
         let ty = match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if given && !rec_plain_type(&ty) { return false; }
+        if given && !rec_plain_type(ty) { return false; }
     }
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.narrows_by_kind.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 == function.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) || facts.walks_fields.contains_key(nikaia_std::index::as_text(&function.key)) { return false; }
     for add in found.adds.iter() { if !depth_call_fits(function, contract, facts, &add.call) { return false; } }

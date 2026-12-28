@@ -452,7 +452,7 @@ pub(crate) fn keeps_lent_into_views_held(receiver: &Expr, method: &str, at: i64,
         Ty::Named { ref name, ref args, .. } => match keeps_slot_taken_at(name, args, method, at) { Some(__nikaia_value) => __nikaia_value, None => return false },
         _ => return false,
     };
-    if slot.is_a_view() { return keeps_only_views_lendable(arg, interner, context, own, library, walk); }
+    if slot.is_a_view() { return keeps_only_views_lendable(arg, interner, context, own, library, walk); } ::core::mem::drop(slot);
     match arg {
         Expr::StructLit { name, fields, .. } => {
             let name = *name;
@@ -2328,10 +2328,14 @@ pub(crate) fn keeps_taken_type(path: &[winnow_grammar::Symbol], ty: &Ty, field: 
 }
 
 pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, into: &mut collections::BTreeMap<String, Ty>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Nullable(inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            keeps_bound_types(pattern, inner, interner, own, library, into);
+            break '__nikaia_again inner;
             return;
         },
         _ => { },
@@ -2357,6 +2361,12 @@ pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winn
             names_a_pattern_binds(pattern, interner, &mut bound);
             for one in bound.iter() { keeps_note_part(one, &Ty::Unknown, into); }
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -3478,7 +3488,7 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                 let mut of: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
                 for field in contract.fields.iter() { of.insert(nikaia_std::block::Text::from(field.name.to_string()), field.ty.clone()); }
                 fields.insert(view.text(arg.name), of);
-            }
+            } ::core::mem::drop(declared);
             let mut unresolved = false;
             let mut lent_bytes: collections::BTreeSet<i64> = collections::BTreeSet::new();
             if resolved.contains_key(nikaia_std::index::as_text(&key)) {

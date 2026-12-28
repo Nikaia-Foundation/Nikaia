@@ -81,6 +81,10 @@ pub(crate) fn outside_in_maybe(words: &winnow_grammar::InternerContext, expr: Op
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; outside_name(words.resolve(name), own, out); },
         Expr::Closure { params, body, .. } => {
@@ -125,7 +129,7 @@ pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Ex
             let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
             outside_in_maybe(words, (within).as_ref(), raw, own, out);
             outside_in_maybe(words, (admission).as_ref(), raw, own, out);
-            outside_in_expr(words, body, raw, own, out);
+            break '__nikaia_again body;
             return;
         },
         Expr::Async(_, _, within, admission, limit) => {
@@ -160,6 +164,12 @@ pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Ex
     for block in blocks.iter() {
         let block = *block;
         outside_in_block(words, block, raw, own, out);
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -466,7 +476,7 @@ impl CheckState {
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             if bound < 0 || bound > floor { continue; }
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if local.id != bound || is_a_handle(&local.ty) { continue; }
+            if local.id != bound || is_a_handle(&local.ty) { continue; } ::core::mem::drop(local);
             return Some(name);
         }
         None
@@ -549,7 +559,7 @@ impl CheckState {
         };
         if own.contains(nikaia_std::index::as_text(&name)) || lambda_binds(world, body, &name) { return; }
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
-        if local.ty != a_string_type() { return; }
+        if local.ty != a_string_type() { return; } ::core::mem::drop(local);
         self.findings.push(check_refusal("NK1104", at, format!("This lambda returns `{}`, which it captures, but `{}` returns text of its own.", name, wanted), vec![String::from("A lambda may run more than once, so what it captures stays with it and is not given away.")], Some(format!("Hand back a copy with `{}.clone()`.", name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -690,7 +700,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_made_method(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr], ty: &Ty) -> (bool, bool) {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
-        let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
+        let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
         let on_a_view = self.flow.made_views.contains_key(&node_key(receiver));
         if contract.borrows.is_empty() {
             let lazy = matches!(ty, Ty::Seq { .. });
@@ -709,7 +719,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn its_items_point_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr]) -> bool {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return true };
         if !contract.borrows.is_empty() { return true; }
         if self.flow.made_walks.contains(&node_key(receiver)) { return false; }
         if nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {

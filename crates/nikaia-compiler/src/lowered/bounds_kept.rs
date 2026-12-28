@@ -59,7 +59,7 @@ pub fn bounds_proven_of_text(facts: &str) -> Option<BoundsAllProven> {
     let kept = match facts.strip_prefix("walk 5\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut out = BoundsAllProven::none();
     for line in nikaia_std::text::text_lines(&kept) {
-        let (tag, rest) = nikaia_std::index::or(line.split_once(' '), || (line, ""));
+        let (tag, rest) = nikaia_std::index::or(line.split_once(' '), || (::core::convert::AsRef::<str>::as_ref(&*line), ""));
         let read = match ::core::convert::AsRef::<str>::as_ref(&tag) {
             "i" => bk_numbers(rest, &mut out.indices),
             "a" => bk_numbers(rest, &mut out.arithmetic),
@@ -93,7 +93,7 @@ pub(crate) fn bk_words(rest: &str) -> Vec<String> { rest.split(' ').skip(1).map(
 pub(crate) fn bk_locals(rest: &str, out: &mut BoundsAllProven) -> bool {
     let (start, after) = match rest.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return false };
     let (end, counted) = match after.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let (count, _) = nikaia_std::index::or(counted.split_once(' '), || (counted, ""));
+    let (count, _) = nikaia_std::index::or(counted.split_once(' '), || (::core::convert::AsRef::<str>::as_ref(&*counted), ""));
     let mut known: collections::BTreeSet<String> = collections::BTreeSet::new();
     known.extend(bk_words(counted));
     let key = (match text::parse_u32(start) { Some(__nikaia_value) => __nikaia_value, None => return false }, match text::parse_u32(end) { Some(__nikaia_value) => __nikaia_value, None => return false }, match text::parse_i64(count) { Some(__nikaia_value) => __nikaia_value, None => return false });

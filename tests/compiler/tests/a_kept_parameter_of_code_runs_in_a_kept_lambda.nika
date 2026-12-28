@@ -1,0 +1,10 @@
+// The twin of `a_kept_lambda_runs_a_parameter_of_code` with `keep` written
+// (#5439).
+struct B { run: fn(i64) -> i64 sync }
+
+fn mk(keep f: fn(i64) -> i64 sync) -> B {
+	let h: fn(i64) -> i64 sync = fn(x) { f(x) * 2 }
+	return B { run: h }
+}
+
+fn main() throws { println(mk(fn(x) { x + 1 }).run(1)) }

@@ -710,6 +710,14 @@ impl EmitState {
 			out.push(if opened { emit_run_opening() } else { emit_run_whole() })
 			return
 		}
+		// **Text a container keeps, put into a list or a tuple, is lent as
+		// `str`** (#5108): `&*` reads it out of a `&String` and a `&&str`.
+		if self.facts.lent_text_parts.contains(node_key(node)) {
+			out.push("::core::convert::AsRef::<str>::as_ref(&*")
+			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		// **A view of a list, as the run a declared `ref Vec[T]` is** (#5498).
 		if self.facts.list_views_slotted.contains(node_key(node)) {
 			out.take_lend()
@@ -1189,6 +1197,10 @@ impl EmitState {
 					out.push("nikaia_std::index::shrunk(")
 					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
 					out.push(")")
+				} else if self.facts.tree_opens.contains_key(at) {
+					// **Out of a box the arm fills again** (ADR-views-v5 D36,
+					// #4983): the box itself stays.
+					out.push(self.facts.tree_opens.get(at) ?? "")
 				} else if self.facts.boxes_opened_at.contains(at) {
 					// **A box the arm left shut is opened where it is handed
 					// on** (#4763): `ins(l, k)` on the branch that does not put
@@ -2218,6 +2230,12 @@ impl EmitState {
 	) sync throws {
 		let at = node_key(node)
 		let text = emit_text(world, name)
+		// **The arm of a choice between lambdas** is read through its view
+		// (#5263, `emit_stmt_chosen_let`).
+		if choice_arms_of(text) != null {
+			out.push(f"(*{text})")
+			return
+		}
 		if self.emit_stmt_lent_here(walk, text, at) {
 			out.push(f"(*{self.emit_expr_read_name(world, name, node)})")
 			return
@@ -2467,7 +2485,8 @@ impl EmitState {
 			}
 			if folded != "" {
 				// The type its uses gave it comes first, as for a bare literal
-				// (D27, #4163).
+				// (D27, #4163), and the type a literal without a sign carries
+				// (ADR-285 D4, #4988): `for i in -2..<0`.
 				let own = self.facts.unsigned_literals.get(node_key(operand))
 				let wide = own ?? (if flow.widen { "i64" } else { "" })
 				out.push(f"-{folded}{wide}")

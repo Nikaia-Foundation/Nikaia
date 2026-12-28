@@ -272,11 +272,15 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
 
 pub(crate) fn statement_blocks(stmt: &Stmt, names: &winnow_grammar::InternerContext, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, root_at: &mut dyn ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
     match stmt {
-        Stmt::For { body, handler, .. } => {
+        Stmt::For { iter, body, handler, .. } => {
+            expression_blocks(iter, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
             block_names(body, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
             block_names(match handler { Some(__nikaia_value) => __nikaia_value, None => return }, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
         },
-        Stmt::While { body, .. } => { block_names(body, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
+        Stmt::While { cond, body } => {
+            expression_blocks(cond, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+            block_names(body, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found);
+        },
         Stmt::Let { value, .. } => { expression_blocks(value, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
         Stmt::Comptime { value, .. } => { expression_blocks(value, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },
         Stmt::Expr(value) => { expression_blocks(value, names, &mut &mut *unaliased, &mut &mut *holes_of, &mut &mut *root_at, found); },

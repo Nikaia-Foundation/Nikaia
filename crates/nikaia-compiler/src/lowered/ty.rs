@@ -356,7 +356,7 @@ pub(crate) fn shown_param(part: &Ty) -> (String, String) {
             Some(__nikaia_it) => Some(__nikaia_it.shown()),
             None => None,
         }, || "".into()));
-    }
+    } ::core::mem::drop(changed);
     let written = ty_shown(part);
     if a_whole_view(part) { return (String::from(""), written); }
     let kept = match part {
@@ -488,6 +488,32 @@ pub(crate) fn parts_said_as_views(ty: &Ty, parts: &str) -> String {
     format!("whose {} are views", parts)
 }
 
+pub(crate) fn places_said_as_views(ty: &Ty, other: Option<&Ty>) -> Option<String> {
+    let against = match other { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if ty_shown(against) != ty_shown(ty) { return None; }
+    let parts = match ty {
+        Ty::Tuple(parts) => parts,
+        _ => return None,
+    };
+    let others = match against {
+        Ty::Tuple(others) => others,
+        _ => return None,
+    };
+    let ordinals = vec!["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth"];
+    if (parts.len() as i64) > ordinals.len() as i64 { return None; }
+    let mut places: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let ordinals = ordinals;
+    let mut apart = false;
+    for ((part, beside), place) in parts.iter().zip(others.iter()).zip(ordinals.iter()) {
+        let viewed = holds_a_view(part);
+        if viewed != holds_a_view(beside) { apart = true; }
+        if viewed { places.push_in(nikaia_std::block::Text::from(place.to_string()), nikaia_std::block::place::Block); }
+    }
+    if !apart || !holds_a_view(against) { return None; }
+    let last = match places.pop() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if places.is_empty() { return Some(format!("whose {} part is a view", last)); }
+    Some(format!("whose {} and {} parts are views", nikaia_std::block::Text::from(places.join(", ")), last))
+}
+
 pub(crate) fn parts_said_as_own(parts: &str) -> String {
     if parts == "content" || parts == "result" { return format!("whose {} is its own", parts); }
     format!("whose {} are their own", parts)
@@ -501,7 +527,10 @@ pub fn spoken(ty: &Ty, other: Option<&Ty>) -> String {
     if holds_a_view(ty) {
         let mut out = if a_whole_view(ty) { format!("a view of {} `{}`", article_of(&written), written) } else { format!("{} `{}`", article_of(&written), written) };
         let parts = viewed_parts(ty);
-        if parts.is_some() { out.push_str(&format!(" {}", parts_said_as_views(ty, nikaia_std::index::or(parts, || "")))); }
+        if parts.is_some() {
+            let said = nikaia_std::index::or(places_said_as_views(ty, other), || parts_said_as_views(ty, nikaia_std::index::or(parts, || "")).into());
+            out.push_str(&format!(" {}", said));
+        }
         return out;
     }
     let timed = match ty {
@@ -539,7 +568,7 @@ pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> Strin
                             None => None,
                         }, || Ty::Unknown)
                     } else { first.clone() };
-                    said = Some(format!("`{}`", ty_shown(&which)));
+                    said = Some(format!("`{}`", ty_shown(&which))); ::core::mem::drop(which);
                     met_first = true;
                 }
                 if said.is_some() { out.push_str(nikaia_std::index::or(&said, || "")); } else { out.push_str(&format!("`{}`", part)); }
@@ -1532,6 +1561,10 @@ impl Ty {
         }
     }
     pub fn fits(&self, expected: &Ty) -> bool {
+        let mut expected = expected;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         if self.is_never() { return true; }
         if self.is_open_integer() { return open_integer_fits(&expected.unseen()); }
         if expected.is_open_integer() { return open_integer_fits(&self.unseen()); }
@@ -1558,7 +1591,7 @@ impl Ty {
             Ty::Pointed { item, slice, .. } => {
                 let item = nikaia_std::boxed::open(item); let slice = *slice;
                 if slice { return lends_a_run_of(self, item); }
-                return self.fits(item);
+                return break '__nikaia_again item;
             },
             _ => { },
         }
@@ -1587,6 +1620,12 @@ impl Ty {
             _ => { },
         }
         false
+    } };
+            #[allow(unused_assignments)]
+            {
+                expected = __nikaia_next;
+            }
+        }
     }
     pub fn erase(&self, parameters: &collections::BTreeSet<String>) -> Ty {
         match self {

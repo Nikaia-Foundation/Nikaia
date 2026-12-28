@@ -420,7 +420,7 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
     let key = match called_key(&func, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if key != "fs::open" || args.is_empty() { return None; }
     let contract = match touches_described(&key, walking) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if contract.touches.len() != 1 || unsafe { nikaia_std::proven::read(&contract.touches, (0) as usize) }.kind != "file" { return None; }
+    if contract.touches.len() != 1 || unsafe { nikaia_std::proven::read(&contract.touches, (0) as usize) }.kind != "file" { return None; } ::core::mem::drop(contract);
     for arg in args.iter() {
         match arg {
             Expr::LitStr { .. } => { },
@@ -434,7 +434,7 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
             Expr::Variable(_, _) => { },
             _ => { return None; },
         }
-    }
+    } ::core::mem::drop(config);
     let named = literal_text(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
     let shown = nikaia_std::index::or(match named.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -489,7 +489,7 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
         Expr::MethodCall { receiver, method, args, config, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver.clone(), method, args.copy_owned(), config.copy_owned()) },
         _ => return CheckWalksDoor::NotADoor,
     };
-    if !config.is_empty() { return CheckWalksDoor::NotADoor; }
+    if !config.is_empty() { return CheckWalksDoor::NotADoor; } ::core::mem::drop(config);
     let name = match receiver {
         Expr::Variable(name, _) => nikaia_std::block::Text::from(words.resolve(name).to_string()),
         _ => return CheckWalksDoor::NotADoor,
@@ -518,7 +518,7 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
     for arg in args.iter() {
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
-    }
+    } ::core::mem::drop(receiver); ::core::mem::drop(args);
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
 } };
         #[allow(unused_assignments)]
@@ -1058,7 +1058,7 @@ impl CheckState {
             if bound < 0 || bound > floor || seen.contains(&bound) { continue; }
             seen.insert(bound);
             let ty: Ty = nikaia_std::index::or(self.binding_type_if(&name, bound), || Ty::Unknown);
-            if is_a_handle(&ty) || check_walks_a_lock(&ty) { continue; }
+            if is_a_handle(&ty) || check_walks_a_lock(&ty) { continue; } ::core::mem::drop(ty);
             names.push((name, bound));
         }
         if !names.is_empty() { self.flow.task_names.insert(node, names); }

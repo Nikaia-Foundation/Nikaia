@@ -820,7 +820,7 @@ impl EmitState {
 		if name == "_" {
 			return []
 		}
-		return [escaped_name(name)]
+		return [name]
 	}
 
 	/// The owner and variant a pattern's path names: the type and the variant

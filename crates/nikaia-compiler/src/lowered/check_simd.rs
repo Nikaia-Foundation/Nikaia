@@ -278,7 +278,7 @@ pub(crate) fn check_simd_made(wanted: Option<&Ty>, name: &str, args: &[Expr]) ->
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }, || Ty::Unknown);
-    if !check_simd_kind(&given).is_empty() { return given; }
+    if !check_simd_kind(&given).is_empty() { return given; } ::core::mem::drop(given);
     if name == "simd::Fixed::from" && args.len() == 1 {
         return match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Expr::ListLit { items, .. } => Ty::Named { name: String::from("simd::Fixed"), args: vec![Ty::Unknown, Ty::Count(items.len() as i64)], view: false },
@@ -406,6 +406,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn lanes_counted(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -430,23 +434,33 @@ impl CheckState {
                     _ => None,
                 }
             },
-            Expr::Binary { lhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); self.lanes_counted(world, lhs) },
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.lanes_counted(world, receiver) },
+            Expr::Binary { lhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); break '__nikaia_again lhs },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
             _ => None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn lanes_at_most_resting(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); self.lanes_at_most_made(world, func, args, resting) },
             Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); if *op == BinaryOp::BitAnd { self.lanes_at_most_least(world, lhs, rhs, resting) } else { None } },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let name = world.words.resolve(method);
-                if name == "min" && args.len() == 1 { self.lanes_at_most_least(world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, resting) } else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 { self.lanes_at_most_resting(world, receiver, resting) } else { None }
+                if name == "min" && args.len() == 1 { self.lanes_at_most_least(world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, resting) } else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 { break '__nikaia_again receiver } else { None }
             },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.lanes_at_most_resting(world, base, resting) },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items, resting),
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -460,6 +474,12 @@ impl CheckState {
             },
             _ => None,
         }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -469,7 +489,7 @@ impl CheckState {
         let left: Option<i64> = self.lanes_at_most_resting(world, a, &mut on_a);
         let right: Option<i64> = self.lanes_at_most_resting(world, b, &mut on_b);
         let least = match check_simd_least(left, right) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if right.is_some() && nikaia_std::index::or(right, || 0) == least { resting.extend(on_b); } else { resting.extend(on_a); }
+        if right.is_some() && nikaia_std::index::or(right, || 0) == least { resting.extend_from_slice(&on_b); } else { resting.extend_from_slice(&on_a); }
         Some(least)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -520,7 +540,7 @@ impl CheckState {
                     Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
                     _ => return None,
                 };
-                if compared.id != local.id { return None; }
+                if compared.id != local.id { return None; } ::core::mem::drop(compared);
                 match self.lanes_splat_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }
             },
             _ => return None,
@@ -622,7 +642,7 @@ impl CheckState {
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
         let id = found.id;
-        let mut most = first;
+        let mut most = first; ::core::mem::drop(found);
         let mut round = 0;
         while round < 8 {
             let _nikaia_turn = nikaia_std::block::Turn::start();

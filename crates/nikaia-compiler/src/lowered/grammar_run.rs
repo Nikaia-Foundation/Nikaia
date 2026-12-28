@@ -58,7 +58,7 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
             Ok(_) => {},
             Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::Unwritable { dir: nikaia_std::fs::path::display(&(at)) }, &"grammar_run_compile_and_run")); },
         };
-    }
+    } ::core::mem::drop(names);
     let built = match process::command(&cargo, vec![String::from("build"), String::from("--quiet"), String::from("--manifest-path"), nikaia_std::fs::path::display(&(manifest_path)), String::from("--target-dir"), nikaia_std::fs::path::display(&(target)), String::from("--target"), nikaia_std::block::Text::from(triple.to_string())]).dir(&nikaia_std::fs::path::display(&(host.where_tools_start()))).run().await {
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("running cargo: {}", error) }, &"grammar_run_compile_and_run")) },

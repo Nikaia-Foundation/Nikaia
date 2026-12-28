@@ -418,7 +418,7 @@ pub(crate) fn check_crossings_open_holders_typed(state: &mut CheckState, world: 
         let local = match state.binding(&held.name) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if local.id != bound || check_crossings_an_open_type(&local.ty) { continue; }
         check_crossings_a_value_with_a_cleanup_bound(state, world, &held.name, &local.ty, &span);
-    }
+    } ::core::mem::drop(pending); ::core::mem::drop(open);
     state.failing_cleanups_bound();
 }
 
@@ -509,7 +509,7 @@ pub(crate) fn check_crossings_entry(state: &CheckState, key: &str, chained: bool
             None => None,
         }, || "".into());
         let local = match state.binding(&named) { Some(__nikaia_value) => __nikaia_value, None => return Some(FactPausing::Lent(String::from("sort_by_key"))) };
-        if local.changing { return Some(FactPausing::Function(String::from("sort_by_key"))); }
+        if local.changing { return Some(FactPausing::Function(String::from("sort_by_key"))); } ::core::mem::drop(local);
         return Some(FactPausing::Lent(String::from("sort_by_key")));
     }
     if key == "Entry::or_insert_with" { return Some(FactPausing::Function(String::from("or_insert_with"))); }

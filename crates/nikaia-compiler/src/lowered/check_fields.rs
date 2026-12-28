@@ -242,7 +242,7 @@ impl CheckState {
         while scan < signature.params.len() as i64 {
             if at < 0 && unsafe { nikaia_std::proven::read(&signature.params, (scan) as usize) }.0 == name { at = scan; }
             scan = unsafe { nikaia_std::proven::add::<i64>(scan, 1) };
-        }
+        } ::core::mem::drop(signature);
         if at < 0 { return false; }
         let mut first: i64 = 0;
         while first < self.scope.len() as i64 && !check_fields_holds(unsafe { nikaia_std::proven::read(&self.scope, (first) as usize) }, &name) { first = unsafe { nikaia_std::proven::add::<i64>(first, 1) }; }
@@ -295,7 +295,7 @@ impl CheckState {
             if at < 0 && unsafe { nikaia_std::proven::read(&signature.params, (scan) as usize) }.0 == name { at = scan; }
             scan = unsafe { nikaia_std::proven::add::<i64>(scan, 1) };
         }
-        if at < 0 || unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.is_a_view() { return None; }
+        if at < 0 || unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.is_a_view() { return None; } ::core::mem::drop(signature);
         Some(lends_in_own(&contract, at, &vec![world.library]))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -308,6 +308,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn comptimes_asked(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, ty: &str) {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -331,14 +335,20 @@ impl CheckState {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if an_operation_in_one_type(op) {
                     self.comptimes_asked(world, lhs, ty);
-                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { self.comptimes_asked(world, rhs, ty); }
+                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { break '__nikaia_again rhs; }
                 }
             },
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
-                if *op == UnaryOp::Neg || *op == UnaryOp::Not { self.comptimes_asked(world, expr, ty); }
+                if *op == UnaryOp::Neg || *op == UnaryOp::Not { break '__nikaia_again expr; }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -391,13 +401,13 @@ pub(crate) fn check_fields_map_first_written(state: &mut CheckState, world: &Che
                     let __nikaia_held_0 = check_core_call_on_open_map_parts(&state, world, base);
                     let values = nikaia_std::index::or(__nikaia_held_0.get(1).copied(), || -1);
                     if values >= 0 && !found.unseen().is_open() && integer_named(&value_of_a_copy(&found.unseen())).is_none() {
-                        state.expect_type(world, found, &check_core_call_on_named(&check_core_call_on_asked_type(&state, values)), &check_span_at(world, value, span), "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) });
+                        ::core::mem::drop(local); ::core::mem::drop(before); ::core::mem::drop(index_key); state.expect_type(world, found, &check_core_call_on_named(&check_core_call_on_asked_type(&state, values)), &check_span_at(world, value, span), "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) });
                         return;
                     }
                     check_core_call_on_map_written(state, world, &base_name, index, &index_key, false, value, found, false, span);
                     let now = check_fields_map_parts(&nikaia_std::index::or(state.lookup(&base_name), || Ty::Unknown));
                     if (*unsafe { nikaia_std::proven::read(&before, (0) as usize) }).is_unknown() && !(*unsafe { nikaia_std::proven::read(&now, (0) as usize) }).is_unknown() { state.a_map_key(world, unsafe { nikaia_std::proven::read(&now, (0) as usize) }, &index_key, index, true, span); }
-                    if (*unsafe { nikaia_std::proven::read(&before, (1) as usize) }).is_unknown() && !(*unsafe { nikaia_std::proven::read(&now, (1) as usize) }).is_unknown() { state.text_literal(world, unsafe { nikaia_std::proven::read(&now, (1) as usize) }, value, true); }
+                    if (*unsafe { nikaia_std::proven::read(&before, (1) as usize) }).is_unknown() && !(*unsafe { nikaia_std::proven::read(&now, (1) as usize) }).is_unknown() { ::core::mem::drop(local); ::core::mem::drop(before); state.text_literal(world, unsafe { nikaia_std::proven::read(&now, (1) as usize) }, value, true); }
                 },
                 _ => { },
             }

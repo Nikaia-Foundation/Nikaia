@@ -1238,8 +1238,12 @@ impl OutsideProof {
         self.lists.contains(nikaia_std::index::as_text(&name))
     }
     pub(crate) fn list_changed(&mut self, expr: &Expr, outside: &ProverOutside, words: &winnow_grammar::InternerContext) -> Option<String> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.list_changed(inner, outside, words) },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let name = match receiver {
@@ -1258,14 +1262,24 @@ impl OutsideProof {
             },
             _ => return None,
         }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
+        }
     }
     pub(crate) fn guard_then(&mut self, cond: &Expr, words: &winnow_grammar::InternerContext) {
+        let mut cond = cond;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match cond {
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if *op == BinaryOp::And {
                     self.guard_then(lhs, words);
-                    self.guard_then(rhs, words);
+                    break '__nikaia_again rhs;
                 }
             },
             Expr::Call { func, args, config, .. } => {
@@ -1276,6 +1290,12 @@ impl OutsideProof {
                 if self.fixed.contains(nikaia_std::index::as_text(&on)) { self.add(OutsideSet::Operands, &on); }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                cond = __nikaia_next;
+            }
         }
     }
     pub(crate) fn operand_proved(&self, value: &Expr, outside: &ProverOutside, words: &winnow_grammar::InternerContext) -> bool {
@@ -1296,12 +1316,16 @@ impl OutsideProof {
         self.operand_start(&first, outside, words)
     }
     pub(crate) fn first_part(&self, value: &Expr, words: &winnow_grammar::InternerContext) -> Option<Expr> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::LitInterpolated { parts, .. } => {
                 for part in parts.iter() {
                     match part {
                         FPart::Text(text) => { if !text.is_empty() { return None; } },
-                        FPart::Hole { expr, .. } => { if !self.starts_nothing(expr, words) { return self.first_part(expr, words); } },
+                        FPart::Hole { expr, .. } => { if !self.starts_nothing(expr, words) { return break '__nikaia_again expr; } },
                     }
                 }
                 return None;
@@ -1309,11 +1333,17 @@ impl OutsideProof {
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if *op != BinaryOp::Add { return Some(value.clone()); }
-                if self.starts_nothing(lhs, words) { return self.first_part(rhs, words); }
-                return self.first_part(lhs, words);
+                if self.starts_nothing(lhs, words) { return break '__nikaia_again rhs; }
+                return break '__nikaia_again lhs;
             },
             Expr::LitStr { .. } => return None,
             _ => return Some(value.clone()),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     pub(crate) fn starts_nothing(&self, value: &Expr, words: &winnow_grammar::InternerContext) -> bool {
@@ -1455,12 +1485,16 @@ impl OutsideProof {
         }
     }
     pub(crate) fn guard_cond(&mut self, cond: &Expr, words: &winnow_grammar::InternerContext) {
+        let mut cond = cond;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match cond {
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if *op == BinaryOp::Or {
                     self.guard_cond(lhs, words);
-                    self.guard_cond(rhs, words);
+                    break '__nikaia_again rhs;
                 }
             },
             Expr::Unary { op, expr, .. } => {
@@ -1479,6 +1513,12 @@ impl OutsideProof {
                 }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                cond = __nikaia_next;
+            }
         }
     }
     pub(crate) fn proved(&self, value: &Expr, words: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, leads: &mut collections::BTreeSet<i64>) -> bool {
@@ -1535,23 +1575,33 @@ impl OutsideProof {
         self.proved(tail, words, &mut &mut *holes_of, leads)
     }
     pub(crate) fn lead_of(&self, value: &Expr, words: &winnow_grammar::InternerContext) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::LitInterpolated { parts, .. } => {
                 for part in parts.iter() {
                     match part {
                         FPart::Text(text) => { if !text.is_empty() { return Some(-1); } },
-                        FPart::Hole { expr, .. } => { return self.lead_of(expr, words); },
+                        FPart::Hole { expr, .. } => { return break '__nikaia_again expr; },
                     }
                 }
                 return None;
             },
             Expr::LitStr { text, .. } => return if text.is_empty() { None } else { Some(-1) },
-            Expr::Binary { op, lhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); return if *op == BinaryOp::Add { self.lead_of(lhs, words) } else { None } },
+            Expr::Binary { op, lhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); return if *op == BinaryOp::Add { break '__nikaia_again lhs } else { None } },
             _ => {
                 let name = match raw_sink_name(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if self.joined.contains_key(nikaia_std::index::as_text(&name)) || self.clean.contains(nikaia_std::index::as_text(&name)) { return Some(-1); }
                 return self.params.get(nikaia_std::index::as_text(&name)).copied();
             },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
 }

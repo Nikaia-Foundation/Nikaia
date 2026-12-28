@@ -156,7 +156,7 @@ impl CheckState {
 					// It may be behind the view of the part around it, as
 					// one of a known type below, and is read by its type.
 					self.facts.copied_tuple_parts.insert((at, bound.clone()))
-					self.open_part_typed(number)
+					self.a_number_typed(number)
 				}
 			} else {
 				self.a_tuple_part_is_lent(lent, bound, parts[index], at, frame)

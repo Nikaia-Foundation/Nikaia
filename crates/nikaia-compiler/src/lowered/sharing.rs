@@ -141,7 +141,7 @@ pub(crate) fn every_count_plain(sharing: &mut Sharing) {
             let kept = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match class.members.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |member| { sharing.kept.contains(nikaia_std::index::as_text(&(slot(function, member)))) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             let count = if kept { class.count } else { Count::Plain };
             plain.push(Class { members: class.members.copy_owned(), count });
-        }
+        } ::core::mem::drop(classes);
         sharing.summaries.insert(nikaia_std::block::Text::from(function.to_string()), plain);
     }
     sharing.instancing = no_instancing();
@@ -856,7 +856,7 @@ pub fn decided(slots: &mut Slots) -> Sharing {
                 None => None,
             }, || vec![].into()), kept_its_lock: lock_kept(&count, a_word, held.contains(&root)), is_field });
         }
-    }
+    } ::core::mem::drop(together);
     let mut summaries: collections::BTreeMap<String, Vec<Class>> = collections::BTreeMap::new();
     for (function, roots) in classes.iter() {
         let mut found: Vec<Class> = vec![];
@@ -900,7 +900,7 @@ pub(crate) fn quiet_slots(slots: &mut Slots, keys: &[String], floor: &collection
                 grew = true;
             }
         }
-    }
+    } ::core::mem::drop(edges);
     for key in keys.iter() { if !watched.contains(&slots.class_of(key)) && a_lock_itself(&handle_type(&slots, key)) { quiet.insert(nikaia_std::block::Text::from(key.to_string())); } }
     quiet
 }
@@ -1060,7 +1060,7 @@ pub(crate) fn has_an_entry(ledger: &Ledger, callee: &str, suffix: &str) -> bool 
 
 pub(crate) fn plain_in(ledger: &Ledger, callee: &str, suffix: &str) -> bool {
     let exact = *nikaia_std::index::get(&ledger.functions, callee);
-    if exact.is_some() { return a_plain_result(exact); }
+    if exact.is_some() { return a_plain_result(std::convert::identity(exact)); }
     for (key, contract) in ledger.functions.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return a_plain_result(Some(contract)); } }
     false
 }
@@ -1771,7 +1771,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             sharing_admission((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             if walk.moves.pooled.contains(&(id.get() as i64)) { for named in names_used_by(inner, asked) { a_crossing_reaches(&named, "a child task that runs on the pool uses it", None, asked, walk); } }
             for named in names_used_by(inner, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and a task may run on a thread of its own", named), None); } }
-            sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again inner;
         },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
@@ -1968,7 +1968,7 @@ pub(crate) fn sharing_arguments(called: &SharingCall, args: &[Expr], config: &[C
             continue;
         }
         a_handle_handed_on(called, (described).as_ref(), at, nikaia_std::index::or(handle.as_deref(), || ""), walk.moves.moved.contains(&node_key(arg)), walk);
-    }
+    } ::core::mem::drop(described);
     for setting in config.iter() {
         let why = format!("it is handed to `{}` as the option `{}`, and no contract says what happens to a `Shared` in an option", nikaia_std::index::or(match called.callee.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

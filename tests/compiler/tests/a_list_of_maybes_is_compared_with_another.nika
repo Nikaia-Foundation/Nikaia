@@ -1,0 +1,18 @@
+// Lists and tuples whose parts are `T?` on both sides, or `null`, compare
+// part by part (Part I 2.3, #5107).
+
+fn main() throws {
+	let a: i64? = 1
+	let none: i64? = null
+	println([a] == [a])
+	println([a] == [none])
+	println([a] == [null])
+	println([none] == [null])
+	println([1, null] == [a, null])
+	println([a] == [])
+	println([[a]] == [[none]])
+	println((a, 1) == (null, 1))
+	println((a, 1) == (a, 1))
+	let written: Vec[i64?] = [1]
+	println(written == [a])
+}

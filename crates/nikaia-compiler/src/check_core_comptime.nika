@@ -381,6 +381,39 @@ fn check_core_comptime_walked_locals(
 	return out
 }
 
+// `locals`, each once, in order.
+fn check_core_comptime_once_each(locals: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for local in locals {
+		if !out.contains(local) {
+			out.push(local.clone())
+		}
+	}
+	return out
+}
+
+// The key of a `comptime` at `start` that reads the fields of `locals`
+// (`CheckFacts::turn_comptime_values`): each as the emitter names what the turn
+// walks, `S::functions` where it stands at a function
+// (ADR-function-reflection-v1 D2).
+fn check_core_comptime_turn_key(
+	state: ref CheckState,
+	start: i64,
+	locals: ref Vec[String],
+) -> String {
+	let mut key = f"{start}"
+	for local in locals {
+		let turn = check_core_turn_of(state, local) ?? continue
+		let listed = if turn.walks.ends_with("::functions") && !turn.on.ends_with("::functions") {
+			"::functions"
+		} else {
+			""
+		}
+		key += f":{turn.on}{listed}:{turn.field.name}"
+	}
+	return key
+}
+
 // The turn a value that reads `locals` is worked out for: that of the
 // function's parameter where it reads one, or else that of the first; `null`
 // where one of them waits for a turn of its own.
@@ -643,17 +676,18 @@ fn check_core_comptime_binding[H: CheckHost](
 	if reads_a_field && turn != null {
 		let here = turn ?? return Ty::Unknown
 		read = check_core_comptime_turned(state, world, value)
-		// Keyed as the emitter names what the turn walks: `S::functions` where
-		// it stands at a function (ADR-function-reflection-v1 D2).
-		let listed = if here.walks.ends_with("::functions") && !here.on.ends_with("::functions") {
-			"::functions"
-		} else {
-			""
-		}
-		at_turn = f"{span.start}:{here.on}{listed}:{here.field.name}"
+		// Keyed by the turn of each binding it reads.
+		let bindings = check_core_comptime_once_each(walked)
+		at_turn = check_core_comptime_turn_key(state, span.start as i64, bindings)
+		state.facts.turn_comptime_reads.insert(span.start as i64, bindings)
 		// **The field itself is read** - handed to a function, asked for an
 		// attribute: the run goes through the same turn (`TURN_MARK`).
-		let local: String? = check_core_comptime_walked_locals(state, world, read).first()?.clone()
+		let left = check_core_comptime_once_each(
+			check_core_comptime_walked_locals(state, world, read),
+		)
+		let local: String? = left.first()?.clone()
+		// The run stands at the field of the binding still read.
+		let here = check_core_turn_of(state, local ?? "") ?? here
 		if local != null && (here.walks == "$params" || here.walks.ends_with("::functions")) {
 			// **What a listed function answers besides its name and whether it
 			// changes** (ADR-function-reflection-v1 D2) the build's own
@@ -681,6 +715,19 @@ fn check_core_comptime_binding[H: CheckHost](
 					f"It reads the parameter `{named}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.",
 				],
 				f"Give the function a name (`fn …` beside the others) and hand that over, or write `let {bound} = …` to compute it while the program runs.",
+			))
+			waits_for_a_turn = true
+		} else if left.len() > 1 {
+			// The build's own program walks one loop.
+			let named = left.iter().map(fn(one) { f"`{one}`" }).collect().join(" and ")
+			state.findings.push(check_refusal(
+				"NK1127",
+				span,
+				f"`{bound}` can't be computed while the program is built.",
+				[
+					f"It reads more than the name of each of {named}, and the program that computes it stands at the field of one loop.",
+				],
+				f"Write `let {bound} = …` to compute it while the program runs.",
 			))
 			waits_for_a_turn = true
 		} else if local != null {

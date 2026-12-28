@@ -293,7 +293,8 @@ impl CheckState {
 		}
 		return TailHole {
 			cell: node_key(cell),
-			call: answer,
+			// The cell is made in the turn it stands in.
+			call: answer.clone() with { leaves: false },
 			owner: owner,
 			option: hole.1,
 			plain: hole.1 && !handed.1,

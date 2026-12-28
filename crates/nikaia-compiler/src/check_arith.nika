@@ -872,7 +872,6 @@ impl CheckState {
 		let structural = arith_a_bare_task(expr)
 			|| arith_structural(expr)
 			|| arith_a_named_call(world, expr, "panic")
-			|| self.a_standing_member(world, expr)
 		// **A driver's parameters are each call site's own type** (ADR-grammar-build-time-v1 D12).
 		let per_call = self.a_drivers_row(world, expr)
 			|| self.through_a_package_unread(world.here, world, expr)
@@ -882,7 +881,11 @@ impl CheckState {
 		// A member of a value that has no known type is unknown because of
 		// that value, whose own refusal (or reason not to) was said.
 		let of_an_unknown = self.a_member_of_an_unknown(world, expr)
-		if said || per_call || of_an_unknown {
+		// **What stands round a member of a field is typed in each turn too**
+		// (ADR-331 D5, #5883): `q.default ?? "none"` has no type in the body
+		// as written, for the reason `q.default` has none there.
+		let per_turn = self.a_standing_member(world, expr)
+		if said || per_call || per_turn || of_an_unknown {
 			self.flow.unknown_said += 1
 			return
 		}

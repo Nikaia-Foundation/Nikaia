@@ -646,9 +646,10 @@ impl CheckState {
 					}
 				}
 			},
+			// A map's is the number its `T?` holds (D43, #4630).
 			Expr::Index { .. } => {
 				let at = self.open_element_of(world, expr)
-				if at != null && !self.a_read_of_a_map(world, expr) {
+				if at != null {
 					out.push(self.open_root(at ?? 0))
 				}
 				// **An element of a list of `T?`s holds its number** (#5390).
@@ -1332,17 +1333,13 @@ impl CheckState {
 			return false
 		}
 		for number in numbers {
-			let head = self.open_root(number)
-			let found = self.flow.open_numbers[head] ?? continue
-			let mut entry = found.clone()
-			entry.typed = true
-			self.flow.open_numbers.insert(head, entry)
+			self.a_number_typed(number)
 		}
 		return true
 	}
 
-	/// The open number's type is written, whatever asks for it (ADR-285 D4).
-	fn open_part_typed(ref mut self, number: i64) sync {
+	/// An open number's type is written, whether or not a use asks for one.
+	fn a_number_typed(ref mut self, number: i64) sync {
 		let mut entry = self.flow.open_numbers.get(self.open_root(number)) ?? return
 		entry.typed = true
 	}
@@ -2150,6 +2147,47 @@ impl CheckState {
 			return
 		}
 		self.open_walk_of_a_value(world, signature, result, args)
+	}
+
+	/// **The open number the `T?` a list, a set or a map hands back holds**
+	/// (ADR-285 D34, D43, #4630): `m.get(k)`, `xs.first()`, `m.remove(k)`,
+	/// where the signature hands back the receiver's item or a view of it.
+	/// Its type is written, since the language below reads no value out of a
+	/// view of a number it can't name.
+	fn open_item_answered(
+		ref mut self,
+		contract: ref FnContract,
+		receiver: ref Expr,
+		items: i64?,
+		found: Ty,
+	) -> Ty sync {
+		let number: i64 = items ?? return found
+		let unsaid = match found {
+			Ty::Nullable(inner) => inner.is_unknown(),
+			else => false,
+		}
+		if !unsaid {
+			return found
+		}
+		let signature = contract.signature ?? return found
+		if !signature.takes_a_receiver() || signature.params.len() == 0 {
+			return found
+		}
+		let held: String = match signature.params[0].1 {
+			Ty::Named { args, .. } => open_walk_named(args.last() ?? return found) ?? return found,
+			else => return found,
+		}
+		let result: Ty = signature.result?.clone() ?? return found
+		let handed: String = match result {
+			Ty::Nullable(inner) => open_walk_named(inner) ?? "",
+			else => "",
+		}
+		if handed != held {
+			return found
+		}
+		self.flow.open_answers.insert(id_of(receiver) as i64, [number])
+		self.a_number_typed(number)
+		return Ty::Nullable(Ty::OpenInteger)
 	}
 
 	/// **The open numbers a value is made of, part by part**, where it stands

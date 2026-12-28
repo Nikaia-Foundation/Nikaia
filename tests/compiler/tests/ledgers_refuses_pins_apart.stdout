@@ -1,0 +1,18 @@
+== one version: exit 0
+examples/a: ledger current
+packages/b: ledger current
+builds: 2
+== two of one line: exit 1
+refused: the nikaia.lock files pin two versions of one crate, so std is compiled again for each set
+  cc 1.14.0: examples/a
+  cc 1.15.0: packages/b
+  libc 0.2.191: packages/b
+  libc 0.2.192: examples/a
+bring them onto one set, then check again:
+  nikaia update --project examples/a
+  nikaia update --project packages/b
+builds: 0
+== two lines: exit 0
+examples/a: ledger current
+packages/b: ledger current
+builds: 2

@@ -1246,7 +1246,8 @@ impl CheckState {
 		read_at: i64,
 	) sync {
 		// **A reflected field is handed over, never moved** (Part II 10.3).
-		if check_reflect_a_field(ty) {
+		// So is its default, made where it is read (#5883).
+		if check_reflect_a_field(ty) || check_core_ops_a_fields_default(self, world, value) {
 			return
 		}
 		// **Text chosen in arms is the choice's own** (ADR-text-representation-v2 D13, #744): a
@@ -1317,7 +1318,7 @@ impl CheckState {
 			self.hands_over_what_ended(world, value, ty, to, span, ended ?? -1)
 			return
 		}
-		if self.an_element_taken_out(world, value, ty, to, span)
+		if self.an_element_taken_out(world, value, ty, to, span, read_at)
 			|| self.an_element_given_away(world, value, ty, to, span) {
 			return
 		}

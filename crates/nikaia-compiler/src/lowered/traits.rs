@@ -163,7 +163,7 @@ pub(crate) fn described_receiver(contract: &FnContract) -> Option<Receiver> {
     let is_ref = match &unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1 {
         Ty::Named { view, .. } => { let view = *view; view },
         _ => false,
-    };
+    }; ::core::mem::drop(signature);
     Some(Receiver { is_ref, is_mut: contract.mutates, is_keep: false, maybe_comptime: false })
 }
 
@@ -468,9 +468,9 @@ pub(crate) fn pausing_against(own: &Ledger, declared: &FnContract, trait_name: &
         found.push(refusal("NK1129", span, format!("`{}::{}` can pause, but `{}` declares `{}` as `sync`.", target, method, trait_name, method), notes, format!("Remove `sync` from `{}`'s `{}`, or take out what pauses in the body, such as a file read, a sleep or a `.join()`.", trait_name, method)));
     }
     if declared.fails_with.is_empty() && !contract.fails_with.is_empty() {
-        let notes: Vec<String> = vec![String::from("A trait method without `throws` promises that no implementation fails. (The opposite is fine: a body that can't fail can implement one with `throws`.)")];
+        ::core::mem::drop(contract); let notes: Vec<String> = vec![String::from("A trait method without `throws` promises that no implementation fails. (The opposite is fine: a body that can't fail can implement one with `throws`.)")];
         found.push(refusal("NK1140", span, format!("`{}::{}` can fail, but `{}` declares `{}` without `throws`.", target, method, trait_name, method), notes, format!("Add `throws` to `{}`'s `{}`, or handle the failure in the body with `catch`.", trait_name, method)));
-    }
+    } else { ::core::mem::drop(contract); }
     found
 }
 
@@ -807,7 +807,7 @@ pub(crate) fn associated_types_fixed(asking: &CheckComparable<'_, '_, '_, '_, '_
 #[inline(always)]
 pub(crate) fn trait_associated_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_text: &str) -> Option<Vec<(String, Vec<String>)>> {
     let here = trait_associated_types_in(&world.here, trait_text);
-    if here.is_some() { return std::convert::identity(here); }
+    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
     for other in world.beside.iter() {
         let found = trait_associated_types_in(other, trait_text);
         if found.is_some() { return std::convert::identity(found); }

@@ -1,0 +1,8 @@
+error[NK1103]: This value is a `Vec[S?]` whose items are views, but the `let` declares a `Vec[S?]` whose items are their own.
+  --> tests/a_list_of_read_options_is_no_list_of_values.nika:6:19
+   |
+ 6 | 	let l: Vec[S?] = [all.get(0)]
+   |                   ^^^^^^^^^^^^
+   |
+   = help: Make it a `Vec[S?]` whose items are their own.
+1 type error

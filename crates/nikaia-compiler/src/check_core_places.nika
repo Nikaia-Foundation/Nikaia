@@ -96,7 +96,17 @@ fn check_core_places_bound(bound: ref collections::BTreeMap[String, Ty], p: Stri
 /// unrolling.
 fn check_core_places_unrolled_default(unrolling: CheckUnrolling?) -> Ty {
 	let u: ref CheckUnrolling = unrolling ?? return Ty::Unknown
-	return Ty::Nullable(u.field.ty.clone())
+	return Ty::Nullable(check_core_places_default_held(u.field.ty))
+}
+
+/// **What the default of a field of type `field` holds** (ADR-331 D5, #5883):
+/// a value the build made and no struct holds, so its text is of its own also
+/// where the field's text is a view, and one of a `T?` field is one `T?`.
+fn check_core_places_default_held(field: ref Ty) -> Ty {
+	return match field {
+		Ty::Nullable(inner) => check_core_places_default_held(inner),
+		else => if is_text_type(field) { unviewed_type(field) } else { field.clone() },
+	}
 }
 
 /// The types a cast may name (`OFFERED`).
@@ -998,6 +1008,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	if value != null {
 		let read: ref Expr = value ?? return true
 		state.a_map_read_kept(world, found, want, read, span)
+		state.a_jump_read_kept(world, want, read, span)
 	}
 	state.a_proved_list_lent(want, value)
 	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
@@ -3507,6 +3518,15 @@ fn check_core_index_of(
 					return Ty::Nullable(held.clone())
 				},
 				else => {},
+			}
+			// **A map's open values read are that number** (ADR-285 D43, #4630):
+			// copied out, as a list's `get` copies it, since a view of a
+			// number nothing types has no type a `let` could hold.
+			if value.is_unknown()
+				&& state.open_element_of(world, expr) != null
+				&& state.open_number_typed(world, expr) {
+				state.facts.copied_reads.insert(id_of(expr) as i64)
+				return Ty::Nullable(Ty::OpenInteger)
 			}
 		}
 		return Ty::Nullable(value)
