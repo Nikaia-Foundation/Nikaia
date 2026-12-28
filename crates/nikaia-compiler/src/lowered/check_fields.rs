@@ -247,6 +247,7 @@ impl CheckState {
         let mut first: i64 = 0;
         while first < self.scope.len() as i64 && !check_fields_holds(unsafe { nikaia_std::proven::read(&self.scope, (first) as usize) }, &name) { first = unsafe { nikaia_std::proven::add::<i64>(first, 1) }; }
         if self.frame_holding(&name) != first { return false; }
+        if lent_and_read_first(&contract, &name) { return false; }
         lends_in_own(&contract, at, &vec![world.library])
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

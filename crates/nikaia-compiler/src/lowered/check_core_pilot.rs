@@ -654,8 +654,8 @@ pub(crate) fn check_walk_parts(state: &mut CheckState, world: &CheckWorld<'_, '_
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0);
-            let __keep_36580 = nikaia_std::tether::Keep::new();
-            let options = ledger_function(world, (&__keep_36580).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
+            let __keep_36572 = nikaia_std::tether::Keep::new();
+            let options = ledger_function(world, (&__keep_36572).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into()))).as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.config);
@@ -907,6 +907,8 @@ pub(crate) fn check_core_slots(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_type_argument_here(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, callee: &str, span: &Span) -> Ty {
     let named = check_core_type_argument(state, world, arg, callee, span);
+    let own = check_core_local_named(world, arg);
+    if named.is_unknown() && state.type_parameters.contains_key(nikaia_std::index::as_text(&own)) { return Ty::Named { name: own, args: vec![], view: false }; }
     if !named.is_unknown() || !check_core_a_held_type(world, arg) { return named; }
     match arg {
         Expr::Field { base, .. } => {

@@ -248,6 +248,7 @@ impl CheckState {
     pub(crate) fn the_compiler_writes_the_reference(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, given: Option<&Expr>, found: &Ty, want: &Ty, own: bool, written: &str, span: &Span) -> bool {
         let mut takes_a_receiver = false;
         let mut changes = false;
+        let mut lent_as_the_traits = false;
         let mut position = at;
         let held: Option<Signature> = match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -262,6 +263,7 @@ impl CheckState {
             if position < signature.params.len() as i64 {
                 let name = &(&signature.params[nikaia_std::index::at(position)]).0;
                 changes = nikaia_std::list::contains(&signature.mutable, &name);
+                lent_as_the_traits = nikaia_std::list::contains(&contract.lends, &name);
             }
         }
         if changes {
@@ -271,7 +273,12 @@ impl CheckState {
         let lends = if own { lends_in_own(contract, position, &vec![world.library]) } else { lends_in(contract, position, &vec![world.library]) };
         if !lends { return false; }
         let given_expr = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if found.is_open() && check_reference_an_option(want) { return false; }
+        if found.is_open() && check_reference_an_option(want) {
+            if !lent_as_the_traits || !self.number_shaped(world, given_expr) { return false; }
+            self.facts.nullable_args.insert(id_of(given_expr) as i64, FactWrap::Constructor);
+            self.facts.lent_args.insert(id_of(given_expr) as i64);
+            return true;
+        }
         match given_expr {
             Expr::Closure { .. } => { if !world.own.functions.contains_key(nikaia_std::index::as_text(&written)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)))) && world.library.functions.contains_key(nikaia_std::index::as_text(&written)) { return false; } },
             _ => { },

@@ -81,15 +81,19 @@ fn emit_item_public_type(world: ref EmitWorld, wanted: String) -> bool {
 fn emit_item_trait_method(
 	world: ref EmitWorld,
 	trait_name: String,
+	trait_args: ref Vec[Type],
 	wanted: String,
 ) -> TraitMethod? {
 	for item in world.items {
 		match item.node {
-			Item::Trait { name, methods, .. } => {
+			Item::Trait { name, methods, generics, .. } => {
 				if emit_text(world, name) == trait_name {
 					for m in methods {
 						if emit_text(world, m.node.name) == wanted {
-							return m.node.clone()
+							let given: Vec[(winnow_grammar::Symbol, Type)] = generics.iter().zip(
+								trait_args.iter(),
+							).map(fn(pair) { (pair.0.name, pair.1.clone()) }).collect()
+							return emit_item_with_arguments(m.node.clone(), given)
 						}
 					}
 					return null
@@ -99,6 +103,29 @@ fn emit_item_trait_method(
 		}
 	}
 	return null
+}
+
+/// A trait's method as an `impl` with arguments has it: `put(x: T)` of `impl
+/// Store[P] for Q` takes a `P`.
+fn emit_item_with_arguments(
+	method: TraitMethod,
+	given: ref Vec[(winnow_grammar::Symbol, Type)],
+) -> TraitMethod {
+	if given.is_empty() {
+		return method
+	}
+	let mut out = method
+	for mut arg in out.args {
+		arg.ty = types_put_in(arg.ty.clone(), given)
+	}
+	for mut option in out.config {
+		option.ty = types_put_in(option.ty.clone(), given)
+	}
+	let result = out.ret_type?.clone()
+	if result != null {
+		out.ret_type = types_put_in(result ?? return out, given)
+	}
+	return out
 }
 
 /// A trait method's parameter or result that `from` names, as the view it is
@@ -1274,7 +1301,14 @@ impl EmitState {
 		let mut wider: Vec[TraitMethod?] = []
 		let mut any_wider = false
 		for method in methods {
-			let w = self.emit_declared_wider(world, has_trait, trait_text, target_name, method.node)
+			let w = self.emit_declared_wider(
+				world,
+				has_trait,
+				trait_text,
+				trait_args,
+				target_name,
+				method.node,
+			)
 			if w != null {
 				any_wider = true
 			}
@@ -1627,25 +1661,41 @@ impl EmitState {
 					&& self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
 					written = emit_fn_code_that_crosses(written)
 				}
-			} else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world,
-				key,
-				at) {
-					// **A by-value data parameter the column runs is lent**
-					// (ADR-277 D17, #1498), as the impl's and the call's are:
-					// `text: String` is `&str`, `x: T?` the option of a view.
-					let mut viewed = arg.ty.clone()
-					viewed.is_view = true
-					viewed.either = false
-					written = a_list_read_as_a_slice(self.emit_item_ty(
-						world,
-						walk,
-						host,
-						viewed,
-						EmitLifetimes::Elided,
-					))
-				} else {
+			} else if !arg.mutable
+				&& !arg.keep
+				&& !arg.ty.is_view
+				&& arg.ty.is_tuple
+				&& !arg.ty.is_nullable
+				&& self.emit_fn_lends(world, key, at) {
+					// **So is a tuple** (#5941): `p: (K, V)` is `&(K, V)`, which
+					// no type written as a view says.
+					reference = "&"
 					written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Elided)
-				}
+				} else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world,
+					key,
+					at) {
+						// **A by-value data parameter the column runs is lent**
+						// (ADR-277 D17, #1498), as the impl's and the call's are:
+						// `text: String` is `&str`, `x: T?` the option of a view.
+						let mut viewed = arg.ty.clone()
+						viewed.is_view = true
+						viewed.either = false
+						written = a_list_read_as_a_slice(self.emit_item_ty(
+							world,
+							walk,
+							host,
+							viewed,
+							EmitLifetimes::Elided,
+						))
+					} else {
+						written = self.emit_item_ty(
+							world,
+							walk,
+							host,
+							arg.ty,
+							EmitLifetimes::Elided,
+						)
+					}
 			// **A list the method only reads is a slice**, as it is in the impl.
 			let plain_list = !foreign
 				&& emit_text(world, arg.ty.name) == "Vec"
@@ -2029,6 +2079,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		has_trait: bool,
 		trait_name: String,
+		trait_args: ref Vec[Type],
 		target: String,
 		method: ref Item,
 	) -> TraitMethod? {
@@ -2039,7 +2090,8 @@ impl EmitState {
 			Item::Fn { name, can_throw, .. } => {
 				let symbol = name ?? return null
 				let text = emit_text(world, symbol)
-				let declared = emit_item_trait_method(world, trait_name, text) ?? return null
+				let declared = emit_item_trait_method(world, trait_name, trait_args, text)
+					?? return null
 				let pauses_less = !declared.is_sync
 					&& !call_pauses(self.own_contracts, f"{target}::{text}")
 				let fails_less = declared.can_throw && !can_throw

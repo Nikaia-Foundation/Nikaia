@@ -27,16 +27,16 @@ pub(crate) fn check_core_a_field_of_a_borrowed_subject_given<H: CheckHost>(state
     };
     if ty.is_unknown() || state.copied(world, &ty) || in_package { return; }
     if read && is_text_type(&ty) { return; }
-    #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = ty.shown()] 131 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`self` and `mut self` borrow the value, and `{}` is a `{}`. Giving it away would take a piece out of something this method doesn't own.", __nikaia_f0, __nikaia_f1)];
-    let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 97 + nikaia_std::block::room(__nikaia_f0), "Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value.", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    if what == "handed back" { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 187 + nikaia_std::block::room(__nikaia_f0), "Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark.", __nikaia_f0); }
+    #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`self` and `mut self` borrow the value, and `{}` is a `{}`. Giving it away would take a piece out of something this method doesn't own.", field, ty.shown())];
+    let mut help: String = format!("Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value.", field); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    if what == "handed back" { help = format!("Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark.", field); }
     if state.never_copies(world, &ty) {
         notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
         help = String::from("Take `keep self` if the method is meant to use up its value.");
         if what == "handed back" { help = String::from("Take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark."); }
     }
-    let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 66 + nikaia_std::block::room(__nikaia_f0), "You can't give away `self.{}` here: this method only borrows `self`.", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    if state.changing_self { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 113 + nikaia_std::block::room(__nikaia_f0), "You can't give away `self.{}` here: this method takes `mut self`, which changes `self` in place but doesn't own it.", __nikaia_f0); }
+    let mut message: String = format!("You can't give away `self.{}` here: this method only borrows `self`.", field); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    if state.changing_self { message = format!("You can't give away `self.{}` here: this method takes `mut self`, which changes `self` in place but doesn't own it.", field); }
     state.findings.push(check_refusal("NK1131", span, message, notes, Some(help)));
 }
 
@@ -103,10 +103,10 @@ pub(crate) fn check_core_leaves_list_of_a_read(read: &str) -> Option<String> {
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_leaves_an_element_read_given_away(state: &mut CheckState, what: &str, list: &str, read: &str, copy: &str, part: bool, unbounded: Option<&str>, span: &Span) {
-    let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = list, __nikaia_f2 = list, __nikaia_f3 = list, __nikaia_f4 = list] 185 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)];
-    let help: String = if unbounded.is_none() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy] 28 + nikaia_std::block::room(__nikaia_f0), "Write `{}.clone()` for a copy.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = match unbounded { Some(__nikaia_value) => __nikaia_value, None => return }, __nikaia_f1 = copy] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare `{}: Clone` and write `{}.clone()` for a copy.", __nikaia_f0, __nikaia_f1) }; #[allow(clippy::redundant_locals)] let notes = notes;
-    let whose: String = if part { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 24 + nikaia_std::block::room(__nikaia_f0), "part of an element of `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 16 + nikaia_std::block::room(__nikaia_f0), "an element of `{}`", __nikaia_f0) }; #[allow(clippy::redundant_locals)] let notes = notes;
-    state.findings.push(check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = whose] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't give away `{}` here: it is {}, which keeps it.", __nikaia_f0, __nikaia_f1), notes, Some(help)));
+    let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", read, list, list, list, list)];
+    let help: String = if unbounded.is_none() { format!("Write `{}.clone()` for a copy.", copy) } else { format!("Declare `{}: Clone` and write `{}.clone()` for a copy.", match unbounded { Some(__nikaia_value) => __nikaia_value, None => return }, copy) }; #[allow(clippy::redundant_locals)] let notes = notes;
+    let whose: String = if part { format!("part of an element of `{}`", list) } else { format!("an element of `{}`", list) }; #[allow(clippy::redundant_locals)] let notes = notes;
+    state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {}, which keeps it.", what, whose), notes, Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -129,7 +129,7 @@ pub(crate) fn check_core_leaves_an_owned_element_handed_back<H: CheckHost>(state
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_leaves_an_element_refused(state: &mut CheckState, held: &Ty, list: &str, read: &str, what: &str, part: bool, optional: bool, span: &Span) {
-    let copy = if optional { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 1 + nikaia_std::block::room(__nikaia_f0), "{}?", __nikaia_f0) } else { nikaia_std::block::Text::from(what.to_string()) };
+    let copy = if optional { format!("{}?", what) } else { nikaia_std::block::Text::from(what.to_string()) };
     let unbounded: Option<String> = match held {
         Ty::Named { name, args, .. } => {
             let bounds = state.type_parameters.get(nikaia_std::index::as_text(&name));
@@ -189,7 +189,7 @@ pub(crate) fn check_core_a_kept_element_handed_back(state: &mut CheckState, worl
 pub(crate) fn check_core_a_kept_text_handed_back(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, element: &Expr, expected: &Ty, span: &Span) {
     let either = state.flow.expected_either;
     state.flow.expected_either = false;
-    state.expect_kept_asked(world, &view_of_type(&a_string_type()), expected, Some(element), "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = wanted] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're returning `{}`, but the function is declared to return `{}`.", __nikaia_f0, __nikaia_f1) });
+    state.expect_kept_asked(world, &view_of_type(&a_string_type()), expected, Some(element), "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { format!("You're returning `{}`, but the function is declared to return `{}`.", was, wanted) });
     state.flow.expected_either = either;
 }
 
@@ -281,30 +281,30 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             }
             if a_let_view {
                 let place = state.a_view_described(&written);
-                #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = place, __nikaia_f2 = written] 154 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {}, and the place belongs to its owner: a change through `{}` reaches it. Giving it away whole would take it out of something this function doesn't own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)];
-                let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 75 + nikaia_std::block::room(__nikaia_f0), "Write `{}.clone()` for a copy, or take the value out of its owner (`remove`).", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+                #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` is {}, and the place belongs to its owner: a change through `{}` reaches it. Giving it away whole would take it out of something this function doesn't own.", written, place, written)];
+                let mut help: String = format!("Write `{}.clone()` for a copy, or take the value out of its owner (`remove`).", written); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
                 if state.never_copies(world, &ty) {
                     notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
                     help = String::from("Take the value out of its owner (`remove`).");
                 }
-                state.findings.push(check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = place] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't give away `{}` here: it is {}, which is only borrowed.", __nikaia_f0, __nikaia_f1), notes, Some(help)));
+                state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {}, which is only borrowed.", written, place), notes, Some(help)));
                 return;
             }
             let list = &local.view_of;
             let of = check_core_leaves_list_of_a_read(list);
             if of.is_some() {
                 let chosen = state.flow.chosen_elements.contains(&local.id);
-                let copy = if chosen { nikaia_std::block::Text::from(written.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 1 + nikaia_std::block::room(__nikaia_f0), "{}?", __nikaia_f0) };
+                let copy = if chosen { nikaia_std::block::Text::from(written.to_string()) } else { format!("{}?", list) };
                 check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), list, &copy, false, None, span);
                 return;
             }
-            #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = list, __nikaia_f2 = list] 153 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is the element of `{}` itself, and `{}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)];
-            let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = list, __nikaia_f2 = list] 76 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `{}.clone()` for a copy, or take the elements out of `{}` with `{}.drain()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+            #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` is the element of `{}` itself, and `{}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own.", written, list, list)];
+            let mut help: String = format!("Write `{}.clone()` for a copy, or take the elements out of `{}` with `{}.drain()`.", written, list, list); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
             if state.never_copies(world, &ty) {
                 notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
-                help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = list] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Take the elements out of `{}` with `{}.drain()`.", __nikaia_f0, __nikaia_f1);
+                help = format!("Take the elements out of `{}` with `{}.drain()`.", list, list);
             }
-            state.findings.push(check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = list] 76 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't give away `{}` here: it is an element of `{}`, which is only borrowed.", __nikaia_f0, __nikaia_f1), notes, Some(help)));
+            state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is an element of `{}`, which is only borrowed.", written, list), notes, Some(help)));
             return;
         },
         Expr::Field { base, name, .. } => {
@@ -335,7 +335,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                     Expr::Index { base: list, .. } => {
                         let list = nikaia_std::boxed::open(list);
                         let over = match state.place_path(world, list) { Some(__nikaia_value) => __nikaia_value, None => return };
-                        path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over, __nikaia_f1 = world.words.resolve(name)] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[…].{}", __nikaia_f0, __nikaia_f1);
+                        path = format!("{}[…].{}", over, world.words.resolve(name));
                         root = match state.rooted_at(world, list) { Some(__nikaia_value) => __nikaia_value, None => return };
                         in_an_element = true;
                     },
@@ -353,7 +353,7 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             if args.len() == 1 {
                 shown = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
                     Expr::Variable(arg, _) => { let arg = *arg; nikaia_std::block::Text::from(world.words.resolve(arg).to_string()) },
-                    Expr::LitInt { value: at, negative, .. } => { let at = *at; let negative = *negative; if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 20, "{}", __nikaia_f0) } },
+                    Expr::LitInt { value: at, negative, .. } => { let at = *at; let negative = *negative; if negative { format!("-{}", at) } else { format!("{}", at) } },
                     _ => return,
                 };
             } else if args.len() > 1 { return; }
@@ -364,8 +364,8 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                 _ => return,
             };
             if !state.does_not_copy(world, &held_ty) { return; } ::core::mem::drop(ty);
-            let read = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = name, __nikaia_f2 = shown] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}.{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-            check_core_leaves_an_element_read_given_away(state, &read, &held, &read, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read] 1 + nikaia_std::block::room(__nikaia_f0), "{}?", __nikaia_f0), false, None, span);
+            let read = format!("{}.{}({})", held, name, shown);
+            check_core_leaves_an_element_read_given_away(state, &read, &held, &read, &format!("{}?", read), false, None, span);
             return;
         },
         Expr::Index { base, index, .. } => {
@@ -375,17 +375,17 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                 return;
             }
             let list = match state.place_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
-            path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 5 + nikaia_std::block::room(__nikaia_f0), "{}[…]", __nikaia_f0);
+            path = format!("{}[…]", list);
             root = match state.rooted_at(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             element = true;
             in_an_element = true;
             if handed_back && keeps && root != "self" && !state.lent_here(&root) && state.binding(&root).is_some() {
                 let at: String = match index {
-                    Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) } },
+                    Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
                     Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
                     _ => String::from("…"),
                 };
-                check_core_leaves_an_owned_element_handed_back(state, world, host, value, base, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1), &list, &root, span);
+                check_core_leaves_an_owned_element_handed_back(state, world, host, value, base, &format!("{}[{}]", list, at), &list, &root, span);
                 return;
             }
         },
@@ -432,16 +432,16 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
     }
     if state.a_text_bytes_view(world, value) { return; }
     if !handed_back && state.facts.bytes_cuts.contains(&node_key(value)) { return; }
-    #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = path, __nikaia_f2 = ty.shown()] 196 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)];
+    #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", root, path, ty.shown())];
     let copy = check_core_clone_word(&ty);
-    let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = copy] 115 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}{}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    if handed_back && !state.flow.lambda_returns.is_empty() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = copy] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}{}` for a copy: a lambda hands back a value of its own.", __nikaia_f0, __nikaia_f1); }
-    if !handed_back { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = copy] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}{}` to pass a copy, or take the parameter without `keep` if the function called only reads it.", __nikaia_f0, __nikaia_f1); }
+    let mut help: String = format!("Write `{}{}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", path, copy); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    if handed_back && !state.flow.lambda_returns.is_empty() { help = format!("Write `{}{}` for a copy: a lambda hands back a value of its own.", path, copy); }
+    if !handed_back { help = format!("Write `{}{}` to pass a copy, or take the parameter without `keep` if the function called only reads it.", path, copy); }
     if state.never_copies(world, &ty) {
         notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
-        if !handed_back { help = String::from("Take the parameter without `keep` if the function called only reads it."); } else if !state.flow.lambda_returns.is_empty() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 107 + nikaia_std::block::room(__nikaia_f0), "Hand back what the lambda reads of `{}`, or make the value inside it: a lambda hands back a value of its own.", __nikaia_f0); } else { help = String::from("A result that is a view of a parameter on every way out is handed back as it is, with no mark."); }
+        if !handed_back { help = String::from("Take the parameter without `keep` if the function called only reads it."); } else if !state.flow.lambda_returns.is_empty() { help = format!("Hand back what the lambda reads of `{}`, or make the value inside it: a lambda hands back a value of its own.", path); } else { help = String::from("A result that is a view of a parameter on every way out is handed back as it is, with no mark."); }
     }
-    state.findings.push(check_refusal("NK1131", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = root] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't give away `{}` here: `{}` is only borrowed.", __nikaia_f0, __nikaia_f1), notes, Some(help)));
+    state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: `{}` is only borrowed.", path, root), notes, Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1285,30 +1285,6 @@ pub(crate) fn check_core_holes_an_empty_element(state: &CheckState, world: &Chec
     (at, held)
 }
 
-pub(crate) const HOLE_ROOM_TEXT: i64 = -1;
-
-pub(crate) const HOLE_ROOM_OPEN: i64 = -2;
-
-pub(crate) const HOLE_ROOM_NONE: i64 = -3;
-
-pub(crate) fn check_core_hole_room(held: &Ty, spec: Option<&str>) -> i64 {
-    if spec.is_some() { return HOLE_ROOM_NONE; }
-    let read = held.unseen();
-    if is_text_type(&read) { return HOLE_ROOM_TEXT; }
-    match read {
-        Ty::Unknown => HOLE_ROOM_OPEN,
-        Ty::OpenInteger => 20,
-        Ty::Named { ref name, ref args, .. } => if !args.is_empty() { HOLE_ROOM_NONE } else if name == "bool" { 5 } else if name == "scalar" { 4 } else if name == "i128" || name == "u128" { 40 } else if is_whole_number(name) { 20 } else { HOLE_ROOM_NONE },
-        _ => HOLE_ROOM_NONE,
-    }
-}
-
-pub(crate) fn check_core_rooms_met(before: &[i64], now: &[i64]) -> Vec<i64> {
-    let mut met: Vec<i64> = vec![];
-    for (a, b) in before.iter().copied().zip(now.iter().copied()) { met.push(if a == b || b == HOLE_ROOM_OPEN { a } else if a == HOLE_ROOM_OPEN { b } else { HOLE_ROOM_NONE }); }
-    met
-}
-
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, literal: &Expr, span: &Span) {
@@ -1334,7 +1310,6 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
     let mut seen: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
     let mut index: i64 = 0;
     let mut all_text = interpolated;
-    let mut rooms: Vec<i64> = vec![];
     let mut parts_seen: Vec<String> = vec![];
     for spec in specs.iter() { if spec.is_some() { all_text = false; } }
     names.reserve(walked.iter().size_hint().0); for (hole, bound) in walked.iter() {
@@ -1353,7 +1328,8 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
         }
         state.scope.push(frame);
         let printed_element = check_core_holes_an_empty_element(&state, world, hole);
-        let held = check_core_expr(state, world, host, hole, span);
+        let mut held = check_core_expr(state, world, host, hole, span);
+        if is_a_choice(hole) { held = nikaia_std::index::or(state.lent_choice_read(world, hole, true), || held.into()); }
         if printed_element.0 >= 0 { state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone()); }
         match hole {
             Expr::Variable(name, _) => {
@@ -1367,24 +1343,13 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
             state.a_maybe_in_a_hole(&held, span);
         }
         state.scope.pop();
-        if ((index) as usize) < specs.len() {
-            state.a_collection_in_a_hole(world, hole, &held, (*unsafe { nikaia_std::proven::read(&specs, (index) as usize) }).as_deref(), span);
-            rooms.push(check_core_hole_room(&held, (*unsafe { nikaia_std::proven::read(&specs, (index) as usize) }).as_deref()));
-        }
+        if ((index) as usize) < specs.len() { state.a_collection_in_a_hole(world, hole, &held, (*unsafe { nikaia_std::proven::read(&specs, (index) as usize) }).as_deref(), span); }
         names.push(check_core_is_a_path(&held));
         if interpolated && state.facts.walk.on { parts_seen.push(held.shown()); }
         if !is_text_type(&held.unseen()) { all_text = false; }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
-    } ::core::mem::drop(seen);
+    } ::core::mem::drop(walked); ::core::mem::drop(seen);
     if all_text { state.facts.text_formats.insert(id_of(literal) as i64); }
-    if !rooms.is_empty() {
-        let key = id_of(literal) as i64;
-        let before = nikaia_std::index::or(match state.facts.format_rooms.get(&key) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || rooms.copy_owned().into());
-        state.facts.format_rooms.insert(key, check_core_rooms_met(&before, &rooms));
-    } ::core::mem::drop(walked);
     if interpolated && state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Text(parts_seen)); }
     if interpolated && names.contains(&true) { state.facts.path_holes.insert(id_of(literal) as i64, names); }
 }
@@ -1608,7 +1573,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
             if !check_core_lambda_results_agree(other, &one.ty) {
                 let was = one.ty.text();
                 let wanted = other.text();
-                state.findings.push(check_refusal("NK1104", &one.at, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = wanted] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're returning `{}`, but this lambda's other result is `{}`.", __nikaia_f0, __nikaia_f1), &one.ty, Some(other)), vec![String::from("A lambda's `return`s and its last value are its result, so they are of one type.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other.shown(), __nikaia_f1 = one.ty.shown()] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Make it a `{}`, or the others a `{}`.", __nikaia_f0, __nikaia_f1))));
+                state.findings.push(check_refusal("NK1104", &one.at, spoken_in(&format!("You're returning `{}`, but this lambda's other result is `{}`.", was, wanted), &one.ty, Some(other)), vec![String::from("A lambda's `return`s and its last value are its result, so they are of one type.")], Some(format!("Make it a `{}`, or the others a `{}`.", other.shown(), one.ty.shown()))));
             }
         }
         seen.push_in(one.ty.clone(), nikaia_std::block::place::Block);
@@ -1725,9 +1690,9 @@ pub(crate) fn check_core_returned_for_nothing(state: &mut CheckState, found: &Ty
     if nothing { return; }
     let who = if state.inside_an_action.is_some() { "rule" } else { "function" };
     let known = wholly_known(found);
-    let what = if known { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.shown()] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) } else { String::from("a value") };
-    let written = if known { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.shown()] 5 + nikaia_std::block::room(__nikaia_f0), "`-> {}`", __nikaia_f0) } else { String::from("`-> T`") };
-    state.findings.push(check_refusal("NK1104", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = who] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're returning {}, but the {} declares no result.", __nikaia_f0, __nikaia_f1), vec![], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 54 + nikaia_std::block::room(__nikaia_f0), "Declare what it hands back, {}, or write `return` alone.", __nikaia_f0))));
+    let what = if known { format!("`{}`", found.shown()) } else { String::from("a value") };
+    let written = if known { format!("`-> {}`", found.shown()) } else { String::from("`-> T`") };
+    state.findings.push(check_refusal("NK1104", span, format!("You're returning {}, but the {} declares no result.", what, who), vec![], Some(format!("Declare what it hands back, {}, or write `return` alone.", written))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1761,7 +1726,12 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             Expr::Closure { .. } => { closure = true; },
             _ => { },
         }
-        if check_simd_wanted(world, given, (state.expected).as_ref()).is_some() { closure = true; }
+        let result = match state.expected.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        check_core_call_placed(state, given, (result).as_ref()); ::core::mem::drop(result);
+        if check_core_call_wanted(world, given, (state.expected).as_ref()).is_some() { closure = true; }
         if !lending && !refused && !state.flow.lambda_returns.is_empty() { lambda_view = check_core_lambda_lends_a_view(state, world, host, given, span); }
         if !lending && !refused && !lambda_view {
             check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back");
@@ -1895,7 +1865,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
     if refused { return; }
     if value.is_some() { found = check_core_ops_past_its_slot(&state, match value { Some(__nikaia_value) => __nikaia_value, None => return }, &found, &expected); }
     let declares = if state.inside_an_action.is_some() { "the rule returns" } else { "the function is declared to return" };
-    state.expect_kept_asked(world, &found, &expected, value, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = declares, __nikaia_f2 = wanted] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You're returning `{}`, but {} `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
+    state.expect_kept_asked(world, &found, &expected, value, "the function returns it, and the caller keeps it after the call ends", span, "returns", &mut |was, wanted| { format!("You're returning `{}`, but {} `{}`.", was, declares, wanted) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1966,19 +1936,19 @@ pub(crate) fn check_core_a_lent_value_last(state: &mut CheckState, world: &Check
 pub(crate) fn check_core_a_lent_value_handed_back(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: &Expr, found: &Ty, expected: &Ty, span: &Span) {
     let shown = found.shown();
     let wanted = expected.shown();
-    let mut said: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
-    let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article_of(&wanted), __nikaia_f1 = wanted] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Make it {} `{}`.", __nikaia_f0, __nikaia_f1);
+    let mut said: String = format!("`{}`", wanted);
+    let mut help: String = format!("Make it {} `{}`.", article_of(&wanted), wanted);
     if shown == wanted {
-        said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article_of(&wanted), __nikaia_f1 = wanted] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} `{}` of its own", __nikaia_f0, __nikaia_f1);
-        help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_core_clone_word(found)] 51 + nikaia_std::block::room(__nikaia_f0), "Write `{}` to turn this view into a value of its own.", __nikaia_f0);
+        said = format!("{} `{}` of its own", article_of(&wanted), wanted);
+        help = format!("Write `{}` to turn this view into a value of its own.", check_core_clone_word(found));
     }
-    state.findings.push(check_refusal("NK1104", &check_span_at(world, given, span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article_of(&shown), __nikaia_f1 = shown, __nikaia_f2 = said] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You're returning a view of {} `{}`, but the function is declared to return {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![], Some(help)));
+    state.findings.push(check_refusal("NK1104", &check_span_at(world, given, span), format!("You're returning a view of {} `{}`, but the function is declared to return {}.", article_of(&shown), shown, said), vec![], Some(help)));
 }
 
-pub(crate) fn check_core_clone_word(ty: &Ty) -> &'static str {
+pub(crate) fn check_core_clone_word(ty: &Ty) -> String {
     match ty {
-        Ty::Nullable(_) => "?.clone()",
-        _ => ".clone()",
+        Ty::Nullable(_) => String::from("?.clone()"),
+        _ => String::from(".clone()"),
     }
 }
 
@@ -2004,7 +1974,7 @@ pub(crate) fn check_core_shown_operand(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], config: &[ConfigArg], span: &Span, assumed: bool) -> Ty {
     let unit = Ty::Named { name: String::from("()"), args: vec![], view: false };
     if args.len() != 1 {
-        state.an_assert_of_another_shape(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = args.len() as i64] 69, "`assert` claims one condition, and this hands it {}", __nikaia_f0), span);
+        state.an_assert_of_another_shape(format!("`assert` claims one condition, and this hands it {}", args.len() as i64), span);
         for arg in args.iter() { check_core_expr(state, world, host, arg, span); }
         return unit;
     }
@@ -2036,14 +2006,14 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
             continue;
         }
         if name != "message" {
-            state.an_assert_of_another_shape(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 64 + nikaia_std::block::room(__nikaia_f0), "`assert` has no option called `{}`. Its only option is `message:`.", __nikaia_f0), span);
+            state.an_assert_of_another_shape(format!("`assert` has no option called `{}`. Its only option is `message:`.", name), span);
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
             continue;
         }
         let not_text = is_a_literal_other_than(&option.value, "text") || !given.is_unknown() && !check_steps_fits(state, &given, &owned) && !check_steps_fits(state, &given, &viewed);
         if not_text {
             let mut said: String = String::from("An `assert`'s `message:` has to be text, but this is a literal of another type.");
-            if !given.is_unknown() { said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given.shown()] 56 + nikaia_std::block::room(__nikaia_f0), "An `assert`'s `message:` has to be text, but this is `{}`.", __nikaia_f0); }
+            if !given.is_unknown() { said = format!("An `assert`'s `message:` has to be text, but this is `{}`.", given.shown()); }
             state.an_assert_of_another_shape(said, span);
         }
         message = index;
@@ -2068,9 +2038,9 @@ pub(crate) fn check_core_an_assert<H: CheckHost>(state: &mut CheckState, world: 
     }
     let mut word: &'static str = "assert";
     if assumed { word = "assume"; }
-    let mut claimed: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = written_expression(world.words, condition)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({}", __nikaia_f0, __nikaia_f1);
-    if message >= 0 { claimed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claimed, __nikaia_f1 = written_expression(world.words, &(&config[nikaia_std::index::at(message)]).value)] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}; message: {}", __nikaia_f0, __nikaia_f1); }
-    claimed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claimed] 1 + nikaia_std::block::room(__nikaia_f0), "{})", __nikaia_f0);
+    let mut claimed: String = format!("{}({}", word, written_expression(world.words, condition));
+    if message >= 0 { claimed = format!("{}; message: {}", claimed, written_expression(world.words, &(&config[nikaia_std::index::at(message)]).value)); }
+    claimed = format!("{})", claimed);
     state.facts.claims.insert((span.start as i64, id_of(condition) as i64), FactClaim { held: None, written: claimed, left, right, left_word, right_word, assumed, before_call });
     unit
 }

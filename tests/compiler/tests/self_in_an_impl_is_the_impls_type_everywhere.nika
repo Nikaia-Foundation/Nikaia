@@ -1,0 +1,67 @@
+// #5943: `Self` and the type's own name are one type in an `impl`: in a
+// literal, a `let`, a list, an option, a function type and a type argument,
+// and with the arguments the `impl`'s head writes.
+
+struct A { n: i64 }
+
+enum E { X, Y(i64) }
+
+impl E {
+	fn x() -> Self { return Self::X }
+
+	fn y() -> Self {
+		let e: Self = E::Y(3)
+		return e
+	}
+
+	fn n(ref self) -> i64 {
+		return match self {
+			E::X => 0,
+			E::Y(n) => n,
+		}
+	}
+}
+
+fn none[T]() -> Vec[T] { return [] }
+
+impl A {
+	fn of(n: i64) -> Self { return Self { n: n } }
+
+	fn named() -> A { return Self { n: 1 } }
+
+	fn called() -> A { return Self::of(3) }
+
+	fn bound() -> i64 {
+		let x: Self = A { n: 4 }
+		let y: A = Self { n: 5 }
+		let z: Self? = A { n: 6 }
+		let v: Vec[Self] = [A { n: 1 }, Self { n: 2 }]
+		return x.n + y.n + (z ?? x).n + v.len()
+	}
+
+	fn taken(o: Self) -> i64 { return o.n }
+
+	fn handed() -> i64 { return A::taken(Self { n: 1 }) + A::taken(A { n: 2 }) }
+
+	fn by(ref self, f: fn(Self) -> i64) -> i64 { return f(self) }
+
+	fn empty() -> i64 { return none[Self]().len() }
+
+	fn tail(ref self) -> Self { A { n: self.n + 1 } }
+}
+
+struct Holder[T] { v: Vec[T] }
+
+impl Holder[T] {
+	fn of(keep v: Vec[T]) -> Self { return Self { v: v } }
+
+	fn more(ref self, other: Self) -> i64 { return self.v.len() + other.v.len() }
+}
+
+fn main() throws {
+	println(f"{A::named().n} {A::called().n} {A::bound()} {A::handed()}")
+	let a = A::of(8)
+	println(f"{a.by(fn(o) { o.n })} {A::empty()} {a.tail().n} {E::x().n()} {E::y().n()}")
+	let h = Holder::of([1, 2])
+	println(f"{h.more(h)}")
+}
