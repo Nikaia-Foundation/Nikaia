@@ -1,0 +1,3 @@
+binary: target/pin/sat-search/nikaia
+commit: c7a02671b866417038cf10942cc1b7111eb73633
+package: packages/logic

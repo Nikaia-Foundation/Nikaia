@@ -1,0 +1,90 @@
+Gate: red short-checks
+3 steps red: nikaia test of the changed tests, scripts and areas; cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+nikaia test of the changed tests, scripts and areas
+running 1 test
+program "drive_check_mark" (tests/drive_check_mark.nika) ... FAILED
+
+failures:
+
+--- program "drive_check_mark" (tests/drive_check_mark.nika)
+standard output (- expected, + printed):
+  …
+  == a conflict with develop
+  CHECK <issue 3> started: merged with develop, the short checks, docs/briefs/lane/check.log
+- exit 0, result: conflict <issue 3> merging develop conflicts in notes
+- the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 4> <their source>> checked/lane <merge of issue 4>
+timed out after 300 s
+
+test result: FAILED. 0 passed; 1 failed
+
+cargo test --test it
+.......................................................... 87/2828
+........................................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+............... 174/2828
+....................................................................................... 261/2828
+....................................................................................... 348/2828
+.....................................test c_library::the_example_builds_and_its_c_program_runs has been running for over 60 seconds
+.................................................. 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+..................................................................ii................... 870/2828
+....................................................................................... 957/2828
+...........................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+............................................ 1044/2828
+....................................................................................... 1131/2828
+....................................................................................... 1218/2828
+....................................................................................... 1305/2828
+................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+....................................................................... 1392/2828
+...............iiiii................................................................... 1479/2828
+....................................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+...................................... 1952/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+...............................................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+........................ 2040/2828
+....................................................................................... 2127/2828
+....................................................................................... 2214/2828
+....................................................................................... 2301/2828
+....................................................................................... 2388/2828
+....................................................................................... 2475/2828
+....................................................................................... 2562/2828
+....................................................................................... 2649/2828
+....................................................................................... 2736/2828
+....................................................................................... 2823/2828
+....test tools_below::the_users_cargo_home_is_read has been running for over 60 seconds
+.
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (27873) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_check_asks_a_question_a_value_had_refuted.nika:26: for length in root + 1..15 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 906.33s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 8, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 6, overflow 48, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: overflow 886 (ledger 885)
+  bounds_walk.nika overflow 135 (ledger 134)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+3 steps red: nikaia test of the changed tests, scripts and areas; cargo test --test it; nikaia run scripts/unproved.nika -- --check
