@@ -1,7 +1,8 @@
 // Known defect: `nikaia fmt` breaks an `else if` head inside its brackets (#5999)
 // A line that starts by closing a bracket, as `} else if (a || b) && c {` does,
 // is broken before the operators outside any bracket, never inside `(a || b)`,
-// and the block it opens stays one level below the statement (ADR-337 D1).
+// and the block it opens stays one level below the statement (ADR-337 D1),
+// also where the line closes a bracket of the head midway, as `|| b) {` does.
 // Formatting twice changes nothing, and the program still runs.
 use std::env
 use std::fs
@@ -17,7 +18,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let nikaia = toolchain()
 	let file = f"{tmp.path().to_text()}/heads.nika"
-	let source = "fn main() throws {\n\tlet name = \"first\"\n\tlet sum = 3\n\tlet items = [1, 2, 3]\n\tif name == \"other\" {\n\t\tprintln(\"other\")\n\t} else if (name == \"first\" || name == \"last\") && items.len() == 3 && items.contains(2) && sum > 1 {\n\t\tprintln(\"first\")\n\t} else {\n\t\tprintln(\"none\")\n\t}\n\tlet total = [\n\t\t1,\n\t\t2,\n\t].len() + (sum * 1000000 + items.len()) * (sum + 1000000) + (sum - 100000) * (sum + 3000000) + 1000\n\tprintln(f\"{total}\")\n}\n"
+	let source = "fn main() throws {\n\tlet name = \"first\"\n\tlet sum = 3\n\tlet items = [1, 2, 3]\n\tif name == \"other\" {\n\t\tprintln(\"other\")\n\t} else if (name == \"first\" || name == \"last\") && items.len() == 3 && items.contains(2) && sum > 1 {\n\t\tprintln(\"first\")\n\t} else {\n\t\tprintln(\"none\")\n\t}\n\tlet total = [\n\t\t1,\n\t\t2,\n\t].len() + (sum * 1000000 + items.len()) * (sum + 1000000) + (sum - 100000) * (sum + 3000000) + 1000\n\tprintln(f\"{total}\")\n\tif sum > 1\n\t\t&& (name == \"last\"\n\t\t\t\t|| name == \"first\") {\n\t\t\t\t\tprintln(\"again\")\n\t\t\t\t}\n}\n"
 	fs::write("heads.nika", tmp, source)
 	process::command(nikaia, ["fmt", file.clone()]).run()
 	let once = fs::read_to_string("heads.nika", tmp)

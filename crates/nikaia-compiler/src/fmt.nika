@@ -467,8 +467,10 @@ fn fmt_comma() -> FmtToken sync {
 	}
 }
 
-// Each token's depth in brackets on its own line, an opening or closing
-// bracket at the depth around it; and which tokens are a closure's `|…|`.
+// Each token's depth in the brackets its own line opens, an opening or closing
+// bracket at the depth around it; and which tokens are a closure's `|…|`. A
+// bracket an earlier line opened counts for nothing, so what follows its
+// closing one, as in `} else if (a || b) && c {`, is outside any bracket too.
 struct FmtShape {
 	depth: Vec[i64],
 	barred: Vec[bool],
@@ -476,7 +478,6 @@ struct FmtShape {
 
 fn fmt_shape(toks: ref Vec[FmtToken]) -> FmtShape sync {
 	let mut stack: Vec[String] = []
-	let mut under = 0
 	let mut bars = 0
 	let mut depth: Vec[i64] = []
 	let mut barred: Vec[bool] = []
@@ -489,20 +490,16 @@ fn fmt_shape(toks: ref Vec[FmtToken]) -> FmtShape sync {
 				stack.pop()
 				bars -= 1
 			}
-			if stack.len() > 0 {
-				stack.pop()
-			} else {
-				under += 1
-			}
-			depth.push(stack.len() - under)
+			stack.pop()
+			depth.push(stack.len())
 			barred.push(bars > 0)
 		} else if bar && top == "|" {
 			stack.pop()
 			bars -= 1
-			depth.push(stack.len() - under)
+			depth.push(stack.len())
 			barred.push(true)
 		} else {
-			depth.push(stack.len() - under)
+			depth.push(stack.len())
 			if t.kind == FmtKind::Open {
 				stack.push(t.text.clone())
 				barred.push(bars > 0)
@@ -789,14 +786,16 @@ impl FmtPrinter {
 					&& fmt_opens_grammar(line.toks)
 				// A head's block opened on a line that continues the head: its
 				// lines go one level below the statement, its `}` at the
-				// statement's level, like a broken call's `)` (#2976).
+				// statement's level, like a broken call's `)` (#2976). The level is
+				// read here, after the brackets this line closed: in `|| b) {` the
+				// line stands in the head's bracket, the block does not.
 				let mut inner = indent + 1
 				if t.text == "{"
 					&& continues
 					&& self.head
 					&& shape.depth[k] == 0
 					&& !self.in_grammar() {
-					inner = base + 1
+					inner = self.inner() + 1
 				}
 				self.frames.push(FmtFrame { open: t.text.clone(), inner, commas: 0, rules })
 			} else if t.kind == FmtKind::Close {

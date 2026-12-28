@@ -20,7 +20,13 @@ fn main() throws {
 		+ (sum - 100000) * (sum + 3000000)
 		+ 1000
 	println(f"{total}")
+	if sum > 1
+		&& (name == "last"
+				|| name == "first") {
+		println("again")
+	}
 }
 idempotent: true
 first
 2700020701020
+again
