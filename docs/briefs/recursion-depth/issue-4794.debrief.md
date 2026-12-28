@@ -1,0 +1,2 @@
+Fact: Core | Start `scripts/pre-push.nika` with `run_in_background` and a long timeout when compiler sources are staged: its warnings census had not finished after 10 minutes on a loaded machine (2026-12-28, `05a6e10e0b`).
+Fact: Core | Build a winnow-grammar clone with `CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0` and delete its `target` between suites: with the defaults, its test suites ran the shared disk full (2026-12-28, `7529c64`).

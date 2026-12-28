@@ -1,0 +1,2 @@
+Fact: Self-hosting rules | in `sync.nika`, `let known = map.get(node)` followed by `if known != null { known.pauses }` is refused with NK1125, while `match map.get(node) { known => .., null => .. }` is accepted (2026-12-27, before `63acd850`; whether the refusal is meant was not checked)
+Fact: Core | `CheckMethodCalls.code_called` is keyed by the callee's `node_key`, not by name, and `Seen::Call` carries that `node`, `-1` where `seen_through` replaced the name (2026-12-27, `63acd850`)
