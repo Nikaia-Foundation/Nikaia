@@ -473,7 +473,7 @@ pub(crate) fn bounds_rounds_settled<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
     walk.proven.held = found_held.copy_owned();
     walk.proven.held_reads = found_reads.copy_owned();
     walk.proven.checked = found_checked.copy_owned();
-    walk.proven.used = rules_used(&walk.rules, &walk.rule_roots);
+    walk.proven.used = rules_used(&walk.rules, &walk.rule_roots, &walk.rule_locals);
     if bounding_trace_asks_on(&walk) { bounding_trace_asks(walk); }
     walk.proven.walks = walk.walks;
     walk.proven.asks = walk.asks;

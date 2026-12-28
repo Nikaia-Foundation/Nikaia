@@ -2159,9 +2159,10 @@ pub(crate) fn rules_traced_body<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
     walk.trace.len() >= 2 && *unsafe { nikaia_std::proven::read(&walk.trace, (0) as usize) } < last.span.end as i64 && *unsafe { nikaia_std::proven::read(&walk.trace, (1) as usize) } > first.span.start as i64
 }
 
-pub(crate) fn rules_used(rules: &[BoundsRule], roots: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+pub(crate) fn rules_used(rules: &[BoundsRule], roots: &collections::BTreeMap<String, String>, locals: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let mut out: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for (_, of) in roots.iter() { out.insert(nikaia_std::block::Text::from(of.to_string()), collections::BTreeSet::new()); }
+    for (_, of) in locals.iter() { out.insert(nikaia_std::block::Text::from(of.to_string()), collections::BTreeSet::new()); }
     for rule in rules.iter() {
         let mut keys = match match out.get(nikaia_std::index::as_text(&rule.owner)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

@@ -1158,7 +1158,7 @@ fn bounds_rounds_settled(
 	walk.proven.held = found_held.clone()
 	walk.proven.held_reads = found_reads.clone()
 	walk.proven.checked = found_checked.clone()
-	walk.proven.used = rules_used(walk.rules, walk.rule_roots)
+	walk.proven.used = rules_used(walk.rules, walk.rule_roots, walk.rule_locals)
 	if bounding_trace_asks_on(walk) {
 		bounding_trace_asks(walk)
 	}
