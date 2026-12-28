@@ -272,6 +272,9 @@ pub struct CheckFlow {
 	/// `$inner` for the binding of a loop over the fields of a type a turn
 	/// holds, `q` of `for q in p.ty::fields`, whose turn is in `inner_turns`.
 	pub turn_bindings: collections::BTreeMap[String, String],
+	/// **The type each walked parameter stands for in the copy under way**
+	/// (ADR-304 D6), as written: `T` is `Point`; empty in the body as written.
+	pub walked_types: collections::BTreeMap[String, String],
 	/// **The type an arm's name stands for**, as written, where the `match` is
 	/// on the kind of a type a turn holds (ADR-type-kinds-v1 D4): the `s` of
 	/// `Struct(s)` in a `match` on `p.ty::kind`; `""` where no turn says it.
@@ -1198,6 +1201,7 @@ impl CheckFlow {
 			value_copy: null,
 			fn_copy: null,
 			turn_bindings: collections::BTreeMap(),
+			walked_types: collections::BTreeMap(),
 			held_types: collections::BTreeMap(),
 			inner_at: collections::BTreeMap(),
 			inner_found: [],

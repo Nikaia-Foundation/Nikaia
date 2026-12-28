@@ -3,6 +3,48 @@
 
 pub(crate) fn check_core_method_named(name: &str) -> Ty { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false } }
 
+pub(crate) fn check_core_method_in_this_copy(state: &CheckState, ty: &Ty) -> Ty {
+    match ty.unseen().owned() {
+        Ty::Named { ref name, ref args, .. } if args.is_empty() => {
+            let held: Option<String> = match state.flow.held_types.get(nikaia_std::index::as_text(&name)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            if held.is_some() { return parse(nikaia_std::index::or(held.as_deref(), || "")); }
+            if state.type_parameters.contains_key(nikaia_std::index::as_text(&name)) {
+                let stands_for: Option<String> = match state.flow.walked_types.get(nikaia_std::index::as_text(&name)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                };
+                if stands_for.is_some() || state.flow.turn_bindings.contains_key(nikaia_std::index::as_text(&name)) { return parse(nikaia_std::index::or(stands_for.as_deref(), || "")); }
+            }
+            check_core_method_named(name)
+        },
+        Ty::Named { ref name, ref args, .. } => Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_method_in_this_copy(state, a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view: false },
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_method_in_this_copy(state, inner))) },
+        _ => ty.clone(),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_is_the_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, held: &Ty, on: &str) -> bool {
+    match held {
+        Ty::Unknown | Ty::Var { .. } | Ty::Never => { return true; },
+        Ty::Named { name, args, .. } => {
+            let walked = check_reflect_plain(&parse(on));
+            let (base, given) = match walked {
+                Ty::Named { ref name, ref args, .. } => (nikaia_std::block::Text::from(name.to_string()), args.len() as i64),
+                _ => return true,
+            };
+            if type_last_segment(name) == base { return given == 0 || args.is_empty() || held.holds_unknown() || check_reflect_written(held) == walked.text(); }
+        },
+        _ => { return false; },
+    }
+    let through = match state.seen_through(world, held) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    check_core_method_is_the_walked(state, world, &check_core_method_in_this_copy(state, &through), on)
+}
+
 pub(crate) fn check_core_method_base(name: &str) -> String {
     let parts: Vec<&str> = name.split("::").collect::<Vec<_>>();
     if parts.is_empty() { return nikaia_std::block::Text::from(name.to_string()); }
@@ -1868,8 +1910,15 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
             let read: String = match check_attributes_an_attribute_read(state, world, args, span) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_method_attribute(&name, &read);
         }
-        for a in args.iter() { check_core_expr(state, world, host, a, span); }
-        if witness >= 0 { check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span); }
+        let mut given: Vec<(Ty, Span)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        given.reserve_in(args.iter().size_hint().0, nikaia_std::block::place::Block); for a in args.iter() {
+            let found = check_core_expr(state, world, host, a, span);
+            given.push_in((found, check_span_at(world, a, span)), nikaia_std::block::place::Block);
+        }
+        if witness >= 0 {
+            let found = check_core_expr(state, world, host, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span);
+            given.push_in((found, check_span_at(world, &unsafe { nikaia_std::proven::read(&config, (witness) as usize) }.value, span)), nikaia_std::block::place::Block);
+        }
         let turn: Option<CheckUnrolling> = check_core_turn_of(&state, &check_core_local_named(world, receiver));
         let of_a_function = check_functions_is_key(&nikaia_std::index::or(match turn.as_ref().map(|__nikaia_it| __nikaia_it.on.as_str()) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -1883,7 +1932,25 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
             state.a_reflected_field_has_two_members(&format!("{}(…)", name), span);
             return Ty::Unknown;
         }
+        let field: String = check_walked_written(receiver, world.words);
+        if given.len() != 1 {
+            state.a_field_is_read_out_of_one_value(&field, given.len() as i64, span);
+            return Ty::Unknown;
+        }
         let unrolling = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+        let handed = check_core_takes_a_field(world, &nikaia_std::index::or(match state.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into()));
+        for (found, at) in given.iter() {
+            let at = *at;
+            if handed { break; }
+            let held = check_core_method_in_this_copy(&state, found);
+            if !check_core_method_is_the_walked(&state, world, &held, &unrolling.on) {
+                state.a_field_is_read_out_of_its_struct(&field, &unrolling, &held, &at);
+                return Ty::Unknown;
+            }
+        }
         return unrolling.field.ty.clone();
     }
     let nullable = matches!(on, Ty::Nullable(_));

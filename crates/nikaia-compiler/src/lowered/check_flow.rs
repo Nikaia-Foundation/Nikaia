@@ -208,6 +208,7 @@ pub struct CheckFlow {
     pub value_copy: Option<CheckValueCopy>,
     pub fn_copy: Option<String>,
     pub turn_bindings: collections::BTreeMap<String, String>,
+    pub walked_types: collections::BTreeMap<String, String>,
     pub held_types: collections::BTreeMap<String, String>,
     pub inner_at: collections::BTreeMap<i64, CheckUnrolling>,
     pub inner_found: Vec<CheckInnerLoop>,
