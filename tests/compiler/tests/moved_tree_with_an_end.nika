@@ -1,0 +1,42 @@
+// ADR-views-v5 D36 (#4983): a tree whose parts have an end of their own is
+// rebuilt in new boxes, so each part ends where the program says.
+use std::mem
+
+struct Held { n: i64 }
+
+impl Drop for Held {
+	fn drop(mut self) { println(f"end {self.n}") catch {} }
+}
+
+enum T { Leaf, Node(T, Held, T) }
+
+fn build(d: i64) -> T {
+	if d == 0 { return T::Leaf }
+	return T::Node(build(d - 1), Held { n: d }, T::Leaf)
+}
+
+fn grow(t: T, d: i64) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => if d == 0 { T::Node(l, v, r) } else {
+			T::Node(grow(l, d - 1), Held { n: v.n * 10 }, r)
+		},
+	}
+}
+
+fn cut(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(_, v, r) => T::Node(T::Node(T::Leaf, Held { n: 7 }, T::Leaf), v, r),
+	}
+}
+
+fn main() throws {
+	let t = build(3)
+	let start = mem::allocations()
+	let u = grow(t, 2)
+	println(f"grow made some: {mem::allocations() - start > 0}")
+	let w = cut(u)
+	println("cut")
+	println(match w { T::Leaf => 0, T::Node(_, v, _) => v.n })
+}

@@ -11,6 +11,11 @@
 // version does with each box it holds (`rebuild_plan`). The emitter reads the
 // plan and decides nothing.
 //
+// **A function that takes its tree by value has one version** (#4983): it puts
+// a part of the tree into its result as it is, so nothing lends to it. Its arms
+// get the same plan (`rebuild_moved`), and no call chooses. The boxes it is
+// handed live long enough: the part it puts back lies among them.
+//
 // **Where the boxes live** (ADR-327 D9, D16 to D18): a reused box stays where
 // it lies, so a tree is handed over only where its boxes live at least as long
 // as the result of the callee, and, where that result goes without its walk,
@@ -171,6 +176,8 @@ pub struct CheckReuseNote {
 	pub whose: String,
 	pub why: String,
 	pub read: i64,
+	/// Whether the callee takes its tree by value and works in its boxes.
+	pub taken: bool,
 	pub larger: bool,
 	/// Whether the check does not know the sizes of the two elements.
 	pub unsized: bool,
@@ -224,7 +231,7 @@ fn rebuild_trees_placed(
 ) -> collections::BTreeSet[i64] sync {
 	let mut handed: collections::BTreeSet[i64] = collections::BTreeSet()
 	let calls = state.facts.tree_calls.clone()
-	let mut reached: Vec[String] = []
+	let mut reached: Vec[String] = rebuild_moved(state, world, places)
 	for call in calls {
 		if rebuild_tree_at(state, world, places, call.key) < 0 {
 			let why = if places.levels.contains_key(call.key) {
@@ -257,13 +264,71 @@ fn rebuild_trees_placed(
 		let key = reached[at].clone()
 		at += 1
 		if planned.insert(key.clone()) {
-			for next in rebuild_plan(state, world, places, key) {
+			for next in rebuild_plan(state, world, places, key, false) {
 				state.facts.owned_calls.insert(next.clone())
 				reached.push(next)
 			}
 		}
 	}
 	return handed
+}
+
+/// **The plans of the functions that take their tree by value** (#4983). What
+/// comes back is the functions whose owned version they call.
+fn rebuild_moved(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	places: ref RebuildPlaces,
+) -> Vec[String] sync {
+	let mut more: Vec[String] = []
+	for key in places.levels.keys() {
+		if !rebuild_takes_tree(state, world, places, key) {
+			continue
+		}
+		let before = state.facts.tree_moved.len()
+		more.extend(rebuild_plan(state, world, places, key, true))
+		if state.facts.tree_moved.len() == before {
+			continue
+		}
+		let nodes: Vec[i64] = state.facts.reuse_notes.keys().collect()
+		for node in nodes {
+			let mut note = state.facts.reuse_notes[node] ?? continue
+			if note.key == key {
+				note.taken = true
+			}
+		}
+	}
+	return more
+}
+
+/// **Whether `key` takes the tree it rebuilds by value and may work in its
+/// boxes**: as for an owned version, it does not pause, its result points into
+/// nothing it was handed, and the tree holds no view and nothing with an end
+/// of its own. A value handed over by value is built outside of the block
+/// (ADR-327 D9, D17), so its boxes outlive any result; but a result that goes
+/// without its walk holds none of them.
+fn rebuild_takes_tree(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	places: ref RebuildPlaces,
+	key: String,
+) -> bool sync {
+	if state.facts.settle_fns.contains_key(key)
+		|| places.whole.contains(key)
+		|| places.in_block.contains(key) {
+		return false
+	}
+	let contract = world.own.functions.get(key) ?? return false
+	let parameter = contract.rebuilds.first() ?? return false
+	if !contract.keeps.contains(parameter)
+		|| !contract.sync_claim.is_sync()
+		|| !contract.borrows.is_empty()
+		|| !rebuilds_a_tree(contract) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	let tree = signature.result ?? return false
+	return !state.copy_holds_a_view(tree) && !state.has_an_end(world, tree)
 }
 
 /// The position of the tree an owned version of `key`, a function of this
@@ -527,7 +592,8 @@ fn rebuild_level(
 
 // --- What an arm does with the boxes it holds ---
 
-/// **The plan of the owned version of `key`**: for each arm that can work in
+/// **The plan of the owned version of `key`**, or of `key` itself where it
+/// takes its tree by value (`moved`): for each arm that can work in
 /// the boxes it took apart, which parts it uses (`tree_arms`), which calls take
 /// a part's value (`tree_takes`) and which boxes it fills (`tree_slots`). What
 /// comes back is the other functions whose owned version it calls.
@@ -536,6 +602,7 @@ fn rebuild_plan(
 	world: ref CheckWorld,
 	places: ref RebuildPlaces,
 	key: String,
+	moved: bool,
 ) -> Vec[String] sync {
 	let mut more: Vec[String] = []
 	for item in world.here.items {
@@ -549,7 +616,7 @@ fn rebuild_plan(
 				match back {
 					Expr::Match { arms, .. } => {
 						for arm in arms {
-							rebuild_plan_arm(state, world, places, key, tree, arm, more)
+							rebuild_plan_arm(state, world, places, key, tree, moved, arm, more)
 						}
 					},
 					else => {},
@@ -566,6 +633,29 @@ fn rebuild_plan(
 struct RebuildPart {
 	at: i64,
 	name: String,
+	/// What its box is called in the arm.
+	held: String,
+	/// The reads that move it, box and all or out of its box; none where the
+	/// arm looks into the box alone.
+	moves: CheckBoxMoves,
+}
+
+impl RebuildPart {
+	/// A part whose box the arm holds as `__nikaia_part<at>`.
+	fn looked_into(at: i64, name: String) -> RebuildPart sync {
+		return RebuildPart {
+			at: at,
+			name: name,
+			held: f"__nikaia_part{at}",
+			moves: CheckBoxMoves { kept: [], opened: [], lent: [] },
+		}
+	}
+
+	/// Whether the box is still there where the values `exprs` are made: none
+	/// of them moves it.
+	fn stays(ref self, exprs: ref Vec[ref Expr]) -> bool sync {
+		return !self.moves.kept.iter().any(fn(read) { rebuild_holds(exprs, read) })
+	}
 }
 
 fn rebuild_plan_arm(
@@ -574,6 +664,7 @@ fn rebuild_plan_arm(
 	places: ref RebuildPlaces,
 	key: String,
 	tree: String,
+	moved: bool,
 	arm: ref MatchArm,
 	mut more: Vec[String],
 ) sync {
@@ -591,6 +682,8 @@ fn rebuild_plan_arm(
 		state.facts.reuse_arms.insert(body, "the arm holds a loop, a lambda or a task")
 		return
 	}
+	let exits = rebuild_exits(arm.body, exprs, blocks)
+	let lent = state.facts.lent_bindings[body]?.clone() ?? collections::BTreeSet()
 	let bound = pattern_names(world, arm.pattern)
 	if rebuild_binds_again(world, exprs, blocks, bound) {
 		state.facts.reuse_arms.insert(body, "the arm binds a part's name again")
@@ -610,7 +703,10 @@ fn rebuild_plan_arm(
 					|| (!boxes.contains(at)
 							&& !binds_a_part(part)
 							&& !pattern_names(world, part).is_empty()) {
-								state.facts.reuse_arms.insert(body, "a pattern inside the arm's takes a part apart")
+								state.facts.reuse_arms.insert(
+									body,
+									"a pattern inside the arm's takes a part apart",
+								)
 								return
 							}
 			}
@@ -629,20 +725,28 @@ fn rebuild_plan_arm(
 					else => "",
 				}
 				if name == "" {
-					// What a nested pattern binds is copied out, or not read.
-					if pattern_names(world, part).iter().all(fn(inner) {
+					// What a nested pattern binds is copied out, or not read, or
+					// moved out before the box is filled.
+					if moved || pattern_names(world, part).iter().all(fn(inner) {
 						state.facts.copied_bindings.contains((body, inner.clone()))
 							|| rebuilds_mentions_in(world.words, exprs, inner) == 0
 					}) {
-						parts.push(RebuildPart { at: at, name: "" })
+						parts.push(RebuildPart::looked_into(at, ""))
 					}
 					continue
 				}
-				if !rebuild_only_lent(state, world, exprs, name) {
+				if moved && !lent.contains(name) {
+					match rebuild_moved_part(state, world, body, exprs, exits, at, name) {
+						null => { kept = f"`{name}` is used whole in the arm" },
+						part => parts.push(part),
+					}
+					continue
+				}
+				if !rebuild_only_lent(state, world, exprs, name, []) {
 					kept = f"`{name}` is used whole in the arm"
 					continue
 				}
-				parts.push(RebuildPart { at: at, name: name.clone() })
+				parts.push(RebuildPart::looked_into(at, name))
 				for (node, callee) in rebuild_handed_on(state, world, places, key, exprs, name) {
 					if rebuild_last(world.words, arm.body, node, name) > 0 {
 						takes.push((node, at, callee))
@@ -667,8 +771,8 @@ fn rebuild_plan_arm(
 		},
 	)
 	let mut slots: Vec[(i64, i64)] = []
-	for exit in rebuild_exits(arm.body, exprs, blocks) {
-		rebuild_fill(world, tree, exit, parts, takes, slots)
+	for exit in exits {
+		rebuild_fill(world, tree, exit, parts, takes, state.facts.boxes_kept, slots)
 	}
 	let mut used: Vec[i64] = []
 	for part in parts {
@@ -680,23 +784,111 @@ fn rebuild_plan_arm(
 	if used.is_empty() {
 		return
 	}
-	state.facts.tree_arms.insert(body, used)
-	// A box that takes a constant is taken apart as one (ADR-246 D6).
+	state.facts.tree_arms.insert(body, used.clone())
 	let constant = state.facts.constant_boxes.types.contains(tree)
 	for (node, at, callee) in takes {
 		state.facts.tree_takes.insert(
 			node,
-			if constant {
-				f"__nikaia_part{at}.take_leaving({stand_in})"
-			} else {
-				f"::core::mem::replace(&mut *__nikaia_part{at}, {stand_in})"
-			},
+			rebuild_taken_out(f"__nikaia_part{at}", constant, stand_in),
 		)
 		more.push(callee.clone())
 	}
 	for (node, at) in slots {
 		state.facts.tree_slots.insert(node, at)
+		for part in parts {
+			if part.at == at {
+				state.facts.tree_boxes.insert(node, part.held.clone())
+			}
+		}
 	}
+	if !moved {
+		return
+	}
+	state.facts.tree_moved.insert(body)
+	for part in parts {
+		if !used.contains(part.at) {
+			continue
+		}
+		let out = rebuild_taken_out(part.held, constant, stand_in)
+		if part.name == "" {
+			state.facts.tree_nests.insert((body, part.at), out)
+		} else if lent.contains(part.name) {
+			// Where each read takes the part, nothing looks into its box.
+			let taken = takes.iter().filter(fn(take) { take.1 == part.at }).count()
+			if rebuilds_mentions_in(world.words, exprs, part.name) == taken {
+				state.facts.boxes_passed.insert((body, part.name.clone()))
+			}
+		} else {
+			state.facts.boxes_left_shut(body, part.name, part.moves)
+			for read in part.moves.opened {
+				if rebuild_filled_after(exits, slots, part.at, read) {
+					state.facts.tree_opens.insert(read, out.clone())
+				}
+			}
+		}
+	}
+}
+
+/// The value taken out of the box `held`, which keeps the type's stand-in.
+/// A box that takes a constant is taken apart as one (ADR-246 D6).
+fn rebuild_taken_out(held: String, constant: bool, stand_in: String) -> String sync {
+	return if constant {
+		f"{held}.take_leaving({stand_in})"
+	} else {
+		f"::core::mem::replace(&mut *{held}, {stand_in})"
+	}
+}
+
+/// **A part an arm binds by value, box and all** (#4983), where each read of it
+/// is known: it moves the box into a node, which only another way through the
+/// arm than the one that fills the box may do; it moves the value on; or it
+/// lends it as `rebuild_only_lent` asks.
+fn rebuild_moved_part(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: i64,
+	exprs: ref Vec[ref Expr],
+	exits: ref Vec[ref Expr],
+	at: i64,
+	name: String,
+) -> RebuildPart? sync {
+	let moves = state.facts.boxes_movable.get((body, name.clone()))?.clone() ?? return null
+	let mut reads = moves.kept.clone()
+	reads.extend(moves.opened.iter().map(fn(read) { read }))
+	let named = exprs.iter().filter(fn(expr) {
+		check_core_is_the_name(world, expr, name) && reads.contains(node_key(expr))
+	}).count()
+	if named != reads.len() || !rebuild_only_lent(state, world, exprs, name, reads) {
+		return null
+	}
+	for read in moves.kept {
+		if !exits.iter().any(fn(exit) { rebuild_holds(visited_in_expr(exit), read) }) {
+			return null
+		}
+	}
+	return RebuildPart { at: at, name: name.clone(), held: escaped_name(name), moves: moves }
+}
+
+/// Whether the box of the part `at` is filled after `read` moves its value on:
+/// not where `read` stands in a value that takes another box or none.
+fn rebuild_filled_after(
+	exits: ref Vec[ref Expr],
+	slots: ref Vec[(i64, i64)],
+	at: i64,
+	read: i64,
+) -> bool sync {
+	let mut inside = false
+	for exit in exits {
+		let whole = visited_in_expr(exit)
+		if !rebuild_holds(whole, read) {
+			continue
+		}
+		inside = true
+		if slots.iter().any(fn(slot) { slot.1 == at && rebuild_holds(whole, slot.0) }) {
+			return true
+		}
+	}
+	return !inside
 }
 
 /// The blocks written in the expressions `exprs`.
@@ -793,17 +985,21 @@ fn rebuild_binds_again(
 
 /// **Whether `name` stands only as an argument lent to a function of this
 /// package that hands back nothing of it**: its box is free after the call.
+/// The reads in `moved` are the caller's to ask about.
 fn rebuild_only_lent(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	exprs: ref Vec[ref Expr],
 	name: String,
+	moved: ref Vec[i64],
 ) -> bool sync {
 	let mut lent = 0
 	for expr in exprs {
 		match expr {
 			Expr::Call { func, args, .. } => {
-				if !args.iter().any(fn(arg) { check_core_is_the_name(world, arg, name) }) {
+				if !args.iter().any(fn(arg) {
+					check_core_is_the_name(world, arg, name) && !moved.contains(node_key(arg))
+				}) {
 					continue
 				}
 				let callee = check_core_returned_callee(world, func) ?? return false
@@ -821,7 +1017,7 @@ fn rebuild_only_lent(
 					},
 				}
 				for arg in args {
-					if check_core_is_the_name(world, arg, name) {
+					if check_core_is_the_name(world, arg, name) && !moved.contains(node_key(arg)) {
 						if !state.facts.lent_args.contains(node_key(arg)) {
 							return false
 						}
@@ -832,7 +1028,7 @@ fn rebuild_only_lent(
 			else => {},
 		}
 	}
-	return rebuilds_mentions_in(world.words, exprs, name) == lent
+	return rebuilds_mentions_in(world.words, exprs, name) == moved.len().wrapping_add(lent)
 }
 
 /// The arguments `name` stands as in a call that may take the owned version
@@ -1029,23 +1225,33 @@ fn rebuild_exits_in(block: ref Block, mut out: Vec[ref Expr]) sync {
 /// **Which free box each box of the value `exit` goes into**, `(argument's
 /// node, part)`: first the box whose value a call took out for that very
 /// place, then any whose name the exit reads at most inside the place's own
-/// value. A box more than the arm holds is made anew.
+/// value, and that the exit does not move. A box more than the arm holds is
+/// made anew. A part put in with its box (`shut`) needs none.
 fn rebuild_fill(
 	world: ref CheckWorld,
 	tree: String,
 	exit: ref Expr,
 	parts: ref Vec[RebuildPart],
 	takes: ref Vec[(i64, i64, String)],
+	shut: ref collections::BTreeSet[i64],
 	mut slots: Vec[(i64, i64)],
 ) sync {
 	let mut open: Vec[ref Expr] = []
-	rebuild_open_boxes(world, tree, exit, open)
+	rebuild_open_boxes(world, tree, exit, shut, open)
+	let whole = visited_in_expr(exit)
+	// Each part's value a call of the exit takes, where its box is free.
+	let mut taken: Vec[(i64, i64)] = takes.iter().map(fn(take) { (take.0, take.1) }).collect()
+	for part in parts {
+		if part.stays(whole) {
+			taken.extend(part.moves.opened.iter().map(fn(read) { (read, part.at) }))
+		}
+	}
 	let mut spent: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut filled: collections::BTreeSet[i64] = collections::BTreeSet()
 	for slot in open {
 		match slot {
 			Expr::Call { args, .. } => {
-				for (node, at, _) in takes {
+				for (node, at) in taken {
 					if !spent.contains(at) && args.iter().any(fn(arg) { node_key(arg) == node }) {
 						if filled.insert(node_key(slot)) {
 							spent.insert(at)
@@ -1057,14 +1263,13 @@ fn rebuild_fill(
 			else => {},
 		}
 	}
-	let whole = visited_in_expr(exit)
 	for slot in open {
 		if filled.contains(node_key(slot)) {
 			continue
 		}
 		let within = visited_in_expr(slot)
 		for part in parts {
-			if spent.contains(part.at) {
+			if spent.contains(part.at) || !part.stays(whole) {
 				continue
 			}
 			if part.name != ""
@@ -1085,6 +1290,7 @@ fn rebuild_open_boxes(
 	world: ref CheckWorld,
 	tree: String,
 	expr: ref Expr,
+	shut: ref collections::BTreeSet[i64],
 	mut open: Vec[ref Expr],
 ) sync {
 	match expr {
@@ -1094,8 +1300,11 @@ fn rebuild_open_boxes(
 			}
 			for at in rebuild_own_parts(world.here, tree, func) {
 				let part = args.get(at) ?? continue
+				if shut.contains(node_key(part)) {
+					continue
+				}
 				open.push(args.get(at) ?? continue)
-				rebuild_open_boxes(world, tree, part, open)
+				rebuild_open_boxes(world, tree, part, shut, open)
 			}
 		},
 		else => {},
@@ -1248,4 +1457,139 @@ impl EmitState {
 		walk.owned_tree = outer
 		out.push(",\n")
 	}
+
+	/// **An arm of a function that takes its tree by value** (`rebuild_moved`,
+	/// #4983): the pattern binds the boxes it fills again too, one the arm
+	/// ignores or only looks into as `__nikaia_part0`, after its place.
+	fn emit_moved_arm[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		arm: ref MatchArm,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let body = node_key(arm.body)
+		let used = self.facts.tree_arms.get(body) ?? return
+		let mut lead: String = ""
+		let mut looked: Vec[String] = []
+		match arm.pattern {
+			MatchPattern::Tuple { path, parts } => {
+				out.push(emit_match_path(world, path))
+				out.push("(")
+				for at in 0..<parts.len() {
+					if at > 0 {
+						out.push(", ")
+					}
+					let part = parts[at]
+					let held = f"__nikaia_part{at}"
+					if self.boxed_part(world, path, at) && !binds_a_part(part) {
+						let nest = f"__nikaia_box{looked.len()}"
+						out.push(nest)
+						if used.contains(at) {
+							lead.push_str(f"let mut {held} = {nest}; ")
+							looked.push((self.facts.tree_nests.get((body, at)) ?? "").clone())
+						} else {
+							looked.push(f"nikaia_std::boxed::open({nest})")
+						}
+						continue
+					}
+					if !used.contains(at) {
+						let nested = self.emit_core_pattern_written(
+							world,
+							walk,
+							out,
+							host,
+							part,
+							false,
+							body,
+							true,
+							looked.len(),
+							depth,
+							flow,
+							scope,
+						)
+						for nest in looked.len()..<nested {
+							looked.push(f"nikaia_std::boxed::open(__nikaia_box{nest})")
+						}
+						continue
+					}
+					let mut name: String = ""
+					match part {
+						MatchPattern::Path(one) => {
+							name = emit_text(world, one.first() ?? continue)
+						},
+						else => {},
+					}
+					let lent = self.facts.lent_bindings.get(body)?.contains(name) ?? false
+					if name != "" && !lent {
+						let own = escaped_name(name)
+						out.push(own)
+						lead.push_str(f"#[allow(unused_mut)] let mut {own} = {own}; ")
+						continue
+					}
+					out.push(held)
+					lead.push_str(f"#[allow(unused_mut)] let mut {held} = {held}; ")
+					if name != "" && !self.facts.boxes_passed.contains((body, name.clone())) {
+						lead.push_str(f"let {escaped_name(name)} = &{held}; ")
+					}
+				}
+				out.push(")")
+			},
+			else => {},
+		}
+		self.emit_match_guard(world, walk, out, host, arm, looked.len(), depth, flow, scope)
+		out.push(" => ")
+		for (nest, opened) in looked.iter().enumerate() {
+			let mut written = EmitOut::empty()
+			self.emit_core_nest_written(
+				world,
+				walk,
+				written,
+				host,
+				arm.pattern,
+				nest,
+				0,
+				false,
+				depth,
+				flow,
+				scope,
+			)
+			let bound = if self.nest_alternatives(world, arm.pattern, nest, 0).1 {
+				f"({written.buf})"
+			} else {
+				written.buf.clone()
+			}
+			lead.push_str(f"let {bound} = {opened} else {{ unreachable!(\"the guard matched it\") }}; ")
+		}
+		let outer = walk.owned_tree
+		walk.owned_tree = true
+		self.emit_core_arm_body_led(
+			world,
+			walk,
+			out,
+			host,
+			arm.pattern,
+			0,
+			arm.body,
+			depth,
+			flow,
+			scope,
+			lead,
+		)
+		walk.owned_tree = outer
+		out.push(",\n")
+	}
+}
+
+/// The box `held` with `__nikaia_fresh` in it, or, where one of the two is a
+/// constant (ADR-246 D6), what stands for it at the site's place.
+fn emit_box_refilled(held: String, built: String) -> String sync {
+	let place = if built == "turned" { "Turn" } else if built == "placed" { "Block" } else {
+		"Outside"
+	}
+	return f"{held}.refilled(__nikaia_fresh, nikaia_std::block::place::{place})"
 }

@@ -39,12 +39,13 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_list_whose_elements_disagree(&mut self, first_kind: &str, first: &str, other_kind: &str, other: &Ty, span: &Span) {
+    pub(crate) fn a_list_whose_elements_disagree(&mut self, first_kind: &str, first: &Ty, other_kind: &str, other: &Ty, span: &Span) {
         let mut one = nikaia_std::block::Text::from(first_kind.to_string());
-        if first != "?" && !first.is_empty() { one = format!("`{}`", first); }
+        let first_text = first.shown();
+        if first_text != "?" && !first_text.is_empty() { one = if first_text == other.shown() { spoken(first, Some(other)) } else { format!("`{}`", first_text) }; }
         let other_text = other.text();
         let mut two = nikaia_std::block::Text::from(other_kind.to_string());
-        if !other.is_open() && !other_text.is_empty() { two = spoken(other, None); }
+        if !other.is_open() && !other_text.is_empty() { two = spoken(other, Some(first)); }
         self.findings.push(check_refusal("NK1154", span, format!("This list mixes {} and {}, but a list holds one type.", one, two), vec![String::from("The first element with a known type sets the type for the rest.")], Some(String::from("Convert the element that doesn't fit, or use two lists."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

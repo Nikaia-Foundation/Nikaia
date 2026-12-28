@@ -1,7 +1,7 @@
 // A rule's functions: `winnow-grammar-macros/src/codegen/rule.rs`.
 
 impl Codegen {
-	pub fn generate_rule(mut self, rule: ref Rule) -> Vec[Tok] {
+	pub fn generate_rule(mut self, rule: ref Rule) -> Vec[Tok] sync {
 		self.current_rule = rule.name.clone()
 		let state_bound = self.state_bound()
 		let ctx_param = self.ctx_param(state_bound)

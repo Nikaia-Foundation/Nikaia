@@ -1,0 +1,158 @@
+// Known defect: a list literal of text read past a jump is typed as holding text of its own (#5108)
+// **Text read out of a list or a map past a jump is a view of it**, as a
+// struct read so is, and as `xs[i]` is: put into a list, a tuple or an array
+// it stays one, a list of views below holding it as `str`.
+use std::collections
+
+fn listed(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all.get(0) ?? return []
+	return [v]
+}
+
+fn named(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all.get(0) ?? return []
+	let l = [v, "x"]
+	return l
+}
+
+fn inline(all: ref Vec[String]) -> Vec[ref String] {
+	let l = [all.get(0) ?? return []]
+	return l
+}
+
+fn twice(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all.first() ?? return []
+	let w = all.last() ?? return []
+	let z = v
+	return [v, w, z, v]
+}
+
+fn matched(all: ref Vec[String]) -> Vec[ref String] {
+	let v = match all.get(1) { null => return [], x => x }
+	let w = if all.len() > 5 { all.get(5) ?? return [] } else { all.get(0) ?? return [] }
+	let l = [v, w]
+	return l
+}
+
+fn chained(all: ref Vec[String], more: ref Vec[String]) -> Vec[ref String] {
+	let v = all.get(9) ?? more.get(0) ?? return []
+	return [v]
+}
+
+fn mapped(all: ref collections::HashMap[i64, String]) -> Vec[ref String] {
+	let v = all[1] ?? return []
+	let w = all.get(1) ?? return []
+	let l = [v, w]
+	return l
+}
+
+fn paired(all: ref Vec[String]) -> (ref String, i64) {
+	let v = all.get(0) ?? return ("", 0)
+	let t = (v, 1)
+	return t
+}
+
+fn nested(all: ref Vec[String]) -> Vec[Vec[(ref String, i64)]] {
+	let v = all.get(0) ?? return []
+	return [[(v, 1)], [(v, 2)]]
+}
+
+fn arrayed(all: ref Vec[String]) -> i64 {
+	let v = all.get(0) ?? return 0
+	let k: Array[ref String, 2] = [v, v]
+	return k.len()
+}
+
+fn beside_null(all: ref Vec[String]) -> Vec[ref String?] {
+	let v = all.get(0) ?? return []
+	let l = [v, null]
+	return l
+}
+
+fn indexed(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all[0]
+	let l = [v]
+	return l
+}
+
+fn indexed_pair(all: ref Vec[String]) -> (ref String, i64) {
+	let v = all[0]
+	let t = (v, 3)
+	return t
+}
+
+fn walked(all: ref Vec[String]) -> Vec[ref String] {
+	for x in all.iter() {
+		let l = [x]
+		return l
+	}
+	return []
+}
+
+fn beside_a_view(all: ref Vec[String], other: ref String) -> String {
+	let v = all.get(0) ?? return ""
+	let k = [v, other]
+	return k.join("+")
+}
+
+fn pushed(all: ref Vec[String]) -> Vec[ref String] {
+	let mut out: Vec[ref String] = []
+	for i in 0..<9 {
+		let v = all.get(i) ?? continue
+		out.push(v)
+	}
+	return out
+}
+
+fn handed_back(all: ref Vec[String]) -> ref String? {
+	let v = all.get(0) ?? return null
+	return v
+}
+
+fn declared(all: ref Vec[String]) -> i64 {
+	let v = all.get(0) ?? return 0
+	let w = v
+	let k: Vec[ref String] = [w, v]
+	return k.len()
+}
+
+fn count(texts: ref Vec[ref String]) -> i64 { texts.len() }
+
+fn handed_on(all: ref Vec[String]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return count([v])
+}
+
+fn read(all: ref Vec[String]) throws {
+	let v = all.get(0) ?? return
+	let l = [v]
+	println(f"{l == all} {l == ["a1"]} {l.contains("a1")} {l.contains(v)} {l[0] == v} {l[0] + v}")
+	println(f"{(v, 1) == ("a1", 1)} {v == "a1"} {v + "!"} {v.to_uppercase()} {v.clone()}")
+}
+
+fn main() throws {
+	let all = [f"a{1}", f"b{2}"]
+	let one = [f"a{1}"]
+	let mut map: collections::HashMap[i64, String] = collections::HashMap()
+	map.insert(1, f"m{1}")
+	println(listed(all).join(" "))
+	println(named(all).join(" "))
+	println(inline(all).join(" "))
+	println(twice(all).join(" "))
+	println(matched(all).join(" "))
+	println(chained(all, one).join(" "))
+	println(mapped(map).join(" "))
+	println(paired(all).0)
+	println(nested(all).len())
+	println(arrayed(all))
+	println(beside_null(all).len())
+	println(indexed(all).join(" "))
+	println(indexed_pair(all).0)
+	println(walked(all).join(" "))
+	println(beside_a_view(all, one[0]))
+	println(pushed(all).join(" "))
+	println(handed_back(all) ?? "none")
+	println(declared(all))
+	println(handed_on(all))
+	read(one)
+}

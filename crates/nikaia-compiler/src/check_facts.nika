@@ -69,6 +69,9 @@ pub enum FactCompared {
 	List(FactCompared),
 	/// What an option holds.
 	Held(FactCompared),
+	/// The left part is an option and the right one a plain value, which only
+	/// what the option holds can equal (#5105).
+	Present(FactCompared),
 	/// Each place of a tuple.
 	Tuple(Vec[FactCompared]),
 }
@@ -455,6 +458,17 @@ pub struct CheckFacts {
 	pub tree_takes: collections::BTreeMap[i64, String],
 	/// The parts such an arm builds into a box it holds, and which box.
 	pub tree_slots: collections::BTreeMap[i64, i64],
+	/// What the box of each of `tree_slots` is called in the arm.
+	pub tree_boxes: collections::BTreeMap[i64, String],
+	/// **Those of `tree_arms` in a function that takes its tree by value**
+	/// (#4983), whose `match` binds the boxes itself.
+	pub tree_moved: collections::BTreeSet[i64],
+	/// The reads in such an arm that move a part on out of its box, which the
+	/// arm fills again: what is written for each.
+	pub tree_opens: collections::BTreeMap[i64, String],
+	/// The same for a part such an arm's pattern looks into, by the arm's body
+	/// and the part.
+	pub tree_nests: collections::BTreeMap[(i64, i64), String],
 	/// **What `--reuse` says of each call that could hand its value over**
 	/// (D39, #4762), by the argument's node. No code is written from it.
 	pub reuse_notes: collections::BTreeMap[i64, CheckReuseNote],
@@ -1093,6 +1107,9 @@ pub struct CheckFacts {
 	/// a boxed part it builds**, by the arm's body (#4763): the arm does not
 	/// open it, and the part it goes into keeps its box (`boxes_kept`).
 	pub boxes_passed: collections::BTreeSet[(i64, String)],
+	/// **Every name an arm bound out of a boxed part and could leave shut**,
+	/// by the arm's body (#4983), those of `boxes_passed` among them.
+	pub boxes_movable: collections::BTreeMap[(i64, String), CheckBoxMoves],
 	/// **The argument or field value a box is moved through** (#4763): the
 	/// name of `boxes_passed`, written bare, without a new box.
 	pub boxes_kept: collections::BTreeSet[i64],
@@ -1493,6 +1510,9 @@ pub struct CheckFacts {
 	/// #1324), by the side: lent as a view of text, where its buffer would
 	/// be given to the answer otherwise.
 	pub lent_concatenated: collections::BTreeSet[i64],
+	/// **Text a list or a map keeps, put into a list or a tuple** (#5108), by
+	/// the item: the `&String` below is lent as the `&str` the list holds.
+	pub lent_text_parts: collections::BTreeSet[i64],
 	/// `text += x` on a text place (#760): the right side goes as a `str`.
 	pub appended_texts: collections::BTreeSet[i64],
 	pub path_comparisons: collections::BTreeSet[i64],
@@ -1706,6 +1726,10 @@ pub struct CheckFacts {
 	/// values on the other** (#4990), by the operator's span: compared part
 	/// by part.
 	pub compared_parts: collections::BTreeMap[i64, FactCompared],
+	/// **Lists asked by `contains` for a value held another way than their
+	/// elements** (#5105), by the list's node: an element is the left part,
+	/// the value the right one.
+	pub contained_parts: collections::BTreeMap[i64, FactCompared],
 	/// The calls whose result, a view of a parameter of a type bound to a
 	/// copied word, is read at the call (ADR-views-v5 D12, #1239).
 	pub copied_results: collections::BTreeSet[i64],
@@ -2229,6 +2253,10 @@ impl CheckFacts {
 			tree_arms: collections::BTreeMap(),
 			tree_takes: collections::BTreeMap(),
 			tree_slots: collections::BTreeMap(),
+			tree_boxes: collections::BTreeMap(),
+			tree_moved: collections::BTreeSet(),
+			tree_opens: collections::BTreeMap(),
+			tree_nests: collections::BTreeMap(),
 			reuse_notes: collections::BTreeMap(),
 			reuse_arms: collections::BTreeMap(),
 			narrated: collections::BTreeSet(),
@@ -2398,6 +2426,7 @@ impl CheckFacts {
 			guards_reading_boxes: collections::BTreeMap(),
 			boxes_moved_in: collections::BTreeSet(),
 			boxes_passed: collections::BTreeSet(),
+			boxes_movable: collections::BTreeMap(),
 			boxes_kept: collections::BTreeSet(),
 			boxes_handed: collections::BTreeSet(),
 			boxes_opened_at: collections::BTreeSet(),
@@ -2511,6 +2540,7 @@ impl CheckFacts {
 			nullable_sites: collections::BTreeMap(),
 			concatenations: collections::BTreeSet(),
 			lent_concatenated: collections::BTreeSet(),
+			lent_text_parts: collections::BTreeSet(),
 			appended_texts: collections::BTreeSet(),
 			path_comparisons: collections::BTreeSet(),
 			span_arithmetic: collections::BTreeSet(),
@@ -2582,6 +2612,7 @@ impl CheckFacts {
 			wrapped: collections::BTreeMap(),
 			compared_views: collections::BTreeSet(),
 			compared_parts: collections::BTreeMap(),
+			contained_parts: collections::BTreeMap(),
 			copied_results: collections::BTreeSet(),
 			lent_text_views: collections::BTreeSet(),
 			lent_slot_runs: collections::BTreeSet(),

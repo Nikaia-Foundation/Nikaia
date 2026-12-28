@@ -361,10 +361,15 @@ pub(crate) fn check_overflow_widens_inside(found: &Ty, want: &Ty) -> bool {
             if a_handle_name(name) { return false; }
             match have {
                 Ty::Named { name: ref had, args: ref held, .. } => {
-                    if *had != *name || (held.len() as i64) != args.len() as i64 { return false; }
-                    let mut out: Vec<(Ty, Ty)> = vec![];
-                    for at in 0..args.len() as i64 { out.push(((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone())); }
-                    out
+                    if *had != *name {
+                        let item = match check_overflow_list_item(&have) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                        let wanted = match check_overflow_list_item(&asked) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                        vec![(item, wanted)]
+                    } else if (held.len() as i64) != args.len() as i64 { return false; } else {
+                        let mut out: Vec<(Ty, Ty)> = vec![];
+                        for at in 0..args.len() as i64 { out.push(((*unsafe { nikaia_std::proven::read(&held, (at) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone())); }
+                        out
+                    }
                 },
                 _ => {
                     let item = match check_overflow_list_item(&have) { Some(__nikaia_value) => __nikaia_value, None => return false };

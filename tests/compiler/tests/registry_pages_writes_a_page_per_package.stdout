@@ -5,6 +5,7 @@ base85n/index.html
 index.html
 index/ap/applet.toml
 index/ba/base85n.toml
+index/packages.toml
 the index file as it was: true
 index.html:
 <main class="container-lg markdown-body"><h1>Packages</h1>

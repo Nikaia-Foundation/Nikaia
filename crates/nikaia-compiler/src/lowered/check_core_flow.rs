@@ -383,7 +383,7 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let from = state.taken_so_far();
     let other = check_core_flow_proved_block(state, world, host, cond, false, otherwise);
     let leaves = check_core_flow_leaves(&state, world, otherwise);
-    state.a_branch_that_leaves(from, leaves, span);
+    state.a_branch_that_leaves(&from, leaves, span);
     state.branch.pop();
     let then_leaves = check_core_flow_leaves(&state, world, then_branch) || then.is_never();
     let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
@@ -446,7 +446,7 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
     let then = check_core_flow_proved_block(state, world, host, cond, true, then_branch);
     if then_dead { state.flow.short_circuited -= 1; }
     let leaves = check_core_flow_leaves(&state, world, then_branch);
-    state.a_branch_that_leaves(from, leaves, span);
+    state.a_branch_that_leaves(&from, leaves, span);
     state.branch.pop();
     let mut branches = Ty::Tuple(vec![]);
     let mut else_leaves = false;
@@ -1584,7 +1584,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     state.scope.push(frame);
     state.branch.push((choice, taken));
     let from = state.taken_so_far();
-    let (_, handed_from) = state.taken_so_far();
+    let handed_from = from.handed;
     let changed_from = state.changed.len() as i64;
     let pending_before = state.pending_coalesce_keys();
     let taken_apart = check_core_flow_error_in_its_arm(state, world, value, on, typed, &arm.pattern);
@@ -1606,7 +1606,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     if mut_subject.is_none() && !by_reference && place != "" && !typed.is_a_view() { check_core_flow_subject_taken(state, world, value, &place, typed, &parts, arm, changed_from, span); }
     check_core_flow_unlend_views(state, world, &arm.pattern, typed, &arm.body);
     let leaves = state.exits(world, &arm.body);
-    state.a_branch_that_leaves(from, leaves, span);
+    state.a_branch_that_leaves(&from, leaves, span);
     if whole.is_some() {
         let held = match on {
             Ty::Nullable(_) => on.clone(),
@@ -2292,7 +2292,7 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     }
     let literal = check_core_flow_handler_text(state, world, &answers, handler);
     let leaves = state.block_exits(world, handler);
-    state.a_branch_that_leaves(from, leaves, span);
+    state.a_branch_that_leaves(&from, leaves, span);
     state.flow.caught_several = several;
     state.flow.caught_one = single;
     state.scope.pop();
