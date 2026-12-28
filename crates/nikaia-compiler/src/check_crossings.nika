@@ -1226,7 +1226,7 @@ fn check_deferred_expr(
 			let called: String = f"{world.words.resolve(method)}"
 			if called == "start" {
 				if (now.started || now.twice) && found.twice == null {
-					found.twice = at.clone()
+					found.twice = at
 				}
 				return CheckDeferredPaths {
 					fresh: false,

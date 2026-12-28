@@ -443,7 +443,7 @@ pub fn lg_certificate_text(certificate: ref LgCertificate) -> String sync {
 }
 
 fn lg_step_text(step: ref LgStep) -> String {
-    return match step.clone() {
+    return match step {
         LgStep::Hypothesis(n) => f"h{n}",
         LgStep::Tighten(n) => f"t{n}",
         LgStep::Combine { left, by_left, right, by_right } => f"c{left}:{by_left}:{right}:{by_right}",

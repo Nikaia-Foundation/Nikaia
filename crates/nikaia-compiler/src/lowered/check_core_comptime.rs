@@ -291,8 +291,8 @@ pub(crate) fn check_core_comptime_turned(state: &CheckState, world: &CheckWorld<
         },
         Expr::Call { func, args, config, id } => { let func = nikaia_std::boxed::open(func); let id = *id; Expr::Call { func: nikaia_std::block::Boxed::new(func.clone()), args: check_core_comptime_all_turned(state, world, args), config: config.copy_owned(), id } },
         Expr::MethodCall { receiver, method, types, args, config, id } => { let receiver = nikaia_std::boxed::open(receiver); let id = *id; let method = *method; Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, receiver)), method, types: types.copy_owned(), args: check_core_comptime_all_turned(state, world, args), config: config.copy_owned(), id } },
-        Expr::Binary { op, lhs, rhs, span, grouped, id } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped; let id = *id; Expr::Binary { op: op.clone(), lhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, lhs)), rhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, rhs)), span: span.clone(), grouped, id } },
-        Expr::Unary { op, expr, id } => { let expr = nikaia_std::boxed::open(expr); let id = *id; Expr::Unary { op: op.clone(), expr: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, expr)), id } },
+        Expr::Binary { op, lhs, rhs, span, grouped, id } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); let grouped = *grouped; let id = *id; Expr::Binary { op: *op, lhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, lhs)), rhs: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, rhs)), span: *span, grouped, id } },
+        Expr::Unary { op, expr, id } => { let expr = nikaia_std::boxed::open(expr); let id = *id; Expr::Unary { op: *op, expr: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, expr)), id } },
         Expr::Coalesce { value: inner, fallback, id } => { let inner = nikaia_std::boxed::open(inner); let fallback = nikaia_std::boxed::open(fallback); let id = *id; Expr::Coalesce { value: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, inner)), fallback: nikaia_std::block::Boxed::new(check_core_comptime_turned(state, world, fallback)), id } },
         Expr::LitInterpolated { parts, id } => {
             let id = *id;
@@ -354,8 +354,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_16897 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_16897);
+                let __keep_16873 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_16873);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -442,7 +442,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         if !one.beyond { evaluated = Some(BuildValue::Int(one.value)); }
     } else if raised.is_none() { said = true; } else {
         let more = match raised { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        let kept = state.flow.raised.clone();
+        let kept = state.flow.raised;
         state.flow.raised = (more.steps, more.ram);
         let compiled = state.compiled_build_time_value(world, host, &read, &found, &bound, span);
         if compiled.answered {

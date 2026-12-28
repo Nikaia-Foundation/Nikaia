@@ -57,7 +57,7 @@ fn colouring(n: i64, m: i64, seed: i64) -> String {
 
 fn main() throws {
 	let file = colouring(120, 280, 2)
-	println(f"reduced: {logic::sv_line_stats(file.clone(), "new:pb=cuts,reduce_first=100", true)}")
-	println(f"default: {logic::sv_line_stats(file.clone(), "new:pb=cuts", true)}")
+	println(f"reduced: {logic::sv_line_stats(file, "new:pb=cuts,reduce_first=100", true)}")
+	println(f"default: {logic::sv_line_stats(file, "new:pb=cuts", true)}")
 	println(f"counted: {logic::sv_line_stats(file, "new:pb=cuts,pb_watch=1048576", true)}")
 }

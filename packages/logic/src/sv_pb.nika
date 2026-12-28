@@ -714,7 +714,7 @@ impl SvSat {
 			degree.push(self.pb.degree[k])
 			slack.push(self.pb.slack[k])
 			most.push(self.pb.most[k])
-			src.push(self.pb.src[k].clone())
+			src.push(self.pb.src[k])
 			sign.push(self.pb.sign[k])
 			learned_kept.push(self.pb.learned[k])
 			glue.push(self.pb.glue[k])
@@ -783,7 +783,7 @@ impl SvSat {
 	/// its name, or `-1` where it is the empty clause (`refuted`).
 	fn pb_clause(ref mut self, k: i64, p: u32, before: i64) -> i64 {
 		self.pb.used[k] = true
-		let mut sources: Vec[SvSrc] = [self.pb.src[k].clone()]
+		let mut sources: Vec[SvSrc] = [self.pb.src[k]]
 		let mut mults: Vec[i64] = [self.pb.sign[k]]
 		let at = self.pb.start[k]
 		let mut j = 0
@@ -1089,7 +1089,7 @@ impl SvSat {
 		let mut form = self.pb_plan_form()
 		let mut id: u32 = 0
 		if steps > 0 {
-			id = self.book.combine([self.pb.src[k].clone()], [self.pb.sign[k]])
+			id = self.book.combine([self.pb.src[k]], [self.pb.sign[k]])
 				?? return self.pb_plan_drop()
 			let mut i = 0
 			while i < steps {
@@ -1421,10 +1421,10 @@ impl SvSat {
 		let c = self.pb_coef(r, p)
 		if c == 1 {
 			let m = weight.checked_mul(self.pb.sign[r]) ?? return null
-			return self.book.combine([SvSrc::Fact(id), self.pb.src[r].clone()], [1, m])
+			return self.book.combine([SvSrc::Fact(id), self.pb.src[r]], [1, m])
 		}
 		let at = self.pb.start[r]
-		let mut sources: Vec[SvSrc] = [self.pb.src[r].clone()]
+		let mut sources: Vec[SvSrc] = [self.pb.src[r]]
 		let mut mults: Vec[i64] = [self.pb.sign[r]]
 		for j in 0..<self.pb.size[r] {
 			let l = self.pb.lits[at + j]
@@ -1450,7 +1450,7 @@ impl SvSat {
 
 	/// `pb_cut` with `through`, its steps written as it goes.
 	fn pb_cut_through(ref mut self, k: i64) -> bool {
-		let mut id = self.book.combine([self.pb.src[k].clone()], [self.pb.sign[k]]) ?? return false
+		let mut id = self.book.combine([self.pb.src[k]], [self.pb.sign[k]]) ?? return false
 		let mut resolved = false
 		let mut steps = 0
 		let mut form = SvPbForm { lits: [], coefs: [], degree: 0 }

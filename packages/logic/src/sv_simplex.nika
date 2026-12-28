@@ -79,7 +79,7 @@ pub struct SvPart {
 }
 
 fn sv_side_part(side: ref SvSide, upper: bool, weight: i64) -> SvPart {
-	return SvPart { src: side.src.clone(), num: weight, scale: side.scale, neg: !upper }
+	return SvPart { src: side.src, num: weight, scale: side.scale, neg: !upper }
 }
 
 /// A literal the simplex propagated: the level it holds from, and the
@@ -987,7 +987,7 @@ impl SvSimplex {
 	/// The side `side` on variable `v`, where it is tighter than the one it
 	/// has; a non-basic variable outside it moves onto it.
 	fn tighten(ref mut self, v: i64, upper: bool, side: SvSide, mut book: SvBook) -> SvChecked {
-		let had = if upper { self.upper[v].clone() } else { self.lower[v].clone() }
+		let had = if upper { self.upper[v] } else { self.lower[v] }
 		if had.set {
 			let order = sv_delta_cmp(had.value, side.value)
 			if (upper && order <= 0) || (!upper && order >= 0) {
@@ -1027,7 +1027,7 @@ impl SvSimplex {
 					self.big_move(v, sv_big_delta_of(value))
 					return SvChecked::Consistent
 				}
-				let old = self.values[v].clone()
+				let old = self.values[v]
 				self.values[v] = value
 				if !self.refresh(v, old) {
 					// On past `i64` (#2707): `v` holds its new value, the
@@ -1508,12 +1508,12 @@ impl SvSimplex {
 				moved.push(b)
 				moved.push(self.basic[at.row])
 			}
-			let target = if at.below { self.lower[b].value.clone() } else {
-				self.upper[b].value.clone()
+			let target = if at.below { self.lower[b].value } else {
+				self.upper[b].value
 			}
 			// `b` left the basis: the rows that hold it now are row `r`
 			// and those the pivot combined with it.
-			let old = self.values[b].clone()
+			let old = self.values[b]
 			self.values[b] = target
 			if !self.refresh(b, old) {
 				return SvStaged::Big(count, false)
@@ -1746,7 +1746,7 @@ impl SvSimplex {
 			self.views.push(sv_sx_view_unknown())
 		}
 		if self.views[at].known {
-			return self.views[at].clone()
+			return self.views[at]
 		}
 		let mut seen = sv_sx_view_unknown()
 		seen.known = true
@@ -2168,7 +2168,7 @@ impl SvSimplex {
 				upper = (a.sign() > 0) == at.below
 				weight = a.abs()
 			}
-			let side = if upper { self.upper[v].clone() } else { self.lower[v].clone() }
+			let side = if upper { self.upper[v] } else { self.lower[v] }
 			if !side.set {
 				return self.big_unknown()
 			}
@@ -2247,8 +2247,8 @@ impl SvSimplex {
 			}
 			self.big_pivot(at.row, j)
 			let b = at.var
-			let target = if at.below { self.lower[b].value.clone() } else {
-				self.upper[b].value.clone()
+			let target = if at.below { self.lower[b].value } else {
+				self.upper[b].value
 			}
 			self.big_move(b, sv_big_delta_of(target))
 			count += 1
@@ -2770,7 +2770,7 @@ pub struct SvGmi {
 /// The part of a side with the rational weight `w`.
 fn sv_sx_weighted(side: ref SvSide, upper: bool, w: ref SvRat) -> SvPart? {
 	return SvPart {
-		src: side.src.clone(),
+		src: side.src,
 		num: w.num,
 		scale: side.scale.checked_mul(w.den) ?? return null,
 		neg: !upper,
@@ -3751,8 +3751,8 @@ impl SvSimplex {
 		while v < self.var_col.len() {
 			let at = v
 			v += 1
-			let lo = self.lower[at].clone()
-			let hi = self.upper[at].clone()
+			let lo = self.lower[at]
+			let hi = self.upper[at]
 			if !lo.set && !hi.set {
 				continue
 			}

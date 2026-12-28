@@ -577,7 +577,7 @@ fn a_parameter_call(
 		let reached = parameter_list(passed)
 		found.push(refusal(
 			"NK1109",
-			span.clone(),
+			span,
 			f"`{shown}` has no option called `{first}`.",
 			[f"`{name}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{shown}` that way, so {reached} would reach nothing."],
 			f"Hand `{name}` to a driver, a method declared `run(self, statement: String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({name}; {first}: …)`.",
@@ -589,7 +589,7 @@ fn a_parameter_call(
 		if !passed.contains(parameter) {
 			found.push(refusal(
 				"NK1112",
-				span.clone(),
+				span,
 				f"`{name}` needs `:{parameter}`, but this call doesn't pass it.",
 				[f"The statement's parameters are {listed}."],
 				f"Pass it after the `;`: `{parameter}: …`.",
@@ -610,7 +610,7 @@ fn a_parameter_call(
 			}
 		found.push(refusal(
 			"NK1113",
-			span.clone(),
+			span,
 			f"`{name}` has no parameter called `:{given}`.",
 			[note],
 			help,

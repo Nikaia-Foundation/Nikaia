@@ -202,7 +202,7 @@ fn check_core_places_tuple_part(
 		}
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: span.clone(),
+			span: span,
 			code: "NK1107",
 			message: f"This tuple has no part `.{at}`.",
 			notes: [f"A tuple's parts are counted from 0, and this one has {count}."],
@@ -567,7 +567,7 @@ fn check_core_field_walked[H: CheckHost](
 		let named = members_named(members)
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: span.clone(),
+			span: span,
 			code: "NK1107",
 			message: f"This is an error, one of {named}, and an error has no field `{field}`.",
 			notes: ["A field belongs to one of them, and which one it is is said by a `match`."],
@@ -1019,6 +1019,11 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	if how != null {
 		let wrap: FactWrap = how ?? return true
 		state.facts.nullable_fields.insert((id_of(expr) as i64, field.clone()), wrap)
+		// **A view of a value that copies is copied out inside the `Some`**
+		// (ADR-387 D1, #1412), as into a field of the plain type.
+		if !want.is_a_view() && state.a_view_copied_out(world, found, want, value) {
+			return true
+		}
 		// A view into a `T?` is still a view kept (ADR-text-representation-v2 D12, #4807).
 		if check_core_places_a_view_into_an_option(state, world, found, want) {
 			state.flow.field_either = either_field(world.here, name, field)
@@ -1309,7 +1314,15 @@ fn check_core_places_a_field_given[H: CheckHost](
 	}
 	if init.value != null {
 		let v: ref Expr = init.value ?? return Ty::Unknown
-		check_core_a_mut_parameter_given_away(state, world, host, v, span, "put into a field")
+		check_core_a_mut_parameter_given_away(
+			state,
+			world,
+			host,
+			v,
+			span,
+			"put into a field",
+			field_ty.is_a_view(),
+		)
 	}
 	// **A vector made for a field is of the field's type** (ADR-377 D3).
 	let mut made_here = false
@@ -1727,7 +1740,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 		return
 	}
 	// What the declaration refuses is said at the value (#107).
-	let mut said: Span = span.clone()
+	let mut said: Span = span
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		said = check_span_at(world, v, span)

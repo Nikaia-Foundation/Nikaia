@@ -59,7 +59,7 @@ fn check_program_extern_convention(mut state: CheckState, abi: String, span: ref
 	let note: String = "`extern` is the C calling convention, the only one on every target, so it is not written."
 	state.findings.push(CheckFinding {
 		severity: CheckSeverity::Error,
-		span: span.clone(),
+		span: span,
 		code: "NK1227",
 		message: f"`extern` takes no convention, and this names `{shown}`.",
 		notes: [note],
@@ -516,7 +516,7 @@ fn check_program_walk_copy[H: CheckHost](
 			host,
 			home.generics,
 			target,
-			[Spanned::attributed(item.clone(), span.clone(), null, [])],
+			[Spanned::attributed(item.clone(), span, null, [])],
 			home.bounds,
 			target.generics.is_empty(),
 		),

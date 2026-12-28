@@ -418,10 +418,10 @@ pub fn lg_certificate_text(certificate: &LgCertificate) -> String {
 }
 
 pub(crate) fn lg_step_text(step: &LgStep) -> String {
-    match step.clone() {
-        LgStep::Hypothesis(n) => format!("h{}", n),
-        LgStep::Tighten(n) => format!("t{}", n),
-        LgStep::Combine { left, by_left, right, by_right } => format!("c{}:{}:{}:{}", left, by_left, right, by_right),
+    match step {
+        LgStep::Hypothesis(n) => { let n = *n; format!("h{}", n) },
+        LgStep::Tighten(n) => { let n = *n; format!("t{}", n) },
+        LgStep::Combine { left, by_left, right, by_right } => { let by_left = *by_left; let by_right = *by_right; let left = *left; let right = *right; format!("c{}:{}:{}:{}", left, by_left, right, by_right) },
     }
 }
 

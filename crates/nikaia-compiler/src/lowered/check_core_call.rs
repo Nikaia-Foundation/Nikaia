@@ -50,11 +50,11 @@ pub(crate) fn check_core_call_free_callee(world: &CheckWorld<'_, '_, '_, '_, '_,
 pub(crate) fn check_core_call_holds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Lock {
     if world.own.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let contract = match *nikaia_std::index::get(&world.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return Lock::No };
-        return contract.touches_a_lock.clone();
+        return contract.touches_a_lock;
     }
     if world.library.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let contract = match *nikaia_std::index::get(&world.library.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return Lock::No };
-        return contract.touches_a_lock.clone();
+        return contract.touches_a_lock;
     }
     Lock::No
 }
@@ -887,7 +887,7 @@ pub(crate) fn check_core_call_copied_whole(state: &mut CheckState, world: &Check
             let at_given = check_span_at(world, given, span);
             let mut help = format!("Let `{}` keep `{}` (`keep {}: …`) and hand it over itself: write `{} = {}` or `{}.push({})` for the `.clone()`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, place, parameter, place, parameter);
             if element != "" { help = format!("Let `{}` keep `{}` (`keep {}: …`) and push its elements themselves: `for {} in {} {{ {}.push({}) }}`. A caller that still needs its value after the call then hands a `.clone()`, so the copy stands where it is needed.", name, parameter, parameter, element, parameter, place, element); }
-            state.a_copy_whole_of_a_made_value(&at_given, format!("This argument is made for this call, and `{}` copies all of it into `{}`.", name, place), vec![format!("`{}` only lends `{}` and copies it whole, so the value made here is copied and then dropped; handed over, it would cost nothing.", name, parameter)], help);
+            state.a_copy_whole_of_a_made_value(at_given, format!("This argument is made for this call, and `{}` copies all of it into `{}`.", name, place), vec![format!("`{}` only lends `{}` and copies it whole, so the value made here is copied and then dropped; handed over, it would cost nothing.", name, parameter)], help);
         }
     }
 }
@@ -919,10 +919,10 @@ pub(crate) fn check_core_call_constant_in_a_loop(state: &mut CheckState, world: 
     let bound = nikaia_std::block::Text::from(last.to_uppercase());
     let mut at = Span { start: span.start, end: span.end };
     let callee: Option<Span> = nikaia_std::index::or_maybe(match *nikaia_std::index::get(&world.here.spans, &(id_of(func))) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, || match *nikaia_std::index::get(&state.facts.declared_at, &(node_key(func))) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     });
     if callee.is_some() {
@@ -936,7 +936,7 @@ pub(crate) fn check_core_call_constant_in_a_loop(state: &mut CheckState, world: 
             if given.end < span.end { at = Span { start: named.start, end: unsafe { nikaia_std::proven::add::<u32>(given.end, 1u32) } }; }
         }
     }
-    state.a_constant_call_left_at_run_time(&at, format!("`{}` gives the same value every time this is reached.", call), vec![format!("Its arguments are known while the program is built, and `{}` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.", name)], format!("Compute it once while the program is built: write `comptime {} = {}` at item level and use `{}` in its place.", bound, call, bound));
+    state.a_constant_call_left_at_run_time(at, format!("`{}` gives the same value every time this is reached.", call), vec![format!("Its arguments are known while the program is built, and `{}` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.", name)], format!("Compute it once while the program is built: write `comptime {} = {}` at item level and use `{}` in its place.", bound, call, bound));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1228,8 +1228,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_68481 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_68481).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_68465 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_68465).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
@@ -1854,7 +1854,7 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     let warned = state.findings.len() as i64;
     if !needed {
         let note: String = String::from("Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.");
-        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1233"), message: format!("`{}[…]` names a type the arguments of the call already say.", name), notes: vec![note], help: Some(format!("Leave the brackets out, `{}(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.", name)), labels: vec![], edit: None });
+        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: *span, code: String::from("NK1233"), message: format!("`{}[…]` names a type the arguments of the call already say.", name), notes: vec![note], help: Some(format!("Leave the brackets out, `{}(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.", name)), labels: vec![], edit: None });
         state.facts.plain_bracket_calls.insert(id_of(base) as i64);
     }
     let mut parts: Vec<(String, Vec<FieldContract>)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;

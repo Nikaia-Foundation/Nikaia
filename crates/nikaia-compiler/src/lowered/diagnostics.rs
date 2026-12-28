@@ -120,7 +120,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |c| { in_this_language(nikaia_
             placed.located = true;
             placed.line = line + 1;
             placed.column = at - *(&unsafe { nikaia_std::proven::read(&starts, (one.unit) as usize) }[nikaia_std::index::at(line)]) + 1;
-            placed.span = one.span.clone();
+            placed.span = one.span;
             placed.unit = one.unit;
             placed.about_the_program = one.code.is_none() && diagnostics_in_a_grammar(unsafe { nikaia_std::proven::read(&starts, (one.unit) as usize) }, *(&sources[nikaia_std::index::at(one.unit)]), at);
         }

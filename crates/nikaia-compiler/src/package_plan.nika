@@ -482,7 +482,7 @@ pub fn bounds_found_meet(old: ref BoundsFound, new: ref BoundsFound) -> BoundsFo
 fn bounds_range_met(old: ref Range, new: ref Range) -> Range {
 	let met = old.meet(new)
 	if met.lo != null && met.hi != null && (met.lo ?? 0) > (met.hi ?? 0) {
-		return new.clone()
+		return new
 	}
 	met
 }

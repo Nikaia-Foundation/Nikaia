@@ -5,7 +5,7 @@ pub fn declared_at(names: &winnow_grammar::InternerContext, items: &[Spanned<Ite
     let mut out: Vec<(String, Span)> = vec![];
     for item in items.iter() {
         let name = name_declared(names, &item.node);
-        if !name.is_empty() { out.push((name, item.span.clone())); }
+        if !name.is_empty() { out.push((name, item.span)); }
     }
     out
 }
@@ -18,10 +18,10 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
         let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }).to_string());
         if segments.len() > 1 {
             let written = nikaia_std::block::Text::from(segments.join("::"));
-            return Some(refusal("NK1337", item.span.clone(), String::from("`use` takes a package name only, not a path into it."), vec![], format!("Write `use {}`, and `{}` where you need it.", first, written)));
+            return Some(refusal("NK1337", item.span, String::from("`use` takes a package name only, not a path into it."), vec![], format!("Write `use {}`, and `{}` where you need it.", first, written)));
         }
         let called = alias_of(names, &item.node);
-        if !called.is_empty() { named.push_in((first, called, item.span.clone()), nikaia_std::block::place::Block); } else { named.push_in((nikaia_std::block::Text::from(first.to_string()), first, item.span.clone()), nikaia_std::block::place::Block); }
+        if !called.is_empty() { named.push_in((first, called, item.span), nikaia_std::block::place::Block); } else { named.push_in((nikaia_std::block::Text::from(first.to_string()), first, item.span), nikaia_std::block::place::Block); }
     }
     let mut once: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, called, span) in named.iter() {

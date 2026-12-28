@@ -742,7 +742,7 @@ fn check_core_method_changes(
 	// and none through a `raw::Pointer`.
 	let through: String? = check_core_places_through_a_pointer(state, world, receiver)
 	let rooted: String? = state.rooted_at(world, receiver)
-	if rooted == null && through == null && !state.a_held_clone(receiver) {
+	if rooted == null && through == null && clone_receiver(world, receiver) == null {
 		return
 	}
 	let mut count = 0
@@ -787,7 +787,7 @@ fn check_core_method_changes(
 			root,
 			state.changed_place(world, root, receiver),
 			f"changed here, by `{name}`",
-			span.clone(),
+			span,
 		)
 		state.a_shared_name_changed_in_parallel(root, span)
 	}
@@ -2627,7 +2627,7 @@ fn check_core_stream_stores_in_block(
 							if own.contains(name) {
 								lines.insert(name)
 							} else {
-								sites.push((name, stmt.span.clone()))
+								sites.push((name, stmt.span))
 							}
 						}
 					},

@@ -55,7 +55,7 @@ fn sv_lm(k: ref SvRat, name: String) -> SvLin? {
 
 /// The form `k·x + c`.
 fn sv_lm_c(k: ref SvRat, name: String, c: ref SvRat) -> SvLin? {
-	return sv_lin_add(sv_lm(k, name) ?? return null, sv_lin_constant(c.clone()))
+	return sv_lin_add(sv_lm(k, name) ?? return null, sv_lin_constant(c))
 }
 
 /// The atom `d rel 0`, `rel` read as by `sv_lin_atom`.
@@ -80,7 +80,7 @@ fn sv_rat_abs(b: ref SvRat) -> SvRat? {
 	if b.num < 0 {
 		return sv_rat_neg(b)
 	}
-	return b.clone()
+	return b
 }
 
 /// The formula of lemma `l` over the terms `defs`; `null` where the

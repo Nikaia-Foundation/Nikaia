@@ -25,7 +25,7 @@ pub fn declared_at(
 	for item in items {
 		let name = name_declared(names, item.node)
 		if !name.is_empty() {
-			out.push((name, item.span.clone()))
+			out.push((name, item.span))
 		}
 	}
 	return out
@@ -62,7 +62,7 @@ pub fn a_use_refused(
 			let written = segments.join("::")
 			return refusal(
 				"NK1337",
-				item.span.clone(),
+				item.span,
 				"`use` takes a package name only, not a path into it.",
 				[],
 				f"Write `use {first}`, and `{written}` where you need it.",
@@ -70,9 +70,9 @@ pub fn a_use_refused(
 		}
 		let called = alias_of(names, item.node)
 		if !called.is_empty() {
-			named.push((first, called, item.span.clone()))
+			named.push((first, called, item.span))
 		} else {
-			named.push((first.clone(), first, item.span.clone()))
+			named.push((first.clone(), first, item.span))
 		}
 	}
 	// **D5 before D4**: a name written twice is a fact about this file, and

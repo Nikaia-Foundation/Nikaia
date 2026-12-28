@@ -114,11 +114,11 @@ fn check_core_call_free_callee(world: ref CheckWorld, func: ref Expr) -> String?
 fn check_core_call_holds(world: ref CheckWorld, name: String) -> Lock {
 	if world.own.functions.contains_key(name) {
 		let contract = world.own.functions[name] ?? return Lock::No
-		return contract.touches_a_lock.clone()
+		return contract.touches_a_lock
 	}
 	if world.library.functions.contains_key(name) {
 		let contract = world.library.functions[name] ?? return Lock::No
-		return contract.touches_a_lock.clone()
+		return contract.touches_a_lock
 	}
 	return Lock::No
 }
@@ -3161,7 +3161,7 @@ fn check_core_call_filled[H: CheckHost](
 		let note: String = "Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type."
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Warning,
-			span: span.clone(),
+			span: span,
 			code: "NK1233",
 			message: f"`{name}[…]` names a type the arguments of the call already say.",
 			notes: [note],

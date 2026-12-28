@@ -121,7 +121,7 @@ pub(crate) fn sv_substitute_rows(held: &mut Vec<SvHeld>, rows: &[i64], lo: i64, 
         let same = b > 0;
         let side = if same == (s > 0) { hi } else { lo };
         let m = match b.checked_abs() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let id = match book.combine(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), (&held[nikaia_std::index::at(side)]).src.clone()], vec![1, m]) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let id = match book.combine(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src, (&held[nikaia_std::index::at(side)]).src], vec![1, m]) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let row = match book.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return false }.row.clone();
         made.push_in(SvHeld { row, src: SvSrc::Fact(id) }, nikaia_std::block::place::Block);
     }
@@ -177,8 +177,8 @@ pub(crate) fn sv_extended(held: &mut Vec<SvHeld>, lo: i64, hi: i64, book: &mut S
     let mq = SvRow { cols: vec![book.log.columns], ks: vec![m], constant: 0 };
     match sv_row_sum(1, row, 1, &match sv_row_sum(-1, &l, 1, &mq) { Some(__nikaia_value) => __nikaia_value, None => return None }) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let ext = match book.extend(l, m) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let le = match book.combine(vec![unsafe { nikaia_std::proven::read(&held, (low) as usize) }.src.clone(), SvSrc::Fact(ext.first)], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let ge0 = match book.combine(vec![(&held[nikaia_std::index::at(high)]).src.clone(), SvSrc::Fact(ext.first + 1u32)], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let le = match book.combine(vec![unsafe { nikaia_std::proven::read(&held, (low) as usize) }.src, SvSrc::Fact(ext.first)], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let ge0 = match book.combine(vec![(&held[nikaia_std::index::at(high)]).src, SvSrc::Fact(ext.first + 1u32)], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let ge = match book.round(ge0) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for id in [le, ge] {
         let made = match book.bounds.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return None }.row.clone();
@@ -564,7 +564,7 @@ pub(crate) fn sv_occ_clash(held: &[SvHeld], occ: &SvOcc, book: &mut SvBook) -> O
             if sv_opposite(&unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row, &(&held[nikaia_std::index::at(j)]).row) {
                 let sum = match unsafe { nikaia_std::proven::read(&held, (i) as usize) }.row.constant.checked_add(unsafe { nikaia_std::proven::read(&held, (j) as usize) }.row.constant) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvChecked::Unknown(LgUnknown::Overflow)) };
                 if sum > 0 {
-                    let clause = match book.farkas(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src.clone(), unsafe { nikaia_std::proven::read(&held, (j) as usize) }.src.clone()], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvChecked::Unknown(LgUnknown::Overflow)) };
+                    let clause = match book.farkas(vec![unsafe { nikaia_std::proven::read(&held, (i) as usize) }.src, unsafe { nikaia_std::proven::read(&held, (j) as usize) }.src], vec![1, 1]) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvChecked::Unknown(LgUnknown::Overflow)) };
                     return Some(SvChecked::Conflict(clause));
                 }
             }

@@ -440,15 +440,15 @@ fn check_core_comptime_turned(
 			id: id,
 		},
 		Expr::Binary { op, lhs, rhs, span, grouped, id } => Expr::Binary {
-			op: op.clone(),
+			op: op,
 			lhs: check_core_comptime_turned(state, world, lhs),
 			rhs: check_core_comptime_turned(state, world, rhs),
-			span: span.clone(),
+			span: span,
 			grouped: grouped,
 			id: id,
 		},
 		Expr::Unary { op, expr, id } => Expr::Unary {
-			op: op.clone(),
+			op: op,
 			expr: check_core_comptime_turned(state, world, expr),
 			id: id,
 		},
@@ -731,7 +731,7 @@ fn check_core_comptime_binding[H: CheckHost](
 			said = true
 		} else {
 			let more = raised ?? return Ty::Unknown
-			let kept = state.flow.raised.clone()
+			let kept = state.flow.raised
 			state.flow.raised = (more.steps, more.ram)
 			let compiled = state.compiled_build_time_value(world, host, read, found, bound, span)
 			if compiled.answered {

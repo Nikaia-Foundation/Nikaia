@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "dd8aaa422932d1f819ab55fa7cc91b38a3e29478de37fb959d46cbe32e59cef2"
+source = "587fe3f2416614452d4b7e4f970e20a5c7099399f7f052b352436e51e6c45bdb"
 
 [[dependencies]]
 name = "ahash"

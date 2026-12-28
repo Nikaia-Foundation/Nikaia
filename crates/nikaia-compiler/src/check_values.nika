@@ -60,6 +60,21 @@ impl CheckState {
 			|| self.a_tuple_of_copies(world, ty)
 	}
 
+	/// **A value that copies, read out of what is only lent** (ADR-294 D9.1,
+	/// #1412): a type of the package or a ledger that copies, a number, and
+	/// an option or a tuple of such. Not a view, which its owner outlives, nor
+	/// a handle, whose copy counts.
+	fn a_copy_read_out(ref self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+		return match ty {
+			Ty::Named { name, view, .. } => !view
+				&& (self.copies_in_the_package.contains(name) || self.copied(world, ty)),
+			Ty::Nullable(inner) => self.a_copy_read_out(world, inner),
+			Ty::Tuple(parts) => parts.len() > 0
+				&& parts.iter().all fn(part) { self.a_copy_read_out(world, part) },
+			else => false,
+		}
+	}
+
 	/// **A tuple of copies is a copy** (ADR-294 D9.1, #3982): each part a
 	/// number, a `bool`, a `char` or another type that copies, none a view
 	/// (a tuple of views is said so as the view it is). Read out of a list's

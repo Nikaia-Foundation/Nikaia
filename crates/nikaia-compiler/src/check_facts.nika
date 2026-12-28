@@ -933,6 +933,9 @@ pub struct CheckFacts {
 	/// the read is copied out (`copied_reads`, `copied_walks`).
 	pub held_reads: collections::BTreeMap[i64, i64],
 	pub copied_reads: collections::BTreeSet[i64],
+	/// **The `x?.clone()`s of a value that copies** (ADR-294 D9.1, #1412), by
+	/// the call: the lowering writes the copy, `*it`, and no clone.
+	pub copying_clones: collections::BTreeSet[i64],
 	/// **What a `let` with no type written binds its name to**, by the
 	/// let's value: the type the check found, so the view analysis
 	/// (`views.nika`) reads a local's type rather than assuming it may hold
@@ -2430,6 +2433,7 @@ impl CheckFacts {
 			async_abandoned: collections::BTreeMap(),
 			async_received: collections::BTreeSet(),
 			copied_reads: collections::BTreeSet(),
+			copying_clones: collections::BTreeSet(),
 			let_types: collections::BTreeMap(),
 			text_in_lists: collections::BTreeSet(),
 			runs_in_lists: collections::BTreeSet(),

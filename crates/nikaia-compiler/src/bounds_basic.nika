@@ -823,7 +823,7 @@ fn unseen_return(value: ref Expr?, seen: ref collections::BTreeSet[i64]) -> bool
 fn caught_names(caught: ref winnow_grammar::Symbol?) -> Vec[winnow_grammar::Symbol] {
 	return match caught {
 		null => [],
-		name => [name.clone()],
+		name => [name],
 	}
 }
 

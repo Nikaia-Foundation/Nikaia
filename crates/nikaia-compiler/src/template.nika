@@ -150,7 +150,7 @@ pub fn illegal(segments: ref Array[Segment]) -> Vec[(String, Position)] sync {
 		match segment {
 			Segment::Hole { expr, at } => {
 				if !at.escapable() {
-					found.push((expr.clone(), at.clone()))
+					found.push((expr.clone(), at))
 				}
 			}
 			Segment::For { body, .. } => {

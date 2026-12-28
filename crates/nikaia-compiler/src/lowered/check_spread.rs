@@ -61,9 +61,9 @@ pub(crate) fn check_spread_arguments<H: CheckHost>(state: &mut CheckState, world
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let value = match check_spread_value(world, arg) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let stands = nikaia_std::index::or(match world.here.spans.get(&id_of(arg)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
-        }, || span.clone());
+        }, || *span);
         let written = written_expression(world.words, value);
         let found = check_core_expr(state, world, host, value, span);
         if seen {

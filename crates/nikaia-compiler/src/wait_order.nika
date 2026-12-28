@@ -161,7 +161,7 @@ fn wait_order_function(
 	let mut walk = WaitOrderWalk {
 		ends: [],
 		events: [],
-		tasks: [WaitOrderTask { name: f"`{name}`", node: "", span: span.clone() }],
+		tasks: [WaitOrderTask { name: f"`{name}`", node: "", span: span }],
 		names: [],
 		floor: 0,
 		assigned: wait_order_assigned(world, body),
@@ -173,7 +173,7 @@ fn wait_order_function(
 		calls: [name.clone()],
 		groups: 0,
 		grouped: [],
-		at: span.clone(),
+		at: span,
 	}
 	wait_order_block(walk, world, body)
 	if walk.ends.len() == 0 && walk.tasks.len() == 1 {
@@ -269,9 +269,9 @@ fn wait_order_block(mut walk: WaitOrderWalk, world: ref CheckWorld, block: ref B
 	let mark = walk.names.len()
 	// The statement around the block is where a wait after it is (the end
 	// of a group, a call followed into a body of another function).
-	let around = walk.at.clone()
+	let around = walk.at
 	for stmt in block.stmts {
-		walk.at = stmt.span.clone()
+		walk.at = stmt.span
 		wait_order_stmt(walk, world, stmt.node)
 	}
 	walk.at = around
@@ -387,7 +387,7 @@ fn wait_order_let(
 			Expr::MethodCall { receiver, method, .. } => {
 				let cloned = wait_order_variable(walk, world, receiver)
 				if cloned >= 0 && world.words.resolve(method) == "clone" {
-					let kind = walk.ends[cloned].kind.clone()
+					let kind = walk.ends[cloned].kind
 					let site = walk.ends[cloned].site.clone()
 					let copy = wait_order_new_end(walk, kind, site, name.clone())
 					wait_order_bind(walk, name, copy)
@@ -482,7 +482,7 @@ fn wait_order_event(
 		end,
 		node: node.clone(),
 		label: label.clone(),
-		span: walk.at.clone(),
+		span: walk.at,
 		race: walk.race,
 		arm: walk.arm,
 		from: walk.from,
@@ -498,7 +498,7 @@ fn wait_order_wait(
 	node: String,
 	label: String,
 ) sync {
-	let at = walk.at.clone()
+	let at = walk.at
 	walk.at = wait_order_span(world, expr, at)
 	wait_order_event(walk, WaitOrderStep::Wait, end, node, label)
 	walk.at = at
@@ -568,7 +568,7 @@ fn wait_order_expr(mut walk: WaitOrderWalk, world: ref CheckWorld, expr: ref Exp
 				let outer = [walk.race, walk.arm, walk.from]
 				walk.race = walk.races.len()
 				walk.from = walk.events.len()
-				let at = walk.at.clone()
+				let at = walk.at
 				walk.races.push(WaitOrderRace {
 					span: wait_order_span(world, expr, at),
 					arms: arms.len(),
@@ -809,7 +809,7 @@ fn wait_order_task(
 	let started = WaitOrderTask {
 		name: shown,
 		node: f"end:t{id_of(expr)}",
-		span: wait_order_span(world, expr, walk.at.clone()),
+		span: wait_order_span(world, expr, walk.at),
 	}
 	walk.tasks.push(started.clone())
 	let parent = walk.task

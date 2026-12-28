@@ -962,7 +962,7 @@ fn check_core_call_on_map_part(
 			name: map_name.clone(),
 			element: true,
 			levels: 1,
-			at: span.clone(),
+			at: span,
 			joined: at,
 			asks: [],
 			given: [],
@@ -1512,7 +1512,7 @@ fn check_core_call_on_empty_list(state: ref CheckState, bound_name: String) -> b
 fn check_core_call_on_ask(mut state: CheckState, number: i64, ty: String, span: ref Span) sync {
 	let found = state.flow.open_numbers[number] ?? return
 	let mut entry = found.clone()
-	entry.asks.push((ty, span.clone(), true))
+	entry.asks.push((ty, span, true))
 	state.flow.open_numbers.insert(number, entry)
 }
 
@@ -1712,7 +1712,7 @@ fn check_core_call_on_pushed(
 				name: pushed_name.clone(),
 				element: true,
 				levels: 1,
-				at: span.clone(),
+				at: span,
 				joined: at,
 				asks: [],
 				given: [],
@@ -4059,7 +4059,7 @@ fn check_core_call_on[H: CheckHost](
 		let listed = members_named(members)
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: span.clone(),
+			span: span,
 			code: "NK1171",
 			message: f"This is an error, one of {listed}, and an error has no method called `{entry}`.",
 			notes: ["What every error has is `message()` and `full()`; what one of them has is reached once a `match` has said which it is."],
@@ -4204,7 +4204,7 @@ fn check_core_call_on[H: CheckHost](
 			}
 			state.findings.push(CheckFinding {
 				severity: CheckSeverity::Error,
-				span: span.clone(),
+				span: span,
 				code: "NK1171",
 				message: f"`{type_name}` has no method called `clone`.",
 				notes: [f"`{type_name}` holds a value that does not copy - a task's handle, a lock, a socket, a file, a child process or a channel's end - so it has no copy either."],
@@ -4239,7 +4239,7 @@ fn check_core_call_on[H: CheckHost](
 		let twin_of = resolved.contract.twin_of
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: span.clone(),
+			span: span,
 			code: "NK1171",
 			message: f"`{type_name}` has no method called `{entry}`.",
 			notes: [f"`{entry}` is the lowering of `{twin_of}`: the emitter writes it where the receiver is not read again (ADR-text-representation-v2 D6)."],
@@ -4305,7 +4305,7 @@ fn check_core_safe_call_mut_entry(
 					root,
 					state.changed_place(world, root, base),
 					"the entry is changed here",
-					span.clone(),
+					span,
 				)
 			}
 		},

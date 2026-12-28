@@ -1029,7 +1029,7 @@ pub(crate) fn check_core_type_argument(state: &mut CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_a_mut_parameter_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, what: &str) {
+pub(crate) fn check_core_a_mut_parameter_given_away<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, what: &str, into_a_view: bool) {
     let name: String = match value {
         Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
         _ => return,
@@ -1037,13 +1037,15 @@ pub(crate) fn check_core_a_mut_parameter_given_away<H: CheckHost>(state: &mut Ch
     let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
     if !local.changing { return; } ::core::mem::drop(local);
     let ty = check_core_expr(state, world, host, value, span);
+    if !into_a_view { state.mut_parameters_copied_out(world, value); }
     if ty.is_a_view() && what == "handed back" {
         let notes: Vec<String> = vec![nikaia_std::block::Text::from(format!("`mut {}: {}` changes the caller's view in place, so handing it back hands back a view of the caller's view.", name, ty.shown()).to_string())];
         let help: String = format!("Take `{}: {}` without `mut`, and walk a local of its own: `let mut at = {}`, then `return at`.", name, ty.shown(), name); #[allow(clippy::redundant_locals)] let notes = notes;
         state.findings.push(check_refusal("NK1131", span, format!("You can't hand back `{}` here: a `mut` parameter that is a view is only borrowed.", name), notes, Some(help)));
         return;
     }
-    if ty.is_unknown() || state.copied(world, &ty) { return; }
+    let copied_out = !into_a_view && state.a_copy_read_out(world, &ty);
+    if ty.is_unknown() || state.copied(world, &ty) || copied_out { return; }
     let mut way: &'static str = "";
     if what == "handed back" { way = " to return"; }
     let notes: Vec<String> = vec![format!("`mut {}` is passed as `ref mut`, so the caller's `{}` is changed in place and stays the caller's. Giving it away would take it from them.", name, ty.shown())];

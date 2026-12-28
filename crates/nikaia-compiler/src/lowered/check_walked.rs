@@ -413,7 +413,6 @@ pub(crate) fn check_walked_outside_ranges<P: CheckWalkedPasses>(state: &mut Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     for (key, span) in state.facts.functions_as_values.iter() {
-        let span = *span;
         let mut has = state.facts.entries.contains_key(nikaia_std::index::as_text(&key));
         if !has {
             match world.own.functions.get(nikaia_std::index::as_text(&key)) {
@@ -422,7 +421,7 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
             }
         }
         if !has { continue; }
-        state.findings.push(check_refusal("NK2711", &span, format!("`{}` has a precondition, and is taken here as a value.", key), vec![String::from("A call through the value is not one the compiler sees, so nothing proves the precondition there, and nothing checks it where the call stands.")], Some(format!("Call `{}` where it is seen, in a lambda: `fn(x) {{ {}(x) }}`; or check the condition in `{}` and hand the failure back in its result.", key, key, key))));
+        state.findings.push(check_refusal("NK2711", span, format!("`{}` has a precondition, and is taken here as a value.", key), vec![String::from("A call through the value is not one the compiler sees, so nothing proves the precondition there, and nothing checks it where the call stands.")], Some(format!("Call `{}` where it is seen, in a lambda: `fn(x) {{ {}(x) }}`; or check the condition in `{}` and hand the failure back in its result.", key, key, key))));
     }
     for item in world.here.items.iter() {
         match &item.node {

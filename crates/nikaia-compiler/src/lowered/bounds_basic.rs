@@ -535,7 +535,7 @@ pub(crate) fn unseen_return(value: Option<&Expr>, seen: &collections::BTreeSet<i
 pub(crate) fn caught_names(caught: Option<&winnow_grammar::Symbol>) -> Vec<winnow_grammar::Symbol> {
     match caught {
         None => vec![],
-        Some(name) => vec![name.copy_owned()],
+        Some(name) => vec![*name],
     }
 }
 

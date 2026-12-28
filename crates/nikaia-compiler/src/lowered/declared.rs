@@ -417,7 +417,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
     #[allow(unused_mut)] let mut params: Vec<(String, Ty)> = vec![];
     if method.receiver.is_some() {
         let subject = nikaia_std::index::or(match method.receiver.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false });
         let owner = nikaia_std::block::Text::from(trait_name.to_string());

@@ -21,7 +21,7 @@ impl CheckTreeFunctions {
             None => None,
         });
         let known: Option<i64> = match self.known.get(&key) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if known.is_some() { return nikaia_std::index::or(known, || -1); }
@@ -237,7 +237,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         let shape = (self.texts.numbered(part), self.texts.numbered(kind), self.texts.numbered_or_none(role), bits);
         let next = self.shapes.len() as i64;
         let place = nikaia_std::index::or(match self.known.get(&shape) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || next);
         if place == next {
@@ -389,7 +389,7 @@ pub(crate) fn check_tree_marks<'r>(field: &'static str, marks: &[bool]) -> Optio
 
 pub(crate) fn check_tree_place(span: &Span) -> Option<Span> {
     if span.end == 0u32 { return None; }
-    Some(span.clone())
+    Some(*span)
 }
 
 pub(crate) fn check_tree_on_line(walk: &CheckTreeWalk<'_, '_>, up: &CheckTreeParent, span: &Span) -> CheckTreeParent {
@@ -1088,13 +1088,6 @@ pub(crate) fn check_tree_grammar<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &C
                 None => { },
             }
         },
-    }
-}
-
-impl<'a> CheckTreeField<'a> {
-    #[allow(dead_code)]
-    pub(crate) fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> CheckTreeField<'k> {
-        CheckTreeField { name: nikaia_std::either_text::EitherText::from(keep.copied(&self.name)), held: self.held.clone() }
     }
 }
 

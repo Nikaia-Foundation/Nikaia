@@ -1259,7 +1259,7 @@ fn stream_plan(
 				if why != null {
 					refused.insert(said)
 					let (message, span) = why ?? continue
-					let place = if span.end > 0 { span } else { keep.span.clone() }
+					let place = if span.end > 0 { span } else { keep.span }
 					plan.refusals.push(channel_refusal(message, place, binding, callee))
 					continue
 				}
@@ -1270,7 +1270,7 @@ fn stream_plan(
 				}
 				if !known {
 					if channel_at == null {
-						channel_at = keep.span.clone()
+						channel_at = keep.span
 					}
 					channels.push(found)
 				}
@@ -1534,7 +1534,7 @@ fn assignments_to(block: ref Block, name: String, ask: ref BufferAsk) -> i64 {
 fn assignments_into(block: ref Block, name: String, ask: ref BufferAsk, mut out: Vec[Span]) {
 	for stmt in block.stmts {
 		if (assigned_name(stmt.node, ask) ?? "") == name {
-			out.push(stmt.span.clone())
+			out.push(stmt.span)
 		}
 		match stmt.node {
 			Stmt::For { body, .. } => assignments_into(body, name, ask, out),
@@ -2044,7 +2044,7 @@ fn received_keeps(
 						if items.contains(name) {
 							return (
 								f"the task that receives `{name}` hands it to a task of its own, which may hold it past the turn that received it.",
-								stmt.span.clone(),
+								stmt.span,
 							)
 						}
 					}
@@ -2064,12 +2064,12 @@ fn received_keeps(
 						}
 						else => return (
 							"an element of a place in the task that receives keeps what it receives, and an element is no name the compiler can count.",
-							stmt.span.clone(),
+							stmt.span,
 						),
 					},
 					else => return (
 						"an element of a place in the task that receives keeps what it receives, and an element is no name the compiler can count.",
-						stmt.span.clone(),
+						stmt.span,
 					),
 				}
 			}
@@ -2078,7 +2078,7 @@ fn received_keeps(
 				if views_received(returned, items, ask, holes_of) {
 					return (
 						"the task that receives hands what it received back as its result, past the turn that received it.",
-						stmt.span.clone(),
+						stmt.span,
 					)
 				}
 			}
@@ -2123,7 +2123,7 @@ fn received_kept_by(
 						let place = root_of(ask.names, receiver) ?? "a place"
 						return (
 							f"`{place}` keeps what the task receives, and grows with every item it takes.",
-							span.clone(),
+							span,
 						)
 					}
 				}
@@ -2146,7 +2146,7 @@ fn received_kept_by(
 			if items.contains(name) {
 				return (
 					f"the task that receives `{name}` hands it to a task of its own, which may hold it past the turn that received it.",
-					span.clone(),
+					span,
 				)
 			}
 		}
@@ -2211,7 +2211,7 @@ fn stream_refusal(keep: ref StreamKeep, binding: String, callee: String) -> Find
 	let help = f"Keep a copy with `{binding}.clone()`, keep only what is needed and process the rest in the loop's body, or hand the items to a task over a bounded channel."
 	return refusal(
 		"NK2308",
-		keep.span.clone(),
+		keep.span,
 		message,
 		["A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a place that grows, or one the loop cannot see the end of, would need a new buffer every turn."],
 		help,
@@ -2337,7 +2337,7 @@ fn note_stream_gather(
 			return
 		}
 	}
-	walk.stream_gathers.push((callee, walk.stream_span.clone()))
+	walk.stream_gathers.push((callee, walk.stream_span))
 }
 
 // The call whose stream's items `expr` still yields: the call itself, or a
@@ -2362,7 +2362,7 @@ fn stream_gather_refusal(callee: String, span: ref Span) -> Finding {
 	let help = f"Gather copies with `.cloned()` before `.collect()`, process each line in a `for` over `{callee}()`, or hand the lines to a task over a bounded channel."
 	return refusal(
 		"NK2308",
-		span.clone(),
+		span,
 		message,
 		["A stream reads into a fixed pool of buffers, sized by the places that hold a view of its items from one turn to the next; a list of all its items would need a new buffer for every one."],
 		help,
@@ -2399,7 +2399,7 @@ fn note_stream_keep(origin: (i64, String), escaping: ref Escape, mut walk: Buffe
 		loop_at: origin.0,
 		place: place,
 		how: how,
-		span: walk.stream_span.clone(),
+		span: walk.stream_span,
 	})
 }
 
@@ -2428,7 +2428,7 @@ fn note_stream_send(
 			known = known || (loop_at == origin.0 && statement == at)
 		}
 		if !known {
-			walk.stream_sends.push((origin.0, sender.clone(), at, walk.stream_span.clone()))
+			walk.stream_sends.push((origin.0, sender.clone(), at, walk.stream_span))
 		}
 	}
 	walk.stream_how = ""
@@ -3057,7 +3057,7 @@ fn note_pointer_let(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, mut walk
 			let found = pointer_place(value, ask, walk) ?? return
 			let name = ask.names.resolve(names[0]).clone()
 			walk.pointers.insert(name.clone(), (at, found.0.clone(), found.1))
-			walk.spans.insert(at, span.clone())
+			walk.spans.insert(at, span)
 			let place = local_of(found.0, walk) ?? return
 			if place.parameter || place.at <= 0 {
 				return
@@ -3073,7 +3073,7 @@ fn note_pointer_let(stmt: ref Stmt, span: ref Span, ask: ref BufferAsk, mut walk
 					name: name,
 					place: found.0,
 					place_at: place.at,
-					made: span.clone(),
+					made: span,
 					taken: taken,
 					uses: [],
 				},
@@ -3094,7 +3094,7 @@ fn note_pointer_uses(
 	mut walk: BufferWalk,
 ) {
 	let at = span.start as i64
-	walk.spans.insert(at, span.clone())
+	walk.spans.insert(at, span)
 	let mut found: Vec[(i64, (i64, Span))] = []
 	for (name, held) in walk.pointers {
 		if held.0 >= at {
@@ -3114,7 +3114,7 @@ fn note_pointer_uses(
 		if walk.path.len() > depth {
 			enclosing = walk.path[depth].0
 		}
-		found.push((held.0, (enclosing, span.clone())))
+		found.push((held.0, (enclosing, span)))
 	}
 	for (bound, used) in found {
 		let mut pointer = walk.pointer_uses[bound]?.clone() ?? continue
@@ -3176,7 +3176,7 @@ fn pointer_past_put(
 	let root = late.name.clone()
 	let name = pointer.name.clone()
 	let why = put_reason(at, plan)
-	let put = walk.spans[late.after]?.clone() ?? used.clone()
+	let put = walk.spans[late.after]?.clone() ?? used
 	let mut found = refusal(
 		"NK2306",
 		put,
@@ -3194,13 +3194,13 @@ fn pointer_past_put(
 			main: true,
 		},
 		CheckLabel {
-			span: pointer.made.clone(),
+			span: pointer.made,
 			word: name.clone(),
 			text: f"`{name}` is taken here, a pointer into `{root}`",
 			main: false,
 		},
 		CheckLabel {
-			span: used.clone(),
+			span: used,
 			word: name.clone(),
 			text: f"`{name}` is used here, after it",
 			main: false,
@@ -3391,8 +3391,8 @@ fn buffer_statement(
 	mut walk: BufferWalk,
 ) {
 	// The statement a stream's item is kept by, for the refusal's place.
-	let outer = walk.stream_span.clone()
-	walk.stream_span = span.clone()
+	let outer = walk.stream_span
+	walk.stream_span = span
 	if walk.pointers.len() > 0 {
 		note_pointer_uses(stmt, span, ask, holes_of, walk)
 	}
@@ -3632,7 +3632,7 @@ fn walked_statement(
 						at: at,
 						name: binding,
 						ty: "stream",
-						span: span.clone(),
+						span: span,
 					}
 					walk.sources.insert(
 						id.clone(),
@@ -3896,7 +3896,7 @@ fn let_statement(
 					at: at,
 					name: ask.names.resolve(names[0]).clone(),
 					ty: buffer.clone(),
-					span: span.clone(),
+					span: span,
 				}
 				walk.sources.insert(id, Sourced { source: source, path: walk.path.clone() })
 			}
@@ -3949,7 +3949,7 @@ fn let_statement(
 							at: at,
 							name: ask.names.resolve(names[0]).clone(),
 							ty: held?.clone() ?? "",
-							span: span.clone(),
+							span: span,
 						}
 						walk.sources.insert(id, Sourced { source: source, path: walk.path.clone() })
 					}
@@ -3961,7 +3961,7 @@ fn let_statement(
 						at: at,
 						name: ask.names.resolve(names[0]).clone(),
 						ty: "String?",
-						span: span.clone(),
+						span: span,
 					}
 					walk.sources.insert(
 						(at, no_callee),
@@ -4043,7 +4043,7 @@ fn let_statement(
 				at: at,
 				name: ask.names.resolve(names[0]).clone(),
 				ty: "",
-				span: span.clone(),
+				span: span,
 			}
 			walk.sources.insert(id, Sourced { source: source, path: walk.path.clone() })
 		}
@@ -10069,12 +10069,12 @@ fn source_refusal(
 	help: String,
 ) -> Finding {
 	let span = match source {
-		Source::Buffer { span, .. } => span.clone(),
-		Source::Call { span, .. } => span.clone(),
-		Source::Argument { span, .. } => span.clone(),
-		Source::Receiver { span, .. } => span.clone(),
-		Source::Copy { span, .. } => span.clone(),
-		Source::Field { span, .. } => span.clone(),
+		Source::Buffer { span, .. } => span,
+		Source::Call { span, .. } => span,
+		Source::Argument { span, .. } => span,
+		Source::Receiver { span, .. } => span,
+		Source::Copy { span, .. } => span,
+		Source::Field { span, .. } => span,
 	}
 	let named = capitalised(source_named(source))
 	return refusal("NK2304", span, f"{named} {what}", [why.clone()], help.clone())
@@ -10812,7 +10812,7 @@ fn part_puts(
 
 fn source_span(source: ref Source) -> Span {
 	return match source {
-		Source::Buffer { span, .. } => span.clone(),
+		Source::Buffer { span, .. } => span,
 		else => Span { start: 0, end: 0 },
 	}
 }
@@ -11522,7 +11522,7 @@ fn untethered_unplaced(
 fn untethered_refusal(list: String, at: ref Span) -> Finding {
 	return refusal(
 		"NK2304",
-		at.clone(),
+		at,
 		f"An element of `{list}`, a list this function made, is handed back as text of its own, which the tether cannot lower.",
 		["An element is handed back as a view, with its list moved into the caller's keep, only out of a list declared with its type, a list literal of text made there, or a list a call hands back whose function or method its name alone finds."],
 		f"Hand back a copy of the element with `.clone()`, or declare the list's type: `let {list}: Vec[String] = …`.",

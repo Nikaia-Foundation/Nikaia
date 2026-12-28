@@ -324,7 +324,7 @@ fn check_walks_child_window(world: ref CheckWorld, block: ref Block, id: u32) ->
 		if after < count {
 			until = block.stmts[after].span.start as i64
 		}
-		return CheckWalksWindow { span: block.stmts[late].span.clone(), until: until }
+		return CheckWalksWindow { span: block.stmts[late].span, until: until }
 	}
 	return null
 }
@@ -1314,7 +1314,7 @@ fn check_walks_without_locks(task: ref CheckWalksTask) -> CheckWalksTask sync {
 		},
 	}
 	return CheckWalksTask {
-		span: task.span.clone(),
+		span: task.span,
 		until: task.until,
 		operations: operations,
 		untouched: task.untouched?.clone(),
@@ -1477,14 +1477,14 @@ fn check_walks_race_warnings(
 		let why = capitalised(row.status.replace("allowed: ", ""))
 		out.push(CheckFinding {
 			severity: CheckSeverity::Warning,
-			span: task.clone(),
+			span: task,
 			code: "NK2128",
 			message: message,
 			notes: [f"{why}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{key}` to `warn`."],
 			help: f"If the order matters, write it with a wait between the two and set `{key} = \"deny\"`; to accept it without a word, `{key} = \"allow\"`.",
 			labels: [
-				CheckLabel { span: task.clone(), word: "", text: "this task", main: true },
-				CheckLabel { span: beside.clone(), word: "", text: "runs beside it", main: false },
+				CheckLabel { span: task, word: "", text: "this task", main: true },
+				CheckLabel { span: beside, word: "", text: "runs beside it", main: false },
 			],
 			edit: null,
 		})
@@ -1694,20 +1694,20 @@ fn check_walks_window(
 				let (name, moved) = changed ?? ("", false)
 				let what = if moved { "moves" } else { "changes" }
 				let here = CheckLabel {
-					span: stmt.span.clone(),
+					span: stmt.span,
 					word: name.clone(),
 					text: if moved { "moved here" } else { "changed here" },
 					main: true,
 				}
 				let there = CheckLabel {
-					span: task.span.clone(),
+					span: task.span,
 					word: name.clone(),
 					text: "the task reads it",
 					main: false,
 				}
 				out.push(CheckFinding {
 					severity: CheckSeverity::Error,
-					span: stmt.span.clone(),
+					span: stmt.span,
 					code: "NK2104",
 					message: f"This statement {what} `{name}`, which a task before it reads.",
 					notes: [f"The task reads `{name}` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read."],
@@ -1764,7 +1764,7 @@ fn check_walks_window(
 				let why = capitalised(verdict.why())
 				out.push(CheckFinding {
 					severity: CheckSeverity::Error,
-					span: stmt.span.clone(),
+					span: stmt.span,
 					code: "NK2104",
 					message: "This statement can't run at the same time as a task before it.",
 					notes: [
@@ -1972,7 +1972,7 @@ impl CheckState {
 					let why = capitalised(verdict.why())
 					self.findings.push(CheckFinding {
 						severity: CheckSeverity::Error,
-						span: later.span.clone(),
+						span: later.span,
 						code: "NK2104",
 						message: "These two tasks can't run at the same time.",
 						notes: [

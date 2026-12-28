@@ -217,7 +217,7 @@ impl CheckState {
 	) sync {
 		self.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: span.clone(),
+			span: span,
 			code: "NK1201",
 			message: f"You can't put the file name `{written}` in an `f\"…\"` that is text.",
 			notes: ["A hole is written as its value's text, and a file name holds the platform's bytes, which need not be text. Here the `f\"…\"` is used as text."],

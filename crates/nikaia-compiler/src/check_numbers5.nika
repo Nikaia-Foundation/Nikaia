@@ -18,12 +18,12 @@ pub struct CheckOpenComptime {
 fn checked_constant(folded: ref Folded) -> CheckConstant? {
 	return match folded {
 		Folded::Value(c) => CheckConstant {
-			value: c.value.clone(),
+			value: c.value,
 			beyond: false,
 			pinned: pinned_or_none(c.pinned),
 		},
 		Folded::Overflows(c) => CheckConstant {
-			value: c.value.clone(),
+			value: c.value,
 			beyond: false,
 			pinned: pinned_or_none(c.pinned),
 		},
@@ -189,7 +189,7 @@ impl CheckState {
 	) -> CheckOpenComptime? sync {
 		let local = self.binding(world.words.resolve(name)) ?? return null
 		let at = self.open_comptimes[local.id] ?? return null
-		return CheckOpenComptime { name: local.name.clone(), at: at.clone() }
+		return CheckOpenComptime { name: local.name.clone(), at: at }
 	}
 
 	fn an_open_comptime_either(
@@ -482,7 +482,7 @@ impl CheckState {
 		let found = self.an_open_comptime_in(world, value) ?? return
 		let mut finding = self.findings.pop() ?? return
 		finding.labels.push(CheckLabel {
-			span: span.clone(),
+			span: span,
 			word: found.name.clone(),
 			text: f"taken as a `{ty}` here",
 			main: true,
@@ -521,7 +521,7 @@ impl CheckState {
 		let mut entry = found.clone()
 		self.given_to(entry, known, derived, value, span)
 		for count in shifts {
-			entry.shifts.push((count.clone(), span.clone()))
+			entry.shifts.push((count.clone(), span))
 		}
 		entry.written.push((span.start as i64, literals_in(value), wants_widening(pure)))
 		self.flow.open_numbers.insert(number, entry)
@@ -543,12 +543,12 @@ impl CheckState {
 			if shifts_literals(value) {
 				entry.shifted.push(folded)
 			} else {
-				entry.given.push((folded, span.clone(), a_lit_int(value)))
+				entry.given.push((folded, span, a_lit_int(value)))
 			}
 		}
 		if derived != null {
 			let folded = derived ?? return
-			entry.derived.push((folded, span.clone()))
+			entry.derived.push((folded, span))
 		}
 	}
 }

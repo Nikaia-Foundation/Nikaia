@@ -2525,7 +2525,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 				["`a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5); a number is not made into another type."],
 				f"Write a `{held}` as the fallback.",
 			))
-		} else if !other.is_unknown() && !check_core_ops_nullable(other) {
+		} else if !other.is_unknown()
+			&& !check_core_ops_nullable(other)
+			&& !state.a_given_copied_out(world, other, inner, fallback) {
 			state.expect_type(
 				world,
 				other,
@@ -3109,6 +3111,7 @@ fn check_core_ops_closure[H: CheckHost](
 	if check_core_ops_hands_back_nothing(declared) {
 		check_core_stmt_tail_catches_unused(state, body)
 	}
+	state.clones_a_lambda_hands_on(world, params, body)
 	let walked = check_core_block(state, world, host, body)
 	// **A map's read as its last value is copied out** (#997), as a lambda's
 	// handed to a call is.

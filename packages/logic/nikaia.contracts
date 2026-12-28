@@ -8532,10 +8532,11 @@ signature = "(k: ref SvRat, name: String) -> SvLin?"
 
 [fn."sv_lm_c"]
 sync = "inferred"
+keeps = ["c"]
 panics = true
 touches = []
 views = ["k: borrowed", "name: borrowed", "c: borrowed"]
-signature = "(k: ref SvRat, name: String, c: ref SvRat) -> SvLin?"
+signature = "(k: ref SvRat, name: String, keep c: ref SvRat) -> SvLin?"
 
 [fn."sv_log"]
 sync = "inferred"
@@ -9420,17 +9421,19 @@ signature = "(n: i64, d: i64) -> SvRat?"
 
 [fn."sv_rat_abs"]
 sync = "inferred"
+keeps = ["b"]
 panics = false
 touches = []
 views = ["b: borrowed"]
-signature = "(b: ref SvRat) -> SvRat?"
+signature = "(keep b: ref SvRat) -> SvRat?"
 
 [fn."sv_rat_add"]
 sync = "inferred"
+keeps = ["a", "b"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref SvRat, b: ref SvRat) -> SvRat?"
+signature = "(keep a: ref SvRat, keep b: ref SvRat) -> SvRat?"
 
 [fn."sv_rat_add_wide"]
 sync = "inferred"
@@ -9490,10 +9493,11 @@ signature = "(a: ref SvRat) -> SvRat?"
 
 [fn."sv_rat_sub"]
 sync = "inferred"
+keeps = ["a"]
 panics = true
 touches = []
 views = ["a: borrowed", "b: borrowed"]
-signature = "(a: ref SvRat, b: ref SvRat) -> SvRat?"
+signature = "(keep a: ref SvRat, b: ref SvRat) -> SvRat?"
 
 [fn."sv_rat_text"]
 sync = "inferred"
@@ -10464,13 +10468,13 @@ signature = "[T: SvTh](mut s: SvSmt[T]) -> bool"
 
 [fn."sv_smt_run"]
 sync = "inferred"
-keeps = ["sat", "th", "theory_atom"]
+keeps = ["budget", "sat", "th", "theory_atom"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["hints: borrowed", "cnf: borrowed", "arena: borrowed", "facts: borrowed", "budget: borrowed"]
-signature = "[T: SvTh](keep th: T, keep sat: SvSat, keep theory_atom: Vec[bool], hints: ref Vec[SvHint], hint_at: i64, hinted: i64, known: Vec[u32], cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget) -> SvEngineRun"
+signature = "[T: SvTh](keep th: T, keep sat: SvSat, keep theory_atom: Vec[bool], hints: ref Vec[SvHint], hint_at: i64, hinted: i64, known: Vec[u32], cnf: ref SvCnf, arena: ref TermArena, facts: ref Vec[i64], goal: i64, keep budget: ref LgBudget) -> SvEngineRun"
 
 [fn."sv_smt_search"]
 sync = "inferred"
@@ -10482,29 +10486,31 @@ signature = "[T: SvTh](mut s: SvSmt[T]) -> SvSmtEnd"
 
 [fn."sv_smt_search_cnf"]
 sync = "inferred"
+keeps = ["budget"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun"
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, keep budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun"
 
 [fn."sv_smt_search_live"]
 sync = "inferred"
+keeps = ["budget"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo, mut live: SvLive) -> SvEngineRun"
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, keep budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo, mut live: SvLive) -> SvEngineRun"
 
 [fn."sv_smt_start"]
 sync = "inferred"
-keeps = ["sat", "th", "theory_atom"]
+keeps = ["budget", "sat", "th", "theory_atom"]
 locks = "?"
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["hints: borrowed", "budget: borrowed"]
-signature = "[T: SvTh](keep th: T, keep sat: SvSat, keep theory_atom: Vec[bool], hints: ref Vec[SvHint], hint_at: i64, hinted: i64, known: Vec[u32], budget: ref LgBudget) -> SvSmt[T]?"
+signature = "[T: SvTh](keep th: T, keep sat: SvSat, keep theory_atom: Vec[bool], hints: ref Vec[SvHint], hint_at: i64, hinted: i64, known: Vec[u32], keep budget: ref LgBudget) -> SvSmt[T]?"
 
 [fn."sv_smt_stats_none"]
 sync = "inferred"
@@ -10766,12 +10772,13 @@ signature = "(list: ref Vec[SvStep]) -> SvSteps"
 
 [fn."sv_strategy_lineality"]
 sync = "inferred"
+keeps = ["budget"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun?"
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, keep budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun?"
 
 [fn."sv_strategy_model"]
 sync = "inferred"
@@ -10860,12 +10867,13 @@ signature = "(name: String, source: String) -> String"
 
 [fn."sv_strategy_turns"]
 sync = "inferred"
+keeps = ["budget"]
 locks = "?"
 panics = true
 places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 views = ["arena: borrowed", "facts: borrowed", "budget: borrowed", "cnf: borrowed", "p: borrowed", "hints: borrowed"]
-signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun"
+signature = "(arena: ref TermArena, facts: ref Vec[i64], goal: i64, keep budget: ref LgBudget, cnf: ref SvCnf, p: ref SvParams, hints: ref Vec[SvHint], mut memo: SvPreMemo) -> SvEngineRun"
 
 [fn."sv_strategy_values"]
 sync = "inferred"

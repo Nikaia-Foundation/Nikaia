@@ -267,7 +267,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0
     }
     pub(crate) fn known(&self, name: &str) -> RuleStarts {
         nikaia_std::index::or(match *nikaia_std::index::get(&self.starts, name) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         }, || RuleStarts { unskipped: start_unknown(), skipped: start_unknown() })
     }

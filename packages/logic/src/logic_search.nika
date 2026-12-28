@@ -622,7 +622,7 @@ struct LgReplayed {
 
 fn lg_replayed(indexed: ref LgIndexed, branch: ref LgChecking, step: ref LgStep, made: ref Vec[LgLin], at: i64, case: i64) -> LgReplayed {
     let reference = LgRejected::Reference { case: case, step: at }
-    match step.clone() {
+    match step {
         LgStep::Hypothesis(a) => {
             if branch.held.contains(a) {
                 return LgReplayed { lin: indexed.atoms[a].clone(), rejected: null }

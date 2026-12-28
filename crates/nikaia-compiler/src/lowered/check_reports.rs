@@ -214,8 +214,8 @@ impl CheckState {
             help = format!("Write the index loop: `for i in 0..<{}.len()` and change `{}[i]`.", root, root);
             label = String::from("marks a read-only view");
         }
-        let there = CheckLabel { span: span.clone(), word: String::from("mut"), text: label, main: true };
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1306"), message, notes: vec![note], help: Some(help), labels: vec![there], edit: None });
+        let there = CheckLabel { span: *span, word: String::from("mut"), text: label, main: true };
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1306"), message, notes: vec![note], help: Some(help), labels: vec![there], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -223,8 +223,8 @@ impl CheckState {
         let mut way_out: String = format!("Declare it `mut` where it's declared: `let mut {}`, or walk a copy of your own: `for {} in {}.clone()`.", a_root_segment(list), head, list);
         if *kind == CheckKind::Parameter || *kind == CheckKind::Receiver { way_out = format!("Write `mut {}` in the parameter list, or walk a copy of your own: `for {} in {}.clone()`.", a_root_segment(list), head, list); }
         if *kind == CheckKind::Comptime { way_out = format!("`{}` is a `comptime`, which never changes: walk a copy of your own, `for {} in {}.clone()`.", list, head, list); }
-        let label = CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(list.to_string()), text: String::from("can't be changed here"), main: true };
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1139"), message: format!("`for {}` changes the elements of `{}`, but `{}` wasn't declared as mutable.", head, list, list), notes: vec![String::from("A `for mut` binding is the element of the list itself, so a change to it reaches the list.")], help: Some(way_out), labels: vec![label], edit: None });
+        let label = CheckLabel { span: *span, word: nikaia_std::block::Text::from(list.to_string()), text: String::from("can't be changed here"), main: true };
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1139"), message: format!("`for {}` changes the elements of `{}`, but `{}` wasn't declared as mutable.", head, list, list), notes: vec![String::from("A `for mut` binding is the element of the list itself, so a change to it reaches the list.")], help: Some(way_out), labels: vec![label], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -329,7 +329,7 @@ impl CheckState {
     pub(crate) fn a_known_pattern_that_does_not_compile(&mut self, function: &str, said: &str, span: &Span) {
         let mut engine: String = String::from("The engine says:");
         for line in nikaia_std::text::text_lines(&said) { engine.push_str(&format!("\n    {}", line)); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1244"), message: format!("The pattern handed to `{}` doesn't compile while the program is built.", function), notes: vec![engine], help: Some(String::from("Fix the pattern; one known only while the program runs is compiled by `regex::dynamic`, which throws `regex::Error` where it does not compile.")), labels: vec![], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1244"), message: format!("The pattern handed to `{}` doesn't compile while the program is built.", function), notes: vec![engine], help: Some(String::from("Fix the pattern; one known only while the program runs is compiled by `regex::dynamic`, which throws `regex::Error` where it does not compile.")), labels: vec![], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -338,14 +338,14 @@ impl CheckState {
         if at >= 0 {
             let place = Span { start: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
             labels.push(CheckLabel { span: place, word: String::from(""), text: String::from("it stopped here"), main: true });
-            labels.push(CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(bound.to_string()), text: String::from("computed while the program is built"), main: false });
+            labels.push(CheckLabel { span: *span, word: nikaia_std::block::Text::from(bound.to_string()), text: String::from("computed while the program is built"), main: false });
         }
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
         if function.is_some() { notes.push(format!("It stopped in `{}`, in another file of the program.", nikaia_std::index::or(function, || ""))); }
         notes.push(String::from("The code a `comptime` runs is the program's own, and it stops where the program would stop when it runs."));
         let mut help: String = String::from("Fix it as you would fix the program stopping there, or compute the value while the program runs, with `let` instead of `comptime`."); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         if self.computing_default { help = String::from("Fix it as you would fix the program stopping there, or make the option a `T?` and compute the value in the body."); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1244"), message: format!("`{}` stopped while the program was built: {}.", bound, why), notes, help: Some(help), labels, edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1244"), message: format!("`{}` stopped while the program was built: {}.", bound, why), notes, help: Some(help), labels, edit: None });
     }
 }
 

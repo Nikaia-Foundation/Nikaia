@@ -489,7 +489,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     if check_core_method_a_field_of(&state, world, on, name) { return; }
     let through: Option<String> = check_core_places_through_a_pointer(&state, world, receiver);
     let rooted: Option<String> = state.rooted_at(world, receiver);
-    if rooted.is_none() && through.is_none() && !state.a_held_clone(receiver) { return; }
+    if rooted.is_none() && through.is_none() && clone_receiver(world, receiver).is_none() { return; }
     let mut count = 0;
     let mut all = true;
     let typed: Option<CheckResolved<'_>> = match on {
@@ -516,7 +516,7 @@ pub(crate) fn check_core_method_changes(state: &mut CheckState, world: &CheckWor
     if through.is_some() { state.a_change_through_a_reading_pointer(world, receiver, span); } else {
         state.a_clone_to_change(world, receiver);
         let root: String = nikaia_std::block::Text::from(match rooted { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
-        state.a_changed_binding_says_mut(&root, &state.changed_place(world, &root, receiver), &format!("changed here, by `{}`", name), span.clone());
+        state.a_changed_binding_says_mut(&root, &state.changed_place(world, &root, receiver), &format!("changed here, by `{}`", name), *span);
         state.a_shared_name_changed_in_parallel(&root, span);
     }
     if an_element_beneath(receiver) || check_core_method_a_part(receiver) { state.facts.changed_elements.insert(id_of(receiver) as i64); }
@@ -1513,9 +1513,8 @@ pub(crate) fn check_core_method_stream_stored(state: &mut CheckState, world: &Ch
                 let mut own = lambda_own(world, params);
                 let mut sites: Vec<(String, Span)> = vec![];
                 check_core_stream_stores_in_block(world, body, &mut lines, &mut own, &mut sites);
-                for (name, at) in sites.iter() {
-                    let at = *at;
-                    let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                for (name, at) in sites {
+                    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if local.ty.is_a_view() { ::core::mem::drop(local); state.findings.push(check_refusal("NK2308", &at, format!("The lambda of `{}` stores a view of a line of the stream into `{}`, which lives in a buffer of the stream's pool only for the call that sees it.", method, name), vec![String::from("A stream reads into a fixed pool of buffers, and a step over it sees each line for one turn; what the step stores outside itself is kept past that turn.")], Some(String::from("Hand back text of its own (`.clone()` of the line), or copy each line first with `.cloned()`.")))); }
                 }
             },
@@ -1544,7 +1543,7 @@ pub(crate) fn check_core_stream_stores_in_block(world: &CheckWorld<'_, '_, '_, '
                     Expr::Variable(found, _) => {
                         let found = *found;
                         let name: String = nikaia_std::block::Text::from(world.words.resolve(found).to_string());
-                        if check_core_stream_reads_a_line(world, value, &lines) { if own.contains(nikaia_std::index::as_text(&name)) { lines.insert(name); } else { sites.push((name, stmt.span.clone())); } }
+                        if check_core_stream_reads_a_line(world, value, &lines) { if own.contains(nikaia_std::index::as_text(&name)) { lines.insert(name); } else { sites.push((name, stmt.span)); } }
                     },
                     _ => { },
                 }

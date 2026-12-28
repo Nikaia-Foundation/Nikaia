@@ -138,7 +138,7 @@ fn grown_variant(fields: ref VariantFields, vec: winnow_grammar::Symbol) -> Vari
 /// built has none.
 pub fn parsed_span_of(spans: ref collections::BTreeMap[u32, Span], id: u32) -> Span? {
 	let span = spans.get(id) ?? return null
-	return span.clone()
+	return span
 }
 
 /// **What a kept function's call is cached by**: the name, or the path

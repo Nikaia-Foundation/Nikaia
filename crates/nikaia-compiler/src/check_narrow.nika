@@ -878,7 +878,7 @@ fn check_narrow_a_proof_taken_back(
 	} else {
 		state.findings[last].notes.push(f"A test before proved `{name}` is not `null`, but `{lost.written}` is assigned after the test, and from there on `{name}` is a `T?` again.")
 	}
-	let read = state.findings[last].span.clone()
+	let read = state.findings[last].span
 	state.findings[last].labels.push(CheckLabel {
 		span: read,
 		word: name,

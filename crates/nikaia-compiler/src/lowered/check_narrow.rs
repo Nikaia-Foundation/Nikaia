@@ -549,7 +549,7 @@ pub(crate) fn check_narrow_a_proof_taken_back(state: &mut CheckState, lhs: &Expr
         return;
     }
     if lost.handed { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(format!("A test before proved `{}` is not `null`, but `{}` is handed over `mut` after the test, and from there on `{}` is a `T?` again.", name, lost.written, name)); } else if lost.written == name { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(format!("A test before proved `{}` is not `null`, but `{}` is assigned after the test, and from there on it is a `T?` again.", name, name)); } else { (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).notes.push(format!("A test before proved `{}` is not `null`, but `{}` is assigned after the test, and from there on `{}` is a `T?` again.", name, lost.written, name)); }
-    let read = unsafe { nikaia_std::proven::read(&state.findings, (last) as usize) }.span.clone();
+    let read = unsafe { nikaia_std::proven::read(&state.findings, (last) as usize) }.span;
     (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).labels.push(CheckLabel { span: read, word: name, text: String::from("read here, where it may be `null`"), main: true });
     (*unsafe { nikaia_std::proven::slot(&mut state.findings, (last) as usize) }).labels.push(check_narrow_label(&lost));
 }

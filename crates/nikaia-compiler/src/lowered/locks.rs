@@ -125,7 +125,7 @@ pub(crate) fn locking_of(graph: &collections::BTreeMap<String, Reaches>, declare
     let mut itself: collections::BTreeMap<String, Lock> = collections::BTreeMap::new();
     let mut callees: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for (name, reaches) in graph.iter() {
-        itself.insert(nikaia_std::block::Text::from(name.to_string()), reaches.itself.clone());
+        itself.insert(nikaia_std::block::Text::from(name.to_string()), reaches.itself);
         callees.insert(nikaia_std::block::Text::from(name.to_string()), reaches.callees.copy_owned());
     }
     locking(&itself, &callees, declared, library, own)
@@ -225,7 +225,7 @@ pub fn locking(itself: &collections::BTreeMap<String, Lock>, callees: &collectio
         changed = false;
         for (name, called) in callees.iter() {
             let before = nikaia_std::index::or(match *nikaia_std::index::get(&touches, name) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || Lock::No);
             if before.holds() { continue; }
@@ -260,10 +260,10 @@ pub(crate) fn theirs_of(touches: &collections::BTreeMap<String, Lock>, stored: &
     let constructed = format!("{}::new", callee);
     for key in [nikaia_std::block::Text::from(callee.to_string()), constructed] {
         let found = match match *nikaia_std::index::get(&touches, &key) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => match match *nikaia_std::index::get(&stored, &key) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => match described(library, &key) { Some(__nikaia_value) => __nikaia_value, None => continue } } };
         return found;
@@ -287,7 +287,7 @@ pub(crate) fn locks_of_unit(unit: &[String], graph: &collections::BTreeMap<Strin
         changed = false;
         for name in unit.iter() {
             let before = nikaia_std::index::or(match *nikaia_std::index::get(&touches, name) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || Lock::No);
             if before.holds() { continue; }
@@ -374,7 +374,7 @@ pub(crate) fn connect(graph: &collections::BTreeMap<String, Reaches>, library: &
 
 pub(crate) fn described(library: &Ledger, key: &str) -> Option<Lock> {
     let contract = match *nikaia_std::index::get(&library.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(contract.touches_a_lock.clone())
+    Some(contract.touches_a_lock)
 }
 
 #[inline(always)]

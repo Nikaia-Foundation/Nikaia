@@ -211,13 +211,13 @@ pub fn foreign_traits_refused(
 	for item in program.items {
 		let mut written: Vec[(String, Span)] = []
 		for name in trait_paths(item.node, names) {
-			written.push((name, item.span.clone()))
+			written.push((name, item.span))
 		}
 		match item.node {
 			Item::Impl { methods, .. } => {
 				for method in methods {
 					for name in trait_paths(method.node, names) {
-						written.push((name, method.span.clone()))
+						written.push((name, method.span))
 					}
 				}
 			},
@@ -415,24 +415,24 @@ fn expression_paths(
 	// What the expression is itself, before its holes and its parts: the
 	// order `contracts::sync` names the first place a body pauses in.
 	match expr {
-		Expr::Spawn { .. } => found.seen.push(Seen::Spawn { span: span.clone() }),
+		Expr::Spawn { .. } => found.seen.push(Seen::Spawn { span: span }),
 		// One worked out while the program is built is a value (#5434).
 		Expr::Dsl { .. } if !dsl_is_a_value(names, expr) => found.seen.push(Seen::Opaque {
-			span: span.clone()
+			span: span
 		}),
 		Expr::Select(_, _, _, _, _, _) => found.seen.push(Seen::Joins {
 			construct: "select",
-			span: span.clone(),
+			span: span,
 		}),
 		// An `async` form waits for the tasks it starts (ADR-288 D1, D32, as
 		// ADR-async-v7 cites them), so a body holding one is not `sync`.
 		Expr::Async(_, _, _, _, _) => found.seen.push(Seen::Joins {
 			construct: "async",
-			span: span.clone(),
+			span: span,
 		}),
 		Expr::AsyncGroup(_, _, _, _, _) => found.seen.push(Seen::Joins {
 			construct: "async",
-			span: span.clone(),
+			span: span,
 		}),
 		Expr::Call { func, args, config, .. } => a_named_call(
 			func,
@@ -447,7 +447,7 @@ fn expression_paths(
 		// tasks to end, which is a pause, whatever its lambda does.
 		Expr::MethodCall { receiver, method, .. } => {
 			if a_raced_walk(receiver, method, names) {
-				found.seen.push(Seen::Joins { construct: "race", span: span.clone() })
+				found.seen.push(Seen::Joins { construct: "race", span: span })
 			}
 		}
 		else => {},
@@ -914,7 +914,7 @@ fn path_name(
 }
 
 fn named_at(name: String, span: ref Span) -> Seen {
-	return Seen::Path { name: name, span: span.clone() }
+	return Seen::Path { name: name, span: span }
 }
 
 // A call by a name or a path, as written, and what it hands a `root`.
@@ -940,7 +940,7 @@ fn a_named_call(
 		else => "",
 	}
 	if name.is_empty() {
-		found.seen.push(Seen::Opaque { span: span.clone() })
+		found.seen.push(Seen::Opaque { span: span })
 		return
 	}
 	let at = root_at(name)
@@ -966,7 +966,7 @@ fn a_named_call(
 		name: name,
 		node: node_key(func),
 		wrote: wrote,
-		span: span.clone(),
+		span: span,
 		literals: literals,
 		bindings: bindings,
 		root_dir: dir,

@@ -802,7 +802,7 @@ fn opaque_call(
 
 fn first_site(span: ref Span, what: String, mut node: SyncNode) {
 	if node.site == null {
-		node.site = Site { span: span.clone(), what: what.clone() }
+		node.site = Site { span: span, what: what.clone() }
 	}
 }
 
@@ -1228,7 +1228,7 @@ fn violation(
 	construct: bool,
 ) -> Violation {
 	return Violation {
-		span: span.clone(),
+		span: span,
 		caller: promise.caller.clone(),
 		promise: promise.promise.clone(),
 		callee: callee.clone(),

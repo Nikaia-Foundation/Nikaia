@@ -1,14 +1,14 @@
-// **No `NK1350` where deleting the clone does not check** (#2009): a view of
-// a type that copies assigned where a value of its own is kept (`NK1105`), a
-// part of a borrowed value handed back (`NK1131`), a part of an owned value
-// read whole later (`NK2105`), and a part of a `mut` parameter or of
+// **No `NK1350` where deleting the clone does not check** (#2009): a part of
+// an owned value read whole later (`NK2105`), and a part of a `mut` parameter or of
 // `mut self` held across a change of it, or a part of a list the loop
 // around it grows (`NK2105`, `NK2305`). Nor on a `for` over the clone of a
 // `let` the loop keeps the elements of (#3159): a `for` lends (ADR-views-v5 D5),
 // so without the clone each kept element is a view (`NK1102`). Nor on a
 // name that is a view handed to a library's `String` (ADR-text-representation-v2 D27, #3159): a
 // piece a `for` walks, a `trim`, a lent parameter; the library takes text of
-// its own there (`NK1102`).
+// its own there (`NK1102`). A view of a type that copies needs no clone where
+// a value is wanted (#1412), so `Range` and `Mode` are read here without one;
+// with one they are warned of in `a_clone_of_a_copy_read_through_a_loan_is_warned`.
 use std::collections
 use std::text
 
@@ -29,7 +29,7 @@ struct Sig {
 
 impl Sig {
 	fn kept_of(ref self) -> Mode {
-		return self.kept.clone()
+		return self.kept
 	}
 }
 
@@ -62,13 +62,13 @@ fn bound_of(m: ref collections::BTreeMap[String, Range], name: String) -> Range?
 	let mut out: Range? = null
 	let bound = m.get(name) ?? return null
 	if bound.lo > 0 {
-		out = bound.clone()
+		out = bound
 	}
 	return out
 }
 
 fn kept_of(sig: ref Sig) -> Mode {
-	return sig.kept.clone()
+	return sig.kept
 }
 
 fn sent(reach: Reach) -> i64 {

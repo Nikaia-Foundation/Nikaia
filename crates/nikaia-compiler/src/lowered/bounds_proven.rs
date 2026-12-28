@@ -988,7 +988,7 @@ pub(crate) fn bp_rule_values(def: &GrammarDef, rules: &collections::BTreeSet<Str
                                         }
                                     }
                                     let range = match given.get(nikaia_std::index::as_text(&bound)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                                    here.insert(field, range.clone());
+                                    here.insert(field, *range);
                                 }
                             },
                             _ => { },
@@ -1011,7 +1011,7 @@ pub(crate) fn bp_rule_values(def: &GrammarDef, rules: &collections::BTreeSet<Str
             });
         }
         let range = match ranges.get(nikaia_std::index::as_text(&name)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         let kept = nikaia_std::index::or(fields, || collections::BTreeMap::new().into());
@@ -1024,7 +1024,7 @@ pub(crate) fn bp_given(found: &BmMatched, ranges: &collections::BTreeMap<String,
     let mut out = found.given.copy_owned();
     for (bound, rule) in found.rule_binds.iter() {
         let range = match ranges.get(nikaia_std::index::as_text(&rule)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        out.insert(nikaia_std::block::Text::from(bound.to_string()), range.clone());
+        out.insert(nikaia_std::block::Text::from(bound.to_string()), *range);
     }
     out
 }

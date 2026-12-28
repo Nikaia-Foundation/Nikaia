@@ -59,7 +59,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn followed_here(&self, id: i64, name: &str) -> Option<Integer> {
         let value = match match *nikaia_std::index::get(&self.flow.followed, &id) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
         let count = self.repeats.len() as i64;
@@ -85,7 +85,7 @@ impl CheckState {
         if given.beyond { return None; }
         if op.is_none() { return Some(given.value); }
         let before = match match *nikaia_std::index::get(&self.flow.followed, &id) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
         let o: &BinaryOp = match op { Some(__nikaia_value) => __nikaia_value, None => return None };

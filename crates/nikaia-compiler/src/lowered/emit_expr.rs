@@ -43,7 +43,7 @@ impl EmitState {
             return Ok(());
         }
         let fit: Option<FactCodeFit> = match self.facts.fitted_code.get(&at) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if fit.is_some() && walk.fitting != at {

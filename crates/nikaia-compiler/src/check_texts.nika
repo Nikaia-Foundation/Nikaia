@@ -829,8 +829,8 @@ impl CheckState {
 				}
 			}
 			if first_byte != null && first_scalar != null {
-				let byte_at = first_byte ?? open.at.clone()
-				let scalar_at = first_scalar ?? open.at.clone()
+				let byte_at = first_byte ?? open.at
+				let scalar_at = first_scalar ?? open.at
 				let mut first = "scalar"
 				let mut second = "u8"
 				let mut later = byte_at
