@@ -1,0 +1,3 @@
+Fact: Core | `nikaia fmt FILE` also reformats code you did not touch in compiler files that are not clean on `HEAD` (`check_types.nika`, `check_core_ops.nika`; 2026-12-27, 24a4a5cb), so read `git diff` after it and take the foreign hunks out
+Fact: Core | after an interrupted run, compare `git status` with your sources: the lowered files may have been set back to `HEAD` while your `.nika` changes are still there, and then `lower-std` and the build have to run again
+Fact: Core | `scripts/warnings.nika` takes files, not a folder: given `crates/nikaia-compiler/src` it says "green: 0 in 0 files counted" and has checked nothing (2026-12-27, 24a4a5cb)
