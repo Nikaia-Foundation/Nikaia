@@ -1,0 +1,2692 @@
+diff --git a/crates/nikaia-compiler/src/bounds_proven.nika b/crates/nikaia-compiler/src/bounds_proven.nika
+index 694d9125d8..5b899720f9 100644
+--- a/crates/nikaia-compiler/src/bounds_proven.nika
++++ b/crates/nikaia-compiler/src/bounds_proven.nika
+@@ -395,7 +395,16 @@ fn bp_proven_run(
+ 		context.around.returning = found.returning.clone()
+ 		context.returns = found.returns.clone()
+ 	} else {
+-		bp_pre_walks(context, program, words, ask_in, keep, passes)
++		bp_pre_walks(
++			context,
++			program,
++			words,
++			ask_in,
++			keep,
++			passes,
++			[],
++			fn(mut _log, _texts, _how) { false },
++		)
+ 	}
+ 	context.around.rule_phase = if opened { "opened-proven" } else { "proven" }
+ 	bp_returned(context, returned)
+@@ -663,6 +672,9 @@ pub struct BoundsFound {
+ 	pub field_bounds: collections::BTreeMap[String, Range],
+ 	pub returning: collections::BTreeSet[String],
+ 	pub returns: collections::BTreeMap[String, BoundsReturns],
++	/// **The walks, for the later rounds of the same file** (#4906): neither
++	/// written with the rest nor kept past the rounds.
++	pub memos: BoundsMemos?,
+ }
+ 
+ /// **A file's found returns as the user cache keeps them**
+@@ -725,6 +737,7 @@ pub fn bounds_found_of_text(text: String) -> BoundsFound? {
+ 		field_bounds: collections::BTreeMap(),
+ 		returning: collections::BTreeSet(),
+ 		returns: collections::BTreeMap(),
++		memos: null,
+ 	}
+ 	let mut name: String = ""
+ 	let mut r = bf_returns_empty()
+@@ -958,7 +971,9 @@ fn bf_unword(word: String) -> String {
+ 
+ /// **The walks over fields and returns of one file, on their own**
+ /// (ADR-prover-found-facts-v1 D4, #3840): what [`bounds_proven`] would
+-/// find of them first, with its questions kept in the file's book.
++/// find of them first, with its questions kept in the file's book. `before`
++/// are the walks of the file's earlier rounds (`BoundsFound.memos`), `logged`
++/// the log that lets one stand for a walk of this round (`proofs_logged`).
+ pub fn bounds_found(
+ 	program: ref Program,
+ 	words: ref winnow_grammar::InternerContext,
+@@ -975,6 +990,8 @@ pub fn bounds_found(
+ 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+ 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+ 	passes: fn(mut CheckProving) sync,
++	before: ref Vec[BoundsMemos],
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
+ ) -> BoundsFound {
+ 	let none: collections::BTreeSet[i64] = collections::BTreeSet()
+ 	let lines: Vec[i64] = []
+@@ -1003,13 +1020,13 @@ pub fn bounds_found(
+ 	// A trial where a type has no rules in the book, as `bounds_proven`'s.
+ 	let trial = keep("", 0, [], BP_RULES_MARK)
+ 	let held = context.clone()
+-	bp_pre_walks(context, program, words, ask_in, keep, passes)
++	let mut memos = bp_pre_walks(context, program, words, ask_in, keep, passes, before, logged)
+ 	let mut seen = rules_seen_parts(context)
+ 	if trial && context.around.rule_unseeded {
+ 		keep("", 0, [], BP_RULES_BACK)
+ 		context = held
+ 		context.around.rule_seeds = bp_seeds_with(seeds, seen)
+-		bp_pre_walks(context, program, words, ask_in, keep, passes)
++		memos = bp_pre_walks(context, program, words, ask_in, keep, passes, before, logged)
+ 		seen = rules_seen_parts(context)
+ 	}
+ 	if !seen.is_empty() {
+@@ -1033,6 +1050,7 @@ pub fn bounds_found(
+ 		field_bounds: context.around.field_bounds.clone(),
+ 		returning: returning,
+ 		returns: returns,
++		memos: memos,
+ 	}
+ }
+ 
+@@ -1503,6 +1521,12 @@ comptime BP_NOTHING_HELD: i64 = 8
+ /// its misses are searched once (D5a) and, where none was proved, it is
+ /// kept as the searching walk; else from the same start again, searching,
+ /// whose questions, entries read and trace are written.
++///
++/// The walk with the book alone takes a body's walk from `before`, those of
++/// the file's earlier rounds, where it would come to the same (#4906), and
++/// hands its own back. Where a walk with one taken so is not adopted, the
++/// file is walked again without them: the search asks for the normal form of
++/// each miss, which only a walk writes.
+ fn bp_pre_walks(
+ 	mut context: BoundsContext,
+ 	program: ref Program,
+@@ -1510,54 +1534,66 @@ fn bp_pre_walks(
+ 	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+ 	keep: fn(ref String, i64, ref Vec[String], i64) -> bool sync,
+ 	passes: fn(mut CheckProving) sync,
+-) {
++	before: ref Vec[BoundsMemos],
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
++) -> BoundsMemos {
+ 	let whole = ""
+ 	// What the walks below change besides what they find afresh.
+ 	let around = context.around.clone()
+ 	let returns = context.returns.clone()
++	let mut keeping = bounds_memos_empty()
+ 	context.questions = []
+ 	if !keep(whole, 0, [], BP_NOTHING_HELD) {
++		let base = bounds_memos_base(context)
++		let places = bounds_memos_of(before, base)
++		let mut same: Vec[ref BoundsMemos] = []
++		for place in places {
++			same.push(before.get(place) ?? continue)
++		}
++		// The first of them holds the context all of them were made from.
++		if places.is_empty() {
++			keeping.base = base
++		} else {
++			keeping.base_at = places[0]
++		}
+ 		keep(whole, 0, [], BP_TRACE_START)
+-		bounds_fields(
+-			context,
+-			program,
+-			words,
+-			fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+-			fn(mut pass) {
+-				pass.searched = false
+-				passes(pass)
+-			},
+-		)
+-		bounds_returns(
+-			context,
+-			program,
+-			words,
+-			fn(arena, known, goal) { ask_in(whole, 0, BP_BOOK_ALONE, arena, known, goal) },
+-			fn(mut pass) {
+-				pass.searched = false
+-				passes(pass)
+-			},
+-		)
++		bp_walks_alone(context, program, words, ask_in, passes, same, keeping, logged)
+ 		if keep(whole, 0, context.questions, BP_TRACE_ADOPT) {
+ 			context.questions = []
+-			return
++			return keeping
++		}
++		if keeping.replayed {
++			context.around = around.clone()
++			context.returns = returns.clone()
++			context.questions = []
++			let base_at = keeping.base_at
++			keeping = bounds_memos_empty()
++			// A walk was taken, so an earlier memo holds the context.
++			keeping.base_at = base_at
++			keep(whole, 0, [], BP_TRACE_START)
++			bp_walks_alone(context, program, words, ask_in, passes, [], keeping, logged)
+ 		}
+ 		if !bounding_is_proved(ask_in(whole, 0, BP_SEARCH_LEFT, logic::TermArena::empty(), [], 0)) {
+ 			keep(whole, 0, context.questions, BP_TRACE_WRITE)
+ 			context.questions = []
+-			return
++			return keeping
+ 		}
+ 	}
+ 	context.around = around
+ 	context.returns = returns
+ 	context.questions = []
+ 	keep(whole, 0, [], BP_TRACE_START)
++	// What a searching walk finds is not kept: another round asks the book.
++	let mut none = bounds_memos_empty()
+ 	bounds_fields(
+ 		context,
+ 		program,
+ 		words,
+ 		fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) },
+ 		passes,
++		[],
++		none,
++		fn(mut _log, _texts, _how) { false },
+ 	)
+ 	bounds_returns(
+ 		context,
+@@ -1565,9 +1601,52 @@ fn bp_pre_walks(
+ 		words,
+ 		fn(arena, known, goal) { ask_in(whole, 0, BP_SEARCH, arena, known, goal) },
+ 		passes,
++		[],
++		none,
++		fn(mut _log, _texts, _how) { false },
+ 	)
+ 	keep(whole, 0, context.questions, BP_TRACE_WRITE)
+ 	context.questions = []
++	return keeping
++}
++
++/// The walks over fields and returns with the book alone.
++fn bp_walks_alone(
++	mut context: BoundsContext,
++	program: ref Program,
++	words: ref winnow_grammar::InternerContext,
++	ask_in: fn(ref String, i64, i64, ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
++	passes: fn(mut CheckProving) sync,
++	before: ref Vec[ref BoundsMemos],
++	mut keeping: BoundsMemos,
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
++) {
++	bounds_fields(
++		context,
++		program,
++		words,
++		fn(arena, known, goal) { ask_in("", 0, BP_BOOK_ALONE, arena, known, goal) },
++		fn(mut pass) {
++			pass.searched = false
++			passes(pass)
++		},
++		before,
++		keeping,
++		logged,
++	)
++	bounds_returns(
++		context,
++		program,
++		words,
++		fn(arena, known, goal) { ask_in("", 0, BP_BOOK_ALONE, arena, known, goal) },
++		fn(mut pass) {
++			pass.searched = false
++			passes(pass)
++		},
++		before,
++		keeping,
++		logged,
++	)
+ }
+ 
+ /// **A body walked as `nikaia.proofs` keeps it** (ADR-270 D19 as amended
+diff --git a/crates/nikaia-compiler/src/bounds_walk.nika b/crates/nikaia-compiler/src/bounds_walk.nika
+index f783e76825..95c32f9a6f 100644
+--- a/crates/nikaia-compiler/src/bounds_walk.nika
++++ b/crates/nikaia-compiler/src/bounds_walk.nika
+@@ -1206,8 +1206,12 @@ fn bounds_fields(
+ 	words: ref winnow_grammar::InternerContext,
+ 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+ 	passes: fn(mut CheckProving) sync,
++	before: ref Vec[ref BoundsMemos],
++	mut keeping: BoundsMemos,
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
+ ) {
+ 	context.around.field_bounds.clear()
++	keeping.returning = context.around.returning.clone()
+ 	if context.around.fields.is_empty() {
+ 		return
+ 	}
+@@ -1235,7 +1239,18 @@ fn bounds_fields(
+ 	let mut changed = true
+ 	while changed {
+ 		changed = false
+-		let found = fields_round(context, bodies, program, words, ask, passes, walked)
++		let found = fields_round(
++			context,
++			bodies,
++			program,
++			words,
++			ask,
++			passes,
++			before,
++			keeping,
++			logged,
++			walked,
++		)
+ 		let mut next = context.around.field_bounds.clone()
+ 		for (key, bound) in found {
+ 			let times: i64 = narrowed.get(key) ?? 0
+@@ -1264,14 +1279,288 @@ fn bounds_fields(
+ /// change: the field bounds it asked for (`fields_read`, `absent` those it
+ /// asked for and found none of), the found returns of the callees it names
+ /// (`rules_returns_read`) and the rules held at its start.
+-struct FieldsWalked {
+-	fields_read: collections::BTreeMap[String, Range],
+-	absent: collections::BTreeSet[String],
+-	reads: collections::BTreeMap[String, BoundsReturns],
+-	rules: Vec[BoundsRule],
+-	fields: collections::BTreeMap[String, Range],
+-	fields_lost: collections::BTreeSet[String],
+-	questions: Vec[String],
++pub struct FieldsWalked {
++	pub fields_read: collections::BTreeMap[String, Range],
++	pub absent: collections::BTreeSet[String],
++	pub reads: collections::BTreeMap[String, BoundsReturns],
++	pub rules: Vec[BoundsRule],
++	pub fields: collections::BTreeMap[String, Range],
++	pub fields_lost: collections::BTreeSet[String],
++	pub questions: Vec[String],
++}
++
++/// **What one call of [`bounds_found`] walked with the book alone**
++/// (#4906), for the later calls of the same file, whose rounds ask most of
++/// it again: each walk of [`bounds_fields`] by its body, and of
++/// [`bounds_returns`] by its function, with the log of its questions
++/// ([`ProofsLog`]). A walk is taken from it only where everything it may
++/// have read is what it read: the context (`base`, [`bounds_memos_base`]),
++/// the names found returning (`returning`, of the walks over fields, which
++/// start from them), the field bounds found (`field_bounds`, of the walks
++/// over returns, which start from those), what the walk itself holds, and
++/// the book's entry for each question of its log.
++///
++/// **The rules checked for a neighbour are never in it**: `rules_settle`
++/// runs for every body in every call, before its walk is looked up, so what
++/// `Around.checked` and `Around.held` hand on is always asked in the same
++/// call, and its questions stand in that call's trail.
++///
++/// `replayed` where a walk of this call was taken from an earlier one's.
++/// Never written: not with `BoundsFound`, nor in a key.
++pub struct BoundsMemos {
++	pub base: BoundsContext?,
++	/// The place among the file's memos whose `base` this one's is, where
++	/// it holds none itself.
++	pub base_at: i64,
++	/// The questions its logs name, by number.
++	pub rows: Vec[ProofsLogged],
++	pub returning: collections::BTreeSet[String],
++	pub field_bounds: collections::BTreeMap[String, Range],
++	pub replayed: bool,
++	pub fields: collections::BTreeMap[i64, Vec[FieldsMemo]],
++	pub returns: collections::BTreeMap[String, Vec[ReturnsMemo]],
++	pub measured: collections::BTreeMap[String, Vec[MeasuredMemo]],
++}
++
++/// **A walk's questions** (#4906), by their numbers in `BoundsMemos.rows`:
++/// those it asked, and those it keeps.
++pub struct BoundsLog {
++	pub asked: Vec[i64],
++	pub kept: Vec[i64],
++}
++
++/// A walk of [`bounds_fields`], its questions in `log.kept` alone.
++pub struct FieldsMemo {
++	pub walk: FieldsWalked,
++	pub log: BoundsLog,
++}
++
++/// A walk of [`bounds_returns`], the questions it keeps in `log.kept`.
++pub struct ReturnsMemo {
++	pub walk: ReturnsWalked,
++	pub log: BoundsLog,
++}
++
++/// The walks of [`bounds_returns`] that measured a body's lengths.
++pub struct MeasuredMemo {
++	pub walk: ReturnsMeasured,
++	pub log: BoundsLog,
++}
++
++/// Memos that hold nothing.
++pub fn bounds_memos_empty() -> BoundsMemos {
++	return BoundsMemos {
++		base: null,
++		base_at: -1,
++		rows: [],
++		returning: collections::BTreeSet(),
++		field_bounds: collections::BTreeMap(),
++		replayed: false,
++		fields: collections::BTreeMap(),
++		returns: collections::BTreeMap(),
++		measured: collections::BTreeMap(),
++	}
++}
++
++/// A log that holds nothing.
++fn bounds_log_empty() -> ProofsLog {
++	return ProofsLog { rows: [], asked: [], kept: [] }
++}
++
++/// **What of `context` a walk may read and nothing else checks** (#4906):
++/// without the found returns, which a walk says it read, the field bounds
++/// and the names found returning, which [`BoundsMemos`] holds beside it,
++/// what the rules of a neighbour found, which only `rules_settle` reads,
++/// and the tables every file of the package shares, which one run builds
++/// once.
++fn bounds_memos_base(context: ref BoundsContext) -> BoundsContext {
++	let mut base = context.clone()
++	base.returns = collections::BTreeMap()
++	base.questions = []
++	base.around.shared = Shared(bounds_unshared())
++	base.around.held = collections::BTreeMap()
++	base.around.held_reads = collections::BTreeMap()
++	base.around.checked = collections::BTreeMap()
++	base.around.rule_seeds = collections::BTreeMap()
++	base.around.rule_seen = collections::BTreeMap()
++	base.around.rule_unseeded = false
++	base.around.field_bounds = collections::BTreeMap()
++	base.around.returning = collections::BTreeSet()
++	return base
++}
++
++/// The places in `before` whose memos were made from the same context as
++/// `base`.
++fn bounds_memos_of(before: ref Vec[BoundsMemos], base: ref BoundsContext) -> Vec[i64] {
++	let mut out: Vec[i64] = []
++	for (at, memos) in before.iter().enumerate() {
++		if memos.base_at >= 0 {
++			if out.contains(memos.base_at) {
++				out.push(at)
++			}
++			continue
++		}
++		let made = memos.base ?? continue
++		if made == base {
++			out.push(at)
++		}
++	}
++	return out
++}
++
++/// **A log taken, kept in `keeping`** (#4906): its new rows with those
++/// before.
++fn bounds_log_taken(mut keeping: BoundsMemos, log: ProofsLog) -> BoundsLog {
++	keeping.rows.extend(log.rows)
++	return BoundsLog { asked: log.asked, kept: log.kept }
++}
++
++/// **A walk of `memos` done again from its log** (#4906), where the book
++/// still answers each of its questions as it did; false where not.
++fn bounds_log_replayed(
++	memos: ref BoundsMemos,
++	log: ref BoundsLog,
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
++) -> bool {
++	let mut again = bounds_log_empty()
++	for at in log.asked {
++		again.rows.push(memos.rows.get(at)?.clone() ?? return false)
++	}
++	return logged(again, [], PROOFS_LOG_REPLAY)
++}
++
++/// The questions a log says its walk keeps, as `BoundsProven.questions`.
++fn bounds_log_kept(memos: ref BoundsMemos, log: ref BoundsLog) -> Vec[String] {
++	let mut out: Vec[String] = []
++	for at in log.kept {
++		out.push(memos.rows.get(at)?.written?.clone() ?? continue)
++	}
++	return out
++}
++
++/// **A walk of `bounds_fields` an earlier call did** (#4906), of the body
++/// at `at`, with what `context` holds now and the same answers.
++fn fields_walked_before(
++	before: ref Vec[ref BoundsMemos],
++	at: i64,
++	context: ref BoundsContext,
++	reads: ref collections::BTreeMap[String, BoundsReturns],
++	rules: ref Vec[BoundsRule],
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
++) -> FieldsWalked? {
++	for memos in before {
++		if memos.returning != context.around.returning {
++			continue
++		}
++		let walks = memos.fields.get(at) ?? continue
++		for kept in walks {
++			if kept.walk.reads != reads || kept.walk.rules != rules
++				|| !fields_walked_same(kept.walk, context) {
++				continue
++			}
++			if bounds_log_replayed(memos, kept.log, logged) {
++				let mut out = kept.walk.clone()
++				out.questions = bounds_log_kept(memos, kept.log)
++				return out
++			}
++		}
++	}
++	return null
++}
++
++/// **A walk of `bounds_returns` an earlier call did** (#4906), of the
++/// function `key`, with what `context` holds now and the same answers; its
++/// questions are kept in `context`, as the walk's are.
++fn returns_walked_before(
++	before: ref Vec[ref BoundsMemos],
++	key: ref String,
++	goals: ref ReturnsGoals,
++	mut context: BoundsContext,
++	reads: ref collections::BTreeMap[String, BoundsReturns],
++	rules: ref Vec[BoundsRule],
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
++) -> ReturnsWalked? {
++	for memos in before {
++		if memos.field_bounds != context.around.field_bounds {
++			continue
++		}
++		let walks = memos.returns.get(key) ?? continue
++		for kept in walks {
++			let got = kept.walk
++			if !returns_walked_same(got, goals, context, reads, rules) {
++				continue
++			}
++			if bounds_log_replayed(memos, kept.log, logged) {
++				context.questions.extend(bounds_log_kept(memos, kept.log))
++				return got.clone()
++			}
++		}
++	}
++	return null
++}
++
++/// **`got`'s walk had these goals and read what `context` holds now**
++/// (#2464, #4332).
++fn returns_walked_same(
++	got: ref ReturnsWalked,
++	goals: ref ReturnsGoals,
++	context: ref BoundsContext,
++	reads: ref collections::BTreeMap[String, BoundsReturns],
++	rules: ref Vec[BoundsRule],
++) -> bool {
++	return got.goals == goals
++		&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
++		&& got.rules == rules
++		&& bounding_returning_holds(got.returning, context)
++}
++
++/// **The measuring an earlier call did** (#4906), as
++/// [`returns_walked_before`]: its questions are in the trail alone.
++fn returns_measured_before(
++	before: ref Vec[ref BoundsMemos],
++	key: ref String,
++	wanted: ref BoundsReturns,
++	asked_filled: ref collections::BTreeSet[String],
++	context: ref BoundsContext,
++	reads: ref collections::BTreeMap[String, BoundsReturns],
++	rules: ref Vec[BoundsRule],
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
++) -> ReturnsMeasured? {
++	for memos in before {
++		if memos.field_bounds != context.around.field_bounds {
++			continue
++		}
++		let walks = memos.measured.get(key) ?? continue
++		for kept in walks {
++			let got = kept.walk
++			if !returns_measured_same(got, wanted, asked_filled, context, reads, rules) {
++				continue
++			}
++			if bounds_log_replayed(memos, kept.log, logged) {
++				return got.clone()
++			}
++		}
++	}
++	return null
++}
++
++/// **`got` measured what is asked now and read what `context` holds now**
++/// (#2464).
++fn returns_measured_same(
++	got: ref ReturnsMeasured,
++	wanted: ref BoundsReturns,
++	asked_filled: ref collections::BTreeSet[String],
++	context: ref BoundsContext,
++	reads: ref collections::BTreeMap[String, BoundsReturns],
++	rules: ref Vec[BoundsRule],
++) -> bool {
++	return got.lengths_asked == wanted.lengths
++		&& got.alike_asked == wanted.alike
++		&& got.filled_asked == asked_filled
++		&& got.listed == wanted.listed
++		&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
++		&& got.rules == rules
++		&& bounding_returning_holds(got.returning, context)
+ }
+ 
+ /// **`got`'s walk read what `context` holds now** (#4041): each field bound
+@@ -1304,6 +1593,9 @@ fn fields_round(
+ 	words: ref winnow_grammar::InternerContext,
+ 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+ 	passes: fn(mut CheckProving) sync,
++	before: ref Vec[ref BoundsMemos],
++	mut keeping: BoundsMemos,
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
+ 	mut walked: collections::BTreeMap[i64, FieldsWalked],
+ ) -> collections::BTreeMap[String, Range] {
+ 	let mut written: collections::BTreeMap[String, Range] = collections::BTreeMap()
+@@ -1353,7 +1645,16 @@ fn fields_round(
+ 						seen = got.clone()
+ 					}
+ 				}
++				if fresh && seen == null {
++					seen = fields_walked_before(before, at, context, reads, rules, logged)
++					if seen != null {
++						keeping.replayed = true
++						walked.insert(at, seen?.clone() ?? continue)
++					}
++				}
+ 				if seen == null {
++					let mut log = bounds_log_empty()
++					let logs = fresh && logged(log, [], PROOFS_LOG_START)
+ 					let proven = bounds_rounds_settled(
+ 						walk,
+ 						found_held,
+@@ -1388,6 +1689,15 @@ fn fields_round(
+ 					if fresh {
+ 						walked.insert(at, made.clone())
+ 					}
++					if logs && logged(log, made.questions, PROOFS_LOG_TAKE) {
++						let taken = bounds_log_taken(keeping, log)
++						let mut kept = made.clone()
++						kept.questions = []
++						keeping.fields.entry(at).or_insert([]).push(FieldsMemo {
++							walk: kept,
++							log: taken,
++						})
++					}
+ 					seen = made
+ 				}
+ 				let last = seen ?? continue
+@@ -21215,7 +21525,11 @@ fn bounds_returns(
+ 	words: ref winnow_grammar::InternerContext,
+ 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+ 	passes: fn(mut CheckProving) sync,
++	before: ref Vec[ref BoundsMemos],
++	mut keeping: BoundsMemos,
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
+ ) {
++	keeping.field_bounds = context.around.field_bounds.clone()
+ 	let mut assumed: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+ 	let mut bodies: Vec[ref Spanned[Item]] = []
+ 	let mut keys: Vec[String] = []
+@@ -21663,6 +21977,9 @@ fn bounds_returns(
+ 		words,
+ 		ask,
+ 		passes,
++		before,
++		keeping,
++		logged,
+ 		walked,
+ 		measured,
+ 		true,
+@@ -21693,6 +22010,9 @@ fn bounds_returns(
+ 			words,
+ 			ask,
+ 			passes,
++			before,
++			keeping,
++			logged,
+ 			walked,
+ 			measured,
+ 			true,
+@@ -21730,6 +22050,9 @@ fn bounds_returns(
+ 			words,
+ 			ask,
+ 			passes,
++			before,
++			keeping,
++			logged,
+ 			walked,
+ 			measured,
+ 			false,
+@@ -21747,6 +22070,9 @@ fn bounds_returns(
+ 				words,
+ 				ask,
+ 				passes,
++				before,
++				keeping,
++				logged,
+ 				walked,
+ 				measured,
+ 			)
+@@ -21775,6 +22101,9 @@ fn bounding_heights_through(
+ 	words: ref winnow_grammar::InternerContext,
+ 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+ 	passes: fn(mut CheckProving) sync,
++	before: ref Vec[ref BoundsMemos],
++	mut keeping: BoundsMemos,
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
+ 	mut walked: collections::BTreeMap[String, ReturnsWalked],
+ 	mut measured: collections::BTreeMap[String, ReturnsMeasured],
+ ) {
+@@ -21806,6 +22135,9 @@ fn bounding_heights_through(
+ 			words,
+ 			ask,
+ 			passes,
++			before,
++			keeping,
++			logged,
+ 			walked,
+ 			measured,
+ 			true,
+@@ -22025,24 +22357,24 @@ fn bounding_returns_settle(
+ /// (`rules_reads_kept` of `looked` and `entries_asked`), and `returning`
+ /// the answers of `Around.returning` its shape took (#4306, as
+ /// `RulesChecked`).
+-struct ReturnsWalked {
+-	goals: ReturnsGoals,
+-	reads: collections::BTreeMap[String, BoundsReturns],
+-	looked: collections::BTreeSet[String],
+-	entries_asked: collections::BTreeSet[String],
+-	returning: collections::BTreeMap[String, bool],
+-	rules: Vec[BoundsRule],
+-	returned: collections::BTreeSet[i64]?,
+-	sized: collections::BTreeSet[i64],
+-	range_each: Range?,
+-	range_plain: Range?,
+-	related: bool,
+-	at_least: collections::BTreeSet[i64],
+-	within: collections::BTreeSet[i64],
+-	under: collections::BTreeSet[i64],
+-	scaled: collections::BTreeSet[i64],
+-	at_most: collections::BTreeSet[i64],
+-	tied: collections::BTreeSet[(i64, i64, i64)],
++pub struct ReturnsWalked {
++	pub goals: ReturnsGoals,
++	pub reads: collections::BTreeMap[String, BoundsReturns],
++	pub looked: collections::BTreeSet[String],
++	pub entries_asked: collections::BTreeSet[String],
++	pub returning: collections::BTreeMap[String, bool],
++	pub rules: Vec[BoundsRule],
++	pub returned: collections::BTreeSet[i64]?,
++	pub sized: collections::BTreeSet[i64],
++	pub range_each: Range?,
++	pub range_plain: Range?,
++	pub related: bool,
++	pub at_least: collections::BTreeSet[i64],
++	pub within: collections::BTreeSet[i64],
++	pub under: collections::BTreeSet[i64],
++	pub scaled: collections::BTreeSet[i64],
++	pub at_most: collections::BTreeSet[i64],
++	pub tied: collections::BTreeSet[(i64, i64, i64)],
+ }
+ 
+ /// **What a body's walk in a round of [`bounds_returns`] looks for**
+@@ -22051,18 +22383,18 @@ struct ReturnsWalked {
+ /// reads after the walk. A position asked that the body drops (a `below`
+ /// argument that is no list, a `within` list whose length does not stay)
+ /// reaches no goal, so asking it or not walks the same.
+-struct ReturnsGoals {
+-	each: bool,
+-	params: Vec[String],
+-	scalars: Vec[String],
+-	lens: Vec[String],
+-	scaled_lens: Vec[String],
+-	tops: Vec[String],
+-	ties: Vec[(String, (i64, i64, i64))],
+-	listing: bool,
+-	ranging: bool,
+-	field: String,
+-	scale: i64,
++pub struct ReturnsGoals {
++	pub each: bool,
++	pub params: Vec[String],
++	pub scalars: Vec[String],
++	pub lens: Vec[String],
++	pub scaled_lens: Vec[String],
++	pub tops: Vec[String],
++	pub ties: Vec[(String, (i64, i64, i64))],
++	pub listing: bool,
++	pub ranging: bool,
++	pub field: String,
++	pub scale: i64,
+ }
+ 
+ /// **The goals a walk was built with** (#4332), with `each` asked.
+@@ -22098,22 +22430,22 @@ fn bounding_returns_goalless(goals: ref ReturnsGoals) -> bool {
+ /// with what it read: the lengths, likenesses and listed parameters asked,
+ /// the callees' found returns its walks read (#4306, as `ReturnsWalked`)
+ /// and the rules held.
+-struct ReturnsMeasured {
+-	lengths_asked: collections::BTreeMap[String, collections::BTreeSet[i64]],
+-	alike_asked: collections::BTreeSet[String],
+-	filled_asked: collections::BTreeSet[String],
+-	listed: collections::BTreeSet[i64],
+-	reads: collections::BTreeMap[String, BoundsReturns],
+-	looked: collections::BTreeSet[String],
+-	entries_asked: collections::BTreeSet[String],
+-	returning: collections::BTreeMap[String, bool],
+-	rules: Vec[BoundsRule],
+-	lengths: collections::BTreeMap[String, collections::BTreeSet[i64]],
+-	reaches: collections::BTreeMap[String, collections::BTreeSet[i64]],
+-	alike: collections::BTreeSet[String],
+-	filled: collections::BTreeSet[String],
+-	fixed: collections::BTreeMap[String, i64],
+-	guards: collections::BTreeSet[i64],
++pub struct ReturnsMeasured {
++	pub lengths_asked: collections::BTreeMap[String, collections::BTreeSet[i64]],
++	pub alike_asked: collections::BTreeSet[String],
++	pub filled_asked: collections::BTreeSet[String],
++	pub listed: collections::BTreeSet[i64],
++	pub reads: collections::BTreeMap[String, BoundsReturns],
++	pub looked: collections::BTreeSet[String],
++	pub entries_asked: collections::BTreeSet[String],
++	pub returning: collections::BTreeMap[String, bool],
++	pub rules: Vec[BoundsRule],
++	pub lengths: collections::BTreeMap[String, collections::BTreeSet[i64]],
++	pub reaches: collections::BTreeMap[String, collections::BTreeSet[i64]],
++	pub alike: collections::BTreeSet[String],
++	pub filled: collections::BTreeSet[String],
++	pub fixed: collections::BTreeMap[String, i64],
++	pub guards: collections::BTreeSet[i64],
+ }
+ 
+ /// **Whether each function a walk asked about in `Around.returning`
+@@ -22150,6 +22482,9 @@ fn bounding_returns_round(
+ 	words: ref winnow_grammar::InternerContext,
+ 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+ 	passes: fn(mut CheckProving) sync,
++	before: ref Vec[ref BoundsMemos],
++	mut keeping: BoundsMemos,
++	logged: fn(mut ProofsLog, ref Vec[String], i64) -> bool sync,
+ 	mut walked: collections::BTreeMap[String, ReturnsWalked],
+ 	mut measured: collections::BTreeMap[String, ReturnsMeasured],
+ 	collecting: bool,
+@@ -22289,10 +22624,7 @@ fn bounding_returns_round(
+ 				let mut seen: ReturnsWalked? = null
+ 				if fresh && walked.contains_key(key) {
+ 					let got = walked.get(key) ?? continue
+-					if got.goals == goals
+-						&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
+-						&& got.rules == rules
+-						&& bounding_returning_holds(got.returning, context) {
++					if returns_walked_same(got, goals, context, reads, rules) {
+ 						seen = got.clone()
+ 					}
+ 				}
+@@ -22320,7 +22652,16 @@ fn bounding_returns_round(
+ 						tied: collections::BTreeSet(),
+ 					}
+ 				}
++				if fresh && seen == null {
++					seen = returns_walked_before(before, key, goals, context, reads, rules, logged)
++					if seen != null {
++						keeping.replayed = true
++						walked.insert(key.clone(), seen?.clone() ?? continue)
++					}
++				}
+ 				if seen == null {
++					let mut log = bounds_log_empty()
++					let logs = fresh && logged(log, [], PROOFS_LOG_START)
+ 					let proven = bounds_rounds_settled(
+ 						walk,
+ 						found_held,
+@@ -22376,6 +22717,13 @@ fn bounding_returns_round(
+ 					if fresh {
+ 						walked.insert(key.clone(), made.clone())
+ 					}
++					if logs && logged(log, proven.questions, PROOFS_LOG_TAKE) {
++						let taken = bounds_log_taken(keeping, log)
++						keeping.returns.entry(key.clone()).or_insert([]).push(ReturnsMemo {
++							walk: made.clone(),
++							log: taken,
++						})
++					}
+ 					seen = made
+ 				}
+ 				let last = seen ?? continue
+@@ -22451,17 +22799,29 @@ fn bounding_returns_round(
+ 					let mut kept: ReturnsMeasured? = null
+ 					if fresh && measured.contains_key(key) {
+ 						let got = measured.get(key) ?? continue
+-						if got.lengths_asked == wanted.lengths
+-							&& got.alike_asked == wanted.alike
+-							&& got.filled_asked == asked_filled
+-							&& got.listed == wanted.listed
+-							&& rules_reads_kept(reads, got.looked, got.entries_asked) == got.reads
+-							&& got.rules == rules
+-							&& bounding_returning_holds(got.returning, context) {
++						if returns_measured_same(got, wanted, asked_filled, context, reads, rules) {
+ 							kept = got.clone()
+ 						}
+ 					}
++					if fresh && kept == null {
++						kept = returns_measured_before(
++							before,
++							key,
++							wanted,
++							asked_filled,
++							context,
++							reads,
++							rules,
++							logged,
++						)
++						if kept != null {
++							keeping.replayed = true
++							measured.insert(key.clone(), kept?.clone() ?? continue)
++						}
++					}
+ 					if kept == null {
++						let mut log = bounds_log_empty()
++						let logs = fresh && logged(log, [], PROOFS_LOG_START)
+ 						let mut measuring = bounding_new(
+ 							args,
+ 							body,
+@@ -22577,6 +22937,13 @@ fn bounding_returns_round(
+ 						if fresh {
+ 							measured.insert(key.clone(), made.clone())
+ 						}
++						if logs && logged(log, [], PROOFS_LOG_TAKE) {
++							let taken = bounds_log_taken(keeping, log)
++							keeping.measured.entry(key.clone()).or_insert([]).push(MeasuredMemo {
++								walk: made.clone(),
++								log: taken,
++							})
++						}
+ 						kept = made
+ 					}
+ 					let got = kept ?? continue
+diff --git a/crates/nikaia-compiler/src/lowered.rs b/crates/nikaia-compiler/src/lowered.rs
+index 039643e135..8389a9eeef 100644
+--- a/crates/nikaia-compiler/src/lowered.rs
++++ b/crates/nikaia-compiler/src/lowered.rs
+@@ -3515,7 +3515,7 @@ pub mod bounds_shape {
+ }
+ pub mod bounds_walk {
+     #[allow(unused_imports)]
+-    pub use super::{BoundsContext, BoundsReturns, Ensured, BoundsProven, BoundsChanged, BoundsKaniLoop, bounds_kani_loop};
++    pub use super::{BoundsContext, BoundsReturns, Ensured, BoundsProven, BoundsChanged, FieldsWalked, BoundsMemos, BoundsLog, FieldsMemo, ReturnsMemo, MeasuredMemo, bounds_memos_empty, BoundsKaniLoop, bounds_kani_loop, ReturnsWalked, ReturnsGoals, ReturnsMeasured};
+ }
+ pub mod buffers {
+     #[allow(unused_imports)]
+@@ -4217,7 +4217,7 @@ pub mod project_write {
+ }
+ pub mod proofs_answers {
+     #[allow(unused_imports)]
+-    pub use super::{PROOFS_FILE, PROOFS_LONG_DIR, PROOFS_LONG, PROOFS_ANSWERED, PROOFS_NORMALS, PROOFS_UNRECORDED, PROOFS_SOLVER, ProofsAsked, ProofsEntry, ProofsBook, ProofsShelf, proofs_book_empty, ProofsSoFar, ProofsKnown, ProofsWhere, proofs_where, ProofsThread, ProofsMark, ProofsNormal, proofs_thread, proofs_shown, proofs_written, proofs_written_with, proofs_ask, proofs_ask_walk, proofs_walked, proofs_keep_written, proofs_key, proofs_model_text, proofs_model_of, PROOFS_DUMP, ProofsSearch, PROOFS_CACHED_FORMAT, proofs_invariants_here, proofs_record_at, proofs_rules_here, proofs_asked_so_far, proofs_ask_again_from, proofs_recorded, proofs_keep_recorded, proofs_book_for_worker, proofs_book_found, proofs_book_merge, proofs_place_of, proofs_byte_of, proofs_book_read, proofs_book_read_held, proofs_book_render, proofs_book_write, proofs_book_as_recorded, proofs_book_covered, proofs_book_len};
++    pub use super::{PROOFS_FILE, PROOFS_LONG_DIR, PROOFS_LONG, PROOFS_ANSWERED, PROOFS_NORMALS, PROOFS_UNRECORDED, PROOFS_SOLVER, ProofsAsked, ProofsEntry, ProofsBook, ProofsShelf, proofs_book_empty, ProofsSoFar, ProofsKnown, ProofsWhere, proofs_where, ProofsThread, ProofsLogged, ProofsRow, ProofsLog, ProofsMark, ProofsNormal, proofs_thread, proofs_shown, proofs_written, proofs_written_with, proofs_ask, proofs_ask_walk, proofs_walked, PROOFS_LOG_START, PROOFS_LOG_TAKE, PROOFS_LOG_REPLAY, proofs_logged, proofs_keep_written, proofs_key, proofs_model_text, proofs_model_of, PROOFS_DUMP, ProofsSearch, PROOFS_CACHED_FORMAT, proofs_invariants_here, proofs_record_at, proofs_rules_here, proofs_asked_so_far, proofs_ask_again_from, proofs_recorded, proofs_keep_recorded, proofs_book_for_worker, proofs_book_found, proofs_book_merge, proofs_place_of, proofs_byte_of, proofs_book_read, proofs_book_read_held, proofs_book_render, proofs_book_write, proofs_book_as_recorded, proofs_book_covered, proofs_book_len};
+ }
+ pub mod proofs_book {
+     #[allow(unused_imports)]
+@@ -4458,6 +4458,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(),
+     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+     all.extend(project_pins_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
++    all.extend(proofs_answers_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+     all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+@@ -4513,4 +4514,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
+ /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
+ /// beside this index, and the index above this line. Compiled into the same
+ /// crate as the code it names, it is the compiler's identity for its caches.
+-pub const LOWERED_DIGEST: &str = "493f743a4849ffd9a3356f1c7cb6462aebbde9e8de5688ff7df30747ab54d395";
++pub const LOWERED_DIGEST: &str = "b782896d8dfe2ecb61f0232dbe4d420bada8baf69f8639af53afff9be4393561";
+diff --git a/crates/nikaia-compiler/src/lowered/bounds_proven.rs b/crates/nikaia-compiler/src/lowered/bounds_proven.rs
+index 39ba4b16d2..4d96bbc66c 100644
+--- a/crates/nikaia-compiler/src/lowered/bounds_proven.rs
++++ b/crates/nikaia-compiler/src/lowered/bounds_proven.rs
+@@ -96,7 +96,7 @@ pub(crate) fn bp_proven_run(program: &Program, words: &winnow_grammar::InternerC
+         context.around.field_bounds = found.field_bounds.copy_owned();
+         context.around.returning = found.returning.copy_owned();
+         context.returns = found.returns.copy_owned();
+-    } else { bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes); }
++    } else { bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes, &vec![], &mut |_log, _texts, _how| { false }); }
+     context.around.rule_phase = if opened { String::from("opened-proven") } else { String::from("proven") };
+     bp_returned(&mut context, returned);
+     let mut bodies: Vec<&Spanned<Item>> = vec![];
+@@ -250,6 +250,7 @@ pub struct BoundsFound {
+     pub field_bounds: collections::BTreeMap<String, Range>,
+     pub returning: collections::BTreeSet<String>,
+     pub returns: collections::BTreeMap<String, BoundsReturns>,
++    pub memos: Option<BoundsMemos>,
+ }
+ 
+ pub fn bounds_found_text(found: &BoundsFound) -> String {
+@@ -297,7 +298,7 @@ pub fn bounds_found_text(found: &BoundsFound) -> String {
+ }
+ 
+ pub fn bounds_found_of_text(text: &str) -> Option<BoundsFound> {
+-    let mut out = BoundsFound { field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), returns: collections::BTreeMap::new() };
++    let mut out = BoundsFound { field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), returns: collections::BTreeMap::new(), memos: None };
+     let mut name: String = String::from("");
+     let mut r = bf_returns_empty();
+     let mut open = false;
+@@ -408,7 +409,7 @@ pub(crate) fn bf_unword(word: &str) -> String {
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+-pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], shared: std::sync::Arc<BoundsShared>, at: i64, foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) -> BoundsFound {
++pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, beside: &[&BoundsBeside], shared: std::sync::Arc<BoundsShared>, at: i64, foreign: &[&DerivedFunction], taken: &collections::BTreeMap<String, Vec<String>>, returned: &collections::BTreeMap<String, BoundsReturns>, facts: &CheckFacts, ledgers: &[&Ledger], seeds: &collections::BTreeMap<String, String>, read: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[BoundsMemos], logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) -> BoundsFound {
+     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
+     let lines: Vec<i64> = vec![];
+     let mut context = bp_context(program, words, beside, shared, at, foreign, taken, bp_facts(facts, false), ledgers, &none, true, false, &lines, false, &mut *read);
+@@ -416,13 +417,13 @@ pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext,
+     bp_returned(&mut context, returned);
+     let trial = keep("", 0, &vec![], BP_RULES_MARK);
+     let held = context.clone();
+-    bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes);
++    let mut memos = bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes, before, &mut *logged);
+     let mut seen = rules_seen_parts(&context);
+     if trial && context.around.rule_unseeded {
+         keep("", 0, &vec![], BP_RULES_BACK);
+         context = held;
+         context.around.rule_seeds = bp_seeds_with(seeds, &seen);
+-        bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes);
++        memos = bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes, before, &mut *logged);
+         seen = rules_seen_parts(&context);
+     }
+     if !seen.is_empty() { keep("", 0, &seen, BP_RULES_KEEP); }
+@@ -430,7 +431,7 @@ pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext,
+     for name in context.around.returning.iter() { if !returned.contains_key(nikaia_std::index::as_text(&name)) { returning.insert(nikaia_std::block::Text::from(name.to_string())); } }
+     let mut returns: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
+     for (name, found) in context.returns.iter() { if !returned.contains_key(nikaia_std::index::as_text(&name)) && !context.tall.stated.contains_key(nikaia_std::index::as_text(&name)) { returns.insert(nikaia_std::block::Text::from(name.to_string()), found.clone()); } }
+-    BoundsFound { field_bounds: context.around.field_bounds.copy_owned(), returning, returns }
++    BoundsFound { field_bounds: context.around.field_bounds.copy_owned(), returning, returns, memos: Some(memos) }
+ }
+ 
+ pub(crate) fn bp_seeds_with(seeds: &collections::BTreeMap<String, String>, seen: &[String]) -> collections::BTreeMap<String, String> {
+@@ -490,28 +491,28 @@ pub(crate) struct BpFacts {
+ }
+ 
+ pub(crate) fn bp_facts(facts: &CheckFacts, alike: bool) -> BpFacts {
+-    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple39840| {
+-        let (at, ty) = __nikaia_tuple39840; let at = nikaia_std::num::value(at);
++    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple40410| {
++        let (at, ty) = __nikaia_tuple40410; let at = nikaia_std::num::value(at);
+         (at, if alike && ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) { String::from("str") } else { nikaia_std::block::Text::from(ty.to_string()) })
+-    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple40292| {
+-        let (_, kind) = __nikaia_tuple40292;
++    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple40862| {
++        let (_, kind) = __nikaia_tuple40862;
+         match kind {
+             FactNarrowing::Integer => true,
+             FactNarrowing::FromFloat => false,
+             FactNarrowing::IntoLanes(_) => true,
+         }
+-    }).map(|__nikaia_tuple40460| {
+-        let (at, kind) = __nikaia_tuple40460; let at = nikaia_std::num::value(at);
++    }).map(|__nikaia_tuple41030| {
++        let (at, kind) = __nikaia_tuple41030; let at = nikaia_std::num::value(at);
+         let lanes = match kind {
+             FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
+             _ => String::from(""),
+         };
+         (at, lanes)
+-    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple41016| {
+-        let (_, fails) = __nikaia_tuple41016; let fails = nikaia_std::num::value(fails);
++    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple41586| {
++        let (_, fails) = __nikaia_tuple41586; let fails = nikaia_std::num::value(fails);
+         fails
+-    }).map(|__nikaia_tuple41050| {
+-        let (at, _) = __nikaia_tuple41050; let at = nikaia_std::num::value(at);
++    }).map(|__nikaia_tuple41620| {
++        let (at, _) = __nikaia_tuple41620; let at = nikaia_std::num::value(at);
+         at
+     }).collect(), array_lengths: facts.array_lengths.copy_owned(), comptimes: bp_comptimes_read(&facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), summaries: facts.summaries.copy_owned() }
+ }
+@@ -674,39 +675,66 @@ pub(crate) const BP_TRACE_WRITE: i64 = 7;
+ 
+ pub(crate) const BP_NOTHING_HELD: i64 = 8;
+ 
+-pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) {
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, keep: &mut impl ::core::ops::FnMut(&str, i64, &[String], i64) -> bool, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[BoundsMemos], logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) -> BoundsMemos {
+     let whole: String = String::from("");
+     let around = context.around.clone();
+     let returns = context.returns.copy_owned();
++    let mut keeping = bounds_memos_empty();
+     context.questions = vec![];
+     if !keep(&whole, 0, &vec![], BP_NOTHING_HELD) {
++        let base = bounds_memos_base(&context);
++        let places = bounds_memos_of(before, &base);
++        let mut same: Vec<&BoundsMemos> = vec![];
++        same.reserve(places.iter().size_hint().0); for place in places.iter() {
++            let place = *place;
++            same.push(match before.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue });
++        }
++        if places.is_empty() { keeping.base = Some(base); } else { keeping.base_at = *unsafe { nikaia_std::proven::read(&places, (0) as usize) }; }
+         keep(&whole, 0, &vec![], BP_TRACE_START);
+-        bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) }, &mut |pass| {
+-            (*pass).searched = false;
+-            passes(pass);
+-        });
+-        bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_BOOK_ALONE, arena, known, goal) }, &mut |pass| {
+-            (*pass).searched = false;
+-            passes(pass);
+-        });
++        bp_walks_alone(context, program, words, &mut *ask_in, &mut *passes, &same, &mut keeping, &mut *logged);
+         if keep(&whole, 0, &context.questions, BP_TRACE_ADOPT) {
+             context.questions = vec![];
+-            return;
++            return keeping;
++        }
++        if keeping.replayed {
++            context.around = around.clone();
++            context.returns = returns.copy_owned();
++            context.questions = vec![];
++            let base_at = keeping.base_at;
++            keeping = bounds_memos_empty();
++            keeping.base_at = base_at;
++            keep(&whole, 0, &vec![], BP_TRACE_START);
++            bp_walks_alone(context, program, words, &mut *ask_in, &mut *passes, &vec![], &mut keeping, &mut *logged);
+         }
+         if !bounding_is_proved(&ask_in(&whole, 0, BP_SEARCH_LEFT, &logic::TermArena::empty(), &vec![], 0)) {
+             keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
+             context.questions = vec![];
+-            return;
++            return keeping;
+         }
+     }
+     context.around = around;
+     context.returns = returns;
+     context.questions = vec![];
+     keep(&whole, 0, &vec![], BP_TRACE_START);
+-    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) }, &mut *passes);
+-    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) }, &mut *passes);
++    let mut none = bounds_memos_empty();
++    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) }, &mut *passes, &vec![], &mut none, &mut |_log, _texts, _how| { false });
++    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in(&whole, 0, BP_SEARCH, arena, known, goal) }, &mut *passes, &vec![], &mut none, &mut |_log, _texts, _how| { false });
+     keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
+     context.questions = vec![];
++    keeping
++}
++
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn bp_walks_alone(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask_in: &mut impl ::core::ops::FnMut(&str, i64, i64, &logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[&BoundsMemos], keeping: &mut BoundsMemos, logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) {
++    bounds_fields(context, program, words, &mut |arena, known, goal| { ask_in("", 0, BP_BOOK_ALONE, arena, known, goal) }, &mut |pass| {
++        (*pass).searched = false;
++        passes(pass);
++    }, before, keeping, &mut *logged);
++    bounds_returns(context, program, words, &mut |arena, known, goal| { ask_in("", 0, BP_BOOK_ALONE, arena, known, goal) }, &mut |pass| {
++        (*pass).searched = false;
++        passes(pass);
++    }, before, keeping, &mut *logged);
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+diff --git a/crates/nikaia-compiler/src/lowered/bounds_walk.rs b/crates/nikaia-compiler/src/lowered/bounds_walk.rs
+index c156803cb5..1f4cedad18 100644
+--- a/crates/nikaia-compiler/src/lowered/bounds_walk.rs
++++ b/crates/nikaia-compiler/src/lowered/bounds_walk.rs
+@@ -459,8 +459,10 @@ pub(crate) fn bounding_kept_texts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
+     out
+ }
+ 
+-pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) {
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[&BoundsMemos], keeping: &mut BoundsMemos, logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) {
+     context.around.field_bounds.clear();
++    keeping.returning = context.around.returning.copy_owned();
+     if context.around.fields.is_empty() { return; }
+     let writers = context.around.field_writers.copy_owned();
+     let mut bodies: Vec<&Spanned<Item>> = vec![];
+@@ -476,7 +478,7 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
+     let mut changed = true;
+     while changed {
+         changed = false;
+-        let found = fields_round(context, &bodies, program, words, &mut *ask, &mut *passes, &mut walked);
++        let found = fields_round(context, &bodies, program, words, &mut *ask, &mut *passes, before, keeping, &mut *logged, &mut walked);
+         let mut next = context.around.field_bounds.copy_owned();
+         for (key, bound) in found.iter() {
+             let bound = *bound;
+@@ -498,16 +500,170 @@ pub(crate) fn bounds_fields(context: &mut BoundsContext, program: &Program, word
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+-pub(crate) struct FieldsWalked {
+-    pub(crate) fields_read: collections::BTreeMap<String, Range>,
+-    pub(crate) absent: collections::BTreeSet<String>,
+-    pub(crate) reads: collections::BTreeMap<String, BoundsReturns>,
+-    pub(crate) rules: Vec<BoundsRule>,
+-    pub(crate) fields: collections::BTreeMap<String, Range>,
+-    pub(crate) fields_lost: collections::BTreeSet<String>,
+-    pub(crate) questions: Vec<String>,
++pub struct FieldsWalked {
++    pub fields_read: collections::BTreeMap<String, Range>,
++    pub absent: collections::BTreeSet<String>,
++    pub reads: collections::BTreeMap<String, BoundsReturns>,
++    pub rules: Vec<BoundsRule>,
++    pub fields: collections::BTreeMap<String, Range>,
++    pub fields_lost: collections::BTreeSet<String>,
++    pub questions: Vec<String>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct BoundsMemos {
++    pub base: Option<BoundsContext>,
++    pub base_at: i64,
++    pub rows: Vec<ProofsLogged>,
++    pub returning: collections::BTreeSet<String>,
++    pub field_bounds: collections::BTreeMap<String, Range>,
++    pub replayed: bool,
++    pub fields: collections::BTreeMap<i64, Vec<FieldsMemo>>,
++    pub returns: collections::BTreeMap<String, Vec<ReturnsMemo>>,
++    pub measured: collections::BTreeMap<String, Vec<MeasuredMemo>>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct BoundsLog {
++    pub asked: Vec<i64>,
++    pub kept: Vec<i64>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct FieldsMemo {
++    pub walk: FieldsWalked,
++    pub log: BoundsLog,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct ReturnsMemo {
++    pub walk: ReturnsWalked,
++    pub log: BoundsLog,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct MeasuredMemo {
++    pub walk: ReturnsMeasured,
++    pub log: BoundsLog,
++}
++
++pub fn bounds_memos_empty() -> BoundsMemos { BoundsMemos { base: None, base_at: -1, rows: vec![], returning: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), replayed: false, fields: collections::BTreeMap::new(), returns: collections::BTreeMap::new(), measured: collections::BTreeMap::new() } }
++
++pub(crate) fn bounds_log_empty() -> ProofsLog { ProofsLog { rows: vec![], asked: vec![], kept: vec![] } }
++
++pub(crate) fn bounds_memos_base(context: &BoundsContext) -> BoundsContext {
++    let mut base = context.clone();
++    base.returns = collections::BTreeMap::new();
++    base.questions = vec![];
++    base.around.shared = std::sync::Arc::new(bounds_unshared());
++    base.around.held = collections::BTreeMap::new();
++    base.around.held_reads = collections::BTreeMap::new();
++    base.around.checked = collections::BTreeMap::new();
++    base.around.rule_seeds = collections::BTreeMap::new();
++    base.around.rule_seen = collections::BTreeMap::new();
++    base.around.rule_unseeded = false;
++    base.around.field_bounds = collections::BTreeMap::new();
++    base.around.returning = collections::BTreeSet::new();
++    base
++}
++
++pub(crate) fn bounds_memos_of(before: &[BoundsMemos], base: &BoundsContext) -> Vec<i64> {
++    let mut out: Vec<i64> = vec![];
++    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match before.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
++        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, memos) = __nikaia_item; 
++        if memos.base_at >= 0 {
++            if out.contains(&memos.base_at) { out.push(at); }
++            continue;
++        }
++        let made = match memos.base.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
++        if made == base { out.push(at); }
++    } } } }
++    out
++}
++
++pub(crate) fn bounds_log_taken(keeping: &mut BoundsMemos, log: ProofsLog) -> BoundsLog {
++    keeping.rows.extend(log.rows);
++    BoundsLog { asked: log.asked, kept: log.kept }
++}
++
++pub(crate) fn bounds_log_replayed(memos: &BoundsMemos, log: &BoundsLog, logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) -> bool {
++    let mut again = bounds_log_empty();
++    for at in log.asked.iter() {
++        let at = *at;
++        again.rows.push(match match memos.rows.get::<usize>(nikaia_std::count::of(at)) {
++            Some(__nikaia_it) => Some(__nikaia_it.clone()),
++            None => None,
++        } { Some(__nikaia_value) => __nikaia_value, None => return false });
++    }
++    logged(&mut again, &vec![], PROOFS_LOG_REPLAY)
++}
++
++#[inline(always)]
++pub(crate) fn bounds_log_kept(memos: &BoundsMemos, log: &BoundsLog) -> Vec<String> {
++    let mut out: Vec<String> = vec![];
++    out.reserve(log.kept.iter().size_hint().0); for at in log.kept.iter() {
++        let at = *at;
++        out.push(match match memos.rows.get::<usize>(nikaia_std::count::of(at)).map(|__nikaia_it| __nikaia_it.written.as_str()) {
++            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
++            None => None,
++        } { Some(__nikaia_value) => __nikaia_value, None => continue });
++    }
++    out
++}
++
++pub(crate) fn fields_walked_before(before: &[&BoundsMemos], at: i64, context: &BoundsContext, reads: &collections::BTreeMap<String, BoundsReturns>, rules: &[BoundsRule], logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) -> Option<FieldsWalked> {
++    for memos in before.iter() {
++        let memos = *memos;
++        if memos.returning != context.around.returning { continue; }
++        let walks = match memos.fields.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
++        for kept in walks.iter() {
++            if kept.walk.reads != *reads || kept.walk.rules != *rules || !fields_walked_same(&kept.walk, context) { continue; }
++            if bounds_log_replayed(memos, &kept.log, &mut *logged) {
++                let mut out = kept.walk.clone();
++                out.questions = bounds_log_kept(memos, &kept.log);
++                return Some(out);
++            }
++        }
++    }
++    None
++}
++
++pub(crate) fn returns_walked_before(before: &[&BoundsMemos], key: &str, goals: &ReturnsGoals, context: &mut BoundsContext, reads: &collections::BTreeMap<String, BoundsReturns>, rules: &[BoundsRule], logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) -> Option<ReturnsWalked> {
++    for memos in before.iter() {
++        let memos = *memos;
++        if memos.field_bounds != context.around.field_bounds { continue; }
++        let walks = match memos.returns.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
++        for kept in walks.iter() {
++            let got = &kept.walk;
++            if !returns_walked_same(got, goals, &context, reads, rules) { continue; }
++            if bounds_log_replayed(memos, &kept.log, &mut *logged) {
++                context.questions.extend(bounds_log_kept(memos, &kept.log));
++                return Some(got.clone());
++            }
++        }
++    }
++    None
++}
++
++pub(crate) fn returns_walked_same(got: &ReturnsWalked, goals: &ReturnsGoals, context: &BoundsContext, reads: &collections::BTreeMap<String, BoundsReturns>, rules: &[BoundsRule]) -> bool { got.goals == *goals && rules_reads_kept(reads, &got.looked, &got.entries_asked) == got.reads && got.rules == *rules && bounding_returning_holds(&got.returning, context) }
++
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn returns_measured_before(before: &[&BoundsMemos], key: &str, wanted: &BoundsReturns, asked_filled: &collections::BTreeSet<String>, context: &BoundsContext, reads: &collections::BTreeMap<String, BoundsReturns>, rules: &[BoundsRule], logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) -> Option<ReturnsMeasured> {
++    for memos in before.iter() {
++        let memos = *memos;
++        if memos.field_bounds != context.around.field_bounds { continue; }
++        let walks = match memos.measured.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
++        for kept in walks.iter() {
++            let got = &kept.walk;
++            if !returns_measured_same(got, wanted, asked_filled, context, reads, rules) { continue; }
++            if bounds_log_replayed(memos, &kept.log, &mut *logged) { return Some(got.clone()); }
++        }
++    }
++    None
+ }
+ 
++pub(crate) fn returns_measured_same(got: &ReturnsMeasured, wanted: &BoundsReturns, asked_filled: &collections::BTreeSet<String>, context: &BoundsContext, reads: &collections::BTreeMap<String, BoundsReturns>, rules: &[BoundsRule]) -> bool { got.lengths_asked == wanted.lengths && got.alike_asked == wanted.alike && got.filled_asked == *asked_filled && got.listed == wanted.listed && rules_reads_kept(reads, &got.looked, &got.entries_asked) == got.reads && got.rules == *rules && bounding_returning_holds(&got.returning, context) }
++
+ #[inline(always)]
+ pub(crate) fn fields_walked_same(got: &FieldsWalked, context: &BoundsContext) -> bool {
+     for (key, bound) in got.fields_read.iter() {
+@@ -519,7 +675,8 @@ pub(crate) fn fields_walked_same(got: &FieldsWalked, context: &BoundsContext) ->
+     true
+ }
+ 
+-pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), walked: &mut collections::BTreeMap<i64, FieldsWalked>) -> collections::BTreeMap<String, Range> {
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[&BoundsMemos], keeping: &mut BoundsMemos, logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool, walked: &mut collections::BTreeMap<i64, FieldsWalked>) -> collections::BTreeMap<String, Range> {
+     let mut written: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
+     let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new();
+     rules_held_clear(context);
+@@ -543,7 +700,19 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
+                     let got = match walked.get(&at) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                     if got.reads == reads && got.rules == rules && fields_walked_same(got, &context) { seen = Some(got.clone()); }
+                 }
++                if fresh && seen.is_none() {
++                    seen = fields_walked_before(before, at, &context, &reads, &rules, &mut *logged);
++                    if seen.is_some() {
++                        keeping.replayed = true;
++                        walked.insert(at, match match seen.as_ref() {
++                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
++                            None => None,
++                        } { Some(__nikaia_value) => __nikaia_value, None => continue });
++                    }
++                }
+                 if seen.is_none() {
++                    let mut log = bounds_log_empty();
++                    let logs = fresh && logged(&mut log, &vec![], PROOFS_LOG_START);
+                     let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, &params, body, &context, program, words, &mut *ask, &mut *passes);
+                     let mut fields_read: collections::BTreeMap<String, Range> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let proven = proven;
+                     let mut absent: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let proven = proven;
+@@ -556,6 +725,12 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
+                     }
+                     let made = FieldsWalked { fields_read, absent, reads, rules, fields: proven.fields.copy_owned(), fields_lost: proven.fields_lost.copy_owned(), questions: proven.questions.copy_owned() };
+                     if fresh { walked.insert(at, made.clone()); }
++                    if logs && logged(&mut log, &made.questions, PROOFS_LOG_TAKE) {
++                        let taken = bounds_log_taken(keeping, log);
++                        let mut kept = made.clone();
++                        kept.questions = vec![];
++                        keeping.fields.entry(at).or_insert(vec![]).push(FieldsMemo { walk: kept, log: taken });
++                    }
+                     seen = Some(made);
+                 }
+                 let last = match seen { Some(__nikaia_value) => __nikaia_value, None => continue };
+@@ -12132,7 +12307,9 @@ pub(crate) fn changed_by_frame(frame: &BoundsChanged, on: &Expr, args: &[Expr],
+     bounding_extend(out, &frame_at_call(frame, (path_of(on, words)).as_deref(), &frame_handed(args, words)));
+ }
+ 
+-pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving)) {
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[&BoundsMemos], keeping: &mut BoundsMemos, logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool) {
++    keeping.field_bounds = context.around.field_bounds.copy_owned();
+     let mut assumed: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
+     let mut bodies: Vec<&Spanned<Item>> = vec![];
+     #[allow(unused_mut)] let mut keys: Vec<String> = vec![];
+@@ -12325,7 +12502,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
+     let mut walked: collections::BTreeMap<String, ReturnsWalked> = collections::BTreeMap::new();
+     let mut measured: collections::BTreeMap<String, ReturnsMeasured> = collections::BTreeMap::new();
+     context.returns = bounding_returns_beside(&assumed, &handed);
+-    let mut collected = bounding_returns_round(context, &bodies, &keys, &assumed, program, words, &mut *ask, &mut *passes, &mut walked, &mut measured, true);
++    let mut collected = bounding_returns_round(context, &bodies, &keys, &assumed, program, words, &mut *ask, &mut *passes, before, keeping, &mut *logged, &mut walked, &mut measured, true);
+     loop {
+         let mut known = assumed.copy_owned();
+         for (name, found) in collected.iter() {
+@@ -12336,7 +12513,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
+             }
+         }
+         context.returns = bounding_returns_beside(&known, &handed);
+-        let mut again = bounding_returns_round(context, &bodies, &keys, &known, program, words, &mut *ask, &mut *passes, &mut walked, &mut measured, true);
++        let mut again = bounding_returns_round(context, &bodies, &keys, &known, program, words, &mut *ask, &mut *passes, before, keeping, &mut *logged, &mut walked, &mut measured, true);
+         let before = bounding_returns_ranged(&collected);
+         bounding_returns_narrowed(&collected, &mut again);
+         collected = again;
+@@ -12357,10 +12534,10 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
+     let mut fresh = true;
+     loop {
+         context.returns = bounding_returns_beside(&assumed, &handed);
+-        let found = bounding_returns_round(context, &bodies, &keys, &assumed, program, words, &mut *ask, &mut *passes, &mut walked, &mut measured, false);
++        let found = bounding_returns_round(context, &bodies, &keys, &assumed, program, words, &mut *ask, &mut *passes, before, keeping, &mut *logged, &mut walked, &mut measured, false);
+         let mut next = bounding_returns_kept(&assumed, &found, &mut dropped, fresh);
+         if !fresh && bounding_returns_same(&next, &assumed) {
+-            bounding_heights_through(context, &bodies, &keys, &heights, &mut next, &handed, program, words, &mut *ask, &mut *passes, &mut walked, &mut measured);
++            bounding_heights_through(context, &bodies, &keys, &heights, &mut next, &handed, program, words, &mut *ask, &mut *passes, before, keeping, &mut *logged, &mut walked, &mut measured);
+             bounding_returns_settle(context, bounding_returns_beside(&next, &handed));
+             return;
+         }
+@@ -12370,7 +12547,7 @@ pub(crate) fn bounds_returns(context: &mut BoundsContext, program: &Program, wor
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+-pub(crate) fn bounding_heights_through(context: &mut BoundsContext, bodies: &[&Spanned<Item>], keys: &[String], heights: &collections::BTreeMap<String, BoundsReturns>, settled: &mut collections::BTreeMap<String, BoundsReturns>, handed: &collections::BTreeMap<String, BoundsReturns>, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), walked: &mut collections::BTreeMap<String, ReturnsWalked>, measured: &mut collections::BTreeMap<String, ReturnsMeasured>) {
++pub(crate) fn bounding_heights_through(context: &mut BoundsContext, bodies: &[&Spanned<Item>], keys: &[String], heights: &collections::BTreeMap<String, BoundsReturns>, settled: &mut collections::BTreeMap<String, BoundsReturns>, handed: &collections::BTreeMap<String, BoundsReturns>, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[&BoundsMemos], keeping: &mut BoundsMemos, logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool, walked: &mut collections::BTreeMap<String, ReturnsWalked>, measured: &mut collections::BTreeMap<String, ReturnsMeasured>) {
+     loop {
+         let mut asked = settled.copy_owned();
+         let mut open_bodies: Vec<&Spanned<Item>> = vec![];
+@@ -12392,7 +12569,7 @@ pub(crate) fn bounding_heights_through(context: &mut BoundsContext, bodies: &[&S
+         }
+         if open_keys.is_empty() { return; }
+         context.returns = bounding_returns_beside(&asked, handed);
+-        let found = bounding_returns_round(context, &open_bodies, &open_keys, &asked, program, words, &mut *ask, &mut *passes, walked, measured, true);
++        let found = bounding_returns_round(context, &open_bodies, &open_keys, &asked, program, words, &mut *ask, &mut *passes, before, keeping, &mut *logged, walked, measured, true);
+         let mut more = false;
+         for key in open_keys.iter() {
+             let range = match match found.get(nikaia_std::index::as_text(&key)).and_then(|__nikaia_it| __nikaia_it.range.as_ref()) {
+@@ -12533,39 +12710,39 @@ pub(crate) fn bounding_returns_settle(context: &mut BoundsContext, found: collec
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+-pub(crate) struct ReturnsWalked {
+-    pub(crate) goals: ReturnsGoals,
+-    pub(crate) reads: collections::BTreeMap<String, BoundsReturns>,
+-    pub(crate) looked: collections::BTreeSet<String>,
+-    pub(crate) entries_asked: collections::BTreeSet<String>,
+-    pub(crate) returning: collections::BTreeMap<String, bool>,
+-    pub(crate) rules: Vec<BoundsRule>,
+-    pub(crate) returned: Option<collections::BTreeSet<i64>>,
+-    pub(crate) sized: collections::BTreeSet<i64>,
+-    pub(crate) range_each: Option<Range>,
+-    pub(crate) range_plain: Option<Range>,
+-    pub(crate) related: bool,
+-    pub(crate) at_least: collections::BTreeSet<i64>,
+-    pub(crate) within: collections::BTreeSet<i64>,
+-    pub(crate) under: collections::BTreeSet<i64>,
+-    pub(crate) scaled: collections::BTreeSet<i64>,
+-    pub(crate) at_most: collections::BTreeSet<i64>,
+-    pub(crate) tied: collections::BTreeSet<(i64, i64, i64)>,
++pub struct ReturnsWalked {
++    pub goals: ReturnsGoals,
++    pub reads: collections::BTreeMap<String, BoundsReturns>,
++    pub looked: collections::BTreeSet<String>,
++    pub entries_asked: collections::BTreeSet<String>,
++    pub returning: collections::BTreeMap<String, bool>,
++    pub rules: Vec<BoundsRule>,
++    pub returned: Option<collections::BTreeSet<i64>>,
++    pub sized: collections::BTreeSet<i64>,
++    pub range_each: Option<Range>,
++    pub range_plain: Option<Range>,
++    pub related: bool,
++    pub at_least: collections::BTreeSet<i64>,
++    pub within: collections::BTreeSet<i64>,
++    pub under: collections::BTreeSet<i64>,
++    pub scaled: collections::BTreeSet<i64>,
++    pub at_most: collections::BTreeSet<i64>,
++    pub tied: collections::BTreeSet<(i64, i64, i64)>,
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+-pub(crate) struct ReturnsGoals {
+-    pub(crate) each: bool,
+-    pub(crate) params: Vec<String>,
+-    pub(crate) scalars: Vec<String>,
+-    pub(crate) lens: Vec<String>,
+-    pub(crate) scaled_lens: Vec<String>,
+-    pub(crate) tops: Vec<String>,
+-    pub(crate) ties: Vec<(String, (i64, i64, i64))>,
+-    pub(crate) listing: bool,
+-    pub(crate) ranging: bool,
+-    pub(crate) field: String,
+-    pub(crate) scale: i64,
++pub struct ReturnsGoals {
++    pub each: bool,
++    pub params: Vec<String>,
++    pub scalars: Vec<String>,
++    pub lens: Vec<String>,
++    pub scaled_lens: Vec<String>,
++    pub tops: Vec<String>,
++    pub ties: Vec<(String, (i64, i64, i64))>,
++    pub listing: bool,
++    pub ranging: bool,
++    pub field: String,
++    pub scale: i64,
+ }
+ 
+ pub(crate) fn bounding_returns_goals<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, each: bool) -> ReturnsGoals { ReturnsGoals { each, params: walk.return_params.copy_owned(), scalars: walk.return_scalars.copy_owned(), lens: walk.return_lens.copy_owned(), scaled_lens: walk.return_scaled_lens.copy_owned(), tops: walk.return_tops.copy_owned(), ties: walk.return_ties.copy_owned(), listing: walk.return_each, ranging: walk.return_ranging, field: nikaia_std::block::Text::from(walk.return_field.to_string()), scale: walk.return_scale } }
+@@ -12573,22 +12750,22 @@ pub(crate) fn bounding_returns_goals<__S0: nikaia_std::hash::Seed, __S1: nikaia_
+ pub(crate) fn bounding_returns_goalless(goals: &ReturnsGoals) -> bool { !goals.each && !goals.listing && !goals.ranging && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match goals.params.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { name.is_empty() }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match goals.scalars.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { name.is_empty() }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match goals.lens.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { name.is_empty() }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match goals.scaled_lens.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { name.is_empty() }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match goals.tops.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |name| { name.is_empty() }) { __nikaia_found = false; break; } } __nikaia_found } } }) && goals.ties.is_empty() }
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+-pub(crate) struct ReturnsMeasured {
+-    pub(crate) lengths_asked: collections::BTreeMap<String, collections::BTreeSet<i64>>,
+-    pub(crate) alike_asked: collections::BTreeSet<String>,
+-    pub(crate) filled_asked: collections::BTreeSet<String>,
+-    pub(crate) listed: collections::BTreeSet<i64>,
+-    pub(crate) reads: collections::BTreeMap<String, BoundsReturns>,
+-    pub(crate) looked: collections::BTreeSet<String>,
+-    pub(crate) entries_asked: collections::BTreeSet<String>,
+-    pub(crate) returning: collections::BTreeMap<String, bool>,
+-    pub(crate) rules: Vec<BoundsRule>,
+-    pub(crate) lengths: collections::BTreeMap<String, collections::BTreeSet<i64>>,
+-    pub(crate) reaches: collections::BTreeMap<String, collections::BTreeSet<i64>>,
+-    pub(crate) alike: collections::BTreeSet<String>,
+-    pub(crate) filled: collections::BTreeSet<String>,
+-    pub(crate) fixed: collections::BTreeMap<String, i64>,
+-    pub(crate) guards: collections::BTreeSet<i64>,
++pub struct ReturnsMeasured {
++    pub lengths_asked: collections::BTreeMap<String, collections::BTreeSet<i64>>,
++    pub alike_asked: collections::BTreeSet<String>,
++    pub filled_asked: collections::BTreeSet<String>,
++    pub listed: collections::BTreeSet<i64>,
++    pub reads: collections::BTreeMap<String, BoundsReturns>,
++    pub looked: collections::BTreeSet<String>,
++    pub entries_asked: collections::BTreeSet<String>,
++    pub returning: collections::BTreeMap<String, bool>,
++    pub rules: Vec<BoundsRule>,
++    pub lengths: collections::BTreeMap<String, collections::BTreeSet<i64>>,
++    pub reaches: collections::BTreeMap<String, collections::BTreeSet<i64>>,
++    pub alike: collections::BTreeSet<String>,
++    pub filled: collections::BTreeSet<String>,
++    pub fixed: collections::BTreeMap<String, i64>,
++    pub guards: collections::BTreeSet<i64>,
+ }
+ 
+ #[inline(always)]
+@@ -12601,7 +12778,7 @@ pub(crate) fn bounding_returning_holds(returning: &collections::BTreeMap<String,
+ }
+ 
+ #[allow(clippy::too_many_arguments)]
+-pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], keys: &[String], assumed: &collections::BTreeMap<String, BoundsReturns>, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), walked: &mut collections::BTreeMap<String, ReturnsWalked>, measured: &mut collections::BTreeMap<String, ReturnsMeasured>, collecting: bool) -> collections::BTreeMap<String, BoundsReturns> {
++pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>], keys: &[String], assumed: &collections::BTreeMap<String, BoundsReturns>, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, passes: &mut impl ::core::ops::FnMut(&mut CheckProving), before: &[&BoundsMemos], keeping: &mut BoundsMemos, logged: &mut impl ::core::ops::FnMut(&mut ProofsLog, &[String], i64) -> bool, walked: &mut collections::BTreeMap<String, ReturnsWalked>, measured: &mut collections::BTreeMap<String, ReturnsMeasured>, collecting: bool) -> collections::BTreeMap<String, BoundsReturns> {
+     let mut found: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
+     rules_held_clear(context);
+     for at in 0..bodies.len() as i64 {
+@@ -12674,10 +12851,22 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
+                 let mut seen: Option<ReturnsWalked> = None;
+                 if fresh && walked.contains_key(nikaia_std::index::as_text(&key)) {
+                     let got = match walked.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+-                    if got.goals == goals && rules_reads_kept(&reads, &got.looked, &got.entries_asked) == got.reads && got.rules == rules && bounding_returning_holds(&got.returning, &context) { seen = Some(got.clone()); }
++                    if returns_walked_same(got, &goals, &context, &reads, &rules) { seen = Some(got.clone()); }
+                 }
+                 if bounding_returns_goalless(&goals) { seen = Some(ReturnsWalked { goals: goals.clone(), reads: reads.copy_owned(), looked: collections::BTreeSet::new(), entries_asked: collections::BTreeSet::new(), returning: collections::BTreeMap::new(), rules: rules.copy_owned(), returned: None, sized: collections::BTreeSet::new(), range_each: None, range_plain: None, related: false, at_least: collections::BTreeSet::new(), within: collections::BTreeSet::new(), under: collections::BTreeSet::new(), scaled: collections::BTreeSet::new(), at_most: collections::BTreeSet::new(), tied: collections::BTreeSet::new() }); }
++                if fresh && seen.is_none() {
++                    seen = returns_walked_before(before, &key, &goals, context, &reads, &rules, &mut *logged);
++                    if seen.is_some() {
++                        keeping.replayed = true;
++                        walked.insert(nikaia_std::block::Text::from(key.to_string()), match match seen.as_ref() {
++                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
++                            None => None,
++                        } { Some(__nikaia_value) => __nikaia_value, None => continue });
++                    }
++                }
+                 if seen.is_none() {
++                    let mut log = bounds_log_empty();
++                    let logs = fresh && logged(&mut log, &vec![], PROOFS_LOG_START);
+                     let proven = bounds_rounds_settled(&mut walk, &found_held, &found_reads, &found_checked, args, body, &context, program, words, &mut *ask, &mut *passes);
+                     context.questions.extend(proven.questions.iter().cloned());
+                     let returned = proven.returned.is_some();
+@@ -12718,6 +12907,10 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
+                         None => None,
+                     }, || collections::BTreeSet::new().into()) };
+                     if fresh { walked.insert(nikaia_std::block::Text::from(key.to_string()), made.clone()); }
++                    if logs && logged(&mut log, &proven.questions, PROOFS_LOG_TAKE) {
++                        let taken = bounds_log_taken(keeping, log);
++                        keeping.returns.entry(nikaia_std::block::Text::from(key.to_string())).or_insert(vec![]).push(ReturnsMemo { walk: made.clone(), log: taken });
++                    }
+                     seen = Some(made);
+                 }
+                 let last = match seen { Some(__nikaia_value) => __nikaia_value, None => continue };
+@@ -12784,9 +12977,21 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
+                     let mut kept: Option<ReturnsMeasured> = None;
+                     if fresh && measured.contains_key(nikaia_std::index::as_text(&key)) {
+                         let got = match measured.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+-                        if got.lengths_asked == wanted.lengths && got.alike_asked == wanted.alike && got.filled_asked == asked_filled && got.listed == wanted.listed && rules_reads_kept(&reads, &got.looked, &got.entries_asked) == got.reads && got.rules == rules && bounding_returning_holds(&got.returning, &context) { kept = Some(got.clone()); }
++                        if returns_measured_same(got, wanted, &asked_filled, &context, &reads, &rules) { kept = Some(got.clone()); }
++                    }
++                    if fresh && kept.is_none() {
++                        kept = returns_measured_before(before, &key, wanted, &asked_filled, &context, &reads, &rules, &mut *logged);
++                        if kept.is_some() {
++                            keeping.replayed = true;
++                            measured.insert(nikaia_std::block::Text::from(key.to_string()), match match kept.as_ref() {
++                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
++                                None => None,
++                            } { Some(__nikaia_value) => __nikaia_value, None => continue });
++                        }
+                     }
+                     if kept.is_none() {
++                        let mut log = bounds_log_empty();
++                        let logs = fresh && logged(&mut log, &vec![], PROOFS_LOG_START);
+                         let mut measuring = bounding_new::<nikaia_std::hash::Keyed, nikaia_std::hash::Keyed, nikaia_std::hash::Keyed>(args, body, bp_names(&nonnegative_locals(body, (context.handed).as_ref()), words), &context, program, words);
+                         measuring.return_wanted = wanted.lengths.copy_owned();
+                         measuring.return_wanted_alike = wanted.alike.copy_owned();
+@@ -12851,6 +13056,10 @@ pub(crate) fn bounding_returns_round(context: &mut BoundsContext, bodies: &[&Spa
+                         }
+                         made.reads = rules_reads_kept(&reads, &made.looked, &made.entries_asked);
+                         if fresh { measured.insert(nikaia_std::block::Text::from(key.to_string()), made.clone()); }
++                        if logs && logged(&mut log, &vec![], PROOFS_LOG_TAKE) {
++                            let taken = bounds_log_taken(keeping, log);
++                            keeping.measured.entry(nikaia_std::block::Text::from(key.to_string())).or_insert(vec![]).push(MeasuredMemo { walk: made.clone(), log: taken });
++                        }
+                         kept = Some(made);
+                     }
+                     let got = match kept { Some(__nikaia_value) => __nikaia_value, None => continue };
+diff --git a/crates/nikaia-compiler/src/lowered/package_plan.rs b/crates/nikaia-compiler/src/lowered/package_plan.rs
+index ba5b07fd2e..8a966498ee 100644
+--- a/crates/nikaia-compiler/src/lowered/package_plan.rs
++++ b/crates/nikaia-compiler/src/lowered/package_plan.rs
+@@ -244,7 +244,7 @@ pub fn bounds_package_wake(besides: &[&BoundsBeside], founds: &[Option<BoundsFou
+         if !reads.is_empty() {
+             let none: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
+             let nothing: collections::BTreeSet<String> = collections::BTreeSet::new();
+-            text = bounds_found_text(&BoundsFound { field_bounds: none, returning: nothing, returns: reads });
++            text = bounds_found_text(&BoundsFound { field_bounds: none, returning: nothing, returns: reads, memos: None });
+         }
+         if text != *unsafe { nikaia_std::proven::read(&walked_with, (at) as usize) } {
+             { let __nikaia_stored = text; unsafe { nikaia_std::proven::write(&mut *walked_with, (at) as usize, __nikaia_stored) }; }
+@@ -275,7 +275,7 @@ pub fn bounds_found_meet(old: &BoundsFound, new: &BoundsFound) -> BoundsFound {
+         };
+         returns.insert(nikaia_std::block::Text::from(name.to_string()), met);
+     }
+-    BoundsFound { field_bounds, returning, returns }
++    BoundsFound { field_bounds, returning, returns, memos: None }
+ }
+ 
+ pub(crate) fn bounds_range_met(old: &Range, new: &Range) -> Range {
+@@ -339,7 +339,7 @@ pub(crate) fn plan_found(keys: &[&'static str]) -> Option<BoundsFound> {
+         let key = *key;
+         returns.insert(nikaia_std::block::Text::from(key.to_string()), bf_returns_empty());
+     }
+-    Some(BoundsFound { field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), returns })
++    Some(BoundsFound { field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), returns, memos: None })
+ }
+ 
+ pub(crate) fn plan_offered(name: String, position: i64) -> DerivedFunction { DerivedFunction { name, key: 0, position, params: vec![], claims: vec![], sites: vec![], leaves: vec![], across: None } }
+diff --git a/crates/nikaia-compiler/src/lowered/proofs_answers.rs b/crates/nikaia-compiler/src/lowered/proofs_answers.rs
+index db7e3ac3ef..c5a43c8572 100644
+--- a/crates/nikaia-compiler/src/lowered/proofs_answers.rs
++++ b/crates/nikaia-compiler/src/lowered/proofs_answers.rs
+@@ -155,6 +155,34 @@ pub struct ProofsThread {
+     pub unrecorded: collections::BTreeMap<String, String>,
+     pub marked: Option<ProofsMark>,
+     pub counting: bool,
++    pub rows: collections::BTreeMap<String, ProofsRow>,
++    pub log: Vec<i64>,
++    pub log_at: i64,
++    pub logging: bool,
++    pub rows_new: Vec<ProofsLogged>,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct ProofsLogged {
++    pub written: String,
++    pub key: String,
++    pub entry: Option<ProofsEntry>,
++    pub trail: bool,
++    pub read: Option<ProofsAsked>,
++    pub missed: bool,
++}
++
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
++pub struct ProofsRow {
++    pub row: i64,
++    pub log_at: i64,
++}
++
++#[derive(Debug, Clone, PartialEq, Eq, Hash)]
++pub struct ProofsLog {
++    pub rows: Vec<ProofsLogged>,
++    pub asked: Vec<i64>,
++    pub kept: Vec<i64>,
+ }
+ 
+ #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+@@ -172,7 +200,7 @@ pub struct ProofsNormal {
+     pub key: String,
+ }
+ 
+-pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: collections::BTreeMap::new(), answered: collections::BTreeMap::new(), at: proofs_nowhere(), function: None, function_at: 0, trail: collections::BTreeMap::new(), missing: 0, normals: collections::BTreeMap::new(), unrecorded: collections::BTreeMap::new(), marked: None, counting: env::var(logic::SV_ASK_COUNT).is_some() } }
++pub fn proofs_thread() -> ProofsThread { ProofsThread { book: None, known: collections::BTreeMap::new(), answered: collections::BTreeMap::new(), at: proofs_nowhere(), function: None, function_at: 0, trail: collections::BTreeMap::new(), missing: 0, normals: collections::BTreeMap::new(), unrecorded: collections::BTreeMap::new(), marked: None, counting: env::var(logic::SV_ASK_COUNT).is_some(), rows: collections::BTreeMap::new(), log: vec![], log_at: 0, logging: false, rows_new: vec![] } }
+ 
+ pub(crate) fn proofs_here(t: &ProofsThread) -> (Option<String>, Option<i64>, Option<String>) {
+     let mut line: Option<i64> = None;
+@@ -405,6 +433,122 @@ pub(crate) fn proofs_nothing_held(t: &ProofsThread) -> bool {
+ pub(crate) fn proofs_trace_start(t: &mut ProofsThread) {
+     t.trail = collections::BTreeMap::new();
+     t.missing = 0;
++    t.rows = collections::BTreeMap::new();
++    t.log = vec![];
++    t.logging = false;
++    t.rows_new = vec![];
++}
++
++pub const PROOFS_LOG_START: i64 = 0;
++
++pub const PROOFS_LOG_TAKE: i64 = 1;
++
++pub const PROOFS_LOG_REPLAY: i64 = 2;
++
++pub fn proofs_logged(t: &mut ProofsThread, log: &mut ProofsLog, texts: &[String], how: i64) -> bool {
++    if how == PROOFS_LOG_START {
++        t.logging = t.book.is_some();
++        t.log = vec![];
++        t.log_at += 1;
++        return t.logging;
++    }
++    if how == PROOFS_LOG_TAKE { return proofs_log_take(t, log, texts); }
++    proofs_log_replay(t, &log)
++}
++
++pub(crate) fn proofs_log_take(t: &mut ProofsThread, log: &mut ProofsLog, texts: &[String]) -> bool {
++    if !t.logging { return false; }
++    t.logging = false;
++    log.kept = vec![];
++    for text in texts.iter() {
++        let held = match t.rows.get(nikaia_std::index::as_text(&text)) { Some(__nikaia_value) => __nikaia_value, None => return false };
++        if held.log_at != t.log_at { return false; }
++        log.kept.push(held.row);
++    }
++    log.asked = t.log.copy_owned();
++    log.rows = t.rows_new.copy_owned();
++    t.log = vec![];
++    t.rows_new = vec![];
++    true
++}
++
++pub(crate) fn proofs_log_replay(t: &mut ProofsThread, log: &ProofsLog) -> bool {
++    {
++        let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
++        for row in log.rows.iter() { if row.entry.is_none() { if proofs_book_holds(book, &row.key) { return false; } } else if !proofs_book_holds_entry(book, &row.key, match row.entry.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false }) { return false; } }
++    };
++    let mut missed: collections::BTreeSet<String> = collections::BTreeSet::new();
++    for row in log.rows.iter() {
++        if !row.trail { continue; }
++        t.trail.insert(nikaia_std::block::Text::from(row.written.to_string()), nikaia_std::block::Text::from(row.key.to_string()));
++        if row.read.is_some() {
++            t.known.insert(nikaia_std::block::Text::from(row.written.to_string()), ProofsKnown { key: nikaia_std::block::Text::from(row.key.to_string()), entry: match match row.entry.as_ref() {
++                Some(__nikaia_it) => Some(__nikaia_it.clone()),
++                None => None,
++            } { Some(__nikaia_value) => __nikaia_value, None => continue }, asked: match match row.read.as_ref() {
++                Some(__nikaia_it) => Some(__nikaia_it.clone()),
++                None => None,
++            } { Some(__nikaia_value) => __nikaia_value, None => continue } });
++        }
++        if row.missed { missed.insert(nikaia_std::block::Text::from(row.key.to_string())); }
++    }
++    t.missing += missed.len() as i64;
++    let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
++    book.missed.extend(missed);
++    true
++}
++
++pub(crate) fn proofs_log_question(t: &mut ProofsThread, written: String, missed: bool) {
++    let mut row: i64 = -1;
++    let again = t.rows.get(nikaia_std::index::as_text(&written));
++    if again.is_some() {
++        let held = match again { Some(__nikaia_value) => __nikaia_value, None => return };
++        if held.log_at == t.log_at { return; }
++        row = held.row;
++    }
++    if row < 0 {
++        let mut key = match t.trail.get(nikaia_std::index::as_text(&written)) {
++            Some(__nikaia_it) => Some(__nikaia_it.clone()),
++            None => None,
++        };
++        let trail = key.is_some();
++        if key.is_none() {
++            key = match t.normals.get(nikaia_std::index::as_text(&written)).map(|__nikaia_it| __nikaia_it.key.as_str()) {
++                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
++                None => None,
++            };
++        }
++        let book = match t.book.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
++        if key.is_none() {
++            key = match book.named.get(nikaia_std::index::as_text(&written)) {
++                Some(__nikaia_it) => Some(__nikaia_it.clone()),
++                None => None,
++            };
++        }
++        if key.is_none() {
++            key = match book.beneath.named.get(nikaia_std::index::as_text(&written)) {
++                Some(__nikaia_it) => Some(__nikaia_it.clone()),
++                None => None,
++            };
++        }
++        let named = match key { Some(__nikaia_value) => __nikaia_value, None => {
++            t.logging = false;
++            return;
++        } };
++        let entry = proofs_book_entry(book, &named);
++        let mut read: Option<ProofsAsked> = None;
++        let known = t.known.get(nikaia_std::index::as_text(&written));
++        if trail && !missed && known.is_some() && (match (&(known.as_ref().map(|__nikaia_it| &__nikaia_it.entry)), &(entry)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ({ let [__q, __p] = [__y0, __x0]; __p == __q }), (None, None) => true, _ => false }) }) {
++            read = match known.as_ref().map(|__nikaia_it| &__nikaia_it.asked) {
++                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
++                None => None,
++            };
++        }
++        row = t.rows.len() as i64;
++        t.rows_new.push(ProofsLogged { written: nikaia_std::block::Text::from(written.to_string()), key: named, entry, trail, read, missed });
++    }
++    t.log.push(row);
++    t.rows.insert(written, ProofsRow { row, log_at: t.log_at });
+ }
+ 
+ pub(crate) fn proofs_trace_of(t: &ProofsThread, texts: &[String]) -> Option<String> {
+@@ -500,6 +644,14 @@ pub(crate) async fn proofs_ask_as(t: &mut ProofsThread, arena: &logic::TermArena
+     }
+     let search = how == 1;
+     let written = proofs_written(arena, facts, goal);
++    if !walk || search || !t.logging { return proofs_ask_written(t, arena, facts, goal, written, walk, search).await; }
++    let missing = t.missing;
++    let asked = proofs_ask_written(t, arena, facts, goal, nikaia_std::block::Text::from(written.to_string()), walk, search).await;
++    ({ let __nikaia_arg2 = t.missing != missing; proofs_log_question(t, written, __nikaia_arg2) });
++    asked
++}
++
++pub(crate) async fn proofs_ask_written(t: &mut ProofsThread, arena: &logic::TermArena, facts: &[i64], goal: i64, written: String, walk: bool, search: bool) -> ProofsAsked {
+     if t.book.is_some() {
+         let known = proofs_known(t, &written, !walk);
+         if known.is_some() {
+@@ -1513,3 +1665,57 @@ pub fn proofs_book_len(book: &ProofsBook) -> i64 {
+     count
+ }
+ 
++pub(crate) fn log_row(text: &str, entry: Option<&ProofsEntry>, missed: bool) -> ProofsLogged {
++    ProofsLogged { written: nikaia_std::block::Text::from(text.to_string()), key: format!("key {}", text), entry: match entry {
++        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
++        None => None,
++    }, trail: true, read: if entry.is_none() { None } else { Some(ProofsAsked::Unknown) }, missed }
++}
++
++pub(crate) fn log_thread(texts: &[&'static str]) -> ProofsThread {
++    let mut book = proofs_book_empty();
++    for text in texts.iter() {
++        let text = *text;
++        book.entries.insert(format!("key {}", text), ProofsEntry::Unknown(String::from("s")));
++    }
++    let mut t = proofs_thread();
++    t.book = Some(book);
++    t
++}
++
++pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
++    let read = log_row("a", Some(&ProofsEntry::Unknown(String::from("s"))), false);
++    let left = log_row("b", None, true);
++    let mut log = ProofsLog { rows: vec![read, left.clone(), left], asked: vec![], kept: vec![] };
++    let mut same = log_thread(&vec!["a"]);
++    if !(proofs_logged(&mut same, &mut log, &vec![], PROOFS_LOG_REPLAY)) { nikaia_std::abort::assertion_failed("assert(proofs_logged(same, log, [], PROOFS_LOG_REPLAY))", None, &[]) };
++    if !(same.trail.len() == 2) { nikaia_std::abort::assertion_failed("assert(same.trail.len() == 2)", None, &[("same.trail.len()", (&&nikaia_std::abort::Operand(&(same.trail.len() as i64))).shown()), ]) };
++    if !(same.known.contains_key("a") && !same.known.contains_key("b")) { nikaia_std::abort::assertion_failed("assert(same.known.contains_key(\"a\") && !same.known.contains_key(\"b\"))", None, &[]) };
++    if !(same.missing == 1) { nikaia_std::abort::assertion_failed("assert(same.missing == 1)", None, &[("same.missing", (&&nikaia_std::abort::Operand(&(same.missing))).shown()), ]) };
++    if !(nikaia_std::index::or(match same.book.as_ref().map(|__nikaia_it| &__nikaia_it.missed) {
++        Some(__nikaia_it) => Some(__nikaia_it.contains("key b")),
++        None => None,
++    }, || false)) { nikaia_std::abort::assertion_failed("assert(same.book?.missed?.contains(\"key b\") ?? false)", None, &[]) };
++    let mut found = log_thread(&vec!["a", "b"]);
++    if !(!proofs_logged(&mut found, &mut log, &vec![], PROOFS_LOG_REPLAY)) { nikaia_std::abort::assertion_failed("assert(!proofs_logged(found, log, [], PROOFS_LOG_REPLAY))", None, &[]) };
++    if !(found.trail.is_empty() && found.missing == 0) { nikaia_std::abort::assertion_failed("assert(found.trail.is_empty() && found.missing == 0)", None, &[]) };
++    let mut lost = log_thread(&vec![]);
++    if !(!proofs_logged(&mut lost, &mut log, &vec![], PROOFS_LOG_REPLAY)) { nikaia_std::abort::assertion_failed("assert(!proofs_logged(lost, log, [], PROOFS_LOG_REPLAY))", None, &[]) };
++    let mut other = log_thread(&vec![]);
++    let mut book = proofs_book_empty();
++    book.entries.insert(String::from("key a"), ProofsEntry::Refuted(String::from("x = 1")));
++    other.book = Some(book);
++    if !(!proofs_logged(&mut other, &mut log, &vec![], PROOFS_LOG_REPLAY)) { nikaia_std::abort::assertion_failed("assert(!proofs_logged(other, log, [], PROOFS_LOG_REPLAY))", None, &[]) };
++    let mut none = proofs_thread();
++    if !(!proofs_logged(&mut none, &mut log, &vec![], PROOFS_LOG_START)) { nikaia_std::abort::assertion_failed("assert(!proofs_logged(none, log, [], PROOFS_LOG_START))", None, &[]) };
++    if !(!proofs_logged(&mut none, &mut log, &vec![], PROOFS_LOG_REPLAY)) { nikaia_std::abort::assertion_failed("assert(!proofs_logged(none, log, [], PROOFS_LOG_REPLAY))", None, &[]) };
++    Ok(())
++}
++
++
++/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
++pub(crate) fn proofs_answers_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
++    vec![
++        ("proofs_answers::a_walk_is_taken_from_its_log_only_while_the_book_answers_as_it_did", __nikaia_test_0),
++    ]
++}
+diff --git a/crates/nikaia-compiler/src/nikaia.proofs b/crates/nikaia-compiler/src/nikaia.proofs
+index f46eab5f19..ace7779993 100644
+--- a/crates/nikaia-compiler/src/nikaia.proofs
++++ b/crates/nikaia-compiler/src/nikaia.proofs
+@@ -25,6 +25,7 @@ trace !#G(yNk.DE~T2g)Adx`pSctU2RPIg)Rfd/D?j@#-
+ !(Lww=v/]pCuzW%J6t{L^VnW02#RRKDpT-T(Wv6A proved R(h4,h28,h47,c2:1:0:1,c1:1:3:1)
+ trace !(R%$Uet!i!BOTx`@-T3wHU=)Z3E%DnGl.s3v8f1
+ !([7Lc((%VQ]%nZAge3MlFQ/odqARSiiW{x7ge^? proved R(h8,h18,h28,c0:1:2:1,c1:1:3:1)
++!(c~!:iW1j=+4uOa{%7Bt`prH)X]E3).ZS{qEwQA unknown fourier-motzkin-3+sv-1
+ !(i+qSb^rY_3eq#!B~qFyZeq{6Y#1U5~uO?_O(8` proved S0[R(h0,h10,h14,c2:1:0:1,c1:1:3:1)|R(h1,h6,h15,c1:1:2:1,c3:1:0:1)]
+ !(k8:p?8J?)($W[)jT6PaL*uaz}B6GC/=(.QJ#h_ proved S0[R(h2,h4,c1:1:0:1)|R(h5)]
+ !(t~xCad^[*!HD0D(84_SFV*_aA9L%K9).W+b^9b proved R(h3,h10,c1:1:0:1)
+@@ -1377,9 +1378,7 @@ trace *sdcHD2#-nHA=*LmzXe[uJa{+j^x$JW_4O~uqI!S
+ *u_6oX:RoGUluQYNGC3$D?T8+H@LDlEP1oWkA*)X proved R(h10,h22,c1:1:0:1)
+ *umdGx=5jIY6JdpTv^NVRroY8Ipp!Vy87DEZhj?` refuted b7.80
+ *u}!bTUHOZC.I^y@DcvwB#YZ_j+lY@/?a{AmL[eR proved R(h14,h34,c1:1:0:1)
+-*vun%xBP$D*B3FO+i%sNln_KDMaVl(?)+XjOB4cJ proved R(h8,h20,c1:1:0:1)
+ trace *v{N9eS~+vPPWJI4Q==q^bgD8jI=0ny-b3`aHJ0Z
+-*v~3.Zpv@*~G@67w~0!mEocsJd`azYUGBUX7p]:7 proved R(h4,h20,c0:1:1:1)
+ *w1y-usS7o)}dMd^Bg$IFiUUsX4($*tQ7UVTEicc proved R(h15,h17,c0:1:1:1)
+ *wDE*L@Db}.g!2/Ei`hr~dNKfry]$FKAkXHf~HN{ refuted d0,0,0,0,1152921504606846976
+ *x$0gtlb+Rks_Txv}j4QBftwJ)iwNdUqF:nRG4si proved R(h4,h199,c1:1:0:1)
+@@ -3372,7 +3371,6 @@ trace 1ri!IG#x^46%2fk^+WL=F$u3^cL_wdxKv[b/(Nx@
+ 1uY5aDI/+]UFt+fbnElUNJ=?CA_tEk7k`~S~A[/p proved S0[R(h14)|R(h2,h15,c1:1:0:1)]
+ 1uc-v0LGI^m:Qyt3g?D#_m/N.uGGcXRc`oconv+! proved R(h1,h19,h22,h29,c3:1:2:1,c1:1:4:1,c0:1:5:1)
+ 1uc.7TQFtraq[Z={QFZ!fzid93Z[?zltkcr_C/wg proved R(h28,h39,c0:1:1:1)
+-1vFL8p=UGxTwM^#x3Yoap)AoB+:3E3pogP*8{Tny refuted d0,2,0,0,0
+ 1vFbSj*8zCMl?wM5VzZIDJEm?RZUMz6b:2uJNCka unknown fourier-motzkin-3+sv-1
+ 1v]3hDnUCc{5q-ILK+RKm5h2wdYc`V+HH^2jF6#] proved R(h15,h58,h64,c1:1:0:1,c2:1:3:1)
+ 1wRn2xWOKAF4Oi6!No(-e]$f*6_BZx[/NPU(^qpm proved R(h4,h26,c1:1:0:1)
+@@ -3687,7 +3685,6 @@ trace 2pP!_h^5j=hb[8ANM^}r_uh2a^trl{wtQ-@B12I?
+ trace 2pW/uhssAc6y=+@s:IO_bNr2!3irf38BhYaaTZHd
+ 2pW7o.dAEaAVISlL+0.ah{=I[t#p`nKp@9e:lTPU proved R(h0,h6,c0:1:1:1)
+ 2p]%vjWgDBVa-CR.8TkSiH$5=_/f?.-E2Ia1f+tQ proved R(h22,h23,c1:1:0:1)
+-2pnb{wS$EN5?V$27wEl#En9]vyB316}^7!(mbRBA proved R(h4,h6,c0:1:1:1)
+ 2psGIPvU?~I^m+h_/Xoe}/EKUHDq/Rl8DMtFd2Li refuted d0,2,3,1,0,0
+ 2q)/fY{90rC:}ic/gQPFj8xNx5(_.SJjsiXZO`}d unknown fourier-motzkin-3+sv-1
+ 2qDANAEnJAMYulOo:eZ!)9[`wyJ[Y]BTgn-@AA8$ proved R(h5,h27,h30,h31,c1:1:0:1,c4:1:2:1,c5:1:3:1)
+@@ -3770,7 +3767,6 @@ trace 2~x7k%dwQ~)#rh91WtBEF%Z5hVGfxm/Zhk!:uLOD
+ 3(Spjy:iwlZ+LcYcaL$NsCgg7xSjrAO}76]!rE!s proved S0[R(h7,h10,c1:1:0:1)|R(h2,h11,c0:1:1:1)]
+ 3([O}z?$ZQD`VD!=tPIN1crp2BPhbj~iuUf9O[@# proved R(h1,h34,c1:1:0:1)
+ 3(ad*@B9kxqQ{F/TXApdUvIHHJMW(T0xchMVASaL proved R(h0,h60,c1:1:0:1)
+-3(cc4K_cfISRw-TZ8Rpv2p(*bKAN2uQ1Yoel2$d- proved R(h19,h21,c0:1:1:1)
+ 3(gukQXk.^x[m?/6/K^x@8:c(b)Q9BkGLTtDo!`2 proved R(h6,h10,h13,c1:1:2:1,c0:1:3:1)
+ 3(xTi-ix-5eE[n8VcMwu0xdvbj3u!77~PcYf9*}l proved R(h14,h18,c0:1:1:1)
+ 3)*h]Qv~Fx4kkK#iTV#ZHHRTj6ngp69NW`PD@c}n proved R(h0,h4,h15,h21,h23,c2:1:0:1,c5:1:1:1,c6:1:4:1,c3:1:7:1)
+@@ -4509,7 +4505,6 @@ trace 5?tB4%9}(DylP92C5$!p*3.m`JogPHQsG5=cHB(d
+ 5@lh+e4OwB!D4R~BcyEy(V!j_36!yoA@7W+Q!ZbH proved R(h1,h8,c0:1:1:1)
+ 5@u.1%7g(R4h41Te(zppUr@r@-51?HM+)Efmek*B refuted d0,0,1,4611686018427387904
+ 5Afr9sI^0=%ii1q9}Q5(--Alx9VU13C}x2HQxw*f proved R(h20,h21,c1:1:0:1)
+-5A{f??TttV0eH7SXv_~(54rEElv%!f[=ctqGt))Q proved R(h8,h20,c1:1:0:1)
+ 5Bg-mEC1lqmIkWQKw}B6`QrCc/l=~aY29q.!FW=_ proved S0[R(h3,h12,c1:1:0:1)|R(h0,h13,c0:1:1:1)]
+ 5BtB`[cyz].+VZyYv4J5Ifa}4!et-g_XhG2N+PZ# proved S0[R(h5,h26,c1:1:0:1)|R(h0,h27,c0:1:1:1)]
+ trace 5C+8^5?OxgjIb=0UQ/Q5?Tb~n4dPu!K@3R`pr=7{
+@@ -5193,7 +5188,6 @@ trace 7FTG63025wko9BFh{l#:/K6HdU*PbNb/}Q4=]c/t
+ 7Gw}oBHoyD1Pq3ro_AsN1R4)mw=n9b@QEs[?Co*! proved R(h6,h44,c1:1:0:1)
+ 7H$emC:!NCn6t/(A+9x(cEP0:CkzRF41aqzPwH:G proved R(h1,h9,h10,c2:1:0:1,c3:1:1:1)
+ 7HD^c`$(P21viM}@nK)aKhN5hl@OcuH:Kd.*LeI5 refuted b3.0
+-7HWjK=7FHW*W6BrS+ahZk)E%_P8iJZ+7}6E[:{Ws proved R(h1,h20,c1:1:0:1)
+ 7H_OBZwk%ml4j^N~I~T=F^+.%%1g.@oYb*iL2B~W proved R(h4,h10,h13,c2:1:0:1,c3:1:1:1)
+ 7Hj^T++#3w02+j=`54Y2vn$tOp-@]}4+[_rMEFcU refuted b5.81
+ 7I*l+F0c`l)jksgBBB-y8FD=b*5a*)(sbR#n.j$f proved R(h3,h8,h21,h22,h26,c0:1:4:1,c3:1:5:1,c2:1:6:1,c1:1:7:1)
+@@ -7293,7 +7287,6 @@ trace @PK=FuiDBmRhOt^hSzU*_NHF@OEb.BQftMhZcEIw
+ @R2mh7^(ervMEHrlNpndTOijL5%G(sEP~uIJiYi$ proved R(h20,h37,c1:1:0:1)
+ trace @R=cwpijqYp7FBWXFr-I:6-U1zRUZ4sorlHsXC#d
+ @RIsp{]POs~O~HDcUs](=-MU8}Zx.91bB%%25/q( proved R(h11,h12,c1:1:0:1)
+-@R]}DnAunhPhVTm8KX-UJY.D0vS[}[Gkd9?Z.ue2 proved R(h4,h18,h20,c0:1:2:1,c1:1:3:1)
+ @Rdvl?1MFadY*yoobd@O__Cg?9lMzKl%GQzE(][+ proved S0[R(h8,h29,c1:1:0:1)|R(h31,h30,c0:1:1:1)]
+ @RfOB.hX2EMx^}Ooy!s0RQAH32Zyy]l~!AMHBLVC proved R(h35,h48,c0:1:1:1)
+ @RyOpWR#)WElYMgj.SiEW?jWC5x!}y[Ztn0Pkse1 proved R(h28,h44,c0:1:1:1)
+@@ -8284,7 +8277,6 @@ C@tzJSLkz:9^=?VolQcjGiXl5[}d%/Dl[(V/pgBU proved R(h4,h18,h20,c2:1:0:1,c1:1:3:1)
+ CA@.%Wv[I@J_W[=Mn?[2BquhF7%sF$K9yw+aZa@( proved R(h12,h44,c0:1:1:1)
+ trace CA@Bf?L5^g7mk#)VW4+h?E+B7XgA7J05PBFAo)[8
+ CAF=B[ib=goCzp2?Jms70ZJFtC$EP*_!Ek]~3b![ proved R(h12,h13,c1:1:0:1)
+-CAL7zni)XiDO=LmoLLQk/kwATx#Rbk6%=25=DJ0^ proved R(h7,h9,c0:1:1:1)
+ CAO6Q=R3m3!t!CwODZM`SR(IM_aKj@W}8lSfy$Pm proved R(h0,h3,h7,h11,h13,c2:1:0:1,c1:1:4:1,c5:1:6:1,c3:1:7:1)
+ CARugwIdA^L])oK.P.NQ)5#WNG$pj6h6T+*{qR2Z proved R(h7,h8,c1:1:0:1)
+ CA]/xJ}3.?v1MD`r#K7G=fWfcUxq/7J1u7slP39K refuted d0,0,0,0,0,0,-1
+@@ -8549,7 +8541,6 @@ D-}+]EXKWN3Van$b5)S9gt}Kr^D8ZU~f(}Il!g6. proved R(h2,h6,h8,c0:1:2:1,c1:1:3:1)
+ trace D.%+$M(1qUhKkHaYmH8R2.mn/g8u^O_Up?6Sp-t[
+ D.Bdp?b@wvGMCU9m{dz$gkK6p-{Oa8yY(3`H4030 proved R(h1,h6,h25,c0:1:1:1,c2:1:3:1)
+ D.PNeNzQ9f?6lxDV+pi_d4%Lv1:a18fPzUc_d}xV proved R(h8,h21,h29,c0:1:2:1,c1:1:3:1)
+-D.Yv(Au::!k`J0C%3Ie%2:ix6EhiXc0YAYZm~S)_ proved R(h4,h19,c0:1:1:1)
+ D.^~Z(~oqUk@Lu-5NHQz`oWE#B`..G=0Nw*~A[s8 unknown fourier-motzkin-3+sv-1
+ D.`{Hd8%jN![4:#I}eG_/Rfuc)Guvx09fX1jGs3C proved R(h44,h62,c1:1:0:1)
+ D.adxN%w.R_W}D4kZiYywkefv01+itSr23M)MW8T proved R(h6,h14,c0:1:1:1)
+@@ -9575,7 +9566,6 @@ G3CTa0gQ@MTP0g_U[rk82-putF(3#+3ELfO2]tkz unknown fourier-motzkin-3+sv-1
+ G3Zc)uaNz/qnMQ[BQV`hbHjwxqQmcSN6nreSR:(p proved R(h2,h6,h19,c0:1:2:1,c1:1:3:1)
+ trace G3mF6o}o35/G=%{6yKx%FoMdCrM!0M(F@1vBNEdy
+ G3sYl-#WIodv3_]K8!GL6jn(wZj$/MVioFr7c_$5 proved R(h0,h54,c0:1:1:1)
+-trace G3yB[8YSkNrX?9uI!~7N?C?/(K^lP~93oFe0=nfE
+ G4/LC5s6-_KzNOAT0SY~HxDJDkKSqzFy`G}}666J proved R(h10,h35,h43,c1:1:0:1,c3:1:2:1)
+ G4ZI?FKgZ$USoLs[)0Q+/j~`-kABtF*-GKql`aM} proved R(h2,h10,h12,c2:1:0:1,c1:1:3:1)
+ G4zU1k[OP@5(%bEB{%@~^!:QKokwdJ^!JU9dj0~V unknown fourier-motzkin-3+sv-1
+@@ -10272,7 +10262,6 @@ trace I@vnItV#$VDYkjX%i[~xm$.7OJ78w#]VzK)g13ML
+ IA2]:@NT#oe3!?xIVo($GIv!b_-QTp?vUqPJ8E5$ proved R(h1,h5,c0:1:1:1)
+ IA5HB{nGR]L]lPTF*4z^+eAbH6o8EsYItZ~{M}d+ refuted d0,0,0,0,0,0,0,45
+ IA@CF^HP`_8+4qE[tv/AHpDkK*(75(29JR967?Yp proved S0[R(h12)|R(h11,h13,c1:1:0:1)]
+-IAZ+1KKQ=e-K)tZiXb::Um?Cr?Banec73vnWMlPF proved R(h6,h17,h21,c0:1:2:1,c1:1:3:1)
+ IAvr+8enQpq?vn?Ur.JuP#$o~gcefF7%92j(x}O. proved R(h1,h6,c1:1:0:1)
+ IA{5agG8]#@`wB1oXNFFhU}F(TVjC:e1uvzyQz_R proved R(h3,h9,h25,c2:1:0:1,c3:1:1:1)
+ IBbDP(P@pVW36AZE$Sc9!`v0ugU=BImX63Jt_~$4 proved R(h3,h49,c1:1:0:1)
+@@ -11453,7 +11442,6 @@ Lg9(?Ri}MNk0vjD+!3R236xGYO/?iP?C-lYDcw-r proved R(h1,h38,c1:1:0:1)
+ Lgbq~WO*v@~8k32[mb5)BT4=j~4WpegDq6ezi{n[ refuted d0,0,0,0,4611686018427387904
+ Lgcsccyoi(a}9]+6MsS(E})o1JW:yP~r:^kL2D-d proved S1[R(h2,h18,c1:1:0:1)|R(h0,h19,c0:1:1:1)]
+ Lh*1%Y9`8Q{f2BqtxLA$v%Ku-o[?^u8G(p^-c)1B proved R(h0,h11,c1:1:0:1)
+-Lh5mUey9Av6m!dXq^SLi!m.x[Z[N]^PivESEhXm= refuted d0,2,0,0,0,0
+ Lhe~--ii$x?*SDZJYlG]-eq~L*oM:6?*?e)Ddak2 unknown fourier-motzkin-2+sv-1
+ LiAfxuczNaot~!Si%ebYMC!]XB1:cO3C5%D^z`4s proved R(h0,h7,h26,h34,h48,c2:1:0:1,c3:1:1:1,c6:1:4:1,c5:1:7:1)
+ LiEC$/VJ/g4vGeZ)C9*--{7OPsDG2rbg-M7aXg*H refuted ndef#0=0,def#1=0,v0=1,v1=1,v10=0,v11=0,v12=1,v13=0,v14=1,v15=1,v16=1,v17=1,v2=0,v3=1,v4=0,v5=1,v6=0,v7=0,v8=0,v9=2
+@@ -14498,7 +14486,6 @@ UP1h4OY(iUqLp[`i6ZIgDl2:mJ%X:B^b5wY6Rpg7 proved R(h35,h53,c0:1:1:1)
+ UPSMWaQD%*?P[:3A2m!#BS+OZefS0!AmIk[w6/Nv refuted d1,1,0,-1
+ UPT~HESoKL/ajGCGMZ]%h3z=.C@eQDG_u1^_D*UK proved R(h17,h21,c0:1:1:1)
+ UPp3^8f@9{Na.mbn=:kesgafm*jSs.eCL#a6lndl proved R(h0,h14,h43,c2:1:0:1,c3:1:1:1)
+-UPx16^FS8M}ZAVZZ0a6hbIF4/z2.3BEtr=$/?17= unknown fourier-motzkin-3+sv-1
+ UPz!G_B}ZcrPw~-91!Xh4:h)3/4}v.[+f]A}l}cB proved R(h1,h11,c1:1:0:1)
+ UQ7j(Xva2m-h?GpBo6#~K}-rGsb[()CGI@*p7)q! refuted d1,4611686018427387904,0,4611686018427387904,0,4611686018427387904,4611686018427387904,0,0
+ UQIO5Edm!q{p03w[NsLDIsOH~j2_+-aVVN$UH#Wc refuted d4611686018427387905,0,0
+@@ -17048,7 +17035,6 @@ trace ]}Qmm({=~FhUu!l@]fGF[1ZY7y{=Dw/UBwB9Z~AZ
+ ^!82JzR.6y{uS}1RZjcP+`wDTsnv*_!{3_9P=.-c proved R(h10,h16,c1:1:0:1)
+ ^!B8v0yzy3uzyqklx.%IEpY$7]ut*E[S!ZO?x*wh unknown fourier-motzkin-3+sv-1
+ ^!rj1I-pM9!1}h:W0#dFl*_TX.)hzb}i/0!7[1:! refuted b6.20
+-^#:hWZtDU3hi3b1dm6ad~cAXL3dxU*SwO@[u(ZIJ refuted d-2,0,0,0,0,-2
+ ^#U$e@_~)BPvp`jd$-+TGJo4h8ZK`7Au`o7}yk0D proved R(h0,h12,c0:1:1:1)
+ ^#ZqX}sA19q_cH5{D#yNl/C]mPOHoHpd5XE*4/dH proved R(h3,h8,h16,c0:1:2:1,c1:1:3:1)
+ ^#r$z*kLX`dYR~LK)GLV{qwJS^8Ic5xI`=2~)49I proved R(h1,h10,c1:1:0:1)
+@@ -18163,7 +18149,6 @@ aBMAq0E@pzXJG.zG6j6iU:-92QsON+xDav%j4GDs proved R(h15,h17,c0:1:1:1)
+ aBU4IDp(pCunGH*LD)Rk[!BMh_G9@AxKC87*Jv1E proved R(h0,h4,h7,c2:1:1:1,c3:1:0:1)
+ aBZ+Pm){]hipgDMNDec*yAu#wX2$`:5qNp]3^tdy proved R(h5,h13,c1:1:0:1)
+ aBup?5+8yo6}%@ZP!zpKi!F^T-Oj*IXKih}j`At4 proved R(h5,h7,h10,c2:1:0:1,c3:1:1:1)
+-trace aBz6.zcSlE+{Ll0O6^F]4E{%[n9]GSBD2zwsorX1
+ aC%!ne+^eonsIM-}{A)_jn+gFhCX76_c)%Oa7E0: proved R(h20,h21,c1:1:0:1)
+ aC(U=nm@u_~b.dIvq.YG7^/}*f1eKkgkOt=~ilT0 refuted b3.1
+ aC0]r7-Fxzdc*cD`M+1^5*y%dir?]5!)+fN%i_K8 refuted b4.0
+@@ -19682,7 +19667,6 @@ eg:~Yu01R$T5#g)h^+jCtFc2Sm9duP[C:pG7hGhs proved R(h3,h18,h24,c0:1:2:1,c1:1:3:1)
+ egIE}IC`Kf[eTefr4!yRlQ?nKqHLGGbQgdC(mk@R proved S0[R(h6,h21,c1:1:0:1)|R(h0,h3,h15,h20,h22,c0:1:1:1,c2:1:5:1,c6:1:4:1,c3:1:7:1)]
+ trace eg^60yL#y[2IMn]7jkrGYYya7X#1KFNL4s5(bh5m
+ egaNqsZeaf^ohh[a$$}Oj)F4I2YKu^{3HR=30kwd refuted b3.6
+-egeuE!N3j6`k7fAuJs+fqK165p{V75`Essj52F3L proved R(h6,h21,c0:1:1:1)
+ trace egtm[^8Oj!2-0I*pYyN68HfiaZKC063lzG_24zIH
+ egwIhlbbojSb]17`PeE@/wH^-`n}LtgmsZDp:9r9 proved R(h4,h10,c1:1:0:1)
+ eg{7!aOxp/Q8lU*i+H2o099/]su:c3I[H):C^}AJ proved S52[R(h17,h157,c1:1:0:1)|R(h16,h158,c0:1:1:1)]
+@@ -20716,6 +20700,7 @@ hfbp.2c6s6[1sS1gpYDu87Rz:q/K*M!4I~xpv3.c proved R(h0,h9,c1:1:0:1)
+ hg-R/qskT)d(0Qbz5/?MfMw@hn6FA2jREB86Wk`k proved R(h25,h32,c1:1:0:1)
+ trace hgK(-=Em{[ysENVZH(=(F`}sbn)}sp!1?ol[0UNl
+ hgNI/ZGURGrF/54x_Q9O*K8AoL/p!#~N}$SI%rLr proved R(h1,h8,h21,c0:1:2:1,c1:1:3:1)
++trace hgNby2=]h.fWlpZ!.LZj-(9C#/1Q~mJepSS.iOyh
+ hh%eh@-.ETn4[ELS_egU~n?=peU^qWwXv-$(k!K= proved R(h8,h12,c0:1:1:1)
+ hhT/MeKo$zpb9PEvTH!L4oI8Z+~*Y=s9ZjCV`VxX proved R(h0,h6,h7,h11,c1:1:3:1,c4:1:0:1,c2:1:5:1)
+ hi3_d+)0I]9rHA5hZzD#urecy=b2T{~?k:ao*5un proved R(h9)
+@@ -23109,7 +23094,6 @@ o{~]X]Pp/{}H7Wq!jTybP#A-t4v1*R+Tw%DYd5e% refuted b2.1
+ o})63n/d8==j+l`O-.yd`S:cQS8KdK*Ri%vo/75q refuted d-1,0,-2,0,0,0,0,0,-1,-2
+ o}=gKdr1si[B4R1dN/??Yut^(IL2!_4ap-z4FUU= proved S0[R(h10)|R(h9,h11,c1:1:0:1)]
+ o}DjQsm+f~)2knlB:48U}b7ltMfx4iDSZgId)4=M proved R(h1,h6,h9,c2:1:0:1,c3:1:1:1)
+-o}htJ1_W-L-%WWa-{~#LfS3~ceY!-U0my@Hko#qM proved R(h8,h10,c0:1:1:1)
+ o~*i%*Luh#FpC_D0vX7~+-E_RcUzR0K#L?f(8~X( proved R(h3,h4,c1:1:0:1)
+ o~9Nt4SGR+TKB.t0F:)UwdgC?Af:.Rv1)PA59sNA proved R(h0,h11,c1:1:0:1)
+ o~:3/yux!Jo~2T^Yn5~y*t3a]m?mNc90EsGqIAb0 refuted ndef#0=0,v0=1,v1=0,v2=0,v3=0,v4=1,v5=0,v6=1,v7=0,v8=0,v9=4611686018427387904
+@@ -25264,7 +25248,6 @@ vFGWgt!]%)UWU.Y=B%tP{/J6=8.eWvRb[DN.YTbw proved R(h9,h13,c0:1:1:1)
+ vFJUYgA_x6G(0T7ogvwy~xU#2Kyb8ElXZV=KfPW* proved R(h3,h6,c1:1:0:1)
+ trace vF_N[noV7mfjEgcL#vG?)#$`2re276k}1+pilzKj
+ vFqTyTuxFe/1_]r?:.qn39jXhZglGNUm6NIEJy+) proved R(h7,h16,c1:1:0:1)
+-vG0HlaLyyz.X5.~dIXVkKE-F9.)bc.7AEzk[A1WH unknown fourier-motzkin-2+sv-1
+ vGAeDQLP4M[`$IL(o-KEeemqI-?3on6NpPw?5:sh proved R(h10,h32,c1:1:0:1)
+ vGZ[yNWjt^hnbLt~pfnuo(ek{rLD03@TY11G?xjq proved R(h2,h63,c1:1:0:1)
+ vGeycnCJG6GmkMsn22OB1^EzIo_]e?HHHS}T6h!1 proved R(h3,h8,c1:1:0:1)
+@@ -26476,7 +26459,6 @@ yz]*9U)Hks).@Cmy{4LpAGMW-:Ak!nd0?^+YsmgQ proved R(h27,h41,c1:1:0:1)
+ yzc=_C*B2QzugL*E(T*7wOCmUyt]SKHd5EWgRX%[ proved R(h19,h29,c1:1:0:1)
+ y{1RO2navNPiZhcBXlD#?hz#HO/^3Zg}`w(n4eQ1 proved R(h3,h37,c1:1:0:1)
+ y{GQZCBr}8R]v~W.mE@L1BU]3S1zYzb[c-?3Z}A^ proved R(h13,h35,c1:1:0:1)
+-y{eH_0(erHatdf$%9c(lJO+@UrCdR[T4Vnq`$KHf proved R(h4,h17,h19,c0:1:2:1,c1:1:3:1)
+ y{h(mOp2)o?Cy!yVVb^D*IxZu0+/W`-hOa/ahn@J refuted d1,2,0,0
+ y{p?0iLA~Owwnbu)~%98BCIJDFNVW9ExwB*g6$li proved R(h5,h10,h23,h34,c3:1:2:1,c4:1:1:1,c5:1:0:1)
+ y}MY(V-?D:QO@O=:mn8s[T=0s2u.3cjfa9eY-D`f refuted d1,0,0,0,0,-4611686018427387905,0,0,0,0,0,0,0,0
+@@ -27018,7 +27000,6 @@ trace {^9R^IOjF=nS/=37i#^uNo#87:NaJg_rT.PTWM#W
+ {_6#ld1:4mkTKz@u9K#N.$I=z9Sh*#fWL:~5AuhO proved R(h1,h7,c1:1:0:1)
+ {_63u9]@=#Z=szuQcfBh9u:{?LL+rP`%UB]r4KsG refuted b3.0
+ {_TYIk#20HAE)Tu=w.EJqXd2QZP^*e31ZWw_pBKf proved R(h1,h8,h9,h31,c1:1:3:1,c2:1:4:1,c5:1:0:1)
+-{_v:nDs0v$v8BwG2A#ivEHO=JcI=38gJm0X~8Gk_ proved R(h5,h7,c0:1:1:1)
+ {_xgJjFuL=TuiDtGTTAErOq42h7#hA`(IYr6p+QA proved R(h5,h29,h32,h36,c0:1:3:1,c2:1:4:1,c5:1:1:1)
+ trace {`46geZiaSIWqYv~JA}yA1m:SpO(AF/Af~%uu.ch
+ {`NLHz~5z8nCGL2PR(sfg%w=2+fQ^5rJ+ZvuG05m proved S0[R(h9)|R(h8,h10,c1:1:0:1)]
+@@ -27033,7 +27014,6 @@ trace {aH`Dw/b/uyQGM^l)Q^2rxDp{4rYzBYN!-H2JFg=
+ {aO3RGHdg_!QDogE80x~%dKD-1yV]H{ZeTCz(P+7 proved R(h2,h4,h10,h14,h16,c2:1:0:1,c1:1:4:1,c5:1:6:1,c3:1:7:1)
+ {b!rWfE:6c7V+5QSG33J~-VTHaAm!4yLL9h=O}zL proved R(h2,h9,c1:1:0:1)
+ {bOE2q6oP?_lf9VA$lrTak/~Y`?$gy~y0[=9%zdf proved R(h1,h4,c0:1:1:1)
+-{b[IZH!YO)HeM{(:+}dG3}AnkU:~K0ebkwKNbtxS invariant bounds_walk.nika:ReturnsGoals/rules/proven/19a910af2e50afc546fa01ac22f21372a65d325ee3f68f3bbc5292f9b44240fb -
+ {br0+VNaF~r^}rrj$(DlxAq5h~T1JGZTpw[t2W4h refuted d0,0,0,0,0,-1
+ {c-k32S8Jpi`]Av:pT3oFVQ0y)[FU53Qwf$gIhGF proved R(h9,h29,c0:1:1:1)
+ {c8DOB{@e*pdpqRLo:!?=B4%@bHj1xeMoX}^oITW proved R(h1,h15,c1:1:0:1)
+diff --git a/crates/nikaia-compiler/src/package_plan.nika b/crates/nikaia-compiler/src/package_plan.nika
+index a05e25fbf0..a384437294 100644
+--- a/crates/nikaia-compiler/src/package_plan.nika
++++ b/crates/nikaia-compiler/src/package_plan.nika
+@@ -396,6 +396,7 @@ pub fn bounds_package_wake(
+ 				field_bounds: none,
+ 				returning: nothing,
+ 				returns: reads,
++				memos: null,
+ 			})
+ 		}
+ 		if text != walked_with[at] {
+@@ -432,7 +433,7 @@ pub fn bounds_found_meet(old: ref BoundsFound, new: ref BoundsFound) -> BoundsFo
+ 		}
+ 		returns.insert(name.clone(), met)
+ 	}
+-	BoundsFound { field_bounds, returning, returns }
++	BoundsFound { field_bounds, returning, returns, memos: null }
+ }
+ 
+ /// The meet of two intervals that hold; where they share no value (a
+@@ -516,6 +517,7 @@ fn plan_found(keys: Vec[String]) -> BoundsFound? {
+ 		field_bounds: collections::BTreeMap(),
+ 		returning: collections::BTreeSet(),
+ 		returns: returns,
++		memos: null,
+ 	}
+ }
+ 
+diff --git a/crates/nikaia-compiler/src/proofs_answers.nika b/crates/nikaia-compiler/src/proofs_answers.nika
+index f1e2db52b6..2144bd9aac 100644
+--- a/crates/nikaia-compiler/src/proofs_answers.nika
++++ b/crates/nikaia-compiler/src/proofs_answers.nika
+@@ -338,6 +338,48 @@ pub struct ProofsThread {
+ 	/// Whether `SV_ASK_COUNT` was set when the thread was made: read once,
+ 	/// since the environment is otherwise read for every question.
+ 	pub counting: bool,
++	/// **What each question of the walk with the book alone came to**, by
++	/// its text, since the walk's trace started (#4906), with the log it was
++	/// last put in: a question two bodies' walks ask is one row.
++	pub rows: collections::BTreeMap[String, ProofsRow],
++	/// The log being written, by its rows' numbers, and its own number;
++	/// whether one is. `rows_new` are the rows no log taken has handed over.
++	pub log: Vec[i64],
++	pub log_at: i64,
++	pub logging: bool,
++	pub rows_new: Vec[ProofsLogged],
++}
++
++/// **What a question asked with the book alone came to** (#4906): its text
++/// and key, the entry the book held for it, whether it stands in the walk's
++/// trail (the cheap tier's questions do not), what a read of the entry came
++/// to, and whether it was counted missing. With the same entry, or none
++/// still, the question comes to the same.
++pub struct ProofsLogged {
++	pub written: String,
++	pub key: String,
++	pub entry: ProofsEntry?,
++	pub trail: bool,
++	pub read: ProofsAsked?,
++	pub missed: bool,
++}
++
++/// A question's row, by its number since the trace started, and the number
++/// of the log it was last put in.
++pub struct ProofsRow {
++	pub row: i64,
++	pub log_at: i64,
++}
++
++/// **The questions one body's walk asked** (#4906), handed over as it is
++/// taken: `asked` each once and `kept` those it keeps
++/// (`BoundsProven.questions`), in order, both by their rows' numbers since
++/// the trace started, and `rows` the rows no log before handed over. To
++/// replay one, `rows` are all of its rows.
++pub struct ProofsLog {
++	pub rows: Vec[ProofsLogged],
++	pub asked: Vec[i64],
++	pub kept: Vec[i64],
+ }
+ 
+ /// **What a build's book has marked so far**: the keys asked, the
+@@ -371,6 +413,11 @@ pub fn proofs_thread() -> ProofsThread {
+ 		unrecorded: collections::BTreeMap(),
+ 		marked: null,
+ 		counting: env::var(logic::SV_ASK_COUNT) != null,
++		rows: collections::BTreeMap(),
++		log: [],
++		log_at: 0,
++		logging: false,
++		rows_new: [],
+ 	}
+ }
+ 
+@@ -697,6 +744,154 @@ fn proofs_nothing_held(t: ref ProofsThread) -> bool {
+ fn proofs_trace_start(mut t: ProofsThread) {
+ 	t.trail = collections::BTreeMap()
+ 	t.missing = 0
++	t.rows = collections::BTreeMap()
++	t.log = []
++	t.logging = false
++	t.rows_new = []
++}
++
++/// `how` of [`proofs_logged`]: a log starts, is taken, and is replayed.
++pub comptime PROOFS_LOG_START: i64 = 0
++pub comptime PROOFS_LOG_TAKE: i64 = 1
++pub comptime PROOFS_LOG_REPLAY: i64 = 2
++
++/// **The log of a body's walk with the book alone** (#4906), by `how`:
++/// `PROOFS_LOG_START` starts one; `PROOFS_LOG_TAKE` takes it into `log`,
++/// `texts` the questions the walk keeps; `PROOFS_LOG_REPLAY` does with the
++/// questions of `log` what the walk did ([`proofs_log_replay`]). False
++/// where there is no log to take or to replay.
++pub fn proofs_logged(
++	mut t: ProofsThread,
++	mut log: ProofsLog,
++	texts: ref Vec[String],
++	how: i64,
++) -> bool {
++	if how == PROOFS_LOG_START {
++		t.logging = t.book != null
++		t.log = []
++		t.log_at += 1
++		return t.logging
++	}
++	if how == PROOFS_LOG_TAKE {
++		return proofs_log_take(t, log, texts)
++	}
++	return proofs_log_replay(t, log)
++}
++
++/// The log written since it started, into `log`; false where none is, or
++/// where a question the walk keeps is not in it.
++fn proofs_log_take(mut t: ProofsThread, mut log: ProofsLog, texts: ref Vec[String]) -> bool {
++	if !t.logging {
++		return false
++	}
++	t.logging = false
++	log.kept = []
++	for text in texts {
++		let held = t.rows.get(text) ?? return false
++		if held.log_at != t.log_at {
++			return false
++		}
++		log.kept.push(held.row)
++	}
++	log.asked = t.log.clone()
++	log.rows = t.rows_new.clone()
++	t.log = []
++	t.rows_new = []
++	return true
++}
++
++/// **A walk done again from its log** (#4906): where the book holds the
++/// entry each of its questions was answered from, or none still, a walk of
++/// the same inputs asks the same questions and gets the same answers, so its
++/// questions go into the trail, the answers known and the count of the
++/// missing as it would put them, a key counted once. Else nothing is done
++/// and the body is walked. Never without a book.
++fn proofs_log_replay(mut t: ProofsThread, log: ref ProofsLog) -> bool {
++	{
++		let book = t.book ?? return false
++		for row in log.rows {
++			if row.entry == null {
++				if proofs_book_holds(book, row.key) {
++					return false
++				}
++			} else if !proofs_book_holds_entry(book, row.key, row.entry ?? return false) {
++				return false
++			}
++		}
++	}
++	let mut missed: collections::BTreeSet[String] = collections::BTreeSet()
++	for row in log.rows {
++		if !row.trail {
++			continue
++		}
++		t.trail.insert(row.written.clone(), row.key.clone())
++		if row.read != null {
++			t.known.insert(row.written.clone(), ProofsKnown {
++				key: row.key.clone(),
++				entry: row.entry?.clone() ?? continue,
++				asked: row.read?.clone() ?? continue,
++			})
++		}
++		if row.missed {
++			missed.insert(row.key.clone())
++		}
++	}
++	t.missing += missed.len()
++	let mut book = t.book ?? return true
++	book.missed.extend(missed)
++	return true
++}
++
++/// **The question written `written` goes into the log**, once a log;
++/// `missed` says it was counted missing. Read off what the thread now
++/// holds of it: its key stands in the trail, or, where the cheap tier
++/// decided it, beside its normal form or its name.
++fn proofs_log_question(mut t: ProofsThread, written: String, missed: bool) {
++	let mut row = -1
++	let again = t.rows.get(written)
++	if again != null {
++		let held = again ?? return
++		if held.log_at == t.log_at {
++			return
++		}
++		row = held.row
++	}
++	if row < 0 {
++		let mut key = t.trail.get(written)?.clone()
++		let trail = key != null
++		if key == null {
++			key = t.normals.get(written)?.key?.clone()
++		}
++		let book = t.book ?? return
++		if key == null {
++			key = book.named.get(written)?.clone()
++		}
++		if key == null {
++			key = book.beneath.named.get(written)?.clone()
++		}
++		let named = key ?? {
++			// A question whose key is not known cannot be replayed.
++			t.logging = false
++			return
++		}
++		let entry = proofs_book_entry(book, named)
++		let mut read: ProofsAsked? = null
++		let known = t.known.get(written)
++		if trail && !missed && known != null && known?.entry == entry {
++			read = known?.asked?.clone()
++		}
++		row = t.rows.len()
++		t.rows_new.push(ProofsLogged {
++			written: written.clone(),
++			key: named,
++			entry: entry,
++			trail: trail,
++			read: read,
++			missed: missed,
++		})
++	}
++	t.log.push(row)
++	t.rows.insert(written, ProofsRow { row: row, log_at: t.log_at })
+ }
+ 
+ /// **The trace of a walk that keeps `texts`** (D19 as amended on
+@@ -854,6 +1049,25 @@ fn proofs_ask_as(
+ 	}
+ 	let search = how == 1
+ 	let written = proofs_written(arena, facts, goal)
++	if !walk || search || !t.logging {
++		return proofs_ask_written(t, arena, facts, goal, written, walk, search)
++	}
++	let missing = t.missing
++	let asked = proofs_ask_written(t, arena, facts, goal, written.clone(), walk, search)
++	proofs_log_question(t, written, t.missing != missing)
++	return asked
++}
++
++/// [`proofs_ask_as`] of the question `written` says.
++fn proofs_ask_written(
++	mut t: ProofsThread,
++	arena: ref logic::TermArena,
++	facts: ref Vec[i64],
++	goal: i64,
++	written: String,
++	walk: bool,
++	search: bool,
++) -> ProofsAsked {
+ 	if t.book != null {
+ 		let known = proofs_known(t, written, !walk)
+ 		if known != null {
+@@ -2411,3 +2625,60 @@ pub fn proofs_book_len(book: ref ProofsBook) -> i64 {
+ 	}
+ 	return count
+ }
++
++/// A row of a log: `text`'s question.
++fn log_row(text: String, entry: ProofsEntry?, missed: bool) -> ProofsLogged {
++	return ProofsLogged {
++		written: text.clone(),
++		key: f"key {text}",
++		entry: entry?.clone(),
++		trail: true,
++		read: if entry == null { null } else { ProofsAsked::Unknown },
++		missed: missed,
++	}
++}
++
++/// A thread whose book holds `text`'s question as unknown, for each.
++fn log_thread(texts: Vec[String]) -> ProofsThread {
++	let mut book = proofs_book_empty()
++	for text in texts {
++		book.entries.insert(f"key {text}", ProofsEntry::Unknown("s"))
++	}
++	let mut t = proofs_thread()
++	t.book = book
++	return t
++}
++
++test "a walk is taken from its log only while the book answers as it did" {
++	let read = log_row("a", ProofsEntry::Unknown("s"), false)
++	let left = log_row("b", null, true)
++	let mut log = ProofsLog { rows: [read, left.clone(), left], asked: [], kept: [] }
++
++	// The same entries: what the walk asked stands in the trail, and the one
++	// left open is counted.
++	let mut same = log_thread(["a"])
++	assert(proofs_logged(same, log, [], PROOFS_LOG_REPLAY))
++	assert(same.trail.len() == 2)
++	assert(same.known.contains_key("a") && !same.known.contains_key("b"))
++	assert(same.missing == 1)
++	assert(same.book?.missed?.contains("key b") ?? false)
++
++	// An entry for the one left open, or none for the one read: walked.
++	let mut found = log_thread(["a", "b"])
++	assert(!proofs_logged(found, log, [], PROOFS_LOG_REPLAY))
++	assert(found.trail.is_empty() && found.missing == 0)
++	let mut lost = log_thread([])
++	assert(!proofs_logged(lost, log, [], PROOFS_LOG_REPLAY))
++
++	// Another entry under the same key: walked.
++	let mut other = log_thread([])
++	let mut book = proofs_book_empty()
++	book.entries.insert("key a", ProofsEntry::Refuted("x = 1"))
++	other.book = book
++	assert(!proofs_logged(other, log, [], PROOFS_LOG_REPLAY))
++
++	// Without a book nothing is logged and nothing taken.
++	let mut none = proofs_thread()
++	assert(!proofs_logged(none, log, [], PROOFS_LOG_START))
++	assert(!proofs_logged(none, log, [], PROOFS_LOG_REPLAY))
++}
+diff --git a/crates/nikaia/contracts/crate.contracts b/crates/nikaia/contracts/crate.contracts
+index fa8bc25e4b..d67c7929f6 100644
+--- a/crates/nikaia/contracts/crate.contracts
++++ b/crates/nikaia/contracts/crate.contracts
+@@ -297,7 +297,7 @@ pub = false
+ sync = true
+ touches = []
+ throws = []
+-signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger], hashed: ref bounds::Hashed, book_written: bool) -> compiler::BoundsFound"
++signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger], hashed: ref bounds::Hashed, book_written: bool, before: ref Vec[compiler::BoundsMemos]) -> compiler::BoundsFound"
+ 
+ # Hands the parse `lowered` the proof kept for `proved`, the same source read
+ # another time (the build's state, ADR-platform-layer-v1).
+diff --git a/crates/nikaia/src/bounds.rs b/crates/nikaia/src/bounds.rs
+index eeeb95c4b6..44bfc85f93 100644
+--- a/crates/nikaia/src/bounds.rs
++++ b/crates/nikaia/src/bounds.rs
+@@ -894,6 +894,7 @@ pub struct Across {
+ /// What a file's walks over fields and returns found
+ /// (`tools/bounds_proven.nika`'s `bounds_found`).
+ pub use nikaia_compiler::bounds_proven::BoundsFound as Found;
++use nikaia_compiler::bounds_walk::BoundsMemos as Memos;
+ 
+ /// **What `parsed`'s walks over fields and returns find** (ADR-prover-found-facts-v1
+ /// D4, #3840), with the questions kept in its book: worked out for every
+@@ -909,6 +910,7 @@ pub fn found(
+     ledgers: &[&crate::contracts::Ledger],
+     hashed: &Hashed,
+     book_written: bool,
++    before: &[Memos],
+ ) -> Found {
+     use nikaia_compiler::bounds_proven::{bounds_found_of_text, bounds_found_text};
+     let key = walk_key(parsed, facts, ledgers, Some(hashed)).map(|key| format!("found-{key}"));
+@@ -925,6 +927,7 @@ pub fn found(
+         alike_of(parsed, view.as_ref(), hashed),
+         facts,
+         ledgers,
++        before,
+     );
+     let text = format!("{}recorded\n{}", bounds_found_text(&out), walk_recorded());
+     if let Some(key) = key.as_deref() {
+@@ -943,7 +946,7 @@ pub(crate) fn found_walked(
+     facts: &crate::check::CheckFacts,
+     ledgers: &[&crate::contracts::Ledger],
+ ) -> Found {
+-    found_seen(parsed, beside, None, None, facts, ledgers)
++    found_seen(parsed, beside, None, None, facts, ledgers, &[])
+ }
+ 
+ /// [`found`]'s walks, handed of the package what `view` holds.
+@@ -954,6 +957,7 @@ fn found_seen(
+     alike: Option<(&Alike, i64)>,
+     facts: &crate::check::CheckFacts,
+     ledgers: &[&crate::contracts::Ledger],
++    before: &[Memos],
+ ) -> Found {
+     let across = across_seen(parsed, view);
+     let (shared, at) = alike_handed(alike);
+@@ -981,6 +985,8 @@ fn found_seen(
+             crate::proofs::in_function(function, at as usize, || crate::proofs::walked(texts, how))
+         },
+         &mut |pass| crate::proofs::walk_passed(parsed, pass),
++        before,
++        &mut |log, texts, how| crate::proofs::logged(log, texts, how),
+     )
+ }
+ 
+@@ -1612,6 +1618,7 @@ fn proven_run(
+         field_bounds: BTreeMap::new(),
+         returning: BTreeSet::new(),
+         returns: BTreeMap::new(),
++        memos: None,
+     };
+     let all = nikaia_compiler::bounds_proven::bounds_proven(
+         &parsed.program,
+diff --git a/crates/nikaia/src/lowered.rs b/crates/nikaia/src/lowered.rs
+index 563bea26a4..ee7ade035b 100644
+--- a/crates/nikaia/src/lowered.rs
++++ b/crates/nikaia/src/lowered.rs
+@@ -180,4 +180,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
+ /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
+ /// beside this index, and the index above this line. Compiled into the same
+ /// crate as the code it names, it is the compiler's identity for its caches.
+-pub const LOWERED_DIGEST: &str = "bd7777a2211587c32f2ee6e9974315bd8d9b9fdab8c6bb9f408bc3db9ce60039";
++pub const LOWERED_DIGEST: &str = "64305a0a277543d8cca62a1d883276efb46ae0fc8cc2eb6ea9dc2f68d6fbb1d1";
+diff --git a/crates/nikaia/src/lowered/panics.rs b/crates/nikaia/src/lowered/panics.rs
+index cb7d791e38..b252eba4d0 100644
+--- a/crates/nikaia/src/lowered/panics.rs
++++ b/crates/nikaia/src/lowered/panics.rs
+@@ -126,8 +126,9 @@ pub(crate) fn panics_prove_planned(package: &PanicsPackage<'_, '_, '_, '_, '_, '
+ 
+ pub(crate) fn panics_find(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, hashed: &bounds::Hashed, offered: &[Vec<compiler::DerivedFunction>], offers: &compiler::BoundsOffers, besides: &[&compiler::BoundsBeside], finding: &[i64], founds: &mut Vec<Option<compiler::BoundsFound>>) {
+     let walking = &package.walking;
+-    let first: Vec<(i64, compiler::BoundsFound)> = proofs::in_parallel(finding, |at| { (at, panics_found(package, hashed, at)) });
+-    for (at, one) in first { { let __nikaia_stored = Some(one); (founds)[nikaia_std::index::at(at)] = __nikaia_stored; } }
++    let mut memos: Vec<Vec<compiler::BoundsMemos>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { vec![] }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
++    let first: Vec<(i64, compiler::BoundsFound)> = proofs::in_parallel(finding, |at| { (at, panics_found(package, hashed, at, &vec![])) });
++    for (at, one) in first { { let __nikaia_stored = Some(panics_found_kept(one, &mut memos[nikaia_std::index::at(at)])); (founds)[nikaia_std::index::at(at)] = __nikaia_stored; } }
+     let mut walked_with: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { String::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+     let mut narrowed: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { 0i64 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+     loop {
+@@ -140,12 +141,12 @@ pub(crate) fn panics_find(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, h
+             let reads = compiler::bounds_package_reads(&said, besides, &founds, at);
+             bounds::set_across(*(&walking[nikaia_std::index::at(at)]), nikaia_std::block::handed_list(foreign), None, reads);
+         }
+-        let again: Vec<(i64, compiler::BoundsFound)> = proofs::in_parallel(&woken, |at| { (at, panics_found(package, hashed, at)) });
+-        for (at, one) in again.iter() {
+-            let at = *at;
++        let again: Vec<(i64, compiler::BoundsFound)> = proofs::in_parallel(&woken, |at| { (at, panics_found(package, hashed, at, (&memos[nikaia_std::index::at(at)]))) });
++        for (at, one) in again {
++            let bare = panics_found_kept(one, &mut memos[nikaia_std::index::at(at)]);
+             let met = match (&founds[nikaia_std::index::at(at)]) {
+-                None => one.clone(),
+-                Some(old) => compiler::bounds_found_meet(old, one),
++                None => bare,
++                Some(old) => compiler::bounds_found_meet(old, &bare),
+             };
+             { let __nikaia_stored = Some(met); (founds)[nikaia_std::index::at(at)] = __nikaia_stored; }
+         }
+@@ -162,6 +163,12 @@ pub(crate) fn panics_find(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, h
+     } } } }
+ }
+ 
++pub(crate) fn panics_found_kept(one: compiler::BoundsFound, memos: &mut Vec<compiler::BoundsMemos>) -> compiler::BoundsFound {
++    let bare = compiler::BoundsFound { field_bounds: one.field_bounds, returning: one.returning, returns: one.returns, memos: None };
++    memos.push(match one.memos { Some(__nikaia_value) => __nikaia_value, None => return bare });
++    bare
++}
++
+ pub(crate) fn panics_prove(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, hashed: &bounds::Hashed, offered: &[Vec<compiler::DerivedFunction>], besides: &[&compiler::BoundsBeside], plan: &compiler::BoundsPlan) -> collections::BTreeMap<i64, bounds::Proven> {
+     let walking = &package.walking;
+     let mut reports: Vec<Option<collections::BTreeMap<String, Vec<String>>>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walking.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { None }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+@@ -204,11 +211,11 @@ pub(crate) fn panics_published(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '
+ 
+ pub(crate) fn panics_ledgers<'r>(package: &'r PanicsPackage<'r, 'r, 'r, 'r, 'r, 'r, 'r>, published: &'r compiler::Ledger) -> Vec<&'r compiler::Ledger> { vec![published, package.own, package.library] }
+ 
+-pub(crate) fn panics_found(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, hashed: &bounds::Hashed, at: i64) -> compiler::BoundsFound {
++pub(crate) fn panics_found(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, hashed: &bounds::Hashed, at: i64, before: &[compiler::BoundsMemos]) -> compiler::BoundsFound {
+     let published = panics_published(package, at);
+     proofs::in_unit(at, || {
+-        let __keep_14968 = nikaia_std::tether::Keep::new();
+-        bounds::found(*(&package.walking[nikaia_std::index::at(at)]), &panics_beside(package, at), panics_summed(package, at, &__keep_14968), &panics_ledgers(package, &published), hashed, package.book_written)
++        let __keep_15806 = nikaia_std::tether::Keep::new();
++        bounds::found(*(&package.walking[nikaia_std::index::at(at)]), &panics_beside(package, at), panics_summed(package, at, &__keep_15806), &panics_ledgers(package, &published), hashed, package.book_written, before)
+     })
+ }
+ 
+@@ -216,8 +223,8 @@ pub(crate) fn panics_proved(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>,
+     let walked = *(&package.walking[nikaia_std::index::at(at)]);
+     let published = panics_published(package, at);
+     let proven = proofs::in_unit(at, || {
+-        let __keep_15594 = nikaia_std::tether::Keep::new();
+-        bounds::proven_for_lowering(walked, &panics_beside(package, at), panics_summed(package, at, &__keep_15594), &panics_ledgers(package, &published), hashed, package.book_written)
++        let __keep_16443 = nikaia_std::tether::Keep::new();
++        bounds::proven_for_lowering(walked, &panics_beside(package, at), panics_summed(package, at, &__keep_16443), &panics_ledgers(package, &published), hashed, package.book_written)
+     });
+     match panics_named(package.proved_as, at) {
+         None => { },
+diff --git a/crates/nikaia/src/panics.nika b/crates/nikaia/src/panics.nika
+index 77aa539740..213ea742eb 100644
+--- a/crates/nikaia/src/panics.nika
++++ b/crates/nikaia/src/panics.nika
+@@ -229,7 +229,9 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
+ 	let free = walking.iter().map(fn(unit) {
+ 		compiler::bounds_free_functions(unit.program, unit.interner)
+ 	}).collect()
+-	let sizes = walking.iter().map(fn(unit) { compiler::bounds_package_weight(unit.program) }).collect()
++	let sizes = walking.iter().map(fn(unit) {
++		compiler::bounds_package_weight(unit.program)
++	}).collect()
+ 	let tall = walking.iter().map(fn(unit) {
+ 		compiler::bounds_publishes_height(unit.program, unit.interner)
+ 	}).collect()
+@@ -267,12 +269,18 @@ fn panics_find(
+ 	mut founds: Vec[compiler::BoundsFound?],
+ ) {
+ 	let walking = package.walking
++	// **Each file's walks, round by round** (#4906): a round takes from them
++	// those that would come to the same. They end with the rounds: what is
++	// handed on holds none.
++	let mut memos: Vec[Vec[compiler::BoundsMemos]] = walking.iter().map(fn(_) {
++		[]
++	}).collect()
+ 	let first: Vec[(i64, compiler::BoundsFound)] = proofs::in_parallel(
+ 		finding,
+-		fn(at) { (at, panics_found(package, hashed, at)) },
++		fn(at) { (at, panics_found(package, hashed, at, [])) },
+ 	)
+ 	for (at, one) in first {
+-		founds[at] = one
++		founds[at] = panics_found_kept(one, memos[at])
+ 	}
+ 	// **One worklist over the files' found returns** (ADR-prover-graph-v1
+ 	// D3, #4043; `package_plan.nika`): a file whose reads of the other
+@@ -300,12 +308,13 @@ fn panics_find(
+ 		}
+ 		let again: Vec[(i64, compiler::BoundsFound)] = proofs::in_parallel(
+ 			woken,
+-			fn(at) { (at, panics_found(package, hashed, at)) },
++			fn(at) { (at, panics_found(package, hashed, at, memos[at])) },
+ 		)
+ 		for (at, one) in again {
++			let bare = panics_found_kept(one, memos[at])
+ 			let met = match founds[at] {
+-				null => one.clone(),
+-				old => compiler::bounds_found_meet(old, one),
++				null => bare,
++				old => compiler::bounds_found_meet(old, bare),
+ 			}
+ 			founds[at] = met
+ 		}
+@@ -318,6 +327,21 @@ fn panics_find(
+ 	}
+ }
+ 
++/// `one` without its walks, which go to `memos`, the file's of every round.
++fn panics_found_kept(
++	one: compiler::BoundsFound,
++	mut memos: Vec[compiler::BoundsMemos],
++) -> compiler::BoundsFound {
++	let bare = compiler::BoundsFound {
++		field_bounds: one.field_bounds,
++		returning: one.returning,
++		returns: one.returns,
++		memos: null,
++	}
++	memos.push(one.memos ?? return bare)
++	return bare
++}
++
+ /// **One worklist over the derived preconditions** (ADR-prover-graph-v1 D4,
+ /// #4043; `package_plan.nika`): every file is proved at once with each claim
+ /// of its candidates its callers' files may prove; a file whose standing
+@@ -394,11 +418,13 @@ fn panics_ledgers(
+ 	return [published, package.own, package.library]
+ }
+ 
+-/// What file `at`'s walks over fields and returns find.
++/// What file `at`'s walks over fields and returns find, `before` the walks
++/// of its earlier rounds.
+ fn panics_found(
+ 	package: ref PanicsPackage,
+ 	hashed: ref bounds::Hashed,
+ 	at: i64,
++	before: ref Vec[compiler::BoundsMemos],
+ ) -> compiler::BoundsFound {
+ 	let published = panics_published(package, at)
+ 	return proofs::in_unit(at, fn() {
+@@ -409,6 +435,7 @@ fn panics_found(
+ 			panics_ledgers(package, published),
+ 			hashed,
+ 			package.book_written,
++			before,
+ 		)
+ 	})
+ }
+diff --git a/crates/nikaia/src/proofs.rs b/crates/nikaia/src/proofs.rs
+index da1f3ceac8..6862bc3ba1 100644
+--- a/crates/nikaia/src/proofs.rs
++++ b/crates/nikaia/src/proofs.rs
+@@ -494,6 +494,11 @@ pub fn walked(texts: &[String], how: i64) -> bool {
+     THREAD.with(|t| answers::proofs_walked(&mut t.borrow_mut(), texts, how))
+ }
+ 
++/// The log of a bounds walk's questions (`proofs_logged`, #4906).
++pub fn logged(log: &mut answers::ProofsLog, texts: &[String], how: i64) -> bool {
++    THREAD.with(|t| answers::proofs_logged(&mut t.borrow_mut(), log, texts, how))
++}
++
+ /// Whether a build's book is open on this thread.
+ pub fn book_open() -> bool {
+     THREAD.with(|t| t.borrow().book.is_some())
