@@ -633,6 +633,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn copies_of_a_run_in(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, expr: &Expr, span: &Span) {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -660,12 +664,18 @@ impl CheckState {
             Expr::Binary { lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 self.copies_of_a_run_in(world, stmt, lhs, span);
-                self.copies_of_a_run_in(world, stmt, rhs, span);
+                break '__nikaia_again rhs;
             },
-            Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); self.copies_of_a_run_in(world, stmt, inner, span); },
-            Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); self.copies_of_a_run_in(world, stmt, inner, span); },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.copies_of_a_run_in(world, stmt, base, span); },
+            Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+            Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

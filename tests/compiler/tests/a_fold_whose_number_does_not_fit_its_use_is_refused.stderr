@@ -1,0 +1,19 @@
+error[NK1116]: `300` doesn't fit in a `u8`.
+  --> tests/a_fold_whose_number_does_not_fit_its_use_is_refused.nika:4:2
+   |
+ 4 | 	let xs = [300]
+   |  ^^^^^^^^^^^^^^
+   |
+   = note: A `u8` holds 0 to 255.
+   = note: The elements of `xs` are `u8`s because of how they are used.
+   = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: `256` doesn't fit in a `u8`.
+  --> tests/a_fold_whose_number_does_not_fit_its_use_is_refused.nika:7:2
+   |
+ 7 | 	let m: u8 = [1, 2].iter().fold(256, fn(a, b) { a + b })
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A `u8` holds 0 to 255.
+   = note: `256` is a `u8` because of how it is used.
+   = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+2 type errors

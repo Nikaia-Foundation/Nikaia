@@ -109,7 +109,10 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
         compiler::Callee::Own(ref name) => { call = Some(nikaia_std::block::Text::from(name.to_string())); },
         compiler::Callee::Library { ref key, .. } => { match *nikaia_std::index::get(&library.functions, key) {
             None => { },
-            Some(contract) => { errors = from_given(parsed, expr, contract, own, library, &mut given); },
+            Some(contract) => {
+                errors = from_given(parsed, expr, contract, own, library, &mut given);
+                if key == compiler::SUPERVISED { call = Some(nikaia_std::block::Text::from(key.to_string())); }
+            },
         }; },
         compiler::Callee::Opaque(ref name) => { match *name {
             None => { errors.push(nikaia_std::block::Text::from(UNNAMED_ERROR.to_string())); },
@@ -139,8 +142,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple12280| {
-                let (p, _) = __nikaia_tuple12280;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple12491| {
+                let (p, _) = __nikaia_tuple12491;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -203,8 +206,8 @@ pub(crate) fn sharing_moves(facts: Option<&compiler::CheckFacts>) -> compiler::S
 }
 
 pub fn sharing_outside_of(units: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger, crossings_are_possible: bool, facts: &[&compiler::CheckFacts]) -> collections::BTreeSet<String> {
-    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple16136| {
-        let (parsed, known) = __nikaia_tuple16136;
+    let mut files = units.iter().copied().zip(facts.iter().copied()).map(move |__nikaia_tuple16347| {
+        let (parsed, known) = __nikaia_tuple16347;
         let asked = compiler::Asked { names: &parsed.interner, own, library };
         compiler::sharing_slots(&parsed.program, &asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |ty| { parsed.written_ty(ty) }, crossings_are_possible, compiler::sharing_moves_of(known))
     }).collect::<Vec<_>>();

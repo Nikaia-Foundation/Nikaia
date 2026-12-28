@@ -121,6 +121,18 @@ pub(crate) fn library_error_path(name: &str, is_std: bool) -> String {
 }
 
 pub(crate) fn member_of(words: &winnow_grammar::InternerContext, declared: &collections::BTreeSet<String>, library: &Ledger, own: &Ledger, pattern: &MatchPattern) -> Option<String> {
+    match pattern {
+        MatchPattern::Or(alternatives) => {
+            let mut one: Option<String> = None;
+            for alternative in alternatives.iter() {
+                let named = match member_of(words, declared, library, own, alternative) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if nikaia_std::index::or(one.as_deref(), || std::convert::AsRef::<str>::as_ref(&named)) != named { return None; }
+                one = Some(named);
+            }
+            return one;
+        },
+        _ => { },
+    }
     let path = match match_path(pattern) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if path.len() == 1 {
         let bare = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }).to_string());

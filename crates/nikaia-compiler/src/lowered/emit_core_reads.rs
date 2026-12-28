@@ -218,8 +218,12 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_chain<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: &Expr, root: &str, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut at = at;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match at {
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_chain(world, walk, out, host, base, root, depth, flow, scope)?; },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 self.emit_core_hold_chain(world, walk, out, host, base, root, depth, flow, scope)?;
@@ -238,6 +242,12 @@ impl EmitState {
             _ => { },
         }
         Ok(())
+    } };
+            #[allow(unused_assignments)]
+            {
+                at = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -324,9 +334,15 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_indexed_call<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: &Expr, indexed: bool, cut: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut at = at;
+        let mut indexed = indexed;
+        let mut cut = cut;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: (&Expr, bool, bool) = '__nikaia_again: { return {
         match at {
-            Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); self.emit_core_hold_indexed_call(world, walk, out, host, base, true, cut || self.slices(index), depth, flow, scope)?; },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_indexed_call(world, walk, out, host, base, indexed, cut, depth, flow, scope)?; },
+            Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); break '__nikaia_again (base, true, cut || self.slices(index)); },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, indexed, cut); },
             _ => {
                 if !indexed || !emit_read_made_for_the_statement(at, cut) { return Ok(()); }
                 self.emit_core_hold_viewed_arguments(world, walk, out, host, at, depth, flow, scope)?;
@@ -340,6 +356,14 @@ impl EmitState {
             },
         }
         Ok(())
+    } };
+            #[allow(unused_assignments)]
+            {
+                at = __nikaia_next.0;
+                indexed = __nikaia_next.1;
+                cut = __nikaia_next.2;
+            }
+        }
     }
     pub(crate) fn emit_core_a_concatenation(&self, at: &Expr) -> bool {
         match at {
@@ -352,6 +376,11 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_hold_chain_base<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: &Expr, whole: i64, viewed: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut at = at;
+        let mut viewed = viewed;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
         match at {
             Expr::MethodCall { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -365,14 +394,14 @@ impl EmitState {
                     return Ok(());
                 }
                 let views = viewed || views_what_it_is_called_on(&name) || cuts_in_two(&name) || name == "first" || name == "last" || name == "get";
-                self.emit_core_hold_chain_base(world, walk, out, host, receiver, whole, views, depth, flow, scope)?;
+                break '__nikaia_again (receiver, views);
             },
             Expr::SafeMethod { receiver, method, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if self.facts.held_reaches.contains(&node_key(receiver)) { return Ok(()); }
                 let name = emit_text(world, method);
                 let views = viewed || views_what_it_is_called_on(&name) || cuts_in_two(&name) || name == "first" || name == "last" || name == "get";
-                self.emit_core_hold_chain_base(world, walk, out, host, receiver, whole, views, depth, flow, scope)?;
+                break '__nikaia_again (receiver, views);
             },
             Expr::Coalesce { value, .. } => {
                 let value = nikaia_std::boxed::open(value);
@@ -380,13 +409,20 @@ impl EmitState {
                 if viewed && node_key(at) != whole && self.emit_core_made_at_base(value) { self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)?; }
             },
             Expr::Field { base, .. } | Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); if viewed && node_key(base) != whole && self.emit_core_a_made_struct(world, base) { self.emit_core_hold_base(world, walk, out, host, base, depth, flow, scope)? } else { self.emit_core_hold_chain_base(world, walk, out, host, base, whole, viewed, depth, flow, scope)? }; },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_hold_chain_base(world, walk, out, host, base, whole, viewed, depth, flow, scope)?; },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again (base, viewed); },
             _ => {
                 if !viewed || node_key(at) == whole || !(emit_read_a_call(at) || self.emit_core_a_concatenation(at)) { return Ok(()); }
                 self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)?;
             },
         }
         Ok(())
+    } };
+            #[allow(unused_assignments)]
+            {
+                at = __nikaia_next.0;
+                viewed = __nikaia_next.1;
+            }
+        }
     }
     pub(crate) fn emit_core_a_made_struct(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, at: &Expr) -> bool {
         let receiver = match at {
@@ -406,11 +442,21 @@ impl EmitState {
         }
     }
     pub(crate) fn emit_core_made_at_base(&self, at: &Expr) -> bool {
+        let mut at = at;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match at {
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.emit_core_made_at_base(receiver) },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_made_at_base(base) },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_made_at_base(base) },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             _ => emit_read_a_call(at) || self.emit_core_a_concatenation(at),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                at = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -826,10 +872,14 @@ impl EmitState {
         Ok(())
     }
     pub(crate) fn emit_cut_has_an_owner(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr, scope: &EmitScope) -> bool {
+        let mut node = node;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         let name = match node {
             Expr::Index { base, .. } => {
                 let base = nikaia_std::boxed::open(base);
-                if self.facts.bytes_cuts.contains(&node_key(base)) { return self.emit_cut_has_an_owner(world, base, scope); }
+                if self.facts.bytes_cuts.contains(&node_key(base)) { return break '__nikaia_again base; }
                 match base {
                     Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
                     _ => return true,
@@ -850,6 +900,12 @@ impl EmitState {
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
         true
+    } };
+            #[allow(unused_assignments)]
+            {
+                node = __nikaia_next;
+            }
+        }
     }
     pub(crate) fn emit_read_joined_channel(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, branches: &[&Expr]) -> String {
         let joined = call_joined_throws(world.words, world.aliases, &self.own_contracts, world.library, branches);

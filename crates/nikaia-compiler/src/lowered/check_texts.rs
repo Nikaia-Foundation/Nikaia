@@ -177,8 +177,12 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn text_literal(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr, owned: bool) -> Option<Ty> {
+        let mut want = want;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match want {
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return self.text_literal(world, inner, value, owned); },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
             _ => { },
         }
         if method_word(world, value) == "to_string" {
@@ -291,6 +295,12 @@ impl CheckState {
             _ => { },
         }
         None
+    } };
+            #[allow(unused_assignments)]
+            {
+                want = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

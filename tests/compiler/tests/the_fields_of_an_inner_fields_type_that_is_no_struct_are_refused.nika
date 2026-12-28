@@ -1,0 +1,35 @@
+// `q.ty::fields` in a walk over the fields of a field's own type still needs a
+// struct (ADR-type-kinds-v1 D5, #5825): the inner field that is none is named,
+// not a field of the outer struct.
+struct Deep {
+	z: i64,
+}
+
+struct In {
+	b: Deep,
+	k: i64,
+}
+
+struct Out {
+	one: In,
+	x: i64,
+}
+
+fn show[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					for r in q.ty::fields {
+						println(r.name)
+					}
+				}
+			},
+			else => println("none"),
+		}
+	}
+}
+
+fn main() throws {
+	show(Out { one: In { b: Deep { z: 1 }, k: 2 }, x: 3 })
+}

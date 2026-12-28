@@ -443,10 +443,11 @@ impl CheckState {
     pub(crate) fn a_value_of_no_known_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) {
         let open = arith_a_number_literal(expr) || self.number_shaped(world, expr) || self.a_call_of_open_members(world, expr) || self.a_name_of_an_open_comptime(world, expr) || self.a_member_of_an_open_argument(world, expr) || self.a_coalesce_of_numbers(world, expr) || !self.open_numbers_in(world, expr).is_empty() || arith_a_named_call(world, expr, "asset");
         let said = arith_a_name(expr);
-        let structural = arith_a_bare_task(expr) || arith_structural(expr) || arith_a_named_call(world, expr, "panic") || self.a_standing_member(world, expr);
+        let structural = arith_a_bare_task(expr) || arith_structural(expr) || arith_a_named_call(world, expr, "panic");
         let per_call = self.a_drivers_row(world, expr) || self.through_a_package_unread(&world.here, world, expr) || self.refused_where_it_is_lowered(world, expr) || check_fn_is_open_call(self, world, expr) || check_core_typed_by_its_turn(self, world, expr);
         let of_an_unknown = self.a_member_of_an_unknown(world, expr);
-        if said || per_call || of_an_unknown {
+        let per_turn = self.a_standing_member(world, expr);
+        if said || per_call || per_turn || of_an_unknown {
             self.flow.unknown_said += 1;
             return;
         }
@@ -508,15 +509,25 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_member_of_another_turn(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.a_member_of_another_turn(world, receiver) },
-            Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.a_member_of_another_turn(world, receiver) },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.a_member_of_another_turn(world, base) },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+            Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::Variable(name, _) => {
                 let name = *name;
                 check_core_turn_of(self, world.words.resolve(name)).is_none()
             },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

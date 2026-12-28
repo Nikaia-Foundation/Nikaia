@@ -1,0 +1,10 @@
+error[NK1116]: `300` doesn't fit in a `u8`.
+  --> tests/a_number_inside_a_nested_tuple_that_does_not_fit_is_refused.nika:4:2
+   |
+ 4 | 	let ps = [((300, 2), 3)]
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A `u8` holds 0 to 255.
+   = note: `ps[…].0.0` is a `u8` because of how it is used.
+   = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+1 type error

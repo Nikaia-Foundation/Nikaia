@@ -11,9 +11,11 @@ impl CheckState {
         let named = fatal_named(handler, world.words);
         let mut passing: Vec<String> = vec![];
         for error in guarded.thrown.iter() { if (check_is_fatal(world.own, error) || check_is_fatal(world.library, error)) && !named.contains(nikaia_std::index::as_text(&error)) { passing.push(nikaia_std::block::Text::from(error.to_string())); } }
+        if guarded.unnamed_fatal { passing.push(String::from("?")); }
         if passing.is_empty() { return; }
         self.facts.fatal_passing.insert(at, passing.copy_owned());
         self.a_failure_leaves();
+        self.the_lambda_fails();
         if self.flow.guarded.is_some() {
             let held: Option<CheckGuarded> = match self.flow.guarded.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -21,12 +23,15 @@ impl CheckState {
             };
             let mut outer = nikaia_std::index::or(held, || CheckGuarded::nothing());
             outer.fallible = true;
-            outer.thrown.extend(passing.iter().cloned());
+            for error in passing.iter() { if error != "?" { outer.thrown.insert(nikaia_std::block::Text::from(error.to_string())); } }
+            outer.unnamed_fatal = outer.unnamed_fatal || guarded.unnamed_fatal;
             self.flow.guarded = Some(outer);
         }
         if self.flow.throwing || self.flow.caught { return; }
+        let promised = nikaia_std::index::or(self.handed_over.as_ref().map(|__nikaia_it| &__nikaia_it.promised).as_ref().map(|__nikaia_it| __nikaia_it.may_fail), || true);
+        if !promised { return; }
         let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        quoted.reserve_in(passing.iter().size_hint().0, nikaia_std::block::place::Block); for error in passing.iter() { quoted.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
+        quoted.reserve_in(passing.iter().size_hint().0, nikaia_std::block::place::Block); for error in passing.iter() { quoted.push_in(if error == "?" { String::from("an error of a supervisor's child") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }, nikaia_std::block::place::Block); }
         let list = nikaia_std::block::Text::from(quoted.join(", "));
         self.findings.push(check_refusal("NK2605", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 53 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because {} passes this `catch`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 99 + nikaia_std::block::room(__nikaia_f0), "{} is fatal: a `catch` takes it only in a `match` arm that names its type, and this handler does not.", __nikaia_f0)], Some(String::from("Add `throws` to the function, or name the type in a `match error` arm of the handler."))));
     }
@@ -39,6 +44,19 @@ impl CheckState {
         if self.flow.caught { return; }
         self.flow.failures = self.flow.failures.saturating_add(1);
         self.facts.failure_leaves.insert(self.flow.expression);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn the_lambda_fails(&mut self) {
+        if self.handed_over.is_none() { return; }
+        let mut handed = match match self.handed_over.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        if !handed.caught {
+            handed.fails = true;
+            self.handed_over = Some(handed);
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

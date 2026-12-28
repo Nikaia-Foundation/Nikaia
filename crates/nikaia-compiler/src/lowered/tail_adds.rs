@@ -85,7 +85,7 @@ pub(crate) fn tail_add_basic(ty: &Ty) -> bool { copies_plainly(ty) || is_whole_n
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_add_of(&self, judge: &TailJudge<'_, '_, '_, '_>, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) -> Option<TailAdd> {
+    pub(crate) fn tail_add_of(&self, judge: &TailJudge<'_, '_, '_, '_>, sum: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) -> Option<TailAdd> {
         let world = judge.world;
         let (added, call, site, before, times) = match sum {
             Expr::Binary { op, lhs, rhs, span, .. } => {
@@ -107,7 +107,7 @@ impl CheckState {
         let mut around = held.copy_owned();
         around.push(added);
         let one = match self.tail_answer_of(judge, call, names, &around, loops) { Some(__nikaia_value) => __nikaia_value, None => return None }; ::core::mem::drop(around);
-        Some(TailAdd { node: node_key(sum), call: one, site, before, times, added: tail_add_alike(world, judge.params, added) })
+        Some(TailAdd { node: node_key(sum), call: TailCall { leaves: false, ..one.clone() }, site, before, times, added: tail_add_alike(world, judge.params, added) })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

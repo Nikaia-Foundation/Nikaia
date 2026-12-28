@@ -8,6 +8,19 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1859] — 2026-12-28
+
+**A plain `catch` lets a fatal error pass wherever it stands, and a walk of untyped numbers takes its type from its use**
+- A plain `catch` over a method, a stored function or a `join` lets a fatal error pass; it went into the fallback. `supervisor::run` fails with `supervisor::Escalated` and the fatal errors its children throw, and `supervisor::Handed` is withdrawn (#5515, #5518, #5816).
+- `A | B` works in an arm of a `catch`, every error of `std` has `message()` and `full()`, code typed `throws` runs in a `par_iter` walk, and a view handed back may be read under a `catch` (#5516, #5517, #5438, #5002).
+- What a walk of untyped numbers comes to (`max`, `first`, `find`, `fold`, `extend`, `chain`, a lambda that hands back `null` too, tuples inside tuples) takes its type from its use (#5164, #5165, #5166, #5389, #5509, #5116, #5391, #5243, #5770).
+- A list that was given views out of a value keeps that value while the list is still read; it was the internal error NK1343 (#5717).
+- More functions that call themselves last run as a loop and need no stack: a call before a bare `return`, a changed receiver of a generic type, a struct, tuple or list literal handed on, closures, copies for a type or a `comptime` value (#4879).
+- A value of a rule read only in some arms of `match T::kind` is no longer warned of as unused (#5753).
+- In a loop over the fields of a field's own type, `q.default` and `q.name` are the inner field's, and a message names both loops; a default with a text or bool fallback has a type (#5825, #5826, #5827, #5883).
+- A lambda without parameter types, bound by `let` and pushed into a list of functions, is NK1245 at the `let`, which names the type to write; it was the internal error NK1343 (#5713).
+- The check of a lane's mark waits no longer than it must and runs its script from a kept build.
+
 ## [0.0.1858] — 2026-12-27
 
 **What a list hands out is typed as the view it is, and an element taken out of a list in a `mut` place is not read before it is given back**

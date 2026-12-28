@@ -5,11 +5,21 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn takes_away(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
-            Ty::Named { name, args, .. } => { if name == ARRAY && !args.is_empty() { return self.takes_away(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); } },
+            Ty::Named { name, args, .. } => { if name == ARRAY && !args.is_empty() { return break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) }; } },
             _ => { },
         }
         moves_away(ty) && !a_ledger_copies(ty, &vec![world.library]) && !self.a_dependency_copy(world, ty) && !self.a_package_copy(world, ty)
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -41,10 +51,20 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_dependency_copy(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
             Ty::Named { name, .. } => !self.structs.contains_key(nikaia_std::index::as_text(&name)) && !self.enums.contains_key(nikaia_std::index::as_text(&name)) && !world.parts_beside.contains_key(nikaia_std::index::as_text(&name)) && a_ledger_copies(ty, &vec![world.own]),
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.a_dependency_copy(world, inner) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -87,13 +107,25 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_view_of_what_does_not_copy(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
+        let mut found = found;
+        let mut want = want;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: (&Ty, &Ty) = '__nikaia_again: { return {
         match found {
             Ty::Named { name, args, view } => { let view = *view; view && self.is_a_view_of(world, name, args, want) },
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match want {
-                Ty::Nullable(wanted) => { let wanted = nikaia_std::boxed::open(wanted); self.a_view_of_what_does_not_copy(world, inner, wanted) },
+                Ty::Nullable(wanted) => { let wanted = nikaia_std::boxed::open(wanted); break '__nikaia_again (inner, wanted) },
                 _ => false,
             } },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                found = __nikaia_next.0;
+                want = __nikaia_next.1;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

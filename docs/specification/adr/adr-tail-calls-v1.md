@@ -130,7 +130,17 @@ In each form the call stays an ordinary call where
 * it stands inside a `catch`, or in a block that does something when it ends;
 * an argument lends a value this pass made, which would have to live on. A
   fallback behind a `??` whose left side is proved not `null` is never made and
-  does not count, as in D2's example.
+  does not count, as in D2's example;
+* the function stands under a settle point, or waits for its own tasks at its
+  end: the cleanups and the waiting come after the call;
+* it stands in a loop that settles each turn and hands on something made in that
+  turn, other than a plain number: the turn's end would come before its use;
+* a value of this pass is a `Seq` or a function value made by a call of the
+  program's own, or has a type the compiler cannot tell: it may hold one with
+  its own `Drop` or `Cleanup`, and nothing says that it does not.
+
+A call that stays one runs on the stack that grows
+([ADR-recursion-depth-v1](adr-recursion-depth-v1.md) D6).
 
 Memory that a pass owns and does not lend is freed when the pass ends, which is
 earlier than a call would free it.

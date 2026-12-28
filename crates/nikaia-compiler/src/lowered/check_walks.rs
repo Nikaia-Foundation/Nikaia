@@ -512,13 +512,13 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
                 None => None,
             }, unknown: false, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) });
         }
-    } ::core::mem::drop(receiver);
+    }
     let mut mentions: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(value, words, &mut mentions);
     for arg in args.iter() {
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
-    } ::core::mem::drop(args);
+    } ::core::mem::drop(receiver); ::core::mem::drop(args);
     CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: key })
 } };
         #[allow(unused_assignments)]

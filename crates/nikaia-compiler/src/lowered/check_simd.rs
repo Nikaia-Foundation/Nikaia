@@ -406,6 +406,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn lanes_counted(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -430,23 +434,33 @@ impl CheckState {
                     _ => None,
                 }
             },
-            Expr::Binary { lhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); self.lanes_counted(world, lhs) },
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.lanes_counted(world, receiver) },
+            Expr::Binary { lhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); break '__nikaia_again lhs },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
             _ => None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn lanes_at_most_resting(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, resting: &mut Vec<i64>) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); self.lanes_at_most_made(world, func, args, resting) },
             Expr::Binary { op, lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); if *op == BinaryOp::BitAnd { self.lanes_at_most_least(world, lhs, rhs, resting) } else { None } },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let name = world.words.resolve(method);
-                if name == "min" && args.len() == 1 { self.lanes_at_most_least(world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, resting) } else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 { self.lanes_at_most_resting(world, receiver, resting) } else { None }
+                if name == "min" && args.len() == 1 { self.lanes_at_most_least(world, receiver, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, resting) } else if (name == "lookup" || name == "lookup_or_zero") && args.len() == 1 { break '__nikaia_again receiver } else { None }
             },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.lanes_at_most_resting(world, base, resting) },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::ListLit { items, .. } => self.lanes_at_most_all(world, items, resting),
             Expr::Variable(name, _) => {
                 let name = *name;
@@ -459,6 +473,12 @@ impl CheckState {
                 local.lanes_at_most
             },
             _ => None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

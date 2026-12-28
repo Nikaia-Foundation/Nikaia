@@ -280,13 +280,6 @@ impl EmitState {
                 if member == "task::Crashed" { crashed = true; }
                 if member == "task::TimedOut" { timed_out = true; }
             }
-            let mut escalated = false;
-            let mut handed = false;
-            for member in members.iter() {
-                if member == "supervisor::Escalated" { escalated = true; }
-                if member == "supervisor::Handed" { handed = true; }
-            }
-            if escalated && handed { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = decl, __nikaia_f1 = name, __nikaia_f2 = params, __nikaia_f3 = name, __nikaia_f4 = params] 312 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "impl{} ::core::convert::From<nikaia_std::supervisor::Stopped> for {}{} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {}{} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)); }
             let mut io_failed = false;
             for member in members.iter() { if member == "io::IoError" { io_failed = true; } }
             if io_failed && timed_out { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = decl, __nikaia_f1 = name, __nikaia_f2 = params, __nikaia_f3 = name, __nikaia_f4 = params] 287 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "impl{} ::core::convert::From<nikaia_std::io::ReadFailed> for {}{} {{\n    fn from(error: nikaia_std::io::ReadFailed) -> {}{} {{\n        match error {{\n            nikaia_std::io::ReadFailed::Io(e) => e.into(),\n            nikaia_std::io::ReadFailed::TimedOut(e) => e.into(),\n        }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)); }
@@ -472,7 +465,7 @@ impl EmitState {
     }
     pub(crate) fn answers_a_trait(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool { throws_answers_a_trait(&self.own_contracts, world.library, key) }
     pub(crate) fn fails_in_the_box(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> bool {
-        if !self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
+        if !self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return key == SUPERVISED; }
         self.answers_a_trait(world, key) || self.error_channel(world, key, false, "", "", false) == "std::boxed::Box<dyn std::error::Error>"
     }
     pub(crate) fn error_channel(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, elided: bool, params: &str, static_params: &str, borrows: bool) -> String {

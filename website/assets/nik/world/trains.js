@@ -75,8 +75,8 @@ export function trains(THREE, make, group) {
   return {
     start() { for (const k in forms) forms[k].count = 0 },
     /** A car at a point of the track, turned with it; `s` is how far it has come, for the wheels. */
-    put(kind, p, turn, s, k = 1) {
-      place.makeRotationY(turn).scale(size.setScalar(SCALE * k)).setPosition(p.x, p.y, p.z); add(forms[kind], place)
+    put(kind, p, turn, s, k = 1, lean = 0) {
+      place.makeRotationY(turn).multiply(part.makeRotationZ(lean)).scale(size.setScalar(SCALE * k)).setPosition(p.x, p.y, p.z); add(forms[kind], place)
       const r = kind === 'loco' ? DRIVER : WHEEL, a = -s / SCALE / r
       for (const x of AXLES[kind]) add(forms.wheels, part.copy(place).multiply(spin.makeRotationZ(a).scale(size.setScalar(r / WHEEL)).scale(size.set(1, 1, WHEEL / r)).setPosition(x, r, 0)))
       if (kind === 'loco') add(forms.rods, part.copy(place).multiply(spin.makeTranslation(-Math.sin(a) * r * .55, r + Math.cos(a) * r * .55, 0)))

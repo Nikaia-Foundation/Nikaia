@@ -186,7 +186,7 @@ pub(crate) fn measures_of_comparison<__S0: nikaia_std::hash::Seed, __S1: nikaia_
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And && holds || *op == BinaryOp::Or && !holds {
                 measures_of_comparison(walk, lhs, holds, nikaia_std::block::Text::from(origin.to_string()), facts, context, program, words, out);
-                measures_of_comparison(walk, rhs, holds, origin, facts, context, program, words, out);
+                break '__nikaia_again (rhs, holds);
                 return;
             }
             let up = *op == BinaryOp::Lt || *op == BinaryOp::Le;

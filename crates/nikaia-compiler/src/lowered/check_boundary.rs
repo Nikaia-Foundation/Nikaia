@@ -170,12 +170,22 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn rooted_at(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+        let mut place = place;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match place {
             Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.rooted_at(world, base) },
-            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.rooted_at(world, base) },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if check_core_places_a_pointer(self, world, base).is_some() { None } else { self.rooted_at(world, base) } },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); if check_core_places_a_pointer(self, world, base).is_some() { None } else { break '__nikaia_again base } },
             _ => None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                place = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

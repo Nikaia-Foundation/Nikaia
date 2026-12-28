@@ -669,7 +669,7 @@ impl EmitState {
             let mut written = host.ty_named(walk, &owned)?;
             if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { written = String::from("&[u8]"); } else if arg.ty.is_view { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 1 + nikaia_std::block::room(__nikaia_f0), "&{}", __nikaia_f0); }
             values.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_value_name(world, rule, arg.name), __nikaia_f1 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1));
-        } ::core::mem::drop(taken);
+        }
         values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_value_name(world, rule, option.name), __nikaia_f1 = host.ty_named(walk, &option.ty)?] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1)); }
         Ok(values)
     }

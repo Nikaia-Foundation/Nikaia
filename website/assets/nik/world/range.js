@@ -206,20 +206,24 @@ export function range(THREE, { shared, sheets, data, small, inside, wood }) {
   const bows = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: .85, depthWrite: false })); bows.frustumCulled = false; scene.add(bows);
   const BANDS = [0xd23c32, 0xe88b2d, 0xf0cf3c, 0x4fae52, 0x3b82c8, 0x7a4fa8].map((c) => new THREE.Color(c));
   function mark(hill) {
-    const pos = [], col = [], index = [], to = new Map(), byFile = data.files.map((_, i) => hills.find((h) => h.index === i));
+    const pos = [], col = [], index = [], to = new Map(), by = new Map(), byFile = data.files.map((_, i) => hills.find((h) => h.index === i));
     if (hill) for (const t of hill.towers) for (let k = 0; k < t.calls.length; k += 2) {
       const h = byFile[t.calls[k]], q = h?.towers[t.calls[k + 1]]; if (!q || h === hill) continue; to.set(h, [...(to.get(h) ?? []), [t, q]]);
     }
-    // One rainbow to each mountain, the wider the more calls go there.
-    for (const [, calls] of to) {
+    // And who calls it, paler.
+    if (hill) for (const h of hills) if (h !== hill) for (const t of h.towers) for (let k = 0; k < t.calls.length; k += 2) if (t.calls[k] === hill.index) { const q = hill.towers[t.calls[k + 1]]; if (q) by.set(h, [...(by.get(h) ?? []), [t, q]]); }
+    // One rainbow to each mountain, the wider the more calls go there, and all
+    // the slimmer the more there are.
+    const slim = Math.min(1, (16 / (to.size + by.size)) ** .6);
+    for (const [calls, pale] of [...[...by.values()].map((c) => [c, .45]), ...[...to.values()].map((c) => [c, 0])]) {
       const [t, q] = calls[calls.length >> 1];
-      const dx = q.x - t.x, dz = q.z - t.z, d = Math.hypot(dx, dz), ux = -dz / d, uz = dx / d, up = 3 + d * .2, w = .05 * Math.min(6, calls.length ** .5), base = pos.length / 3, N = 36;
-      for (let i = 0; i <= N; i++) { const s = i / N, y = t.top + (q.top - t.top) * s + up * 4 * s * (1 - s); for (let b = 0; b < 6; b++) for (const e of [b, b + 1]) { const o = (e - 3) * w * 2; pos.push(t.x + dx * s + ux * o, y, t.z + dz * s + uz * o); col.push(BANDS[b].r, BANDS[b].g, BANDS[b].b); } }
+      const dx = q.x - t.x, dz = q.z - t.z, d = Math.hypot(dx, dz), ux = -dz / d, uz = dx / d, up = 3 + d * .2, w = .05 * Math.min(6, calls.length ** .5) * slim, base = pos.length / 3, N = 36;
+      for (let i = 0; i <= N; i++) { const s = i / N, y = t.top + (q.top - t.top) * s + up * 4 * s * (1 - s); for (let b = 0; b < 6; b++) for (const e of [b, b + 1]) { const o = (e - 3) * w * 2; pos.push(t.x + dx * s + ux * o, y, t.z + dz * s + uz * o); col.push(BANDS[b].r + (1 - BANDS[b].r) * pale, BANDS[b].g + (1 - BANDS[b].g) * pale, BANDS[b].b + (1 - BANDS[b].b) * pale); } }
       for (let i = 0; i < N; i++) for (let b = 0; b < 6; b++) { const p = base + i * 12 + b * 2; index.push(p, p + 1, p + 12, p + 1, p + 13, p + 12); }
     }
     bows.geometry.dispose(); bows.geometry = new THREE.BufferGeometry(); bows.visible = pos.length > 0;
     bows.geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3)); bows.geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(col), 3)); bows.geometry.setIndex(index);
-    return to.size;
+    return { calls: to.size, by: by.size };
   }
   mark(null);
 
