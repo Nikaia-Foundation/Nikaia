@@ -16,7 +16,7 @@ function whole(v) {
 const zero = (v) => { if (v == 0) throw new Error("division by zero"); return v; };
 // A character is compared by its place in Unicode.
 const rank = (v) => typeof v === "string" ? v.codePointAt(0) : v;
-const OPERATORS = {
+export const OPERATORS = {
   "+": (a, b) => whole(a + b), "-": (a, b) => whole(a - b), "*": (a, b) => whole(a * b), "%": (a, b) => whole(a % zero(b)),
   "/": (a, b) => whole(big(a) ? a / zero(b) : Math.trunc(a / zero(b))),
   "<": (a, b) => rank(a) < rank(b), "<=": (a, b) => rank(a) <= rank(b), ">": (a, b) => rank(a) > rank(b), ">=": (a, b) => rank(a) >= rank(b),
