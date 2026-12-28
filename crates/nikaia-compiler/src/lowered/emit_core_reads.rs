@@ -655,6 +655,7 @@ impl EmitState {
             inner.push(&emit_async_settle(&walk));
             self.emit_call_leaves(&walk, &mut inner, host, scope, opened, 1);
         }
+        self.emit_call_sure_code(&mut inner, node_key(receiver), opened);
         let lets: EmitOut = nikaia_std::index::or(match walk.hoisted_lets.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,

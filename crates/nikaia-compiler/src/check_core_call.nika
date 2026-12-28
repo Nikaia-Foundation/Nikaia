@@ -450,6 +450,7 @@ fn check_core_call_kept[H: CheckHost](
 	// lambda around it pauses too, as it does around a named call.
 	state.a_call_that_may_pause(name, !is_sync, false, span)
 	if fails && !sure {
+		state.code_typed_throws_is_called(id_of(func) as i64)
 		state.a_failure_leaves()
 		state.the_lambda_fails()
 	}
@@ -1297,6 +1298,7 @@ fn check_core_call_unresolved[H: CheckHost](
 					state.facts.sure_calls.insert(id_of(func) as i64)
 				} else if can_throw {
 					state.facts.run_code_fails.insert(id_of(func) as i64)
+					state.code_typed_throws_is_called(id_of(func) as i64)
 					state.a_failure_leaves()
 				}
 				if can_throw && world.own.code_throws.contains_key(key) {
