@@ -1,7 +1,8 @@
 // crates/nikaia-compiler/src/emit_grammar.nika
 //
 // **The grammars the emitter writes**, moved from `emit/mod.rs` (ADR-294,
-// #125, #558, E10-1): `grammar! { .. }` for a grammar and, after it, its copy
+// #125, #558, E10-1): a grammar in the parser backend's notation, expanded to
+// its Rust in place (`emit_expand.nika`), and, after it, its copy
 // over bytes (ADR-grammar-input-v1 D1), the options of a `par_fold` entry (ADR-372 D6), and
 // each rule with its alternatives and actions. A pattern and a type are
 // written by the host; an action is a block of Nikaia.
@@ -532,12 +533,13 @@ impl EmitState {
 		mut out: EmitOut,
 		host: ref H,
 		def: ref GrammarDef,
+		at: i64,
 	) sync throws {
 		let name = emit_text(world, def.name)
-		self.emit_grammar_over(world, walk, out, host, def, name, false)
+		self.emit_grammar_over(world, walk, out, host, def, name, false, at)
 		if self.facts.bytes_grammars.contains(name) {
 			let lowered = emit_bytes_grammar(name)
-			self.emit_grammar_over(world, walk, out, host, def, lowered, true)
+			self.emit_grammar_over(world, walk, out, host, def, lowered, true, at)
 		}
 		for rule in def.rules {
 			if rule.is_entry {
@@ -790,13 +792,13 @@ impl EmitState {
 		def: ref GrammarDef,
 		name: ref String,
 		bytes: bool,
+		at: i64,
 	) sync throws {
 		// A grammar with readers is written in a module of its own (`emit_grammar`).
 		if !bytes && emit_stream_readers(def, self.offered_to_rust).len() > 0 {
-			out.push(f"#[doc(hidden)]\n#[allow(non_snake_case)]\nmod {emit_stream_grammar_module(name)} {{ use super::*; grammar! {{\n")
-		} else {
-			out.push("grammar! {\n")
+			out.push(f"#[doc(hidden)]\n#[allow(non_snake_case)]\nmod {emit_stream_grammar_module(name)} {{ use super::*;\n")
 		}
+		let opened = out.mark()
 		out.push(f"    grammar {name} {{\n")
 		if bytes {
 			out.push("        input bytes;\n")
@@ -811,7 +813,7 @@ impl EmitState {
 		}
 		walk.grammar_bytes = bytes
 		walk.grammar_name = emit_text(world, def.name)
-		self.emit_grammar_body(world, walk, out, host, def, name, bytes)
+		self.emit_grammar_body(world, walk, out, host, def, name, bytes, opened, at)
 		walk.grammar_bytes = false
 	}
 
@@ -824,6 +826,8 @@ impl EmitState {
 		def: ref GrammarDef,
 		name: ref String,
 		bytes: bool,
+		opened: i64,
+		block_at: i64,
 	) sync throws {
 		let mut types: collections::BTreeMap[String, String] = collections::BTreeMap()
 		for rule in def.rules {
@@ -927,9 +931,11 @@ impl EmitState {
 				emitters.push(name)
 			}
 		}
+		let mut rules: Vec[EmitRuleText] = []
 		for rule in def.rules {
 			out.push("\n")
 			let st = out.mark()
+			walk.grammar_actions = []
 			let renamed = if (lines || runs) && own_ws && emit_text(
 				world,
 				rule.name,
@@ -952,9 +958,15 @@ impl EmitState {
 				emitters,
 				grammar_name,
 			)
-			if !bytes {
-				out.record(rule.span, st)
-			}
+			rules.push(EmitRuleText {
+				name: if renamed.is_empty() { emit_text(world, rule.name) } else {
+					renamed.clone()
+				},
+				start: st,
+				end: out.mark(),
+				span: rule.span,
+				actions: walk.grammar_actions.clone(),
+			})
 		}
 		// **`list(item, sep)` is a rule the backend is given** (Part II 10.8,
 		// issue #165 closed at 0.0.249): the backend has no such element and
@@ -1077,10 +1089,13 @@ impl EmitState {
 			out.push(f"        extern rule __nikaia_scan_{i}{taken} -> ();\n")
 		}
 		out.push("    }\n")
+		// **The block is expanded here** (#3925, `expand_grammar`): what is
+		// written from now on is Rust of its own beside the grammar.
+		out.expand_grammar(opened, rules, bytes, block_at)
 		if !bytes && emit_stream_readers(def, self.offered_to_rust).len() > 0 {
-			out.push("} }\n")
+			out.push("\n}\n")
 		} else {
-			out.push("}\n")
+			out.push("\n")
 		}
 		out.push(member_types)
 		if lines {
@@ -1281,6 +1296,7 @@ impl EmitState {
 					out.push(f"          {separator}")
 					self.emit_pattern(world, walk, out, host, alt.pattern)
 					out.push("\n            -> ")
+					let action_at = out.mark()
 					// In a text grammar the backend has no `bytes(p)`: it is
 					// `text(p)` there, and the action sees its bytes (ADR-grammar-input-v1
 					// D4).
@@ -1457,6 +1473,7 @@ impl EmitState {
 							out.push("; ::nikaia_std::either_text::either(__wg_either) }")
 						}
 					}
+					walk.grammar_actions.push((action_at, out.mark()))
 					out.push("\n")
 				},
 				null => {

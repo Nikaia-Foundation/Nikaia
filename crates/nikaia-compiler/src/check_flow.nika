@@ -858,6 +858,11 @@ pub struct CheckFlow {
 	pub place_parts: collections::BTreeSet[i64],
 	/// The names an arm binds for them, by the arm's body.
 	pub viewed_parts: collections::BTreeSet[(i64, String)],
+	/// **What the place of a choice declares** (ADR-collections-v4 D35, #4830),
+	/// by each `collect()` an arm of the choice ends in.
+	pub collect_places: collections::BTreeMap[i64, Ty],
+	/// Those whose items the place does not fit: each is refused at its arm.
+	pub collect_misfits: collections::BTreeSet[i64],
 	/// **The function type a choice's place asks for** (#4910), by the choice;
 	/// `?` where the arms alone say it.
 	pub code_wanted: collections::BTreeMap[i64, Ty],
@@ -950,6 +955,10 @@ pub struct CheckFlow {
 	/// hands out, or for a part of something lent. No read of one is in
 	/// `owned_place_reads` (#5938).
 	pub reference_names: collections::BTreeSet[i64],
+	/// The reads of a name that is a reference below, a view or a `let` over a
+	/// place, by their nodes, found while its scope stands: an arm that hands
+	/// on a part of one is asked after its block (#5761).
+	pub lent_root_reads: collections::BTreeSet[i64],
 	/// The parts an arm bound as views and comes to, by the nodes of their
 	/// reads (`inner` of `Outer::Has(inner) => inner` over a lent `Outer`, or
 	/// over a `mut` place whose part stays in it): a `let` lends the values
@@ -1399,6 +1408,8 @@ impl CheckFlow {
 			arm_parts: collections::BTreeMap(),
 			place_parts: collections::BTreeSet(),
 			viewed_parts: collections::BTreeSet(),
+			collect_places: collections::BTreeMap(),
+			collect_misfits: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),
@@ -1427,6 +1438,7 @@ impl CheckFlow {
 			lent_name_reads: collections::BTreeSet(),
 			owned_place_reads: collections::BTreeSet(),
 			reference_names: collections::BTreeSet(),
+			lent_root_reads: collections::BTreeSet(),
 			lent_part_leaves: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),

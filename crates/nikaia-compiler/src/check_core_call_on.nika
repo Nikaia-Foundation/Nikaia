@@ -532,31 +532,13 @@ fn check_core_call_on_undescribed[H: CheckHost](
 		)
 		if found != null {
 			let resolved: CheckResolved = found ?? return Ty::Unknown
-			let mut contract: FnContract = resolved.contract.clone()
-			contract.signature = check_core_call_on_self_signature(contract.signature, type_name)
-			// **A bound's fixed associated type is the type itself**
-			// (ADR-associated-types-v1 D4): `first` of `[S: Source[Item =
-			// i64]]` hands back an `i64`.
-			if state.projection_fixes.len() > 0 {
-				contract.signature = check_core_call_on_replaced_signature(
-					contract.signature,
-					state.projection_fixes,
-				)
-			}
-			// **A generic trait's parameters are the bound's arguments**
-			// (ADR-generic-traits-v1 D7): `put` of `[S: Store[String]]`
-			// takes a `String`.
-			let replaced = state.bound_replacements(
+			let contract = check_core_call_on_through_a_bound(
+				state,
 				world,
 				type_name,
 				check_core_call_on_type_name(answered),
+				resolved.contract,
 			)
-			if replaced.len() > 0 {
-				contract.signature = check_core_call_on_replaced_signature(
-					contract.signature,
-					replaced,
-				)
-			}
 			return check_core_call_on_described(
 				state,
 				world,
@@ -663,6 +645,36 @@ fn check_core_call_on_undescribed[H: CheckHost](
 	check_core_call_on_reached(state, null)
 	check_core_call_on_quiet(state, receiver)
 	return Ty::Unknown
+}
+
+/// What the trait `bound` declares of a function, as the type parameter
+/// `parameter` it bounds has it.
+fn check_core_call_on_through_a_bound(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	parameter: String,
+	bound: String,
+	declared: ref FnContract,
+) -> FnContract sync {
+	let mut contract = declared.clone()
+	contract.signature = check_core_call_on_self_signature(contract.signature, parameter)
+	// **A bound's fixed associated type is the type itself**
+	// (ADR-associated-types-v1 D4): `first` of `[S: Source[Item = i64]]` hands
+	// back an `i64`.
+	if state.projection_fixes.len() > 0 {
+		contract.signature = check_core_call_on_replaced_signature(
+			contract.signature,
+			state.projection_fixes,
+		)
+	}
+	// **A generic trait's parameters are the bound's arguments**
+	// (ADR-generic-traits-v1 D7): `put` of `[S: Store[String]]` takes a
+	// `String`.
+	let replaced = state.bound_replacements(world, parameter, bound)
+	if replaced.len() > 0 {
+		contract.signature = check_core_call_on_replaced_signature(contract.signature, replaced)
+	}
+	return contract
 }
 
 /// A bound's signature with `Self` read as the type parameter `parameter`

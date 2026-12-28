@@ -2872,7 +2872,7 @@ fn check_core_flow_taking_arms(
 fn check_core_flow_taken_inside(
 	state: CheckState,
 	key: i64,
-	name: ref String,
+	name: String,
 ) -> Vec[(i64, Vec[(i64, i64)])]? sync {
 	let frame = state.scope.last() ?? return null
 	let mut part: i64 = -1
@@ -3128,7 +3128,11 @@ fn check_core_flow_match[H: CheckHost](
 	} else {
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
-	let on = check_core_expr(state, world, host, value, span)
+	let mut on = check_core_expr(state, world, host, value, span)
+	// **A choice a `match` is over is lent** (ADR-views-v5 D5, #5761).
+	if is_a_choice(value) {
+		on = state.lent_choice_read(world, value, false) ?? on
+	}
 	if untyped_null.0 >= 0 {
 		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
 	}

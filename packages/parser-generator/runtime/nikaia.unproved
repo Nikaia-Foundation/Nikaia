@@ -1,0 +1,12 @@
+# The unproved checks of this package at `unproved-checks = "error"`, held by a
+# ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
+# `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
+# Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
+index 8
+overflow 18
+division 0
+pub-field 0
+file ascii.nika 2 3 0 0
+file intern_cache.nika 2 5 0 0
+file interner.nika 4 1 0 0
+file span.nika 0 9 0 0

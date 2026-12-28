@@ -337,7 +337,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_open() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) && !self.a_narrowed_read_lent(side) && !self.a_lent_arm_part(world, side) && !self.a_read_option(side, ty) }
+    pub(crate) fn a_side_is_a_value(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool { !ty.is_open() && !ty.is_a_view() && !self.a_lent_name(world, side) && !self.a_side_is_lent(world, side, ty) && !check_core_stmt_got_compared(self, world, side, ty) && !self.a_narrowed_read_lent(side) && !self.a_lent_arm_part(world, side) && !self.a_read_option(side, ty) && !self.facts.text_bytes.contains(&(id_of(side) as i64)) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_read_option(&self, side: &Expr, ty: &Ty) -> bool {
@@ -448,7 +448,7 @@ impl CheckState {
         if self.flow.read_index.contains_key(&key) { return; }
         self.read_seq = self.read_seq + 1;
         self.flow.read_index.insert(key, self.reads_on_paths.len() as i64);
-        let binding = self.binding_view(path).as_ref().map(|__nikaia_it| __nikaia_it.id);
+        let binding = self.binding_view(&a_root_segment(path)).as_ref().map(|__nikaia_it| __nikaia_it.id);
         self.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(path.to_string()), at: span.start as i64, choices: self.branch.copy_owned(), seq: self.read_seq, binding, element: None, index: None, target: false, turn: self.flow.turns.len() as i64, beside: self.stands_beside() });
         if binding.is_some() && !self.flow.place_clones.is_empty() { self.a_place_clone_read(std::convert::identity(binding)); }
     }

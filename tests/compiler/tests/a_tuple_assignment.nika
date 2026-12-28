@@ -1,0 +1,92 @@
+// A tuple on the left of `=` assigns each part to the place at its position:
+// the right side whole first, then the places from left to right
+// (ADR-tuple-assignment-v1 D1, D2, #5642, #5613).
+
+struct P {
+	xs: Vec[i64],
+	n: i64,
+	name: String,
+}
+
+fn two() -> (Vec[i64], i64) {
+	return ([1], 2)
+}
+
+fn numbers() -> (i64, i64) {
+	return (3, 4)
+}
+
+fn main() throws {
+	// Two numbers and two lists change places.
+	let mut a = 1
+	let mut b = 2
+	(a, b) = (b, a)
+	println(f"{a} {b}")
+	let mut left = [1, 2]
+	let mut right = [3]
+	(left, right) = (right, left)
+	println(f"{left[0]} {left.len()} {right[0]} {right.len()}")
+
+	// Two fields of one struct.
+	let mut p = P { xs: [], n: 0, name: "none" }
+	println(f"{p.xs.len()} {p.n} {p.name}")
+	(p.xs, p.n) = two()
+	println(f"{p.xs.len()} {p.n}")
+
+	// A nested tuple, and `_` for a part nobody wants.
+	let mut c = 0
+	println(f"{c}")
+	((left, _), c) = (two(), 5)
+	println(f"{left.len()} {c}")
+	(_, c) = two()
+	println(f"{c}")
+	((a, b), (_, (c, _))) = (numbers(), (0, (7, 8)))
+	println(f"{a} {b} {c}")
+
+	// The element at the new `i` is the one assigned.
+	let mut i = 0
+	let mut xs = [10, 20, 30]
+	println(f"{xs[i]}")
+	(i, xs[i]) = (1, 7)
+	println(f"{i} {xs[0]} {xs[1]} {xs[2]}")
+
+	// In a loop, and as the body of an arm.
+	let mut before = 0
+	let mut now = 1
+	for _ in 0..<10 {
+		(before, now) = (now, before + now)
+	}
+	println(f"{before} {now}")
+	match now {
+		89 => (before, now) = (0, 1),
+		else => {},
+	}
+	println(f"{before} {now}")
+
+	// Text, and one position to a line.
+	let line = " x = 1 "
+	let mut key = "none"
+	println(key)
+	(
+		key,
+		p.name,
+	) = (line.trim(), "named")
+	println(f"{key}, {p.name}")
+
+	// A group is no tuple, and a line that starts with one is its own.
+	(a) = 9
+	let f = a
+	(a, b)
+	println(f"{f}")
+
+	first_reported()
+}
+
+// The program of #5613.
+fn first_reported() throws {
+	let mut a: Vec[i64] = []
+	let mut b = 0
+	println(f"{a.len()} {b}")
+	(a, b) = two()
+	println(f"{a[0]} {b}")
+}

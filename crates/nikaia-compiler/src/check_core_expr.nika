@@ -569,6 +569,11 @@ fn check_core_value_of[H: CheckHost](
 			} else if !read.is_a_view() && !state.flow.reference_names.contains(named) {
 				state.flow.owned_place_reads.insert(node_key(expr))
 			}
+			if lent
+				|| read.is_a_view()
+				|| (!state.lent_lets.is_empty() && state.lent_here(world.words.resolve(name))) {
+				state.flow.lent_root_reads.insert(node_key(expr))
+			}
 			if !state.flow.slot_bindings.is_empty() {
 				let bound = state.binding_view(world.words.resolve(name))?.id ?? -1
 				if state.flow.slot_bindings.contains(bound) {
@@ -701,7 +706,9 @@ fn check_core_value_of[H: CheckHost](
 			if read.is_never() && check_core_expr_a_never_method(state, world, receiver) {
 				state.facts.never_values.insert(id_of(expr) as i64)
 			}
-			read
+			// **A `collect()` an arm ends in** builds what the choice's place
+			// declares (ADR-collections-v4 D35, #4830).
+			state.collect_of_an_arm(world, read, expr)
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
 			let read = check_core_method(

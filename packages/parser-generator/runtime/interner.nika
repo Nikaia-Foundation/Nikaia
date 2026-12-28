@@ -1,0 +1,213 @@
+// packages/parser-generator/runtime/interner.nika
+//
+// **The interner a parse interns into, and its symbols** (#3932, step 1 of
+// #3931): winnow-grammar's `winnow-grammar-rt/src/interner.rs`, item for item,
+// in Nikaia. Nothing calls it yet; the engine switches to it in step 6 of
+// #3931.
+//
+// Rust's one stands on `lasso::ThreadedRodeo`; this one is its own table: the
+// numbers by text behind one lock, and the texts by number in parts that never
+// move once they are made, so `resolve` lends a text without taking the lock.
+//
+// **The numbers are found in an ordered map**, not a hashed one: no hasher is
+// a hidden parameter of a type every program's parser names (ADR-010 D9), and
+// no input can make its lookups quadratic, which is what the keyed hash is for.
+// The words a parse sees over and over do not reach it (`InternCache`).
+use std::collections
+use std::lock
+use std::raw
+
+/// **An interned string**: a number that means its text in the interner that
+/// gave it.
+///
+/// The order is the order in which the interner first saw the strings, **not**
+/// alphabetical, and not the same across interners or runs (see `index`). It is
+/// there so a `Symbol` can key an ordered map; to sort for output, sort by the
+/// resolved text.
+pub struct Symbol {
+	number: u32,
+}
+
+impl Symbol {
+	/// **The symbol's position in its interner**: dense, from zero, in the
+	/// order the interner first saw each string. The `n` strings an interner
+	/// holds have the numbers `0..<n`, so a caller can keep its own data in a
+	/// list and reach it in one step.
+	///
+	/// It means nothing outside the interner that gave it: it differs between
+	/// two runs over different input, between two interners over the same input,
+	/// and, where tasks share one interner, by how they interleaved. Do not
+	/// store it, and do not compare it across interners.
+	pub fn index(self) -> u32 sync {
+		return self.number
+	}
+
+	/// **The symbol of a number**, the inverse of `index`, for an interner
+	/// written outside this package. The number must be one that interner gave.
+	pub fn from_index(index: u32) -> Symbol sync {
+		return Symbol { number: index }
+	}
+}
+
+impl Ord for Symbol {
+	fn compare(self, other: ref Symbol) -> Ordering sync {
+		return self.number.compare(other.number)
+	}
+}
+
+/// How many texts the first part holds; each part holds twice the one before.
+comptime FIRST: i64 = 64
+/// How many parts hold every number a `u32` can be.
+comptime PARTS: i64 = 27
+
+/// What the copies of one interner share.
+struct Interned {
+	/// The number of each text. Its length is the next number.
+	numbers: Locked[collections::BTreeMap[String, u32]],
+	/// The text of each number, `place_of` it.
+	texts: Vec[lock::Once[Vec[lock::Once[String]]]],
+}
+
+/// **The interner a parse interns into.** A copy of it (`clone`) is the same
+/// interner: what one interns, the other resolves, from any task.
+pub struct InternerContext {
+	shared: Shared[Interned],
+}
+
+/// Where the text of a number stands: its part, and its place in the part.
+fn place_of(number: u32) -> (i64, i64) sync {
+	let beyond = number + FIRST
+	let part: i64 = 57 - beyond.leading_zeros()
+	return (part, beyond - (FIRST << part))
+}
+
+impl InternerContext {
+	pub fn new() -> InternerContext sync {
+		return InternerContext {
+			shared: Shared(Interned {
+				numbers: Locked(collections::BTreeMap()),
+				texts: (0..<PARTS).map fn(_) { lock::Once() }.collect(),
+			}),
+		}
+	}
+
+	/// The same interner, for another holder.
+	pub fn clone(self) -> InternerContext sync {
+		return InternerContext { shared: self.shared }
+	}
+
+	/// **The symbol for `text`**, a new one where the interner has not seen it.
+	pub fn intern_string(self, text: String) -> Symbol sync {
+		let known = self.shared.numbers.access fn(numbers) { numbers[text] }
+		let number = known?.clone() ?? self.enter(text)
+		// The text is there before the symbol is: a task that finds the number
+		// before the one that entered it has kept the text keeps it itself.
+		let (part, at) = place_of(number)
+		let texts = self.shared.texts[part].get fn() {
+			(0..<(FIRST << part)).map fn(_) { lock::Once() }.collect()
+		}
+		texts[at].get fn() { text.clone() }
+		return Symbol { number: number }
+	}
+
+	/// The next number, or the one another task gave the text since.
+	fn enter(self, text: String) -> u32 sync {
+		let mut number: u32 = 0
+		self.shared.numbers.update fn(mut numbers) {
+			let next = numbers.len().truncating_u32()
+			number = numbers[text] ?? next
+			if number == next {
+				numbers.insert(text.clone(), next)
+			}
+		}
+		return number
+	}
+
+	/// **The text `symbol` stands for.** A symbol of another interner stops the
+	/// program, or gives whatever text has its number here.
+	pub fn resolve(self, symbol: Symbol) -> ref String sync {
+		let (part, at) = place_of(symbol.number)
+		let texts = self.shared.texts[part].peek() ?? panic("a symbol of another interner")
+		return texts[at].peek() ?? panic("a symbol of another interner")
+	}
+
+	/// **How many strings the interner holds**, one more than the largest
+	/// `Symbol.index` it gave.
+	pub fn len(self) -> i64 sync {
+		return self.shared.numbers.access fn(numbers) { numbers.len() }
+	}
+
+	/// Whether nothing has been interned yet.
+	pub fn is_empty(self) -> bool sync {
+		return self.len() == 0
+	}
+
+	/// **Whether two are the same interner**: a copy is, another interner with
+	/// the same strings is not. It tells a cache whether its symbols are still
+	/// this interner's.
+	fn is(self, other: InternerContext) -> bool sync {
+		return unsafe { raw::address(self.shared.numbers) == raw::address(other.shared.numbers) }
+	}
+}
+
+impl Interner for InternerContext {
+	fn intern(mut self, text: String) -> Symbol {
+		return self.intern_string(text)
+	}
+
+	fn resolve(self, symbol: Symbol) -> ref String {
+		return self.resolve(symbol)
+	}
+
+	fn lookup_bytes(mut self, bytes: Bytes) -> Symbol? {
+		let text = bytes.text() catch { return null }
+		return self.intern_string(text)
+	}
+}
+
+test "symbols are dense and in the order first seen" {
+	let interner = InternerContext()
+	let empty = interner.is_empty()
+	assert(empty; message: "nothing yet")
+	let seen: Vec[u32] = ["Hamburg", "Bremen", "Hamburg"].iter().map fn(name) {
+		interner.intern_string(name).index()
+	}.collect()
+	assert(seen == [0, 1, 0]; message: f"{seen:?}")
+	let count = interner.len()
+	assert(count == 2; message: f"{count} strings")
+	let second = interner.resolve(Symbol::from_index(1))
+	assert(second == "Bremen"; message: "a number is a symbol")
+}
+
+test "a clone is the same interner" {
+	let interner = InternerContext()
+	let copy = interner.clone()
+	let symbol = copy.intern_string("Hamburg")
+	let text = interner.resolve(symbol)
+	assert(text == "Hamburg"; message: "what one interns the other resolves")
+	let same = interner.is(copy)
+	let other = interner.is(InternerContext())
+	assert(same; message: "a copy is the same")
+	assert(!other; message: "a new one is another")
+}
+
+test "every number finds its text across the parts" {
+	let interner = InternerContext()
+	for i in 0..<1000 {
+		let number = interner.intern_string(f"name {i}").index()
+		assert(number == i; message: f"{i}: {number}")
+	}
+	for i in 0..<1000 {
+		let text = interner.resolve(Symbol::from_index(i.truncating_u32()))
+		assert(text == f"name {i}"; message: f"{i}: {text}")
+	}
+}
+
+test "bytes that are no text have no symbol" {
+	let mut interner = InternerContext()
+	let none = interner.lookup_bytes(Bytes([0xFF]))
+	assert(none == null; message: "not UTF-8")
+	let found = interner.lookup_bytes("Hamburg".bytes)
+	let straight: Symbol? = interner.intern_string("Hamburg")
+	assert(found == straight; message: "text")
+}

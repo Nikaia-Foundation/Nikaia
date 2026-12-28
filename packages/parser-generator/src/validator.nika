@@ -15,6 +15,9 @@ pub struct Validated {
 	pub analysis: GrammarAnalysis,
 	// `#[stream]` rules and their paths - see streams.nika.
 	pub streams: Streams,
+	// What the grammar's author is told and nothing is refused for, a line
+	// each: the caller says it.
+	pub warnings: Vec[String],
 }
 
 // `BYTES_BUILTIN`: the built-in that yields bytes, and exists only in a byte
@@ -151,6 +154,7 @@ pub fn validate(g: ref GrammarDefinition) -> Validated sync throws {
 	}
 
 	// 2. Warn about Unused Rules
+	let mut warnings: Vec[String] = []
 	if should_validate_rule_calls {
 		let mut unused: Vec[String] = []
 		for n in analysis.unused_rules {
@@ -161,7 +165,7 @@ pub fn validate(g: ref GrammarDefinition) -> Validated sync throws {
 			// Ignore internal names like _* and special rule "ws" (implicit
 			// whitespace)
 			if !rule_name.starts_with("_") && rule_name != "ws" {
-				eprintln(f"warning: Unused rule: '{rule_name}'")
+				warnings.push(f"Unused rule: '{rule_name}'")
 			}
 		}
 
@@ -171,7 +175,7 @@ pub fn validate(g: ref GrammarDefinition) -> Validated sync throws {
 		}
 	}
 
-	return Validated { frames: frames, analysis: analysis, streams: streams }
+	return Validated { frames: frames, analysis: analysis, streams: streams, warnings: warnings }
 }
 
 // `RULE_ATTRS`: the attributes a rule may carry. `frame` is read by

@@ -188,6 +188,8 @@ pub trait ProjectLowerHost {
 	/// D20) and the check's facts: the Rust. The host keeps what the prover
 	/// published, the program and, in a project, the proofs.
 	fn emit(ref self) -> String sync throws
+	/// What `emit` warned the author of, each on its line (#3925).
+	fn emit_warned(ref self) -> String sync
 	/// The program's contracts as inferred.
 	fn contracts(ref self) -> Ledger sync
 	/// What the prover published of each function while it was lowered.
@@ -354,6 +356,14 @@ fn project_lower_made[H: ProjectLowerHost](host: ref H) -> ProjectLowerArtifacts
 		throw error
 	}
 	project_lower_walks(host, units)
+	let warned = host.emit_warned()
+	if warned != "" {
+		// Once, as the check's warnings are (#481).
+		if !host.in_the_wrapper() {
+			host.eprint(warned)
+		}
+		warnings = f"{warnings}{warned}"
+	}
 	// **The contract the `assert`s make** (ADR-269 D18): the prover decided
 	// it while the program was checked, and the ledger publishes it.
 	let mut ledger = project_lower_published(host.contracts(), host.published())

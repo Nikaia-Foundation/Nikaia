@@ -449,8 +449,47 @@ pub fn holds(p: ref ModelPattern, is_one: fn(ref ModelPattern) -> bool sync) -> 
 	if is_one(p) {
 		return true
 	}
-	for c in children(p) {
-		if holds(c, is_one) {
+	// `children`, read where they stand: a question copies no pattern.
+	return match p {
+		ModelPattern::RuleCall(_, _, _, args) => args.iter().any(fn(a) {
+			match a {
+				Argument::Positional(q) => holds(q, is_one)
+				Argument::Named(_, q) => holds(q, is_one)
+				else => false
+			}
+		})
+		ModelPattern::Group(_, alts) => alts.iter().any(fn(a) { holds_any(a.seq, is_one) })
+		ModelPattern::Bracketed(inner) => holds_any(inner, is_one)
+		ModelPattern::Braced(inner) => holds_any(inner, is_one)
+		ModelPattern::Parenthesized(inner) => holds_any(inner, is_one)
+		ModelPattern::Optional(inner) => holds(inner, is_one)
+		ModelPattern::Repeat(inner) => holds(inner, is_one)
+		ModelPattern::Plus(inner) => holds(inner, is_one)
+		ModelPattern::SpanBinding(inner, _) => holds(inner, is_one)
+		ModelPattern::Peek(inner, _) => holds(inner, is_one)
+		ModelPattern::Not(inner) => holds(inner, is_one)
+		ModelPattern::LexicalScope(inner) => holds(inner, is_one)
+		ModelPattern::SpacedScope(inner) => holds(inner, is_one)
+		ModelPattern::Until(_, q, _) => holds(q, is_one)
+		ModelPattern::Count(_, q) => holds(q, is_one)
+		ModelPattern::Bounded(q, _, _, _) => holds(q, is_one)
+		ModelPattern::Fold(f) => {
+			if holds(f.pattern, is_one) {
+				return true
+			}
+			match f.sep {
+				sep => holds(sep, is_one)
+				null => false
+			}
+		}
+		ModelPattern::Recover(_, body, sync_, _) => holds(body, is_one) || holds(sync_, is_one)
+		else => false
+	}
+}
+
+fn holds_any(ps: ref Vec[ModelPattern], is_one: fn(ref ModelPattern) -> bool sync) -> bool {
+	for p in ps {
+		if holds(p, is_one) {
 			return true
 		}
 	}

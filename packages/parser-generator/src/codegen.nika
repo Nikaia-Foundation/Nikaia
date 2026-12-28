@@ -152,21 +152,14 @@ pub fn generate_rust(g: GrammarDefinition, v: Validated) -> String sync throws {
 	return display(codegen.generate())
 }
 
-// `lib.rs`'s `grammar_impl`: the grammar read, validated and generated; what
-// it refuses is the error.
-pub fn grammar_impl(ts: Vec[Tok]) -> String sync throws {
-	// 1. Parse & Validate using syn-grammar-model with specific built-ins
-	let g = parse_grammar(ts)
-	let v = validate(g)
-	// 2. Generate Code using local winnow codegen, from the validated
-	//    grammar and what validation found out about it
-	return generate_rust(g, v)
-}
-
 pub struct Codegen {
 	pub grammar_: GrammarDefinition,
 	pub user_rules: collections::HashSet[String],
 	pub input_ident: String,
+	// What `input_ty`, `rt_error` and `state_bound` hand back.
+	input_type: Vec[Tok],
+	error_bound: Vec[Tok],
+	bound_of_state: Vec[Tok],
 	// What `frame::check` established: frame rules and their boundaries,
 	// which rules are a `par_fold` over which frame, and what `frame_end`
 	// stands for in each rule a frame reaches.
@@ -288,6 +281,10 @@ impl Codegen {
 	// a grammar that declares none. A bound rather than a substitution, so
 	// rules stay generic and one state can serve two grammars - ADR 20.
 	pub fn state_bound(ref self) -> Vec[Tok] {
+		return self.bound_of_state.clone()
+	}
+
+	fn state_bound_written(ref self) -> Vec[Tok] {
 		let state = match self.grammar_.state {
 			ty => q("+ ::winnow_grammar::StateOf<#ty>", [("ty", ty_toks(ty))])
 			null => q("", [])
@@ -367,6 +364,10 @@ impl Codegen {
 	// `ParseBytes` under `input bytes;`. In a grammar with a `#[stream]`
 	// rule, over the rule's context parameter `__WgC` (see `ctx_ty`).
 	pub fn input_ty(ref self) -> Vec[Tok] {
+		return self.input_type.clone()
+	}
+
+	fn input_ty_written(ref self) -> Vec[Tok] {
 		let ctx = self.ctx_ty()
 		if self.is_bytes() {
 			return q("::winnow_grammar::ParseBytesOf<'a, #ctx>", [("ctx", ctx)])
@@ -592,6 +593,10 @@ impl Codegen {
 	// The bound on a rule's error type parameter `__WgEr`, for this grammar's
 	// input.
 	pub fn rt_error(ref self) -> Vec[Tok] {
+		return self.error_bound.clone()
+	}
+
+	fn rt_error_written(ref self) -> Vec[Tok] {
 		let ctx = self.ctx_ty()
 		if self.is_bytes() {
 			return q("::winnow_grammar::rt::RtError<'a, #ctx, &'a [u8]>", [("ctx", ctx)])
@@ -665,6 +670,9 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		shelf_body: false,
 		async_body: false,
 		current_rule: "",
+		input_type: [],
+		error_bound: [],
+		bound_of_state: [],
 		emit_bounds: collections::HashMap(),
 		shelve_rules: collections::HashSet(),
 		dual: dual,
@@ -676,6 +684,11 @@ pub fn codegen_new(grammar_: GrammarDefinition, frames: Frames, streams: Streams
 		covered: covered,
 		covering: false,
 	}
+	// The same for every rule of the grammar, and asked for in each: written
+	// once.
+	cg.input_type = cg.input_ty_written()
+	cg.error_bound = cg.rt_error_written()
+	cg.bound_of_state = cg.state_bound_written()
 	cg.emit_bounds = cg.compute_emit_bounds()
 	cg.shelve_rules = cg.compute_shelve_rules()
 	return cg

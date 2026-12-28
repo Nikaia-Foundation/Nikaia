@@ -567,7 +567,9 @@ impl EmitState {
 	/// this unit's own first, then its constructor's, then `std`'s. Empty where
 	/// the callee has none, and where it cannot be resolved at all.
 	fn options_of(ref self, world: ref EmitWorld, func: ref Expr) -> Vec[ConfigContract] {
-		let name = call_written_name(world.words, func) ?? return []
+		let name = self.facts.bound_calls[node_key(func)]
+			?? call_written_name(world.words, func)
+			?? return []
 		let constructor = f"{name}::new"
 		if self.own_contracts.functions.contains_key(name) {
 			let found = self.own_contracts.functions.get(name) ?? return []
@@ -594,6 +596,7 @@ impl EmitState {
 				let mut joined: Vec[String] = call_joined_throws(
 					world.words,
 					world.aliases,
+					self.facts.bound_calls,
 					self.own_contracts,
 					world.library,
 					emit_arm_values(arms),
@@ -655,7 +658,7 @@ impl EmitState {
 			},
 			Expr::Try(inner, _) => return self.caught_callee(world, inner),
 			Expr::Async(inner, _, _, _, _) => return self.caught_callee(world, inner),
-			else => return call_callee_name(world.words, world.aliases, expr),
+			else => return call_callee_name(world.words, world.aliases, self.facts.bound_calls, expr),
 		}
 	}
 
@@ -729,6 +732,7 @@ impl EmitState {
 				let key = call_pausing_key(
 					world.words,
 					world.aliases,
+					self.facts.bound_calls,
 					self.own_contracts,
 					world.library,
 					func,
@@ -776,7 +780,13 @@ impl EmitState {
 	/// The ledger key a written callee resolves to, the way the keep plan
 	/// resolved it, where the callee takes a keep.
 	fn keeping_callee(ref self, world: ref EmitWorld, func: ref Expr) -> String? {
-		let name = emit_written_callee(world, func) ?? return null
+		let name = call_asked_name(
+			world.words,
+			world.aliases,
+			self.facts.bound_calls,
+			func,
+		)
+			?? return null
 		if self.own_contracts.functions.contains_key(name) {
 			if emit_ledger_takes_a_keep(self.own_contracts, name) {
 				return name

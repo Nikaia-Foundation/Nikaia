@@ -1,0 +1,85 @@
+// A result that is a type parameter no argument names is of the type its place
+// declares (#5871): a `let`, a parameter, a field, an assigned name, a result,
+// what stands after `??`, and inside the option where the place is one.
+trait Made {
+	fn empty() -> Self
+}
+
+struct A {
+	n: i64,
+}
+
+impl Made for A {
+	fn empty() -> Self {
+		return A { n: 4 }
+	}
+}
+
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+struct Two {
+	a: A,
+	b: A?,
+}
+
+fn make[C: Made]() -> C {
+	return C::empty()
+}
+
+fn made_if[C: Made](yes: bool) -> C throws {
+	if !yes {
+		throw Bad { why: "not made" }
+	}
+	return C::empty()
+}
+
+fn again[C: Made]() -> C {
+	return make()
+}
+
+fn given() -> A {
+	return make()
+}
+
+fn last() -> A {
+	make()
+}
+
+fn read(a: ref A) -> i64 {
+	return a.n
+}
+
+fn hold(keep a: A, mut into: Vec[A]) {
+	into.push(a)
+}
+
+fn main() throws {
+	let a: A = again()
+	println(a.n)
+	println(given().n + last().n)
+	println(read(make()))
+	let mut into: Vec[A] = []
+	hold(make(), into)
+	println(into.len())
+	let two = Two { a: make(), b: make() }
+	println(two.a.n + (two.b?.n ?? 0))
+	let mut x: A = A { n: 1 }
+	println(x.n)
+	x = make()
+	println(x.n)
+	let none: A? = null
+	let y = none ?? make()
+	println(y.n)
+	let z: A = made_if(true) catch { A { n: 7 } }
+	let w: A = made_if(false) catch { A { n: 7 } }
+	println(z.n + w.n)
+	println(make[A]().n)
+}

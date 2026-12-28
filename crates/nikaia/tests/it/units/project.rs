@@ -108,7 +108,7 @@ fn a_changed_header_is_reported_without_an_entry() {
 #[test]
 fn the_runtime_travels_with_the_compiler() {
     let runtime = runtime_dependencies(
-        "use winnow_grammar::grammar; use nikaia_std::prelude;",
+        "use ::winnow_grammar::rt; use nikaia_std::prelude;",
         &nikaia::emit::Build::default(),
     )
     .expect("the declarations this compiler was built with parse");
@@ -120,16 +120,13 @@ fn the_runtime_travels_with_the_compiler() {
     );
 }
 
-/// A `grammar!` expansion tests `feature = "trace"` in the crate that
-/// invokes it, so that crate declares it (0.0.230, issue #163 before it), forwarding
+/// A grammar's expansion tests `feature = "trace"` in the crate that
+/// holds it, so that crate declares it (0.0.230, issue #163 before it), forwarding
 /// to `winnow-grammar`'s. A program without a grammar declares no feature.
 #[test]
 fn a_program_with_a_grammar_declares_trace() {
-    let with = runtime_dependencies(
-        "use winnow_grammar::grammar;",
-        &nikaia::emit::Build::default(),
-    )
-    .expect("resolves");
+    let with = runtime_dependencies("use ::winnow_grammar::rt;", &nikaia::emit::Build::default())
+        .expect("resolves");
     assert_eq!(
         runtime_features(&with)["trace"],
         ["winnow-grammar/trace".to_text()]

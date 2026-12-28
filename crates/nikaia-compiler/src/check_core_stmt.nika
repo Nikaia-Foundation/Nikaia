@@ -1791,11 +1791,62 @@ fn check_core_stmt_wraps_into_nullable[H: CheckHost](
 	}
 }
 
-/// A list, a map, a set, or a `struct` or an `enum` this unit declares.
+/// A list, a map, a set, a tuple, or a `struct` or an `enum` this unit declares.
 fn check_core_stmt_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	return is_a_collection_type(ty)
+		|| is_a_tuple_type(ty)
 		|| declared_with_no_arithmetic(world.here, ty) != null
 		|| is_a_text_position(ty)
+}
+
+/// Where a `let` takes its value, as a finding says it. The parts of a tuple
+/// on the left of `=` have names no program wrote, so none is shown.
+fn check_core_stmt_bound_to(names: ref Vec[String]) -> String sync {
+	if names.iter().any fn(n) { is_a_tuple_part(n) } {
+		return "taken apart by an assignment"
+	}
+	return f"bound to `{names.join("`, `")}` by a `let`"
+}
+
+/// **What is no place is refused where it stands** (ADR-tuple-assignment-v1
+/// D3, D4): `NK1191` for a compound assignment to a tuple written out, and
+/// `NK1432` for a call, a literal or any other value on the left of `=`.
+fn check_core_stmt_no_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	span: ref Span,
+) -> bool sync {
+	if check_arm_is_a_place(target) {
+		return false
+	}
+	let sign: String = match op {
+		null => "",
+		written => binary_op(written.clone()),
+	}
+	let of_a_tuple = match target {
+		Expr::Tuple(_, _) => true,
+		else => false,
+	}
+	if of_a_tuple && sign != "" {
+		state.findings.push(check_refusal(
+			"NK1191",
+			span,
+			f"You can't use `{sign}` on a tuple.",
+			["Only `=` takes a tuple on its left, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3)."],
+			f"Write one `{sign}=` for each part, each on its own line.",
+		))
+		return true
+	}
+	state.findings.push(check_refusal(
+		"NK1432",
+		check_span_at(world, target, span),
+		f"What stands on the left of `{sign}=` is no place, so nothing can be assigned to it.",
+		["An assignment changes what a place holds, and a call or a literal gives a value that no place holds."],
+		"Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.",
+	))
+	return true
 }
 
 /// A name, a field or an element: what a `let` views where it is.
@@ -1863,7 +1914,20 @@ fn check_core_stmt_lent_let(
 	span: ref Span,
 ) sync {
 	state.facts.lent_lets.insert(span.start as i64)
+	match check_core_turn_key(state, span.start as i64) {
+		key => state.facts.turn_lent_lets.insert(key, true),
+		null => {},
+	}
 	check_core_stmt_lent_names(state, world, names)
+}
+
+/// **A `let` this turn of a walk over the fields does not lend** (#5884), said
+/// before its value is asked: another turn's field may be one that moves.
+fn check_core_stmt_not_yet_lent(mut state: CheckState, start: i64) sync {
+	match check_core_turn_key(state, start) {
+		key => state.facts.turn_lent_lets.insert(key, false),
+		null => {},
+	}
 }
 
 /// The names a `let` over a place binds, lent to this body: a part of them
@@ -2590,6 +2654,7 @@ fn check_core_stmt_let[H: CheckHost](
 ) -> Ty sync {
 	let by_use: Ty? = state.flow.let_lambda_use?.clone()
 	state.flow.let_lambda_use = null
+	check_core_stmt_not_yet_lent(state, span.start as i64)
 	// **A choice between lambdas is of its first use's type** (ADR-lambdas-v2
 	// D5, #5262), and kept as a `let` that writes that type keeps it.
 	let replaced = state.flow.let_lambda_replaced
@@ -2652,7 +2717,10 @@ fn check_core_stmt_let[H: CheckHost](
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
-	if ty != null && (check_core_stmt_expects_a_lambda(value) || check_simd_a_call(world, value)) {
+	if ty != null
+		&& (check_core_stmt_expects_a_lambda(value)
+			|| check_simd_a_call(world, value)
+			|| check_core_call_asks_its_place(world, value)) {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		state.flow.lambda_expected = written_ty(world.words, world.here.aliases, t)
 	}
@@ -2664,6 +2732,7 @@ fn check_core_stmt_let[H: CheckHost](
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let declared = written_ty(world.words, world.here.aliases, t)
 		check_core_code_wanted(state, world, value, declared)
+		state.collects_in_arms_wanted(world, value, declared)
 		state.parts_a_view_keeps(world, declared, value)
 	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
@@ -3023,18 +3092,34 @@ fn check_core_stmt_let[H: CheckHost](
 			world,
 			value,
 		))
-	// **A `let` over a choice of places, one read through something lent, is
-	// a view of the place it comes to** (ADR-views-v5 D5, #4322): each arm is
-	// lent where it stands, and nothing is handed over.
-	let lent_choice = over_part == 0
-		&& !mutable
+	// **A `let` over a choice of places, one that cannot be moved out of, is
+	// a view of the place it comes to** (ADR-views-v5 D5, #4322, #5761): each
+	// arm is lent where it stands, and nothing is handed over. **A `let mut`
+	// over places that may change is a changing view of one** (D18); over a
+	// place that may not, it reads (`NK1138`, `NK1139` where it is changed).
+	let same_type = ty == null || (!found.is_a_view() && found == match ty {
+		null => Ty::Unknown,
+		written => written_ty(world.words, world.here.aliases, written),
+	})
+	let choosing = over_part == 0
 		&& !bytes_view
-		&& ty == null
+		&& !lent_by_arms
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& found != a_string_type()
-		&& found != Ty::Nullable(a_string_type())
-		&& state.lent_choice_of_places(world, value, found)
+		&& is_a_choice(value)
+		&& same_type
+	let kept_name = choosing && state.flow.kept_names.contains(world.words.resolve(names[0]))
+	let changing_choice = choosing
+		&& mutable
+		&& ty == null
+		&& !kept_name
+		&& state.changing_choice_bound(world, value)
+	let chosen_view: Ty? = if choosing && !changing_choice {
+		state.lent_choice_bound(world, value, kept_name)
+	} else {
+		null
+	}
+	let lent_choice = chosen_view != null || changing_choice
 	if lent_choice || lent_by_arms {
 		check_core_stmt_lent_names(state, world, names)
 	}
@@ -3050,7 +3135,7 @@ fn check_core_stmt_let[H: CheckHost](
 		// place holds its empty value or a stand-in until an assignment
 		// gives the part back (`NK2108` asks that one does). The name owns
 		// what it holds, so it is no view of the place.
-		let to = f"bound to `{bound_names.join("`, `")}` by a `let`"
+		let to = check_core_stmt_bound_to(bound_names)
 		let before = state.findings.len()
 		state.hands_over(world, value, found, to, span)
 		moved_out = state.facts.taken_parts.contains_key(node_key(value))
@@ -3072,7 +3157,7 @@ fn check_core_stmt_let[H: CheckHost](
 				// A plain `let` over a `String` read through a `ref` parameter is a
 				// view of it (Part I 6.5, #839), bound so below; so is one read off a
 				// `let` over a place or a `for`'s element (#1991).
-				let to = f"bound to `{bound_names.join("`, `")}` by a `let`"
+				let to = check_core_stmt_bound_to(bound_names)
 				let before = state.findings.len()
 				state.hands_over(world, value, found, to, span)
 				// **A `let mut` over a part of a `let` the function may not change
@@ -3115,12 +3200,19 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_core_stmt_a_place(state, value)
 		&& bound_names.iter().any fn(n) { check_core_stmt_a_view_home(state, world, n, found) }
+	// **`let v = q.of(value)` is a `let` over the place `value.a`** (ADR-304
+	// D2, #5884), so it is a view of the field as `let v = value.a` is.
+	let fields_place = !mutable
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_ops_a_fields_place(state, world, value)
+	let over_a_place = fields_place || check_core_stmt_a_place(state, value)
 	// **So does a `let mut` over a cut of bytes** (ADR-320 D11, ADR-373 D1,
 	// #4744): it keeps the cut, which is a `Bytes` of its own below, as every
 	// value assigned to the name later is.
 	if !moved_out
 		&& !(mutable && state.facts.kept_text_bytes.contains(node_key(value)))
-		&& check_core_stmt_a_place(state, value)
+		&& over_a_place
 		&& (view_home || state.takes_away(world, found))
 		&& !state.facts.text_bytes.contains(node_key(value)) {
 		check_core_stmt_lent_let(state, world, names, span)
@@ -3214,6 +3306,11 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	let name: String = f"{world.words.resolve(names[0])}"
 	state.nameable(name, span, "a `let`")
+	// A choice of text and `null`.
+	let chosen_or_null = !mutable
+		&& !moved_out
+		&& is_a_choice(value)
+		&& found == Ty::Nullable(a_string_type())
 	let mut bound = Ty::Unknown
 	if ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
@@ -3289,11 +3386,25 @@ fn check_core_stmt_let[H: CheckHost](
 			&& !moved_out
 			&& !handing_refused
 			&& shape.len() == 0
-			&& check_core_stmt_a_place(state, value)
-			&& state.facts.lent_lets.contains(span.start as i64)
+			&& over_a_place
+			&& check_core_let_is_lent(state, span.start as i64)
 			&& state.takes_away(world, found) {
 			bound = check_core_stmt_viewed(bound)
 		}
+		// So is one over a choice of places (#5761), which is lent arm by arm:
+		// the type of its own that it writes is not the one it has below.
+		let chosen_text: Ty? = if choosing && chosen_view == null && !mutable
+			&& found == a_string_type() {
+			state.lent_arms_bound(world, value)
+		} else {
+			null
+		}
+		if chosen_view != null || chosen_text != null {
+			bound = chosen_view ?? chosen_text ?? bound
+			state.facts.run_typed_lets.insert(span.start as i64)
+		}
+	} else if chosen_view != null {
+		bound = chosen_view ?? found.clone()
 	} else if mutable && state.flow.mixed_text.contains(name) && found.is_a_view() && check_core_stmt_literal(value) != null {
 		// **A `let mut` of a literal that is later given views and text of its
 		// own holds `EitherText`** (ADR-text-representation-v2 D13, D14, #840): the literal is
@@ -3336,10 +3447,17 @@ fn check_core_stmt_let[H: CheckHost](
 						&& shape.len() == 0 {
 						bound = state.a_view_beside_made_arms(world, value) ?? found.clone()
 					}
+				} else if chosen_or_null {
+					// **Text beside `null` is lent as text alone is** (#5761).
+					bound = state.lent_arms_bound(world, value) ?? found.clone()
 				} else if found == a_string_type() {
 					// **Taken out, the text is the name's own** (ADR-views-v5 D23,
 					// #1994): no view of the place it came from.
-					let lent: Ty? = if moved_out { null } else {
+					// Nor is a choice the name grows, which needs text of its own.
+					let grows = mutable
+						&& is_a_choice(value)
+						&& state.flow.grown_text.contains(name)
+					let lent: Ty? = if moved_out || grows { null } else {
 						state.lent_arms_bound(world, value)
 					}
 					let none_lent = lent == null
@@ -3354,8 +3472,8 @@ fn check_core_stmt_let[H: CheckHost](
 						&& !moved_out
 						&& names.len() == 1
 						&& shape.len() == 0
-						&& check_core_stmt_a_place(state, value)
-						&& state.facts.lent_lets.contains(span.start as i64) {
+						&& over_a_place
+						&& check_core_let_is_lent(state, span.start as i64) {
 						bound = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
 					}
 				} else {
@@ -3400,16 +3518,15 @@ fn check_core_stmt_let[H: CheckHost](
 					// is, so it is typed the view the emitter writes.
 					// Where handing it over was refused already (`NK2106`), that one
 					// refusal stands.
-					// So is one over a choice of places (#4322, `lent_choice`).
 					let lent_place = !mutable
 						&& !moved_out
 						&& !handing_refused
 						&& names.len() == 1
 						&& shape.len() == 0
-						&& check_core_stmt_a_place(state, value)
-						&& state.facts.lent_lets.contains(span.start as i64)
+						&& over_a_place
+						&& check_core_let_is_lent(state, span.start as i64)
 						&& (view_home || state.takes_away(world, found))
-					if lent_place || lent_choice {
+					if lent_place {
 						match found {
 							Ty::Named { name: n, args: a, view: v } => {
 								if !v {
@@ -3432,6 +3549,13 @@ fn check_core_stmt_let[H: CheckHost](
 					let viewed = state.facts.copied_reads.insert(id_of(value) as i64)
 				}
 			}
+	if !lent_choice
+		&& !lent_by_arms
+		&& !ignored
+		&& !bytes_view
+		&& state.findings.len() as i64 == findings_before {
+		state.arms_left_in_place(world, value, span)
+	}
 	// **A proved name bound whole by a `let` that owns its value is given
 	// up** (ADR-382, #888), as one handed back by `return` is: the arm of
 	// `let s: String = if b != null { b } else { … }` is `b.unwrap()`. A
@@ -4346,7 +4470,7 @@ fn check_core_stmt_let[H: CheckHost](
 		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)
 	}
 	// **A name bound again is the new `let`'s**: lent only where this one is.
-	if !named_lent && !state.facts.lent_lets.contains(span.start as i64) {
+	if !named_lent && !lent_choice && !check_core_let_is_lent(state, span.start as i64) {
 		state.a_lent_let_rebound(local.name)
 	}
 	state.bind_local(local)
@@ -4409,15 +4533,59 @@ fn check_core_stmt_a_read_only_view(
 		|| !cut && !state.takes_away(world, unviewed_type(local.ty)) {
 		return
 	}
+	// **A choice is a view of each place it may come to** (#5761): the first
+	// that may not be changed is the one a change would reach.
+	if is_a_choice(value) {
+		for leaf in state.value_leaves(world, value) {
+			if state.facts.lent_reads.contains(node_key(leaf)) {
+				check_core_stmt_a_read_only_place(
+					state,
+					world,
+					leaf,
+					name.clone(),
+					id,
+					false,
+					check_core_stmt_a_choice_word(value),
+				)
+			}
+		}
+		return
+	}
 	let root = state.rooted_at(world, value) ?? return
 	let whole = cut || check_core_stmt_a_name(value)
 	if whole {
 		if !cut && !state.lent_here(root) {
 			return
 		}
-	} else if !state.facts.lent_lets.contains(span.start as i64) {
+	} else if !check_core_let_is_lent(state, span.start as i64) {
 		return
 	}
+	check_core_stmt_a_read_only_place(state, world, value, name, id, whole, "")
+}
+
+/// The word a choice begins with.
+fn check_core_stmt_a_choice_word(value: ref Expr) -> String {
+	return match value {
+		Expr::Match { .. } => "match",
+		else => "if",
+	}
+}
+
+/// The place `value` names, noted as what the binding `id` is a read-only view
+/// of; `chosen` is the word of the choice it is one arm of, or empty.
+fn check_core_stmt_a_read_only_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	name: String,
+	id: i64,
+	whole: bool,
+	chosen: String,
+) sync {
+	if state.flow.read_only_views.contains_key(id) {
+		return
+	}
+	let root = state.rooted_at(world, value) ?? return
 	let place: String = arith_shown(written_expression(world.words, value))
 	let owner = state.binding_view(root) ?? return
 	// A view of a view: what the first may not change, the second may not.
@@ -4435,7 +4603,11 @@ fn check_core_stmt_a_read_only_view(
 			fixed: fixed ?? return,
 			name: name,
 			place: place.clone(),
-			copy: f"{place}.clone()",
+			copy: match chosen {
+				"if" => f"if … {{ {place}.clone() }} else {{ … }}",
+				"match" => f"match … {{ … => {place}.clone(), … }}",
+				else => f"{place}.clone()",
+			},
 			whole: whole,
 			part: false,
 		},
@@ -5180,6 +5352,12 @@ fn check_core_stmt_assign[H: CheckHost](
 	value: ref Expr,
 	span: ref Span,
 ) -> Ty sync {
+	// Both sides are still read, so what they name counts as used.
+	if check_core_stmt_no_place(state, world, target, op, span) {
+		let left = check_core_expr(state, world, host, target, span)
+		let right = check_core_expr(state, world, host, value, span)
+		return check_core_stmt_unit()
+	}
 	// **Code assigned meets what the place holds** (ADR-351 D3).
 	let code_keys: Vec[String] = if op == null {
 		check_core_places_code_keys(state, world, target)
@@ -5342,11 +5520,12 @@ fn check_core_stmt_assign[H: CheckHost](
 		state.parts_a_view_keeps(world, into, value)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
-	if op == null && check_simd_wanted(world, value, into) != null {
+	if op == null && check_core_call_wanted(world, value, into) != null {
 		state.flow.lambda_expected = into.clone()
 	}
 	if op == null {
 		check_core_code_wanted(state, world, value, into)
+		state.collects_in_arms_wanted(world, value, into)
 	}
 	let mut found = check_core_expr(state, world, host, value, span)
 	if op == null && check_core_stmt_a_name(target) && !is_text_type(found) {
@@ -5716,16 +5895,31 @@ fn check_core_stmt_assign[H: CheckHost](
 		if !cut_write
 			&& !state.a_view_copied_out(world, assigned, into, value)
 			&& !check_core_stmt_a_stream_line_kept(state, world, target, value, into) {
-			state.expect_type(
-				world,
-				assigned,
-				into,
-				span,
-				"assign",
-				fn(was, wanted) {
-					f"You're assigning `{was}` to something that holds `{wanted}`."
-				},
-			)
+			// **An arm whose `collect()` does not fit is refused there**
+			// (ADR-collections-v4 D35, #4830), as a `let`'s is.
+			let mut asked: Vec[CheckArm] = []
+			if state.an_arm_collects_a_misfit(world, value) {
+				asked = state.arms_to_ask(world, value)
+			}
+			if asked.len() == 0 {
+				asked.push(CheckArm { tail: null, ty: assigned })
+			}
+			for arm in asked {
+				let from = state.findings.len() as i64
+				let held = state.slots_waiting(span)
+				state.expect_type(
+					world,
+					arm.ty,
+					into,
+					span,
+					"assign",
+					fn(was, wanted) {
+						f"You're assigning `{was}` to something that holds `{wanted}`."
+					},
+				)
+				let here = check_span_at(world, arm.tail ?? value, span)
+				state.findings_moved(span, here, from, held)
+			}
 		}
 		state.findings_moved(span, at, pushed, waiting)
 	}
@@ -6694,7 +6888,12 @@ fn check_core_stmt_for[H: CheckHost](
 	// first use that types them clears it.
 	let walked_empty = check_core_stmt_an_empty_list_walked(state, world, iter)
 	let typed_empty = check_core_stmt_an_empty_list_typed(state, world, iter)
-	let written = check_core_expr(state, world, host, iter, span)
+	let mut written = check_core_expr(state, world, host, iter, span)
+	// **A choice a `for` walks is lent** (ADR-views-v5 D5, #5761).
+	if !mutable && is_a_choice(iter) {
+		written = state.lent_choice_read(world, iter, false) ?? written
+		state.a_head_of_arms(world, iter)
+	}
 	// **The element a `for` walks is lent to its body** (Part I 3.3, #4924),
 	// as a variable or a field is.
 	match iter {
@@ -7824,7 +8023,7 @@ fn check_core_stmt[H: CheckHost](
 			match check_core_inner_walk(state, world, iter, turned) {
 				null => {
 					if turned != "" {
-						state.flow.turns_open.insert(turned.clone())
+						state.flow.turns_open.insert(turned)
 					}
 					for name in names {
 						if headed == "" {
@@ -7874,7 +8073,7 @@ fn check_core_stmt[H: CheckHost](
 					&& check_core_stmt_expects_a_lambda(expr) {
 					wanted.clone()
 				} else {
-					check_simd_wanted(world, expr, state.expected)
+					check_core_call_wanted(world, expr, state.expected)
 				}
 				// **Code it hands back is of that type and kept**, as a
 				// `return`'s is (Part I 5.3, #4910, #5056, #5427).
@@ -7882,6 +8081,7 @@ fn check_core_stmt[H: CheckHost](
 					code = wanted.clone()
 				}
 				check_core_code_wanted(state, world, expr, code ?? Ty::Never)
+				state.collects_in_arms_wanted(world, expr, wanted)
 			}
 			let found = check_core_expr(state, world, host, expr, span)
 			if code != null {

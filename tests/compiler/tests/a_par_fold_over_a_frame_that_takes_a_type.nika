@@ -1,0 +1,37 @@
+// Known defect: a fold over a rule that takes a type is refused (#5940)
+// A frame may take types, as any rule may (Part II 10.7): `par_fold` over a
+// generic `@frame` rule folds one copy per type.
+struct Sum {
+	n: i64,
+}
+
+impl Sum {
+	fn new() -> Sum {
+		return Sum { n: 0 }
+	}
+
+	fn add(ref mut self, by: i64) {
+		self.n += by
+	}
+
+	fn merge(ref mut self, other: Sum) {
+		self.n += other.n
+	}
+}
+
+grammar Lines {
+	rule WS = "" -> { }
+
+	@frame(boundary: "\n")
+	rule LINE[T](by: i64) -> i64 = match T::kind {
+		I64 => "x" frame_end -> { by }
+		Bool => "y" frame_end -> { by * 10 }
+	}
+
+	entry rule total[T] -> Sum = par_fold(LINE[T](2), Sum, fn(s, e) { s.add(e) }, Sum::merge)
+}
+
+fn main() throws {
+	println((Lines::total[i64]("x\nx\nx\n") catch { return }).n)
+	println((Lines::total[bool]("y\ny\n") catch { return }).n)
+}

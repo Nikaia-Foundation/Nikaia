@@ -1605,6 +1605,9 @@ pub struct CheckState {
 	/// Whether the methods walked are an `impl Drop`'s: a `drop` cannot fail
 	/// (Part I 6.4), so `NK2605` there does not tell it to add `throws`.
 	pub inside_a_drop: bool,
+	/// Whether the methods walked now are a trait's `impl`. One of them that
+	/// calls the type's own method of its name does not call itself.
+	pub inside_a_trait_s_impl: bool,
 	/// The name of the enclosing function, where its declaration **writes**
 	/// `sync` ([ADR-288](../../docs/specification/adr/adr-288.md) D4: an
 	/// assertion is checked, never overwritten).

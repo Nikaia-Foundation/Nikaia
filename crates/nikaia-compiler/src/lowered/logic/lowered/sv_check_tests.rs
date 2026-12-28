@@ -225,7 +225,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let text = sv_log_text(&sv_check_test_big_log(0, false).steps.list());
     let read = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
     let v = sv_check(&chain, &sv_steps_of(&read));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("read back from its text: {}\n", if v.ok { String::from("accepted") } else { v.reason })));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("read back from its text: {}\n", if v.ok { "accepted" } else { &v.reason })));
     let expected = vec!["multipliers up to 2^90: accepted (7 steps)", "the last multiplier one too large: rejected at step 5: farkas: x3 is left in the combination", "the last multiplier negative: rejected at step 5: farkas: multiplier -1237940039285380274899124224 of source 4 is negative on an inequality", "read back from its text: accepted"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
