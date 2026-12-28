@@ -890,6 +890,7 @@ impl EmitState {
 				return call_can_fail(
 					world.words,
 					world.aliases,
+					self.facts.bound_calls,
 					self.own_contracts,
 					world.library,
 					self.described,

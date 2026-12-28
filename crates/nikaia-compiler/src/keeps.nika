@@ -1897,7 +1897,7 @@ fn through_a_view(
 	walk: ref KeepsWalk,
 ) -> collections::BTreeSet[String] {
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
-	let callee = resolved_callee(func, interner, own, library)
+	let callee = resolved_callee(func, interner, context.view, own, library)
 	for at in 0..<args.len() {
 		if a_position_the_result_points_into(callee, at, own, library) {
 			for one in reached_of(args[at], interner, context, own, library, walk, true) {
@@ -2027,7 +2027,7 @@ fn keeps_expression(
 			// **A `??` the result points into lends its left side** (#891):
 			// `shown(p ?? "none")` hands back a view of it, so it takes
 			// nothing; its two sides are walked as they stand.
-			let callee = resolved_callee(func, interner, own, library)
+			let callee = resolved_callee(func, interner, context.view, own, library)
 			for at in 0..<args.len() {
 				let lent = match args[at] {
 					Expr::Coalesce { value, fallback, .. } => {
@@ -2661,7 +2661,7 @@ fn classify(
 		// **A task keeps everything it names** (ADR-312 D1).
 		Expr::Spawn { body, .. } => keep_what_a_task_names(body, interner, holes_of, context, walk),
 		Expr::Call { func, args, config, .. } => {
-			let callee = resolved_callee(func, interner, own, library)
+			let callee = resolved_callee(func, interner, context.view, own, library)
 			// **A parameter of function type lends what its type lends**
 			// (ADR-views-v5 D14): `f(s)` over `f: fn(s: String) -> String from s`
 			// keeps nothing.
@@ -4509,6 +4509,7 @@ fn a_field_that_copies(
 fn resolved_callee(
 	func: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
+	view: ref ParsedView,
 	own: ref Ledger,
 	library: ref Ledger,
 ) -> String? {
@@ -4516,11 +4517,17 @@ fn resolved_callee(
 		Expr::Variable(ident, _) => interner.resolve(ident).clone(),
 		Expr::Path(segments, _) => written_path(interner, segments),
 		// `f[T](…)` calls `f`, its type parameters filled (ADR-type-kinds-v1 D9).
-		Expr::Index { base, .. } => return resolved_callee(base, interner, own, library),
+		Expr::Index { base, .. } => return resolved_callee(base, interner, view, own, library),
 		else => return null,
 	}
 	if own.functions.contains_key(written) || library.functions.contains_key(written) {
 		return written
+	}
+	// **`C::f` of a type parameter's bound is the trait's `f`** (#5871); where
+	// two parameters of the name have one each, nothing says which is meant.
+	let through = functions_of_a_bound(interner, written, own, library, view.items)
+	if through.len() == 1 {
+		return through.first()?.clone()
 	}
 	return null
 }

@@ -57,16 +57,29 @@ pub struct EmitOut {
     pub unsafe_depth: i64,
     pub checks: Vec<EmitCheck>,
     pub postfix_at: i64,
+    pub warned: Vec<EmitWarned>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitOut {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.buf) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.unsafe_depth) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.postfix_at)
+        nikaia_std::__nikaia_deep_size!(self.buf) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.unsafe_depth) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.postfix_at) + nikaia_std::__nikaia_deep_size!(self.warned)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EmitWarned {
+    pub message: String,
+    pub at: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitWarned {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.at)
     }
 }
 
 impl EmitOut {
-    pub fn empty() -> EmitOut { EmitOut { buf: String::from(""), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1 } }
+    pub fn empty() -> EmitOut { EmitOut { buf: String::from(""), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1, warned: vec![] } }
     pub fn begins_a_postfix(&self) -> bool { self.postfix_at == self.buf.as_bytes().len() as i64 }
     pub fn push(&mut self, text: &str) { self.buf.push_str(text); }
     pub(crate) fn open_unsafe(&mut self, outer: i64) {

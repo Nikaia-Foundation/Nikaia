@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1859 (Draft)
+**Version:** 0.0.1860 (Draft)
 **Date:** 2026-12-28
 
 ---
@@ -2581,7 +2581,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1123` | a hull written a second way, or a hull of a hull: `Shared[Locked[T]]` is `SharedMut[T]`, and the message carries the replacement; `Shared(x)` where `x` is already a handle adds a second count around one value. |
 | `NK1124` | a door over several locks written wrong: handed something that is not a lock, handed one where several are wanted, or given a block that does not name one value per lock. A number is refused there although a literal carries no type (Part I, 2.4). |
 | `NK1125` | a member reached off a `T?` with a plain `.`, `NK1121`'s mirror. `a?.b.c` guards `a` and nothing else, so the unguarded `.c` reaches into a `T?`; a `T?` is a type of its own (Part I, 2.3), and a member of `T` is not a member of it. The way out is the guarded form, or `??` and then the plain `.`. |
-| `NK1126` | a field or a method reached on a **type parameter** that no bound of it declares. A `T` with no bound can be moved and passed and nothing else. The message says *no bound* rather than *no such method*. |
+| `NK1126` | a field, a method or a function (`T::empty()`) reached on a **type parameter** that no bound of it declares. A `T` with no bound can be moved and passed and nothing else. The message says *no bound* rather than *no such method*. |
 | `NK1127` | a `comptime` binding, or an option's default (Part I, 5.1), this compiler cannot evaluate while it builds. A `let` may fold; a `comptime` must. What may be evaluated is Part II 10.2's: values of the shapes that cross, and a **call** to a function or method the ledger lets run at build time. The message names the way out: `let`. A check handed no build-time directory of its own computes such a `comptime` in the shared one, `user_cache_dir()/build-time` ([ADR-321](adr/adr-321.md) D19); where that directory can't be created or written, or a caller asks for no place, a `comptime` that calls a function is refused with this code too, and the note says which, naming the directory; it never leaves the value open. |
 | `NK1128` | a name the **language below** reserves and cannot escape: `crate`, `super` and `Self`. Every other such name is written escaped and stays a name, so a field called `type` is accepted. Asked at every position that declares a name, including an item's own name. |
 | `NK1129` | a trait's method that an implementation **pauses** in where the declaration says `sync`. Without the word a method may pause. `Error`'s `message`, `Eq`'s `eq`, `Ord`'s `compare` and `Hash`'s `hash` are the language's and never pause. |

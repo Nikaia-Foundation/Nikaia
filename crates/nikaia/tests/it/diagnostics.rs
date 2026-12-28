@@ -2,9 +2,9 @@
 //!
 //! This is the whole pipeline, not a simulation of it: the fixture is lowered,
 //! the emitted Rust is handed to the same `rustc` that built this test, and the
-//! JSON diagnostics that come back - including the parser backend's frame
-//! check, which runs inside a proc macro - are mapped through the emitter's
-//! source map onto the `.nika` file.
+//! JSON diagnostics that come back are mapped through the emitter's source map
+//! onto the `.nika` file. What the parser backend's generator refuses, its
+//! frame check included, the lowering refuses on the same lines.
 
 use crate::common;
 use nikaia::testing::diagnostics::{self, Diagnostic};
@@ -25,8 +25,8 @@ fn lower(source: &str) -> Lowered {
 
 /// Compile emitted Rust and return rustc's JSON diagnostics.
 ///
-/// `--emit=metadata` is enough: the frame check runs during macro expansion, so
-/// there is no reason to pay for code generation to hear about it.
+/// `--emit=metadata` is enough: there is no reason to pay for code generation
+/// to hear about an error.
 fn compile(rust: &str) -> String {
     let dir = common::scratch_dir("diagnostics");
     let source = dir.join("lowered.rs");
@@ -78,63 +78,48 @@ fn json_string(text: &str) -> String {
     format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
+/// What the lowering says of the broken frame: the byte and the message.
+fn refusal_of(source: &str) -> (usize, String) {
+    let parsed = parse_to_ast(source).expect("the fixture parses");
+    let error = emit_program(&parsed, Build::default()).expect_err("the frame check fails");
+    diagnostics::refusal_at(&error).expect("the refusal has a place")
+}
+
 #[test]
 fn a_rejected_frame_is_reported_on_the_nika_line_that_caused_it() {
-    let errors = errors_for(BROKEN);
+    let (at, message) = refusal_of(BROKEN);
 
-    assert_eq!(
-        errors.len(),
-        1,
-        "expected exactly the frame check to fail: {errors:#?}"
-    );
-    let error = &errors[0];
-
-    // The backend's message is already about the Nikaia source, because the
+    // The generator's message is already about the Nikaia source, because the
     // lowering is name for name (ADR-grammar-lowering-v1 D2) - `NAME` and `MEASUREMENT` are
-    // the user's own rule names. Only the position had to be corrected.
+    // the user's own rule names.
+    assert!(message.contains("until"), "unexpected message: {message}");
     assert!(
-        error.message.contains("until"),
-        "unexpected message: {}",
-        error.message
-    );
-    assert!(
-        error.message.contains("NAME") && error.message.contains("MEASUREMENT"),
-        "the message does not name the rules: {}",
-        error.message
+        message.contains("NAME") && message.contains("MEASUREMENT"),
+        "the message does not name the rules: {message}"
     );
 
-    let location = error
-        .location
-        .as_ref()
-        .expect("the frame error maps back to the source");
-
-    // `s:until(";")` - the pattern that cannot be cut at, not the rule, not the
-    // grammar, and above all not a line of generated Rust.
-    assert_eq!(location.line, line_of(BROKEN, "s:until(\";\")"));
+    // `s:until(";")` - the pattern that cannot be cut at, not the rule, and
+    // not the grammar.
     assert_eq!(
-        &BROKEN[location.span.bytes()],
-        "until(\";\")",
-        "the span should cover the offending pattern"
+        BROKEN[..at].lines().count(),
+        line_of(BROKEN, "s:until(\";\")")
     );
-
-    // It really was reported somewhere else first.
     assert!(
-        error
-            .generated_line
-            .is_some_and(|line| line != location.line),
-        "the emitted file should have blamed a different line"
+        BROKEN[at..].starts_with("until(\";\")"),
+        "the place should be the offending pattern: {}",
+        &BROKEN[at..]
     );
 }
 
 #[test]
 fn the_rendered_message_shows_the_nika_line() {
-    let errors = errors_for(BROKEN);
-    let rendered = diagnostics::render(&errors[0], "broken_frame.nika", BROKEN, "lowered.rs");
+    let (at, message) = refusal_of(BROKEN);
+    let rendered = diagnostics::render_refusal(&message, at, "broken_frame.nika", BROKEN);
 
     assert!(rendered.starts_with("error: "), "{rendered}");
     assert!(rendered.contains("--> broken_frame.nika:15:"), "{rendered}");
     assert!(rendered.contains("s:until(\";\")"), "{rendered}");
-    assert!(rendered.contains("^^^^^"), "{rendered}");
+    assert!(rendered.contains("^"), "{rendered}");
 }
 
 #[test]
@@ -149,18 +134,20 @@ fn a_grammar_the_backend_accepts_reports_nothing() {
 fn the_map_leads_from_emitted_code_back_to_what_wrote_it() {
     // The map is what everything above rests on, so it is worth checking
     // directly rather than only through a diagnostic.
-    let lowered = lower(BROKEN);
+    let lowered = lower(GOOD);
     assert!(!lowered.map.is_empty());
 
-    let attribute = lowered.rust.find("#[frame(").expect("the frame attribute");
-    let span = lowered
-        .map
-        .source_span(attribute)
-        .expect("the attribute maps back");
+    let source_of = |needle: &str| {
+        let at = lowered.rust.find(needle).expect("the emitted code");
+        let span = lowered.map.source_span(at).expect("it maps back");
+        &GOOD[span.bytes()]
+    };
     assert!(
-        BROKEN[span.bytes()].starts_with("@frame(boundary: \"\\n\")"),
-        "the attribute should lead back to the rule that carries it"
+        source_of("fn parse_pair_inner <").starts_with("entry rule pair"),
+        "a rule's parser should lead back to the rule"
     );
+    assert_eq!(source_of("left , right }"), "Pair { left, right }");
+    assert_eq!(source_of("let left ="), "left:i32");
 }
 
 #[test]

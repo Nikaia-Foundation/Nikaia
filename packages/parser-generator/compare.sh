@@ -35,10 +35,11 @@ done
 (cd "$here/oracle" && cargo build -q --release) || exit 1
 touch "$here/oracle/inrustc/run/src/main.rs"
 (cd "$here/oracle/inrustc" && ORACLE_LIST="$out/list.txt" ORACLE_OUT="$macro" cargo build -q -p oracle-inrustc-run) || exit 1
-cd "$here"
+cd "$here/cli"
 n=0
 while read -r f; do
-	"$nk" run -- expand "$f" > "$out/ours.txt" 2> "$out/ours-err.txt"
+	# The generator's own locals are written `__wgl_…` (README, Hygiene).
+	"$nk" run -- expand "$f" 2> "$out/ours-err.txt" | sed 's/__wgl_//g' > "$out/ours.txt"
 	"$oracle" diff "$macro/$n.txt" "$out/ours.txt" | sed "s|^#|$f #|" >> "$out/expand.log" 2>&1
 	"$nk" run -- check "$f" > "$out/ours-check.txt" 2> "$out/ours-err.txt"
 	if cmp -s "$out/ours-check.txt" "$macro/$n.check.txt"; then
@@ -49,7 +50,7 @@ while read -r f; do
 	fi
 	n=$((n + 1))
 done < "$out/list.txt"
-git -C "$here" checkout -- nikaia.contracts nikaia.derived nikaia.lock nikaia.proofs 2>/dev/null
+git -C "$here" checkout -- nikaia.contracts nikaia.derived nikaia.lock nikaia.proofs cli/nikaia.contracts cli/nikaia.derived cli/nikaia.lock cli/nikaia.proofs 2>/dev/null
 echo "expand: $(grep -c ': same' "$out/expand.log") same, $(grep -c ': differs' "$out/expand.log") differ"
 echo "check: $(grep -c ': same' "$out/check.log") files same, $(grep -c ': differs' "$out/check.log") differ"
 grep -A2 ': differs' "$out/expand.log" | head -40

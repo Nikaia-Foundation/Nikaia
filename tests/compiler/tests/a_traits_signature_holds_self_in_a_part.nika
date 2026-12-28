@@ -1,0 +1,65 @@
+// A trait's signature may name `Self` in a part of a type, `Self?` and
+// `Vec[Self]` and a tuple, or hand back a `Self` it may fail to make: below,
+// only a sized type fits there.
+trait Made {
+	fn after(ref self) -> Self?
+
+	fn many(ref self) -> Vec[Self]
+
+	fn pair(ref self) -> (Self, i64)
+}
+
+struct A {
+	n: i64,
+}
+
+impl Made for A {
+	fn after(ref self) -> Self? {
+		return if self.n > 0 { A { n: self.n - 1 } } else { null }
+	}
+
+	fn many(ref self) -> Vec[Self] {
+		return [A { n: self.n }, A { n: self.n }]
+	}
+
+	fn pair(ref self) -> (Self, i64) {
+		return (A { n: self.n }, 6)
+	}
+}
+
+trait Read {
+	fn read(n: i64) -> Self throws
+}
+
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+impl Read for A {
+	fn read(n: i64) -> Self throws {
+		if n < 0 {
+			throw Bad { why: "below zero" }
+		}
+		return A { n: n }
+	}
+}
+
+fn sum[C: Made](c: ref C) -> i64 {
+	let (_, six) = c.pair()
+	let left = if c.after() == null { 0 } else { 100 }
+	return left + six + c.many().len()
+}
+
+fn main() throws {
+	println(sum(A { n: 1 }))
+	println(sum(A { n: 0 }))
+	println(A::read(3).n)
+	let last = A::read(-3) catch { A { n: 9 } }
+	println(last.n)
+}

@@ -354,7 +354,7 @@ pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pa
             let step = numbers_expr(spec.step, st);
             let merge = numbers_maybe_expr(spec.merge, st);
             let config = numbers_config(spec.config, st);
-            return Pattern::Fold(FoldSpec { parallel: spec.parallel, rule: spec.rule, args, options, init, step, merge, config });
+            return Pattern::Fold(FoldSpec { parallel: spec.parallel, rule: spec.rule, generics: spec.generics.copy_owned(), args, options, init, step, merge, config });
         },
         other => { return other; },
     }

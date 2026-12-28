@@ -1042,7 +1042,8 @@ fn a_grammar_rule_type_takes_the_hasher_the_package_fills() {
     std::fs::write(dir.join("gram/src/main.nika"), &source).expect("a source");
     let rust = lower(&dir, "gram");
     assert!(
-        rust.contains("-> Report<'a, nikaia_std::hash::Fast>"),
+        // A grammar's expansion writes a blank between any two tokens.
+        rust.contains("Result < Report < 'a , nikaia_std :: hash :: Fast > ,"),
         "{rust}"
     );
     let path = dir.join("gram.rs");

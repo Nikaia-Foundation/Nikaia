@@ -2207,6 +2207,8 @@ pub struct ModulesUnitEmitted {
 	/// The refusal's message, or the error's text; `null` where the unit
 	/// lowered.
 	pub error: String?,
+	/// What the lowering warns the author of (#3925).
+	pub warned: Vec[EmitWarned],
 }
 
 /// **The whole package as one Rust file**, where each range of it came from
@@ -2217,6 +2219,8 @@ pub struct ModulesEmitted {
 	pub entries: Vec[EmitMapEntry],
 	pub checks: Vec[EmitCheck],
 	pub published: collections::BTreeMap[String, Published],
+	/// The warnings of the lowering, each on its line.
+	pub warnings: String,
 }
 
 /// What emitting a program asks of the compiler (M3b, #125): the units and
@@ -2263,6 +2267,14 @@ pub trait ModulesEmitHost {
 	/// A refusal of the lowering on its line (ADR-171 D2,
 	/// `diagnostics::render_refusal`).
 	fn render_refusal(
+		ref self,
+		message: String,
+		at: i64,
+		path: String,
+		source: String,
+	) -> String sync
+	/// A warning of the lowering on its line (`diagnostics::render_warning`).
+	fn render_warning(
 		ref self,
 		message: String,
 		at: i64,
@@ -2344,6 +2356,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	// Where each unit's text lies in `rust`, for the places `--kani` names.
 	let mut units: Vec[(i64, i64, i64)] = []
 	let mut entries: Vec[EmitMapEntry] = []
+	let mut warnings = String()
 	let mut checks: Vec[EmitCheck] = []
 	let mut published: collections::BTreeMap[String, Published] = collections::BTreeMap()
 	rust.push_str(host.preamble())
@@ -2423,6 +2436,16 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		emit_out_checks_placed(body.checks, begin)
 		entries.extend(body.entries.drain())
 		checks.extend(body.checks.drain())
+		if at < shown.len() && at < sources.len() {
+			for warned in body.warned {
+				warnings.push_str(host.render_warning(
+					warned.message,
+					warned.at,
+					shown[at],
+					sources[at],
+				))
+			}
+		}
 		for (name, said) in body.published.drain() {
 			published.insert(name, said)
 		}
@@ -2459,7 +2482,13 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	if rust.contains(MODULES_PLACE_OPEN) {
 		rust = modules_places_named(rust, units, shown, sources)
 	}
-	return ModulesEmitted { rust: rust, entries: entries, checks: checks, published: published }
+	return ModulesEmitted {
+		rust: rust,
+		entries: entries,
+		checks: checks,
+		published: published,
+		warnings: warnings,
+	}
 }
 
 /// **How the emitter marks a place in a unit's source** (#3869): `<nikaia-at

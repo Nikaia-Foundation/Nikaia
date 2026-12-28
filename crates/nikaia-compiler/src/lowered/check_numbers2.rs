@@ -267,6 +267,32 @@ impl CheckState {
         self.facts.collected_into.insert(number_key(*unsafe { nikaia_std::proven::read(&receiver, (0) as usize) }));
         Some(into)
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn collects_in_arms_wanted(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: &Ty) {
+        if want.is_unknown() || !(is_a_choice(value) || check_arm_leaves_a_block(value)) { return; }
+        for leaf in self.value_leaves(world, value) { if a_collect_call(world, leaf) { self.flow.collect_places.insert(number_key(leaf), want.clone()); } }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn collect_of_an_arm(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: Ty, value: &Expr) -> Ty {
+        let key = number_key(value);
+        let want = match match self.flow.collect_places.get(&key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return found };
+        let built = self.collect_by_use(world, &found, &want, value);
+        if built.is_some() { return nikaia_std::index::or(built, || found.into()); }
+        let into = match want {
+            Ty::Nullable(ref whole) => { let whole = nikaia_std::boxed::open(whole); whole.clone() },
+            _ => want.clone(),
+        };
+        if !check_steps_fits(&mut *self, &found, &into) { self.flow.collect_misfits.insert(key); }
+        found
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_arm_collects_a_misfit(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool { is_a_choice(value) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| { self.flow.collect_misfits.contains(&number_key(leaf)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

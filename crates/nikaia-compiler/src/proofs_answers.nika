@@ -2463,18 +2463,17 @@ fn proofs_test_ask_two(mut t: ProofsThread) {
 	}
 }
 
-/// The book the two questions leave, asked with `book` open.
-fn proofs_test_book(book: ProofsBook) -> ProofsBook {
-	let mut t = proofs_thread()
-	t.book = book
+/// The book the two questions leave, asked on the thread `t` with its book
+/// open.
+fn proofs_test_book(mut t: ProofsThread) -> ProofsBook {
 	proofs_test_ask_two(t)
 	return t.book?.clone() ?? proofs_book_empty()
 }
 
 /// `book` written under `root` as a build writes it.
-fn proofs_test_write(book: ref ProofsBook, root: ref fs::Path) {
+fn proofs_test_write(book: ref ProofsBook, root: ref fs::Root) {
 	let mut whole: Vec[(fs::Path, String)] = []
-	let failed = proofs_book_write(book, root, fn(path, text) {
+	let failed = proofs_book_write(book, root.path(), fn(path, text) {
 		whole.push((path.clone(), text.clone()))
 		return null
 	})
@@ -2482,19 +2481,23 @@ fn proofs_test_write(book: ref ProofsBook, root: ref fs::Path) {
 		panic(f"the book is not written: {failed}")
 	}
 	for (path, text) in whole {
-		fs::write(path, fs::Root::Anywhere, text) catch { panic(f"{error}") }
+		fs::write(path, root, text) catch { panic(f"{error}") }
 	}
 }
 
 /// **D21**: what is missing is searched and recorded; **D4**: a second build
 /// with the file searches nothing.
 test "a recorded answer is read and not searched again" {
-	let first = proofs_test_book(proofs_book_empty())
+	let mut on_first = proofs_thread()
+	on_first.book = proofs_book_empty()
+	let first = proofs_test_book(on_first)
 	assert(first.searched == 2)
 	assert(proofs_book_len(first) == 2)
 	let tmp = fs::scratch()
-	proofs_test_write(first, tmp.path())
-	let second = proofs_test_book(proofs_book_read(tmp.path()))
+	proofs_test_write(first, tmp)
+	let mut on_second = proofs_thread()
+	on_second.book = proofs_book_read(tmp.path())
+	let second = proofs_test_book(on_second)
 	assert(second.searched == 0)
 	let written = proofs_book_render(first).text
 	let again = proofs_book_render(second).text
@@ -2504,7 +2507,9 @@ test "a recorded answer is read and not searched again" {
 /// **D20**: an entry that does not check counts as missing, searched again
 /// and written right, and an entry nothing asked is gone.
 test "a wrong entry is searched again and an unasked one dropped" {
-	let first = proofs_test_book(proofs_book_empty())
+	let mut on_first = proofs_thread()
+	on_first.book = proofs_book_empty()
+	let first = proofs_test_book(on_first)
 	let written = proofs_book_render(first).text
 	assert(written.contains(" refuted ") && written.contains(" proved "))
 	let mut broken = ""
@@ -2521,7 +2526,9 @@ test "a wrong entry is searched again and an unasked one dropped" {
 	broken.push_str(f"{"0".repeat(40)} proved R(h0)\n")
 	let tmp = fs::scratch()
 	fs::write(PROOFS_FILE, tmp, broken) catch { panic(f"{error}") }
-	let again = proofs_test_book(proofs_book_read(tmp.path()))
+	let mut on_again = proofs_thread()
+	on_again.book = proofs_book_read(tmp.path())
+	let again = proofs_test_book(on_again)
 	assert(again.searched == 2)
 	let rewritten = proofs_book_render(again).text
 	assert(rewritten == written)
@@ -2562,7 +2569,9 @@ test "a searched question keeps its place" {
 	}).collect()
 	assert(shown == ["src/a.nika:2, in `f`"])
 
-	let nowhere = proofs_test_book(proofs_book_empty())
+	let mut on_nowhere = proofs_thread()
+	on_nowhere.book = proofs_book_empty()
+	let nowhere = proofs_test_book(on_nowhere)
 	let shown: Vec[String] = nowhere.searched_at.iter().map(fn(p) {
 		proofs_shown(p, root)
 	}).collect()

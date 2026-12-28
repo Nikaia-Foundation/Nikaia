@@ -1081,8 +1081,8 @@ pub fn project_settings_runtime_crates(rust: String) -> Vec[String] sync {
 }
 
 /// **What the program's own feature `trace` turns on**, nothing where it
-/// declares none. A `grammar!` expansion writes `#[cfg(feature = "trace")]`
-/// into the crate that invokes it, so that crate declares the feature, or
+/// declares none. A grammar's expansion writes `#[cfg(feature = "trace")]`
+/// into the crate that holds it, so that crate declares the feature, or
 /// `rustc` warns of an unexpected `cfg` value (issue #163). It forwards to
 /// `winnow-grammar`'s own `trace`, which traces the parser end to end.
 pub fn project_settings_runtime_trace(crates: Vec[String]) -> Vec[String] sync {
@@ -1091,7 +1091,7 @@ pub fn project_settings_runtime_trace(crates: Vec[String]) -> Vec[String] sync {
 }
 
 test "a program depends on the runtime its rust names" {
-	let parsed = project_settings_runtime_crates("use winnow_grammar::grammar; use nikaia_std::prelude;")
+	let parsed = project_settings_runtime_crates("use ::winnow_grammar::rt; use nikaia_std::prelude;")
 	assert(parsed == ["nikaia-std", "winnow-grammar", "winnow"])
 	assert(project_settings_runtime_trace(parsed) == ["winnow-grammar/trace"])
 	let plain = project_settings_runtime_crates("use nikaia_std::prelude;")

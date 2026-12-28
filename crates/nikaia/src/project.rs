@@ -1497,6 +1497,7 @@ fn with_lower_host<R>(
         ahead_own: RefCell::new(BTreeMap::new()),
         explained: RefCell::new(BTreeMap::new()),
         published: RefCell::new(BTreeMap::new()),
+        warned: RefCell::new(String::new()),
         proofs: RefCell::new(None),
         pending: RefCell::new(None),
         failed: RefCell::new(None),
@@ -1565,6 +1566,8 @@ struct LowerHost<'a> {
     /// unit's check where it asked what the build asks.
     explained: RefCell<BTreeMap<usize, check::Checked>>,
     published: RefCell<BTreeMap<String, crate::prove::Published>>,
+    /// What the lowering warned of, until the Nikaia side says it.
+    warned: RefCell<String>,
     /// The book as the lowering left it, in a project.
     proofs: RefCell<Option<crate::proofs::Book>>,
     /// The entry `record_once_proofs_written` holds (#2446).
@@ -2818,12 +2821,17 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             *self.proofs.borrow_mut() = Some(book);
         }
         *self.published.borrow_mut() = lowered.published;
+        *self.warned.borrow_mut() = lowered.warnings;
         *self.map.borrow_mut() = Some(lowered.map);
         Ok(lowered.rust)
     }
 
     fn contracts(&self) -> Ledger {
         Ledger::clone(&self.program().contracts)
+    }
+
+    fn emit_warned(&self) -> String {
+        std::mem::take(&mut *self.warned.borrow_mut())
     }
 
     fn published(&self) -> BTreeMap<String, crate::prove::Published> {

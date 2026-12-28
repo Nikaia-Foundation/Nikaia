@@ -35,7 +35,6 @@ pub(crate) fn answers_rust_text(written: &str, args: i64) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitNeeds {
-    pub uses_grammar: bool,
     pub driver: bool,
     pub uses_std: bool,
     pub fails: bool,
@@ -44,12 +43,12 @@ pub struct EmitNeeds {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitNeeds {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.uses_grammar) + nikaia_std::__nikaia_deep_size!(self.driver) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.foreign_traits)
+        nikaia_std::__nikaia_deep_size!(self.driver) + nikaia_std::__nikaia_deep_size!(self.uses_std) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.foreign_traits)
     }
 }
 
 impl EmitNeeds {
-    pub fn none() -> EmitNeeds { EmitNeeds { uses_grammar: false, driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new() } }
+    pub fn none() -> EmitNeeds { EmitNeeds { driver: false, uses_std: false, fails: false, foreign_traits: collections::BTreeSet::new() } }
     pub fn of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> EmitNeeds {
         let mut grammars: collections::BTreeMap<String, GrammarDef> = collections::BTreeMap::new();
         let mut uses_std = false;
@@ -65,12 +64,12 @@ impl EmitNeeds {
                 _ => { },
             }
         }
-        EmitNeeds { uses_grammar: !grammars.is_empty(), driver: emit_uses_driver(world, &grammars), uses_std, fails, foreign_traits: foreign_traits(world.words, world.items) }
+        EmitNeeds { driver: emit_uses_driver(world, &grammars), uses_std, fails, foreign_traits: foreign_traits(world.words, world.items) }
     }
     pub fn join(&self, other: &EmitNeeds) -> EmitNeeds {
         let mut traits = self.foreign_traits.copy_owned();
         traits.extend(other.foreign_traits.iter().cloned());
-        EmitNeeds { uses_grammar: self.uses_grammar || other.uses_grammar, driver: self.driver || other.driver, uses_std: self.uses_std || other.uses_std, fails: self.fails || other.fails, foreign_traits: traits }
+        EmitNeeds { driver: self.driver || other.driver, uses_std: self.uses_std || other.uses_std, fails: self.fails || other.fails, foreign_traits: traits }
     }
     pub fn preamble(&self, root: bool, kani: bool) -> String {
         let mut out: String = String::from("");
@@ -79,7 +78,6 @@ impl EmitNeeds {
             out.push_str(EMIT_PROGRAM_GLOB_SHADOWING);
             if kani { out.push_str(EMIT_PROGRAM_KANI_FEATURES); }
         }
-        if self.uses_grammar { out.push_str("use winnow_grammar::grammar;\n"); }
         if self.driver {
             out.push_str("use winnow_grammar::rt::Parallelism;\n");
             out.push_str("use winnow_grammar::ParseContext;\n");
@@ -145,6 +143,7 @@ pub(crate) fn emit_needs_abort_rows(rust: &str, rows: &[(i64, i64, i64)], paths:
 }
 
 pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
+    if checks.is_empty() { return String::from("proofs: \"\",\nproved: &[\n],\n"); }
     let mut unproved: collections::BTreeSet<(i64, String)> = collections::BTreeSet::new();
     for check in checks.iter() { if !check.proved { unproved.insert((check.at, emit_needs_check_kind(&check.what))); } }
     let starts = emit_needs_line_starts(rust);

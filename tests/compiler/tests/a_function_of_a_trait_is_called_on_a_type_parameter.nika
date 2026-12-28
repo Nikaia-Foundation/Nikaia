@@ -1,0 +1,23 @@
+// Known defect: A trait function called on a type parameter (`C::empty()`, returning `Self`) has no known type (NK1245) (#5871)
+trait Made {
+	fn empty() -> Self
+}
+
+struct A {
+	n: i64,
+}
+
+impl Made for A {
+	fn empty() -> Self {
+		return A { n: 4 }
+	}
+}
+
+fn make[C: Made]() -> C {
+	return C::empty()
+}
+
+fn main() throws {
+	let a: A = make()
+	println(a.n)
+}

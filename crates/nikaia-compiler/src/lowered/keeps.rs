@@ -874,7 +874,7 @@ pub(crate) fn keeps_literal_type(place: &Expr, interner: &winnow_grammar::Intern
 #[inline(always)]
 pub(crate) fn through_a_view(func: &Expr, args: &[Expr], interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
-    let callee = resolved_callee(func, interner, own, library);
+    let callee = resolved_callee(func, interner, context.view, own, library);
     for at in 0..args.len() as i64 { if a_position_the_result_points_into((callee).as_deref(), at, own, library) { for one in reached_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, interner, context, own, library, walk, true) { if !keeps_a_plain_run_parameter(&one, context) { found.insert(one); } } } }
     found
 }
@@ -935,7 +935,7 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
             keeps_expression(func, interner, &mut &mut *holes_of, context, own, library, walk);
-            let callee = resolved_callee(func, interner, own, library);
+            let callee = resolved_callee(func, interner, context.view, own, library);
             for at in 0..args.len() as i64 {
                 let lent = match unsafe { nikaia_std::proven::read(&args, (at) as usize) } {
                     Expr::Coalesce { value, fallback, .. } => {
@@ -1228,7 +1228,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
         Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); keep_what_a_task_names(body, interner, &mut *holes_of, context, walk); },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let callee = resolved_callee(func, interner, own, library);
+            let callee = resolved_callee(func, interner, context.view, own, library);
             let lends: Vec<bool> = match func {
                 Expr::Variable(ident, _) => { let ident = *ident; nikaia_std::index::or(match *nikaia_std::index::get(&context.code_lends, interner.resolve(ident)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2176,7 +2176,7 @@ pub(crate) fn a_field_that_copies(parameter: &str, field: &str, context: &KeepsB
     !moves(ty) || keeps_a_declared_copy(ty, own, library)
 }
 
-pub(crate) fn resolved_callee(func: &Expr, interner: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> Option<String> {
+pub(crate) fn resolved_callee(func: &Expr, interner: &winnow_grammar::InternerContext, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger) -> Option<String> {
     let mut func = func;
     loop {
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
@@ -2188,6 +2188,13 @@ pub(crate) fn resolved_callee(func: &Expr, interner: &winnow_grammar::InternerCo
         _ => return None,
     };
     if own.functions.contains_key(nikaia_std::index::as_text(&written)) || library.functions.contains_key(nikaia_std::index::as_text(&written)) { return Some(written); }
+    let through = functions_of_a_bound(interner, &written, own, library, view.items);
+    if through.len() == 1 {
+        return match through.first() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+    }
     None
 } };
         #[allow(unused_assignments)]

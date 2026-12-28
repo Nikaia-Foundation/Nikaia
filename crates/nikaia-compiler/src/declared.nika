@@ -552,16 +552,16 @@ fn declared_function(
 	let mut result: Ty? = null
 	if ret_type != null {
 		let written = ret_type ?? return null
-		let mut ty = written_ty(names, aliases, written).parameterise(parameters)
-		// `-> Self` in an `impl` is the type it is for, as in a parameter: a
-		// caller of `Box::made(1)` reads the declaration, not the `impl`.
+		let mut given = written_ty(names, aliases, written).parameterise(parameters)
+		// **`-> Self` is the type the `impl` is for too** (#5871), so a
+		// caller of `A::of(3)` reads an `A`.
 		match itself {
 			null => {},
 			owner => {
-				ty = self_named(ty, owner)
+				given = self_named(given, owner)
 			},
 		}
-		result = ty
+		result = given
 	}
 	// **One only the brackets say** (ADR-pointers-v1 D16, `made[T](said:
 	// String)`) is kept without a bound too, as the ledger's reader keeps it:

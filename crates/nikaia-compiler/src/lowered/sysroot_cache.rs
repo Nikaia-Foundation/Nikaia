@@ -50,6 +50,10 @@ pub fn sysroot_parser_runtime_dir(root: &std::path::Path) -> fs::Path { nikaia_s
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn sysroot_parser_runtime_included(root: &std::path::Path) -> fs::Path { nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(sysroot_std_dir(root)), std::path::Path::new(&("src/../../..")))), std::path::Path::new(&(SYSROOT_PARSER_RUNTIME))) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn sysroot_toolchain_packages(root: &std::path::Path) -> Vec<fs::Path> {
     let mut packages: Vec<fs::Path> = vec![sysroot_tools_dir(root), sysroot_runtime_dir(root)];
     for package in [sysroot_parser_runtime_dir(root), sysroot_nikaia_dir(root)] {

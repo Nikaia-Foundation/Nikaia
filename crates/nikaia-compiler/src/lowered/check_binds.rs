@@ -68,7 +68,7 @@ impl CheckState {
             parts = self.nested_pattern_parts(world, &binds_tuple_parts(found, width), shape, names.len() as i64, &what, span);
         }
         let at = span.start as i64;
-        let lent = self.facts.lent_lets.contains(&at) || self.a_tuple_over_a_lent_name(world, value) || self.a_tuple_got_past_a_jump(world, value);
+        let lent = check_core_let_is_lent(self, at) || self.a_tuple_over_a_lent_name(world, value) || self.a_tuple_got_past_a_jump(world, value);
         let own = !lent && check_core_call_on_all_made_here(self, world, value);
         let mut frame: i64 = 0;
         if !self.scope.is_empty() { frame = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) }; }

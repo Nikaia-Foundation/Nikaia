@@ -653,6 +653,7 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 			return Pattern::Fold(FoldSpec {
 				parallel: spec.parallel,
 				rule: spec.rule,
+				generics: spec.generics.clone(),
 				args: args,
 				options: options,
 				init: init,

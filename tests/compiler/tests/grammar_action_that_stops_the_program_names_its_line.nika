@@ -1,0 +1,16 @@
+// The Rust a grammar expands to keeps the line of each statement of an action
+// (#3925, ADR-300 D9): the index stops the program on its own.
+grammar Picked {
+	entry rule top -> i64 = d:Num eof -> { d }
+	rule Num -> i64 = d:dec[i64](digit+) -> {
+		let all = [10, 20, 30]
+		let place = d - 5
+		let picked = all[place]
+		picked * 2
+	}
+}
+
+fn main() throws {
+	println(Picked::top("6"))
+	println(Picked::top("60"))
+}

@@ -644,7 +644,7 @@ pub fn project_settings_runtime_trace(crates: &[String]) -> Vec<String> {
 }
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let parsed = project_settings_runtime_crates("use winnow_grammar::grammar; use nikaia_std::prelude;");
+    let parsed = project_settings_runtime_crates("use ::winnow_grammar::rt; use nikaia_std::prelude;");
     match (&(vec!["nikaia-std", "winnow-grammar", "winnow"]), ) { (__nikaia_right, ) => if !(parsed == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parsed == [\"nikaia-std\", \"winnow-grammar\", \"winnow\"])", None, &[("parsed", (&&nikaia_std::abort::Operand(&(parsed))).shown()), ("[\"nikaia-std\", \"winnow-grammar\", \"winnow\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     match (&(project_settings_runtime_trace(&parsed)), &(vec!["winnow-grammar/trace"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(project_settings_runtime_trace(parsed) == [\"winnow-grammar/trace\"])", None, &[("project_settings_runtime_trace(parsed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"winnow-grammar/trace\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let plain = project_settings_runtime_crates("use nikaia_std::prelude;");

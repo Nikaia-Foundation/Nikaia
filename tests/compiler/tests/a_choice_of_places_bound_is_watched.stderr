@@ -1,0 +1,66 @@
+error[NK2305]: `self` is changed here, but `one` may point into its data and is used later.
+   --> tests/a_choice_of_places_bound_is_watched.nika:11:3
+    |
+ 10 | 		let one = if first { self.a } else { self.b }
+    |       --- `one` is a view into `self`
+ 11 | 		self.b = Q { s: "new" }
+    |   ^^^^ `self` changes here
+ 12 | 		return one.s.bytes.len()
+    |          --- `one` is used here, after the change
+    |
+    = help: Use `one` before this change, or take a copy of it with `one.clone()` before the change.
+error[NK2305]: `self` is changed here, inside the loop that lends it.
+   --> tests/a_choice_of_places_bound_is_watched.nika:19:4
+    |
+ 18 | 		for x in (if first { self.many } else { self.few }) {
+    |   - `…` is lent to this loop
+ 19 | 			self.few.push(Q { s: "new" })
+    |    ^^^^ `self` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `….extend(more)`, or walk `0..<n` with `let n = ….len()` before the loop.
+error[NK2305]: `v` is changed here, but `x` may point into its data and is used later.
+   --> tests/a_choice_of_places_bound_is_watched.nika:29:2
+    |
+ 28 | 	let x = if v.len() > 1 { v[1] } else { v[0] }
+    |      - `x` is a view into `v`
+ 29 | 	v.push(Q { s: "c" })
+    |  ^ `v` changes here
+ 30 | 	println(x.s)
+    |          - `x` is used here, after the change
+    |
+    = help: Use `x` before this change, or take a copy of it with `x.clone()` before the change.
+error[NK2305]: `words` is changed here, but `word` may point into its data and is used later.
+   --> tests/a_choice_of_places_bound_is_watched.nika:33:2
+    |
+ 32 | 	let word = match words.len() { 1 => words[0], else => "none" }
+    |      ---- `word` is a view into `words`
+ 33 | 	words.push(f"{3}")
+    |  ^^^^^ `words` changes here
+ 34 | 	println(word)
+    |          ---- `word` is used here, after the change
+    |
+    = help: Use `word` before this change, or take a copy of it with `word.clone()` before the change.
+error[NK2305]: `ws` is changed here, but `cut` may point into its data and is used later.
+   --> tests/a_choice_of_places_bound_is_watched.nika:44:2
+    |
+ 43 | 	let cut = (if v.len() > 1 { ws[1] } else { ws[0] }).trim()
+    |      --- `cut` is a view into `ws`
+ 44 | 	ws.push(f"{4}")
+    |  ^^ `ws` changes here
+ 45 | 	println(cut)
+    |          --- `cut` is used here, after the change
+    |
+    = help: Use `cut` before this change, or take a copy of it with `cut.clone()` before the change.
+error[NK2305]: `own` is changed here, but `held` may point into its data and is used later.
+   --> tests/a_choice_of_places_bound_is_watched.nika:52:2
+    |
+ 48 | 	for i in 0..<2 {
+    |  - `held` keeps a view into `own` here
+    ...
+ 52 | 	own.clear()
+    |  ^^^ `own` changes here
+ 53 | 	println(held.len())
+    |          ---- `held` is used here, after the change
+    |
+    = help: Use `held` before this change, or put a copy of the text into it with `.clone()`.
+6 changes to data a view still to be used may point into
