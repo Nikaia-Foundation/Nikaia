@@ -1,0 +1,55 @@
+// **A name of text a list keeps goes into a list or a tuple of views**
+// (#5108), whichever way the `let` spells the read: the brackets, an option
+// read earlier and unwrapped here, another name, a `match` or an `if`.
+fn unwrapped(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all.get(0)
+	let w = v ?? return []
+	let l = [w]
+	return l
+}
+
+fn matched(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all.get(1)
+	let w = match v { null => return [], x => x }
+	let l = [w]
+	return l
+}
+
+fn renamed(all: ref Vec[String]) -> (ref String, i64) {
+	let v = all[1]
+	let w = v
+	let t = (w, 1)
+	return t
+}
+
+fn chosen(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all[0]
+	let w = if all.len() > 1 { all[1] } else { v }
+	let l = [w, v]
+	return l
+}
+
+fn chosen_past_a_jump(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all.get(0) ?? return []
+	let u = all.get(1) ?? return []
+	let w = if all.len() > 5 { v } else { u }
+	let l = [w]
+	return l
+}
+
+fn beside_a_literal(all: ref Vec[String]) -> Vec[ref String] {
+	let v = all.get(0) ?? return []
+	let w = if all.len() > 1 { v } else { "x" }
+	let l = [w]
+	return l
+}
+
+fn main() throws {
+	let all = [f"a{1}", f"b{2}"]
+	println(unwrapped(all).join(" "))
+	println(matched(all).join(" "))
+	println(renamed(all).0)
+	println(chosen(all).join(" "))
+	println(chosen_past_a_jump(all).join(" "))
+	println(beside_a_literal(all).join(" "))
+}

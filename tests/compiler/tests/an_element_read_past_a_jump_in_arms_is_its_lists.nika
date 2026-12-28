@@ -1,0 +1,85 @@
+// Known defect: an element read past a jump in the arms of an `if`, pushed into a list of values, is NK1343 (#5109)
+// **An element a list keeps stays the list's**, whichever way the read past a
+// jump is spelled: kept whole it is refused, never copied behind the
+// reader's back (Part III NK1131, ADR-text-representation-v2 D7).
+struct S { t: Vec[i64] }
+
+enum E { A(Vec[i64]), B }
+
+struct Held { one: S }
+
+fn in_an_if(all: ref Vec[S]) -> Vec[S] {
+	let v = if all.len() > 1 { all.last() ?? return [] } else { all.get(0) ?? return [] }
+	let mut q: Vec[S] = []
+	q.push(v)
+	return q
+}
+
+fn in_a_match(all: ref Vec[E]) -> Vec[E] {
+	let v = match all.len() {
+		1 => all.first() ?? return []
+		else => all.get(1) ?? return []
+	}
+	let mut q: Vec[E] = []
+	q.push(v)
+	return q
+}
+
+fn by_a_match(all: ref Vec[Vec[i64]]) -> Vec[Vec[i64]] {
+	let v = match all.get(0) {
+		null => return []
+		x => x
+	}
+	let mut q: Vec[Vec[i64]] = []
+	q.push(v)
+	return q
+}
+
+fn in_a_chain(all: ref Vec[S]) -> Vec[S] {
+	let v = all.get(3) ?? all.get(0) ?? return []
+	let mut q: Vec[S] = []
+	q.push(v)
+	return q
+}
+
+fn a_part(all: ref Vec[S]) -> Vec[Vec[i64]] {
+	let v = if all.len() > 1 { all.last() ?? return [] } else { all.get(0) ?? return [] }
+	let mut q: Vec[Vec[i64]] = []
+	q.push(v.t)
+	return q
+}
+
+fn declared(all: ref Vec[S]) -> i64 {
+	let v: S = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+	return v.t.len()
+}
+
+fn assigned(all: ref Vec[S]) -> i64 {
+	let mut v = S { t: [] }
+	v = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+	return v.t.len()
+}
+
+fn unnamed(all: ref Vec[S]) -> Vec[S] {
+	let mut q: Vec[S] = []
+	q.push(all.get(0) ?? return [])
+	return q
+}
+
+fn in_a_field(all: ref Vec[S]) -> i64 {
+	let held = Held { one: all.first() ?? return 0 }
+	return held.one.t.len()
+}
+
+fn main() throws {
+	let all = [S { t: [1] }]
+	println(in_an_if(all).len())
+	println(in_a_match([E::B]).len())
+	println(by_a_match([[1]]).len())
+	println(in_a_chain(all).len())
+	println(a_part(all).len())
+	println(declared(all))
+	println(assigned(all))
+	println(unnamed(all).len())
+	println(in_a_field(all))
+}

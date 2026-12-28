@@ -606,14 +606,20 @@ fn check_overflow_widens_inside(found: ref Ty, want: ref Ty) -> bool sync {
 			}
 			match have {
 				Ty::Named { name: had, args: held, .. } => {
-					if had != name || held.len() != args.len() {
+					if had != name {
+						// A list beside an array: item by item (#5107).
+						let item = check_overflow_list_item(have) ?? return false
+						let wanted = check_overflow_list_item(asked) ?? return false
+						[(item, wanted)]
+					} else if held.len() != args.len() {
 						return false
+					} else {
+						let mut out: Vec[(Ty, Ty)] = []
+						for at in 0..<args.len() {
+							out.push((held[at].clone(), args[at].clone()))
+						}
+						out
 					}
-					let mut out: Vec[(Ty, Ty)] = []
-					for at in 0..<args.len() {
-						out.push((held[at].clone(), args[at].clone()))
-					}
-					out
 				},
 				else => {
 					let item = check_overflow_list_item(have) ?? return false

@@ -1,0 +1,3 @@
+bounds in tests/a_list_literal_handed_to_a_call_has_the_length_of_its_elements.nika: 1 indexes, 1 proved; 0 operations, 0 proved
+     5  marks[at]  proved
+  derived  plain: 0 <= at, at <= marks.len(), at < marks.len(), proved at the calls on lines 9, 9

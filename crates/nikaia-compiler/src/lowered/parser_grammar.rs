@@ -2572,8 +2572,8 @@ pub(crate) fn pg_tuple_names(first: (Vec<winnow_grammar::Symbol>, Vec<i64>, Vec<
     let mut marks: Vec<bool> = vec![];
     for (n, s, m) in pg_cons(first, rest).into_iter() {
         names.extend(n);
-        shape.extend(s);
-        marks.extend(m);
+        shape.extend_from_slice(&s);
+        marks.extend_from_slice(&m);
     }
     (names, shape, marks)
 }

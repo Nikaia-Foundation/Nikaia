@@ -468,6 +468,39 @@ reaches = ["stack"]
 views = ["asked: borrowed"]
 signature = "(asked: ref Asked) -> Verdict"
 
+[fn."list_at"]
+throws = ["Refused", "io::IoError"]
+panics = true
+reaches = ["stack"]
+provenance = "untrusted"
+views = ["path: borrowed"]
+signature = "(path: String) -> PackageList"
+
+[fn."list_read"]
+sync = "inferred"
+throws = ["ParseError", "Refused"]
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> PackageList"
+
+[fn."list_write"]
+sync = true
+panics = false
+places = true
+reaches = ["stack"]
+touches = []
+signature = "(list: PackageList) -> String"
+
+[fn."listed"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["packages: borrowed"]
+signature = "(packages: ref Vec[IndexFile]) -> PackageList"
+
 [fn."main"]
 throws = ["io::IoError", "process::Exit"]
 locks = true
@@ -652,6 +685,7 @@ signature = "(title: String, description: String, head: html::Raw) -> String"
 throws = ["?", "Refused", "html::HtmlError", "io::IoError"]
 keeps = ["index", "out"]
 panics = true
+places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(keep index: String, keep out: String)"
 
@@ -764,13 +798,19 @@ views = ["what: borrowed", "field: borrowed", "said: borrowed", "is: borrowed"]
 signature = "(what: String, field: String, said: String, is: String)"
 
 [fn."search"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["word: borrowed", "list: borrowed"]
+signature = "(word: String, list: ref PackageList) -> Vec[String]"
+
+[fn."searched"]
 throws = ["Refused", "io::IoError"]
-keeps = ["index"]
+keeps = ["path"]
 panics = true
 reaches = ["stack"]
-provenance = "untrusted"
-views = ["word: borrowed"]
-signature = "(word: String, keep index: String) -> Vec[String]"
+views = ["option: borrowed"]
+signature = "(option: String, keep path: String) -> PackageList"
 
 [fn."semver"]
 sync = true
@@ -1023,6 +1063,13 @@ reaches = ["stack"]
 touches = []
 signature = "(input: ?) -> IndexFile"
 
+[fn."toml__Toml::read__PackageList"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+signature = "(input: ?) -> PackageList"
+
 [fn."toml__Toml::read__Reviewers"]
 sync = true
 throws = ["ParseError"]
@@ -1060,6 +1107,14 @@ reaches = ["stack"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> IndexFile"
+
+[fn."toml__read__PackageList"]
+sync = true
+throws = ["ParseError"]
+reaches = ["stack"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: ref String) -> PackageList"
 
 [fn."toml__read__Reviewers"]
 sync = true
@@ -1295,6 +1350,12 @@ compares = true
 equates = true
 hashes = true
 
+[type."ListedPackage"]
+fields = ["name: String", "version: String?", "description: String"]
+compares = true
+equates = true
+hashes = true
+
 [type."Manifest"]
 fields = ["package: Described", "dependencies: collections::BTreeMap[String, Declared]?"]
 compares = true
@@ -1303,6 +1364,12 @@ hashes = true
 
 [type."Needed"]
 fields = ["link: html::Raw", "name: String", "range: String", "public: ref String"]
+
+[type."PackageList"]
+fields = ["package: Vec[ListedPackage]"]
+compares = true
+equates = true
+hashes = true
 
 [type."Place"]
 fields = ["dir: String", "subdir: String?", "commit: ref String"]

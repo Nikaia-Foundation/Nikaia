@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1858] — 2026-12-27
+
+**What a list hands out is typed as the view it is, and an element taken out of a list in a `mut` place is not read before it is given back**
+- An element of a list in a `mut` place that was handed to something that keeps it and is read before it is given back is refused with NK2105, a field read by the assignment that gives it back too; the program read an empty value without a word (#5552).
+- A list of what `get` hands back, bound by `let l = [all.get(0)]`, compares and answers `contains`, and `if x != null` proves an option of a view; they were NK1343 and NK1125 (#5256).
+- Text or an element read past a jump, as in `let v = all.get(0) ?? return []`, is a view, also in a list, a tuple or the arms of an `if`; it was a false NK1104 or the internal error NK1343 (#5108, #5109).
+- `contains` on a list of views finds a value and the other way round, and takes a number written out for a list of `T?`; both were the internal error NK1343 (#5105, #5107).
+- An element of a lent list given away in a list, tuple or struct literal, as in `[all[0]]`, is refused with NK1131, whose help writes the `.clone()`; it was the internal error NK1343 (#5106).
+- A list, tuple or type argument of `T?` compared with one of `T` is refused with NK1102, as `a == 1` is; it was the internal error NK1343 (#5107).
+- NK1154 says which of two elements written alike is the view (#5110).
+- An `assert` is proved by what a function of another file of the package is found to return (#4985).
+- A function that rebuilds a node of its tree and puts one child back as it is works in the old node's memory: 200,000 inserts into a red-black tree take 11 % fewer instructions. A boxed part of a pattern may be named with a word Rust reserves (#4983).
+- A whole list of plain values handed to `extend` is copied in one run.
+- `nikaia update` renews the crates a library pins for its tests, and a value removed from a map is no view of the key it was removed by (#4966).
+- The entry points of `parser_generator` promise `sync` (#4104).
+- The registry publishes one list of its packages, `index/packages.toml`, and `search WORD --list FILE` searches it (#5881).
+
 ## [0.0.1857] — 2026-12-27
 
 **A value that holds a list of views ends at its last use, and a choice between lambdas takes the type of its first use**

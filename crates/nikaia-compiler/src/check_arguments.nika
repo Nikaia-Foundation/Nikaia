@@ -1356,6 +1356,9 @@ fn check_arguments[H: CheckHost](
 		if given_here != null {
 			let value = given_here ?? continue
 			state.a_map_read_kept(world, found_here, want, value, span)
+			if !lent {
+				state.a_jump_read_kept(world, want, value, span)
+			}
 		}
 		// **An element or a field read off a place, handed to a `ref T?`
 		// slot (a `Vec` element), is lent and goes inside the option**

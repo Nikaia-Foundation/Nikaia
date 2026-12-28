@@ -92,23 +92,26 @@ impl CheckState {
 	///
 	/// **Named rather than widened.** A list holds one type, so the two are a
 	/// mistake in one of them and the message says which two - exactly as a
-	/// `let` with an annotation does, which is the shape this borrows.
+	/// `let` with an annotation does, which is the shape this borrows. Two
+	/// written the same are said against each other, so that two that differ
+	/// only in what is a view are told apart (ADR-views-v5 D4, #5110).
 	fn a_list_whose_elements_disagree(
 		ref mut self,
 		first_kind: String,
-		first: String,
+		first: ref Ty,
 		other_kind: String,
 		other: ref Ty,
 		span: ref Span,
 	) sync {
 		let mut one = first_kind.clone()
-		if first != "?" && !first.is_empty() {
-			one = f"`{first}`"
+		let first_text = first.shown()
+		if first_text != "?" && !first_text.is_empty() {
+			one = if first_text == other.shown() { spoken(first, other) } else { f"`{first_text}`" }
 		}
 		let other_text = other.text()
 		let mut two = other_kind.clone()
 		if !other.is_open() && !other_text.is_empty() {
-			two = spoken(other, null)
+			two = spoken(other, first)
 		}
 		self.findings.push(check_refusal(
 			"NK1154",
