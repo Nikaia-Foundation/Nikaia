@@ -116,6 +116,23 @@ rows. Each kind of cell is one column, indexed by the row's number.
 * The end of a value is not a row: the parser does not know it. The cell *ends
   here* lists the values that end at a row.
 * Places and views are numbered; a set of facts is a row of bits.
+* **A value with several origins is one place with one `set` per origin.** In
+  `Full(A(v) | B(v)) | Half(C(v))` the name `v` is one place with one number,
+  and three `set` rows give it its value, one in each alternative. Every use
+  in the arm points to the place, never to a row. So each cell is still filled
+  once: the cells belong to the rows, and there are three rows. The same holds
+  for the value of an `if`, a `match`, a `catch` or a `??`, for the values a
+  loop leaves with, and for a variable assigned in several branches.
+* **Exactly one of the `set` rows of a pattern runs.** Two rules on names give
+  that, at every depth: the alternatives of an `|` set the same names
+  (`NK1155`), and parts that stand side by side set different ones (`NK1433`).
+  A name found again in another alternative is therefore the same place; a
+  name found again side by side is the error. The parser writes the
+  alternatives as they stand and does not multiply them out, so the rows grow
+  with the source.
+* In a pattern the tests of an alternative come first, then its `set` rows,
+  then the guard. If the guard says no, the next alternative that fits is
+  tried. A guard only looks at the names; a value moves when the arm is taken.
 
 An eleventh kind is a change of this list: each kind costs a case in every
 reader and in the proof of D11.
@@ -173,6 +190,11 @@ what, what is read later, which value ends where. The sets of facts are finite
 and only grow, so it ends, and the order does not matter. Then it fills its
 cells.
 
+A place with several `set` rows has one type and one stored form; origins that
+disagree in the type are refused where they stand, and origins that disagree
+in the form only are brought to one. What the place may look into is what any
+of its origins looks into. What ends is decided in each origin on its own.
+
 Between functions only the ledger line counts. Callees go first; functions
 that call each other in a circle are worked out together. Functions that do
 not depend on each other can run side by side, and a function whose rows and
@@ -185,9 +207,10 @@ reason in the user's words, never written and left to Rust.
 
 It searches nothing. It goes over the rows once and confirms that the cells
 fit each row, that no value is used after it moved or ended, and that none is
-changed under a view that is still read. It shares no code with D7. Its
-refusal is an error of the compiler, names the row, and comes before Rust is
-asked.
+changed under a view that is still read. It confirms that on every way to a
+use its place was set, and by a pattern exactly once. It shares no code with
+D7. Its refusal is an error of the compiler, names the row, and comes before
+Rust is asked.
 
 Its rules are at least as strict as Rust's for the form the emitter writes.
 Rust's own check stays on; where it refuses what the checker accepted, an
