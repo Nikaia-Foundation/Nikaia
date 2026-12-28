@@ -258,9 +258,19 @@ impl EmitState {
         false
     }
     pub(crate) fn names_borrowing(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Type = '__nikaia_again: { return {
         let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return self.names_borrowing_written(world, ty) };
         let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.names_borrowing(world, result)
+        break '__nikaia_again result
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
     }
     #[inline(always)]
     pub(crate) fn names_borrowing_written(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {

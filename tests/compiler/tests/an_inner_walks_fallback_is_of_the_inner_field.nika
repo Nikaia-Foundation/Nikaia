@@ -1,0 +1,26 @@
+// `q.default` in an inner walk is a value of the inner field (#5826), so a
+// fallback of another type is refused, naming that field.
+struct In {
+	a: i64 = 4,
+}
+
+struct Out {
+	one: In,
+}
+
+fn show[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					println(q.default ?? false)
+				}
+			},
+			else => println(p.name),
+		}
+	}
+}
+
+fn main() throws {
+	show(Out { one: In { a: 1 } })
+}

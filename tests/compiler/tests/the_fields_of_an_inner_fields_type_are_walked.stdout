@@ -1,0 +1,18 @@
+one.b.z: i64
+one.b.end: End
+none
+two.b.z: i64
+two.b.end: End
+none
+one.b.z
+one.b.end
+none
+two.b.z
+two.b.end
+none
+k is no struct
+m.d.z
+m.d.end
+z
+end.last
+none

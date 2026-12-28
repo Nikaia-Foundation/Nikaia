@@ -1576,6 +1576,7 @@ fn check_function_grammar[H: CheckHost](
 							fallible: true,
 							unanswered: true,
 							thrown: collections::BTreeSet(),
+							unnamed_fatal: false,
 						}
 					state.flow.guarded = outer_guarded
 					fails.push(met.fallible || met.unanswered)

@@ -610,20 +610,6 @@ impl EmitState {
 					timed_out = true
 				}
 			}
-			// `supervisor::run` gives up or hands a fatal error on (ADR-346 D7).
-			let mut escalated = false
-			let mut handed = false
-			for member in members {
-				if member == "supervisor::Escalated" {
-					escalated = true
-				}
-				if member == "supervisor::Handed" {
-					handed = true
-				}
-			}
-			if escalated && handed {
-				out.push(f"impl{decl} ::core::convert::From<nikaia_std::supervisor::Stopped> for {name}{params} {{\n    fn from(error: nikaia_std::supervisor::Stopped) -> {name}{params} {{\n        match error {{\n            nikaia_std::supervisor::Stopped::Escalated(e) => e.into(),\n            nikaia_std::supervisor::Stopped::Handed(e) => e.into(),\n        }}\n    }}\n}}\n")
-			}
 			// A connection's `read(within:)` fails one of two ways (ADR-net-serve-v1 D13).
 			let mut io_failed = false
 			for member in members {
@@ -995,10 +981,11 @@ impl EmitState {
 
 	/// Whether a call of `key`, of this program's or a package's it uses,
 	/// hands its failure back in the box: its set holds a member nobody can
-	/// name here (`?`, `from(p)`), or it answers a trait.
+	/// name here (`?`, `from(p)`), or it answers a trait. So does a
+	/// supervisor, whose children's errors `std` cannot name (ADR-351 D5).
 	fn fails_in_the_box(ref self, world: ref EmitWorld, key: String) -> bool {
 		if !self.own_contracts.functions.contains_key(key) {
-			return false
+			return key == SUPERVISED
 		}
 		return self.answers_a_trait(world, key)
 			|| self.error_channel(world, key, false, "", "", false)

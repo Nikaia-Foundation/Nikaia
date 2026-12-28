@@ -463,7 +463,7 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
                 }
             }
             graph_expr(base, words, declared, library, scan);
-            graph_expr(index, words, declared, library, scan);
+            break '__nikaia_again index;
         },
         Expr::Field { base, name, id } => {
             let base = nikaia_std::boxed::open(base); let id = *id; let name = *name;
@@ -471,7 +471,7 @@ pub(crate) fn graph_expr(expr: &Expr, words: &winnow_grammar::InternerContext, d
                 let key = graph_field(base, name, words, declared, &scan);
                 if !key.is_empty() { graph_port(scan, &format!("field {}", key), true, "read"); }
             }
-            graph_expr(base, words, declared, library, scan);
+            break '__nikaia_again base;
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

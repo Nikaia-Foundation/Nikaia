@@ -80,12 +80,12 @@ impl CheckState {
         let depth = self.scope.len() as i64;
         let pending = self.cleanups_pending.copy_owned();
         let mut kept: Vec<CheckPendingCleanup> = vec![];
-        for held in pending.iter() { if held.depth != depth { kept.push(held.clone()); } else if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } } ::core::mem::drop(pending);
+        for held in pending.iter() { if held.depth != depth { kept.push(held.clone()); } else if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
         self.cleanups_pending = kept;
     }
     pub(crate) fn failing_cleanups_said(&mut self) {
         let pending = self.cleanups_pending.copy_owned();
-        for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } } ::core::mem::drop(pending);
+        for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
         self.cleanups_pending = vec![];
     }
     #[inline(always)]
@@ -531,6 +531,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn lambdas_kept_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, lambdas: &mut Vec<(i64, i64, i64)>, others: &mut Vec<i64>) {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Closure { body, .. } => {
                 let first = match body.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -544,13 +548,19 @@ impl CheckState {
                     for arg in args.iter() { self.lambdas_kept_in(world, arg, lambdas, others); }
                 }
             },
-            Expr::Block(block, _) => { self.lambdas_kept_in(world, match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }, lambdas, others); },
+            Expr::Block(block, _) => { break '__nikaia_again match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }; },
             Expr::Variable(symbol, _) => {
                 let symbol = *symbol;
                 let binding = match self.binding_id(world.words.resolve(symbol)) { Some(__nikaia_value) => __nikaia_value, None => return };
                 if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.keepers.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.binding == binding }) { __nikaia_found = true; break; } } __nikaia_found } } }) { others.push(binding); }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1201,7 +1211,7 @@ impl CheckState {
             }
             found.push_in(finding, nikaia_std::block::place::Block);
         }
-        for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); } ::core::mem::drop(unread);
+        for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); }
         self.handed = vec![];
         self.gives = vec![];
         self.flow.turns = vec![];
@@ -1292,7 +1302,7 @@ impl CheckState {
                 help = format!("Use `{}` before {} takes it, or only inside.", name, who);
             }
             found.push_in(check_refusal("NK2101", &Span { start: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("You're using `{}` after {} took it.", name, who), notes, Some(help)), nikaia_std::block::place::Block);
-        } ::core::mem::drop(moved); ::core::mem::drop(read); ::core::mem::drop(written);
+        } ::core::mem::drop(read); ::core::mem::drop(written);
         for one in found.iter() { self.findings.push(one.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1518,12 +1528,22 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn copies_under(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, bounds: &collections::BTreeMap<String, Vec<String>>) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return self.copies_under(world, inner, bounds); },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
             Ty::Named { name, .. } => { if nikaia_std::list::contains(&COMPARE_UNCOPIED, &name) && resolve_method(world, &format!("{}::clone", name)).is_some() { return true; } },
             _ => { },
         }
         check_core_call_on_clones(&world.parts_beside, &self.structs, &self.enums, &self.enum_payloads, &self.struct_parameters, bounds, world, ty)
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1644,7 +1664,7 @@ impl CheckState {
                 continue;
             }
             self.a_pending_coalesce_is_taken(world, one);
-        } ::core::mem::drop(pending);
+        }
         self.flow.pending_coalesces = waiting;
     }
 }

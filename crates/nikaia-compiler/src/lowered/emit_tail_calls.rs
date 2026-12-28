@@ -9,6 +9,8 @@ pub struct EmitTailLoop {
     pub calls: Vec<TailCall>,
     pub changed: Vec<i64>,
     pub typed: String,
+    pub checks: String,
+    pub fixed: Vec<bool>,
     pub label: String,
     pub holes: EmitTailHoles,
     pub adds: EmitTailAdds,
@@ -16,12 +18,12 @@ pub struct EmitTailLoop {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitTailLoop {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.recv) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.adds)
+        nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.recv) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.adds)
     }
 }
 
 impl EmitTailLoop {
-    pub fn nothing() -> EmitTailLoop { EmitTailLoop { open: false, params: vec![], recv: 0, calls: vec![], changed: vec![], typed: String::from(""), label: String::from("'__nikaia_again"), holes: EmitTailHoles::nothing(), adds: EmitTailAdds::nothing() } }
+    pub fn nothing() -> EmitTailLoop { EmitTailLoop { open: false, params: vec![], recv: 0, calls: vec![], changed: vec![], typed: String::from(""), checks: String::from(""), fixed: vec![], label: String::from("'__nikaia_again"), holes: EmitTailHoles::nothing(), adds: EmitTailAdds::nothing() } }
 }
 
 pub(crate) fn emit_tail_name(param: &str) -> String {
@@ -31,7 +33,7 @@ pub(crate) fn emit_tail_name(param: &str) -> String {
 }
 
 pub(crate) fn emit_tail_type(param: &str) -> String {
-    if !param.contains(':') { return nikaia_std::block::Text::from(param.replace("self", "Self")); }
+    if !param.contains(':') { return nikaia_std::block::Text::from(nikaia_std::index::or(param.strip_prefix("mut "), || std::convert::AsRef::<str>::as_ref(param)).replace("self", "Self")); }
     let written = match param.split_once(": ") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let chars: Vec<scalar> = nikaia_std::list::scalars(written.1.chars());
     let mut out = String::new();
@@ -54,6 +56,8 @@ pub(crate) fn emit_tail_type(param: &str) -> String {
 }
 
 pub(crate) fn emit_tail_views(ty: &str) -> bool { ty.contains('&') || ty.contains('\'') || ty.contains("dyn ") }
+
+pub(crate) fn emit_tail_lent(ty: &str) -> bool { ty.starts_with('&') || ty.contains("Option<&") }
 
 pub(crate) fn emit_tail_made_here(written: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec![".clone()", "::from(", ".to_string()", ".to_owned()", "format!", "vec!", "&Some(", "let ", ".collect", ".lock(", ".borrow("].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { written.contains(::core::convert::AsRef::<str>::as_ref(one)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
@@ -92,30 +96,46 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_tail_planned(&self, walk: &EmitWalk, key: &str, params: &[String], recv: i64, returned: &str) -> EmitTailLoop {
         let found = match self.facts.tail_calls.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return EmitTailLoop::nothing() };
-        if self.kani.is_some() || walk.specialising.is_some() || walk.value_copy.is_some() || self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key)) { return EmitTailLoop::nothing(); }
+        if self.kani.is_some() || self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key)) { return EmitTailLoop::nothing(); }
         let mut planned = EmitTailLoop::nothing();
         planned.params = params.copy_owned();
         planned.recv = recv;
         if returned.contains("either_text") { planned.typed = nikaia_std::block::Text::from(returned.to_string()); }
-        for call in found.iter() { if self.emit_tail_fits(&mut planned, call) { planned.calls.push(call.clone()); } }
+        for call in found.iter() {
+            planned.fixed = emit_tail_taken(walk, call);
+            if self.emit_tail_fits(&mut planned, call) { planned.calls.push(call.clone()); }
+        }
         planned.changed.sort();
         planned
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn emit_tail_same_copy(&self, walk: &EmitWalk, key: &str, at: i64) -> bool {
+        if nikaia_std::index::or(self.emit_call_method_copy(walk, at), || "".into()) != nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "") { return false; }
+        let copy = self.copy_called(walk, at);
+        let pair = match &walk.specialising {
+            Some(pair) => pair,
+            None => return copy.is_none(),
+        };
+        let called = match copy { Some(__nikaia_value) => __nikaia_value, None => return key.contains("::") && !self.copies_by_its_own(key) };
+        called == check_specialised(key, &pair.second) || called == check_specialised(nikaia_std::index::or(key.rsplit("::").next(), || ""), &pair.second)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     #[inline(always)]
     pub(crate) fn emit_tail_fits(&self, planned: &mut EmitTailLoop, call: &TailCall) -> bool {
-        if planned.recv.saturating_add(call.args.len() as i64) != planned.params.len() as i64 { return false; }
-        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call.loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |opened| { self.facts.turn_loops.contains(&opened) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
-        let mut answers = call.args.copy_owned();
-        if planned.recv == 1 { answers.insert(0, call.receiver); }
+        let mut answers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if planned.recv == 1 { answers.push_in(call.receiver, nikaia_std::block::place::Block); }
+        for i in 0..call.args.len() as i64 { if !nikaia_std::index::or(planned.fixed.get::<usize>(nikaia_std::count::of(i)).copied(), || false) { answers.push_in(*unsafe { nikaia_std::proven::read(&call.args, (i) as usize) }, nikaia_std::block::place::Block); } }
+        if (answers.len() as i64) != planned.params.len() as i64 { return false; }
+        if !call.leaves && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call.loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |opened| { self.facts.turn_loops.contains(&opened) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
         let mut place: i64 = 0;
         for answer in answers.iter() {
             let answer = *answer;
             if answer != TAIL_SAME {
                 let ty = emit_tail_type(match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => return false });
                 if ty.contains("impl ") || ty.contains("for<") { return false; }
-                if answer == TAIL_MADE && emit_tail_views(&ty) { return false; }
+                if answer == TAIL_MADE && emit_tail_views(&ty) || answer == TAIL_PARTS && emit_tail_lent(&ty) { return false; }
             }
             place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
         }
@@ -133,8 +153,12 @@ impl EmitState {
     pub(crate) fn emit_function_looped<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, body: &Block, depth: i64, throws_: bool, returns_value: bool, key: &str, channel: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut planned = walk.tail.clone();
         walk.tail = EmitTailLoop::nothing();
+        let checks = if planned.checks == "" { String::from("") } else { format!(" {}", planned.checks) };
         if planned.calls.is_empty() && !planned.holes.on {
-            self.emit_function_body(world, walk, out, host, body, depth, throws_, returns_value, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            let mut plain = EmitOut::empty();
+            self.emit_function_body(world, walk, &mut plain, host, body, depth, throws_, returns_value, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
+            if checks != "" { plain.insert_after_first_brace(&checks); }
+            out.append(&plain);
             return Ok(());
         }
         let prelude = walk.either_prelude.copy_owned();
@@ -144,6 +168,7 @@ impl EmitState {
         let mut inner = EmitOut::empty();
         self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, channel, host.counts_steps(), host.skip_free_at_exit())?;
         walk.tail = EmitTailLoop::nothing();
+        if checks != "" { inner.insert_after_first_brace(&checks); }
         if !inner.buf.contains("break '__nikaia_again") {
             if !prelude.is_empty() { inner.insert_after_first_brace(&format!(" {}", nikaia_std::block::Text::from(prelude.join(" ")))); }
             out.append(&inner);
@@ -217,7 +242,7 @@ impl EmitState {
             Expr::Call { func, args: given, config: passed, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 let asked = node_key(func);
-                if self.facts.value_copy_calls.contains_key(&asked) || self.facts.unrolled_calls.contains_key(&asked) || self.facts.within_calls.contains(&asked) { return Ok(false); }
+                if self.facts.within_calls.contains(&asked) || !self.emit_tail_same_copy(&walk, &scope.function, asked) { return Ok(false); }
                 let routed = *nikaia_std::index::get(&self.instancing.routes, &asked);
                 if walk.instance != (routed.is_some()) { return Ok(false); }
                 args = given.copy_owned();
@@ -242,6 +267,7 @@ impl EmitState {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+                if !self.emit_tail_same_copy(&walk, &key, node_key(receiver)) { return Ok(false); }
                 args = given.copy_owned();
                 config = passed.copy_owned();
                 method_callee = Some(nikaia_std::block::Text::from(key.to_string()));
@@ -260,11 +286,7 @@ impl EmitState {
             Some(ref how) => { match *how {
                 CallReach::Proved => { },
                 CallReach::Checked(ref checks) => { for check in checks.iter() { lets.push(&emit_call_failed_check(check)); } },
-                CallReach::Through(ref names, ref checks) => {
-                    if call.receiver > TAIL_SAME { return Ok(false); }
-                    for arg in args.iter() { if self.facts.mut_args.contains(&node_key(arg)) { return Ok(false); } }
-                    through = true;
-                },
+                CallReach::Through(_, _) => { through = true; },
             }; },
         }
         parts.reserve(planned.changed.iter().size_hint().0); for place in planned.changed.iter() {
@@ -274,10 +296,17 @@ impl EmitState {
             let mut one = EmitOut::empty();
             if place < planned.recv {
                 if call.receiver == TAIL_SAME { one.push("self"); } else if !self.emit_tail_receiver(world, walk, &mut one, host, (on).as_ref(), param, depth, flow, scope)? { return Ok(false); }
+                if through && call.receiver != TAIL_SAME {
+                    lets.push("let __nikaia_on = ");
+                    lets.append(&one);
+                    lets.push("; ");
+                    one = EmitOut::empty();
+                    one.push("__nikaia_on");
+                }
                 parts.push(one);
                 continue;
             }
-            let i = place.saturating_sub(planned.recv);
+            let i = emit_tail_argument(call, planned, place.saturating_sub(planned.recv));
             if walk.owned_param != "" && emit_tail_name(param) == walk.owned_param {
                 let handed = match args.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                 if self.emit_owned_argument(&walk, &args) != node_key(&handed) { return Ok(false); }
@@ -298,7 +327,7 @@ impl EmitState {
                 let option = match options.get::<usize>(nikaia_std::count::of(i.saturating_sub(args.len() as i64))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                 self.emit_call_option(world, walk, &mut one, host, option, &config, depth, flow, scope)?;
             }
-            if emit_tail_views(&ty) && emit_tail_made_here(&one.buf) { return Ok(false); }
+            if answer != TAIL_PARTS && emit_tail_views(&ty) && emit_tail_made_here(&one.buf) { return Ok(false); }
             if through && i < args.len() as i64 {
                 lets.push(&format!("let __nikaia_arg{} = ", i));
                 lets.append(&one);
@@ -315,12 +344,12 @@ impl EmitState {
                     CallReach::Through(ref names, ref checks) => {
                         let mut bound: Vec<i64> = vec![];
                         for i in 0..args.len() as i64 { bound.push(i); }
-                        let receiver: Option<String> = if planned.recv == 1 { Some(String::from("self")) } else { None };
+                        let on = if call.receiver == TAIL_SAME { "self" } else { "__nikaia_on" };
+                        let receiver: Option<String> = if planned.recv == 1 { Some(nikaia_std::block::Text::from(on.to_string())) } else { None };
                         let mut text = emit_call_bound_checks(names, &bound, checks, (receiver).as_deref());
                         for i in 0..args.len() as i64 {
                             if *unsafe { nikaia_std::proven::read(&call.args, (i) as usize) } == TAIL_SAME {
-                                let at = i.saturating_add(planned.recv);
-                                let name = emit_tail_name(match planned.params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue });
+                                let name = match names.get::<usize>(nikaia_std::count::of(i.saturating_add(planned.recv))) { Some(__nikaia_value) => __nikaia_value, None => continue };
                                 text = nikaia_std::search::replaced(nikaia_std::block::Text::from(text.replace(&*format!("&__nikaia_arg{})", i), &*format!("&{})", name))), &format!("&__nikaia_arg{},", i), &format!("&{},", name));
                             }
                         }
@@ -353,10 +382,26 @@ impl EmitState {
             out.append(&written);
             out.push(" as &Self)");
             return Ok(true);
-        } else { return Ok(false); }
+        } else if param != "self" && param != "mut self" { return Ok(false); }
         out.append(&written);
         Ok(true)
     }
+}
+
+pub(crate) fn emit_tail_taken(walk: &EmitWalk, call: &TailCall) -> Vec<bool> {
+    if walk.value_copy.is_none() { return vec![]; }
+    call.fixed.copy_owned()
+}
+
+#[inline(always)]
+pub(crate) fn emit_tail_argument(call: &TailCall, planned: &EmitTailLoop, nth: i64) -> i64 {
+    let mut left = nth;
+    for i in 0..call.args.len() as i64 {
+        if nikaia_std::index::or(planned.fixed.get::<usize>(nikaia_std::count::of(i)).copied(), || false) { continue; }
+        if left == 0 { return i; }
+        left = left.saturating_sub(1);
+    }
+    call.args.len() as i64
 }
 
 pub(crate) fn emit_text_method(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr) -> String {
@@ -379,7 +424,7 @@ pub(crate) fn emit_tail_frame(out: &mut EmitOut, turn: EmitOut, planned: &EmitTa
         let param = match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let name = emit_tail_name(param);
         let from = if name == "__nikaia_self" && !bound { String::from("self") } else { nikaia_std::block::Text::from(name.to_string()) };
-        types.push_in(emit_tail_type(param), nikaia_std::block::place::Block);
+        types.push_in(if ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self")) || ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("mut self")) { String::from("_") } else { emit_tail_type(param) }, nikaia_std::block::place::Block);
         { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("{}let mut {} = {};\n", pad, name, from)); };
         let part = if planned.changed.len() == 1 { String::from("") } else { format!(".{}", nth) };
         { puts.write_fmt_in(format_args!("{}        {} = __nikaia_next{};\n", pad, name, part), nikaia_std::block::place::Block); };

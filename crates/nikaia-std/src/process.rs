@@ -1825,9 +1825,6 @@ fn known<'a>(error: &'a (dyn std::error::Error + 'static)) -> Option<&'a dyn End
     if let Some(handed) = error.downcast_ref::<crate::supervisor::Handed>() {
         return Some(handed);
     }
-    if let Some(stopped) = error.downcast_ref::<crate::supervisor::Stopped>() {
-        return Some(stopped);
-    }
     if let Some(carried) = error.downcast_ref::<crate::task::Carried>() {
         return Some(carried);
     }

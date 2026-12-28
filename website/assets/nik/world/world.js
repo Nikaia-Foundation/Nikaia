@@ -2,6 +2,7 @@
 // tracks and machines, over them its rainbows. What stands where comes from the
 // program's tree; this file knows no program.
 import * as THREE from "../../js/vendor/three-0.187.0.min.js";
+import { deckAt, sheets as terraces } from "./terrace.js";
 import { heightsOf, mesh, aired, clearTo, LEVEL as FLOOR, GRAIN_SIZE, GROUND_VERTEX, GROUND_FRAGMENT, SKY_VERTEX, SKY_FRAGMENT } from "./terrain.js";
 import { film } from "./film.js";
 import { stuff } from "./stuff.js";
@@ -61,6 +62,9 @@ export async function open(section) {
   bar(0.15);
   const { map, field, shape, noise } = await raise(data, program.cells[small ? 0 : 1]), { plain } = map;
   bar(0.5);
+  // On a terrace the exact height counts, not that of the coarse land under it.
+  const { lift } = settled, { decks, top } = plain;
+  if (decks.length) { const coarse = field.heightAt; field.top = top; field.exact = (x, z) => deckAt(decks, x, z); field.heightAt = (x, z) => (deckAt(decks, x, z) ? FLOOR + lift(x, z) : coarse(x, z)); }
   const high = (x, z) => field.heightAt(x, z), WIDE = Math.max(plain.x1 - plain.x0, plain.z1 - plain.z0), MOST = WIDE * 1.9 + 60;
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
@@ -90,9 +94,13 @@ export async function open(section) {
   const free_ = (x, z, d) => x < plain.x0 - d || x > plain.x1 + d || z < plain.z0 - d || z > plain.z1 + d;
   const spots = spotsOf(field, program.trees[small ? 0 : 1]).filter(([x, , z]) => free_(x, z, 2.5));
   const woods = forest(THREE, renderer, shared, LIT, spots, small), shade = sunlight(THREE, renderer, shared, map, field, shape.light, spots);
-  const ground = new THREE.Mesh(mesh(THREE, shape), new THREE.ShaderMaterial({ uniforms: { ...shared, snowLine: { value: 10.5 }, grain: { value: grain }, rockMap: sheets.rock, turfMap: sheets.turf, snowMap: sheets.snow }, vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT }));
+  const ground = new THREE.Mesh(mesh(THREE, shape), new THREE.ShaderMaterial({ uniforms: { ...shared, snowLine: { value: 10.5 + top }, grain: { value: grain }, rockMap: sheets.rock, turfMap: sheets.turf, snowMap: sheets.snow }, vertexShader: GROUND_VERTEX, fragmentShader: GROUND_FRAGMENT }));
   ground.frustumCulled = false;
-  const plants = meadow(THREE, shared, LIT, { value: grain }, sheets.rock, small);
+  if (decks.length) {
+    const { half, n, step } = field, own = new THREE.Mesh(terraces(THREE, decks, (x, z) => { const k = Math.round((z + half) / step) * n + Math.round((x + half) / step); return [shape.light[k * 2], shape.light[k * 2 + 1]]; }), ground.material);
+    own.frustumCulled = false; ground.add(own);
+  }
+  const plants = meadow(THREE, shared, LIT, { value: grain }, sheets.rock, small, 10.5 + top);
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: shared, vertexShader: SKY_VERTEX, fragmentShader: SKY_FRAGMENT, side: THREE.BackSide, depthWrite: false }));
   sky.frustumCulled = false; sky.renderOrder = 9;
   bar(0.6); await breath();
@@ -114,7 +122,7 @@ export async function open(section) {
     const strip = kit.lists(), bows = new Map(), landed = new Map(), carpets = new Map();
     for (const slot of works.slots) if (slot.is === "bow") {
       const name = slot.node.kids[0].name, to = nets[name], n = landed.get(name) || 0; landed.set(name, n + 1);
-      const [x, z] = slot.net.at(slot.x, slot.z), [X, Z] = to.at(FENCE - 3.2, to.gate[1]), foot = { x: X, y: FLOOR + 0.01 + LIFT, z: Z };
+      const [x, z] = slot.net.at(slot.x, slot.z), [X, Z] = to.at(FENCE - 3.2, to.gate[1]), foot = { x: X, y: FLOOR + to.y(to.gate[1]) + 0.01 + LIFT, z: Z };
       if (!carpets.has(name)) carpets.set(name, { id: -1 - carpets.size, line: kit.carpet(foot, to.at(GATE, 0)[0], LIFT, strip, -1 - carpets.size) });
       const flat = carpets.get(name);
       bows.set(slot, { line: [...kit.rainbow({ x, z }, foot, strip, n, bows.size), ...flat.line.slice(1)], to, name, id: bows.size, flat: flat.id });
@@ -126,7 +134,7 @@ export async function open(section) {
       bow.renderOrder = 2; group.add(bow);
     }
     const run = play({ THREE, make, kit, forms, works, nets, tree, given, bows, high }), { claim } = run; group.add(run.group);
-    return { group, settled, nets, all, entry, works, run, claim, stuck: claim && !claim.holds, tour: checking({ walk, THREE, works, entry, FLOOR, SCALE, claim, south: plain.z1 + 0.8 }), codes: new Map(land.nodes.map((n) => [n.id, n])) };
+    return { group, settled, nets, all, entry, works, run, claim, stuck: claim && !claim.holds, tour: checking({ walk, THREE, works, entry, FLOOR, lift, SCALE, claim, south: plain.z1 + 0.8 }), codes: new Map(land.nodes.map((n) => [n.id, n])) };
   }
   const made = [];
   for (const v of versions) { made.push(build(v, settles[made.length])); bar(0.6 + 0.2 * made.length / versions.length); await breath(); }
@@ -140,7 +148,7 @@ export async function open(section) {
   const men = [];
   const guards = Math.max(...made.map((m) => m.works.open.length));
   if (guards) { const { marmots } = await import("./marmot.js"), marmot = marmots(THREE, shared, LIT, coat, make); for (let i = 0; i < Math.min(3, guards); i++) { const man = marmot(); man.whole.scale.setScalar(0.62); props.add(man.whole); men.push(man); } }
-  const manned = () => { const list = works.open.map((s) => { const [x, z] = s.net.at(s.x - s.w / 2 + 0.3, s.z - 0.55); return { x, z, d: (x - at.target.x) ** 2 + (z - at.target.z) ** 2 }; }).sort((a, b) => a.d - b.d); men.forEach((m, i) => { m.idle = !list[i]; if (list[i]) m.whole.position.set(list[i].x, FLOOR + 0.03, list[i].z); }); };
+  const manned = () => { const list = works.open.map((s) => { const [x, z] = s.net.at(s.x - s.w / 2 + 0.3, s.z - 0.55); return { x, z, d: (x - at.target.x) ** 2 + (z - at.target.z) ** 2 }; }).sort((a, b) => a.d - b.d); men.forEach((m, i) => { m.idle = !list[i]; if (list[i]) m.whole.position.set(list[i].x, FLOOR + lift(list[i].x, list[i].z) + 0.03, list[i].z); }); };
   // ---- those who wait for their chapters
   const waiting = [];
   if (program.beings) {
@@ -189,12 +197,21 @@ export async function open(section) {
   const tall = () => canvas.clientWidth < canvas.clientHeight, wideBy = () => (tall() ? 1.45 : 1);
   // So far off that a field of this size is in the picture.
   const frameOf = (w, d, pitch) => { const f = 2 * Math.tan((camera.fov * Math.PI) / 360), r = canvas.clientWidth / Math.max(1, canvas.clientHeight); return Math.max(w / (f * r), (d * Math.sin(pitch) + 2) / f) + (d / 2) * Math.cos(pitch); };
-  const midst = (n) => { const [x, z] = n.at((n.w - 2) / 2, n.h / 2); return V(x, FLOOR, z); };
+  const midst = (n) => { const [x, z] = n.at((n.w - 2) / 2, n.h / 2); return V(x, FLOOR + lift(x, z), z); };
   const SLOPE = 0.62, one = all.length === 1, whole = () => ({ target: midst(entry).add(V(tall() ? 1.5 : 0, 0.4, 0)), dist: frameOf((entry.w * SCALE + 4.6) * (tall() ? 0.95 : 1), entry.h * SCALE + 3, 0.5), yaw: tall() ? 0.5 : -0.24, pitch: tall() ? 0.5 : 0.42 });
+  // The whole hillside, from its foot to its summit, as large as the window allows.
+  const hillside = (pitch) => {
+    const up = Math.tan((camera.fov * Math.PI) / 360) * 0.92, side = up * canvas.clientWidth / Math.max(1, canvas.clientHeight), s = Math.sin(pitch), c = Math.cos(pitch), half = (plain.x1 - plain.x0) / 2 + 1, z = (plain.z0 + plain.z1) / 2;
+    // How far a corner is to the side, up and towards the camera, seen from the middle.
+    const ends = [[half, 0, plain.z1 - z], [half, top + 3, plain.z0 - z]].map(([x, y, d]) => [x, y * c - d * s, y * s + d * c]);
+    let dist = 0, lift_ = 0;
+    for (let i = 0; i < 12; i++) { dist = Math.max(...ends.map(([x, y, d]) => d + Math.max(x / side, Math.abs(y - lift_) / up))); lift_ += ends.reduce((sum, [, y, d]) => sum + (y - lift_) / (dist - d), 0) * dist / 2; }
+    return { target: V((plain.x0 + plain.x1) / 2, lift_ * c, z - lift_ * s), dist, yaw: 0, pitch };
+  };
   const VIEWS = {
     ...(whole_ && { all: { look: () => { const up = tall(), { wide, deep } = whole_; return { target: V(0, 0, 0), dist: frameOf(up ? deep : wide, up ? wide : deep, 0.75) * 0.89, yaw: up ? Math.PI / 2 : 0, pitch: 0.75 }; } } }),
-    world: { look: () => one ? whole() : all.length < 5 ? { target: V((plain.x0 + plain.x1) / 2, 0, (plain.z0 + plain.z1) / 2 + (tall() ? 1 : 0.6)), dist: frameOf(plain.x1 - plain.x0 - (tall() ? 4 : 2), plain.z1 - plain.z0 + (tall() ? 4 : 0), 0.82), yaw: tall() ? 0 : -0.1, pitch: 0.82 } : { target: V((plain.x0 + plain.x1) / 2, 0, 6), dist: frameOf(plain.x1 - plain.x0 + 14, plain.z1 - plain.z0 + 6, 0.85), yaw: 0, pitch: 0.85 } },
-    gate: { look: () => { if (claim) { const a = claim.yard.x - 1.1, b = claim.slot.x + 1.4, [x, z] = claim.net.at((a + b) / 2, claim.yard.z - 0.7); return { target: V(x, FLOOR + 0.45, z), dist: frameOf((b - a) * SCALE * (tall() ? 0.68 : 0.9), 1, 0.5), yaw: tall() ? -0.72 : 0.1, pitch: tall() ? 0.55 : 0.5 }; } const net = tour.gate, [x, z] = net.at(tall() ? -0.6 : 1, net.gate[1]); return { target: V(x, FLOOR + 0.6, z), dist: 7.5 * wideBy(), yaw: 0.3, pitch: 0.42 }; } },
+    world: { look: () => one ? whole() : all.length < 5 ? { target: V((plain.x0 + plain.x1) / 2, 0, (plain.z0 + plain.z1) / 2 + (tall() ? 1 : 0.6)), dist: frameOf(plain.x1 - plain.x0 - (tall() ? 4 : 2), plain.z1 - plain.z0 + (tall() ? 4 : 0), 0.82), yaw: tall() ? 0 : -0.1, pitch: 0.82 } : hillside(tall() ? 0.5 : 0.42) },
+    gate: { look: () => { if (claim) { const a = claim.yard.x - 1.1, b = claim.slot.x + 1.4, [x, z] = claim.net.at((a + b) / 2, claim.yard.z - 0.7); return { target: V(x, FLOOR + 0.45, z), dist: frameOf((b - a) * SCALE * (tall() ? 0.68 : 0.9), 1, 0.5), yaw: tall() ? -0.72 : 0.1, pitch: tall() ? 0.55 : 0.5 }; } const net = tour.gate, [x, z] = net.at(tall() ? -0.6 : 1, net.gate[1]); return { target: V(x, FLOOR + lift(x, z) + 0.6, z), dist: 7.5 * wideBy(), yaw: 0.3, pitch: 0.42 }; } },
     machines: { look: () => one ? whole() : ({ target: tour.eye.clone(), dist: 6.6 * wideBy(), yaw: 0.12, pitch: SLOPE }) },
     run: { look: () => one ? whole() : ({ target: at.target.clone(), dist: at.dist, yaw: at.yaw, pitch: at.pitch }) },
   };
@@ -244,7 +261,7 @@ export async function open(section) {
   const mine = { dist: 1, yaw: 0, pitch: 0 };
   const focus = V(), was = V(), tmp = V(), tmp2 = V(), tmp3 = V(), q = new THREE.Quaternion();
   function chase(dt, jump = false) {
-    const s = run.shot(focus); s.dist = clamp(s.dist * wideBy() * mine.dist, 2, MOST); s.yaw += mine.yaw; s.pitch = clamp(s.pitch + mine.pitch, 0.03, 1.5);
+    const s = run.shot(focus); if (top) { s.dist *= 1.5; s.pitch *= 0.8; } s.dist = clamp(s.dist * wideBy() * mine.dist, 2, MOST); s.yaw += mine.yaw; s.pitch = clamp(s.pitch + mine.pitch, 0.03, 1.5);
     if (!hold || jump) { hold = { off: at.target.clone().sub(focus), v: V(), dist: 0, yaw: 0, pitch: 0 }; if (jump) { hold.off.set(0, 0, 0); Object.assign(at, { dist: s.dist, yaw: s.yaw, pitch: s.pitch }); } }
     else if (focus.distanceTo(was) > 1.2) hold.off.add(was).sub(focus);
     was.copy(focus);
@@ -366,7 +383,7 @@ export async function open(section) {
       at.target.lerpVectors(from.target, to.target, k); at.dist = Math.exp(mix(Math.log(from.dist), Math.log(to.dist), k)); at.yaw = from.yaw + turn(from.yaw, to.yaw) * k; at.pitch = mix(from.pitch, to.pitch, k);
       if (flight.t >= 1) flight = null;
     }
-    if (after && !flight) { const name = after; after = "…"; fade(() => { const to = name; after = null; go(to, true); if (!follow) { const end = { ...at, target: at.target.clone() }; at.dist *= 1.35; at.pitch = Math.min(1.2, at.pitch + 0.25); fly(end, true, 2); } }); }
+    if (after && after !== "…" && !flight) { const name = after; after = "…"; fade(() => { const to = name; after = null; go(to, true); if (!follow) { const end = { ...at, target: at.target.clone() }; at.dist *= 1.35; at.pitch = Math.min(1.2, at.pitch + 0.25); fly(end, true, 2); } }); }
     if (whole_ && view === "all") return drawAll(dt);
     // Seen alone, the one line first is looked at, then runs, then rests, in turn.
     if (one && view === "machines" && tour.round > 0 && !touched) go("run", false);
@@ -412,7 +429,7 @@ export async function open(section) {
   // tilt it. A mouse turns, and moves with the right button or Shift.
   const fingers = new Map();
   const free = (moves = false) => { idle = 0; if (follow && !moves) return; flight = null; follow = shows_ = false; touched = true; if (story) story.auto = false; };
-  const pan = (dx, dy) => { const k = (at.dist * 2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight, s = Math.sin(at.yaw), c = Math.cos(at.yaw); dy /= Math.max(0.4, Math.sin(at.pitch)); at.target.x = clamp(at.target.x - (dx * c + dy * s) * k, -edge(), edge()); at.target.z = clamp(at.target.z + (dx * s - dy * c) * k, -edge(), edge()); at.target.y = mix(at.target.y, high(at.target.x, at.target.z) + 1, 0.12); };
+  const pan = (dx, dy) => { const k = (at.dist * 2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight, s = Math.sin(at.yaw), c = Math.cos(at.yaw); dy /= Math.max(0.4, Math.sin(at.pitch)); at.target.x = clamp(at.target.x - (dx * c + dy * s) * k, -edge(), edge()); at.target.z = clamp(at.target.z + (dx * s - dy * c) * k, -edge(), edge()); at.target.y = mix(at.target.y, high(at.target.x, at.target.z) + 1, top ? 0.4 : 0.12); };
   const spin = (dx, dy) => { const { yaw, pitch } = at; at.yaw -= dx * 0.005; at.pitch = clamp(at.pitch + dy * 0.004, 0.03, 1.5); if (follow) { mine.yaw += at.yaw - yaw; mine.pitch += at.pitch - pitch; } };
   const zoom = (k) => { const { dist } = at; at.dist = clamp(at.dist * k, 2, view === "all" ? whole_.wide * 2.6 : MOST); if (follow) mine.dist *= at.dist / dist; };
   canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.pointerType === "touch" || e.button === 2 || e.shiftKey }); });
@@ -434,7 +451,7 @@ export async function open(section) {
     if (again && here && !tower) return go("world");
     $("line").textContent = tower ? `fn ${tower.fn}` : hill.file.split("/").pop();
     $("what").textContent = tower ? `${many(tower.lines, "line")} in ${hill.file.split("/").pop()}, from line ${tower.line}. Its expressions are nested ${many(tower.storeys.length / 2, "level")} deep, so the tower has ${many(tower.storeys.length / 2, "storey")}.`
-      : `${many(hill.lines, "line")}, ${many(hill.towers.length, "function")}. ${n ? `The rainbows lead to the ${many(n, "file")} whose functions it calls.` : "It calls no function of another file."}${here ? " Tap the mountain again to go inside." : ""}`;
+      : `${many(hill.lines, "line")}, ${many(hill.towers.length, "function")}. ${n.calls ? `It calls functions of ${many(n.calls, "other file")}${n.by ? `, and ${many(n.by, "file")} ${n.by === 1 ? "calls" : "call"} it: the paler rainbow${n.by === 1 ? "" : "s"}.` : "."}` : n.by ? `It needs no other file. ${many(n.by, "file")} ${n.by === 1 ? "calls" : "call"} it: the pale rainbow${n.by === 1 ? "" : "s"}.` : "It is called from outside this landscape, by the Rust part of the compiler or its grammar."}${here ? " Tap the mountain again to go inside." : ""}`;
     touched = true; shows_ = false; if (!again) fly({ target: V(hill.x, hill.high * 0.45, hill.z), dist: (hill.R * 3.4 + 9) * wideBy(), yaw: at.yaw, pitch: 0.55 }, true, 2.6);
   }
   function tap(x, y) {
@@ -443,7 +460,7 @@ export async function open(section) {
     if (view === "all") return pointed(whole_.find(ray.ray));
     // Along the ray, as high as the machines are: the first one it meets.
     const { origin: o, direction: d } = ray.ray; let slot = null;
-    for (let y = 1.6 * SCALE + FLOOR; !slot && y >= FLOOR - 0.01; y -= 0.1) { const k = (y - o.y) / d.y; if (k > 0) slot = works.find(o.x + d.x * k, o.z + d.z * k); }
+    for (let k = 0, over = 1; !slot && k < 600 && over > -0.05 && (d.y < 0 || o.y + d.y * k < FLOOR + top + 1); k += Math.max(0.1, (over - 1.6 * SCALE) * 0.5)) { const X = o.x + d.x * k, Z = o.z + d.z * k; over = o.y + d.y * k - FLOOR - lift(X, Z); if (over < 1.6 * SCALE) slot = works.find(X, Z); }
     $("code").hidden = !slot;
     if (slot) { visit(slot); card(slot, true); } else tries(null);
   }
@@ -458,7 +475,7 @@ export async function open(section) {
   function attempt() {
     const found = run.attempt(tried, change, turns) || (turns && run.attempt(tried, change, turns = 0));
     away = null; if (!found) away = [...new Set(tour.stops.map((s) => s.slot))].filter((s) => s.is === tried.is && s !== tried).find((s) => run.attempt(s)); if (away) run.leaves();
-    if (found) { const [x, z] = tried.net.at(tried.x, tried.z); if (Math.hypot(at.target.x - x, at.target.z - z) > 1.2 || Math.abs(at.pitch - 0.72) > 0.3) fly({ target: V(x, FLOOR + 0.62, z), dist: 4.4 * wideBy(), yaw: 0.1, pitch: 0.72 }, true, 1.6); touched = true; shows_ = false; if (story) story.auto = false; } else $("what").textContent = Object.keys(change).length ? "With this value the program never gets here." : "None of the calls that run here comes by this machine.";
+    if (found) { const [x, z] = tried.net.at(tried.x, tried.z); if (Math.hypot(at.target.x - x, at.target.z - z) > 1.2 || Math.abs(at.pitch - 0.72) > 0.3) fly({ target: V(x, FLOOR + lift(x, z) + 0.62, z), dist: 4.4 * wideBy(), yaw: 0.1, pitch: 0.72 }, true, 1.6); touched = true; shows_ = false; if (story) story.auto = false; } else $("what").textContent = Object.keys(change).length ? "With this value the program never gets here." : "None of the calls that run here comes by this machine.";
     drawn = ""; offers();
   }
   function offers() {
@@ -483,7 +500,7 @@ export async function open(section) {
     shows_ = touched = false; if (story) story.auto = false;
     if (view !== "machines") go("machines");
     if (k >= 0) { tour.stand(k, true); return fly(VIEWS.machines.look(), true, 3); }
-    touched = true; const [x, z] = slot.net.at(slot.x, slot.z); fly({ ...VIEWS.machines.look(), target: V(x, FLOOR + 0.5, z) }, true, 3);
+    touched = true; const [x, z] = slot.net.at(slot.x, slot.z); fly({ ...VIEWS.machines.look(), target: V(x, FLOOR + lift(x, z) + 0.5, z) }, true, 3);
   }
   function turnTo(by) {
     shows_ = touched = false; if (story) story.auto = false;
@@ -523,9 +540,9 @@ export async function open(section) {
     const screen = V(), stage = {
       go, swap, get view() { return view; }, get flying() { return !!(flight || hop); },
       hop: (last) => { hop = { from: body.p.clone(), t: 0, last }; },
-      fly: (slot) => { const [x, z] = slot.net.at(slot.x - 0.3, slot.z); const to = { target: V(x, FLOOR + 0.5, z), dist: 6.2 * wideBy(), yaw: 0.12, pitch: 0.5 }; if (calm) Object.assign(at, to); else fly(to); },
-      beside: (slot) => { const [x, z] = slot.net.at(slot.x - 1.15, slot.z + 1.9), [X, Z] = slot.net.at(slot.x, slot.z - 0.6); return { p: V(x, FLOOR, z), looks: V(X, FLOOR + 0.7, Z) }; },
-      behind: () => { made[0].run.wrongAt(screen); return { p: V(screen.x + 0.55, FLOOR, screen.z + 0.05), looks: V(screen.x - 0.3, FLOOR + 0.5, screen.z - 0.2) }; },
+      fly: (slot) => { const [x, z] = slot.net.at(slot.x - 0.3, slot.z); const to = { target: V(x, FLOOR + lift(x, z) + 0.5, z), dist: 6.2 * wideBy(), yaw: 0.12, pitch: 0.5 }; if (calm) Object.assign(at, to); else fly(to); },
+      beside: (slot) => { const [x, z] = slot.net.at(slot.x - 1.15, slot.z + 1.9), [X, Z] = slot.net.at(slot.x, slot.z - 0.6); return { p: V(x, FLOOR + lift(x, z), z), looks: V(X, FLOOR + lift(X, Z) + 0.7, Z) }; },
+      behind: () => { made[0].run.wrongAt(screen); const y = FLOOR + lift(screen.x, screen.z); return { p: V(screen.x + 0.55, y, screen.z + 0.05), looks: V(screen.x - 0.3, y + 0.5, screen.z - 0.2) }; },
       /** Where on the screen the flag lies when it is pushed so far. */
       spot: (k) => { const was = claim.k; claim.k = k; made[0].run.wrongAt(screen); claim.k = was; screen.project(camera); const w = canvas.clientWidth, h = canvas.clientHeight, x = (screen.x + 1) * w / 2, y = (1 - screen.y) * h / 2; return { x, y, on: screen.z < 1 && x > 0 && x < w && y > 0 && y < h }; },
     };

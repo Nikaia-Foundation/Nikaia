@@ -468,15 +468,25 @@ impl EmitState {
         }
     }
     pub(crate) fn caught_callee(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::MethodCall { receiver, .. } | Expr::SafeMethod { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { Some(nikaia_std::block::Text::from(key.to_string())) } else { None };
             },
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.caught_callee(world, inner) },
-            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.caught_callee(world, inner) },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             _ => return call_callee_name(world.words, world.aliases, expr),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     pub(crate) fn caught_channel_is_named(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
@@ -550,10 +560,20 @@ impl EmitState {
         Some(form)
     }
     pub(crate) fn stays_the_callers(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
+        let mut place = place;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match place {
             Expr::Variable(_, _) => self.changes_in_place(world, function, place),
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.stays_the_callers(world, function, base) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                place = __nikaia_next;
+            }
         }
     }
     pub(crate) fn emit_core_guard_reopening<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, guard: &Expr) -> String {
