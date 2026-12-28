@@ -654,6 +654,16 @@ impl CheckState {
 				if at != null {
 					out.push(self.open_root(at ?? 0))
 				}
+				// **An element of a list of `T?`s holds its number** (#5390).
+				match expr {
+					Expr::Index { base, index, .. } => {
+						let held = self.open_option_list(world, base)
+						if held != null && !open_numbers_a_slice(index) {
+							out.push(self.open_root(held ?? 0))
+						}
+					},
+					else => {},
+				}
 			},
 			Expr::Field { .. } => {
 				let part = self.open_part_of(world, expr)
@@ -1747,8 +1757,73 @@ impl CheckState {
 
 	/// The open number the `T?`s a walk hands out hold (#5391).
 	fn open_options_of(ref self, world: ref CheckWorld, walk: ref Expr) -> i64? sync {
-		let walked = self.flow.open_option_walks[self.walk_node(world, walk)] ?? return null
+		let walked = self.flow.open_option_walks[self.walk_node(world, walk)]
+			?? self.open_option_list(world, walk)
+			?? return null
 		return self.open_root(walked)
+	}
+
+	/// The open number the `T?`s of a list hold, by the list's name (#5390).
+	fn open_option_list(ref self, world: ref CheckWorld, list: ref Expr) -> i64? sync {
+		return match list {
+			Expr::Variable(name, _) => {
+				let local = self.binding(world.words.resolve(name)) ?? return null
+				self.flow.open_option_lists[local.id]
+			},
+			else => null,
+		}
+	}
+
+	/// **A list of open numbers beside `null` holds one open number** (ADR-285
+	/// D34, #5390): `[a, 3, null]`, bound as `name`, is a list of `T?`s, and
+	/// its numbers are asked by the uses of its elements. `null` where an item
+	/// is neither a number nor `null`, or none is a number. Its literals carry
+	/// the type: the language below reads the `T?` off them.
+	fn open_options_listed(
+		ref mut self,
+		world: ref CheckWorld,
+		items: ref Vec[Expr],
+		name: String,
+		span: ref Span,
+	) -> i64? sync {
+		let mut numbers: Vec[Expr] = []
+		for item in items {
+			if check_core_ops_null(item) {
+				continue
+			}
+			if !self.number_shaped(world, item) && self.open_numbers_in(world, item).is_empty() {
+				return null
+			}
+			numbers.push(item.clone())
+		}
+		if numbers.is_empty() || numbers.len() == items.len() {
+			return null
+		}
+		let at = span.start as i64
+		self.flow.open_numbers.insert(at, check_core_stmt_open_number(name, true, span))
+		self.flow.open_literal_lists.insert(at)
+		for item in numbers {
+			self.open_number_given(world, at, item, span)
+		}
+		return at
+	}
+
+	/// **What is pushed onto such a list** is a number of it, or asks it for
+	/// its type.
+	fn open_option_pushed(
+		ref mut self,
+		world: ref CheckWorld,
+		list: ref Expr,
+		given: ref Expr,
+		found: ref Ty,
+		span: ref Span,
+	) sync {
+		let number = self.open_option_list(world, list) ?? return
+		if self.number_shaped(world, given) || self.open_numbers_in(world, given).len() > 0 {
+			self.open_number_given(world, self.open_root(number), given, span)
+		} else {
+			self.open_part_asked(number, found, span)
+		}
 	}
 
 	/// **A list written in numbers and walked in place has one open number

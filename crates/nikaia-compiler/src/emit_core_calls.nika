@@ -2692,6 +2692,7 @@ impl EmitState {
 				out.push(".map_err(nikaia_std::supervisor::Stopped::itself)")
 			}
 		}
+		out.push(self.emit_sure_opened(node_key(func)))
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
 		// can fail is where the failure leaves - and in the language below that
 		// is spelled `?`. Three conditions: the enclosing function must be
@@ -2934,6 +2935,7 @@ impl EmitState {
 				if pauses {
 					out.push(emit_async_pause(walk))
 				}
+				out.push(self.emit_sure_opened(key))
 				if fails && flow.can_throw && !flow.caught {
 					out.push(self.box_into_channel(world, scope))
 					out.push(emit_async_settle(walk))

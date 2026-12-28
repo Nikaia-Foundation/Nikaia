@@ -1,0 +1,171 @@
+// A `catch` over a trait's method called through a bound took a fatal error
+// (#5904).
+//
+// A `catch` takes a fatal error only in an arm that names its type (ADR-345
+// D2). Through a bound the implementation is not named: the method throws the
+// fatal errors the trait's implementations in this package do, so one passes,
+// and passes the `catch` around the caller of such a function as well.
+struct Bad {
+	n: i64,
+}
+
+impl Fatal for Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+struct Soft {
+	n: i64,
+}
+
+impl Error for Soft {
+	fn message(ref self) -> String {
+		return "soft"
+	}
+}
+
+trait Go {
+	fn go(ref self) -> i64 throws
+}
+
+pub trait Open {
+	fn open(ref self) -> i64 throws
+}
+
+trait Mild {
+	fn mild(ref self) -> i64 throws
+}
+
+trait Make[X] {
+	fn make(ref self) -> X throws
+}
+
+struct A {
+	n: i64,
+}
+
+impl Go for A {
+	fn go(ref self) -> i64 throws {
+		if self.n == 0 {
+			throw Soft { n: 1 }
+		}
+		throw Bad { n: 1 }
+	}
+}
+
+impl Open for A {
+	fn open(ref self) -> i64 throws {
+		if self.n == 0 {
+			throw Soft { n: 1 }
+		}
+		throw Bad { n: 1 }
+	}
+}
+
+impl Mild for A {
+	fn mild(ref self) -> i64 throws {
+		throw Soft { n: self.n }
+	}
+}
+
+impl Make[i64] for A {
+	fn make(ref self) -> i64 throws {
+		throw Bad { n: 2 }
+	}
+}
+
+struct Job {
+	run: fn() -> i64 throws,
+}
+
+fn at[T: Go](t: T) -> i64 throws {
+	return t.go() catch { 7 }
+}
+
+fn read[T: Go](t: T) -> i64 throws {
+	return t.go() catch {
+		println(error.message())
+		7
+	}
+}
+
+fn opened[T: Open](t: T) -> i64 throws {
+	return t.open() catch { 7 }
+}
+
+// Named in an arm, it is taken.
+fn taken[T: Open](t: T) -> i64 throws {
+	return t.open() catch {
+		Bad => 5
+		else => 6
+	}
+}
+
+fn generic[T: Make[i64]](t: T) -> i64 throws {
+	return t.make() catch { 7 }
+}
+
+fn passed_on[T: Go](t: T) -> i64 throws {
+	return t.go()
+}
+
+fn over_a_caller() -> i64 throws {
+	return passed_on(A { n: 1 }) catch { 7 }
+}
+
+fn in_a_block[T: Go](t: T) -> i64 throws {
+	return {
+		let n = t.go()
+		n + t.go()
+	} catch { 7 }
+}
+
+fn in_kept_code() -> i64 throws {
+	let job = Job { run: fn { at(A { n: 1 }) catch { 7 } } }
+	return job.run() catch { 8 }
+}
+
+// No implementation of the trait throws a fatal error, so nothing passes and
+// the function need not say `throws`.
+fn mild[T: Mild](t: T) -> i64 {
+	return t.mild() catch { 7 }
+}
+
+fn main() throws {
+	println(at(A { n: 0 }))
+	println(at(A { n: 1 }) catch {
+		Bad => -1
+		else => -2
+	})
+	println(read(A { n: 0 }))
+	println(read(A { n: 1 }) catch {
+		Bad => -1
+		else => -2
+	})
+	println(opened(A { n: 0 }))
+	println(opened(A { n: 1 }) catch {
+		Bad => -1
+		else => -2
+	})
+	println(taken(A { n: 0 }) + taken(A { n: 1 }))
+	println(generic(A { n: 1 }) catch {
+		Bad => -1
+		else => -2
+	})
+	println(over_a_caller() catch {
+		Bad => -1
+		else => -2
+	})
+	println(in_a_block(A { n: 1 }) catch {
+		Bad => -1
+		else => -2
+	})
+	println(in_kept_code() catch {
+		Bad => -1
+		else => -2
+	})
+	println(mild(A { n: 1 }))
+}

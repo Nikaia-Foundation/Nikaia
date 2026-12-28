@@ -1,0 +1,35 @@
+// A published field of code of another package's type can hold code this
+// package does not see (ADR-351 D4), so its call can fail with `?`: a function
+// without `throws` is refused (NK2605), and a `catch` takes the failure (#6001).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/main.nika", tmp, "pub struct Job { pub run: fn(i64) -> i64 throws }\n\npub fn made() -> Job { return Job { run: fn(x) { x + 1 } } }\n")
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+	let app = f"{tmp.path().to_text()}/app"
+	fs::write("app/src/main.nika", tmp, "use lib\n\nfn e(j: lib::Job) -> i64 { return j.run(1) }\n\nfn main() throws {\n\tprintln(e(lib::made()))\n}\n")
+	let refused = process::command(nikaia, ["run"]).dir(app).env("RUST_BACKTRACE", "0").run()
+	for line in refused.stderr.lines() {
+		if line.starts_with("error") || line.contains("can fail with `") {
+			println(line.trim())
+		}
+	}
+	fs::write("app/src/main.nika", tmp, "use lib\n\nfn e(j: lib::Job) -> i64 { return j.run(1) catch { 0 } }\n\nfn main() throws {\n\tprintln(e(lib::made()))\n}\n")
+	let ran = process::command(nikaia, ["run"]).dir(app).env("RUST_BACKTRACE", "0").run()
+	println(f"caught: {ran.stdout.trim()} (exit {ran.code})")
+}

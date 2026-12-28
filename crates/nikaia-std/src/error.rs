@@ -911,8 +911,12 @@ impl<E> Crossed for Thrown<E> {
 /// The box crosses through a downcast, as it joins: what this program raised
 /// into it is a [`Raised`]; an error from below Nikaia has no envelope to
 /// record in, and keeps nothing.
+///
+/// **A sum in the box crosses as its member** (#5912), whose envelope holds
+/// the site: the sum itself is no [`Raised`].
 impl Crossed for Box<dyn Error> {
     fn started_at(&mut self, site: Origin) {
+        enveloped(self);
         if let Some(raised) = self.downcast_mut::<Raised>() {
             raised.tail.start(site);
         }
@@ -948,6 +952,7 @@ impl Crossed for Box<dyn Error> {
 /// that fails while such an error is leaving joins it rather than vanishing).
 impl Joined for Box<dyn Error> {
     fn joined_by(&mut self, later: Box<dyn Error>) {
+        enveloped(self);
         if !self.is::<Raised>() {
             let bare = std::mem::replace(self, Box::from(""));
             *self = Box::new(Raised {
@@ -976,7 +981,11 @@ impl Full for Box<dyn Error> {
     fn full(&self) -> crate::block::Text {
         match self.downcast_ref::<Raised>() {
             Some(raised) => raised.full(),
-            None => long_head(&self.to_string(), BELOW_SITE),
+            // A sum has the site in its member's envelope.
+            None => sum_probes()
+                .into_iter()
+                .find_map(|probe| (probe.full)(&**self))
+                .unwrap_or_else(|| long_head(&self.to_string(), BELOW_SITE)),
         }
     }
 }
@@ -1083,13 +1092,16 @@ pub trait Members {
 }
 
 type MemberProbe = for<'a> fn(&'a (dyn Error + 'static)) -> Option<&'a (dyn Error + 'static)>;
+type FullProbe = fn(&(dyn Error + 'static)) -> Option<crate::block::Text>;
 type IntoMemberProbe = fn(Box<dyn Error>) -> Result<Box<dyn Error>, Box<dyn Error>>;
 
-/// One registered sum's two questions: its member read and taken out.
+/// One registered sum's three questions: its member read and taken out, and
+/// the long form its member's envelope gives (#5912).
 #[derive(Clone, Copy)]
 struct SumProbe {
     member: MemberProbe,
     into_member: IntoMemberProbe,
+    full: FullProbe,
 }
 
 /// The program's error sums, for a box that holds one: `main` registers each
@@ -1098,16 +1110,17 @@ static SUMS: crate::rt::sync::Mutex<Vec<SumProbe>> = crate::rt::sync::Mutex::new
 
 /// **Register a program's error sum** (#1372) so that [`holds`] and
 /// [`opened`] see its members through a box.
-pub fn sum<T: Members + Error + 'static>() {
+pub fn sum<T: Members + Error + Full + 'static>() {
     SUMS.lock()
         .unwrap_or_else(|e| e.into_inner())
         .push(probe::<T>());
 }
 
-fn probe<T: Members + Error + 'static>() -> SumProbe {
+fn probe<T: Members + Error + Full + 'static>() -> SumProbe {
     SumProbe {
         member: |error| error.downcast_ref::<T>().map(Members::member),
         into_member: |error| error.downcast::<T>().map(Members::into_member),
+        full: |error| error.downcast_ref::<T>().map(Full::full),
     }
 }
 
@@ -1134,6 +1147,16 @@ fn member_of<'a>(error: &'a (dyn Error + 'static)) -> Option<&'a (dyn Error + 's
     sum_probes()
         .into_iter()
         .find_map(|probe| (probe.member)(error))
+}
+
+/// A registered sum in the box, replaced by its member in the envelope it was
+/// raised in; any other error stays as it is.
+pub(crate) fn enveloped(error: &mut Box<dyn Error>) {
+    if error.is::<Raised>() {
+        return;
+    }
+    let held = std::mem::replace(error, Box::new(std::fmt::Error));
+    *error = member_into(held).unwrap_or_else(|whole| whole);
 }
 
 /// The member of the registered sum in the box, or the box as it is.

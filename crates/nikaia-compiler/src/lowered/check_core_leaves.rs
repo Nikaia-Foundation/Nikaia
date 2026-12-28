@@ -1460,12 +1460,25 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
         None => None,
     };
     state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: promised.clone() });
+    let was_value = state.flow.fails_as_a_value;
+    let enclosing: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if promised.met_at_call {
+        state.flow.fails_as_a_value = true;
+        state.flow.guarded = None;
+    }
     let outer = check_core_lambda_enter(state);
     let walked = check_core_block(state, world, host, body);
     state.a_map_read_handed_back(world, &walked, body);
     check_core_lambda_parts_handed_back(state, world, host, body, span);
     let tail = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
     if !state.flow.last_lambda_returns.is_empty() { state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.copy_owned()); }
+    if promised.met_at_call {
+        state.flow.fails_as_a_value = was_value;
+        state.flow.guarded = enclosing;
+    }
     let seen: Option<CheckHanded> = match state.handed_over.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

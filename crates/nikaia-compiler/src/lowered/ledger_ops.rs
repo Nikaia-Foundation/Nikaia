@@ -57,6 +57,15 @@ pub fn absorb_into(ledger: &mut Ledger, module: Option<&str>, renames: &collecti
         let (head, _) = nikaia_std::index::or(field.split_once('.'), || (field, ""));
         if qualified && declared.contains(nikaia_std::index::as_text(&head)) { ledger.code_throws.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = field] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), set.copy_owned()); } else { ledger.code_throws.insert(nikaia_std::block::Text::from(field.to_string()), set.copy_owned()); }
     }
+    if qualified {
+        for (owner, contract) in other.types.iter() {
+            for field in contract.fields.iter() {
+                if !contract.public || !field.public || !check_core_stmt_holds_code(&field.ty) { continue; }
+                let key = format!("{}::{}.{}", prefix, owner, field.name);
+                if !ledger.code_throws.contains_key(nikaia_std::index::as_text(&key)) { ledger.code_throws.insert(key, vec![String::from("?")]); }
+            }
+        }
+    }
     let mut kept: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (from, to) in renames.iter() { if !qualified || *from != prefix { kept.insert(nikaia_std::block::Text::from(from.to_string()), nikaia_std::block::Text::from(to.to_string())); } }
     for (name, contract) in other.functions.iter() {

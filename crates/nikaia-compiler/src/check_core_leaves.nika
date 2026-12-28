@@ -2317,6 +2317,14 @@ fn check_core_lambda[H: CheckHost](
 		caught: false,
 		promised: promised.clone(),
 	}
+	// **Handing code over calls nothing** (ADR-351 D2, #5911): under a type
+	// that says `throws` the failure is the code's, met where it is called.
+	let was_value = state.flow.fails_as_a_value
+	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
+	if promised.met_at_call {
+		state.flow.fails_as_a_value = true
+		state.flow.guarded = null
+	}
 	let outer = check_core_lambda_enter(state)
 	let walked = check_core_block(state, world, host, body)
 	state.a_map_read_handed_back(world, walked, body)
@@ -2324,6 +2332,10 @@ fn check_core_lambda[H: CheckHost](
 	let tail = check_core_lambda_leave(state, outer, walked, body)
 	if state.flow.last_lambda_returns.len() > 0 {
 		state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.clone())
+	}
+	if promised.met_at_call {
+		state.flow.fails_as_a_value = was_value
+		state.flow.guarded = enclosing
 	}
 	let seen: CheckHanded? = state.handed_over?.clone()
 	state.handed_over = outer_handed

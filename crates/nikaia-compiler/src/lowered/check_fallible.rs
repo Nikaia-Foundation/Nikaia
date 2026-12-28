@@ -26,7 +26,7 @@ pub(crate) fn check_implements_in(ledger: &Ledger, teardown: &str, base: &str) -
 pub(crate) fn check_teardown_in(ledger: &Ledger, teardown: &str, name: &str, base: &str, qualified: bool) -> Option<String> {
     let types = match *nikaia_std::index::get(&ledger.implementations, teardown) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for one in types.iter() {
-        let tail = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+        let tail = format!("::{}", one);
         let mut hit = false;
         if qualified { hit = one == name || name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)); } else { hit = one.ends_with(::core::convert::AsRef::<str>::as_ref(base)) && check_base(one) == base; }
         if hit { return Some(nikaia_std::block::Text::from(one.to_string())); }
@@ -35,13 +35,13 @@ pub(crate) fn check_teardown_in(ledger: &Ledger, teardown: &str, name: &str, bas
 }
 
 pub(crate) fn check_cleanup_fails(ledger: &Ledger, owner: &str) -> bool {
-    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 9 + nikaia_std::block::room(__nikaia_f0), "{}::cleanup", __nikaia_f0);
+    let key = format!("{}::cleanup", owner);
     let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     !contract.fails_with.is_empty()
 }
 
 pub(crate) fn check_cleanup_is_sync(ledger: &Ledger, owner: &str) -> bool {
-    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 9 + nikaia_std::block::room(__nikaia_f0), "{}::cleanup", __nikaia_f0);
+    let key = format!("{}::cleanup", owner);
     let contract = match *nikaia_std::index::get(&ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
     contract.sync_claim == Sync::Asserted
 }
@@ -89,10 +89,10 @@ impl CheckState {
         self.a_way_out("fails", world.words.resolve(method), span);
         self.a_failure_leaves();
         self.a_step_reaches_the_guard(over);
-        if self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.caught || self.inside_an_action.is_some() { return; }
+        if self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.fails_as_a_value || self.flow.caught || self.inside_an_action.is_some() { return; }
         let function = nikaia_std::block::Text::from(match self.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
         let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
-        self.findings.push(check_refusal("NK2701", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 65 + nikaia_std::block::room(__nikaia_f0), "This function can fail, because a step of what `{}` walks can fail.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 95 + nikaia_std::block::room(__nikaia_f0), "`{}` asks the sequence for every element, and this sequence reads as it goes, so a read can fail.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 66 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK2701", span, format!("This function can fail, because a step of what `{}` walks can fail.", name), vec![format!("`{}` asks the sequence for every element, and this sequence reads as it goes, so a read can fail.", name)], Some(format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -163,14 +163,14 @@ impl CheckState {
         match over {
             Ty::Named { name: written, .. } => {
                 if !self.iterates_fallibly(world, written) { return; }
-                name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
+                name = format!("`{}`", written);
             },
             Ty::Seq { fails, item, .. } => {
                 let item = nikaia_std::boxed::open(item);
                 if fails.is_empty() { return; }
                 name = match item {
                     Ty::Unknown | Ty::OpenInteger => String::from("a sequence"),
-                    _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item.shown()] 16 + nikaia_std::block::room(__nikaia_f0), "a sequence of `{}`", __nikaia_f0),
+                    _ => format!("a sequence of `{}`", item.shown()),
                 };
             },
             _ => { return; },
@@ -183,7 +183,7 @@ impl CheckState {
             _ => false,
         };
         if bindings != 1 && !taken_apart {
-            self.findings.push(check_refusal("NK2701", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = bindings] 81 + nikaia_std::block::room(__nikaia_f0), "A `for` over {} gives one value at a time, but you're binding {}.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 81 + nikaia_std::block::room(__nikaia_f0), "Each turn of {} can fail, and the loop variable is what's left once that's checked.", __nikaia_f0)], Some(String::from("Bind one name and take the pair apart inside the loop."))));
+            self.findings.push(check_refusal("NK2701", span, format!("A `for` over {} gives one value at a time, but you're binding {}.", name, bindings), vec![format!("Each turn of {} can fail, and the loop variable is what's left once that's checked.", name)], Some(String::from("Bind one name and take the pair apart inside the loop."))));
             return;
         }
         let added = self.facts.fallible_loops.insert(span.start as i64);
@@ -203,8 +203,8 @@ impl CheckState {
             self.a_walked_failure(over);
             if self.flow.caught { self.facts.caught_steps.insert(self.flow.expression); }
         }
-        if handled || self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.caught { return; }
-        self.findings.push(check_refusal("NK2701", span, String::from("This function can fail, because a turn of this loop can fail."), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(&name)] 112 + nikaia_std::block::room(__nikaia_f0), "{} reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.", __nikaia_f0)], Some(String::from("Add `throws` to this function, or handle the failure inside the loop."))));
+        if handled || self.a_step_fails_its_lambda() || self.flow.throwing || self.flow.fails_as_a_value || self.flow.caught { return; }
+        self.findings.push(check_refusal("NK2701", span, String::from("This function can fail, because a turn of this loop can fail."), vec![format!("{} reads as it goes, and a read can fail, so the failure passes through this function like a failing call's would.", capitalised(&name))], Some(String::from("Add `throws` to this function, or handle the failure inside the loop."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -225,7 +225,7 @@ impl CheckState {
             Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
             _ => return None,
         };
-        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "{}::deref", __nikaia_f0);
+        let key = format!("{}::deref", name);
         let found = match resolve_method(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let bound = receiver_bindings(found.contract, ty);
         let signature = match found.contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -367,10 +367,10 @@ impl CheckState {
         };
         let base = check_base(&name);
         if !seen.insert(nikaia_std::block::Text::from(base.to_string())) { return None; }
-        for teardown in ["Drop", "Cleanup"] { if check_implements_in(world.own, teardown, &base) || check_implements_in(world.library, teardown, &base) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = teardown, __nikaia_f1 = base] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`impl {} for {}`", __nikaia_f0, __nikaia_f1)); } }
+        for teardown in ["Drop", "Cleanup"] { if check_implements_in(world.own, teardown, &base) || check_implements_in(world.library, teardown, &base) { return Some(format!("`impl {} for {}`", teardown, base)); } }
         for field in self.fields_of_base(world, &base) {
             let how = self.tears_down(world, &field, seen);
-            if how.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.shown(), __nikaia_f1 = nikaia_std::index::or(how.as_deref(), || "")] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "through its `{}` field, {}", __nikaia_f0, __nikaia_f1)); }
+            if how.is_some() { return Some(format!("through its `{}` field, {}", field.shown(), nikaia_std::index::or(how.as_deref(), || ""))); }
         }
         None
     }

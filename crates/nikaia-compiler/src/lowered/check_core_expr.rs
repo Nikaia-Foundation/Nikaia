@@ -1363,7 +1363,7 @@ pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error:
             if !may_fail { return; }
         }
     }
-    if state.flow.throwing || state.flow.caught || state.inside_an_action.is_some() { return; }
+    if state.flow.throwing || state.flow.caught || state.flow.fails_as_a_value || state.inside_an_action.is_some() { return; }
     if state.current.is_none() { return; }
     state.findings.push(check_refusal("NK2605", span, nikaia_std::block::Text::from(message.to_string()), vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::block::Text::from(help.to_string()))));
 }

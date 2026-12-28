@@ -1,0 +1,22 @@
+error[NK1102]: `Vec::push` expects `(i64, i64)` here, but you're passing `(i32, i64)`.
+  --> tests/a_number_inside_a_pushed_tuple_is_not_widened.nika:8:9
+   |
+ 8 | 	s.push((n, 1))
+   |         ^^^^^^
+   |
+   = help: Make it a `(i64, i64)`, or change the declaration to `(i32, i64)`.
+error[NK1102]: `Vec::push` expects `(i64, i64)` here, but you're passing `(i32, i64)`.
+   --> tests/a_number_inside_a_pushed_tuple_is_not_widened.nika:10:9
+    |
+ 10 | 	s.push(t)
+    |         ^
+    |
+    = help: Make it a `(i64, i64)`, or change the declaration to `(i32, i64)`.
+error[NK1102]: `Vec::push` expects `Vec[i64]` here, but you're passing `Vec[i32]`.
+   --> tests/a_number_inside_a_pushed_tuple_is_not_widened.nika:12:13
+    |
+ 12 | 	lists.push([n, 1])
+    |             ^^^^^^
+    |
+    = help: Make it a `Vec[i64]`, or change the declaration to `Vec[i32]`.
+3 type errors

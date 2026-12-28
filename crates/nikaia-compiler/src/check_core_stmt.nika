@@ -1523,6 +1523,17 @@ fn check_core_stmt_an_unknown_list(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// Whether a type is a list of `T?`s whose `T` nothing typed (#5390).
+fn check_core_stmt_open_options(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => name == "Vec"
+			&& args.len() == 1
+			&& check_core_ops_nullable(args[0])
+			&& number_option_inside(args[0]).is_open(),
+		else => false,
+	}
+}
+
 /// Whether a type is a hull (`Shared`, `SharedMut`, `Locked`) of a list,
 /// of lists, whose element nothing typed (#2689).
 fn check_core_stmt_a_hull_of_an_unknown_list(ty: ref Ty) -> bool sync {
@@ -3717,6 +3728,16 @@ fn check_core_stmt_let[H: CheckHost](
 			else => {},
 		}
 	}
+	// **So has a list of them beside `null`** (#5390): `[a, null]`.
+	let mut option_at: i64? = null
+	if ty == null && names.len() == 1 && shape.len() == 0 && check_core_stmt_open_options(bound) {
+		match value {
+			Expr::ListLit { items, .. } => {
+				option_at = state.open_options_listed(world, items, name, span)
+			},
+			else => {},
+		}
+	}
 	// **So has a hull built from such a list, and what it hands out**
 	// (ADR-285 D1, #2689): `SharedMut([5, 6])` holds the list's number, as
 	// `let v = [5, 6]` does, and `n.get()` hands on the same number. No `let`
@@ -4098,6 +4119,9 @@ fn check_core_stmt_let[H: CheckHost](
 	let walk = state.walk_held(world, value)
 	if walk >= 0 {
 		state.flow.walk_lets.insert(id, walk)
+	}
+	if option_at != null {
+		state.flow.open_option_lists.insert(id, option_at ?? 0)
 	}
 	if element_at != null {
 		state.flow.open_elements.insert(id, element_at ?? 0)
@@ -7756,6 +7780,7 @@ fn check_core_stmt_for[H: CheckHost](
 			word => f"{world.words.resolve(word)}",
 		}
 		let id = state.a_new_binding()
+		state.flow.caught_names.insert(id)
 		state.scope.push([CheckLocal::free(name, check_core_stmt_step_error(over), id)])
 		state.flow.loops += 1
 		check_core_stmt_resumes(state, world, over, block, armed, iter, span)

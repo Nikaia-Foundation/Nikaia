@@ -400,6 +400,19 @@ fn check_core_call_a_view_refused(
 	return true
 }
 
+/// **Whether the ledger settled that no failing code is put in the name
+/// `name` of the function walked** (Part I 7.1, ADR-351 D3). A parameter of
+/// code is filled by callers, seen or not (ADR-error-sets-1 D1).
+fn check_core_call_never_filled(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+) -> bool sync {
+	let current = state.current ?? return false
+	let set = world.own.code_throws[f"{current}::{name}"] ?? return false
+	return set.is_empty() && check_core_call_parameter_of(state, name) == ""
+}
+
 /// **A kept function value called by name**: a `let`, or a parameter the
 /// function keeps. What its type says is what the call does.
 fn check_core_call_kept[H: CheckHost](
@@ -426,11 +439,17 @@ fn check_core_call_kept[H: CheckHost](
 		span,
 	)
 	check_core_call_lent(state, world, args, params, found, name, span)
-	state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails))
+	// **A name no failing code is kept in cannot fail** (Part I 7.1, ADR-351
+	// D3), though its type says `throws`.
+	let sure = fails && check_core_call_never_filled(state, world, name)
+	if sure {
+		state.facts.sure_calls.insert(id_of(func) as i64)
+	}
+	state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails && !sure))
 	// **A call through a function value that may pause pauses** (#831): the
 	// lambda around it pauses too, as it does around a named call.
 	state.a_call_that_may_pause(name, !is_sync, false, span)
-	if fails {
+	if fails && !sure {
 		state.a_failure_leaves()
 		state.the_lambda_fails()
 	}
@@ -1201,7 +1220,10 @@ fn check_core_call_unresolved[H: CheckHost](
 				}
 				// **And the failure leaves through it** (Part I 7.1): the
 				// emitter writes the `?` the call owes.
-				if can_throw {
+				let sure_name = can_throw && check_core_call_never_filled(state, world, name)
+				if sure_name {
+					state.facts.sure_calls.insert(id_of(func) as i64)
+				} else if can_throw {
 					state.facts.run_code_fails.insert(id_of(func) as i64)
 					state.a_failure_leaves()
 				}
@@ -1209,11 +1231,18 @@ fn check_core_call_unresolved[H: CheckHost](
 					let set = world.own.code_throws[key] ?? return Ty::Unknown
 					let mut contract = FnContract::empty()
 					contract.fails_with = set.clone()
+					// **A function's own code parameter fails with what any
+					// caller may pass** (ADR-error-sets-1 D1, #5908), though
+					// no caller here hands it code that fails.
+					let parameter = check_core_call_parameter_of(state, name)
+					if set.is_empty() && parameter != "" {
+						contract.fails_with = [f"from({current}::{parameter})"]
+					}
 					state.may_fail_here(world, host, key, contract, span)
 				}
 				// **So does the lambda it stands in** (#5438), whoever calls
 				// the function: the call hands back a `Result` by its type.
-				if can_throw {
+				if can_throw && !sure_name {
 					state.the_lambda_fails()
 				}
 				return result?.clone() ?? Ty::Named { name: "()", args: [], view: false }
@@ -2651,7 +2680,10 @@ fn check_core_call_named_call[H: CheckHost](
 	// back a view of `x`, and a view of a number is the number (ADR-279 D8);
 	// so is a view of an open number, whose type its uses decide (#497).
 	let open = args.len() > 0 && state.flow.open_calls.contains_key(id_of(args[0]) as i64)
-	if check_core_call_hands_back_a_variable(contract) && (copies_as_a_view(made) || open) {
+	// **So is a view of a tuple whose parts are all such words or views of
+	// text** (#5907): `hand((1, "k"))` is that tuple.
+	if check_core_call_hands_back_a_variable(contract)
+		&& (copies_as_a_view(made) || open || check_core_call_a_tuple_of_copies(made)) {
 		state.facts.copied_results.insert(id_of(func) as i64)
 		return unviewed_type(made)
 	}
@@ -2884,6 +2916,20 @@ fn check_core_call_a_run_read(made: ref Ty) -> Ty {
 			made.clone()
 		},
 		else => made.clone(),
+	}
+}
+
+/// Whether `ty` is a tuple that copies: each part a number, a `bool`, a
+/// `char`, a view of text or such a tuple.
+fn check_core_call_a_tuple_of_copies(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => parts.len() > 0 && parts.iter().all(fn(part) {
+			a_copy_by_value(part)
+				|| copies_as_a_view(part)
+				|| a_plain_str_view(part)
+				|| check_core_call_a_tuple_of_copies(part)
+		}),
+		else => false,
 	}
 }
 
@@ -3701,6 +3747,60 @@ fn check_core_call_variables_in(ty: ref Ty, mut found: Vec[String]) sync {
 		},
 		else => {},
 	}
+}
+
+/// **A call whose result is a type parameter that only its brackets could
+/// say** (Part I 4.6, ADR-type-kinds-v1 D9), `make()` of `fn make[T]() -> T`:
+/// the function as written, the parameter, and the call's form with brackets.
+/// `null` for any other expression, and where the form is not decided (a
+/// type's own function with several type parameters, D9).
+fn check_core_call_only_brackets_say(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> (String, String, String)? sync {
+	let func: ref Expr = match expr {
+		Expr::Call { func, .. } => func,
+		else => return null,
+	}
+	let mut pathed = false
+	let name: String = match func {
+		Expr::Variable(word, _) => world.words.resolve(word).clone(),
+		Expr::Path(segments, _) => {
+			pathed = true
+			world.here.unaliased(check_core_call_joined(world, segments))
+		},
+		else => return null,
+	}
+	if !pathed && state.lookup(name) != null {
+		return null
+	}
+	let resolved: CheckResolved = resolve_call(world, name) ?? return null
+	if resolved.key != name {
+		return null
+	}
+	let signature: Signature = resolved.contract.signature?.clone() ?? return null
+	let result: Ty = signature.result?.clone() ?? return null
+	let unsaid: String = match result {
+		Ty::Var { name: parameter, .. } => parameter.clone(),
+		else => return null,
+	}
+	let parameters: Vec[String] = if pathed {
+		signature_type_variables(signature)
+	} else {
+		check_core_call_type_parameters(world, name)
+	}
+	if !parameters.contains(unsaid) || check_core_call_param_names(signature, unsaid) {
+		return null
+	}
+	let owner = name.rsplit_once("::")?.0 ?? ""
+	if parameters.len() > 1
+		&& (world.own.types.contains_key(owner) || world.library.types.contains_key(owner)) {
+		return null
+	}
+	let written = written_expression(world.words, func)
+	let types = if parameters.len() == 1 { "MyType" } else { parameters.join(", ") }
+	return (written.clone(), unsaid, f"{written}[{types}](…)")
 }
 
 /// Whether a value parameter's type names the type parameter `parameter`.

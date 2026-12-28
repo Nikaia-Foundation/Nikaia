@@ -1119,6 +1119,22 @@ pub(crate) fn check_core_ops_outlives_the_slot(state: &CheckState, world: &Check
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_written_lists(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fallback: &Expr, other: &Ty, inner: &Ty) -> Ty {
+    let mut built: Option<Ty> = None;
+    let mut all = true;
+    for leaf in state.value_leaves(world, fallback) {
+        let made: Option<Ty> = match leaf {
+            Expr::ListLit { .. } => nikaia_std::index::or_maybe(state.text_literal(world, inner, leaf, true), || state.tuple_list_literal(world, other, inner, leaf)),
+            _ => None,
+        };
+        if made.is_none() { all = false; } else { built = std::convert::identity(made); }
+    }
+    if !all { return other.clone(); }
+    nikaia_std::index::or(built, || other.clone().into())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, value: &Expr, fallback: &Expr, span: &Span) -> Ty {
     let outer = state.flow.read_a_map;
     state.flow.read_a_map = false;
@@ -1153,6 +1169,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let nullable = check_core_ops_nullable(&left);
     let inner = check_core_ops_inside(&left);
     let place = check_core_ops_a_fields_place(&state, world, value) || check_core_ops_place(value) && !check_core_ops_a_fields_default(&state, world, value);
+    if nullable { other = check_core_ops_written_lists(state, world, fallback, &other, &inner); }
     if nullable && written_in_literals(fallback) {
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }
@@ -1183,7 +1200,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
     if from_a_map && nullable && moves(&inner) && !a_word_held && state.jumps(world, fallback) { state.facts.map_read_views.insert(id_of(expr) as i64); }
     if from_a_map && nullable && a_word_held && !a_copy_by_value(&unviewed_type(&inner)) && check_core_stmt_an_index(value) { state.facts.copied_reads.insert(id_of(value) as i64); }
-    if nullable && (leaves || check_core_stmt_a_read_that_leaves(&state, world, fallback)) && check_core_ops_a_word(&inner) && (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
+    if nullable && (leaves || jumps_at_the_end(fallback) || check_core_stmt_a_read_that_leaves(&state, world, fallback)) && check_core_ops_a_word(&inner) && (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
     if lending && !from_a_map && check_core_ops_index(value) && (state.jumps(world, fallback) || jumps_at_the_end(fallback) || state.facts.lent_coalesces.contains_key(&(id_of(fallback) as i64))) && nullable && state.takes_away(world, &inner.unseen()) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
@@ -1534,7 +1551,7 @@ pub(crate) fn check_core_ops_hands_back_nothing(declared: Option<&Ty>) -> bool {
 pub(crate) fn check_core_ops_promised(declared: Option<&Ty>) -> Option<CheckPromises> {
     let ty: &Ty = match declared { Some(__nikaia_value) => __nikaia_value, None => return None };
     match ty {
-        Ty::Fn { is_sync, can_throw, .. } => { let can_throw = *can_throw; let is_sync = *is_sync; Some(CheckPromises { may_pause: !is_sync, may_fail: can_throw }) },
+        Ty::Fn { is_sync, can_throw, .. } => { let can_throw = *can_throw; let is_sync = *is_sync; Some(CheckPromises { may_pause: !is_sync, may_fail: can_throw, met_at_call: can_throw }) },
         _ => None,
     }
 }
@@ -1692,12 +1709,12 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
     };
     let promised: Option<CheckPromises> = check_core_ops_promised((declared).as_ref());
     let by_words = declared.is_none() && (asked || check_core_ops_all_written(&written).is_some());
-    if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true } }); }
+    if promised.is_none() && by_words { state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false } }); }
     if promised.is_some() {
         let held: CheckPromises = nikaia_std::index::or(match promised.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || CheckPromises { may_pause: true, may_fail: true });
+        }, || CheckPromises { may_pause: true, may_fail: true, met_at_call: false });
         state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: held });
     }
     let stored_failing = nikaia_std::index::or(promised.as_ref().map(|__nikaia_it| __nikaia_it.may_fail), || false);

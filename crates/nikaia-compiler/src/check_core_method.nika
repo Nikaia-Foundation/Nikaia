@@ -228,7 +228,8 @@ fn check_core_method_an_empty_map_read(
 		|| method == "remove"
 	// **What a set is asked for types it** (ADR-285 D43, #4614): the mark
 	// stays until the argument is walked (`check_core_call_on_set_asked`).
-	let looks_up = method == "contains" || method == "remove"
+	// So does what is put into one, and what a list is asked for (ADR-135 D2).
+	let looks_up = method == "contains" || method == "remove" || method == "insert"
 	if !reads && !looks_up {
 		return -1
 	}
@@ -244,7 +245,8 @@ fn check_core_method_an_empty_map_read(
 	let at: i64 = local.empty_list ?? return -1
 	let of_a_map = reads && state.flow.empty_maps.contains(at)
 	let of_a_set = looks_up && a_set_type(state.flow.empty_types[at] ?? "")
-	if !counts && !of_a_map && !of_a_set {
+	let of_a_list = method == "contains" && check_core_call_on_a_list_let(state, at)
+	if !counts && !of_a_map && !of_a_set && !of_a_list {
 		return -1
 	}
 	let held: String = state.flow.empty_lists[at]?.0?.clone() ?? return -1
@@ -1787,6 +1789,8 @@ fn check_core_method_called[H: CheckHost](
 		// Of a type said elsewhere: `fold::[u64](0, …)`, `let` or not.
 		state.open_part_asked(answer.first() ?? -1, inside, span)
 	} else if a_tuple(inside) && answer.len() > 1 {
+		// A part of a type said elsewhere asks its number for it (#6051).
+		state.open_parts_met(answer, Ty::Unknown, [], inside, span)
 		state.flow.open_answers.insert(id_of(receiver) as i64, answer)
 	}
 	if state.flow.walk_lent {

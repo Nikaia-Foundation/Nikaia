@@ -491,12 +491,12 @@ impl CheckState {
 		for arm in arms {
 			// `Other { n }` names its type too; over a type
 			// `a_pattern_of_another_type` knows, that one says it.
-			let named = self.a_type_named_whole(world, arm.pattern)
-				?? (if known { null } else { self.a_struct_pattern_names(world, arm.pattern) })
-				?? continue
-			if members.contains(named) {
-				continue
+			let mut whole = self.types_named_whole(world, arm.pattern)
+			if whole.is_empty() && !known {
+				whole.push(self.a_struct_pattern_names(world, arm.pattern) ?? continue)
 			}
+			whole.retain(fn(each) { !members.contains(each) })
+			let named = whole.first() ?? continue
 			let written = written_expression(world.words, value)
 			let shown = if members.len() == 1 { f"a `{members[0]}`" } else {
 				f"one of `{members.join("`, `")}`"
