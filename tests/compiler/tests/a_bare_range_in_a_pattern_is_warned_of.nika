@@ -1,0 +1,14 @@
+// A bare range in a pattern includes its end, and is warned of for not saying
+// so (`NK1434`, ADR-patterns-v1 D29). `..` for the rest of a list draws nothing.
+fn main() throws {
+	let said = match [1, 2] {
+		[1, ..] => "one",
+		else => "other",
+	}
+	println(said)
+	println(match 'x' {
+		'0'..='9' => "digit",
+		'a'..'z' if said == "one" => "letter",
+		else => "sign",
+	})
+}

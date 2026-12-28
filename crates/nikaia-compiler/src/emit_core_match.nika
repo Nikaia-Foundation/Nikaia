@@ -658,11 +658,10 @@ impl EmitState {
 					)
 				}
 			},
-			// **`..=`, because a pattern's range includes both ends** (D3) and
-			// that is how the language below spells one.
-			MatchPattern::Range { start, end } => {
+			// `..<` is the language below's `..` (ADR-patterns-v1 D28).
+			MatchPattern::Range { start, end, inclusive, .. } => {
 				self.emit_expr(world, walk, out, host, start, depth, flow, scope)
-				out.push("..=")
+				out.push(if inclusive { "..=" } else { ".." })
 				self.emit_expr(world, walk, out, host, end, depth, flow, scope)
 			},
 		}

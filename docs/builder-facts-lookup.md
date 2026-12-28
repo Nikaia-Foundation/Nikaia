@@ -76,9 +76,8 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
   one: create it empty, then `--bless --filter NAME` fills it.
 * **A use after a move is refused only by rustc today** (#1241): `nikaia test`
   counts it as a failed build, so it cannot be a `.stderr` test yet.
-* **Guard tests scan the whole repository** (`range_spelling`,
-  `shipped_ledger`, the std ledger in `contracts`): a script's `a..b` or a new
-  `unsafe fn` fails them.
+* **Guard tests scan the whole repository** (`shipped_ledger`, the std ledger
+  in `contracts`): a new `unsafe fn` fails them.
 * **Clippy here is not clippy in CI**: CI takes the newest stable. When `rustup
   check` shows a newer one and your change touches Rust, also run
   `CARGO_TARGET_DIR=/home/user/nikaia-clippy-new cargo +<version> clippy
@@ -180,7 +179,7 @@ Paths: `probe`, `reproduce`, `fails-before`, `develop`
 * Nikaia has no `loop` or `|x|` closures and declares mutables with `let mut`; write probes with `while true` and `fn(x) { … }`. (issue-1261)
 * Calling code stored in a struct field with an owned `String` argument (`h.f(g)`) is a rustc error on `develop`; avoid it in probes until it is fixed. (issue-1264)
 * A move probe needs a callee that keeps its argument (`all.push(x)` into a list declared outside the loop), or the checker lends the parameter and no move happens. (issue-1366)
-* Nikaia's `a..b` includes `b`; use `0..<n` for n turns. (issue-1366)
+* Nikaia's `a..=b` includes `b`, a bare `a..b` includes it too and is warned of (`NK1434`); use `0..<n` for n turns. (issue-1366)
 * Run the issue's probe on develop first: a probe made only of Copy fields can pass there and hide the defect. (issue-1342)
 * `nikaia check` accepts `HashMap[String, i64]`'s `insert(5, 7)` (std method arguments are not checked against bound types), so a probe that passes `check` can still fail in rustc; always `run` it. (issue-1345)
 * An owned `String` in a probe is `let mut g = String()` plus `g.push_str("…")` or a `fn` returning `String`; `.to_string()`/`.clone()` on a literal is NK1301 and `String::new()` is NK1149. (issue-1356)
@@ -877,7 +876,7 @@ Paths: `tools/`, `crates/nikaia-compiler/src/`
 * `tools/*.nika` has no `loop`; write `while true`. (issue-1266)
 * `for x in E ?? return null {` does not parse; bind `E` with `let` first. (issue-1266)
 * `for (i, mut x) in v.iter_mut().enumerate()` is refused (`mut` in a tuple pattern); use one read-only enumerate loop and a separate `for mut x in v` loop. (issue-1266)
-* `a..b` includes `b` in Nikaia; write `a..<b` for the half-open range. (issue-1218)
+* `a..=b` includes `b` in Nikaia; write `a..<b` for the half-open range. (issue-1218)
 * A trait method's signature ends at the line end; a `;` after it is a parse error ("Expected `}`"). (issue-1224)
 * A `match`'s catch-all arm is `else => ...`; `_ =>` is refused. (issue-1352)
 * A text position taken from `match s.find(..) { at => .. }` loses its origin (NK1214); write `let at = s.find(..) ?? return null` in a helper. (issue-1339)
@@ -924,7 +923,7 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
   `let (a, mut b) = …`; `for (k, mut v) in m` lowers to `m.iter_mut()`,
   `for (_, mut v) in m` to `m.values_mut()`; only a lambda's tuple parameter
   is still `NK1307`;
-* [design: Part I 3.3, 3.4] `a..b` includes `b`, half-open is `a..<b`; the
+* [design: Part I 3.3, 3.4] `a..=b` includes `b`, half-open is `a..<b`; the
   catch-all arm is `else =>`;
 * collections: [works] `m.iter()`, `for (k, v) in m`, `a.iter().zip(b.iter())`;
   in-place change of a map value `let mut c = m[k] ?? continue` (#952); [gap

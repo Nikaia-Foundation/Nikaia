@@ -404,9 +404,9 @@ result has a back end only where every input's length is known - `take`,
 
 #### D29 — A range is a sequence that replays, and below it is a value.
 
-`a..<b` and `a..b` are `Seq[T] sync ends sized replays`, and `NK2702` never
+`a..<b` and `a..=b` are `Seq[T] sync ends sized replays`, and `NK2702` never
 applies to one. A range kept, handed on or called on is
-`nikaia_std::range::Span` (`..<`) or `Through` (`..`) below: `Copy`, its own
+`nikaia_std::range::Span` (`..<`) or `Through` (`..=`) below: `Copy`, its own
 iterator, a length for every integer type. A range written straight into a
 `for` or into brackets stays the language below's `a..b`.
 

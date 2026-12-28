@@ -9469,7 +9469,7 @@ fn late_sources(value: ref Expr, ask: ref TierAsk, late: ref TierLate) -> Vec[St
 			late_given(first, ask, late, out)
 			late_given(fallback, ask, late, out)
 		}
-		// **A cut views what it cuts** (ADR-collections-v4 D33, #2243): `line[..m]`
+		// **A cut views what it cuts** (ADR-collections-v4 D33, #2243): `line[..<m]`
 		// points into `line`, as `line.trim()` does, so moving `line` while
 		// the cut is still read hands over a view of it.
 		Expr::Index { base, index, .. } => {

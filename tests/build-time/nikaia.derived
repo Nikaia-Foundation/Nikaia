@@ -16,4 +16,4 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "main.nika" = "50e7c2566c86a7021d808eecb2c94773a731052464f73bed5c3adfa0e3d97738"
 "option_defaults.nika" = "0e725898930d15d4b482ded3b0b9c9c2a497d08cee4fcb26741f4c38906ab546"
 "own_methods.nika" = "6eb9880b3718ab351e863eec7001dce9541925d5b543687e6ee4991a9dde4a03"
-"slices.nika" = "e04ad3fd7e7199223d722697f2c669db5c13279f31e4c96250fa36253a3470ab"
+"slices.nika" = "a76fb6b15c7090080d3822241b03fcbd361398e7a3557e15c1d0b85cc4fa0b0d"

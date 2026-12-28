@@ -18,12 +18,12 @@ fn main() throws {
     println(shown(ten.step_by(3).rev().collect()))
     let (a, z) = ten.zip(ten.rev()).last() ?? (-1, -1)
     println(f"{ten.count()} ({a}, {z})")
-    let through = 1..3
+    let through = 1..=3
     println(f"{shown(through.collect())} {shown(through.rev().collect())} {through.count()}")
-    println(f"{shown((3..3).collect())} {(4..3).count()}")
+    println(f"{shown((3..=3).collect())} {(4..=3).count()}")
     let empty = 5..<2
     println(f"{empty.count()} {empty.rev().count()} {empty.count()}")
     let xs: Vec[i64] = [1, 2, 3, 4]
-    let middle = 1..2
+    let middle = 1..=2
     println(f"[{xs[middle].iter().join(", ")}]")
 }

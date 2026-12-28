@@ -82,7 +82,7 @@ fn test_advanced_hello_world_compilation() {
 /// ```text
 /// true asfoo      ->  `true as foo`
 /// returnx         ->  `return x`
-/// forx in 0..3    ->  `for x in 0..3`
+/// forx in 0..=3    ->  `for x in 0..=3`
 /// ```
 ///
 /// The last is the one that matters most, because it is a **valid program with a
@@ -115,7 +115,7 @@ fn a_keyword_does_not_swallow_the_start_of_a_longer_word() {
 
     // `forx` does not begin a loop, so nothing binds `x`.
     //
-    // The probe used to be `forx in 0..3 { … }`, and the reserved-word list
+    // The probe used to be `forx in 0..=3 { … }`, and the reserved-word list
     // (ADR-298) makes that program refused rather than
     // misread - `in` is not a name any more, so the three statements it used
     // to be read as cannot be read. Which is the same defect this test is

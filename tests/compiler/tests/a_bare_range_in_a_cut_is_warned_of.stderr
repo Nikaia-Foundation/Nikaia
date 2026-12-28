@@ -1,0 +1,7 @@
+warning[NK1434]: This range doesn't say whether it includes its end.
+  --> tests/a_bare_range_in_a_cut_is_warned_of.nika:6:16
+   |
+ 6 | 	let cut = xs[0..xs.len() - 1]
+   |                ^^
+   |
+   = help: It includes it. Write `..=` to say so, or `..<` to stop before it; `nikaia fix --only NK1434` writes `..=`.

@@ -23,7 +23,7 @@ fn main() throws {
 	let r = xs.iter()
 	let alias = r
 	println(f"{alias.sum()}")
-	let range = (1..3).map(fn(x) { x * 3 })
+	let range = (1..=3).map(fn(x) { x * 3 })
 	println(f"{range.sum()}")
 	// Collected from the name, walked again.
 	let c = xs.iter().map(fn(x) { x * 3 })

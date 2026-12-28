@@ -19,9 +19,9 @@ impl nikaia_std::block::DeepSize for TierBeside {
     }
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
 
-pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
+pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
     TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), beneath: collections::BTreeMap::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
 }
@@ -331,7 +331,7 @@ pub(crate) fn tier_set_id(expr: &mut Expr, id: node_id::NodeId) {
         },
         Expr::Range { start: _, end: _, inclusive: _, .. } => {
             #[allow(irrefutable_let_patterns)] let Expr::Range { start, end, inclusive, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") }; let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
-            *expr = Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, id };
+            *expr = Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(end), inclusive, dots: None, id };
         },
         Expr::Tuple(_, _) => {
             #[allow(irrefutable_let_patterns)] let Expr::Tuple(items, _) = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
