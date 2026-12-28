@@ -630,14 +630,20 @@ pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receive
     if around.outside && around.public_traits.contains(nikaia_std::index::as_text(&named)) { walk.opaque.push(RecOpaque { said: format!("`{}`, a method of a trait another package may implement", key), at: walk.at, value: false }); }
 }
 
+pub(crate) fn rec_named_beside(walk: &RecWalk, func: &Expr, named: &str, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, around: &RecAround) -> bool {
+    if !around.bodies.contains(nikaia_std::index::as_text(&named)) || stored.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", walk.key, named)))) { return false; }
+    let calls = match methods.get(nikaia_std::index::as_text(&walk.key)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    !calls.code_called.contains_key(&node_key(func))
+}
+
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], tail: bool, program: &Program, words: &winnow_grammar::InternerContext, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
+pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], tail: bool, program: &Program, words: &winnow_grammar::InternerContext, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
     let none: Option<Expr> = None;
     match func {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
             let named = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
-            if walk.locals.contains(nikaia_std::index::as_text(&named)) {
+            if walk.locals.contains(nikaia_std::index::as_text(&named)) && !rec_named_beside(&walk, func, &named, methods, stored, around) {
                 let place = format!("{}::{}", walk.key, named);
                 rec_site(walk, expr, place, (none).as_ref(), args, false, words);
                 rec_handed(walk, args, words, stored, around);
@@ -741,7 +747,7 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Pr
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            rec_call(walk, expr, func, args, tail, program, words, stored, own, library, around);
+            rec_call(walk, expr, func, args, tail, program, words, methods, stored, own, library, around);
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;

@@ -1080,6 +1080,25 @@ fn rec_dispatched(
 	}
 }
 
+/// **Whether a call of `named` means the function though a `let` of the body
+/// has its name**: `let doc = doc(3)` calls the function, the name is bound
+/// only after it. The checker says of each call whether the name holds code
+/// there.
+fn rec_named_beside(
+	walk: ref RecWalk,
+	func: ref Expr,
+	named: String,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	around: ref RecAround,
+) -> bool {
+	if !around.bodies.contains(named) || stored.contains_key(f"{walk.key}::{named}") {
+		return false
+	}
+	let calls = methods.get(walk.key) ?? return true
+	return !calls.code_called.contains_key(node_key(func))
+}
+
 /// A call by name, `f(…)` or `T::m(…)`.
 fn rec_call(
 	mut walk: RecWalk,
@@ -1089,6 +1108,7 @@ fn rec_call(
 	tail: bool,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1098,7 +1118,8 @@ fn rec_call(
 	match func {
 		Expr::Variable(symbol, _) => {
 			let named = words.resolve(symbol).clone()
-			if walk.locals.contains(named) {
+			if walk.locals.contains(named)
+				&& !rec_named_beside(walk, func, named, methods, stored, around) {
 				// **A call through a function value**: the place it was
 				// kept in (ADR-351 D1, D4).
 				let place = f"{walk.key}::{named}"
@@ -1255,6 +1276,7 @@ fn rec_expr(
 				tail,
 				program,
 				words,
+				methods,
 				stored,
 				own,
 				library,
