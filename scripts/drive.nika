@@ -1745,7 +1745,8 @@ fn drive_waited(seconds: i64) -> String {
 // How NAME merges onto ONTO (git merge-tree, nothing written): `merges
 // clean`, `conflicts only in generated files: <paths>`, `conflicts only in
 // the walk version[ and generated files: <paths>]` (drive_walk_settle) or
-// `conflicts in <paths>`.
+// `conflicts in <paths>`. A ledger of unproved checks counts as generated: the
+// merge settles it (drive_queue_merge_try).
 fn drive_merge_how(onto: String, name: String) -> String throws {
 	let merged = process::command(
 		"git",
@@ -1758,7 +1759,7 @@ fn drive_merge_how(onto: String, name: String) -> String throws {
 	for k in 1..<lines.len() {
 		let p = lines[k].trim().clone()
 		if p == "" { continue }
-		if drive_is_generated(p) { generated.push(p) } else { sources.push(p) }
+		if drive_is_generated(p) || drive_is_unproved(p) { generated.push(p) } else { sources.push(p) }
 	}
 	if drive_walk_alone_in(drive_operand(lines[0].trim().clone()), sources) {
 		if generated.len() == 0 { return "conflicts only in the walk version" }
@@ -1776,7 +1777,8 @@ fn drive_merge_how(onto: String, name: String) -> String throws {
 // `origin/queue/<lane>` is fetched and merged without regenerating anything
 // (seconds, red lane 2026-12-15: a regeneration per lane took 22-27 min):
 // a conflict only in generated files (drive_is_generated) takes HEAD's copy,
-// since they are all generated again below; one in the walk version alone is
+// since they are all generated again below; one in a ledger of unproved checks
+// takes the lower totals (drive_unproved_settle); one in the walk version alone is
 // settled (drive_walk_settle); a conflict in anything else
 // aborts that lane's merge alone, prints `QUEUE-SKIPPED <lane> <sha8>:
 // conflicts in <paths>` and goes on with the next lane. Each merged lane
@@ -1950,7 +1952,10 @@ fn drive_lane_name(name: String) throws {
 
 // Merges TIP, what the ref FROM (`queue/<lane>` or `checked/<lane>`) names, into HEAD without regenerating (drive_queue_merge):
 // a conflict only in generated files takes the lane's copy (the regeneration
-// starts from it, as a pull's does), one in the walk version alone is settled
+// starts from it, as a pull's does), one in a ledger of unproved checks the
+// lower of both sides' totals (drive_unproved_settle: the check that follows
+// counts the merged tree against them and is red where a count grew), one in
+// the walk version alone is settled
 // (drive_walk_settle), and the merge is committed; any other
 // conflict, or a merge git refuses, is aborted. Whether the merge happened is
 // read from HEAD, not from git's exit codes (red lane, 2026-12-15: a merge
@@ -1997,6 +2002,10 @@ fn drive_queue_merge_try(from: String, tip: String) -> String throws {
 	for p in unmerged.split("\n") {
 		let path = p.trim().clone()
 		if path == "" { continue }
+		if drive_is_unproved(path) && drive_unproved_settle(path) {
+			process::command("git", ["add", "--", "./" + path]).run()
+			continue
+		}
 		if !drive_is_generated(path) {
 			sources.push(path)
 			continue

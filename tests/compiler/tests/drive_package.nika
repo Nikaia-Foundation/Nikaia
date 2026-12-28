@@ -222,6 +222,14 @@ fn main() throws {
 	sh(work, "git checkout -q -B package origin/develop")
 	package(bench, "the branch is not HEAD's", ["24.12"])
 
+	// Two ledgers of unproved checks: the lower total of each kind.
+	sh(
+		work,
+		f"{lane}; lane nine docs/nikaia.unproved 'overflow 9\nindex 2'; lane ten docs/nikaia.unproved 'overflow 5\nindex 4'",
+	)
+	package(bench, "a conflict in a ledger of unproved checks", ["--no-push", "24.12-9", "nine", "ten"])
+	println(sh(work, "cat docs/nikaia.unproved; git checkout -q -B package origin/develop"))
+
 	// Scripts, their tests and documents: develop's green answers for the rest.
 	sh(
 		work,

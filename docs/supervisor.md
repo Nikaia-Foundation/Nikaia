@@ -788,6 +788,9 @@ What the owner expects from such a round:
     compiler, and logs `MERGE re-counted DIR: <counts>`. A count above that
     lower total stops the merge (`WAKE MERGE`, the kind, both counts and the
     files that grew): guard the new check, the ledger is never raised.
+    The merge of a lane into a package (`--package`, `--queue-merge`) takes the
+    same lower totals; the package's check counts the merged tree and is red
+    where a count grew.
   * **Red short checks start QA** on `DIR/qa/qa-task.md` (the lane's own copy of
     `docs/qa-task.md`, so its report and run files land in `DIR/qa/`; input
     `DIR/qa-input.txt`, log `DIR/suite.log`), at most two rounds, then
