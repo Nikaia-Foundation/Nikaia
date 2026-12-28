@@ -46,7 +46,7 @@ fn main() throws {
 
 	// The operand is given a new value.
 	let mut turn = row(2)
-	for i in 0..3 {
+	for i in 0..<4 {
 		turn = turn with { n: i }
 	}
 	println(f"{turn.text} {turn.n}")
@@ -65,7 +65,7 @@ fn main() throws {
 	// A handle and a function value read again are duplicated.
 	let held = Held { list: Shared([1, 2]), step: fn(x) { x + 1 }, n: 1 }
 	let mut sum = 0
-	for i in 0..2 {
+	for i in 0..<3 {
 		let next = held with { n: i }
 		sum += next.list.len() + next.step(next.n)
 	}
