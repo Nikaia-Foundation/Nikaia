@@ -1,0 +1,2 @@
+Fact: Core | A name an arm binds out of a list's `get` or a lent parameter's enum is typed as the value but is a reference in the Rust below; ask `flow.reference_names` or `flow.owned_place_reads` before moving it or a field of it (2026-12-28, 509f9cbe60).
+Fact: Core | `scripts/pre-push.nika` took 15m20s with compiler files staged, 1422 expectation tests included, so run it in the background (2026-12-28, 509f9cbe60).
