@@ -1,0 +1,3 @@
+Fact: Core | `std.contracts` is compiled into the compiler, so after adding an entry build `nikaia` first and run `lower-std` second; until then the call is refused with NK1171 (2026-12-28, c1b9df3ea4)
+Fact: Core | a change to the prover's walk raises `WALK_VERSION` in `bounds_proven.nika` before the first build (`y` where it only proves more, else `x`); without it `check --bounds` shows kept, stale verdicts (2026-12-28, c1b9df3ea4)
+Fact: Probes | a `pub = false` function of `std` can be probed from a scratch package whose `nikaia.toml` says `within = "std"`; elsewhere it is NK1110 (2026-12-28, c1b9df3ea4)

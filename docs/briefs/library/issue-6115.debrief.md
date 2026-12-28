@@ -1,0 +1,2 @@
+Fact: Core | A new `pub fn` in the compiler's `.nika` whose path parameter reaches an `fs::` call under `Root::Anywhere` adds one NK1308 per sink it reaches, so extend an existing `pub fn` or return data to the Rust adapter instead (2026-12-28, 11 new warnings in the first try of #6115).
+Fact: Tests and the gate | `scripts/warnings.nika` on two compiler files ran past the 120 s tool timeout on 2026-12-28, so run it in the background.
