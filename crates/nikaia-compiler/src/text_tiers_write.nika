@@ -21,7 +21,8 @@ use std::node_id
 /// `members[S]` fills (`tier_beside_members`, #4619), what the methods of the
 /// packages it depends on hand back (`TierAsk.beneath`, #4656), and the
 /// function fields, with what each parameter takes
-/// (`tier_code_fields`, #4963).
+/// (`tier_code_fields`, #4963), and what the functions and methods declare
+/// their parameters as (`tier_beside_params`, #5408).
 pub struct TierBeside {
 	pub fields: collections::BTreeMap[String, Vec[FieldContract]],
 	pub fills: SliceFills,
@@ -31,6 +32,7 @@ pub struct TierBeside {
 	pub beneath: collections::BTreeMap[String, bool],
 	pub members: collections::BTreeSet[String],
 	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
+	pub params: collections::BTreeMap[String, Vec[Ty?]],
 }
 
 /// What `files` read of each other, read before any of them is decided, so
@@ -49,6 +51,7 @@ pub fn tier_beside(
 		beneath: beneath,
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
+		params: tier_beside_params(files),
 	}
 }
 
@@ -64,6 +67,7 @@ pub fn tier_alone(file: ParsedView) -> TierBeside {
 		beneath: collections::BTreeMap(),
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
+		params: collections::BTreeMap(),
 	}
 }
 
@@ -111,6 +115,7 @@ pub fn tier_refine(
 		beneath: beside.beneath,
 		members: beside.members,
 		code_fields: beside.code_fields,
+		beside_params: beside.params,
 	}
 	let decided = text_tiers(program, ask)
 	// A parameter handed back is a view of it, of any type (ADR-views-v5 D12, #1239).

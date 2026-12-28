@@ -45,6 +45,20 @@ touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
 
+[fn."LiteralsPot::literals_count"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, t: Vec[String]) -> i64"
+
+[fn."LiteralsPot::literals_grow"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+signature = "(ref self, mut t: Vec[String])"
+
 [fn."MethodBeside::plus"]
 pub = true
 sync = true
@@ -495,6 +509,46 @@ panics = false
 touches = []
 views = ["a: borrowed"]
 signature = "(a: String) -> Vec[String]"
+
+[fn."literals_beside"]
+pub = true
+sync = "inferred"
+throws = ["?"]
+panics = true
+touches = []
+signature = "() -> String"
+
+[fn."literals_change"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut t: Vec[String])"
+
+[fn."literals_kept"]
+sync = "inferred"
+keeps = ["t"]
+panics = false
+touches = []
+signature = "(keep t: Vec[String]) -> Vec[String]"
+
+[fn."literals_lent"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(t: Vec[String]) -> i64"
+
+[fn."literals_pair"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut t: (String, i64))"
+
+[fn."literals_seen"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["t: borrowed"]
+signature = "(t: ref Vec[String]) -> i64"
 
 [fn."main"]
 sync = "inferred"
@@ -1057,6 +1111,15 @@ compares = true
 equates = true
 hashes = true
 functions = ["list_beside_made"]
+
+[type."LiteralsPot"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+functions = ["literals_grow", "literals_count"]
 
 [type."MethodBeside"]
 pub = true
