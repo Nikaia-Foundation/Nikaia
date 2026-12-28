@@ -111,9 +111,10 @@ fn project_members_taken_in[H: ProjectMembersHost](
 	return out
 }
 
-/// The package each `use` line of the `.nika` files in `dir` names: the first
-/// word after `use` on a line that starts with it, which is where a `use` is
-/// written (at the top of a file, Part III 13.2).
+/// The package each `use` line of the `.nika` files in `dir` names, as it is
+/// written (`json`, `model::rows`): the path after `use` on a line that starts
+/// with it, which is where a `use` is written (at the top of a file, Part III
+/// 13.2).
 fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
 	let names = fs::read_dir(".", fs::Root::Dir(dir.clone())) catch { return out }
@@ -125,7 +126,7 @@ fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
 		for line in text.lines() {
 			let rest = line.strip_prefix("use ") ?? continue
 			let word: String = rest.trim_start().scalars.take_while(fn(c) {
-				c.is_alphanumeric() || c == '_'
+				c.is_alphanumeric() || c == '_' || c == ':'
 			}).collect()
 			out.insert(word)
 		}
@@ -136,27 +137,150 @@ fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
 /// Whether `dir` holds `.nika` files: a directory of the project that is a
 /// package of its own (ADR-286 D37).
 fn project_members_holds_sources(dir: ref fs::Path) -> bool {
-	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return false }
+	let names = fs::read_dir(".", fs::Root::Dir(dir.clone())) catch { return false }
 	return names.iter().any(fn(name) { (name.extension()?.text_of() ?? "") == "nika" })
 }
 
 /// **The directories of a project that are packages of it** (ADR-286 D37), by
-/// name: each one directly under `src/` that holds `.nika` files, with or
-/// without a `Cargo.toml`. None for a program whose files are not the
-/// project's `src/` (a test program, `uses_in`) and none for `std`, whose
-/// `src/runtime` is its toolchain's.
+/// the path a `use` writes: `model` for `src/model/` and `model::rows` for
+/// `src/model/rows/`, a directory before the ones in it, each one that holds
+/// `.nika` files, with or without a `Cargo.toml`. One that holds only
+/// directories is a step in the path and no package. None for a program whose
+/// files are not the project's `src/` (a test program, `uses_in`) and none
+/// for `std`, whose `src/runtime` is its toolchain's.
 fn project_members_directories(
 	manifest: ref ProjectMembersManifest,
 	root: ref fs::Path,
 ) -> Vec[(String, fs::Path)] {
-	if manifest.uses_in != null || manifest.within_std {
-		return []
+	let mut out: Vec[(String, fs::Path)] = []
+	if manifest.uses_in == null && !manifest.within_std {
+		project_members_directories_in(root.join("src"), "", [], out)
 	}
-	let src = root.join("src")
-	let names = fs::read_dir(".", fs::Root::Dir(src.clone())) catch { return [] }
-	return names.iter().map(fn(name) {
-		(name.text_of().clone(), src.join(name))
-	}).filter(fn(pair) { project_members_holds_sources(pair.1) }).collect()
+	return out
+}
+
+/// The packages at `dir`, which a `use` writes as `path` (empty for `src/`),
+/// and in the directories below it. A directory whose name no `use` can write
+/// (`test-data`) is no package and no step to one, and neither is a link back
+/// to one it is in: `within` holds where those really are.
+fn project_members_directories_in(
+	dir: ref fs::Path,
+	path: String,
+	within: ref Vec[String],
+	mut out: Vec[(String, fs::Path)],
+) {
+	let here = f"{project_members_canonical(dir).display()}/"
+	if within.iter().any(fn(above) { above.starts_with(here) }) {
+		return
+	}
+	if !path.is_empty() && project_members_holds_sources(dir) {
+		out.push((path.clone(), dir.clone()))
+	}
+	let mut inner = within.clone()
+	inner.push(here)
+	let names = fs::read_dir(".", fs::Root::Dir(dir.clone())) catch { return }
+	for name in names.iter() {
+		let word = name.text_of()
+		if !manifest_an_identifier(word) {
+			continue
+		}
+		let below = if path.is_empty() { word } else { f"{path}::{word}" }
+		project_members_directories_in(dir.join(name), below, inner, out)
+	}
+}
+
+/// The names no directory below another is known by in the build: crates the
+/// generated code writes, and words that are no name of an item.
+fn project_members_reserved() -> Vec[String] {
+	return [
+		"alloc",
+		"core",
+		"crate",
+		"nikaia_std",
+		"self",
+		"Self",
+		"std",
+		"super",
+		"winnow",
+		"winnow_grammar",
+	]
+}
+
+/// The last segment of a package's path: the prefix its names are written
+/// with (ADR-286 D37).
+fn project_members_prefix(path: String) -> String {
+	return (path.rsplit("::").next() ?? path).clone()
+}
+
+/// `path` as one word: its segments joined by `_`, with more of them until no
+/// name in `held` is that word.
+fn project_members_joined(path: String, held: ref collections::BTreeSet[String]) -> String {
+	let mut word = path.replace("::", "_")
+	while held.contains(word) {
+		word.push_str("_")
+	}
+	return word
+}
+
+/// **What the build calls each directory package of `paths`** (ADR-286 D38):
+/// its one word, and the path of its `mod` below the crate's root.
+///
+/// The word is the prefix a file writes, `rows` for `model::rows`, unless
+/// another package has it: `a::rows` and `b::rows` are `a_rows` and `b_rows`,
+/// and a file's `rows` is its name for one of them, as an alias is. The `mod`s
+/// are named as the directories are, except where the word of another package
+/// would be hidden by one; `taken` holds the names of all the others.
+fn project_members_words(
+	paths: ref Vec[String],
+	taken: ref collections::BTreeSet[String],
+) -> Vec[(String, String)] {
+	let mut held = taken.clone()
+	let mut segments = taken.clone()
+	for path in paths {
+		segments.extend(path.split("::").map(fn(segment) { segment.clone() }))
+	}
+	let mut words: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for path in paths {
+		if !path.contains("::") {
+			held.insert(path.clone())
+			words.insert(path.clone(), path.clone())
+		}
+	}
+	let nested: Vec[String] = paths.iter().filter(fn(path) { path.contains("::") }).map(fn(path) {
+		path.clone()
+	}).collect()
+	let mut alone: Vec[String] = []
+	for path in nested {
+		let prefix = project_members_prefix(path)
+		let one = nested.iter().filter(fn(other) {
+			project_members_prefix(other) == prefix
+		}).count() == 1
+		if one && !held.contains(prefix) {
+			alone.push(prefix.clone())
+			words.insert(path.clone(), prefix)
+		}
+	}
+	held.extend(alone)
+	segments.extend(held.iter().map(fn(name) { name.clone() }))
+	for path in nested {
+		if !words.contains_key(path) {
+			let word = project_members_joined(path, segments)
+			held.insert(word.clone())
+			segments.insert(word.clone())
+			words.insert(path.clone(), word)
+		}
+	}
+	return paths.iter().map(fn(path) {
+		let mut module = String()
+		let mut above = String()
+		for segment in path.split("::") {
+			above = if above.is_empty() { segment.clone() } else { f"{above}::{segment}" }
+			let own = words.get(above)?.clone() ?? project_members_joined(above, segments)
+			let name = if held.contains(segment) { own } else { segment.clone() }
+			module = if module.is_empty() { name } else { f"{module}::{name}" }
+		}
+		(words.get(path)?.clone() ?? path.clone(), module)
+	}).collect()
 }
 
 /// **The directory packages of a project as this build reads them** (ADR-286
@@ -164,20 +288,36 @@ fn project_members_directories(
 /// inferred against theirs; two that name each other keep the order of the
 /// directory. Each reaches what the project reaches and the other
 /// directories, under the words the project uses, so nothing is renamed.
+/// `named` holds the words of the build's other packages.
 fn project_members_inside[H: ProjectMembersHost](
 	manifest: ref ProjectMembersManifest,
 	root: ref fs::Path,
+	named: ref Vec[ProjectMembersDependency],
 	host: ref H,
 ) -> Vec[ProjectMembersDependency] {
-	let mut left: Vec[(String, fs::Path, collections::BTreeSet[String])] = []
-	for (name, dir) in project_members_directories(manifest, root) {
-		let used = project_members_used(dir)
-		left.push((name, dir, used))
-	}
-	if left.is_empty() {
+	let found = project_members_directories(manifest, root)
+	if found.is_empty() {
 		return []
 	}
-	let words = project_members_reachable(manifest, root, host)
+	let paths: Vec[String] = found.iter().map(fn(pair) { pair.0.clone() }).collect()
+	let mut words = project_members_reachable(manifest, root, host)
+	for path in paths {
+		words.remove(path)
+	}
+	let mut taken = words.clone()
+	taken.extend(named.iter().map(fn(one) { one.name.clone() }))
+	taken.extend(project_members_reserved())
+	let mut called: collections::BTreeMap[String, (String, String)] = collections::BTreeMap()
+	let ours = project_members_words(paths, taken)
+	for (path, pair) in paths.iter().zip(ours.iter()) {
+		words.insert(pair.0.clone())
+		called.insert(path.clone(), pair.clone())
+	}
+	let mut left: Vec[(String, fs::Path, collections::BTreeSet[String])] = []
+	for (path, dir) in found {
+		let used = project_members_used(dir)
+		left.push((path, dir, used))
+	}
 	let mut out: Vec[ProjectMembersDependency] = []
 	while !left.is_empty() {
 		// The first that names none of the others left, or the first of all
@@ -185,11 +325,14 @@ fn project_members_inside[H: ProjectMembersHost](
 		let ready = left.iter().position(fn(pair) {
 			!left.iter().any(fn(other) { other.0 != pair.0 && pair.2.contains(other.0) })
 		}) ?? 0
-		let (name, dir, _) = left.remove(ready)
+		let (path, dir, _) = left.remove(ready)
+		let (name, module) = called.remove(path) ?? continue
 		let mut reachable = words.clone()
 		reachable.remove(name)
 		out.push(ProjectMembersDependency {
 			name: name,
+			written: path,
+			module: module,
 			root: dir,
 			reachable: reachable,
 			renames: collections::BTreeMap(),
@@ -202,20 +345,25 @@ fn project_members_inside[H: ProjectMembersHost](
 }
 
 /// **The file the program of `input` is read from**: `input` itself, or for a
-/// file of a directory package (ADR-286 D37) the project's own entry, for the
-/// directory is a part of the project and no program beside it.
+/// file of a directory package (ADR-286 D37), at any depth below `src/`, the
+/// project's own entry, for the directory is a part of the project and no
+/// program beside it.
 pub fn project_members_program_of(input: ref fs::Path) -> fs::Path {
 	let beside = input.parent() ?? return input.clone()
 	// A bare file name is beside the reader, and its parent is empty.
 	let at = if beside.display().is_empty() { fs::Root::Dir(".") } else { fs::Root::Dir(beside) }
 	let dir = fs::canonical(".", at) catch { return input.clone() }
-	let src = dir.parent() ?? return input.clone()
-	let root = src.parent() ?? return input.clone()
-	if (src.file_name()?.text_of() ?? "") != "src"
-		|| !(fs::exists("nikaia.toml", fs::Root::Dir(root.clone())) catch { false }) {
-		return input.clone()
+	let mut step = dir
+	while manifest_an_identifier(step.file_name()?.text_of() ?? "") {
+		let src = step.parent() ?? return input.clone()
+		let root = src.parent() ?? return input.clone()
+		if (src.file_name()?.text_of() ?? "") == "src"
+			&& (fs::exists("nikaia.toml", fs::Root::Dir(root)) catch { false }) {
+			return project_check_entry(src) ?? input.clone()
+		}
+		step = src
 	}
-	return project_check_entry(src) ?? input.clone()
+	return input.clone()
 }
 
 /// Why the walk stops.
@@ -246,6 +394,13 @@ impl Error for ProjectMembersRefusal {
 /// `http` are the consumer's to name apart. `modules.rs` names it `Dependency`.
 pub struct ProjectMembersDependency {
 	pub name: String,
+	/// What a `use` writes for it: `name`, and for a directory of the project
+	/// its path from `src/` (`model::rows`, ADR-286 D37), where `name` is the
+	/// one word the build has for it.
+	pub written: String,
+	/// The path of a directory's `mod` below the root of the project's crate
+	/// (ADR-286 D38); empty for every other package.
+	pub module: String,
 	/// The package's own directory - the one its `src/` is in.
 	pub root: fs::Path,
 	/// The names **it** may reach - its own manifest keys. Its files are read
@@ -381,6 +536,8 @@ fn project_members_packages_in[H: ProjectMembersHost](
 
 		out.push(ProjectMembersDependency {
 			name: name.clone(),
+			written: name.clone(),
+			module: "",
 			renames: project_members_renames_in(dependency, root, here, fetched, host),
 			reachable: project_members_reachable(dependency, root, host),
 			root: root,
@@ -391,7 +548,8 @@ fn project_members_packages_in[H: ProjectMembersHost](
 	}
 	out.extend(beneath)
 	// Last, for they reach every package above.
-	out.extend(project_members_inside(manifest, project_members_canonical(root), host))
+	let inside = project_members_inside(manifest, project_members_canonical(root), out, host)
+	out.extend(inside)
 	return out
 }
 
@@ -452,6 +610,8 @@ fn project_members_beneath[H: ProjectMembersHost](
 		let word = here.get(at) ?? continue
 		out.push(ProjectMembersDependency {
 			name: word.clone(),
+			written: word.clone(),
+			module: "",
 			renames: project_members_renames_in(dependency, at, here, fetched, host),
 			reachable: project_members_reachable(dependency, at, host),
 			root: at.clone(),

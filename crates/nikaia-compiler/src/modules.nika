@@ -35,8 +35,8 @@ pub fn declared_at(
 /// D4, D5), and the refusal for the first that is wrong, at its `use` line,
 /// or nothing (#1364). `use` makes a package reachable and brings no name in,
 /// so there are four things to say no to, each with the way out (Part III
-/// C.2): a path rather than a package (`NK1337`); the same name twice
-/// (`NK1338`); a name no dependency declares, where a file alone has none at
+/// C.2): a path that names no directory of the project (`NK1337`, ADR-286
+/// D37), and so no package; the same name twice (`NK1338`); a name no dependency declares, where a file alone has none at
 /// all (`NK1339`, `NK1341`); and a file beside this one, whose package already
 /// sees it (`NK1340`). `beside` says whether `<package>.nika` is a file next
 /// to this one.
@@ -57,22 +57,28 @@ pub fn a_use_refused(
 		if segments.len() == 0 || segments[0] == "std" {
 			continue
 		}
-		let first = segments[0].clone()
-		if segments.len() > 1 {
-			let written = segments.join("::")
+		let written = segments.join("::")
+		if segments.len() > 1 && !reachable.contains(written) {
+			let first = segments[0].clone()
+			let notes: Vec[String] = if alone {
+				[]
+			} else {
+				[f"A path names a directory of the project, and there's no `src/{segments.join("/")}/` with `.nika` files in it."]
+			}
 			return refusal(
 				"NK1337",
 				item.span.clone(),
 				"`use` takes a package name only, not a path into it.",
-				[],
+				notes,
 				f"Write `use {first}`, and `{written}` where you need it.",
 			)
 		}
+		// The prefix of `model::rows` is `rows`, its last segment.
 		let called = alias_of(names, item.node)
 		if !called.is_empty() {
-			named.push((first, called, item.span.clone()))
+			named.push((written, called, item.span.clone()))
 		} else {
-			named.push((first.clone(), first, item.span.clone()))
+			named.push((written, project_members_prefix(segments.join("::")), item.span.clone()))
 		}
 	}
 	// **D5 before D4**: a name written twice is a fact about this file, and
@@ -113,6 +119,18 @@ pub fn a_use_refused(
 				"the files of a package already see each other, so there's nothing to bring in.",
 				[],
 				"Remove the line and use the name directly.",
+			)
+		}
+		// A directory that only holds directories is a step in their path.
+		let within = f"{package}::"
+		let below = reachable.iter().find(fn(path) { path.starts_with(within) })?.clone()
+		if below != null {
+			return refusal(
+				"NK1341",
+				span,
+				f"`src/{package.replace("::", "/")}/` holds no `.nika` files, so there's no package `{package}`.",
+				[],
+				f"Name a directory in it that does: `use {below ?? ""}`.",
 			)
 		}
 		return refusal(
@@ -856,6 +874,37 @@ fn modules_word_for(
 	return last
 }
 
+/// **Each `use` of a directory by its path, under the word the build has for
+/// it** (ADR-286 D37): `use model::rows` becomes `use rows`, and where the word
+/// is not the prefix the file writes, `use a::rows` becomes `use a_rows as
+/// rows`. `paths` maps the path to the word; what reads a file after this
+/// meets one-word packages and aliases alone.
+pub fn modules_paths_as_words(
+	mut items: Vec[Spanned[Item]],
+	names: ref winnow_grammar::InternerContext,
+	paths: ref collections::BTreeMap[String, String],
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) {
+	let mut kept: Vec[Spanned[Item]] = []
+	for item in items.drain() {
+		let written = use_segments(names, item.node).join("::")
+		let word = paths.get(written)?.clone() ?? {
+			kept.push(item)
+			continue
+		}
+		let called = alias_of(names, item.node)
+		let prefix = if called.is_empty() { project_members_prefix(written) } else { called }
+		let alias: winnow_grammar::Symbol? = if prefix == word { null } else { intern(prefix) }
+		kept.push(Spanned {
+			node: Item::Import { path: [intern(word)], alias: alias },
+			span: item.span,
+			doc: item.doc,
+			attributes: item.attributes,
+		})
+	}
+	items.extend(kept)
+}
+
 /// **`main` gives its name to the dispatcher and goes**: `items` is the entry
 /// parsed again with the dispatcher (`dispatch`, `test_dispatcher`) appended,
 /// and the dispatcher is what a test build runs as `main`. `intern` is the
@@ -1290,6 +1339,12 @@ pub struct ModulesUnit {
 	/// Whether the package is a directory of the project (ADR-286 D37), so
 	/// the file is the project's to emit.
 	pub inside: bool,
+	/// The path of that directory's `mod` below the crate's root (ADR-286
+	/// D38), empty where there is none.
+	pub module: String,
+	/// The word the build has for each package a `use` of this file writes as
+	/// a path (`modules_paths_as_words`).
+	pub paths: collections::BTreeMap[String, String],
 }
 
 /// **Whether a file has a project to declare its dependencies in**
@@ -1346,6 +1401,7 @@ pub fn modules_collect_with[H: ModulesHost](
 	names.extend(modules_foreign_beside(entry, host))
 	let mut units = modules_package_at(entry, null, names, collections::BTreeMap(), open, host)
 	units.extend(modules_dependency_units(entry, dependencies, open, host))
+	modules_paths_given(units, dependencies)
 	return units
 }
 
@@ -1373,6 +1429,7 @@ pub fn modules_collect_program_test[H: ModulesHost](
 		host,
 	)]
 	units.extend(modules_dependency_units(entry, dependencies, open, host))
+	modules_paths_given(units, dependencies)
 	return units
 }
 
@@ -1381,7 +1438,44 @@ pub fn modules_collect_program_test[H: ModulesHost](
 fn modules_named_by_the_program(
 	dependencies: ref Vec[ProjectMembersDependency],
 ) -> collections::BTreeSet[String] {
-	return dependencies.iter().filter(fn(d) { !d.beneath }).map(fn(d) { d.name.clone() }).collect()
+	return dependencies.iter().filter(fn(d) { !d.beneath }).map(fn(d) {
+		d.written.clone()
+	}).collect()
+}
+
+/// What a `use` in a file of `dependency` may write: what it reaches, a
+/// directory of the project by its path (ADR-286 D37).
+fn modules_written_in(
+	dependency: ref ProjectMembersDependency,
+	dependencies: ref Vec[ProjectMembersDependency],
+) -> collections::BTreeSet[String] {
+	let mut out = dependency.reachable.clone()
+	if !dependency.inside {
+		return out
+	}
+	for other in dependencies {
+		if other.inside && out.remove(other.name) {
+			out.insert(other.written.clone())
+		}
+	}
+	return out
+}
+
+/// Each file of the project given the words for the paths its `use` lines may
+/// write; a file of a package built elsewhere has none, for the build has no
+/// word for that package's directories.
+fn modules_paths_given(
+	mut units: Vec[ModulesUnit],
+	dependencies: ref Vec[ProjectMembersDependency],
+) {
+	let paths: collections::BTreeMap[String, String] = dependencies.iter().filter(fn(one) {
+		one.inside && one.written.contains("::")
+	}).map(fn(one) { (one.written.clone(), one.name.clone()) }).collect()
+	for mut unit in units {
+		if unit.package == null || unit.inside {
+			unit.paths = paths.clone()
+		}
+	}
 }
 
 /// The files of the packages a program depends on, in the order given.
@@ -1413,7 +1507,7 @@ fn modules_dependency_units[H: ModulesHost](
 		// A directory of the project holds its files itself (ADR-286 D37), and
 		// they are named as the entry it is beside is.
 		let src = if dependency.inside {
-			modules_base_of(entry).join(dependency.name)
+			modules_base_of(entry).join(dependency.written.replace("::", "/"))
 		} else {
 			dependency.root.join(MODULES_SRC)
 		}
@@ -1424,13 +1518,14 @@ fn modules_dependency_units[H: ModulesHost](
 		let mut read = modules_package_at(
 			src.join(MODULES_ENTRY),
 			package,
-			dependency.reachable,
+			modules_written_in(dependency, dependencies),
 			dependency.renames,
 			open,
 			host,
 		)
 		for mut unit in read {
 			unit.inside = dependency.inside
+			unit.module = dependency.module.clone()
 		}
 		units.extend(read)
 	}
@@ -1564,6 +1659,8 @@ fn modules_read_unit[H: ModulesHost](
 		package: package,
 		renames: renames.clone(),
 		inside: false,
+		module: "",
+		paths: collections::BTreeMap(),
 	}
 }
 
@@ -2392,13 +2489,14 @@ pub trait ModulesEmitHost {
 /// **The whole package as one Rust file** (ADR-286 D1): unit `at` belongs to
 /// `packages[at]` (`null` for the program's own), is shown as `shown[at]`
 /// and reads `sources[at]`. A unit that does not lower stops it, and the
-/// host holds the failure (`fail`). `inside[at]` says its package is a
-/// directory of the project, which is written as a `mod` of this file
-/// (ADR-286 D38), after the program's own units.
+/// host holds the failure (`fail`). `modules[at]` is the path of the `mod`
+/// its package is written as where that is a directory of the project
+/// (ADR-286 D38), and empty for every other; these come after the program's
+/// own units, nested as the directories are.
 pub fn modules_emit_reading[H: ModulesEmitHost](
 	host: ref H,
 	packages: ref Vec[String?],
-	inside: ref Vec[bool],
+	modules: ref Vec[String],
 	shown: ref Vec[String],
 	sources: ref Vec[ref String],
 ) -> ModulesEmitted throws {
@@ -2465,6 +2563,8 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	let mut published: collections::BTreeMap[String, Published] = collections::BTreeMap()
 	rust.push_str(host.preamble())
 	rust.push_str("\n")
+	let directories = modules_directories_of(packages, modules)
+	rust.push_str(modules_nested_named(host, directories))
 	// **Every own unit emitted at once** (#3112), the largest first, so the
 	// longest does not start last; each is taken below in the units' order,
 	// so the source map and the first refusal are the ones a serial loop
@@ -2477,7 +2577,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		// items below one sorts as zero.
 		let mut keyed: Vec[(i64, i64)] = []
 		for at in 0..<packages.len() {
-			if packages[at] == null || (inside.get(at) ?? false) {
+			if packages[at] == null || !(modules.get(at) ?? "").is_empty() {
 				let items = host.unit_items(at)
 				keyed.push((if items > 0 { 0 - items } else { 0 }, at))
 			}
@@ -2504,30 +2604,29 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			i += 1
 		}
 	}
-	let directories = modules_directories_of(packages, inside)
-	let mut open: String? = null
-	for at in 0..<packages.len() {
-		// **A dependency's files are read and not written** (ADR-286 D19).
-		// They are here so the ledger and the checks know what the package
-		// offers; the crate that offers it is generated beside this one, and
-		// a qualified name needs no help from us - `c::thing()` is emitted
-		// as written and Rust resolves `c` to the crate the manifest names.
-		//
-		// The index is still the units', because a diagnostic about a
-		// dependency's file has to name that file.
-		let own_directory = inside.get(at) ?? false
-		if packages[at] != null && !own_directory {
-			continue
-		}
+	// The `mod`s open at this point, the outermost first.
+	let mut open: Vec[String] = []
+	for at in modules_emitted_order(packages, modules) {
 		// **A directory of the project is a `mod` of its crate** (ADR-286
-		// D38): its units follow each other, so it opens with its first.
-		if packages[at] != open {
-			if open != null {
-				rust.push_str("}\n")
+		// D38), in the `mod` of the directory it is in: its units follow each
+		// other, so it opens with its first, and one that only holds
+		// directories opens with the first of those.
+		let module = modules.get(at) ?? ""
+		let mut steps: Vec[String] = []
+		if !module.is_empty() {
+			steps.extend(module.split("::").map(fn(step) { step.clone() }))
+		}
+		let shared = open.iter().zip(steps.iter()).take_while(fn(pair) { pair.0 == pair.1 }).count()
+		while open.len() > shared {
+			open.pop()
+			rust.push_str("}\n")
+		}
+		if steps.len() > shared {
+			for step in steps.iter().skip(shared) {
+				rust.push_str(f"pub mod {escaped_name(step)} {{\n")
 			}
-			open = packages[at]?.clone()
-			let name = open?.clone() ?? continue
-			rust.push_str(modules_directory_opened(host, name, directories))
+			open = steps
+			rust.push_str(modules_directory_opened(host, packages[at] ?? "", module, directories))
 		}
 		let begin = rust.bytes.len()
 		let mut body = ahead.remove(at) ?? host.emit_unit(at, provenance, at == 0)
@@ -2570,7 +2669,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		rust.push_str("\n")
 		units.push((begin, rust.bytes.len(), at))
 	}
-	if open != null {
+	for _ in open {
 		rust.push_str("}\n")
 	}
 	let mut rows: Vec[(i64, i64, i64)] = []
@@ -2586,7 +2685,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	for package in packages {
 		let name = package?.clone() ?? continue
 		// A directory's lines are lines of this file.
-		if !beside.contains(name) && !directories.contains(name) {
+		if !beside.contains(name) && !directories.contains_key(name) {
 			beside.push(name)
 		}
 	}
@@ -2612,33 +2711,91 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	}
 }
 
-/// The names of the packages that are directories of the project.
+/// The packages that are directories of the project, each with the path of its
+/// `mod`.
 fn modules_directories_of(
 	packages: ref Vec[String?],
-	inside: ref Vec[bool],
-) -> collections::BTreeSet[String] {
-	return packages.iter().zip(inside.iter()).filter(fn(pair) { pair.1 }).filter_map(fn(pair) {
-		pair.0?.clone()
-	}).collect()
+	modules: ref Vec[String],
+) -> collections::BTreeMap[String, String] {
+	return packages.iter().zip(modules.iter()).filter(fn(pair) {
+		!pair.1.is_empty()
+	}).filter_map(fn(pair) { (pair.0?.clone() ?? return null, pair.1.clone()) }).collect()
 }
 
-/// The path the items of directory package `name` lie below.
-pub fn modules_directory_root(crate_root: String, name: String) -> String {
-	return f"{crate_root}::{escaped_name(name)}"
+/// **The units this file writes, in their order** (ADR-286 D38): the program's
+/// own as they stand, then those of its directories, a directory's right
+/// before those of the ones in it, so that each `mod` is opened once.
+///
+/// **A dependency's files are read and not written** (ADR-286 D19). They are
+/// among the units so the ledger and the checks know what the package offers;
+/// the crate that offers it is generated beside this one, and a qualified name
+/// needs no help from us - `c::thing()` is emitted as written and Rust resolves
+/// `c` to the crate the manifest names. The numbers are still the units',
+/// because a diagnostic about a dependency's file has to name that file.
+fn modules_emitted_order(packages: ref Vec[String?], modules: ref Vec[String]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let mut below: Vec[(String, i64)] = []
+	for (at, package) in packages.iter().enumerate() {
+		let module = modules.get(at) ?? ""
+		if !module.is_empty() {
+			// A space sorts before every letter of a name.
+			below.push((module.replace("::", " "), at))
+		} else if package == null {
+			out.push(at)
+		}
+	}
+	below.sort()
+	out.extend(below.iter().map(fn(pair) { pair.1 }))
+	return out
 }
 
-/// **What the `mod` of directory package `name` opens with** (ADR-286 D38):
-/// its imports, and the other directories of the project by the name a `use`
-/// writes, for a name in a `mod` is looked up in it and among the crates.
+/// The path the items of the directory package at `module` lie below.
+pub fn modules_directory_root(crate_root: String, module: String) -> String {
+	let steps: Vec[String] = module.split("::").map(fn(step) { escaped_name(step) }).collect()
+	return f"{crate_root}::{steps.join("::")}"
+}
+
+/// The import that names directory package `name`, whose `mod` is at `module`,
+/// where it is not in scope by itself.
+fn modules_directory_named(crate_root: String, name: String, module: String) -> String {
+	let path = modules_directory_root(crate_root, module)
+	let called = if project_members_prefix(module) == name {
+		""
+	} else {
+		f" as {escaped_name(name)}"
+	}
+	return f"#[allow(unused_imports)]\nuse {path}{called};\n"
+}
+
+/// The directories in the crate's root that are no `mod` of it by their word:
+/// the ones in another directory.
+fn modules_nested_named[H: ModulesEmitHost](
+	host: ref H,
+	directories: ref collections::BTreeMap[String, String],
+) -> String {
+	let mut out = String()
+	for (name, module) in directories {
+		if module != name {
+			out.push_str(modules_directory_named(host.crate_root(), name, module))
+		}
+	}
+	return out
+}
+
+/// **What the `mod` of directory package `name`, at `module`, opens with**
+/// (ADR-286 D38): its imports, and the other directories of the project by
+/// the word the build has for each, for a name in a `mod` is looked up in it
+/// and among the crates. One directly in it is there by its own `mod`.
 fn modules_directory_opened[H: ModulesEmitHost](
 	host: ref H,
 	name: String,
-	directories: ref collections::BTreeSet[String],
+	module: String,
+	directories: ref collections::BTreeMap[String, String],
 ) -> String {
-	let mut out = f"pub mod {escaped_name(name)} {{\n{host.package_preamble(name)}"
-	for other in directories {
-		if other != name {
-			out.push_str(f"#[allow(unused_imports)]\nuse {host.crate_root()}::{escaped_name(other)};\n")
+	let mut out = host.package_preamble(name)
+	for (other, at) in directories {
+		if other != name && at != f"{module}::{other}" {
+			out.push_str(modules_directory_named(host.crate_root(), other, at))
 		}
 	}
 	return out

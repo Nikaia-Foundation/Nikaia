@@ -41,6 +41,8 @@ fn a_program_and_a_package(purpose: &str, files: &[(&str, &str)]) -> PathBuf {
 fn depends_on(root: &Path) -> Vec<Dependency> {
     vec![Dependency {
         name: "lib".to_text(),
+        written: "lib".to_text(),
+        module: String::new(),
         root: root.to_path_buf(),
         reachable: BTreeSet::new(),
         renames: BTreeMap::new(),

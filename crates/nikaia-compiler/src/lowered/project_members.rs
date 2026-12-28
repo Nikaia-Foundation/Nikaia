@@ -162,7 +162,7 @@ pub(crate) async fn project_members_used(dir: &std::path::Path) -> collections::
         };
         for line in nikaia_std::text::text_lines(&text) {
             let rest = match line.strip_prefix("use ") { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let word: String = rest.trim_start().chars().take_while(|&c| { c.is_alphanumeric() || c == '_' }).collect();
+            let word: String = rest.trim_start().chars().take_while(|&c| { c.is_alphanumeric() || c == '_' || c == ':' }).collect();
             out.insert(word);
         }
     }
@@ -170,7 +170,7 @@ pub(crate) async fn project_members_used(dir: &std::path::Path) -> collections::
 }
 
 pub(crate) fn project_members_holds_sources(dir: &std::path::Path) -> bool {
-    let names = match fs::read_dir(dir, &fs::Root::Anywhere) {
+    let names = match fs::read_dir(std::path::Path::new(&(".")), &fs::Root::Dir(nikaia_std::fs::path::clone(&(dir)))) {
         Ok(value) => value,
         Err(_error) => { return false; },
     };
@@ -183,31 +183,119 @@ pub(crate) fn project_members_holds_sources(dir: &std::path::Path) -> bool {
 }
 
 pub(crate) fn project_members_directories(manifest: &ProjectMembersManifest, root: &std::path::Path) -> Vec<(String, fs::Path)> {
-    if manifest.uses_in.is_some() || manifest.within_std { return vec![]; }
-    let src = nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src")));
-    let names = match fs::read_dir(std::path::Path::new(&(".")), &fs::Root::Dir(nikaia_std::fs::path::clone(&(src)))) {
-        Ok(value) => value,
-        Err(_error) => { return vec![]; },
-    };
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { (nikaia_std::block::Text::from(nikaia_std::fs::path::text_of(&(name)).to_string()), nikaia_std::fs::path::join(&(src), name)) }); 
-if !__nikaia_apply(&__nikaia_item, |pair| { project_members_holds_sources(&pair.1) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+    let mut out: Vec<(String, fs::Path)> = vec![];
+    if manifest.uses_in.is_none() && !manifest.within_std { project_members_directories_in(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src"))), "", &vec![], &mut out); }
+    out
 }
 
-pub(crate) async fn project_members_inside<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, host: &H) -> Vec<ProjectMembersDependency> {
-    #[allow(unused_mut)] let mut left: Vec<(String, fs::Path, collections::BTreeSet<String>)> = vec![];
-    for (name, dir) in project_members_directories(manifest, root) {
-        let used = project_members_used(&dir).await;
-        left.push((name, dir, used));
+pub(crate) fn project_members_directories_in(dir: &std::path::Path, path: &str, within: &[String], out: &mut Vec<(String, fs::Path)>) {
+    let here = format!("{}/", nikaia_std::fs::path::display(&(project_members_canonical(dir))));
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match within.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |above| { above.starts_with(&*here) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+    if !path.is_empty() && project_members_holds_sources(dir) { out.push((nikaia_std::block::Text::from(path.to_string()), nikaia_std::fs::path::clone(&(dir)))); }
+    let mut inner = within.copy_owned();
+    inner.push(here);
+    let names = match fs::read_dir(std::path::Path::new(&(".")), &fs::Root::Dir(nikaia_std::fs::path::clone(&(dir)))) {
+        Ok(value) => value,
+        Err(_error) => { return; },
+    };
+    for name in names.iter() {
+        let word = nikaia_std::fs::path::text_of(&(name));
+        if !manifest_an_identifier(&word) { continue; }
+        let below = if path.is_empty() { word } else { format!("{}::{}", path, word) };
+        project_members_directories_in(&nikaia_std::fs::path::join(&(dir), name), &below, &inner, out);
     }
-    if left.is_empty() { return vec![]; }
-    let words = project_members_reachable(manifest, root, host).await; #[allow(unused_mut, clippy::redundant_locals)] let mut left = left;
+}
+
+pub(crate) fn project_members_reserved() -> Vec<String> { vec![String::from("alloc"), String::from("core"), String::from("crate"), String::from("nikaia_std"), String::from("self"), String::from("Self"), String::from("std"), String::from("super"), String::from("winnow"), String::from("winnow_grammar")] }
+
+pub(crate) fn project_members_prefix(path: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(path.rsplit("::").next(), || std::convert::AsRef::<str>::as_ref(path)).to_string()) }
+
+#[inline(always)]
+pub(crate) fn project_members_joined(path: &str, held: &collections::BTreeSet<String>) -> String {
+    let mut word = nikaia_std::block::Text::from(path.replace("::", "_"));
+    while held.contains(nikaia_std::index::as_text(&word)) { word.push_str("_"); }
+    word
+}
+
+pub(crate) fn project_members_words(paths: &[String], taken: &collections::BTreeSet<String>) -> Vec<(String, String)> {
+    let mut held = taken.copy_owned();
+    let mut segments = taken.copy_owned();
+    for path in paths.iter() { segments.extend(path.split("::").map(|segment| { nikaia_std::block::Text::from(segment.to_string()) })); }
+    let mut words: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    for path in paths.iter() {
+        if !path.contains("::") {
+            held.insert(nikaia_std::block::Text::from(path.to_string()));
+            words.insert(nikaia_std::block::Text::from(path.to_string()), nikaia_std::block::Text::from(path.to_string()));
+        }
+    }
+    let nested: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match paths.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&path| { path.contains("::") }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |path| { nikaia_std::block::Text::from(path.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut alone: Vec<String> = vec![];
+    for path in nested.iter() {
+        let prefix = project_members_prefix(path);
+        let one = (::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nested.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&other| { project_members_prefix(other) == prefix }) as i64; } __nikaia_count } } })) == 1;
+        if one && !held.contains(nikaia_std::index::as_text(&prefix)) {
+            alone.push(nikaia_std::block::Text::from(prefix.to_string()));
+            words.insert(nikaia_std::block::Text::from(path.to_string()), prefix);
+        }
+    }
+    held.extend(alone);
+    segments.extend(held.iter().map(|name| { nikaia_std::block::Text::from(name.to_string()) }));
+    for path in nested.iter() {
+        if !words.contains_key(nikaia_std::index::as_text(&path)) {
+            let word = project_members_joined(path, &segments);
+            held.insert(nikaia_std::block::Text::from(word.to_string()));
+            segments.insert(nikaia_std::block::Text::from(word.to_string()));
+            words.insert(nikaia_std::block::Text::from(path.to_string()), word);
+        }
+    }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match paths.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |path| {
+        let mut module = String::new();
+        let mut above = String::new();
+        for segment in path.split("::") {
+            above = if above.is_empty() { nikaia_std::block::Text::from(segment.to_string()) } else { format!("{}::{}", above, segment) };
+            let own = nikaia_std::index::or(match words.get(nikaia_std::index::as_text(&above)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || project_members_joined(&above, &segments).into());
+            let name = if held.contains(nikaia_std::index::as_text(&segment)) { own } else { nikaia_std::block::Text::from(segment.to_string()) };
+            module = if module.is_empty() { name } else { format!("{}::{}", module, name) };
+        }
+        (nikaia_std::index::or(match words.get(nikaia_std::index::as_text(&path)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || nikaia_std::block::Text::from(path.to_string()).into()), module)
+    }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
+}
+
+pub(crate) async fn project_members_inside<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, named: &[ProjectMembersDependency], host: &H) -> Vec<ProjectMembersDependency> {
+    let found = project_members_directories(manifest, root);
+    if found.is_empty() { return vec![]; }
+    let paths: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { nikaia_std::block::Text::from(pair.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut words = project_members_reachable(manifest, root, host).await; #[allow(clippy::redundant_locals)] let paths = paths;
+    for path in paths.iter() { words.remove(nikaia_std::index::as_text(&path)); }
+    let mut taken = words.copy_owned();
+    taken.extend(named.iter().map(|one| { nikaia_std::block::Text::from(one.name.to_string()) }));
+    taken.extend(project_members_reserved());
+    let mut called: collections::BTreeMap<String, (String, String)> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let paths = paths;
+    let ours = project_members_words(&paths, &taken);
+    for (path, pair) in paths.iter().zip(ours.iter()) {
+        words.insert(nikaia_std::block::Text::from(pair.0.to_string()));
+        called.insert(nikaia_std::block::Text::from(path.to_string()), pair.clone());
+    }
+    let mut left: Vec<(String, fs::Path, collections::BTreeSet<String>)> = vec![];
+    for (path, dir) in found {
+        let used = project_members_used(&dir).await;
+        left.push((path, dir, used));
+    }
     let mut out: Vec<ProjectMembersDependency> = vec![];
     while !left.is_empty() {
         let ready = nikaia_std::index::or(left.iter().position(|pair| { !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { other.0 != pair.0 && pair.2.contains(nikaia_std::index::as_text(&other.0)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }).map(|at| at as i64), || 0);
-        let (name, dir, _) = left.remove(nikaia_std::count::of(ready));
+        let (path, dir, _) = left.remove(nikaia_std::count::of(ready));
+        let (name, module) = match called.remove(nikaia_std::index::as_text(&path)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut reachable = words.copy_owned();
         reachable.remove(nikaia_std::index::as_text(&name));
-        out.push(ProjectMembersDependency { name, root: dir, reachable, renames: collections::BTreeMap::new(), lowered: None, beneath: false, inside: true });
+        out.push(ProjectMembersDependency { name, written: path, module, root: dir, reachable, renames: collections::BTreeMap::new(), lowered: None, beneath: false, inside: true });
     }
     out
 }
@@ -219,16 +307,23 @@ pub fn project_members_program_of(input: &std::path::Path) -> fs::Path {
         Ok(value) => value,
         Err(_error) => { return nikaia_std::fs::path::clone(&(input)); },
     };
-    let src = match nikaia_std::fs::path::parent(&(dir)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::fs::path::clone(&(input)) };
-    let root = match nikaia_std::fs::path::parent(&(src)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::fs::path::clone(&(input)) };
-    if nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(src)).as_ref() {
+    let mut step = dir;
+    while manifest_an_identifier(&nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(step)).as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
         None => None,
-    }, || "".into()) != "src" || !match fs::exists(std::path::Path::new(&("nikaia.toml")), &fs::Root::Dir(nikaia_std::fs::path::clone(&(root)))) {
-        Ok(value) => value,
-        Err(_error) => { false },
-    } { return nikaia_std::fs::path::clone(&(input)); }
-    nikaia_std::index::or(project_check_entry(&src), || nikaia_std::fs::path::clone(&(input)).into())
+    }, || "".into())) {
+        let src = match nikaia_std::fs::path::parent(&(step)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::fs::path::clone(&(input)) };
+        let root = match nikaia_std::fs::path::parent(&(src)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::fs::path::clone(&(input)) };
+        if nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(src)).as_ref() {
+            Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
+            None => None,
+        }, || "".into()) == "src" && match fs::exists(std::path::Path::new(&("nikaia.toml")), &fs::Root::Dir(root)) {
+            Ok(value) => value,
+            Err(_error) => { false },
+        } { return nikaia_std::index::or(project_check_entry(&src), || nikaia_std::fs::path::clone(&(input)).into()); }
+        step = src;
+    }
+    nikaia_std::fs::path::clone(&(input))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -263,6 +358,8 @@ impl std::error::Error for ProjectMembersRefusal {}
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectMembersDependency {
     pub name: String,
+    pub written: String,
+    pub module: String,
     pub root: fs::Path,
     pub reachable: collections::BTreeSet<String>,
     pub renames: collections::BTreeMap<String, String>,
@@ -273,7 +370,7 @@ pub struct ProjectMembersDependency {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProjectMembersDependency {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.reachable) + nikaia_std::__nikaia_deep_size!(self.renames) + nikaia_std::__nikaia_deep_size!(self.lowered) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.inside)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.module) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.reachable) + nikaia_std::__nikaia_deep_size!(self.renames) + nikaia_std::__nikaia_deep_size!(self.lowered) + nikaia_std::__nikaia_deep_size!(self.beneath) + nikaia_std::__nikaia_deep_size!(self.inside)
     }
 }
 
@@ -304,10 +401,11 @@ pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest:
         seen.insert_in(nikaia_std::fs::path::clone(&(root)), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block);
         let dependency = match host.manifest_at(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_packages_in").into()) };
         if announce && dependency.has_build { nikaia_std::io::eprintln(format_args!("note: `{}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.", nikaia_std::text::escape_control(&format!("{}", name))))?; }
-        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(name.to_string()), renames: project_members_renames_in(&dependency, &root, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, &root, host).await, root, lowered: project_members_lowered_crate(manifest, &name), beneath: false, inside: false });
+        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(name.to_string()), written: nikaia_std::block::Text::from(name.to_string()), module: String::from(""), renames: project_members_renames_in(&dependency, &root, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, &root, host).await, root, lowered: project_members_lowered_crate(manifest, &name), beneath: false, inside: false });
     }
     out.extend(beneath);
-    out.extend(project_members_inside(manifest, &project_members_canonical(root), host).await);
+    let inside = project_members_inside(manifest, &project_members_canonical(root), &out, host).await;
+    out.extend(inside);
     Ok(out)
 }
 
@@ -328,7 +426,7 @@ pub(crate) async fn project_members_beneath<H: ProjectMembersHost, __S0: nikaia_
     out.reserve(found.iter().size_hint().0); for at in found.iter() {
         let dependency = match host.manifest_at(&nikaia_std::fs::path::join(&(at), std::path::Path::new(&("nikaia.toml")))) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Manifest, &"project_members_beneath")) };
         let word = match here.get(at) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(word.to_string()), renames: project_members_renames_in(&dependency, at, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, at, host).await, root: nikaia_std::fs::path::clone(&(at)), lowered: match crates.get(nikaia_std::index::as_text(&word)) {
+        out.push(ProjectMembersDependency { name: nikaia_std::block::Text::from(word.to_string()), written: nikaia_std::block::Text::from(word.to_string()), module: String::from(""), renames: project_members_renames_in(&dependency, at, &here, fetched, host).await?, reachable: project_members_reachable(&dependency, at, host).await, root: nikaia_std::fs::path::clone(&(at)), lowered: match crates.get(nikaia_std::index::as_text(&word)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, beneath: true, inside: false });

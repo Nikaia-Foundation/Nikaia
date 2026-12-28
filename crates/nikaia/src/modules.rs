@@ -55,6 +55,11 @@ pub struct Unit {
     /// Whether that package is a directory of the project (ADR-286 D37), so
     /// its files are the project's to emit, prove and test.
     pub inside: bool,
+    /// The path of that directory's `mod` below the crate's root (ADR-286
+    /// D38), empty where there is none.
+    pub module: String,
+    /// The word the build has for each package a `use` writes as a path.
+    pub paths: BTreeMap<String, String>,
     /// The package names **inside this file** that are another word for a
     /// package this build already has a word for - see
     /// [`Dependency::renames`]. Empty for every file of the program itself,
@@ -85,6 +90,20 @@ impl Unit {
     pub fn foreign(&self) -> bool {
         self.package.is_some() && !self.inside
     }
+}
+
+/// The `use` lines of `parsed` in the build's words for the project's
+/// directories (`modules_paths_as_words`): the first thing done after every
+/// parse of a unit's file, whose `paths` they are.
+fn worded(parsed: &mut Parsed, paths: &BTreeMap<String, String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let interner = &parsed.interner;
+    collecting::modules_paths_as_words(&mut parsed.program.items, interner, paths, &mut |text| {
+        interner.intern_string(text)
+    });
+    parsed.aliases = nikaia_compiler::parsed_tree::aliases_of(&parsed.program.items, interner);
 }
 
 /// A package this program depends on: the name a `use` writes, and where it is
@@ -343,6 +362,8 @@ impl Parsing {
             .map(|unit| Unit {
                 package: unit.package,
                 inside: unit.inside,
+                module: unit.module,
+                paths: unit.paths,
                 renames: unit.renames,
                 path: unit.path,
                 source: unit.source,
@@ -351,6 +372,9 @@ impl Parsing {
                 spreads: parser::Spreads::new(),
             })
             .collect();
+        for unit in &mut units {
+            worded(&mut unit.parsed, &unit.paths);
+        }
         let mut origins = Origins::default();
         complete(&mut units, dependencies, self, |at, unit| {
             origins.place(&mut unit.parsed, &unit.path, &unit.source, self.alone);
@@ -510,6 +534,8 @@ fn complete_grammars(units: &mut Vec<Unit>, dependencies: &[Dependency]) -> Resu
         let mut unit = Unit {
             package: of.package.clone(),
             inside: of.inside,
+            module: of.module.clone(),
+            paths: of.paths.clone(),
             renames: of.renames.clone(),
             path,
             source,
@@ -574,6 +600,7 @@ fn read_spread(
         }
         let mut again = parser::parse_spread(&unit.source, &unit.spreads)
             .with_context(|| format!("{} with its spreads", unit.path.display()))?;
+        worded(&mut again, &unit.paths);
         again.package = unit.parsed.package.take();
         again.package_root = unit.parsed.package_root.take();
         unit.parsed = again;
@@ -1334,7 +1361,7 @@ impl Program {
             &self
                 .units
                 .iter()
-                .map(|unit| unit.inside)
+                .map(|unit| unit.module.clone())
                 .collect::<Vec<_>>(),
             &self.shown_paths(),
             &self.sources(),
@@ -1825,8 +1852,8 @@ fn unit_body(
     // **A directory's items lie in its `mod`** (ADR-286 D38), private ones
     // `pub` for the project's tests and the copies its other packages hold;
     // that nobody else names one is the checker's to say.
-    if let (true, Some(package)) = (unit.inside, &unit.package) {
-        let root = collecting::modules_directory_root(build.crate_root, package);
+    if unit.inside {
+        let root = collecting::modules_directory_root(build.crate_root, &unit.module);
         build.crate_root = crate::project::kept_root(&root);
         build.every_item_public = true;
     }
@@ -2043,6 +2070,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         }
         let mut again = parser::parse_spread(&units[at].source, &units[at].spreads)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
+        worded(&mut again, &units[at].paths);
         parser::complete_again(&mut again, &units[at].parsed)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
         placed_again(&mut again, &units[at].parsed);
@@ -2066,6 +2094,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
     ));
     let mut parsed = parser::parse_spread(&text, &entry.spreads)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
+    worded(&mut parsed, &entry.paths);
     parser::complete_again(&mut parsed, &entry.parsed)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     placed_again(&mut parsed, &entry.parsed);
