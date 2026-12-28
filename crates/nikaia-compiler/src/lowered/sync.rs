@@ -441,12 +441,6 @@ pub(crate) fn code_call(called: &CheckCodeCalled, name: &str, span: &Span, node:
     if called.parameter.is_empty() { node.reach.blocked = true; } else { node.reach.through_code.insert(nikaia_std::block::Text::from(called.parameter.to_string())); }
 }
 
-pub(crate) fn hidden_by_pausing_code(callee: Option<&Callee>, name: &str, code: &collections::BTreeMap<String, bool>) -> bool {
-    if !nikaia_std::index::or(code.get(nikaia_std::index::as_text(&name)), || false) { return false; }
-    let known = match callee { Some(__nikaia_value) => __nikaia_value, None => return true };
-    !matches!(known, Callee::Opaque(_))
-}
-
 pub(crate) fn sync_call(callee: Option<&Callee>, span: &Span, code: &collections::BTreeMap<String, bool>, node: &mut SyncNode) {
     let known = match callee { Some(__nikaia_value) => __nikaia_value, None => return };
     match known {
