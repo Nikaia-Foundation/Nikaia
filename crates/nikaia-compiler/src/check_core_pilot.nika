@@ -371,6 +371,44 @@ fn check_core_grammar_call[H: CheckHost](
 						},
 					}
 				}
+				// **How deep the input may nest** (ADR-recursion-depth-v1 D7,
+				// #4794): `depth:`, an `i64` of levels, taken by every entry; a
+				// constant below 1 is `NK1400`, as `item_cap:` is.
+				if !found && option == "depth" {
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named { name: "i64", args: [], view: false },
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The option `depth` is `{was}`, but `{key}` takes `{wanted}`."
+						},
+					)
+					let levels = check_core_folded_count(state, world, c.value) ?? 1
+					if levels < 1 {
+						let written = written_expression(world.words, c.value)
+						state.findings.push(check_refusal(
+							"NK1400",
+							span,
+							f"`depth: {written}` lets the input nest {levels} levels deep, and a depth is at least 1.",
+							["Text nested deeper than its `depth:` is a parse error, so below 1 every input that nests at all would be one."],
+							f"Give a depth of at least 1, `{key}(input; depth: 500)`, or leave the option out.",
+						))
+					} else {
+						// **The parser does not count its levels yet**: refused,
+						// not dropped, for a limit that is not kept is none.
+						state.findings.push(check_refusal(
+							"NK1411",
+							span,
+							f"The compiler can't limit how deep the input of `{key}` nests yet.",
+							["`depth:` makes text nested deeper than it a parse error (ADR-recursion-depth-v1 D7), and the grammar's parser does not count its levels yet."],
+							"Leave `depth:` out here, and check how deep the text nests before the parse.",
+						))
+					}
+				}
 				if !found {
 					state.findings.push(check_refusal(
 						"NK1109",
