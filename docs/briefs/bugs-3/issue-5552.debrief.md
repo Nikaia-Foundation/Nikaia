@@ -1,0 +1,3 @@
+Fact: Core | `xs.get(i)` with a negative `i` stops the program ("a count cannot be negative: the count is -1") and does not answer `null`, so a "not found" position in the compiler's `.nika` is an `i64?`, never `-1` (2026-12-27, 6bcc43f1)
+Fact: Lowering and lower-std | To change a list element's field without an unproved index, write `let mut one = xs.get(at) ?? return` and assign `one.field`; `xs[at].field = v` with an unproved `at` adds a site to the unproved ledger (nine in one draft, 2026-12-27, 6bcc43f1)
+Fact: Lowering and lower-std | `first_read_after` in check_takes.nika also decides whether a text beside `+` or a shared handle is moved or copied, so after changing it look at the diff of `lowered/logic` for new `AsRef::<str>::as_ref` calls (2026-12-27, 6bcc43f1)
