@@ -151,6 +151,9 @@ and its ledger entry says so: `let n = find() ?? process::exit(2)` is what
 the option holds, as D4 says of a program's own `never` function. Added on
 2026-12-12, after the first build.
 
+*Changed by [ADR-exit-v1](adr-exit-v1.md) D2: it is `-> never` without
+`throws`, and there is no `process::Exit`. Not built yet.*
+
 ### D9 — A `never` function fits a function type that asks for a result.
 
 Never fits every type (D4), so a function declared `-> never` is handed

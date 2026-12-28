@@ -2,13 +2,19 @@
 
 **Status:** Accepted
 **Date:** 2026-12-28
-**Answers:** what a `catch` does with the end of the program when the call it
+**Answers:** how a program ends, with which status and what still runs
+then; what a `catch` does with the end of the program when the call it
 guards comes from another package; whether errors have two classes; who may end
 the program; how a caller sees that a call can panic or exit (#6004)
-**Supersedes:** [ADR-345](adr-345.md) D1, D2, D3, D5; the `?` of
-[ADR-async-v7](adr-async-v7.md) D35; the error channel as the way of an
-`Exit` in [ADR-346](adr-346.md) D6 and [ADR-347](adr-347.md) D4
-**Related:** [ADR-343](adr-343.md) D1, D4 (the ordered end, the code's range);
+**Supersedes:** two records whole, so that the end of a program has this one:
+[ADR-343](adr-343.md) (D1 is D8 here, D4 is D9; D2, D3 withdrawn) and
+[ADR-345](adr-345.md) (D4 is D8 and D10 here; D1, D2, D3, D5 replaced by D1,
+D2, D5). Both stay in place until this is built (section 6)
+**Changes:** the `?` of [ADR-async-v7](adr-async-v7.md) D35; what is said of a
+*fatal* error in [ADR-346](adr-346.md) D5, D6, D7, [ADR-347](adr-347.md) D4,
+[ADR-351](adr-351.md) D5, D6, [ADR-357](adr-357.md) D1,
+[ADR-catch-1](adr-catch-1.md) and [ADR-never-v1](adr-never-v1.md) D8
+**Related:** [ADR-297](adr-297.md) D5, D8 (the drain, `cleanup-deadline`);
 [ADR-never-v1](adr-never-v1.md) (`-> never`);
 [ADR-net-serve-v1](adr-net-serve-v1.md) D12 (a panic ends its task);
 Part I 6.4, 7.1, 7.2, 8.2; Part III 17.1, A.2
@@ -52,7 +58,8 @@ while building; Roc comes closest.
 | **A** Keep ADR-345: a fatal error passes a `catch` that does not name it | two classes nobody sees in `throws` or `catch`; a handled call still makes its function `throws` |
 | **B** Write the class: `throws fatal` | reads as "both" as easily as "only fatal"; a second word on every signature for one type of `std` |
 | **C** `exit` an ordinary error | `catch { 0 }` swallows the end of the program |
-| **D** End the process at once, as Rust and Go | buffered output and locks are lost; ADR-343 D1's reasons stand |
+| **D** End the process at once, as Rust and Go | buffered output and locks are lost, unseen where it is caused |
+| **F** `main` returns its code (`fn main() -> i64`) | code deep in the program would have to carry the number back by hand through every signature |
 | **E** One class of error; `exit` is an ordered end beside it, as a panic is beside it, and only the program may ask for it | chosen |
 
 ## 4. Decision
@@ -66,14 +73,12 @@ function whose failing calls are all handled needs no `throws`.
 ### D2 — `process::exit(code)` is no error: it ends the program in order.
 
 It is `-> never` without `throws`. No `catch` takes it, and there is no
-`process::Exit` to name in one. The code's range stays ADR-343 D4's.
+`process::Exit` to name in one.
 
 ### D3 — Every cleanup runs, as for an error, not as for a panic.
 
 The frames an exit leaves drop their values in order, and their `cleanup`
-runs, the pausable ones included; then comes the end ADR-343 D1 and
-Part III A.2 describe, under `cleanup-deadline`, whose expiry is still status
-70. A panic runs no pausable cleanup (Part I 6.4); an exit is not a bug, so
+runs, the pausable ones included; then comes the end of D8. A panic runs no pausable cleanup (Part I 6.4); an exit is not a bug, so
 nothing buffered may be lost to it. The panic hook does not run.
 
 ### D4 — Nothing that fails on the way replaces an exit.
@@ -86,9 +91,11 @@ standard error; the remaining cleanups run and the code stays. A second
 
 The task's cleanups run. Where the task is joined (`join`, an `async` form, a
 group, a scope, a supervisor, which does not restart it) the exit continues in
-the joiner, towards `main`; it is never `task::Crashed`. In a detached task the
-rule of ADR-346 D6 stays: the program runs to `main`'s end and then ends with
-that code, the first counting.
+the joiner, towards `main`; it is never `task::Crashed`. A detached task has
+no joiner: its exit ends that task only, `main` runs on to its own end, and the
+program then ends with that code in place of `main`'s; of several the first
+counts. An exit of a detached task that comes after `main` has ended, during
+the drain, no longer changes the status.
 
 ### D6 — Only the program may exit.
 
@@ -100,7 +107,11 @@ decides. A function the program hands to a package may exit: that is the
 program's own decision.
 
 This is no wall against foreign code: an `extern "C"` function can end the
-process, and a panic is not covered (in a task it is `task::Crashed`).
+process, and a panic is not covered (in a task it is `task::Crashed`). It is
+one check while building, with no permissions to administer and no cost at run
+time. Java had the wall, the Security Manager, and took it out as too costly
+for what it protected. Who runs code they do not trust runs it as a process of
+its own.
 
 ### D7 — The ledger says for every function whether it can panic and whether it can exit.
 
@@ -118,6 +129,32 @@ Beside `panics` stands `exits`. Both have an answer for every function, and
   that does not is refused (`NK2609`);
 * `extern "C"`: fixed as *can panic, can exit*. It is the only such case.
 
+### D8 — A program ends in one order, whether `main` returns, fails or exits.
+
+1. The values of `main`'s frames, and of the frames an exit leaves, die in
+   order, their cleanups with them.
+2. Unjoined tasks run to their end, and parked cleanups run.
+3. The process ends with the status of D10.
+
+Steps 1 and 2 stand under `cleanup-deadline` (ADR-297 D5, D8). A panic hook is
+not called for an exit.
+
+### D9 — The code is an `i64` from 0 to 255.
+
+A constant outside that range is refused while building (`NK1116`); a computed
+one panics at the call. An operating system cuts the number to one byte, so
+`256` would arrive as `0`, a success.
+
+### D10 — The status says which end it was.
+
+| End | Status |
+| :--- | :--- |
+| `main` returns | 0 |
+| `process::exit(code)` | `code` |
+| any error leaves `main` | 1, the error printed |
+| the program's arguments do not parse | 2 |
+| `cleanup-deadline` expires | 70 |
+
 ## 5. Reasons
 
 * **D1, D2:** the second class existed for one type. Taken out of the errors,
@@ -133,7 +170,15 @@ Beside `panics` stands `exits`. Both have an answer for every function, and
 * **D7:** "unknown counts as yes" hides what the compiler does not know behind
   an answer that looks like one (owner, 2026-12-28).
 
+* **D8:** an exit that ended otherwise than `main` does would make a program
+  lose data by the way it ends.
+* **D9:** a wrong code that reads as success is the worst answer a tool can
+  give.
+
 ## 6. Consequences
+
+* ADR-343 and ADR-345 describe what the compiler does until this is built. The
+  build moves them to `docs/history/adr/`, and every citation of them here.
 
 * `throws` disappears from functions that had it only for `exit`.
 * **What it costs:** the signature no longer shows that a function may end the
@@ -147,5 +192,6 @@ Beside `panics` stands `exits`. Both have an answer for every function, and
 
 * By which means the runtime carries an exit out (an unwinding that parks the
   pausable cleanups, or a hidden channel). D3's order and completeness are the
-  measure.
+  measure on every target, also where a panic traps at once
+  (`wasm32-unknown`).
 * A signal-driven shutdown (`SIGTERM`).

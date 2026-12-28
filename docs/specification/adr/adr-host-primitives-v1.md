@@ -12,7 +12,7 @@ own process group, killed with it).
   plus its error mapping is Rust; the host hands values through.
 * [ADR-async-v7](adr-async-v7.md) D27: `limit:` is the parallel walk's thread
   count; D2 here adds its stack size beside it.
-* [ADR-343](adr-343.md): `process::exit` already ends `main` with a code, so
+* [ADR-exit-v1](adr-exit-v1.md) D8: `process::exit` already ends `main` with a code, so
   m5 needs nothing.
 
 ## 1. Question
