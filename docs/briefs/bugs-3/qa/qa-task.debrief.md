@@ -1,0 +1,1 @@
+Fact: Core | A `for` head in any `.nika` file that means to include its end is written `0..<n+1` or ends in `// the end included`, or `range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning` in `cargo test --test it` is red (2026-12-28, 760a4710).

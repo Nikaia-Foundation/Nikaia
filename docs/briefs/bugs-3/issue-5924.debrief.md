@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | `nikaia fmt` on `check_takes.nika`, `check_core_stmt.nika` and `landed.nika` also reformats lines you did not touch; taking those hunks back out left the lowered files byte-identical, so no second build was needed (2026-12-28, 3f5343bc)
+Fact: Probes | `scripts/probe.nika -- --file` refuses an absolute path; put the probe below the working directory, e.g. in `target/` (2026-12-28, 3f5343bc)

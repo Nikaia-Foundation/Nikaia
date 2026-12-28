@@ -1,0 +1,87 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-3/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+....................................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+...................................................................ii.................. 870/2828
+....................................................................................... 957/2828
+....................................................................................... 1044/2828
+....................................................................................... 1131/2828
+..................................................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+..... 1218/2828
+....................................................................................... 1305/2828
+......................test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+................................................................. 1392/2828
+...............iiiii................................................................... 1479/2828
+....................................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+...................................... 1952/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2040/2828
+....................................................................................... 2127/2828
+....................................................................................... 2214/2828
+....................................................................................... 2301/2828
+....................................................................................... 2388/2828
+....................................................................................... 2475/2828
+....................................................................................... 2562/2828
+....................................................................................... 2649/2828
+....................................................................................... 2736/2828
+....................................................................................... 2823/2828
+.....
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (9722) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_match_hands_a_lent_argument_what_its_arm_bound.nika:73: for n in 0..3 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 317.87s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+509f9cbe60 A value an arm's own name holds is handed on to a lent argument, not lent past the arm
+8ee5211346 Known defect: a `match` that hands on text made in its subject ends in NK1343 (#5938)
+a3ca292e99 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+3f5343bc10 A part a loop's turn leaves out is NK2108, and an element taken out by a name follows that name
+71dc749c06 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+694098ab51 A value taken in a loop is NK2105 unless every turn gives it back before the next
+3226b7d9b2 Known defects: a value given back on some turns of a loop only counts as given back on every turn (Part of #5890)
+744805d71b ledgers: regenerate for the tree under test
+db867d4eb5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+2c9db6e27c Merge origin/develop into queue/bugs-3
+c900cefa0c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+052a684b32 A rule's copy per type does not warn of a value only the arms it drops read
+2d90374fba Known defect: a rule's value read only in other arms of `match T::kind` is warned of as unused (#5753)
+
+Briefs and reports of this batch (docs/briefs/bugs-3/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-3/issue-5938.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-5938.report.md
