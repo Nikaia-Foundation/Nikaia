@@ -451,7 +451,10 @@ Still owed:
 ## 12. Questions for the owner
 
 - **Q1.** Is F, the stack-built lookup key copied only on insert, approved as a
-  lowering decision (draft D45)? *Recommended: yes.*
+  lowering decision (draft D45)? *Recommended: yes.* **Approved by the
+  owner, 2026-12-28.** Integer holes are written by our own digit writer on
+  every formatting path (owner, 2026-12-28), *An f-string's integer hole is
+  written through core::fmt* (#6089).
 - **Q2.** Is B approved in principle: inline at N = 23, chosen by the compiler,
   never worse than heap (draft D46-D50), with the build gated on the Nikaia
   measurement? *Recommended: yes, gated.*
@@ -528,7 +531,7 @@ distinct word (decision basis §5.4).
 
 ### 4. Decision
 
-**D45 — A text built only to be looked up is built on the stack.** An `f"…"`
+**D45 — A text built only to be looked up is built on the stack** (approved by the owner, 2026-12-28). An `f"…"`
 whose value flows only into a map's lookup or entry key is formatted into a
 stack buffer and handed over as a view. It is copied into the task's block, once and at
 its final size, only when an entry is inserted. Past the stack buffer's limit
