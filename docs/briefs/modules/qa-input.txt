@@ -1,0 +1,32 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/modules/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 8, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 4, overflow 36, division 1, pub-field 0: current
+packages/parser-generator/runtime: index 8, overflow 18, division 0, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 824 (ledger 818)
+  build_eval.nika index 12 (ledger 11)
+  modules.nika index 18 (ledger 13)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+890fbf7321 Merge origin/develop into the modules lane
+227afe8b20 Build-time values of directories that use one another (Fixes #6136)
+697e50b164 Directories that use one another are inferred together (#6136)
+00b44b6125 A tuple a walk finds is lent, not handed over (#6136)
+24da4ddd7f A directory and a dependency of one name are refused, NK1442 (#6135)
+0ab3f5424e Two directories that end in one name are told apart by `as` (#6135)
+48a19971cc A nested directory is a package too, `use model::rows` (#6135)
+5a83bbd5f7 A call that hands back literals extends owned text (#6135)
+6c19e47bb1 ledgers: regenerate for the tree under test
+909005fb1e The tests, the formatter and the messages of a directory package are tested
+72e121ada4 A directory under src/ is a package and a mod of the project's one crate (#6134)
+
+Briefs and reports of this batch (docs/briefs/modules/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/modules/issue-6136.md
+/home/user/Nikaia/docs/briefs/modules/issue-6136.report.md
