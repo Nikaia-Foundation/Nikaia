@@ -394,6 +394,8 @@ pub struct CheckFlow {
     pub arm_parts: collections::BTreeMap<i64, Vec<(i64, i64, String)>>,
     pub place_parts: collections::BTreeSet<i64>,
     pub viewed_parts: collections::BTreeSet<(i64, String)>,
+    pub collect_places: collections::BTreeMap<i64, Ty>,
+    pub collect_misfits: collections::BTreeSet<i64>,
     pub code_wanted: collections::BTreeMap<i64, Ty>,
     pub code_leaves: collections::BTreeMap<i64, (Ty, i64)>,
     pub code_names: collections::BTreeMap<i64, Vec<CheckLocal>>,

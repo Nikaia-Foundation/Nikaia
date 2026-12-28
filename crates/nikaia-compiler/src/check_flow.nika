@@ -850,6 +850,11 @@ pub struct CheckFlow {
 	pub place_parts: collections::BTreeSet[i64],
 	/// The names an arm binds for them, by the arm's body.
 	pub viewed_parts: collections::BTreeSet[(i64, String)],
+	/// **What the place of a choice declares** (ADR-collections-v4 D35, #4830),
+	/// by each `collect()` an arm of the choice ends in.
+	pub collect_places: collections::BTreeMap[i64, Ty],
+	/// Those whose items the place does not fit: each is refused at its arm.
+	pub collect_misfits: collections::BTreeSet[i64],
 	/// **The function type a choice's place asks for** (#4910), by the choice;
 	/// `?` where the arms alone say it.
 	pub code_wanted: collections::BTreeMap[i64, Ty],
@@ -1379,6 +1384,8 @@ impl CheckFlow {
 			arm_parts: collections::BTreeMap(),
 			place_parts: collections::BTreeSet(),
 			viewed_parts: collections::BTreeSet(),
+			collect_places: collections::BTreeMap(),
+			collect_misfits: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),

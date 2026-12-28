@@ -4474,7 +4474,9 @@ impl EmitState {
 					)
 					out.push("{\n")
 					out.push(inner)
-					out.push("let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(")
+					// A list made in the chain lives as long as the loop
+					// (#5715): the cursor is a `match`'s, not a `let`'s.
+					out.push("match ::core::iter::IntoIterator::into_iter(")
 					self.emit_core_receiver_as_argument(
 						world,
 						walk,
@@ -4485,7 +4487,7 @@ impl EmitState {
 						flow,
 						scope,
 					)
-					out.push(");\n")
+					out.push(") { mut __nikaia_sequence => {\n")
 					out.push(inner)
 					out.append(lets)
 					let opening = f"{heads.buf}let __nikaia_item = match __nikaia_sequence.next() {{ None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }}; {checks.buf}let {bound} = match __nikaia_item {{ Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {{}} }};"
@@ -4502,7 +4504,8 @@ impl EmitState {
 						EmitTail::Statement,
 						emit_counted_turn(host.counts_steps(), self.turn_opened(at, opening)),
 					)
-					out.push("\n")
+					out.push(emit_stream_steps_close(world, paused))
+					out.push(" } };\n")
 					out.push(pad)
 					out.push("}")
 					return
@@ -4510,12 +4513,16 @@ impl EmitState {
 			}
 			out.push("{\n")
 			out.push(inner)
-			out.push(if received { "let __nikaia_sequence = &" } else {
+			// What the sequence borrows and a call or a literal made in it
+			// lives as long as the loop (#5715); a stream's pool and a lent
+			// receiver borrow nothing of the kind.
+			let matched = !received && pool == null
+			out.push(if received { "let __nikaia_sequence = &" } else if matched { "match " } else {
 				"let mut __nikaia_sequence = "
 			})
 			self.emit_expr(world, walk, out, host, walked, deeper, flow, scope)
 			// A produced sequence is walked by value (ADR-105 D2).
-			out.push(f"{opened};\n")
+			out.push(if matched { " { mut __nikaia_sequence => {\n" } else { f"{opened};\n" })
 			out.push(inner)
 			if steps.len() > 0 {
 				let mut lets = EmitOut::empty()
@@ -4576,7 +4583,7 @@ impl EmitState {
 				EmitTail::Statement,
 				emit_counted_turn(host.counts_steps(), self.turn_opened(at, unwrap)),
 			)
-			out.push("\n")
+			out.push(if matched { " } };\n" } else { "\n" })
 			out.push(pad)
 			out.push("}")
 			return

@@ -1882,6 +1882,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         let declared = written_ty(world.words, world.here.aliases, t);
         check_core_code_wanted(state, world, value, &declared);
+        state.collects_in_arms_wanted(world, value, &declared);
         state.parts_a_view_keeps(world, &declared, value);
     }
     if typed_by_use {
@@ -3171,6 +3172,7 @@ pub(crate) fn check_core_stmt_owns_whole(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[inline(always)]
 pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Expr, op: Option<&BinaryOp>, value: &Expr, span: &Span) -> Ty {
     if check_core_stmt_no_place(state, world, target, op, span) {
         let left = check_core_expr(state, world, host, target, span); ::core::mem::drop(left);
@@ -3428,7 +3430,18 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         let mut assigned: Ty = found.clone();
         if found.is_open() && state.number_shaped(world, value) && state.no_integer_is(world, &into) { assigned = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
         if check_core_ops_outlives_the_slot(&state, world, value, target) { assigned = check_core_ops_past_its_slot(&state, value, &assigned, &into); }
-        if !cut_write && !state.a_view_copied_out(world, &assigned, &into, Some(value)) && !check_core_stmt_a_stream_line_kept(&state, world, target, value, &into) { state.expect_type(world, &assigned, &into, span, "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) }); }
+        if !cut_write && !state.a_view_copied_out(world, &assigned, &into, Some(value)) && !check_core_stmt_a_stream_line_kept(&state, world, target, value, &into) {
+            let mut asked: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Block);
+            if state.an_arm_collects_a_misfit(world, value) { asked = state.arms_to_ask(world, value); }
+            if asked.is_empty() { asked.push_in(CheckArm { tail: None, ty: assigned }, nikaia_std::block::place::Block); } else { ::core::mem::drop(assigned); }
+            for arm in asked.iter() {
+                let from = state.findings.len() as i64;
+                let held = state.slots_waiting(span);
+                state.expect_type(world, &arm.ty, &into, span, "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) });
+                let here = check_span_at(world, nikaia_std::index::or(arm.tail, || value), span);
+                state.findings_moved(span, &here, from, &held);
+            }
+        } else { ::core::mem::drop(assigned); }
         state.findings_moved(span, &at, pushed, &waiting);
     }
     check_core_stmt_unit()
@@ -4658,6 +4671,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
                 state.flow.lambda_expected = if check_core_is_code(&wanted) && check_core_stmt_expects_a_lambda(expr) { Some(wanted.clone()) } else { check_core_call_wanted(world, expr, (state.expected).as_ref()) };
                 if holds_kept_code(&wanted) { code = Some(wanted.clone()); }
                 check_core_code_wanted(state, world, expr, nikaia_std::index::or(code.as_ref(), || &Ty::Never));
+                state.collects_in_arms_wanted(world, expr, &wanted);
             }
             let found = check_core_expr(state, world, host, expr, span);
             if code.is_some() {

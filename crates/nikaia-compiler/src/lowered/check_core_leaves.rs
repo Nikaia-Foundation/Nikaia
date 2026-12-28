@@ -1755,10 +1755,12 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         };
     } else if value.is_some() && state.expected.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
-        ({ let __nikaia_arg3 = &nikaia_std::index::or(match state.expected.as_ref() {
+        let declared: Ty = nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || Ty::Tuple(vec![])); check_core_code_wanted(state, world, given, __nikaia_arg3) });
+        }, || Ty::Tuple(vec![]));
+        check_core_code_wanted(state, world, given, &declared);
+        state.collects_in_arms_wanted(world, given, &declared);
     }
     let gives_out = state.flow.lambda_returns.is_empty() && !nikaia_std::index::or(match state.expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),

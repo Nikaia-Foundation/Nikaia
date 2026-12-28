@@ -2243,15 +2243,16 @@ impl EmitState {
                     self.emit_stream_steps(world, walk, &mut lets, &mut heads, &mut checks, host, &paused, "__nikaia_item", "__nikaia_view", false, deeper, flow, scope)?;
                     out.push("{\n");
                     out.push(&inner);
-                    out.push("let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(");
+                    out.push("match ::core::iter::IntoIterator::into_iter(");
                     self.emit_core_receiver_as_argument(world, walk, out, host, Some(&root), deeper, flow, scope)?;
-                    out.push(");\n");
+                    out.push(") { mut __nikaia_sequence => {\n");
                     out.push(&inner);
                     out.append(&lets);
                     let opening = format!("{}let __nikaia_item = match __nikaia_sequence.next() {{ None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }}; {}let {} = match __nikaia_item {{ Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {{}} }};", heads.buf, checks.buf, bound);
                     out.push(&format!("{}loop ", allowed));
                     self.emit_stmt_block_opening_with(world, walk, out, host, body, deeper, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), self.turn_opened(at, Some(opening))))?;
-                    out.push("\n");
+                    out.push(&emit_stream_steps_close(world, &paused));
+                    out.push(" } };\n");
                     out.push(&pad);
                     out.push("}");
                     return Ok(());
@@ -2259,9 +2260,10 @@ impl EmitState {
             }
             out.push("{\n");
             out.push(&inner);
-            out.push(&if received { String::from("let __nikaia_sequence = &") } else { String::from("let mut __nikaia_sequence = ") });
+            let matched = !received && pool.is_none();
+            out.push(&if received { String::from("let __nikaia_sequence = &") } else if matched { String::from("match ") } else { String::from("let mut __nikaia_sequence = ") });
             self.emit_expr(world, walk, out, host, &walked, deeper, flow, scope)?;
-            out.push(&format!("{};\n", opened));
+            out.push(&if matched { String::from(" { mut __nikaia_sequence => {\n") } else { format!("{};\n", opened) });
             out.push(&inner);
             if !steps.is_empty() {
                 let mut lets = EmitOut::empty();
@@ -2280,7 +2282,7 @@ impl EmitState {
             }
             out.push(&format!("{}while let Some({}) = __nikaia_sequence.{}(){} ", allowed, stepped_bound, stepped, emit_async_pause(&walk)));
             self.emit_stmt_block_opening_with(world, walk, out, host, body, deeper, flow.inside_a_loop(), scope, &EmitTail::Statement, emit_counted_turn(host.counts_steps(), self.turn_opened(at, unwrap)))?;
-            out.push("\n");
+            out.push(&if matched { String::from(" } };\n") } else { String::from("\n") });
             out.push(&pad);
             out.push("}");
             return Ok(());
