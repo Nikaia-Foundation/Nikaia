@@ -1,0 +1,14 @@
+// One call's list literal is too short for what another call could rely on:
+// the claim about the length holds at no call then, and the index stays
+// checked (#5219).
+
+fn plain(marks: ref Vec[i64], at: i64) -> i64 {
+	if at > 1 {
+		return 0
+	}
+	return marks[at]
+}
+
+fn main() throws {
+	println(f"{plain([4, 5], 1)} {plain([4], 2)}")
+}

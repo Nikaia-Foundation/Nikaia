@@ -2,7 +2,13 @@
 // with two neighbouring entries of a vector in one `simd::Fixed[f64, 2]`, as
 // the fastest Rust entry holds them, so each step of the inner loop divides
 // two lanes at once for each of two rows. The matrix entry is kept as its
-// denominator and divided by, which saves the reciprocal.
+// denominator and divided by, which saves the reciprocal. The denominator of
+// row `i`, column `j` is `(i + j)(i + j + 1) / 2 + i + 1`, worked out in `f64`
+// for both lanes at once, the column pair stepping by two: its integers stay
+// below 2^53, so every step is exact, and floating-point sums have no
+// overflow to check. Each product
+// shares its row pairs out among the cores with `par_iter`, as the Rust and
+// C entries share theirs among threads.
 //
 //     nikaia run speed.nika -- 100
 //     1.274219991
@@ -12,43 +18,64 @@ use std::cli
 use std::simd
 use std::text
 
-// The denominator of A's entry at row `i`, column `j`, counted from 0.
-fn den(i: i64, j: i64) -> f64 sync {
-	return ((i + j) * (i + j + 1) / 2 + i + 1) as f64
+// `A v`, both held in pairs: rows `2k` and `2k + 1` go to entry `k`; the
+// rows are shared out among the cores.
+fn times(v: Vec[simd::Fixed[f64, 2]]) -> Vec[simd::Fixed[f64, 2]] {
+	let rows: Vec[i64] = (0..<v.len()).collect()
+	return rows.par_iter().map(fn(k) { row(v, k) }).collect()
 }
 
-// `out = A v`, both held in pairs: rows `2k` and `2k + 1` go to `out[k]`.
-fn times(v: Vec[simd::Fixed[f64, 2]], mut out: Vec[simd::Fixed[f64, 2]]) sync {
-	for k in 0..<out.len() {
-		let i = 2 * k
-		let mut s0: simd::Fixed[f64, 2] = simd::splat(0.0)
-		let mut s1: simd::Fixed[f64, 2] = simd::splat(0.0)
-		for m in 0..<v.len() {
-			let j = 2 * m
-			let d0: simd::Fixed[f64, 2] = simd::Fixed::from([den(i, j), den(i, j + 1)])
-			let d1: simd::Fixed[f64, 2] = simd::Fixed::from([den(i + 1, j), den(i + 1, j + 1)])
-			s0 = s0 + v[m] / d0
-			s1 = s1 + v[m] / d1
-		}
-		out[k] = simd::Fixed::from([s0.sum(), s1.sum()])
+fn row(v: Vec[simd::Fixed[f64, 2]], k: i64) -> simd::Fixed[f64, 2] sync {
+	let i = 2 * k
+	let one: simd::Fixed[f64, 2] = simd::splat(1.0)
+	let two: simd::Fixed[f64, 2] = simd::splat(2.0)
+	let half: simd::Fixed[f64, 2] = simd::splat(0.5)
+	let a0: simd::Fixed[f64, 2] = simd::splat(i as f64)
+	let a1: simd::Fixed[f64, 2] = simd::splat((i + 1) as f64)
+	let c0 = a0 + one
+	let c1 = a1 + one
+	let mut j: simd::Fixed[f64, 2] = simd::Fixed::from([0.0, 1.0])
+	let mut s0: simd::Fixed[f64, 2] = simd::splat(0.0)
+	let mut s1: simd::Fixed[f64, 2] = simd::splat(0.0)
+	for m in 0..<v.len() {
+		let t0 = a0 + j
+		let t1 = a1 + j
+		let d0 = t0 * (t0 + one) * half + c0
+		let d1 = t1 * (t1 + one) * half + c1
+		s0 = s0 + v[m] / d0
+		s1 = s1 + v[m] / d1
+		j = j + two
 	}
+	return simd::Fixed::from([s0.sum(), s1.sum()])
 }
 
-// `out = Aᵀ v`, the same with row and column swapped.
-fn times_transposed(v: Vec[simd::Fixed[f64, 2]], mut out: Vec[simd::Fixed[f64, 2]]) sync {
-	for k in 0..<out.len() {
-		let i = 2 * k
-		let mut s0: simd::Fixed[f64, 2] = simd::splat(0.0)
-		let mut s1: simd::Fixed[f64, 2] = simd::splat(0.0)
-		for m in 0..<v.len() {
-			let j = 2 * m
-			let d0: simd::Fixed[f64, 2] = simd::Fixed::from([den(j, i), den(j + 1, i)])
-			let d1: simd::Fixed[f64, 2] = simd::Fixed::from([den(j, i + 1), den(j + 1, i + 1)])
-			s0 = s0 + v[m] / d0
-			s1 = s1 + v[m] / d1
-		}
-		out[k] = simd::Fixed::from([s0.sum(), s1.sum()])
+// `Aᵀ v`, the same with row and column swapped.
+fn times_transposed(v: Vec[simd::Fixed[f64, 2]]) -> Vec[simd::Fixed[f64, 2]] {
+	let rows: Vec[i64] = (0..<v.len()).collect()
+	return rows.par_iter().map(fn(k) { column(v, k) }).collect()
+}
+
+fn column(v: Vec[simd::Fixed[f64, 2]], k: i64) -> simd::Fixed[f64, 2] sync {
+	let i = 2 * k
+	let one: simd::Fixed[f64, 2] = simd::splat(1.0)
+	let two: simd::Fixed[f64, 2] = simd::splat(2.0)
+	let half: simd::Fixed[f64, 2] = simd::splat(0.5)
+	let b0: simd::Fixed[f64, 2] = simd::splat(i as f64)
+	let b1: simd::Fixed[f64, 2] = simd::splat((i + 1) as f64)
+	let mut j: simd::Fixed[f64, 2] = simd::Fixed::from([0.0, 1.0])
+	let mut s0: simd::Fixed[f64, 2] = simd::splat(0.0)
+	let mut s1: simd::Fixed[f64, 2] = simd::splat(0.0)
+	for m in 0..<v.len() {
+		let t0 = j + b0
+		let t1 = j + b1
+		let c = j + one
+		let d0 = t0 * (t0 + one) * half + c
+		let d1 = t1 * (t1 + one) * half + c
+		s0 = s0 + v[m] / d0
+		s1 = s1 + v[m] / d1
+		j = j + two
 	}
+	return simd::Fixed::from([s0.sum(), s1.sum()])
 }
 
 // `v · u`, two lanes at a time, then the two lanes added.
@@ -60,20 +87,15 @@ fn dot(v: Vec[simd::Fixed[f64, 2]], u: Vec[simd::Fixed[f64, 2]]) -> f64 sync {
 	return s.sum()
 }
 
-fn spectral_norm(n: i64) -> f64 sync {
+fn spectral_norm(n: i64) -> f64 {
 	let mut u: Vec[simd::Fixed[f64, 2]] = []
-	let mut v: Vec[simd::Fixed[f64, 2]] = []
-	let mut tmp: Vec[simd::Fixed[f64, 2]] = []
 	for _ in 0..<n / 2 {
 		u.push(simd::splat(1.0))
-		v.push(simd::splat(0.0))
-		tmp.push(simd::splat(0.0))
 	}
+	let mut v: Vec[simd::Fixed[f64, 2]] = []
 	for _ in 0..<10 {
-		times(u, tmp)
-		times_transposed(tmp, v)
-		times(v, tmp)
-		times_transposed(tmp, u)
+		v = times_transposed(times(u))
+		u = times_transposed(times(v))
 	}
 	return (dot(u, v) / dot(v, v)).sqrt()
 }

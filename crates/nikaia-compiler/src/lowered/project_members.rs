@@ -367,7 +367,7 @@ pub(crate) fn project_members_dependencies_first(members: &[ProjectMembersMember
         }
     }
     let unplaced: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..members.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&at| { !out.contains(&at) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    out.extend(unplaced);
+    out.extend_from_slice(&unplaced);
     out
 }
 

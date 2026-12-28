@@ -184,7 +184,7 @@ impl SvSat {
         let mut order: Vec<i64> = vec![];
         for i in 0..form.lits.len() as i64 { order.push(i); }
         order.sort_by_key(|&i| { -*(&form.coefs[nikaia_std::index::at(i)]) });
-        self.pb.by_coef.extend(order);
+        self.pb.by_coef.extend_from_slice(&order);
         let k = self.pb.start.len() as i64;
         let wide = (form.lits.len() as i64) > self.pb.watch_from;
         let mut slack = unsafe { nikaia_std::proven::sub::<i64>(0, form.degree) };

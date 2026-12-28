@@ -210,6 +210,18 @@ pub struct CheckTaken {
 	/// The name or the field that was read there, by its node; `-1` where it
 	/// is not known (#5075).
 	pub node: i64,
+	/// The binding of the name an element was taken by, `i` in `w[i]`
+	/// (#5552); `null` for a literal, and for what is no element.
+	pub index: i64?,
+}
+
+/// Where what a branch takes begins in each list of takings
+/// (`a_branch_that_leaves`).
+pub struct CheckTakenSoFar {
+	pub walked: i64,
+	pub handed: i64,
+	pub concatenations: i64,
+	pub handles: i64,
 }
 
 /// **One read**: of what, in which statement, on which path, in which order.
@@ -219,6 +231,76 @@ pub struct CheckRead {
 	pub choices: Vec[(i64, i64)],
 	pub seq: i64,
 	pub binding: i64?,
+	/// **What an index or a length reads of the list `path`** (#5552): the
+	/// element as a place, `w[0]`; `""` where no element is read, as by
+	/// `w.len()`; `null` where all of `path` may be.
+	pub element: String?,
+	/// The place a plain `=` writes, which reads nothing of it.
+	pub target: bool,
+}
+
+impl CheckRead {
+	/// The place it reads, as a message names it.
+	fn shown(ref self) -> String sync {
+		let element = self.element ?? ""
+		return if element == "" { self.path.clone() } else { element.clone() }
+	}
+
+	/// **Whether it touches what `taken` names** (#5552): for an element
+	/// taken out of a list, any read of the list that is not of another
+	/// element for sure, nor of its length alone.
+	fn touches(ref self, taken: String) -> bool sync {
+		let list = the_list_of_an_element(taken) ?? return a_path_overlaps(self.path, taken)
+		if self.path != list {
+			return a_path_overlaps(self.path, list)
+		}
+		let element = self.element ?? return true
+		return element != "" && !elements_apart(element, taken)
+	}
+
+	/// Whether it is the place an assignment writes, and writes all of what
+	/// `taken` names: it reads nothing of it. An element of a list is one,
+	/// whichever it is.
+	fn only_writes(ref self, taken: String) -> bool sync {
+		if !self.target {
+			return false
+		}
+		if self.element != null && (the_list_of_an_element(taken) ?? "") == self.path {
+			return true
+		}
+		return a_path_revives(self.shown(), taken)
+	}
+}
+
+/// `p.w` for the element `p.w[0]`; `null` where `path` is no element.
+fn the_list_of_an_element(path: String) -> String? sync {
+	if !path.ends_with("]") {
+		return null
+	}
+	let from = path.find("[") ?? return null
+	return path.before(from.start).clone()
+}
+
+/// What stands in the brackets of an element's path: `0`, `i`; `""` where
+/// `path` is no element.
+fn the_index_of_an_element(path: String) -> String sync {
+	if !path.ends_with("]") {
+		return ""
+	}
+	let from = path.find("[") ?? return ""
+	return (path.after(from.end).strip_suffix("]") ?? "").clone()
+}
+
+/// Whether two elements of one list are two for sure: two literals that
+/// differ. Two names may hold one number.
+fn elements_apart(a: String, b: String) -> bool sync {
+	let one = the_index_of_an_element(a)
+	let other = the_index_of_an_element(b)
+	return one != other && a_literal_index(one) && a_literal_index(other)
+}
+
+fn a_literal_index(index: String) -> bool sync {
+	return index != "" && index.bytes.iter().all(fn(b) { b >= 48 && b <= 57 })
 }
 
 /// **A part taken out of a `mut` parameter** (ADR-views-v5 D33, `NK2108`): the arm of
@@ -273,6 +355,8 @@ pub struct CheckGive {
 	pub binding: i64?,
 	pub at: i64,
 	pub choices: Vec[(i64, i64)],
+	/// The binding of the name in the brackets, `i` in `w[i] = …` (#5552).
+	pub index: i64?,
 }
 
 /// **A failing cleanup's `NK2605`, held until its block ends** (#934): the
@@ -408,12 +492,13 @@ fn a_path_overlaps(read: String, taken: String) -> bool {
 }
 
 /// Whether assigning `written` gives `taken` a value again: the same path, or
-/// the whole it is a part of.
+/// the whole it is a part of, a field or an element (#5552).
 fn a_path_revives(written: String, taken: String) -> bool {
 	if written == taken {
 		return true
 	}
-	return taken.starts_with(written) && (taken.strip_prefix(written) ?? "").starts_with(".")
+	let rest = taken.strip_prefix(written) ?? return false
+	return rest.starts_with(".") || rest.starts_with("[")
 }
 
 /// Whether two places are in different arms of one choice, so that no run
@@ -440,8 +525,9 @@ pub struct CheckRepeats {
 	/// The names the body assigns, any of which it may give a new sequence
 	/// before the next turn takes it - a loop only.
 	pub revived: collections::BTreeSet[String],
-	/// The fields it assigns, as `o.r`: a part handed over and given a new
-	/// value before the next turn (#1366) - a loop only.
+	/// The fields and the elements it assigns, as `o.r` and `o.r[i]`: a part
+	/// handed over and given a new value before the next turn (#1366) - a
+	/// loop only.
 	pub revived_parts: collections::BTreeSet[String],
 	/// Whether a `break` or a `return` is anywhere in the body, which may end
 	/// the loop on the turn that took it - a loop only. Over-approximated, in
@@ -513,11 +599,8 @@ impl CheckRepeats {
 
 	/// Whether the body gives `path`, or what it is part of, a new value.
 	pub fn revives(ref self, path: String) -> bool {
-		let root: String = (path.split(".").next() ?? "").clone()
-		return self.revived.contains(root)
-			|| self.revived_parts.iter().any(fn(part) {
-				path == part || path.starts_with(f"{part}.")
-			})
+		return self.revived.contains(a_root_segment(path))
+			|| self.revived_parts.iter().any(fn(part) { a_path_revives(part, path) })
 	}
 }
 
@@ -538,7 +621,8 @@ fn what_a_loop_does(
 			Stmt::Return(_) => {
 				found.leaves = true
 			}
-			Stmt::Assign { target, .. } => {
+			// `+=` reads what it writes, and gives nothing back (#5552).
+			Stmt::Assign { target, op, .. } if op == null => {
 				match target {
 					Expr::Variable(name, _) => {
 						let written = words.resolve(name)
@@ -546,7 +630,7 @@ fn what_a_loop_does(
 							found.revived.insert(written.clone())
 						}
 					}
-					Expr::Field { .. } => {
+					Expr::Field { .. } | Expr::Index { .. } => {
 						let part = a_part_assigned(words, target) ?? ""
 						if part != "" && !own.contains(a_root_segment(part)) {
 							found.revived_parts.insert(part)
@@ -572,14 +656,30 @@ fn what_a_loop_does(
 	}
 }
 
-/// The field an assignment writes, as `o.r`; `null` where it is not a name
-/// and a chain of fields.
+/// The field or the element an assignment writes, as `o.r` or `o.r[i]`;
+/// `null` where it is not a name and a chain of fields, with one index by a
+/// literal or a name at its end.
 fn a_part_assigned(words: ref winnow_grammar::InternerContext, target: ref Expr) -> String? {
 	return match target {
 		Expr::Variable(name, _) => words.resolve(name).clone(),
 		Expr::Field { base, name, .. } => {
 			let held = a_part_assigned(words, base) ?? return null
+			if held.ends_with("]") {
+				return null
+			}
 			f"{held}.{words.resolve(name)}"
+		},
+		Expr::Index { base, index, .. } => {
+			let held = a_part_assigned(words, base) ?? return null
+			if held.ends_with("]") {
+				return null
+			}
+			let at = match index {
+				Expr::LitInt { value, negative, .. } if !negative => f"{value}",
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => return null,
+			}
+			f"{held}[{at}]"
 		},
 		else => null,
 	}
