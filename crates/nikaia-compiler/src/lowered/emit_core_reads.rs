@@ -593,7 +593,9 @@ impl EmitState {
         self.emit_code_args(world, walk, &mut inner, host, args, depth, flow, scope)?;
         inner.push(")");
         if pauses { inner.push(&emit_async_pause(&walk)); }
+        inner.push(&self.emit_sure_opened(node_key(receiver)));
         if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
+            inner.push(&self.box_into_channel(world, scope));
             inner.push(&emit_async_settle(&walk));
             self.emit_call_leaves(&walk, &mut inner, host, scope, opened, 1);
         }

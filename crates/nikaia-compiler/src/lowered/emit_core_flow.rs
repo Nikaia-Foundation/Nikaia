@@ -1818,8 +1818,8 @@ impl EmitState {
     }
     pub(crate) fn emit_catch_is_a_field_call(&self, guarded: &Expr) -> bool {
         match guarded {
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.facts.field_calls.contains_key(&node_key(receiver)) },
-            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.facts.kept_calls.contains_key(&node_key(func)) || self.facts.run_code_fails.contains(&node_key(func)) },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.facts.field_calls.contains_key(&node_key(receiver)) && !self.facts.sure_calls.contains(&node_key(receiver)) },
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.facts.kept_calls.contains_key(&node_key(func)) && !self.facts.sure_calls.contains(&node_key(func)) || self.facts.run_code_fails.contains(&node_key(func)) },
             _ => false,
         }
     }
@@ -1835,8 +1835,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple131778| {
-        let (name, spelled) = __nikaia_tuple131778;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple132013| {
+        let (name, spelled) = __nikaia_tuple132013;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

@@ -499,17 +499,16 @@ fn params_as_places(
 	}
 	// **A published field of a published type is stored into by packages this
 	// one does not see** (ADR-351 D4): its set cannot be named here.
+	// Any other field of code is a place too where nothing is stored in it
+	// (#6001): its set is then settled, and empty.
 	for (owner, contract) in own.types {
-		if !contract.public {
-			continue
-		}
 		for field in contract.fields {
-			if !field.public || !check_core_stmt_holds_code(field.ty) {
+			if !check_core_stmt_holds_code(field.ty) {
 				continue
 			}
 			let key = f"{owner}.{field.name}"
 			let mut entry: CheckStoredCode = stored.remove(key) ?? CheckStoredCode::empty()
-			entry.unresolved = true
+			entry.unresolved = entry.unresolved || contract.public && field.public
 			stored.insert(key, entry)
 		}
 	}

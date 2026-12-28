@@ -2455,6 +2455,21 @@ fn check_core_args_code_said(
 	state.methods.insert(current.clone(), calls)
 }
 
+/// **What the code in the field `key` of the type `owner` fails with**
+/// (ADR-351 D3, D4): the union the ledger settled for the field, `null` where
+/// it is not settled yet, and `?` for a field of another package's type, into
+/// which code this package does not see is stored.
+fn check_core_args_field_set(
+	world: ref CheckWorld,
+	owner: String,
+	key: String,
+) -> Vec[String]? {
+	if world.own.code_throws.contains_key(key) || world.own.types.contains_key(owner) {
+		return world.own.code_throws[key]?.clone()
+	}
+	return world.library.code_throws[key]?.clone() ?? ["?"]
+}
+
 /// **A call of a field that holds a function**, `button.on_click(4)`: what it
 /// is given, the lock column and what the emitter needs, and the call's result;
 /// `null` where `on` has no such field. `outer_inside` is whether a lock was
@@ -2474,7 +2489,9 @@ fn check_core_a_called_field[H: CheckHost](
 	match code {
 		Ty::Fn { params, result, is_sync, can_throw, .. } => {
 			let pauses: bool = !is_sync
-			let fails: bool = can_throw
+			let mut fails: bool = can_throw
+			// Whether what it fails with is asked of the field's place alone.
+			let mut placed = false
 			// **What it takes as a view or `mut` is lent to it** (ADR-views-v5
 			// D2, D14), as through a function value called by name: an owned
 			// `String` field handed to `fn(String)` went below by value.
@@ -2504,6 +2521,7 @@ fn check_core_a_called_field[H: CheckHost](
 					if state.current != null && state.task_bindings.len() == 0 {
 						let current: String = state.current?.clone() ?? ""
 						check_core_args_a_field_called(state, current, key)
+						placed = world.own.types.contains_key(name)
 					}
 					if world.own.code_locks.contains_key(key) {
 						let holds = world.own.code_locks[key] ?? return null
@@ -2514,11 +2532,19 @@ fn check_core_a_called_field[H: CheckHost](
 					}
 					// **The call fails with what was stored there** (ADR-351
 					// D2, D3): the union the ledger settled for the field.
-					if world.own.code_throws.contains_key(key) {
-						let set = world.own.code_throws[key] ?? return null
+					let set: Vec[String]? = if fails {
+						check_core_args_field_set(world, name, key)
+					} else { null }
+					if set != null {
 						let mut contract = FnContract::empty()
-						contract.fails_with = set.clone()
+						contract.fails_with = set
 						state.may_fail_here(world, host, key, contract, span)
+						// **A place no failing value reaches cannot fail**
+						// (Part I 7.1), though its type says `throws`.
+						if contract.fails_with.is_empty() {
+							fails = false
+							state.facts.sure_calls.insert(id_of(receiver) as i64)
+						}
 					}
 				}
 				else => {}
@@ -2526,7 +2552,7 @@ fn check_core_a_called_field[H: CheckHost](
 			state.facts.field_calls.insert(id_of(receiver) as i64, pauses)
 			if state.current != null {
 				let current: String = state.current?.clone() ?? ""
-				check_core_args_code_said(state, current, pauses, fails)
+				check_core_args_code_said(state, current, pauses, fails && !placed)
 			}
 			if fails {
 				state.flow.fallible_methods.insert(id_of(receiver) as i64)

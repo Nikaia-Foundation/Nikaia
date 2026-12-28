@@ -1326,6 +1326,19 @@ pub(crate) fn check_core_args_code_said(state: &mut CheckState, current: &str, p
     state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
 }
 
+pub(crate) fn check_core_args_field_set(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, key: &str) -> Option<Vec<String>> {
+    if world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) || world.own.types.contains_key(nikaia_std::index::as_text(&owner)) {
+        return match *nikaia_std::index::get(&world.own.code_throws, key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+    }
+    Some(nikaia_std::index::or(match *nikaia_std::index::get(&world.library.code_throws, key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || vec![String::from("?")].into()))
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
@@ -1335,7 +1348,8 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
         Ty::Fn { ref params, ref result, is_sync, can_throw, .. } => {
             let result = nikaia_std::boxed::open(result);
             let pauses: bool = !is_sync;
-            let fails: bool = can_throw;
+            let mut fails: bool = can_throw;
+            let mut placed = false;
             let found = check_core_arguments_to_code(state, world, host, args, params, world.words.resolve(method), span);
             check_core_call_lent(state, world, args, params, &found, world.words.resolve(method), span);
             match on {
@@ -1347,6 +1361,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                             None => None,
                         }, || "".into());
                         check_core_args_a_field_called(state, &current, &key);
+                        placed = world.own.types.contains_key(nikaia_std::index::as_text(&name));
                     }
                     if world.own.code_locks.contains_key(nikaia_std::index::as_text(&key)) {
                         let holds = match (*nikaia_std::index::get(&world.own.code_locks, &key)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1355,11 +1370,15 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                         state.a_lock_inside_a_lock(&key, &holds, span);
                         state.inside_a_door = own;
                     }
-                    if world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) {
-                        let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    let set: Option<Vec<String>> = if fails { check_core_args_field_set(world, name, &key) } else { None };
+                    if set.is_some() {
                         let mut contract = FnContract::empty();
-                        contract.fails_with = set.copy_owned();
+                        contract.fails_with = set.unwrap();
                         state.may_fail_here(world, host, &key, &contract, span);
+                        if contract.fails_with.is_empty() {
+                            fails = false;
+                            state.facts.sure_calls.insert(id_of(receiver) as i64);
+                        }
                     }
                 },
                 _ => { },
@@ -1370,7 +1389,7 @@ pub(crate) fn check_core_a_called_field<H: CheckHost>(state: &mut CheckState, wo
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                check_core_args_code_said(state, &current, pauses, fails);
+                check_core_args_code_said(state, &current, pauses, fails && !placed);
             }
             if fails {
                 state.flow.fallible_methods.insert(id_of(receiver) as i64);

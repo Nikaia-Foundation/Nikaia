@@ -282,12 +282,11 @@ pub(crate) fn params_as_places(own: &Ledger, library: &Ledger, stored: &mut coll
     kept.extend(named.free.iter().cloned());
     for (_, code) in stored.iter() { kept.extend(code.free.iter().cloned()); }
     for (owner, contract) in own.types.iter() {
-        if !contract.public { continue; }
         for field in contract.fields.iter() {
-            if !field.public || !check_core_stmt_holds_code(&field.ty) { continue; }
+            if !check_core_stmt_holds_code(&field.ty) { continue; }
             let key = format!("{}.{}", owner, field.name);
             let mut entry: CheckStoredCode = nikaia_std::index::or(stored.remove(nikaia_std::index::as_text(&key)), || CheckStoredCode::empty());
-            entry.unresolved = true;
+            entry.unresolved = entry.unresolved || contract.public && field.public;
             stored.insert(key, entry);
         }
     }

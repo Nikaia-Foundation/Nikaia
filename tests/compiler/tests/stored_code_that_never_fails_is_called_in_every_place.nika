@@ -1,0 +1,104 @@
+// A field or a name of code whose type says `throws`, and in which no failing
+// code is stored, cannot fail (Part I 7.1, ADR-351 D3): its call is a plain
+// value in a function without `throws`, wherever it stands (#6001).
+
+struct Bad { n: i64 }
+
+impl Error for Bad {
+	fn message(ref self) -> String { return f"bad {self.n}" }
+}
+
+struct Job { run: fn(i64) -> i64 throws }
+
+struct Quick { run: fn(i64) -> i64 sync throws }
+
+struct Told { run: fn(i64) throws }
+
+struct Of[T] { run: fn(i64) -> T throws }
+
+impl Job {
+	fn twice(ref self) -> i64 { return self.run(self.run(1)) }
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 5 { throw Bad { n: n } }
+	return n
+}
+
+fn plain(n: i64) -> i64 { return n + 10 }
+
+fn bound() -> i64 {
+	let j = Job { run: plain }
+	return j.run(1) + 1
+}
+
+fn walked(js: Vec[Job]) -> i64 {
+	let mut n = 0
+	for j in js { n += j.run(1) }
+	return n
+}
+
+fn placed(j: Job) -> String {
+	if j.run(1) > 1 {
+		return match j.run(2) {
+			3 => "three",
+			else => "other",
+		}
+	}
+	return "none"
+}
+
+fn quick(q: Quick) -> i64 { return q.run(1) + q.run(2) }
+
+fn mapped(q: Quick) -> i64 { return [1, 2].iter().map(fn(x) { q.run(x) }).sum() }
+
+fn told(t: Told) { t.run(1) }
+
+fn typed(o: Of[i64]) -> i64 { return o.run(1) }
+
+fn asked(j: Job?) -> i64 { return j?.run(1) ?? 0 }
+
+fn kept() -> i64 {
+	let mut f: fn(i64) -> i64 throws = fn(x) { x + 1 }
+	let before = f(1)
+	f = fn(x) { x + 2 }
+	return before + f(1)
+}
+
+fn shadowed(run: i64) -> i64 {
+	let run: fn(i64) -> i64 throws = fn(x) { x + 1 }
+	return run(1)
+}
+
+// Its argument can fail, and the `catch` is over that.
+fn caught(j: Job) -> i64 { return j.run(small(9)) catch { 0 } }
+
+fn beside(j: Job) -> i64 { return (j.run(1) + small(9)) catch { 7 } }
+
+// In a function that fails with something else.
+fn passed(j: Job, n: i64) -> i64 throws { return j.run(small(n)) + j.run(1) }
+
+// Nobody stores anything here.
+struct Never { run: fn(i64) -> i64 throws }
+
+fn never(n: Never) -> i64 { return n.run(1) }
+
+fn job() -> Job { return Job { run: fn(x) { x + 1 } } }
+
+fn main() throws {
+	println(job().twice())
+	println(bound())
+	println(walked([job(), job()]))
+	println(placed(job()))
+	println(quick(Quick { run: fn(x) { x + 1 } }))
+	println(mapped(Quick { run: fn(x) { x + 1 } }))
+	told(Told { run: fn(x) { let _ = x } })
+	println(typed(Of { run: fn(x) { x } }))
+	println(f"{asked(job())} {asked(null)}")
+	println(kept())
+	println(shadowed(1))
+	println(caught(job()))
+	println(beside(job()))
+	println(passed(job(), 2))
+	println(passed(job(), 6) catch { -1 })
+}

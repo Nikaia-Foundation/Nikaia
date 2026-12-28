@@ -400,6 +400,19 @@ fn check_core_call_a_view_refused(
 	return true
 }
 
+/// **Whether the ledger settled that no failing code is put in the name
+/// `name` of the function walked** (Part I 7.1, ADR-351 D3). A parameter of
+/// code is filled by callers, seen or not (ADR-error-sets-1 D1).
+fn check_core_call_never_filled(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+) -> bool sync {
+	let current = state.current ?? return false
+	let set = world.own.code_throws[f"{current}::{name}"] ?? return false
+	return set.is_empty() && check_core_call_parameter_of(state, name) == ""
+}
+
 /// **A kept function value called by name**: a `let`, or a parameter the
 /// function keeps. What its type says is what the call does.
 fn check_core_call_kept[H: CheckHost](
@@ -426,11 +439,17 @@ fn check_core_call_kept[H: CheckHost](
 		span,
 	)
 	check_core_call_lent(state, world, args, params, found, name, span)
-	state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails))
+	// **A name no failing code is kept in cannot fail** (Part I 7.1, ADR-351
+	// D3), though its type says `throws`.
+	let sure = fails && check_core_call_never_filled(state, world, name)
+	if sure {
+		state.facts.sure_calls.insert(id_of(func) as i64)
+	}
+	state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails && !sure))
 	// **A call through a function value that may pause pauses** (#831): the
 	// lambda around it pauses too, as it does around a named call.
 	state.a_call_that_may_pause(name, !is_sync, false, span)
-	if fails {
+	if fails && !sure {
 		state.a_failure_leaves()
 		state.the_lambda_fails()
 	}
@@ -1200,7 +1219,10 @@ fn check_core_call_unresolved[H: CheckHost](
 				}
 				// **And the failure leaves through it** (Part I 7.1): the
 				// emitter writes the `?` the call owes.
-				if can_throw {
+				let sure_name = can_throw && check_core_call_never_filled(state, world, name)
+				if sure_name {
+					state.facts.sure_calls.insert(id_of(func) as i64)
+				} else if can_throw {
 					state.facts.run_code_fails.insert(id_of(func) as i64)
 					state.a_failure_leaves()
 				}
@@ -1219,7 +1241,7 @@ fn check_core_call_unresolved[H: CheckHost](
 				}
 				// **So does the lambda it stands in** (#5438), whoever calls
 				// the function: the call hands back a `Result` by its type.
-				if can_throw {
+				if can_throw && !sure_name {
 					state.the_lambda_fails()
 				}
 				return result?.clone() ?? Ty::Named { name: "()", args: [], view: false }

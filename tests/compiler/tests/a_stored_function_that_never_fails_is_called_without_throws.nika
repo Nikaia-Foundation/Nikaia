@@ -5,6 +5,6 @@ struct Job { run: fn(i64) -> i64 throws }
 
 fn e(j: Job) -> i64 { return j.run(1) }
 
-fn main() {
+fn main() throws {
 	println(e(Job { run: fn(x) { x + 1 } }))
 }

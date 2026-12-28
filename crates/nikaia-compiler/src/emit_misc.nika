@@ -335,6 +335,17 @@ impl EmitState {
 		return self.facts.fallible_methods.contains(on)
 	}
 
+	/// **What opens the `Result` of a call of stored code that cannot fail**
+	/// (Part I 7.1, ADR-351 D3): its type says `throws`, so it is one below,
+	/// but no failing code is stored there. `""` for any other call. `at` is
+	/// the node the checker records the call by.
+	fn emit_sure_opened(ref self, at: i64) -> String {
+		if !self.facts.sure_calls.contains(at) {
+			return ""
+		}
+		return ".unwrap_or_else(|_| unreachable!(\"no failing code is stored here (ADR-351)\"))"
+	}
+
 	/// Whether a call can fail, the way its `?` is decided: a function's by
 	/// its contract or what the checker found the code it runs can do, a kept
 	/// function value's by what it holds, a method's by what the checker

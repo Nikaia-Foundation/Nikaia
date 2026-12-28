@@ -187,14 +187,24 @@ pub(crate) fn check_core_call_a_view_refused(state: &mut CheckState, world: &Che
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_never_filled(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    let current = match state.current.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let set = match *nikaia_std::index::get(&world.own.code_throws, &(format!("{}::{}", current, name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    set.is_empty() && check_core_call_parameter_of(state, name) == ""
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, func: &Expr, args: &[Expr], name: &str, params: &[Ty], gives: &Ty, is_sync: bool, fails: bool, span: &Span) -> Ty {
     state.read_at.push((nikaia_std::block::Text::from(name.to_string()), span.start as i64, nikaia_std::index::or(state.binding_id(name), || -1)));
     let found = check_core_arguments_to_code(state, world, host, args, params, name, span);
     check_core_call_lent(state, world, args, params, &found, name, span);
-    state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails));
+    let sure = fails && check_core_call_never_filled(&state, world, name);
+    if sure { state.facts.sure_calls.insert(id_of(func) as i64); }
+    state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails && !sure));
     state.a_call_that_may_pause(name, !is_sync, false, span);
-    if fails {
+    if fails && !sure {
         state.a_failure_leaves();
         state.the_lambda_fails();
     }
@@ -661,7 +671,8 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                 if state.current.is_some() && !state.facts.let_lambdas.contains_key(&id) { check_core_args_code_called(state, &current, name, node_key(func), !is_sync); }
                 if can_throw && state.current.is_some() { check_core_args_a_field_called(state, &current, &key); }
                 if !can_throw && state.current.is_some() { check_core_args_a_sure_call(state, &current, &key); }
-                if can_throw {
+                let sure_name = can_throw && check_core_call_never_filled(&state, world, name);
+                if sure_name { state.facts.sure_calls.insert(id_of(func) as i64); } else if can_throw {
                     state.facts.run_code_fails.insert(id_of(func) as i64);
                     state.a_failure_leaves();
                 }
@@ -673,7 +684,7 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                     if set.is_empty() && parameter != "" { contract.fails_with = vec![format!("from({}::{})", current, parameter)]; }
                     state.may_fail_here(world, host, &key, &contract, span);
                 }
-                if can_throw { state.the_lambda_fails(); }
+                if can_throw && !sure_name { state.the_lambda_fails(); }
                 return nikaia_std::index::or(match result.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -1229,8 +1240,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_68794 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_68794).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_69762 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_69762).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
