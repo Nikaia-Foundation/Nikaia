@@ -55,7 +55,7 @@ fn collect(bench: ref Bench, title: String, gate: String, branch: String, name: 
 	let out = process::command(
 		toolchain(),
 		["run", f"{root()}/scripts/drive.nika", "--", "--check-branch", branch, name],
-	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", memory).env("NIKAIA_DRIVE_CHECK_POLL", "1").run()
+	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", memory).env("NIKAIA_DRIVE_PUSH_WAIT", "0").env("NIKAIA_DRIVE_CHECK_POLL", "1").run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("CHECK") || line.starts_with("refused") { println(named(work, named(work, line))) }
 	}
