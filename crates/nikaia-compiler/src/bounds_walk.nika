@@ -17961,6 +17961,9 @@ fn bounding_for(
 			}
 		}
 	}
+	if bindings.len() > 1 {
+		bounding_enumerated_item(walk, inner, bindings, iter, changed, context, words)
+	}
 	if counted {
 		bounding_range_item(walk, inner, name, low, high, closed, changed)
 	} else if bindings.len() == 1 {
@@ -18329,6 +18332,35 @@ fn bounding_range_item(
 			bounding_push(walk, inner, fact)
 		}
 	}
+}
+
+/// **The position `xs.iter().enumerate()` hands beside each element**
+/// (#5222), the first name of the head: a number of `0..<xs.len()`, as the
+/// binding of a `for` over that range is, while the body keeps the length.
+/// Added to `inner`; nothing where a name of the head hides `xs`.
+fn bounding_enumerated_item(
+	mut walk: BoundsWalk,
+	mut inner: BoundsFacts,
+	bindings: ref Vec[winnow_grammar::Symbol],
+	iter: ref Expr,
+	changed: ref BoundsChanged,
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let list = enumerated_list(iter, words) ?? return
+	let first = bindings.first() ?? return
+	let at = words.resolve(first).clone()
+	if at == "_" {
+		return
+	}
+	let path = path_of(list, words) ?? element_name(list, words) ?? return
+	let length = bounding_length(walk, list, path, context) ?? return
+	let hidden = bindings.iter().any(
+		fn(name) { bounding_reads(walk, length, length, words.resolve(name)) },
+	)
+	let zero = walk.arena.int(0)
+	let high = if hidden { null } else { length }
+	bounding_range_item(walk, inner, at, zero, high, false, changed)
 }
 
 /// **What a lambda handed each item runs over** (#5218): the list or the

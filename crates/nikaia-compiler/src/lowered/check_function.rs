@@ -1535,9 +1535,9 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         for fixes in g.fixes.iter() { for f in fixes.iter() { state.projection_fixes.insert(format!("{}.{}", parameter, world.words.resolve(f.name)), host.type_of(&f.ty)); } }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match g.bounds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, b) = __nikaia_item; 
-            if at >= g.bound_args.len() as i64 || (*(&g.bound_args[nikaia_std::index::at(at)])).is_empty() { continue; }
+            if at >= g.bound_args.len() as i64 || (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).is_empty() { continue; }
             let mut written: Vec<Ty> = vec![];
-            written.reserve((*(&g.bound_args[nikaia_std::index::at(at)])).iter().size_hint().0); for t in (*(&g.bound_args[nikaia_std::index::at(at)])).iter() { written.push(host.type_of(t)); }
+            written.reserve((*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).iter().size_hint().0); for t in (*unsafe { nikaia_std::proven::read(&g.bound_args, (at) as usize) }).iter() { written.push(host.type_of(t)); }
             state.bound_arguments.insert(format!("{} {}", parameter, world.words.resolve(*b)), written);
         } } } }
     }

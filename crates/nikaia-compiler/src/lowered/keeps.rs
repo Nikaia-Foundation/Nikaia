@@ -281,7 +281,7 @@ pub(crate) fn keeps_by_position(value: &Expr, k: i64, width: i64, interner: &win
     }
     match value {
         Expr::Tuple(items, _) => {
-            if items.len() != ((width) as usize) || k < 0 || k >= items.len() as i64 { return of(value, context); }
+            if items.len() != ((width) as usize) || k < 0 || ((k) as usize) >= items.len() { return of(value, context); }
             return of(unsafe { nikaia_std::proven::read(&items, (k) as usize) }, context);
         },
         Expr::Coalesce { value, fallback, .. } => {
@@ -405,7 +405,7 @@ pub(crate) fn keeps_lent_into_declared(expr: &Expr, ty: &Type, interner: &winnow
             if !ty.is_tuple || ty.is_view || (ty.generics.len() as i64) != items.len() as i64 { return; }
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, item) = __nikaia_item; 
-                keeps_lent_into_declared(item, (&ty.generics[nikaia_std::index::at(k)]), interner, context, own, library, parts, marked);
+                keeps_lent_into_declared(item, unsafe { nikaia_std::proven::read(&ty.generics, (k) as usize) }, interner, context, own, library, parts, marked);
             } } } }
         },
         Expr::ListLit { items, .. } => {

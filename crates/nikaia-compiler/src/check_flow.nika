@@ -522,6 +522,10 @@ pub struct CheckFlow {
 	/// Those of `map_read_sites` that are a list's `get`, by the call's id
 	/// (#1609): the same `Option<&T>`, said of a list.
 	pub list_gets: collections::BTreeSet[i64],
+	/// **The containers `std` counts that an `iter()` walks**, by the
+	/// receiver's id: a `for` over `xs.iter().enumerate()` reads that `xs`
+	/// has a length (#5222).
+	pub counted_walks: collections::BTreeSet[i64],
 	/// A list's `first()` or `last()` of an element that is neither copied
 	/// nor a tuple: a view of what the list keeps (#1731).
 	pub list_ends: collections::BTreeSet[i64],
@@ -1288,6 +1292,7 @@ impl CheckFlow {
 			boxed_made: collections::BTreeSet(),
 			map_views: collections::BTreeSet(),
 			list_gets: collections::BTreeSet(),
+			counted_walks: collections::BTreeSet(),
 			list_ends: collections::BTreeSet(),
 			lent_ends: collections::BTreeSet(),
 			chain_lefts: collections::BTreeMap(),

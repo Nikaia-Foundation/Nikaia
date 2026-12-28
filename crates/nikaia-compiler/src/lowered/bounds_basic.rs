@@ -351,6 +351,24 @@ pub(crate) fn path_within(path: &str, within: &str) -> bool {
     }, || false)
 }
 
+pub fn enumerated_list<'r>(walk: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {
+    match walk {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            if !args.is_empty() || words.resolve(method) != "enumerate" { return None; }
+            match receiver {
+                Expr::MethodCall { receiver: list, method: step, args: given, .. } => {
+                    let list = nikaia_std::boxed::open(list); let step = *step;
+                    if !given.is_empty() || words.resolve(step) != "iter" { return None; }
+                    Some(list)
+                },
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+
 pub(crate) fn holds_path(expr: &Expr, list: &str, words: &winnow_grammar::InternerContext) -> bool {
     let path = match path_of(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     path_within(list, &path)

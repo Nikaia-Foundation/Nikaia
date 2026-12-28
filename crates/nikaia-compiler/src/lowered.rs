@@ -3731,7 +3731,10 @@ pub mod boundaries {
     #[allow(unused_imports)]
     pub use super::{Boundary, Reported, restated};
 }
-pub mod bounds_basic {}
+pub mod bounds_basic {
+    #[allow(unused_imports)]
+    pub use super::{enumerated_list};
+}
 pub mod bounds_body {
     #[allow(unused_imports)]
     pub use super::{breaks};
@@ -4873,4 +4876,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4793f6814cad86ea74173e47e35af4f0d6995078306a66d263909724cc58060f";
+pub const LOWERED_DIGEST: &str = "11ab8a8dc2cb7d89ee5e570768c3d04669d7b19eb4d99d84513d8b21ff9acd05";

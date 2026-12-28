@@ -4031,7 +4031,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
             if !joins.is_empty() { root = written_of(written); }
             let first = raw_sink_first_name(callee, i);
             let mut whole = raw_sink_operation(callee, first, config, words, &mut *written_of);
-            if i - first > 1 && raw_sink_operation(callee, first + 1, config, words, &mut *written_of) != whole { whole = String::from("anywhere"); }
+            if unsafe { nikaia_std::proven::sub::<i64>(i, first) } > 1 && raw_sink_operation(callee, unsafe { nikaia_std::proven::add::<i64>(first, 1) }, config, words, &mut *written_of) != whole { whole = String::from("anywhere"); }
             let root_sink = ParamSink { index: -1, kind: String::from("path"), sink: format!("the root `{}` of `{}`, a directory a stranger may have chosen", root, callee), operation: whole, root_part: true, guard: String::from(""), stated: false };
             for part in root_parts.iter() { raw_sink_part(walk, &root_sink, &root_sink.sink, part, span, scope, at, program, words, library, &mut *holes_of, &mut *ask, &mut *written_of); }
             if !anywhere {
@@ -4051,7 +4051,7 @@ pub(crate) fn prover_raw_sink(walk: &mut ProverWalk, callee: &str, args: &[Expr]
             let before = walk.findings.len() as i64;
             for j in first..i {
                 let mut parts: Vec<Expr> = vec![];
-                raw_sink_parts((&args[nikaia_std::index::at(j)]), &mut *holes_of, &mut parts);
+                raw_sink_parts(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, &mut *holes_of, &mut parts);
                 let joined = raw_sink_clean_lead(unsafe { nikaia_std::proven::read(&args, (j) as usize) }, scope, words, library, &walk.state, &mut *holes_of);
                 let mut guard = String::new();
                 if joined && !root_outside { guard.push_str("path"); }
@@ -4175,7 +4175,7 @@ pub(crate) fn raw_sink_root_through(walk: &mut ProverWalk, sink: &ParamSink, sho
 pub(crate) fn raw_sink_root_param(callee: &str, i: i64, library: &Ledger) -> bool {
     let contract = match *nikaia_std::index::get(&library.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if i < 0 || i >= signature.params.len() as i64 { return false; }
+    if i < 0 || ((i) as usize) >= signature.params.len() { return false; }
     unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0 == "root" || unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0.ends_with("_root")
 }
 
@@ -5753,7 +5753,7 @@ pub(crate) fn prover_blocks_here(walk: &mut ProverWalk, expr: &Expr, scope: &Pro
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, p) = __nikaia_item; 
                 let mut whole: String = String::from("");
-                if i < declared.len() as i64 && !mutable.contains(p) { whole = nikaia_std::block::Text::from((*(&declared[nikaia_std::index::at(i)])).to_string()); }
+                if i < declared.len() as i64 && !mutable.contains(p) { whole = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&declared, (i) as usize) }).to_string()); }
                 names.push((nikaia_std::block::Text::from(words.resolve(*p).to_string()), whole));
             } } } }
             names.reserve(mutable.iter().size_hint().0); for p in mutable.iter() {
@@ -6758,7 +6758,7 @@ pub(crate) fn prover_rule_changed_args(walk: &mut ProverWalk, callee: &str, args
     let flags = prover_mut_flags(walk, callee, program, words, own, library, &mut *unaliased);
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-        if i >= flags.len() as i64 || !*(&flags[nikaia_std::index::at(i)]) { continue; }
+        if i >= flags.len() as i64 || !*unsafe { nikaia_std::proven::read(&flags, (i) as usize) } { continue; }
         let (base, name) = match arg {
             Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; (base, name) },
             _ => continue,
@@ -8270,7 +8270,7 @@ pub(crate) fn prover_typed_lambda_args(walk: &mut ProverWalk, callee: Option<&st
     let params = match prover_declared_params(program, words, named) { Some(__nikaia_value) => __nikaia_value, None => return };
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-        if i < params.len() as i64 { prover_typed_lambda(walk, Some(&(&params[nikaia_std::index::at(i)]).ty), arg, words); }
+        if i < params.len() as i64 { prover_typed_lambda(walk, Some(&unsafe { nikaia_std::proven::read(&params, (i) as usize) }.ty), arg, words); }
     } } } }
 }
 

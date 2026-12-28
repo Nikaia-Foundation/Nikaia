@@ -24,7 +24,7 @@ impl CheckState {
                     if world.here.text(name) != bound { continue; }
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, g) = __nikaia_item; 
-                        if at < args.len() as i64 { out.insert(world.here.text(g.name), (*(&args[nikaia_std::index::at(at)])).clone()); }
+                        if at < args.len() as i64 { out.insert(world.here.text(g.name), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone()); }
                     } } } }
                     return out;
                 },
@@ -35,7 +35,7 @@ impl CheckState {
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, param) = __nikaia_item; 
             let (name, _) = param;
-            if at < args.len() as i64 { out.insert(nikaia_std::block::Text::from(name.to_string()), (*(&args[nikaia_std::index::at(at)])).clone()); }
+            if at < args.len() as i64 { out.insert(nikaia_std::block::Text::from(name.to_string()), (*unsafe { nikaia_std::proven::read(&args, (at) as usize) }).clone()); }
         } } } }
         out
     }

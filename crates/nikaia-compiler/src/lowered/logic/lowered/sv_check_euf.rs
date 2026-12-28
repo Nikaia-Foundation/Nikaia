@@ -2,8 +2,8 @@
 // Edit sv_check_euf.nika in the directory above, not this file.
 
 pub(crate) fn sv_euf_sides(atoms: &[SvAtom], a: i64) -> Option<(u32, u32)> {
-    if a >= atoms.len() as i64 { return None; }
-    let atom = (&atoms[nikaia_std::index::at(a)]);
+    if ((a) as usize) >= atoms.len() { return None; }
+    let atom = unsafe { nikaia_std::proven::read(&atoms, (a) as usize) };
     if atom.rel != SvRel::Eq || atom.row.constant != 0 || atom.row.cols.len() != 2 { return None; }
     let k = *(&atom.row.ks[0]);
     if k == 0 || *(&atom.row.ks[1]) != 0 - k { return None; }
