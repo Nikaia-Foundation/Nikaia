@@ -70,7 +70,7 @@ fn main() throws {
 		println(match part(n) { null => "none", p => p.name })
 		println(named(match part(n) { null => Part { name: "none" }, p => p }))
 	}
-	for n in 0..3 {
+	for n in 0..<4 {
 		println(match kind(n) { Kind::Text(s) => s, Kind::Whole(p) => p.name, else => "other" })
 		println(count(match kind(n) { Kind::Numbers(xs) => xs, else => [7] }))
 	}
