@@ -5,7 +5,8 @@
 **Answers:** how a program ends, with which status and what still runs
 then; what a `catch` does with the end of the program when the call it
 guards comes from another package; whether errors have two classes; who may end
-the program; how a caller sees that a call can panic or exit (#6004)
+the program; how a caller sees that a call can panic or exit; what `Ctrl-C` and `SIGTERM`
+do (#6004)
 **Supersedes:** two records whole, so that the end of a program has this one:
 [ADR-343](adr-343.md) (D1 is D8 here, D4 is D9; D2, D3 withdrawn) and
 [ADR-345](adr-345.md) (D4 is D8 and D10 here; D1, D2, D3, D5 replaced by D1,
@@ -168,6 +169,33 @@ sees it. A function that cannot exit carries nothing. It is never an unwinding
 panic, so every target takes the same way, the browser included, where the code
 goes to the JavaScript that called the module.
 
+### D12 — `Ctrl-C` and `SIGTERM` are the operating system's, unless the program waits for them.
+
+A program that says nothing about them is ended by the operating system at
+once, in the middle of a calculation too, as in Rust, Go and C. No cleanup
+runs, and D8 does not apply; the status is the operating system's (a shell
+shows 130 and 143).
+
+A program that wants to act on them calls `process::stop_requested()`, which
+pauses until one arrives and gives back which one it was:
+
+```nika
+async(race) {
+    serve(app)
+    process::stop_requested()
+}
+save(state)
+```
+
+* Only while a call waits does the program take the two signals from the
+  operating system. When the call ends, by a signal or by being cancelled, they
+  are the operating system's again: a second `Ctrl-C` during `save` ends the
+  program at once.
+* The signal ends nothing by itself. What follows is the program's code, and
+  a calculation that shall stop then has to be written so.
+* The signals belong to the whole process, so only the program may call it, by
+  the rule and the code of D6 (`NK2608`).
+
 ## 5. Reasons
 
 * **D1, D2:** the second class existed for one type. Taken out of the errors,
@@ -192,6 +220,11 @@ goes to the JavaScript that called the module.
   stops already expect it (ADR-269).
 * **D11:** a panic runs no pausable cleanup, and on `wasm32-unknown` it stops
   at once and runs none; the way of an error does both on every target.
+* **D12:** the operating system can stop a calculation because it needs no help
+  from it; a program that takes the signal itself has to ask, and a loop that
+  never asks runs on, in Rust and Go as here. An ordered end as the default
+  would bring that to every program, so only who asks for the signal gets it
+  (owner, 2026-12-28).
 
 ## 6. Consequences
 
@@ -208,4 +241,5 @@ goes to the JavaScript that called the module.
 
 ## 7. What this does not decide
 
-* A signal-driven shutdown (`SIGTERM`).
+* Signals other than `Ctrl-C` and `SIGTERM`; `SIGQUIT` shows the tasks
+  (ADR-tasks-view-v1).
