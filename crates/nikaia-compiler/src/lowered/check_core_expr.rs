@@ -227,6 +227,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
         }, || CheckGuarded::nothing());
         escaped.fallible = escaped.fallible || found.fallible;
         escaped.unanswered = escaped.unanswered || found.unanswered;
+        escaped.unnamed_fatal = escaped.unnamed_fatal || found.unnamed_fatal;
         escaped.thrown.extend(found.thrown);
         state.flow.escaped = Some(escaped);
         return ty;
@@ -236,6 +237,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
             let mut merged = outer.clone();
             merged.fallible = merged.fallible || found.fallible;
             merged.unanswered = merged.unanswered || found.unanswered;
+            merged.unnamed_fatal = merged.unnamed_fatal || found.unnamed_fatal;
             merged.thrown.extend(found.thrown);
             state.flow.guarded = Some(merged);
         },
@@ -389,6 +391,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             }
             let lent = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
             if lent { state.flow.lent_name_reads.insert(node_key(expr)); }
+            if lent || read.is_a_view() || !state.lent_lets.is_empty() && state.lent_here(world.words.resolve(name)) { state.flow.lent_root_reads.insert(node_key(expr)); }
             if !state.flow.slot_bindings.is_empty() {
                 let bound = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
                 if state.flow.slot_bindings.contains(&bound) { state.flow.in_a_slot.insert(node_key(expr)); }
@@ -458,7 +461,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             }
             if world.here.given_pushes.contains(&node_key(expr)) && read.is_a_view() && check_core_expr_pushed_cut(state, world, expr, span) { return a_string_type(); }
             if read.is_never() && check_core_expr_a_never_method(&state, world, receiver) { state.facts.never_values.insert(id_of(expr) as i64); }
-            read
+            state.collect_of_an_arm(world, read, expr)
         },
         Expr::SafeMethod { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -1042,8 +1045,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_60472 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_60472);
+        let __keep_60948 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_60948);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

@@ -348,8 +348,6 @@ version = "0.1.0"
 dependencies = [
  "http1",
  "nikaia-std",
- "winnow",
- "winnow-grammar",
 ]
 
 [[dependencies]]

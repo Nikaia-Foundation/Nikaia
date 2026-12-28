@@ -1,0 +1,417 @@
+// #4879: the shapes of a self call at the end that `tail_call_deep.nika` does
+// not have, one function each, a million deep. A shape whose loop would change
+// when a value ends stays a call (ADR-tail-calls-v1 D3), and is run only a few
+// deep: the order of the lines `drop` writes is the check.
+use std::time
+
+struct Loud {
+	name: String,
+}
+
+impl Drop for Loud {
+	fn drop(mut self) {
+		println(f"drop {self.name}") catch { }
+	}
+}
+
+struct Link {
+	n: i64,
+	next: Link?,
+}
+
+struct Ctx {
+	names: ref Vec[String],
+	depth: i64,
+}
+
+struct Seen {
+	names: Vec[String],
+	depth: i64,
+}
+
+// 3. `keep self` of a type that is not copied.
+impl Seen {
+	fn eat(keep self, k: i64) -> i64 {
+		if k == 0 {
+			return self.depth + self.names.len()
+		}
+		let next = Seen { names: self.names, depth: self.depth + 1 }
+		return next.eat(k - 1)
+	}
+}
+
+impl Ctx {
+	fn on(keep self, k: i64) -> i64 {
+		if k == 0 {
+			return self.depth + self.names.len()
+		}
+		let next = Ctx { names: self.names, depth: self.depth + 1 }
+		return next.on(k - 1)
+	}
+
+	// Stays a call: `next` views what this pass made.
+	fn anew(keep self, k: i64) -> i64 {
+		if k == 0 {
+			return self.depth + self.names.len()
+		}
+		let own = ["a", "b", "c"]
+		let next = Ctx { names: own, depth: self.depth + 1 }
+		return next.anew(k - 1)
+	}
+}
+
+// Stays a call: `self` of each pass ends after the call, the inmost first.
+struct Worn {
+	inner: Loud,
+	k: i64,
+}
+
+impl Worn {
+	fn wear(keep self) -> i64 {
+		if self.k == 0 {
+			println(f"holding {self.inner.name}") catch { }
+			return 0
+		}
+		let next = Worn { inner: Loud { name: f"worn {self.k - 1}" }, k: self.k - 1 }
+		return next.wear()
+	}
+}
+
+// 3. A changed receiver in a generic type.
+struct Node[T] {
+	item: T,
+	next: Node[T]?,
+}
+
+impl Node[T] {
+	fn length(ref self, seen: i64) -> i64 {
+		if self.next == null {
+			return seen + 1
+		}
+		return self.next.length(seen + 1)
+	}
+
+	// Back and forth between a node and the one it is given.
+	fn between(ref self, other: ref Node[T], n: i64) -> i64 {
+		if n == 0 {
+			return self.length(0)
+		}
+		return other.between(self, n - 1)
+	}
+}
+
+// A field the test proved is there, in a generic function.
+fn hop[T](at: ref Node[T], top: ref Node[T], n: i64) -> i64 {
+	if n == 0 {
+		return at.length(0)
+	}
+	if at.next == null {
+		return hop(top, top, n - 1)
+	}
+	return hop(at.next, top, n - 1)
+}
+
+// 1. A bare `return` after the call.
+fn bare(mut out: Vec[i64], n: i64) {
+	if n > 0 {
+		out.push(n)
+		bare(out, n - 1)
+		return
+	}
+	out.push(0)
+}
+
+fn bare_in_a_loop(mut out: Vec[i64], n: i64) {
+	while n > 0 {
+		if n % 100000 == 0 {
+			out.push(n)
+		}
+		bare_in_a_loop(out, n - 1)
+		return
+	}
+}
+
+fn bare_in_an_arm(mut out: Vec[i64], n: i64) {
+	match n {
+		0 => out.push(-1),
+		else => {
+			bare_in_an_arm(out, n - 1)
+			return
+		},
+	}
+	out.push(-2)
+}
+
+// 2. What a `let mut` holds is always from outside.
+fn trimmed(text: String, n: i64) -> i64 {
+	if n == 0 {
+		return text.bytes.len()
+	}
+	let mut rest = text
+	if n % 2 == 0 {
+		rest = text.trim()
+	}
+	return trimmed(rest, n - 1)
+}
+
+fn along(link: ref Link, n: i64) -> i64 {
+	if n == 0 {
+		return link.n
+	}
+	let mut at = link
+	while at.n < 0 {
+		at = at.next ?? return 0
+	}
+	return along(at, n - 1)
+}
+
+fn part(xs: ref Array[i64], n: i64) -> i64 {
+	if n == 0 {
+		return xs.len()
+	}
+	let mut left = xs
+	if xs.len() > 3 {
+		left = xs[1..]
+	}
+	return part(left, n - 1)
+}
+
+// A struct and a tuple of views, handed on by value.
+fn context(keep c: Ctx, n: i64) -> Ctx {
+	if n == 0 {
+		return c
+	}
+	return context(Ctx { names: c.names, depth: c.depth + 1 }, n - 1)
+}
+
+fn paired(c: (ref Vec[String], i64), n: i64) -> i64 {
+	if n == 0 {
+		return c.0.len() + c.1
+	}
+	return paired((c.0, c.1 + 1), n - 1)
+}
+
+struct Holder {
+	names: Vec[ref String],
+}
+
+// A list of views, handed on to a parameter that keeps it.
+fn held(keep c: Vec[ref String], a: ref String, n: i64) -> Holder {
+	if n == 0 {
+		return Holder { names: c }
+	}
+	return held([a, a], a, n - 1)
+}
+
+// 4. Tasks that ended before the call, or that nobody waits for.
+fn grouped(n: i64) -> i64 throws {
+	if n == 0 {
+		return 1
+	}
+	if n % 500000 == 0 {
+		async {
+			async println("in the group")
+			println("in the group")
+		}
+	}
+	return grouped(n - 1)
+}
+
+fn let_go(n: i64) -> i64 {
+	if n == 0 {
+		return 2
+	}
+	if n == 3 {
+		async(detached) fn { time::sleep(0.millis()) }
+	}
+	return let_go(n - 1)
+}
+
+// A turn of the loop keeps `made` in memory of its own.
+fn turning(xs: ref Vec[i64], n: i64) -> i64 {
+	for x in xs {
+		let mut made: Vec[i64] = []
+		made.push(x)
+		made.push(n)
+		if made.len() + n > 2 {
+			return turning(xs, n - 1)
+		}
+	}
+	return n
+}
+
+// 5. A closure, another name of a function, a sequence.
+fn closed(n: i64, k: i64) -> i64 {
+	let f = fn(x: i64) { x + k }
+	if n == 0 {
+		return f(1)
+	}
+	return closed(n - 1, f(0))
+}
+
+fn one_more(n: i64) -> i64 {
+	return n + 1
+}
+
+fn named(n: i64, k: i64) -> i64 {
+	let f = one_more
+	if n == 0 {
+		return k
+	}
+	return named(n - 1, f(k))
+}
+
+fn sequence(xs: ref Vec[i64], n: i64) -> i64 {
+	let it = xs.iter()
+	if n == 0 {
+		return it.count()
+	}
+	return sequence(xs, n - 1)
+}
+
+fn stepped(xs: ref Vec[i64], n: i64, sum: i64) -> i64 {
+	let mut it = xs.iter()
+	let first = it.next() ?? 0
+	if n == 0 {
+		return sum + first
+	}
+	return stepped(xs, n - 1, sum + first)
+}
+
+// 6. Copies: for a value, on a receiver, and for a type.
+fn powered(comptime step: i64, n: i64, sum: i64) -> i64 {
+	if n <= 0 {
+		return sum
+	}
+	return powered(step, n - step, sum + step)
+}
+
+struct Pow {
+	n: i64,
+}
+
+impl Pow {
+	fn up(ref self, comptime step: i64, n: i64) -> i64 {
+		if n <= 0 {
+			return self.n
+		}
+		return self.up(step, n - step)
+	}
+}
+
+struct A {
+	x: i64,
+	yy: i64,
+}
+
+struct B {
+	z: i64,
+}
+
+fn walked[T: Struct](v: ref T, n: i64) -> i64 {
+	if n == 0 {
+		let mut sum = 0
+		for f in T::fields {
+			sum += f.name.bytes.len()
+		}
+		return sum
+	}
+	return walked(v, n - 1)
+}
+
+// What stays a call: a value of each pass ends after it.
+fn holding(n: i64) {
+	let _l = Loud { name: f"held {n}" }
+	if n > 0 {
+		holding(n - 1)
+		return
+	}
+	println("holding is done") catch { }
+}
+
+fn made(xs: ref Vec[i64], n: i64) -> i64 {
+	if n == 0 {
+		return xs.len()
+	}
+	let mut own: Vec[i64] = []
+	own.push(n)
+	return made(own, n - 1)
+}
+
+// A lent list literal would have to live on.
+fn listed(c: ref Vec[i64], n: i64) -> i64 {
+	if n == 0 {
+		return c.len()
+	}
+	return listed([c[0], c[1]], n - 1)
+}
+
+fn start_paired(names: ref Vec[String], n: i64) -> i64 {
+	return paired((names, 0), n)
+}
+
+fn reset(text: String, n: i64) -> i64 {
+	if n == 0 {
+		return text.bytes.len()
+	}
+	let longer = f"{text}{n}"
+	let mut rest = text
+	if n % 2 == 0 {
+		rest = longer.trim()
+	}
+	return reset(rest, n - 1)
+}
+
+fn waited(n: i64) -> i64 throws {
+	if n == 0 {
+		return 3
+	}
+	let a = async one_more(n)
+	println(f"waiting at {n}")
+	println(a)
+	return waited(n - 1)
+}
+
+fn main() throws {
+	let deep = 1000000
+	let mut out: Vec[i64] = []
+	bare(out, deep)
+	println(out.len())
+	out.clear()
+	bare_in_a_loop(out, deep)
+	println(out.len())
+	bare_in_an_arm(out, deep)
+	println(out.last() ?? 0)
+	println(trimmed(" ab ", deep))
+	println(along(Link { n: -1, next: Link { n: 5, next: null } }, deep))
+	println(part([1, 2, 3, 4, 5], deep))
+	let names = ["a", "b"]
+	println(context(Ctx { names: names, depth: 0 }, deep).depth)
+	println(start_paired(names, deep))
+	println(held([names[0]], names[0], deep).names.len())
+	println(Seen { names: ["x"], depth: 0 }.eat(deep))
+	println(Ctx { names: names, depth: 0 }.on(deep))
+	println(Ctx { names: names, depth: 0 }.anew(3))
+	println(Worn { inner: Loud { name: "worn 2" }, k: 2 }.wear())
+	let nodes = Node { item: "a", next: Node { item: "b", next: null } }
+	println(nodes.length(0))
+	println(nodes.between(Node { item: "c", next: null }, deep + 1))
+	println(hop(nodes, nodes, deep))
+	println(grouped(deep))
+	println(let_go(deep))
+	println(turning([1, 2], deep))
+	println(closed(deep, 1))
+	println(named(deep, 0))
+	println(sequence(out, deep))
+	println(stepped([1, 2], deep, 0))
+	println(powered(2, deep * 2, 0))
+	println(powered(1, deep, 0))
+	println(Pow { n: 3 }.up(1, deep))
+	println(walked(A { x: 1, yy: 2 }, deep))
+	println(walked(B { z: 1 }, deep))
+	holding(2)
+	println(made([1, 2], 3))
+	println(listed([1, 2], 3))
+	println(reset("abc", 3))
+	println(waited(2))
+}

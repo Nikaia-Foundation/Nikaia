@@ -61,7 +61,7 @@ fn check(bench: ref Bench, title: String, gate: String, limit: String) throws {
 	let out = process::command(
 		toolchain(),
 		["run", f"{root()}/scripts/drive.nika", "--", "--check", "docs/briefs/lane"],
-	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", "16000").env("NIKAIA_DRIVE_CHECK_FIT", "1").env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", limit).env("NIKAIA_SYSROOT", sh(".", f"realpath {root()}/crates")).run()
+	).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_CHECK_MEM_MB", "16000").env("NIKAIA_DRIVE_CHECK_FIT", "1").env("NIKAIA_DRIVE_PUSH_WAIT", "0").env("NIKAIA_DRIVE_CHECK_POLL", "1").env("NIKAIA_DRIVE_CHECK_LIMIT_MIN", limit).env("NIKAIA_SYSROOT", sh(".", f"realpath {root()}/crates")).run()
 	for line in out.stdout.split("\n") {
 		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
 	}

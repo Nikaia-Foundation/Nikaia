@@ -1,0 +1,37 @@
+// The compiler expands a grammar itself (#3925): the Rust of a program names
+// the backend's runtime and no macro, for a grammar over text and bytes and
+// one with a `@stream` entry alike.
+use std::env
+use std::fs
+use std::process
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"program.nika",
+		tmp,
+		"grammar Lines {
+	@stream
+	entry rule all -> i64 = Line* eof
+	entry rule one -> i64 = l:Line eof -> { l }
+	rule Line -> i64 = d:dec[i64](digit+) \"\\n\" -> { d }
+}
+
+fn main() throws {
+	println(Lines::one(\"12\\n\"))
+	println(Lines::one(Bytes([49, 51, 10])))
+	for line in Lines::all(\"1\\n2\\n\") {
+		println(line)
+	}
+}
+",
+	)
+	let exe = env::current_exe()?.display() ?? ""
+	let compiler = if exe.is_empty() { "target/fast/nikaia" } else { exe }
+	let out = process::command(compiler, ["lower", "program.nika"]).dir(tmp.path().display()).run()
+	print(out.stderr)
+	let rust = fs::read_to_string("program.rs", tmp)
+	println(rust.contains("grammar!"))
+	println(rust.contains("winnow_grammar::grammar"))
+	println(rust.contains("fn parse_one"))
+}

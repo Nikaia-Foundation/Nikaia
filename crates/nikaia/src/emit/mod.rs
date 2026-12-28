@@ -8,7 +8,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // protocol that the parser backend already implements and Nikaia could not yet
 // reach (README, "Bootstrap Compiler"):
 //
-//   * `grammar Name { rule ... }`  ->  `grammar! { grammar Name { ... } }`
+//   * `grammar Name { rule ... }`  ->  its parser, expanded by the package
+//     `parser_generator` (`emit_expand.nika`)
 //   * `@frame(boundary: "\n")`     ->  `#[frame(boundary = "\n")]`
 //   * `Name.rule(input)`            ->  the generated `par_fold` driver, with
 //                                      the `Parallelism` the build asks for
@@ -237,6 +238,10 @@ pub struct Lowered {
     /// What the prover publishes of each function's contract, for the ledger
     /// ([ADR-269](../../../docs/specification/adr/adr-269.md) D18).
     pub published: std::collections::BTreeMap<String, crate::prove::Published>,
+    /// What the lowering of one unit warns of (`EmitOut::warned`).
+    pub warned: Vec<nikaia_compiler::emit_out::EmitWarned>,
+    /// The warnings of a whole program's units, each on its line.
+    pub warnings: String,
 }
 
 /// Emitted byte range -> the `.nika` span that produced it.
@@ -958,6 +963,8 @@ impl<'p> Emitter<'p> {
                 checks: out.checks,
             },
             published: self.s.facts.published.clone(),
+            warned: out.warned,
+            warnings: String::new(),
         })
     }
 

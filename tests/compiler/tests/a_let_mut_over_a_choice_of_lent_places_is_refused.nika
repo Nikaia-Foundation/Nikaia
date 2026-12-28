@@ -1,0 +1,22 @@
+// **A change through a `let mut` over a choice reaches the place it comes to**
+// (ADR-views-v5 D5, D18, #5092): a place without `mut` is refused where it is
+// changed, whichever arm it stands in, as over one place.
+
+fn put(r: Vec[Vec[i64]], k: i64) -> i64 {
+	let mut v = if k > 0 { r[0] } else { r[1] }
+	v.push(1)
+	return v.len()
+}
+
+fn main() throws {
+	println(put([[1, 2], [3]], 1))
+	let kept = [[1], [2]]
+	let mut open = [[3]]
+	let mut one = match open.len() {
+		1 => open[0],
+		else => kept[1],
+	}
+	one.push(4)
+	let fixed = [[1], [2]]
+	(if open.len() == 1 { fixed[0] } else { fixed[1] }).push(4)
+}

@@ -31,24 +31,40 @@ impl CheckState {
 					passing.push(error.clone())
 				}
 		}
+		if guarded.unnamed_fatal {
+			passing.push("?")
+		}
 		if passing.len() == 0 {
 			return
 		}
 		self.facts.fatal_passing.insert(at, passing.clone())
 		self.a_failure_leaves()
+		// **It leaves the lambda this `catch` stands in** (ADR-277 D7), as a
+		// failing call there does, and `NK2606` is the whole message where
+		// the type the lambda is handed to declares no failure.
+		self.the_lambda_fails()
 		if self.flow.guarded != null {
 			let held: CheckGuarded? = self.flow.guarded?.clone()
 			let mut outer = held ?? CheckGuarded::nothing()
 			outer.fallible = true
-			outer.thrown.extend(passing.clone())
+			for error in passing {
+				if error != "?" {
+					outer.thrown.insert(error.clone())
+				}
+			}
+			outer.unnamed_fatal = outer.unnamed_fatal || guarded.unnamed_fatal
 			self.flow.guarded = outer
 		}
 		if self.flow.throwing || self.flow.caught {
 			return
 		}
+		let promised = self.handed_over?.promised?.may_fail ?? true
+		if !promised {
+			return
+		}
 		let mut quoted: Vec[String] = []
 		for error in passing {
-			quoted.push(f"`{error}`")
+			quoted.push(if error == "?" { "an error of a supervisor's child" } else { f"`{error}`" })
 		}
 		let list = quoted.join(", ")
 		self.findings.push(check_refusal(
@@ -70,6 +86,19 @@ impl CheckState {
 		}
 		self.flow.failures = self.flow.failures.saturating_add(1)
 		self.facts.failure_leaves.insert(self.flow.expression)
+	}
+
+	/// **The lambda being walked fails**, where no `catch` in it takes the
+	/// failure before it returns.
+	fn the_lambda_fails(ref mut self) sync {
+		if self.handed_over == null {
+			return
+		}
+		let mut handed = self.handed_over?.clone() ?? return
+		if !handed.caught {
+			handed.fails = true
+			self.handed_over = handed
+		}
 	}
 
 	/// **A raw sink checked where it runs** (ADR-raw-sinks-1 D7, #2524): under

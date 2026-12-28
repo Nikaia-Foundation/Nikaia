@@ -186,6 +186,14 @@ pub(crate) fn check_arguments_text(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_printed_as(ty: &Ty) -> String {
+    if check_arguments_a_path(ty) { return String::from("path"); }
+    if check_arguments_bytes(ty) { return String::from("bytes"); }
+    if check_arguments_text(ty) { String::from("text") } else { String::from("") }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_received_printed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
     let name: String = match check_core_method_receiver_name(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
     let local: CheckLocal = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -291,10 +299,14 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn check_arguments_a_comptime(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>) -> bool {
+        let mut given = given;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: Option<&Expr> = '__nikaia_again: { return {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         match value {
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); match op {
-                UnaryOp::Ref => self.check_arguments_a_comptime(world, Some(expr)),
+                UnaryOp::Ref => break '__nikaia_again Some(expr),
                 _ => false,
             } },
             Expr::Variable(symbol, _) => {
@@ -303,6 +315,12 @@ impl CheckState {
                 self.facts.comptime_names.contains(nikaia_std::index::as_text(&name)) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
             },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                given = __nikaia_next;
+            }
         }
     }
 }
@@ -762,6 +780,15 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if state.a_pending_coalesce_is_lent(value) { continue; }
             state.a_maybe_printed(&found_here, span);
             state.a_value_with_no_text_printed(world, value, &found_here, span);
+            if !found_here.is_open() {
+                match check_core_turn_key(&state, id_of(value) as i64) {
+                    Some(key) => {
+                        state.facts.turn_prints.insert(key, check_arguments_printed_as(&found_here));
+                        continue;
+                    },
+                    None => { },
+                }
+            }
             if check_arguments_a_path(&found_here) {
                 let node = id_of(value) as i64;
                 if state.facts.path_holes.get(&node).is_none() { state.facts.path_holes.insert(node, vec![true]); }

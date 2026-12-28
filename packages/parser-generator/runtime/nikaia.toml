@@ -1,0 +1,15 @@
+# The runtime a generated parser calls (#3931): a module of `std`,
+# `nikaia_std::parser_runtime`, that `lower-std` lowers here and `std`
+# compiles from here. Read by `lower-std` and by every `nikaia check` of its
+# files, as `crates/nikaia-std/src/runtime/nikaia.toml` is.
+[package]
+name = "parser_runtime"
+within = "std"
+
+# `std` and the toolchain stay at `allow` while `warn` is the default
+# (ADR-prover-refusals-v1 D5).
+[build]
+unproved-checks = "allow"
+
+[directories]
+"lowered" = "ignore"

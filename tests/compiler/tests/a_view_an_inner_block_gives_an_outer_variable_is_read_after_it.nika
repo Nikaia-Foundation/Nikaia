@@ -1,0 +1,135 @@
+// A view that an inner block gives a variable of a block around it is read
+// after that block too: in the next turn, behind the loop, by a loop's
+// condition. A move or a change of what it views is refused there (#5446).
+
+struct Tree {
+	name: String,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn make(n: i64) -> Tree {
+	Tree { name: f"b{n}" }
+}
+
+fn next_turn(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	for i in 0..<2 {
+		println(v.t.name)
+		let t = make(i)
+		v = View { t: t }
+		kept.push(t)
+	}
+}
+
+fn behind_the_loop(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	for i in 0..<2 {
+		let t = make(i)
+		v = View { t: t }
+		kept.push(t)
+	}
+	println(v.t.name)
+}
+
+fn by_break(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	while true {
+		let t = make(1)
+		v = View { t: t }
+		kept.push(t)
+		break
+	}
+	println(v.t.name)
+}
+
+fn by_continue(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	for i in 0..<2 {
+		println(v.t.name)
+		if i == 0 {
+			let t = make(i)
+			v = View { t: t }
+			kept.push(t)
+			continue
+		}
+		println("z")
+	}
+}
+
+fn by_the_condition(mut kept: Vec[Tree]) {
+	let first = make(1)
+	let mut v = View { t: first }
+	while v.t.name != "b7" {
+		let t = make(7)
+		v = View { t: t }
+		kept.push(t)
+	}
+}
+
+fn moved_deeper(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	if kept.is_empty() {
+		let t = make(2)
+		v = View { t: t }
+		if kept.is_empty() {
+			kept.push(t)
+		}
+	}
+	println(v.t.name)
+}
+
+fn a_field(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	match kept.len() {
+		0 => {
+			let t = make(2)
+			v.t = t
+			kept.push(t)
+		}
+		else => {}
+	}
+	println(v.t.name)
+}
+
+fn a_list_of_views(mut kept: Vec[Tree]) throws {
+	let mut all: Vec[ref Tree] = []
+	let t = make(2)
+	if kept.is_empty() {
+		all.push(t)
+		kept.push(t)
+	}
+	println(f"{all.len()}")
+}
+
+fn changed(kept: ref Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	if kept.is_empty() {
+		let mut t = make(2)
+		v = View { t: t }
+		t.name = f"c{3}"
+	}
+	println(v.t.name)
+}
+
+fn main() throws {
+	let mut kept: Vec[Tree] = []
+	next_turn(kept)
+	behind_the_loop(kept)
+	by_break(kept)
+	by_continue(kept)
+	by_the_condition(kept)
+	moved_deeper(kept)
+	a_field(kept)
+	a_list_of_views(kept)
+	changed(kept)
+}

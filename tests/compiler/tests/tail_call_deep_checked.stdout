@@ -1,0 +1,8 @@
+2
+1000000
+1000000
+1500000
+500000
+1
+exit 101
+main.nika:55: the program stopped: assertion failed

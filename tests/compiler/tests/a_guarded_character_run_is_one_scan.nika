@@ -80,5 +80,5 @@ fn main() throws {
 		println(lowered.stderr)
 	}
 	let rust = fs::read_to_string("p.rs", tmp)
-	println(f"scans: {rust.split("extern rule __nikaia_scan").count() - 1}")
+	println(f"scans: {rust.split("use super :: __nikaia_scan_G").count() - 1}")
 }

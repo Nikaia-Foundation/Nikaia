@@ -1,0 +1,54 @@
+// The index of the compiler's package names what `lib.rs` writes by hand beside
+// two of its files (`file` for `rust.nika`). A package it depends on may have a
+// `rust.nika` of its own, whose module names what that file declares and no
+// more: `use super::file` there named nothing (#3925).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::command(
+		"mkdir",
+		[
+			"-p",
+			f"{root}/root/nikaia-compiler/src",
+			f"{root}/root/nikaia-std/src",
+			f"{root}/dep/src",
+		],
+	).run()
+	fs::write("dep/nikaia.toml", tmp, "[package]\nname = \"dep\"\nversion = \"0.1.0\"\n")
+	fs::write("dep/src/rust.nika", tmp, "pub fn theirs() -> i64 {\n\treturn 1\n}\n")
+	fs::write("root/nikaia-compiler/src/rust.nika", tmp, "pub fn ours() -> i64 {\n\treturn 2\n}\n")
+	fs::write(
+		"root/nikaia-compiler/src/nikaia.toml",
+		tmp,
+		"[package]\nname = \"compiler\"\nwithin = \"std\"\n\n[dependencies]\ndep = { path = \"../../../dep\" }\n",
+	)
+	let out = process::command(
+		toolchain(),
+		["lower-std", "--sysroot", f"{root}/root"],
+	).dir(root).run()
+	for line in out.stderr.lines() {
+		if line.trim_start_matches("Error: ").starts_with("error") {
+			println(line.replace(root, "TMP"))
+		}
+	}
+	for index in ["lowered.rs", "lowered/dep/lowered.rs"] {
+		let text = fs::read_to_string(f"root/nikaia-compiler/src/{index}", tmp)
+		for line in text.lines() {
+			if line.contains("pub use super::{") {
+				println(f"{index}: {line.trim()}")
+			}
+		}
+	}
+}

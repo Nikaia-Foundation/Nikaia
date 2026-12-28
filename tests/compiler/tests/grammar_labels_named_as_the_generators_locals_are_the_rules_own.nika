@@ -1,0 +1,29 @@
+// The generator of a grammar's Rust has locals of its own: `i` is the input
+// of a step it calls, `result`, `body`, `parser`, `at`, `lhs` and others hold
+// what it is at. The macro kept them apart by hygiene; the text the compiler
+// writes names them apart (#3925), so a label, a rule's value or a name of an
+// action may be any of them.
+grammar Named {
+	entry rule call -> i64 = i:Num "," x:Scaled(i) eof -> { x }
+	entry rule nested -> i64 = i:Num v:Num r:Both(i, v) eof -> { r }
+	entry rule more -> i64 = start:Num body:Num end:Num at:text(Num) eof -> {
+		let result = body + 1
+		let parser = end - start
+		result * 100 + parser * 10 + at.bytes.len()
+	}
+	entry rule sum -> i64 = lhs:sum "+" e:Num -> { lhs + e }
+		| c:Num -> { c }
+	entry rule some -> i64 = value:Num o:Opt(value)* eof -> { value + o.len() }
+	rule Num -> i64 = " "? d:dec[i64](digit+) -> { d }
+	rule Scaled(i: i64) -> i64 = v:Num if(v > i) -> { v * i }
+	rule Both(result: i64, body: i64) -> i64 = piece:Num -> { result * 100 + body * 10 + piece }
+	rule Opt(value: i64) -> i64 = ";" next:Num if(next > value) -> { next }
+}
+
+fn main() throws {
+	println(Named::call("3,4"))
+	println(Named::nested("1 2 3"))
+	println(Named::more("1 2 5 345"))
+	println(Named::sum("1+2+3"))
+	println(Named::some("1;2;3"))
+}

@@ -28,7 +28,7 @@ fn a_bytes_argument_enters_the_copy_over_bytes() {
     );
     let rust = emit(&source);
     assert!(
-        rust.contains("grammar NumOverBytes {\n        input bytes;"),
+        rust.contains("pub mod NumOverBytes {") && rust.contains("ParseBytesOf <"),
         "{rust}"
     );
     assert!(
@@ -43,7 +43,7 @@ fn a_grammar_entered_only_with_text_has_no_copy() {
         format!("{GRAMMAR}\nfn read(t: String) -> i64 {{ return Num::num(t) catch {{ 0 }} }}\n");
     let rust = emit(&source);
     assert!(!rust.contains("OverBytes"), "{rust}");
-    assert!(!rust.contains("input bytes"), "{rust}");
+    assert!(!rust.contains("ParseBytesOf"), "{rust}");
     assert!(
         rust.contains("nikaia_std::grammar::parse(&*t, Num::parse_num())"),
         "{rust}"
@@ -108,13 +108,18 @@ fn what_is_text_over_bytes_is_checked_text() {
         "use std::fs\n\n{PAIR}\nfn main() throws {{\n    let raw = fs::read(\"d\", fs::Root::Anywhere) catch {{ return }}\n    let t = fs::read_to_string(\"d\", fs::Root::Anywhere) catch {{ return }}\n    let a = Pair::pair(raw) catch {{ -1 }}\n    let b = Pair::pair(t) catch {{ -1 }}\n    print(f\"{{a}} {{b}}\")\n}}\n"
     );
     let rust = emit(&source);
+    let (text, bytes) = rust
+        .split_once("pub mod PairOverBytes {")
+        .expect("the copy over bytes");
+    let checked = "= :: winnow_grammar :: rt :: bytes :: text (";
     assert!(
-        rust.contains("name:text(until(\";\")) sep:text(\";\") rest:any*"),
+        bytes.contains(&*format!("let name {checked}"))
+            && bytes.contains(&*format!("let sep {checked}")),
         "{rust}"
     );
     assert!(
-        rust.contains("name:until(\";\") sep:\";\" rest:any*"),
-        "the text copy is as before: {rust}"
+        text.contains("let name = :: winnow_grammar :: rt :: scan_to_literal (\";\")"),
+        "the text copy checks nothing: {rust}"
     );
     let out = run("grammar-bytes-text", &source, &[("d", "ab;cd".as_bytes())]);
     assert_eq!(out, "212 212");
@@ -132,9 +137,12 @@ fn bytes_of_a_pattern_over_either_input() {
     );
     let rust = emit(&source);
     // Under `bytes(...)` nothing is checked: `any` is the backend's raw `byte`.
-    assert!(rust.contains("body:bytes(byte*)"), "{rust}");
-    assert!(rust.contains("body:text(any*)"), "{rust}");
-    assert!(rust.contains("let body = body.as_bytes();"), "{rust}");
+    let (text, bytes) = rust
+        .split_once("pub mod RecOverBytes {")
+        .expect("the copy over bytes");
+    assert!(bytes.contains("expected (\"a byte\" ,"), "{rust}");
+    assert!(!bytes.contains("let body = body . as_bytes ()"), "{rust}");
+    assert!(text.contains("let body = body . as_bytes () ;"), "{rust}");
     let out = run("grammar-bytes-of", &source, &[("d", "3:abc".as_bytes())]);
     assert_eq!(out, "3003 3003");
 }

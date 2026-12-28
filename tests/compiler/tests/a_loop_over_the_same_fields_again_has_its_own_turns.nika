@@ -1,0 +1,36 @@
+// A loop over `T::fields` inside another one stands at each field by itself
+// (ADR-304 D8, #5826): its binding is not at the outer loop's field, and an arm
+// the outer field takes is checked at every inner one.
+struct Out {
+	n: i64 = 3,
+	t: String,
+	k: i64 = 5,
+}
+
+fn count[T](value: T) -> i64 {
+	return match T::kind {
+		I64 => 1,
+		else => 2,
+	}
+}
+
+fn pairs[T: Struct](value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Text => {
+				for q in T::fields {
+					comptime both = f"{p.name}.{q.name}"
+					match q.ty::kind {
+						I64 => println(f"{both} {(q.default ?? 0) + q.of(value)} {p.of(value)}"),
+						else => println(f"{both} {count(q.of(value))}"),
+					}
+				}
+			},
+			else => println(f"{p.name} {count(p.of(value))}"),
+		}
+	}
+}
+
+fn main() throws {
+	pairs(Out { n: 1, t: "x", k: 2 })
+}

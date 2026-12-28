@@ -1,0 +1,11 @@
+error[NK1180]: A field's `.ty` has no `::fields`.
+   --> tests/the_fields_of_an_inner_fields_type_that_is_no_struct_are_refused.nika:23:6
+    |
+ 23 | 					for r in q.ty::fields {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.
+    = note: This happened while going through `T::fields` for `Out`, at the field `one`.
+    = note: The loop inside it was going through the fields of `In`, at the field `k`.
+    = help: Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.
+1 type error

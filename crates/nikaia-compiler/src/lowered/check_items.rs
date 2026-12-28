@@ -635,6 +635,10 @@ impl nikaia_std::block::DeepSize for ItemInline {
 }
 
 pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, generics: &collections::BTreeMap<String, ItemGeneric<'_>>, out: &mut collections::BTreeSet<String>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Type = '__nikaia_again: { return {
     if ty.is_view || (*ty.code).is_some() { return; }
     if ty.is_tuple {
         for part in ty.generics.iter() { item_held_inline(parsed, part, generics, out); }
@@ -642,7 +646,7 @@ pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
     }
     let name = parsed.text(ty.name);
     if name == "Array" {
-        if !ty.generics.is_empty() { item_held_inline(parsed, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, generics, out); }
+        if !ty.generics.is_empty() { break '__nikaia_again unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }; }
         return;
     }
     if ty.generics.is_empty() {
@@ -653,9 +657,19 @@ pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
     if (generic.params.len() as i64) != ty.generics.len() as i64 { return; }
     out.insert(name);
     for member in generic.members.iter() { item_held_through(generic, member, parsed, &ty.generics, generics, out); }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arguments: &[Type], generics: &collections::BTreeMap<String, ItemGeneric<'_>>, out: &mut collections::BTreeSet<String>) {
+    let mut member = member;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Type = '__nikaia_again: { return {
     if member.is_view || (*member.code).is_some() { return; }
     if member.is_tuple {
         for part in member.generics.iter() { item_held_through(generic, part, at, arguments, generics, out); }
@@ -663,7 +677,7 @@ pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &P
     }
     let name = generic.file.text(member.name);
     if name == "Array" {
-        if !member.generics.is_empty() { item_held_through(generic, unsafe { nikaia_std::proven::read(&member.generics, (0) as usize) }, at, arguments, generics, out); }
+        if !member.generics.is_empty() { break '__nikaia_again unsafe { nikaia_std::proven::read(&member.generics, (0) as usize) }; }
         return;
     }
     if !member.generics.is_empty() { return; }
@@ -671,6 +685,12 @@ pub(crate) fn item_held_through(generic: &ItemGeneric<'_>, member: &Type, at: &P
         if *unsafe { nikaia_std::proven::read(&generic.params, (k) as usize) } == name {
             item_held_inline(at, unsafe { nikaia_std::proven::read(&arguments, (k) as usize) }, generics, out);
             return;
+        }
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            member = __nikaia_next;
         }
     }
 }
@@ -892,7 +912,7 @@ pub(crate) fn item_held_elsewhere(ledger: &Ledger, ty: &Ty, out: &mut collection
         Ty::Tuple(parts) => { for part in parts.iter() { item_held_elsewhere(ledger, part, out); } },
         Ty::Named { name, args, view } if { let view = *view; !view } => {
             if name == "Array" {
-                if !args.is_empty() { item_held_elsewhere(ledger, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, out); }
+                if !args.is_empty() { break '__nikaia_again unsafe { nikaia_std::proven::read(&args, (0) as usize) }; }
                 return;
             }
             let contract = match ledger.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };

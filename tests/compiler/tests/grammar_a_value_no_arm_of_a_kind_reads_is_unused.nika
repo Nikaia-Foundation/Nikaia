@@ -1,0 +1,13 @@
+// Beside a value another arm reads (#5753), a value no arm of `match T::kind`
+// reads is unused in every copy of the rule, and is warned of.
+
+grammar One {
+	entry rule read[T](lax: bool, never: bool) -> T = match T::kind {
+		I64 => dec[i64](digit+)
+		List(E) => if(lax) "[" v:dec[i64](digit+) "]" -> { [v] }
+	}
+}
+
+fn main() throws {
+	println(f"{One::read[i64]("7", true, false)}")
+}

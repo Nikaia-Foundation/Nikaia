@@ -1,0 +1,154 @@
+// **A `let` over an `if` or a `match` whose arms are places is a view of the
+// one it comes to** (ADR-views-v5 D5), as a `let` over one place is, where a
+// place cannot be moved out of: an element, or a part of what is lent (#5228,
+// #4080, #4566, #4336, #5514). Nothing is moved and nothing is copied.
+
+struct Arm { name: String }
+
+struct H { a: Arm, b: Arm }
+
+struct Two { a: Vec[i64], b: Vec[i64], c: Vec[i64]? }
+
+struct Facts { names: Vec[String] }
+
+enum Found { First(Two), Nothing }
+
+fn text(of: String) -> String {
+	let mut s = String()
+	s.push_str(of)
+	return s
+}
+
+// #5228: elements of a parameter, and fields of one.
+fn element(v: Vec[Arm]) -> i64 {
+	let b = if v.len() > 1 { v[1] } else { v[0] }
+	b.name.bytes.len()
+}
+
+fn field(h: H) -> i64 {
+	let b = if h.a.name == "x" { h.a } else { h.b }
+	b.name.bytes.len()
+}
+
+// #4566: a literal beside text of a lent struct, either way round.
+fn named(c: Arm) -> i64 {
+	let named = if c.name.is_empty() { "rust" } else { c.name }
+	if named == "rust" {
+		return 1
+	}
+	return 2
+}
+
+fn matched(c: Arm) -> i64 {
+	let named = match c.name.is_empty() {
+		false => c.name,
+		else => "rust",
+	}
+	if named == "rust" {
+		return 1
+	}
+	return 2
+}
+
+// #4336: a value the arm makes itself, and a part of a local of the arm.
+fn count(all: ref Vec[Facts], i: i64) -> i64 {
+	let chosen = if i < all.len() {
+		all[i].names
+	} else {
+		let e = Facts { names: ["own"] }
+		e.names
+	}
+	return chosen.len()
+}
+
+fn made(all: ref Vec[Arm], i: i64) -> i64 {
+	let chosen = if i < all.len() { all[i] } else { Arm { name: text("made") } }
+	return chosen.name.bytes.len()
+}
+
+fn deeper(all: ref Vec[H], b: bool) -> i64 {
+	let chosen = if b {
+		let e = all[0]
+		e.a
+	} else {
+		all[0].b
+	}
+	return chosen.name.bytes.len()
+}
+
+// #5514: a view beside a place.
+fn beside(t: ref Two, first: bool) -> i64 {
+	let one = t.a
+	let m = if first { one } else { t.b }
+	return m.len()
+}
+
+fn bound(t: ref Two) -> i64 {
+	let m = match t.c { found => found, null => t.b }
+	return m.len()
+}
+
+fn part(f: ref Found, other: ref Vec[Vec[i64]]) -> i64 {
+	let m = match f {
+		Found::First(t) => t.b,
+		Found::Nothing => other[0],
+	}
+	return m.len()
+}
+
+// A type of its own written on the `let`, and `null` beside a place.
+fn typed(v: ref Vec[Arm], b: bool) -> i64 {
+	let x: Arm = if b { v[1] } else { v[0] }
+	return x.name.bytes.len()
+}
+
+fn typed_text(v: ref Vec[String], b: bool) -> i64 {
+	let x: String = if b { v[1] } else { "literal" }
+	return x.bytes.len()
+}
+
+fn absent(v: ref Vec[Arm], b: bool) -> i64 {
+	let x = if b { v[0] } else { null }
+	return x?.name?.bytes?.len() ?? -1
+}
+
+fn absent_text(v: ref Vec[String], b: bool) -> i64 {
+	let x = if b { v[0] } else { null }
+	return (x ?? "").bytes.len()
+}
+
+fn absent_option(v: ref Vec[String?], b: bool) -> i64 {
+	let x = if b { v[0] } else { null }
+	return (x ?? "").bytes.len()
+}
+
+fn main() throws {
+	println(element([Arm { name: text("abc") }]))
+	println(field(H { a: Arm { name: text("x") }, b: Arm { name: text("yy") } }))
+	println(field(H { a: Arm { name: text("z") }, b: Arm { name: text("yy") } }))
+	// #4080: text of a list this body owns.
+	let bins: Vec[String] = [f"{1}a", f"{2}b"]
+	for p in ["x", "branch"] {
+		let bin = if p == "branch" { bins[1] } else { bins[0] }
+		println(bin)
+	}
+	println(f"{named(Arm { name: text("x") })} {named(Arm { name: text("") })}")
+	println(f"{matched(Arm { name: text("x") })} {matched(Arm { name: text("") })}")
+	let all = [Facts { names: [text("a"), text("b")] }]
+	println(f"{count(all, 0)} {count(all, 1)}")
+	println(f"{made([Arm { name: text("a") }], 0)} {made([], 0)}")
+	let hs = [H { a: Arm { name: text("x") }, b: Arm { name: text("yy") } }]
+	println(f"{deeper(hs, true)} {deeper(hs, false)}")
+	let t = Two { a: [1], b: [1, 2], c: null }
+	println(f"{beside(t, true)} {beside(t, false)} {bound(t)}")
+	println(bound(Two { a: [], b: [], c: [1, 2, 3] }))
+	println(f"{part(Found::First(t), [[1]])} {part(Found::Nothing, [[1]])}")
+	let arms = [Arm { name: text("a") }, Arm { name: text("bb") }]
+	println(f"{typed(arms, true)} {typed(arms, false)}")
+	println(f"{absent(arms, true)} {absent(arms, false)}")
+	println(f"{typed_text(bins, true)} {typed_text(bins, false)}")
+	println(f"{absent_text(bins, true)} {absent_text(bins, false)}")
+	println(f"{absent_option([text("abc")], true)} {absent_option([text("abc")], false)}")
+	// The places are still there.
+	println(f"{arms.len()} {bins[1]} {hs[0].b.name}")
+}

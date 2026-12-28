@@ -762,6 +762,13 @@ fn emit_list_places(world: ref EmitWorld, root: ref Expr, steps: ref Vec[Expr]) 
 	return true
 }
 
+/// **What closes the second cursors of a chain's steps** (#5715), after the
+/// loop: `emit_stream_steps` opens a `match` per `zip`.
+fn emit_stream_steps_close(world: ref EmitWorld, steps: ref Vec[Expr]) -> String {
+	let zips = steps.iter().filter(fn(step) { emit_list_step_name(world, step) == "zip" }).count()
+	" } }".repeat(zips)
+}
+
 /// The name of a step of a chain, or `""`.
 fn emit_list_step_name(world: ref EmitWorld, step: ref Expr) -> String {
 	return match step {
@@ -2541,6 +2548,7 @@ impl EmitState {
 		let pausing = call_pausing_key(
 			world.words,
 			world.aliases,
+			self.facts.bound_calls,
 			self.own_contracts,
 			world.library,
 			func,
@@ -2581,6 +2589,7 @@ impl EmitState {
 			&& (fails_here || !call_can_fail(
 				world.words,
 				world.aliases,
+				self.facts.bound_calls,
 				self.own_contracts,
 				world.library,
 				self.described,
@@ -2603,7 +2612,11 @@ impl EmitState {
 		if sends {
 			out.push("(std::boxed::Box::pin(")
 		}
-		let boxed = pausing != null && self.closes_a_pausing_cycle(scope.function, pausing ?? "")
+		let boxed = pausing != null && match self.facts.bound_calls.get(node_key(func)) {
+			// Which type's function it is, nothing says here (#5871).
+			key => self.method_closes_a_pausing_cycle(scope.function, type_last_segment(key)),
+			null => self.closes_a_pausing_cycle(scope.function, pausing ?? ""),
+		}
 		if boxed {
 			out.push("std::boxed::Box::pin(")
 		}
@@ -2642,6 +2655,7 @@ impl EmitState {
 			let sent = self.emit_call_sent_result(world, walk, host, node_key(func), call_can_fail(
 				world.words,
 				world.aliases,
+				self.facts.bound_calls,
 				self.own_contracts,
 				world.library,
 				self.described,
@@ -2664,14 +2678,19 @@ impl EmitState {
 		}
 		// **A dependency's sum becomes this crate's** (#3007): its `catch`
 		// and its `?` read the sum written here.
-		let written = call_written_name(world.words, func)
-		if written != null {
-			let name = unaliased_in(world.aliases, written ?? "")
-			let mut opened = self.dependency_sum_opened(world, name)
+		let asked = call_asked_name(world.words, world.aliases, self.facts.bound_calls, func)
+			?? ""
+		if asked != "" {
+			let mut opened = self.dependency_sum_opened(world, asked)
 			if opened == "" {
-				opened = self.dependency_sum_opened(world, f"{name}::new")
+				opened = self.dependency_sum_opened(world, f"{asked}::new")
 			}
 			out.push(opened)
+			// **What a supervisor stopped with is the error itself** (ADR-351
+			// D5): `Escalated`, or a child's fatal one, in the box.
+			if asked == SUPERVISED && !self.own_contracts.functions.contains_key(asked) {
+				out.push(".map_err(nikaia_std::supervisor::Stopped::itself)")
+			}
 		}
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
 		// can fail is where the failure leaves - and in the language below that
@@ -2689,14 +2708,15 @@ impl EmitState {
 			&& (code_fails || call_can_fail(
 				world.words,
 				world.aliases,
+				self.facts.bound_calls,
 				self.own_contracts,
 				world.library,
 				self.described,
 				func,
 			)) {
 				let mut boxes = code_fails
-				if !boxes && written != null {
-					boxes = self.fails_in_the_box(world, unaliased_in(world.aliases, written ?? ""))
+				if !boxes && asked != "" {
+					boxes = self.fails_in_the_box(world, asked)
 				}
 				if boxes {
 					out.push(self.box_into_channel(world, scope))
@@ -2748,6 +2768,32 @@ impl EmitState {
 			}
 		}
 		return false
+	}
+
+	/// **What a `par_iter` walk's lambda sent from its worker is the box
+	/// again** (#5438), in every element the end of the walk gathered: the
+	/// lambda is the end's own, `for_each`'s, or a step's below it, whose set
+	/// the walk's type carries.
+	fn emit_call_taken_back(
+		ref self,
+		world: ref EmitWorld,
+		on_node: i64,
+		args: ref Vec[Expr],
+	) -> String {
+		let below = self.facts.failing_item_receivers.get(on_node)
+		let crossed = args.iter().any(fn(arg) {
+			let thrown = self.facts.failing_through_lambdas.get(node_key(arg)) ?? return false
+			self.emit_walk_crosses(world, node_key(arg), thrown)
+		})
+			|| (match below {
+				null => false,
+				set => self.channel_of(world, set, true, "'_", "'_", false)
+					== "std::boxed::Box<dyn std::error::Error>",
+			})
+		if !crossed {
+			return ""
+		}
+		return f".into_iter().map(|one| one.map_err({emit_caught_crossing()}::back)).collect::<Vec<_>>()"
 	}
 
 	/// What such a call's future comes to, as its box writes it: a `Result`
@@ -2874,6 +2920,7 @@ impl EmitState {
 							unsafe_depth: 0,
 							checks: [],
 							postfix_at: -1,
+							warned: [],
 						},
 						how,
 						false,
@@ -3908,7 +3955,7 @@ impl EmitState {
 			Expr::Variable(v, _) => emit_text(world, v),
 			else => return false,
 		}
-		if self.facts.path_holes.contains_key(node_key(args[0]))
+		if !self.path_names(walk, node_key(args[0])).is_empty()
 			|| emit_mentions(world, args[0], local) {
 			return false
 		}
@@ -5895,7 +5942,9 @@ impl EmitState {
 			out.push(" }")
 		}
 		if kept_each {
-			out.push(".collect::<Vec<_>>())")
+			out.push(f".collect::<Vec<_>>(){self.emit_call_taken_back(world, on_node, args)})")
+		} else if kept_collect && !kept_paused {
+			out.push(f"{self.emit_call_taken_back(world, on_node, args)})")
 		} else if kept_collect || kept_each_paused {
 			out.push(")")
 		}
@@ -6224,10 +6273,13 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		// **A list a call or a literal makes in the chain lives as long as the
+		// loop** (#5715): the cursor is a `match`'s, as `emit_list_loop_open`'s
+		// is, since a `let` would drop the list the cursor borrows.
 		if plain {
-			out.push("(async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(")
+			out.push("(async { match ::core::iter::IntoIterator::into_iter(")
 			self.emit_core_receiver_as_argument(world, walk, out, host, root, depth, flow, scope)
-			out.push("); ")
+			out.push(") { mut __nikaia_sequence => { ")
 		} else {
 			out.push("(async { let mut __nikaia_sequence = ")
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
@@ -6459,7 +6511,7 @@ impl EmitState {
 			self.channel_of(world, failing ?? [], true, "'_", "'static", false)
 		} else { "nikaia_std::io::IoError" }
 		if plain {
-			out.push(f"}} {result} }})")
+			out.push(f"}} {result}{emit_stream_steps_close(world, steps)} }} }} }})")
 		} else {
 			out.push(f"}} Ok::<_, {channel}>({result}) }})")
 		}
@@ -7466,7 +7518,7 @@ impl EmitState {
 		}
 		// The lambda is handed its item after the item, so `rustc` knows its
 		// type before it reads the lambda's body.
-		out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl ::core::ops::FnOnce(A, T) -> R) -> R { f(acc, item) } let mut __nikaia_sequence = ")
+		out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl ::core::ops::FnOnce(A, T) -> R) -> R { f(acc, item) } match ")
 		let mut held_pool = 2
 		let mut held_counting: String = ""
 		match held {
@@ -7482,7 +7534,9 @@ impl EmitState {
 		} else if held_counting != "" {
 			out.push(f".in_pool({held_pool})")
 		}
-		out.push("; ")
+		// What the chain borrows and a call or a literal made in it lives as
+		// long as the loop (#5715).
+		out.push(" { mut __nikaia_sequence => { ")
 		let mut result = ""
 		if name == "count" {
 			out.push("let mut __nikaia_count = 0_i64; ")
@@ -7587,12 +7641,12 @@ impl EmitState {
 		// **A walk that never fails hands back its value** (#3997): the
 		// block's failure is one no value has.
 		if !failing {
-			out.push(f"}} Ok::<_, ::core::convert::Infallible>({result}) }})")
+			out.push(f"}} Ok::<_, ::core::convert::Infallible>({result}) }} }} }})")
 			out.push(emit_async_pause(walk))
 			out.push(".unwrap_or_else(|__nikaia_never| match __nikaia_never {})")
 			return true
 		}
-		out.push(f"}} Ok({result}) }})")
+		out.push(f"}} Ok({result}) }} }} }})")
 		out.push(emit_async_pause(walk))
 		if flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
@@ -8871,7 +8925,14 @@ impl EmitState {
 		} else {
 			"match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		}
-		out.push(f"{{ struct __NikaiaChain{shape} {{ {fields.join(", ")} }} ")
+		// **What the chain is made of is written outside the block that
+		// declares it** (#5715): the block hands back the function that makes
+		// the state, so a list made in the chain lives to the end of the
+		// statement, not of the block.
+		if variant >= 0 {
+			out.push(f"{one_of}::V{variant}(")
+		}
+		out.push(f"({{ struct __NikaiaChain{shape} {{ {fields.join(", ")} }} ")
 		let given = if over != 0 && !failing {
 			"match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }"
 		} else {
@@ -8913,10 +8974,7 @@ impl EmitState {
 			out.push("} ")
 		}
 		out.push(f"fn __nikaia_chain{shape}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")
-		if variant >= 0 {
-			out.push(f"{one_of}::V{variant}(")
-		}
-		out.push("__nikaia_chain(")
+		out.push("__nikaia_chain })(")
 		if over == 1 {
 			out.push("::core::iter::IntoIterator::into_iter(")
 			self.emit_core_receiver_as_argument(world, walk, out, host, root, depth, flow, scope)
@@ -8930,16 +8988,17 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
 			out.push(", |__nikaia_kept| ::std::boxed::Box::pin(__nikaia_kept.next())")
 		} else {
-			out.push("{ let mut __nikaia_kept = ")
+			// A `match`, whose list made in the chain lives as long as the
+			// state does (#5715).
+			out.push("match ")
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
-			out.push("; async move || __nikaia_kept.next().await }")
+			out.push(" { mut __nikaia_kept => async move || __nikaia_kept.next().await }")
 		}
 		out.append(made)
 		out.push(")")
 		if variant >= 0 {
 			out.push(")")
 		}
-		out.push(" }")
 	}
 
 	/// **The steps of a chain over a stream's lines, written into the loop
@@ -9083,8 +9142,10 @@ impl EmitState {
 					} else if named == "zip" {
 						// **A `zip` is a second cursor** (D6 rule 3): one
 						// item of it per item that is there, the walk over
-						// where it ends.
-						lets.push(f"let mut __nikaia_other_{k} = ::core::iter::IntoIterator::into_iter(")
+						// where it ends. It is a `match`'s, so a list made in
+						// the call lives as long as the loop (#5715);
+						// `emit_stream_steps_close` closes it.
+						lets.push("match ::core::iter::IntoIterator::into_iter(")
 						self.emit_core_argument(
 							world,
 							walk,
@@ -9103,7 +9164,7 @@ impl EmitState {
 							flow,
 							scope,
 						)
-						lets.push("); ")
+						lets.push(f") {{ mut __nikaia_other_{k} => {{ ")
 						let owned = if still { f"nikaia_std::block::Text::from({view})" } else {
 							view.clone()
 						}
@@ -9909,6 +9970,19 @@ impl EmitState {
 				}
 				return
 			}
+		}
+		// **`std`'s own error says what it displays** (Part I 7.1, #5517),
+		// and `full()` is the long form.
+		if self.facts.library_error_words.contains(node_key(receiver)) {
+			let text = name == "message"
+			out.push(if text && self.on_block_types() {
+				"nikaia_std::block::Text::from(("
+			} else if text { "(" } else { "nikaia_std::error::Full::full(&(" })
+			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+			out.push(if !text { "))" } else if self.on_block_types() { ").to_string())" } else {
+				").to_string()"
+			})
+			return
 		}
 		// **`x.rotate_left(n)` turns by `n` modulo the width** (#776), and
 		// **`x.wrapping_shl(n)` shifts by `n` modulo the width** (#765): any

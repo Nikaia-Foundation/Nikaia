@@ -481,10 +481,14 @@ impl EmitState {
         false
     }
     pub fn branch_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, value: &Expr) -> bool {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                return call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
+                return call_can_fail(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -498,9 +502,9 @@ impl EmitState {
             Expr::Throw(_, _) => { return true; },
             Expr::Block(block, _) => { return self.emit_block_can_fail(world, statement, block); },
             Expr::AsyncGroup(block, _, _, _, _) => { return self.emit_block_can_fail(world, statement, block); },
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.branch_can_fail(world, statement, inner); },
-            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.branch_can_fail(world, statement, inner); },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.branch_can_fail(world, statement, expr); },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
             Expr::Binary { lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 return self.branch_can_fail(world, statement, lhs) || self.branch_can_fail(world, statement, rhs);
@@ -509,8 +513,8 @@ impl EmitState {
                 let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
                 return self.branch_can_fail(world, statement, value) || self.branch_can_fail(world, statement, fallback);
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return self.branch_can_fail(world, statement, base); },
-            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return self.branch_can_fail(world, statement, base); },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
+            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 return self.branch_can_fail(world, statement, base) || self.branch_can_fail(world, statement, index);
@@ -531,7 +535,7 @@ impl EmitState {
             Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { if self.branch_can_fail(world, statement, &arm.value) || self.emit_block_can_fail(world, statement, &arm.body) { return true; } } },
             Expr::Unsafe(block, _) => { return self.emit_block_can_fail(world, statement, block); },
             Expr::Return(given, _) => { let given = nikaia_std::boxed::open(given); return self.emit_maybe_can_fail(world, statement, (given).as_ref()); },
-            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.branch_can_fail(world, statement, expr); },
+            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
             Expr::Range { start, end, .. } => {
                 let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
                 return self.branch_can_fail(world, statement, start) || self.branch_can_fail(world, statement, end);
@@ -558,6 +562,12 @@ impl EmitState {
             _ => { },
         }
         false
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
+        }
     }
 }
 
@@ -584,6 +594,18 @@ impl EmitState {
         if chosen == "HashMap" { return Some(String::from("HashMap::<_, _>::default")); }
         if chosen != name { return Some(format!("{}::default", chosen)); }
         None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn seeded_maker(&self, walk: &EmitWalk, owner: &str, called: &str, made: String) -> String {
+        let own = match self.seeds.makers.get(nikaia_std::index::as_text(&(format!("{}::{}", emit_seeds_last(owner), called)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return made };
+        if walk.unpinned { return made; }
+        let hasher = if self.trusted_input { "nikaia_std::hash::Fast" } else { "nikaia_std::hash::Keyed" };
+        let mut fills: Vec<&'static str> = vec![];
+        for _ in 0..own { fills.push("_"); }
+        for _ in 0..self.seeds.arity(owner) { fills.push(hasher); }
+        let at = match nikaia_std::text::rfind(&made, &"::") { Some(__nikaia_value) => __nikaia_value, None => return made };
+        format!("{}::<{}>::{}", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&made, 0, __nikaia_at) } }, nikaia_std::block::Text::from(fills.join(", ")), { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&made, __nikaia_at) } })
     }
     pub fn module_constructor(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, trusting: bool, unpinned: bool, name: &str) -> String { nikaia_std::index::or(self.map_constructor(trusting, unpinned, name), || self.path(world, trusting, unpinned, &vec![nikaia_std::block::Text::from(name.to_string()), String::from("new")]).into()) }
     pub(crate) fn written_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, crossings: bool, trusting: bool, name: &str, count: &Count) -> String {

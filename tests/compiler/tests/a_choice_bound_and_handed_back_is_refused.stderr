@@ -1,0 +1,69 @@
+error[NK1104]: You're returning a view of a `String?`, but the function is declared to return a `String?` of its own.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:10:9
+    |
+ 10 | 	return n
+    |         ^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+error[NK1104]: You're returning a view of a `Q?`, but the function is declared to return a `Q?` of its own.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:15:9
+    |
+ 15 | 	return n
+    |         ^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+error[NK1104]: You're returning a view of a `Q`, but the function is declared to return a `Q` of its own.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:20:9
+    |
+ 20 | 	return n
+    |         ^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+error[NK1104]: You're returning a view of a `String?`, but the function is declared to return a `String?` of its own.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:25:9
+    |
+ 25 | 	return n
+    |         ^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+error[NK1104]: You're returning a view of a `Q?`, but the function is declared to return a `Q?` of its own.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:30:9
+    |
+ 30 | 	return n
+    |         ^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+error[NK1131]: You can't give away `own[0]` here: it is an element of `own`, which keeps it.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:36:3
+    |
+ 36 | 		own[0]
+    |   ^^^^^^
+    |
+    = note: `own[0]` reads an element `own` keeps, and what `own` keeps is lent, whether `own` is owned here or borrowed. Giving it away by value would take it out of `own`, and Nikaia never copies behind your back.
+    = help: Write `own[0].clone()` for a copy.
+error[NK1131]: You can't give away `v[0]` here: `v` is only borrowed.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:44:21
+    |
+ 44 | 	let mut n = if b { v[0] } else { v[1] }
+    |                     ^^^^
+    |
+    = note: `v` belongs to whoever lent it, and `v[0]` is a `String`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `v[0].clone()` for a copy.
+error[NK1131]: You can't give away `v[1]` here: `v` is only borrowed.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:44:35
+    |
+ 44 | 	let mut n = if b { v[0] } else { v[1] }
+    |                                   ^^^^
+    |
+    = note: `v` belongs to whoever lent it, and `v[1]` is a `String`. Giving it away would take a piece out of something this function doesn't own.
+    = help: Write `v[1].clone()` for a copy.
+error[NK1102]: `Vec::push` expects `value` to be a `Q` of its own here, but you're passing a view of a `Q`.
+   --> tests/a_choice_bound_and_handed_back_is_refused.nika:51:2
+    |
+ 51 | 	all.push(n)
+    |  ^^^^^^^^^^^
+    |
+    = note: This is a view: it points into a `Q` that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs a `Q` of its own.
+    = help: Write `.clone()` to copy it here.
+9 type errors

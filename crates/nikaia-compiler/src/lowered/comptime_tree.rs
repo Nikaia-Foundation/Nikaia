@@ -1241,6 +1241,7 @@ pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContex
         Pattern::Cut => { },
         Pattern::Fold(spec) => {
             comptime_reach_symbol(words, spec.rule, out);
+            for ty in spec.generics.iter() { comptime_reach_type(words, ty, out); }
             comptime_reach_exprs(words, &spec.args, out);
             comptime_reach_options(words, &spec.options, out);
             comptime_reach_expr(words, &spec.init, out);
@@ -1555,7 +1556,6 @@ pub fn comptime_dependency_modules<H: ComptimeLowerHost>(host: &H, packages: &co
         let wanted: Option<String> = Some(nikaia_std::block::Text::from(name.to_string()));
         let theirs: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..host.unit_count() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&u| { host.package_of(u) == wanted }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
         { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("pub mod {} {{\n#[allow(unused_imports)]\nuse nikaia_std::prelude::*;\n", name)); };
-        rust.push_str("#[allow(unused_imports)]\nuse winnow_grammar::grammar;\n");
         rust.push_str(COMPTIME_BLOCK_TYPES);
         for at in theirs.iter() {
             let at = *at;
@@ -1886,7 +1886,7 @@ pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bou
             for (piece, stays) in (*unsafe { nikaia_std::proven::read(&pieces, (at) as usize) }).iter().zip((*unsafe { nikaia_std::proven::read(&kept, (at) as usize) }).iter().copied()) { if stays { held.extend(piece.names.iter().cloned()); } }
         }
         (*own).traits.retain(|declared, _| { held.contains(nikaia_std::index::as_text(&declared)) });
-    } ::core::mem::drop(pieces);
+    }
     let program = match comptime_driven(host, &reached, entry, &derived, &packages, ty) {
         ComptimeDriven::Program(program) => program,
         ComptimeDriven::NotLowered => return not_here(COMPTIME_NOT_LOWERED),

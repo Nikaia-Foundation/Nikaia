@@ -2517,7 +2517,7 @@ sharing = ["starts: plain"]
 signature = "(starts: SharedMut[i64])"
 
 [fn."supervision_escalated"]
-throws = ["?", "supervisor::Handed"]
+throws = ["?"]
 keeps = ["asked", "attempts"]
 locks = true
 panics = true

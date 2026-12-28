@@ -6,6 +6,7 @@
    a machine x runs along the track, y up and z towards the eye; the track runs
    at z = 0, the machine stands behind it, the lists lie in front. */
 import { SCALE, FENCE, PITCH } from './network.js'
+import { bent } from './terrace.js'
 import { outline } from './ground.js'
 import { labels, sheetOf } from './labels.js'
 import { monitors } from './monitor.js'
@@ -40,11 +41,11 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   const signs = sheetOf(THREE, written(text.map), small ? 60 : 1500), moving = sheetOf(THREE, written(live.map), 420)
   signs.mesh.renderOrder = 1; moving.mesh.renderOrder = 2
   group.add(signs.mesh, moving.mesh)
-  const M4 = THREE.Matrix4, base = (s, dx = 0, dy = 0, dz = 0) => { const [x, z] = s.net.at(s.x + dx, s.z + dz); return new M4().makeTranslation(x, LEVEL + dy * SCALE, z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }
+  const M4 = THREE.Matrix4, base = (s, dx = 0, dy = 0, dz = 0) => { const [x, z] = s.net.at(s.x + dx, s.z + dz); return new M4().makeTranslation(x, LEVEL + s.net.y(s.z + dz) + dy * SCALE, z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }
   /** A sign: middle in the frame of the machine, width, words, style, how far it leans back. */
   const sign = (net, x, y, z, w, words, kind = 'sign', lean = .25, narrow = false) => {
     const [X, Z] = net.at(x, z), h = (narrow ? w : w / 2) / 2 * SCALE
-    signs.put([X, LEVEL + y * SCALE, Z], [w / 2 * SCALE, 0, 0], [0, h * Math.cos(lean), -h * Math.sin(lean)], Array.isArray(words) ? words : text.cell(words, kind, true, narrow))
+    signs.put([X, LEVEL + net.y(z) + y * SCALE, Z], [w / 2 * SCALE, 0, 0], [0, h * Math.cos(lean), -h * Math.sin(lean)], Array.isArray(words) ? words : text.cell(words, kind, true, narrow))
   }
   const on = (s, x, y, z, ...rest) => sign(s.net, s.x + x, y, s.z + z, ...rest)
   const many = (build, places) => { if (!places.length) return null; const m = make.many(build, places); m.frustumCulled = false; group.add(m); return m }
@@ -228,10 +229,19 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
       face([p(-1, -1, y1), p(-1, 1, y1), p(1, 1, y1), p(1, -1, y1)], tone)
       for (const s of [-1, 1]) face([p(-1, s, y0), p(1, s, y0), p(1, s, y1), p(-1, s, y1)], tone.map((v) => v * .85), [-uz * s, 0, ux * s])
     }
+    // Over the ramps the rails lean with the ground; the posts stay upright.
     const run = ([ax, az], [bx, bz]) => {
-      const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l, n = Math.max(1, Math.round(l / pitch))
-      for (const h of [.10, .19]) slab((ax + bx) / 2, (az + bz) / 2, ux, uz, l / 2, .012, y + h, y + h + .035, PALEWOOD)
-      for (let i = 0; i < n; i++) { const X = ax + (bx - ax) * i / n, Z = az + (bz - az) * i / n; slab(X, Z, ux, uz, .035, .03, y, y + .28, DARKWOOD); slab(X, Z, uz, ux, .03, .035, y, y + .28, DARKWOOD) }
+      const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l, n = Math.max(1, Math.round(l / pitch)), up = (z) => net.y(net.in(0, z)[1])
+      const cuts = (net.bends || []).map((q) => net.at(0, q)[1]).filter((q) => (q - az) * (q - bz) < -1e-6).sort((p, q) => (p - q) * (bz > az ? 1 : -1)), marks = [az, ...cuts, bz]
+      for (let i = 1; i < marks.length; i++) {
+        const [q, r] = [marks[i - 1], marks[i]], [p, o] = marks.length === 2 ? [ax, bx] : [ax, ax], h0 = up(q) + y, h1 = up(r) + y
+        for (const h of [.10, .19]) {
+          const top = [h0 + h + .035, h1 + h + .035], low = [h0 + h, h1 + h], w = .012, at_ = (e, s, v) => [(e ? o : p) - uz * s * w, v[e], (e ? r : q) + ux * s * w]
+          face([at_(0, -1, top), at_(0, 1, top), at_(1, 1, top), at_(1, -1, top)], PALEWOOD)
+          for (const s of [-1, 1]) face([at_(0, s, low), at_(1, s, low), at_(1, s, top), at_(0, s, top)], PALEWOOD.map((v) => v * .85), [-uz * s, 0, ux * s])
+        }
+      }
+      for (let i = 0; i < n; i++) { const X = ax + (bx - ax) * i / n, Z = az + (bz - az) * i / n, g = y + up(Z); slab(X, Z, ux, uz, .035, .03, g, g + .28, DARKWOOD); slab(X, Z, uz, ux, .03, .035, g, g + .28, DARKWOOD) }
     }
     run([x0, z + GATE_S * SCALE], [x0, z1]); run([x0, z1], [x1, z1]); run([x1, z1], [x1, z0]); run([x1, z0], [x0, z0]); run([x0, z0], [x0, z - GATE_N * SCALE])
   }
@@ -241,20 +251,20 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   const hinged = (net, t) => t.kind === 'case' && !!keyOf(net, t) && net.tracks.some((q) => q.kind === 'case' && q.yes && !q.lost && q.node === t.node)
   for (const net of all) for (const t of net.tracks) {
     if (t.lost) continue
-    const line = rounded(cutTo(t.pts, t.shared ? (t.shared - 1) * .5 : Infinity), .5).map(([x, z]) => net.at(x, z)), tone = TIE[t.kind] || TIE.main
+    const line = bent(net, rounded(cutTo(t.pts, t.shared ? (t.shared - 1) * .5 : Infinity), .5)).map(([x, z]) => [...net.at(x, z), LEVEL + net.y(z)]), tone = TIE[t.kind] || TIE.main
     // Where the points can be set the first piece is not laid: the tongue lies there.
     const open = hinged(net, t) ? TONGUE * SCALE : 0
     let run = 0, tie = 0, arrow = 1.2
     for (let i = 1; i < line.length; i++) {
-      const [ax, az] = line[i - 1], [bx, bz] = line[i], l = Math.hypot(bx - ax, bz - az)
+      const [ax, az, ay] = line[i - 1], [bx, bz, by] = line[i], l = Math.hypot(bx - ax, bz - az), hang = (by - ay) / l
       if (l < 1e-4) continue
       const ux = (bx - ax) / l, uz = (bz - az) / l, nx = -uz, nz = ux
-      const strip = (a, b, off, wide, y, tone) => { const p = (k, s) => [ax + ux * k + nx * (off + s * wide), LEVEL + y, az + uz * k + nz * (off + s * wide)]; face([p(a, -1), p(a, 1), p(b, 1), p(b, -1)], tone) }
+      const strip = (a, b, off, wide, y, tone) => { const p = (k, s) => [ax + ux * k + nx * (off + s * wide), ay + hang * k + y, az + uz * k + nz * (off + s * wide)]; face([p(a, -1), p(a, 1), p(b, 1), p(b, -1)], tone) }
       // The heap of gravel: flat under the sleepers, sloping to the ground at both sides.
-      { const k = H.at.length / 3, up = LEVEL + Y - .004; for (const [x, z] of [[ax, az], [bx, bz]]) for (const [o, y, n] of [[-.36, .597, -.8], [-.25, up, -.3], [.25, up, .3], [.36, .597, .8]]) { H.at.push(x + nx * o, y, z + nz * o); H.no.push(nx * n, 1, nz * n) } for (const q of [0, 1, 2]) H.ix.push(k + q, k + q + 1, k + q + 4, k + q + 1, k + q + 5, k + q + 4) }
-      for (const e of [-.16, .16]) { const f = Math.max(0, open - run); if (f >= l) continue; strip(f, l, e, .022, Y + .03, [.75, .78, .8]); const o = e + .022, fx = ax + ux * f, fz = az + uz * f; face([[fx + nx * o, LEVEL + Y + .03, fz + nz * o], [fx + nx * o, LEVEL + Y, fz + nz * o], [bx + nx * o, LEVEL + Y, bz + nz * o], [bx + nx * o, LEVEL + Y + .03, bz + nz * o]], [.35, .36, .38], [nx, 0, nz]) }
+      { const k = H.at.length / 3, up = Y - .004; for (const [x, z, h] of [[ax, az, ay], [bx, bz, by]]) for (const [o, y, n] of [[-.36, -.028, -.8], [-.25, up, -.3], [.25, up, .3], [.36, -.028, .8]]) { H.at.push(x + nx * o, h + y, z + nz * o); H.no.push(nx * n - ux * hang, 1, nz * n - uz * hang) } for (const q of [0, 1, 2]) H.ix.push(k + q, k + q + 1, k + q + 4, k + q + 1, k + q + 5, k + q + 4) }
+      for (const e of [-.16, .16]) { const f = Math.max(0, open - run); if (f >= l) continue; strip(f, l, e, .022, Y + .03, [.75, .78, .8]); const o = e + .022, fx = ax + ux * f, fz = az + uz * f, fy = ay + hang * f + Y; face([[fx + nx * o, fy + .03, fz + nz * o], [fx + nx * o, fy, fz + nz * o], [bx + nx * o, by + Y, bz + nz * o], [bx + nx * o, by + Y + .03, bz + nz * o]], [.35, .36, .38], [nx, 0, nz]) }
       for (; tie < run + l; tie += .25) strip(tie - run - .04, tie - run + .04, 0, .22, Y + .012, tone)
-      for (; arrow < run + l; arrow += 2.6) { const k = arrow - run, p = (a, s) => [ax + ux * (k + a) + nx * s, LEVEL + Y + .034, az + uz * (k + a) + nz * s]; for (const e of [-1, 1]) { const q = [p(.1, 0), p(.02, 0), p(-.08, e * .12), p(0, e * .12)]; face(e > 0 ? q : q.reverse(), [.95, .93, .85]) } }
+      for (; arrow < run + l; arrow += 2.6) { const k = arrow - run, p = (a, s) => [ax + ux * (k + a) + nx * s, ay + hang * (k + a) + Y + .034, az + uz * (k + a) + nz * s]; for (const e of [-1, 1]) { const q = [p(.1, 0), p(.02, 0), p(-.08, e * .12), p(0, e * .12)]; face(e > 0 ? q : q.reverse(), [.95, .93, .85]) } }
       run += l
     }
   }
@@ -267,7 +277,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
     const PART = 8, EACH = PART * 2 + 6, parts = new THREE.InstancedMesh(cube(THREE), new THREE.MeshStandardMaterial({ roughness: .45 }), chains.size * EACH), M = new M4(), X = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3(), C = new THREE.Color()
     parts.frustumCulled = false; parts.userData.casts = true; group.add(parts)
     // A straight piece between two places on the plain, in the frame of the function.
-    const piece = (i, net, a, b, y, wide, high) => { const [ax, az] = net.at(...a), [bx, bz] = net.at(...b), l = Math.hypot(bx - ax, bz - az) || 1e-4; X.set(bx - ax, 0, bz - az); W.set(-(bz - az) / l * wide * SCALE, 0, (bx - ax) / l * wide * SCALE); U.set(0, high * SCALE, 0); M.makeBasis(X, U, W).setPosition((ax + bx) / 2, LEVEL + y * SCALE, (az + bz) / 2); parts.setMatrixAt(i, M) }
+    const piece = (i, net, a, b, y, wide, high) => { const [ax, az] = net.at(...a), [bx, bz] = net.at(...b), l = Math.hypot(bx - ax, bz - az) || 1e-4; X.set(bx - ax, 0, bz - az); W.set(-(bz - az) / l * wide * SCALE, 0, (bx - ax) / l * wide * SCALE); U.set(0, high * SCALE, 0); M.makeBasis(X, U, W).setPosition((ax + bx) / 2, LEVEL + net.y((a[1] + b[1]) / 2) + y * SCALE, (az + bz) / 2); parts.setMatrixAt(i, M) }
     let nth = 0
     for (const [s, t] of chains) {
       const from = nth++ * EACH, [x0, z0] = t.pts[0], bent = along(rounded(t.pts, .5), TONGUE, PART)
@@ -318,17 +328,17 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   const posts = [], beds = []
   for (const net of all) {
     for (const t of net.tracks) if (t.kind === 'case') { const [x, z] = t.pts[0]; if (t.yes) sign(net, x - 1, .35, z + 1.15, .8, 'yes', 'yes', .5); else sign(net, x + 1.5, .35, z - .95, .8, 'no', 'no', .5) }
-    for (const y of net.yards) y.lists.forEach((name, i) => { const mid = net.at(y.x + (y.dir ?? 1) * y.w / 2, y.z + i * y.step); beds.push(new M4().makeTranslation(mid[0], LEVEL, mid[1]).scale(new THREE.Vector3(Math.max(y.w, 3.4) * SCALE, SCALE, 1.1 * .56 * SCALE))); sign(net, y.x - .1, .14, y.z + i * y.step, 1.1, name, 'name', 1.25) })
+    for (const y of net.yards) y.lists.forEach((name, i) => { const mid = net.at(y.x + (y.dir ?? 1) * y.w / 2, y.z + i * y.step); beds.push(new M4().makeTranslation(mid[0], LEVEL + net.y(y.z + i * y.step), mid[1]).scale(new THREE.Vector3(Math.max(y.w, 3.4) * SCALE, SCALE, 1.1 * .56 * SCALE))); sign(net, y.x - .1, .14, y.z + i * y.step, 1.1, name, 'name', 1.25) })
     { const [X, Z] = net.at(FENCE - AWAY, net.gate[1] + MID), w = 1.2 * SCALE, h = w / 2, c = Math.cos(TURN), s = Math.sin(TURN), o = .1 * SCALE
-      signs.put([X - s * o, LEVEL + 4.42 * SCALE, Z + c * o], [w * c, 0, w * s], [0, h, 0], text.cell(net.name, 'word')); posts.push([net, FENCE, net.gate[1]]) }
+      signs.put([X - s * o, LEVEL + net.y(net.gate[1]) + 4.42 * SCALE, Z + c * o], [w * c, 0, w * s], [0, h, 0], text.cell(net.name, 'word')); posts.push([net, FENCE, net.gate[1]]) }
   }
-  many(garden, posts.map(([net, x, z]) => { const [X, Z] = net.at(x, z); return new M4().makeTranslation(X, LEVEL, Z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }))
+  many(garden, posts.map(([net, x, z]) => { const [X, Z] = net.at(x, z); return new M4().makeTranslation(X, LEVEL + net.y(z), Z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }))
   // The small screen beside the gate: how many of the checks in here are passed.
   // High enough that the first sign on the track stands below its lines.
   const HIGH = 1.95
-  const told = all.filter((net) => rows?.get(net.name)?.length).map((net) => ({ name: net.name, rows: rows.get(net.name), x: net.at(-1.1, 0)[0], z: outline(net).z0 + .12 * SCALE }))
-  many((s) => { for (const x of [-1.1, 1.1]) s.box(x, (HIGH - .8) / 2, 0, .16, HIGH - .8, .16, WOOD); s.box(0, HIGH, 0, 2.7, 1.74, .16, DARK).box(0, HIGH + .93, .08, 2.86, .12, .4, WOOD) }, told.map((m) => new M4().makeTranslation(m.x, LEVEL, m.z).scale(new THREE.Vector3(SCALE, SCALE, SCALE))))
-  const screens = monitors(THREE, told.map((m) => ({ ...m, y: LEVEL + HIGH * SCALE, z: m.z + .09 * SCALE, w: 2.52 * SCALE, h: 1.575 * SCALE })), small); group.add(screens.mesh)
+  const told = all.filter((net) => rows?.get(net.name)?.length).map((net) => ({ name: net.name, rows: rows.get(net.name), x: net.at(-1.1, 0)[0], z: outline(net).z0 + .12 * SCALE, up: net.y(0) }))
+  many((s) => { for (const x of [-1.1, 1.1]) s.box(x, (HIGH - .8) / 2, 0, .16, HIGH - .8, .16, WOOD); s.box(0, HIGH, 0, 2.7, 1.74, .16, DARK).box(0, HIGH + .93, .08, 2.86, .12, .4, WOOD) }, told.map((m) => new M4().makeTranslation(m.x, LEVEL + m.up, m.z).scale(new THREE.Vector3(SCALE, SCALE, SCALE))))
+  const screens = monitors(THREE, told.map((m) => ({ ...m, y: LEVEL + m.up + HIGH * SCALE, z: m.z + .09 * SCALE, w: 2.52 * SCALE, h: 1.575 * SCALE })), small); group.add(screens.mesh)
   // Each list has a bed of its own to lie on.
   many((s) => { s.box(0, .02, 0, 1, .04, 1, WOOD).box(0, .05, 0, .985, .03, .86, STONE) }, beds)
   const written_ = signs.done()
@@ -347,7 +357,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
 
   /** Which machine lies under a point of the plain. */
   const find = (x, z) => {
-    for (const net of all) { const a = (x - net.ox) / SCALE, b = (z - net.oz) / SCALE; for (const s of net.slots) if (Math.abs(a - s.x) < s.w / 2 + .1 && b > s.z - 1.6 && b < s.z + .9) return s }
+    for (const net of all) { const [a, b] = net.in(x, z); for (const s of net.slots) if (Math.abs(a - s.x) < s.w / 2 + .1 && b > s.z - 1.6 && b < s.z + .9) return s }
     return null
   }
   return { group, grow, screens, slots, by, movers, racked, unrack, throw_, rollers, cars, cranes: lift, aim, lamp, text, live, moving, signs, sign, find, base, at, proved, open, refused, nets, written: written_, contract: (s) => s.contract }

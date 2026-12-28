@@ -242,6 +242,7 @@ impl EmitState {
 							unsafe_depth: 0,
 							checks: [],
 							postfix_at: -1,
+							warned: [],
 						},
 						if copied_out { how + 64 } else { how },
 						false,
@@ -799,6 +800,20 @@ impl EmitState {
 			out.push(")")
 			return
 		}
+		// **An arm's own value beside places that are lent** (ADR-views-v5 D5,
+		// #5761) is a temporary as long-lived as what the choice is bound to.
+		if self.facts.moved_reads.contains(key) {
+			out.push("&{ ")
+			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(" }")
+			return
+		}
+		if self.facts.lent_texts.contains(key) {
+			out.push("::core::convert::AsRef::<str>::as_ref(")
+			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
 		// **A `T?` place handed back into a `ref T?`** (#1486).
 		if self.facts.lent_option_results.contains(node_key(node)) {
@@ -816,6 +831,17 @@ impl EmitState {
 		flow: EmitFlow,
 	) -> bool {
 		return flow.breaks_to >= 0 && self.emit_call_fails(world, node)
+	}
+
+	/// **Whether the call `node` is written as its `Result`**, with no `?`: a
+	/// `catch` guards it (#5002), so what is read at the call is read inside.
+	fn emit_expr_stays_a_result(
+		ref self,
+		world: ref EmitWorld,
+		node: ref Expr,
+		flow: EmitFlow,
+	) -> bool {
+		return (flow.caught || flow.breaks_to >= 0) && self.emit_call_fails(world, node)
 	}
 
 	/// The end of a call that leaves to the labelled block the `catch` opened
@@ -857,7 +883,10 @@ impl EmitState {
 						out.push("&")
 					}
 					let copied = self.facts.copied_method_results.contains(at)
-					if copied {
+					let inside = copied
+						&& flow.breaks_to < 0
+						&& self.emit_expr_stays_a_result(world, node, flow)
+					if copied && !inside {
 						out.push("::core::clone::Clone::clone(")
 					}
 					let outer = out.postfix_at
@@ -880,7 +909,9 @@ impl EmitState {
 					)
 					walk.calling = outer_call
 					out.postfix_at = outer
-					if copied {
+					if inside {
+						out.push(".map(::core::clone::Clone::clone)")
+					} else if copied {
 						out.push(")")
 					}
 					if self.facts.never_values.contains(at) {
@@ -913,6 +944,16 @@ impl EmitState {
 		if self.facts.lent_reads.contains(at) && !self.emit_stmt_a_kept_name(world, walk, node) {
 			out.push("&")
 		}
+		if self.facts.lent_heads.contains(at) {
+			out.push("&*")
+		}
+		// A `let mut` over a choice of places changes the one it comes to
+		// (ADR-views-v5 D18, #5761).
+		let changed = self.facts.mut_arm_reads.contains(at)
+		if changed {
+			out.push("&mut ")
+		}
+		let flow = if changed { flow.place() } else { flow }
 		let outer = out.postfix_at
 		out.postfix_at = match node {
 			Expr::Field { .. } => out.buf.bytes.len(),
@@ -1238,7 +1279,7 @@ impl EmitState {
 				let qualified = unaliased_in(world.aliases, path.join("::"))
 				let constructor = f"{qualified}::new"
 				if self.own_contracts.functions.contains_key(constructor) {
-					out.push(constructor)
+					out.push(self.seeded_maker(walk, qualified, "new", constructor))
 					return
 				}
 				if path.len() == 2 && world.library.functions.contains_key(constructor) {
@@ -1253,7 +1294,13 @@ impl EmitState {
 					out.push(f"{module}::{made}")
 					return
 				}
-				out.push(self.path(world, walk.trusting, walk.unpinned, path))
+				let made = self.path(world, walk.trusting, walk.unpinned, path)
+				let last = path.len() - 1
+				if last > 0 {
+					out.push(self.seeded_maker(walk, path[last - 1], path[last], made))
+				} else {
+					out.push(made)
+				}
 			},
 			// **A block over a grammar of this program is the value its entry
 			// computed while the program was built** (#518), recorded under
@@ -1386,14 +1433,17 @@ impl EmitState {
 				// D4): `.absurd()` turns the `nikaia_std::Never` it hands back
 				// into Rust's `!`.
 				let never = self.facts.never_values.contains(node_key(node))
-				if copied {
+				let inside = copied && self.emit_expr_stays_a_result(world, node, flow)
+				if copied && !inside {
 					out.push("::core::clone::Clone::clone(")
 				}
 				let outer_call = walk.calling
 				walk.calling = at
 				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
 				walk.calling = outer_call
-				if copied {
+				if inside {
+					out.push(".map(::core::clone::Clone::clone)")
+				} else if copied {
 					out.push(")")
 				}
 				if never {
@@ -2260,7 +2310,8 @@ impl EmitState {
 			if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
 				return
 			}
-			out.push(self.path(world, walk.trusting, walk.unpinned, [text.clone(), "new"]))
+			let made = self.path(world, walk.trusting, walk.unpinned, [text.clone(), "new"])
+			out.push(self.seeded_maker(walk, text, "new", made))
 			return
 		}
 		if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {

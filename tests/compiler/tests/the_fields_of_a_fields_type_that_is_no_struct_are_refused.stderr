@@ -23,6 +23,7 @@ error[NK1180]: A field's `.ty` has no `::fields`.
     |      ^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.
-    = note: This happened while going through `T::fields` for `Out`, at the field `x`.
+    = note: This happened while going through `T::fields` for `Out`, at the field `one`.
+    = note: The loop inside it was going through the fields of `Out`, at the field `x`.
     = help: Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.
 3 type errors

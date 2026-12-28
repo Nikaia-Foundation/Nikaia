@@ -1,0 +1,87 @@
+// What a tuple on the left of `=` may not be (ADR-tuple-assignment-v1 D1 to
+// D4), and what may stand on the left of `=` at all.
+struct Point {
+	x: i64,
+}
+
+fn two() -> (i64, i64) {
+	return (1, 2)
+}
+
+fn not_mut() -> i64 {
+	let mut a = 0
+	let b = 0
+	(a, b) = two()
+	return a + b
+}
+
+fn another_width() -> i64 {
+	let mut a = 0
+	let mut b = 0
+	(a, b) = (1, 2, 3)
+	((a, b), _) = (5, 6)
+	(a, b) = 5
+	return a + b
+}
+
+fn a_number_taken_apart() -> i64 {
+	let (a, b) = 5
+	return a + b
+}
+
+fn another_type() -> i64 {
+	let mut a = 0
+	let mut b = 0
+	(a, b) = (1, "two")
+	return a + b
+}
+
+fn compound() -> i64 {
+	let mut a = 1
+	let mut b = 2
+	(a, b) += (1, 2)
+	(a, b) <<= (1, 2)
+	let mut t = (1, 2)
+	t += (1, 2)
+	t *= 2
+	return a + b + t.0
+}
+
+fn computed() -> i64 {
+	let t = (1, 2)
+	let sum = t + t
+	let less = -t
+	return t.0
+}
+
+fn no_place() -> i64 {
+	let mut a = 1
+	3 = a
+	two() = 5
+	two() += 5
+	(a + 1) = 5
+	(a, 3) = two()
+	((a, two()), _) = (two(), 5)
+	return a
+}
+
+fn no_place_behind_an_option() -> i64 {
+	let mut p: Point? = Point { x: 1 }
+	p?.x = 5
+	return p?.x ?? 0
+}
+
+// The parts have no name a finding could show.
+fn taken_apart() -> i64 {
+	let mut xs = [0]
+	let mut n = 0
+	let t = (5, [1])
+	(n, xs) = t
+	return n + xs.len() + t.1.len()
+}
+
+fn main() throws {
+	println(not_mut() + another_width() + a_number_taken_apart() + another_type())
+	println(compound() + computed() + no_place() + no_place_behind_an_option())
+	println(taken_apart())
+}

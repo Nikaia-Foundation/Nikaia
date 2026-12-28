@@ -201,7 +201,9 @@ fn check_program_program[H: CheckHost](
 				// method answers the trait's `&self`.
 				let inherent = trait_name == null && target.generics.is_empty()
 				let head = impl_head_bounds(generics, bounds)
+				state.inside_a_trait_s_impl = trait_name != null
 				check_program_impl(state, world, host, generics, target, methods, head, inherent)
+				state.inside_a_trait_s_impl = false
 				state.inside_a_drop = false
 			},
 			Item::Test { body, .. } => {
@@ -515,6 +517,15 @@ fn check_program_walk_copy[H: CheckHost](
 	}
 }
 
+/// The note that says at which field the loop inside a turn stands.
+fn check_program_inner_note(place: ref CheckUnrolling) -> String {
+	if check_fn_is_key(place.on) || check_functions_is_params(place.on) {
+		let function = place.on.replace("()", "")
+		return f"The loop inside it was going through the parameters of `{function}`, at the parameter `{place.field.name}`."
+	}
+	return f"The loop inside it was going through the fields of `{place.on}`, at the field `{place.field.name}`."
+}
+
 /// One function's body, once per field of each type it is unrolled over.
 fn check_program_turns[H: CheckHost](
 	mut state: CheckState,
@@ -571,15 +582,57 @@ fn check_program_turns[H: CheckHost](
 			turns.extend(check_fn_result_turns(state, world.words, item, walker, one_type))
 		}
 	}
+	// **An inner loop is walked at each field of its own type** (ADR-304 D8):
+	// the walk of a turn finds it, and each of its fields is one more walk of
+	// that turn, `places` saying where it stands.
+	let mut waiting: Vec[(CheckUnrolling, Vec[(i64, CheckUnrolling)])] = []
 	for turn in turns {
+		waiting.push((turn.clone(), []))
+	}
+	waiting.reverse()
+	while waiting.len() > 0 {
+		let (turn, places) = waiting.pop() ?? break
 		let (walker, one_type) = (turn.walks.clone(), turn.on.clone())
 		let field = turn.field.clone()
 		let inner: String = turn.inner?.name?.clone() ?? ""
 		let before = state.findings.len()
 		let outer: CheckUnrolling? = state.flow.unrolling?.clone()
 		state.flow.unrolling = turn.clone()
+		for (at, place) in places {
+			state.flow.inner_at.insert(at, place.clone())
+		}
 		check_program_walk_copy(state, world, host, home, item, span)
 		state.flow.unrolling = outer
+		state.flow.inner_at.clear()
+		let mut found = state.flow.inner_found.clone()
+		state.flow.inner_found.clear()
+		found.reverse()
+		// Those this walk's last place holds; the walk before asked for the
+		// others.
+		let last = places.last()?.0 ?? -1
+		let mut asked: collections::BTreeSet[i64] = collections::BTreeSet()
+		for inner_loop in found {
+			if inner_loop.within != last || !asked.insert(inner_loop.at) {
+				continue
+			}
+			let mut each = inner_loop.fields.clone()
+			each.reverse()
+			for one in each {
+				let mut further = places.clone()
+				further.push((
+					inner_loop.at,
+					CheckUnrolling {
+						walks: if check_functions_is_params(inner_loop.on) { "$params" } else {
+							"$inner"
+						},
+						on: inner_loop.on.clone(),
+						field: one.clone(),
+						inner: null,
+					},
+				))
+				waiting.push((turn.clone(), further))
+			}
+		}
 		// **What the generic walk already said is not said again.** The same
 		// body was walked once with nothing known, and a message from that
 		// walk is about the **function**, so repeating it once per field would
@@ -614,6 +667,9 @@ fn check_program_turns[H: CheckHost](
 			let mut found = state.findings[next].clone()
 			if !already.contains((found.code.clone(), found.span.start)) {
 				found.notes.push(said.clone())
+				for (_, place) in places {
+					found.notes.push(check_program_inner_note(place))
+				}
 				fresh.push(found)
 			}
 			next += 1
