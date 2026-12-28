@@ -88,10 +88,17 @@ fn main() throws {
 }
 "
 
-comptime LIBRARY = "pub fn each(xs: ref Vec[i64], act: fn(i64) -> i64 sync) -> i64 {
+comptime LIBRARY = "struct Held { run: fn(i64) -> i64 sync }
+
+pub fn each(xs: ref Vec[i64], act: fn(i64) -> i64 sync) -> i64 {
 	let mut last = 0
 	for x in xs { last = act(x) }
 	return last
+}
+
+pub fn holds(n: i64, act: fn(i64) -> i64 sync) -> i64 {
+	let held = Held { run: act }
+	return held.run(n)
 }
 
 pub fn alone(n: i64) -> i64 {
@@ -107,8 +114,9 @@ fn main() throws {
 	for line in out.stdout.lines() {
 		println(line)
 	}
-	// A package without `main`: what it publishes others may hand code to,
-	// so a cycle may run through the parameter.
+	// A package without `main`: others may hand code to what it publishes.
+	// Where that is only called, a cycle it closes is one of the caller's, in
+	// its own package; where it is kept in a field, one may run through here.
 	fs::write("library.nika", tmp, LIBRARY)
 	let open = process::command(toolchain(), ["check", "--stack", "library.nika"]).dir(dir).run()
 	for line in open.stdout.lines() {

@@ -3203,6 +3203,17 @@ mod recursion_lowered {
 pub use recursion_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_code_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_code.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_code_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_depth_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4599,6 +4610,7 @@ pub mod recursion {
     #[allow(unused_imports)]
     pub use super::{RecSite, RecOpaque, RecFunction, RecLoop, RecGraph, recursion_graph, recursion_asked, recursion_terminates_report};
 }
+pub mod recursion_code {}
 pub mod recursion_depth {
     #[allow(unused_imports)]
     pub use super::{recursion_reaches};

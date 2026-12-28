@@ -1,0 +1,45 @@
+// A key made in a loop is looked up with `m.remove(key)` and then given to
+// `m.insert(key, …)` (#5919): the value taken out is from the map alone, so the
+// map holds no view of the key and the text is not kept for the whole function
+// (it was, and Rust refused the `insert` with NK1343).
+use std::collections
+
+struct Call { to: String, names: Vec[String], given: Vec[i64] }
+
+fn joined(calls: ref Vec[Call]) -> i64 {
+	let mut edges: collections::BTreeMap[String, collections::BTreeSet[i64]] = collections::BTreeMap()
+	edges.insert("a::x", collections::BTreeSet())
+	for call in calls {
+		for (name, given) in call.names.iter().zip(call.given.iter()) {
+			let place = f"{call.to}::{name}"
+			if !edges.contains_key(place) {
+				continue
+			}
+			let mut to: collections::BTreeSet[i64] = edges.remove(place) ?? collections::BTreeSet()
+			to.insert(given)
+			edges.insert(place, to)
+		}
+	}
+	let mut n = 0
+	for (_, to) in edges {
+		n += to.len()
+	}
+	return n
+}
+
+fn moved(names: ref Vec[String]) -> String {
+	let mut at: collections::HashMap[String, Vec[String]] = collections::HashMap()
+	for name in names {
+		let key = f"{name}!"
+		let mut held: Vec[String] = at.remove(key) ?? []
+		held.push(f"{name}{held.len()}")
+		at.insert(key, held)
+	}
+	let held = at["a!"] ?? return "none"
+	return held.join(" ")
+}
+
+fn main() throws {
+	println(joined([Call { to: "a", names: ["x", "y", "x"], given: [1, 2, 3] }]))
+	println(moved(["a", "b", "a"]))
+}

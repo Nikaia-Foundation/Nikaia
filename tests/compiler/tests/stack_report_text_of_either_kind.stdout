@@ -1,0 +1,6 @@
+main.nika:2: A `maybe`: not recursive
+main.nika:8: A `short`: not recursive
+main.nika:17: A `both`: not recursive
+stack: A 3 B 0 C 0 D 0 E 0 of 3 functions
+stack: of E, 0 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

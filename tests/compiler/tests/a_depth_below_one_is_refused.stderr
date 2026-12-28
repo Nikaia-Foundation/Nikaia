@@ -1,0 +1,32 @@
+error[NK1400]: `depth: 8 - 8` lets the input nest 0 levels deep, and a depth is at least 1.
+   --> tests/a_depth_below_one_is_refused.nika:15:2
+    |
+ 15 | 	println(Nest::top("(x)"; depth: 8 - 8))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text nested deeper than its `depth:` is a parse error, so below 1 every input that nests at all would be one.
+    = help: Give a depth of at least 1, `Nest::top(input; depth: 500)`, or leave the option out.
+error[NK1400]: `depth: -1` lets the input nest -1 levels deep, and a depth is at least 1.
+   --> tests/a_depth_below_one_is_refused.nika:16:2
+    |
+ 16 | 	for v in Nest::items("(x);"; depth: -1) {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text nested deeper than its `depth:` is a parse error, so below 1 every input that nests at all would be one.
+    = help: Give a depth of at least 1, `Nest::items(input; depth: 500)`, or leave the option out.
+error[NK1102]: The option `depth` is `String`, but `Nest::top` takes `i64`.
+   --> tests/a_depth_below_one_is_refused.nika:19:2
+    |
+ 19 | 	println(Nest::top("(x)"; depth: "deep"))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1411]: The compiler can't limit how deep the input of `Nest::top` nests yet.
+   --> tests/a_depth_below_one_is_refused.nika:19:2
+    |
+ 19 | 	println(Nest::top("(x)"; depth: "deep"))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `depth:` makes text nested deeper than it a parse error (ADR-recursion-depth-v1 D7), and the grammar's parser does not count its levels yet.
+    = help: Leave `depth:` out here, and check how deep the text nests before the parse.
+4 type errors
