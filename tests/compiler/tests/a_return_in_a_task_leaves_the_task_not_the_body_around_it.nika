@@ -1,0 +1,21 @@
+fn main() throws {
+	let handle = Shared(7)
+	for n in 0..<3 {
+		let r = async(detached) fn {
+			if n == 1 {
+				return f"one {n}"
+			}
+			return f"{handle} {n}"
+		}
+		println(r.join())
+	}
+	let a = async(detached) fn { return f"a {handle}" }
+	let b = async(detached) fn { return f"b {handle}" }
+	println(f"{a.join()} {b.join()}")
+	let c = async(detached) fn {
+		let twice = [1, 2].iter().map(fn(x) { return x * 2 }).sum()
+		return f"c {handle} {twice}"
+	}
+	println(c.join())
+	println(f"{handle}")
+}

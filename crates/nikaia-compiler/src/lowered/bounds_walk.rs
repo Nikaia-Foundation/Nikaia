@@ -9484,7 +9484,7 @@ pub(crate) fn bounding_steps_call(each: &Spanned<Stmt>, func: &Expr, args: &[Exp
     }
     if grown.is_empty() { return false; }
     let changed = bounding_changed(&one, context, words);
-    for k in 0..state.names.len() as i64 { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match grown.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |g| { g.0 == k as i64 }) { __nikaia_found = true; break; } } __nikaia_found } } }) && bounding_changes_name(&changed, unsafe { nikaia_std::proven::read(&state.names, (k) as usize) }) { bad.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&state.names, (k) as usize) }).to_string())); } }
+    for k in 0..state.names.len() as i64 { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match grown.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |g| { g.0 == k as i64 }) { __nikaia_found = true; break; } } __nikaia_found } } }) && bounding_changes_name(&changed, unsafe { nikaia_std::proven::read(&state.names, (k) as usize) }) { bad.insert(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&state.names, (k) as usize) }).to_string())); } }
     for name in assigned_in_statement(&each.node, words) { bad.insert(nikaia_std::block::Text::from(name.to_string())); }
     for (k, most) in grown.iter() {
         let k = *k;let most = *most;

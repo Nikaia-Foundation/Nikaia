@@ -3337,13 +3337,13 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(path.as_deref(), || "").to_string());
         let choices = state.branch.copy_owned();
         let binding = state.binding_id(&a_root_segment(&written));
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding, at: span.start as i64, choices, index: None, ends: -1, skips: vec![] });
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding, at: span.start as i64, choices, index: None });
         state.written_at.push((written, span.start as i64, nikaia_std::index::or(binding, || -1)));
     }
     let element = state.an_element_path(world, target, false);
     if path.is_none() && element.is_some() {
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string());
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned(), index: state.an_index_read(&the_index_of_an_element(&written)), ends: -1, skips: vec![] });
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned(), index: state.an_index_read(&the_index_of_an_element(&written)) });
     }
     let shared = check_core_stmt_shared(&state, world, target);
     state.a_change_through_a_reading_pointer(world, target, span);
@@ -3665,12 +3665,21 @@ pub(crate) fn check_core_stmt_a_stream_line_kept(state: &CheckState, world: &Che
 pub(crate) fn check_core_stmt_while<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, cond: &Expr, body: &Block, span: &Span) -> Ty {
     check_pos_loop_renews(state, world, body);
     ({ let __nikaia_arg1 = state.scope.len() as i64; check_narrow_turn_begins(state, __nikaia_arg1) });
+    let depth = state.scope.len() as i64;
+    let begins = state.flow.turns.len() as i64;
+    let mut turns = CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body);
+    turns.names_from = state.next_binding.saturating_add(1);
+    turns.reads_from = state.reads_on_paths.len() as i64;
+    turns.ways_from = state.ways_out.len() as i64;
+    state.repeats.push(turns);
     let cond_ty = check_core_expr(state, world, host, cond, span);
     let at = check_span_at(world, cond, span);
     state.expect_bool(&cond_ty, &at, "A `while` loop repeats while a `bool` is `true`.");
-    let depth = state.scope.len() as i64;
-    let begins = state.flow.turns.len() as i64;
-    state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body));
+    if !a_true_literal(cond) {
+        state.may_be_passed_by();
+        state.a_turn_event(CheckTurn::Break(span.start as i64));
+        state.flow.passed_by.pop();
+    }
     let proved = check_narrow_proved_here(state, world, cond, true);
     state.scope.push(proved);
     state.flow.loops += 1;
@@ -3679,7 +3688,7 @@ pub(crate) fn check_core_stmt_while<H: CheckHost>(state: &mut CheckState, world:
     state.flow.loops -= 1;
     state.scope.pop();
     check_narrow_turn_ends(state);
-    state.a_loop_ends(world);
+    state.a_loop_ends(world, a_true_literal(cond));
     state.repeats.pop();
     if a_true_literal(cond) { state.a_turn_event(CheckTurn::Endless(span.start as i64, begins)); }
     check_core_stmt_unit()
@@ -4602,7 +4611,12 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     for local in frame.iter() { state.nameable(&local.name, span, "a `for` binding"); }
     let depth = state.scope.len() as i64;
     let begins = state.flow.turns.len() as i64;
-    state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body));
+    let mut turns = CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body);
+    turns.names_from = state.next_binding.saturating_add(1);
+    for local in frame.iter() { if local.id < turns.names_from { turns.names_from = local.id; } }
+    turns.reads_from = state.reads_on_paths.len() as i64;
+    turns.ways_from = state.ways_out.len() as i64;
+    state.repeats.push(turns);
     check_narrow_turn_begins(state, depth);
     check_pos_loop_renews(state, world, body);
     state.scope.push(frame);
@@ -4654,7 +4668,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
         state.scope.pop();
     }
     check_narrow_turn_ends(state);
-    state.a_loop_ends(world);
+    state.a_loop_ends(world, false);
     state.repeats.pop();
     check_core_stmt_unit()
 }
@@ -4833,11 +4847,9 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Assign { target, op, value, .. } => {
             let changes_from = state.flow.changes_bound.len() as i64;
             let gave = state.gives.len() as i64;
-            let ways_from = state.ways_out.len() as i64;
             let assigned = check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span);
-            if op.is_none() { state.an_assignment_ends(gave, ways_from, span); }
             state.lanes_assigned(world, target, (op).as_ref(), value, changes_from);
-            state.an_assignment_made(world, target, op.is_none(), gave);
+            state.an_assignment_made(world, target, gave);
             assigned
         },
         Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
@@ -8541,7 +8553,7 @@ pub(crate) fn check_core_regions_of(state: &mut CheckState, world: &CheckWorld<'
         let from = unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.span.start as i64;
         let to = unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.end as i64;
         let mut region: i64 = 1;
-        while region < 4 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |given| { given.0 == region && given.1 <= from && from < given.2 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { region = unsafe { nikaia_std::proven::add::<i64>(region, 1) }; }
+        while region < 4 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |given| { given.0 == region && given.1 <= from && from < given.2 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { region = unsafe { nikaia_std::proven::add::<i64>(region, 1) }; }
         if region == 4 { continue; }
         held.push((region, from, to));
         let ends = if last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) } { -1 } else { unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.start as i64 };
@@ -10135,7 +10147,7 @@ pub(crate) fn check_core_stmt_listed_texts(value: &Expr) -> Vec<(i64, i64)> {
             _ => { other.push(-1); },
         }
     }
-    out.iter().filter(|&found| { !other.contains(&found.0) }).cloned().collect::<Vec<_>>()
+    out.iter().copied().filter(|&found| { !other.contains(&found.0) }).collect::<Vec<_>>()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -654,7 +654,7 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
             None => None,
         }, || collections::BTreeSet::new().into());
         if !partners.is_empty() && !together.contains_key(nikaia_std::index::as_text(&package)) {
-            let members: Vec<(String, i64, i64)> = groups(packages).iter().filter_map(|group| {
+            let members: Vec<(String, i64, i64)> = groups(packages).iter().copied().filter_map(|group| {
                 let held = match nikaia_std::index::flat(packages.get::<usize>(nikaia_std::count::of(group.0))) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let name = nikaia_std::block::Text::from(held.to_string());
                 if name != package && !partners.contains(nikaia_std::index::as_text(&name)) { return None; }

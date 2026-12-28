@@ -433,7 +433,7 @@ pub(crate) fn bm_lists_landed_on(contract: &FnContract) -> Vec<i64> {
     if contract.lands.is_empty() { return vec![]; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let before: i64 = if signature.takes_a_receiver() { 1 } else { 0 };
-    lands_places(contract, unsafe { nikaia_std::proven::sub::<i64>(signature.params.len() as i64, before) }).iter().map(|place| { place.0 }).collect::<Vec<_>>()
+    lands_places(contract, unsafe { nikaia_std::proven::sub::<i64>(signature.params.len() as i64, before) }).iter().copied().map(|place| { place.0 }).collect::<Vec<_>>()
 }
 
 pub fn bm_key_reads(key: &str, entries: &[&FnContract]) -> String {

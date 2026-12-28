@@ -605,7 +605,7 @@ pub(crate) fn landed_reads_judged(state: &mut CheckState, world: &CheckWorld<'_,
                 state.facts.landed_reads.insert(node, one.from);
                 state.facts.landed_pushes.insert(one.from, one.place.clone());
                 state.facts.pos_views.insert((-1 as i64).wrapping_sub(one.from), vec![(nikaia_std::block::Text::from(one.name.to_string()), one.place.clone())]);
-                state.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(one.list.to_string()), at: read.at, choices: read.choices.copy_owned(), seq: read.seq, binding: one.onto, element: None, index: None, target: false });
+                state.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(one.list.to_string()), at: read.at, choices: read.choices.copy_owned(), seq: read.seq, binding: one.onto, element: None, index: None, target: false, turn: read.turn, beside: read.beside.copy_owned() });
             } else if ended.is_some() { state.flow.landed_ends.insert(index, match ended { Some(__nikaia_value) => __nikaia_value, None => continue }.clone()); }
         }
     }
@@ -936,7 +936,7 @@ pub(crate) fn landed_lent_to(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
     for i in 0..args.len() as i64 {
         if copy_run_variable(world.words, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) != one.list { continue; }
         let named = &unsafe { nikaia_std::proven::read(&signature.params, (nikaia_std::proven::add::<i64>(i, before)) as usize) }.0;
-        if !nikaia_std::list::contains(&signature.mutable, &named) && !nikaia_std::list::contains(&contract.keeps, &named) { reads = unsafe { nikaia_std::proven::add::<i64>(reads, 1) }; } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lands_places(&contract, args.len() as i64).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { pair.0 == i }) { __nikaia_found = true; break; } } __nikaia_found } } }) { grows = unsafe { nikaia_std::proven::add::<i64>(grows, 1) }; }
+        if !nikaia_std::list::contains(&signature.mutable, &named) && !nikaia_std::list::contains(&contract.keeps, &named) { reads = unsafe { nikaia_std::proven::add::<i64>(reads, 1) }; } else if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match lands_places(&contract, args.len() as i64).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |pair| { pair.0 == i }) { __nikaia_found = true; break; } } __nikaia_found } } }) { grows = unsafe { nikaia_std::proven::add::<i64>(grows, 1) }; }
     }
     (reads, grows)
 }

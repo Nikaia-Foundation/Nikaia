@@ -465,6 +465,11 @@ pub struct CheckFlow {
 	pub choice_arms: collections::BTreeMap[i64, i64],
 	/// What the body did so far that gives a value back or leaves (#5890).
 	pub turns: Vec[CheckTurnEvent],
+	/// The loops walked so far, the inner ones first (#6035).
+	pub loops_walked: Vec[CheckLoopWalked],
+	/// The takings a loop or a lambda refused, by the byte they start at and
+	/// their path: its next turn is not told of them again.
+	pub refused_again: collections::BTreeSet[(i64, String)],
 	/// **The code around the walk that a run may pass by and that is no arm**
 	/// of an `if` or a `match` (#5890), as `CheckState.branch`: the fallback
 	/// of a `??`, both halves of a `catch`, and a `for`'s body and handler.
@@ -472,10 +477,13 @@ pub struct CheckFlow {
 	/// Where each arm of a `match` opened, by its body: its place in `turns`,
 	/// and all it stands under.
 	pub arm_opens: collections::BTreeMap[i64, (i64, Vec[(i64, i64)])],
-	/// **The arms that take what is handed over next** (#5890), where a
-	/// `match` hands its subject over as an arm of it ends; empty where it is
-	/// taken where the walk stands.
-	pub taking_in: Vec[i64],
+	/// Where each arm that takes its subject apart takes it, by its body: as
+	/// `arm_opens` has it, once for each arm in there that does (#6035).
+	pub arm_takings: collections::BTreeMap[i64, Vec[(i64, Vec[(i64, i64)])]],
+	/// **Where what is handed over next was taken** (#5890), as `arm_opens`
+	/// has it, where a `match` hands its subject over as an arm of it ends;
+	/// empty where it is taken where the walk stands.
+	pub taking_in: Vec[(i64, Vec[(i64, i64)])],
 	/// **The `match`es over a name an enclosing arm bound** (#4875), for the
 	/// arm that has to know whether every arm in there takes the part.
 	pub part_matches: Vec[CheckPartMatch],
@@ -935,6 +943,9 @@ pub struct CheckFlow {
 	/// a new value** (#4969): each is taken out of the place, as one handed
 	/// to a keeper is.
 	pub parts_given_out: Vec[CheckTaken],
+	/// The parts an arm took out of a place, given back before every way out:
+	/// what reads the place before that is refused (#6015).
+	pub arms_parts_out: Vec[CheckPartOut],
 	/// **The parts assigned where they are** (#5075): the target's node and
 	/// the part's id. In an arm that takes the parts out they are values.
 	pub parts_assigned: Vec[(i64, i64)],
@@ -1385,7 +1396,10 @@ impl CheckFlow {
 			choice_arms: collections::BTreeMap(),
 			turns: Vec(),
 			passed_by: Vec(),
+			loops_walked: [],
+			refused_again: collections::BTreeSet(),
 			arm_opens: collections::BTreeMap(),
+			arm_takings: collections::BTreeMap(),
 			taking_in: Vec(),
 			part_matches: Vec(),
 			part_takers: Vec(),
@@ -1525,6 +1539,7 @@ impl CheckFlow {
 			in_place_parts: collections::BTreeSet(),
 			given_leaves: collections::BTreeMap(),
 			parts_given_out: [],
+			arms_parts_out: [],
 			parts_assigned: [],
 			part_within: collections::BTreeMap(),
 			part_subjects: collections::BTreeMap(),

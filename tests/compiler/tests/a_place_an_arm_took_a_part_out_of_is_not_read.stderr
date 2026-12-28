@@ -1,0 +1,23 @@
+error[NK2105]: You're using `p.s`, but `s` was taken out of `p`: it was passed to `store`, which keeps it.
+   --> tests/a_place_an_arm_took_a_part_out_of_is_not_read.nika:21:2
+    |
+ 18 | 	match p {
+    |  - `s` is taken here
+    ...
+ 21 | 	all.push(f"<{p.s}>")
+    |  ^
+    |
+    = note: The arm that binds `s` takes it out of `p`, which holds nothing of its own until `p` is given a new value.
+    = help: Assign `p` before `p.s` is read, or hand over a copy: `s.clone()`.
+error[NK2105]: You're using `p.n`, but `s` was taken out of `p`: it was passed to `store`, which keeps it.
+   --> tests/a_place_an_arm_took_a_part_out_of_is_not_read.nika:29:2
+    |
+ 26 | 	match p {
+    |  - `s` is taken here
+    ...
+ 29 | 	all.push(f"<{p.n}>")
+    |  ^
+    |
+    = note: The arm that binds `s` takes it out of `p`, which holds nothing of its own until `p` is given a new value.
+    = help: Assign `p` before `p.n` is read, or hand over a copy: `s.clone()`.
+

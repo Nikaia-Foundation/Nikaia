@@ -449,7 +449,7 @@ impl CheckState {
         self.read_seq = self.read_seq + 1;
         self.flow.read_index.insert(key, self.reads_on_paths.len() as i64);
         let binding = self.binding_view(&a_root_segment(path)).as_ref().map(|__nikaia_it| __nikaia_it.id);
-        self.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(path.to_string()), at: span.start as i64, choices: self.branch.copy_owned(), seq: self.read_seq, binding, element: None, index: None, target: false });
+        self.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(path.to_string()), at: span.start as i64, choices: self.branch.copy_owned(), seq: self.read_seq, binding, element: None, index: None, target: false, turn: self.flow.turns.len() as i64, beside: self.stands_beside() });
         if binding.is_some() && !self.flow.place_clones.is_empty() { self.a_place_clone_read(std::convert::identity(binding)); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -549,7 +549,7 @@ impl CheckState {
                     let mut read_at = reads_from;
                     while read_at < self.reads_on_paths.len() as i64 {
                         let read = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (read_at) as usize) };
-                        if nikaia_std::index::or(read.binding, || -1) == local.id && read.at > give.at && !choices_apart(&read.choices, &give.choices) { late.push(CheckTaken { path: nikaia_std::block::Text::from(read.path.to_string()), ty: local.ty.clone(), from: read.at, at: read.at, seq: read.seq, choices: read.choices.copy_owned(), until: None, to: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given] 26 + nikaia_std::block::room(__nikaia_f0), "read after `{}` was assigned", __nikaia_f0), binding: Some(local.id), copy_at: -1, node: -1, index: None }); }
+                        if nikaia_std::index::or(read.binding, || -1) == local.id && read.at > give.at && !choices_apart(&read.choices, &give.choices) { late.push(CheckTaken { path: nikaia_std::block::Text::from(read.path.to_string()), ty: local.ty.clone(), from: read.at, at: read.at, seq: read.seq, choices: read.choices.copy_owned(), until: None, to: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given] 26 + nikaia_std::block::room(__nikaia_f0), "read after `{}` was assigned", __nikaia_f0), binding: Some(local.id), copy_at: -1, node: -1, index: None, turn: read.turn, beside: read.beside.copy_owned(), opens: vec![] }); }
                         read_at = unsafe { nikaia_std::proven::add::<i64>(read_at, 1) };
                     }
                 }
@@ -588,7 +588,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, handed_from: i64, gives_from: i64, from: i64, until: Option<i64>) {
+    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, handed_from: i64, gives_from: i64, seq_from: i64, from: i64, until: Option<i64>) {
         let root = a_root_segment(path);
         let given = nikaia_std::index::or(self.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false);
         let a_view = !given && self.a_changing_view(&root);
@@ -611,6 +611,10 @@ impl CheckState {
             around = self.frame_of(&root);
         }
         if self.parts_given_back_in_place(world, path, subject_binding, &found, handed_from, gives_from, &view, around) { return; }
+        let (opens_at, opens_under) = nikaia_std::index::or(match self.flow.arm_opens.get(&(id_of(body) as i64)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || ((self.flow.turns.len() as i64).into(), self.stands_under().into()));
         let mut any = false;
         for (part, binding) in found.iter() {
             let binding = *binding;
@@ -625,7 +629,9 @@ impl CheckState {
                 at = -1;
             }
             any = true;
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, subject_binding, handed: at, given_out, until, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, lambda: self.lambda_around(), from, choices: self.branch.copy_owned(), whole: true });
+            let out = CheckPartOut { subject: nikaia_std::block::Text::from(path.to_string()), part: nikaia_std::block::Text::from(part.to_string()), binding, subject_binding, handed: at, given_out, until, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, lambda: self.lambda_around(), from, choices: self.branch.copy_owned(), whole: true, turn: opens_at, under: opens_under.copy_owned(), of_an_arm: true, seq: seq_from, end_turn: -1, end_under: vec![] };
+            self.an_arms_part_held(&out);
+            self.parts_out.push(out);
         }
         if !any { return; }
         let mut values: collections::BTreeSet<i64> = collections::BTreeSet::new();
@@ -705,7 +711,9 @@ impl CheckState {
         }
         for (taken, handed, stand_in) in takes {
             self.facts.taken_parts.insert(taken.node, nikaia_std::block::Text::from(stand_in.to_string()));
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, lambda: self.lambda_around(), from: -1, choices: vec![], whole: false });
+            let out = CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, lambda: self.lambda_around(), from: -1, choices: vec![], whole: false, turn: taken.turn, under: stands_under_all(&taken), of_an_arm: true, seq: taken.seq, end_turn: -1, end_under: vec![] };
+            self.an_arms_part_held(&out);
+            self.parts_out.push(out);
         }
         true
     }
