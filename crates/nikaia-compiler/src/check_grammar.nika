@@ -1439,6 +1439,9 @@ impl CheckState {
 			opened: -1,
 			begins: -1,
 			held: [],
+			names_from: 0,
+			reads_from: 0,
+			ways_from: 0,
 		})
 		let found = check_core_expr(self, world, host, value, span)
 		self.repeats.pop()

@@ -1815,7 +1815,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     let outer_pair_params = state.flow.open_pair_params.copy_owned();
     state.flow.open_pair_params = state.open_pair_walk_params(world, &contract, args, &pairs);
     let outer_lent = state.flow.lent_params.copy_owned();
-    state.flow.lent_params = state.lent_walk_params(world, &contract, entry, receiver, args);
+    state.flow.lent_params = state.lent_walk_params(world, &contract, entry, receiver, on, args);
     if key == "Entry::and_modify" && args.len() == 1 && expected.len() == 1 {
         let copied: Option<Ty> = check_core_call_on_copied_entry(unsafe { nikaia_std::proven::read(&expected, (0) as usize) }, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
         if copied.is_some() {
@@ -2371,8 +2371,8 @@ pub(crate) fn check_core_call_on_open_answer__fill(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, entry)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple133455| {
-        let (_, contract) = __nikaia_tuple133455;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple133485| {
+        let (_, contract) = __nikaia_tuple133485;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

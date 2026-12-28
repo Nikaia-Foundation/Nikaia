@@ -1084,7 +1084,7 @@ pub(crate) fn rules_ends(program: &Program, owner: &str, words: &winnow_grammar:
                                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                                         None => None,
                                     }, || vec![].into());
-                                    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.0 == c && p.1 == d }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+                                    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |p| { p.0 == c && p.1 == d }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                                         held.push((c, d));
                                         out.insert(key, held);
                                     }

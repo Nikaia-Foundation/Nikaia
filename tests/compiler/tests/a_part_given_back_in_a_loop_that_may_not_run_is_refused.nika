@@ -1,0 +1,52 @@
+// A loop may run no turn, and an `if` may be passed by: a value given there is
+// not given back on every path (#6016, ADR-views-v5 D23).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+fn handed(mut p: P, mut all: Vec[String], n: i64) {
+	store(p.s, all)
+	for j in 0..<n {
+		p.s = "g"
+	}
+}
+
+fn by_an_arm(mut p: P, mut all: Vec[String], n: i64) {
+	match p {
+		P { s, n } => store(s, all),
+	}
+	for j in 0..<n {
+		p = P { s: "g", n: 3 }
+	}
+}
+
+fn left_by_a_break(mut p: P, mut all: Vec[String], n: i64) {
+	for j in 0..<3 {
+		store(p.s, all)
+		if n < 5 {
+			break
+		}
+		p.s = "x"
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	handed(p, all, 0)
+	let mut of_by_an_arm = P { s: "a", n: 1 }
+	by_an_arm(of_by_an_arm, all, 0)
+	let mut of_left_by_a_break = P { s: "a", n: 1 }
+	left_by_a_break(of_left_by_a_break, all, 0)
+	println(all.join(","))
+}

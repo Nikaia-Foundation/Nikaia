@@ -1,0 +1,137 @@
+// Every path from one hand-over to the next, to a read and to the end gives the
+// part a new value, in this turn or in the next (#6035, Part I 6.5).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+// Each way out of an endless loop has given it back.
+fn endless(mut p: P, mut all: Vec[String]) {
+	store(p.s, all)
+	while true {
+		p.s = "g"
+		if p.n < 9 {
+			break
+		}
+	}
+	all.push(f"<{p.s}>")
+}
+
+// The arm gives its part back.
+fn the_arm(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		match p {
+			P { s, .. } => {
+				store(s, all)
+				s = make(k)
+			},
+		}
+	}
+}
+
+// The whole comes back after the `match`, each turn.
+fn the_whole(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		match p {
+			P { s, .. } => {
+				store(s, all)
+			},
+		}
+		p = P { s: make(k), n: 2 }
+	}
+}
+
+// Read on the way that did not hand it over, after the turn's own value.
+fn one_way_only(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		p.s = make(k)
+		if k == 1 {
+			store(p.s, all)
+			continue
+		}
+		all.push(f"<{p.s}>")
+	}
+	p.s = "z"
+}
+
+// Out over the turn's end, given back before the next turn reads it.
+fn in_the_next_turn(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		p.s = make(k)
+		all.push(f"[{p.s}]")
+		store(p.s, all)
+	}
+	p.s = "z"
+}
+
+// A loop inside gives it back before it is left.
+fn a_loop_inside(mut p: P, mut all: Vec[String]) {
+	for _ in 0..<2 {
+		for j in 0..<2 {
+			store(p.s, all)
+			p.s = make(j)
+		}
+		all.push(f"({p.s})")
+	}
+}
+
+fn hand(keep x: String, mut all: Vec[String]) -> bool {
+	all.push(x)
+	return all.len() % 4 != 0
+}
+
+// The condition hands it over each turn, the body gives it back.
+fn the_condition(mut p: P, mut all: Vec[String]) {
+	while hand(p.s, all) {
+		p.s = "t"
+	}
+	p.s = "c"
+}
+
+// The fallback of a `??` is given back by the assignment it stands in.
+fn a_fallback(mut all: Vec[String]) {
+	let mut s = make(7)
+	for k in 0..<3 {
+		let other: String? = if k == 1 { "o" } else { null }
+		s = other ?? s
+		all.push(f"/{s}/")
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	endless(p, all)
+	let mut of_the_arm = P { s: "a", n: 1 }
+	the_arm(of_the_arm, all)
+	let mut of_the_whole = P { s: "a", n: 1 }
+	the_whole(of_the_whole, all)
+	let mut of_one_way_only = P { s: "a", n: 1 }
+	one_way_only(of_one_way_only, all)
+	let mut of_in_the_next_turn = P { s: "a", n: 1 }
+	in_the_next_turn(of_in_the_next_turn, all)
+	let mut of_a_loop_inside = P { s: "a", n: 1 }
+	a_loop_inside(of_a_loop_inside, all)
+	let mut of_the_condition = P { s: "a", n: 1 }
+	let mut handed: Vec[String] = []
+	the_condition(of_the_condition, handed)
+	println(handed.join(","))
+	a_fallback(all)
+	println(all.join(","))
+	println(p.s)
+	println(of_the_arm.s)
+	println(of_the_whole.s)
+	println(of_one_way_only.s)
+	println(of_in_the_next_turn.s)
+	println(of_a_loop_inside.s)
+	println(of_the_condition.s)
+}

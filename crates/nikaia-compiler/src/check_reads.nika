@@ -884,6 +884,8 @@ impl CheckState {
 			element: null,
 			index: null,
 			target: false,
+			turn: self.flow.turns.len() as i64,
+			beside: self.stands_beside(),
 		})
 		if binding != null && self.flow.place_clones.len() > 0 {
 			self.a_place_clone_read(binding)
@@ -1054,6 +1056,9 @@ impl CheckState {
 								copy_at: -1,
 								node: -1,
 								index: null,
+								turn: read.turn,
+								beside: read.beside.clone(),
+								opens: [],
 							})
 						}
 						read_at += 1
@@ -1122,6 +1127,7 @@ impl CheckState {
 		parts: ref collections::BTreeMap[String, Ty],
 		handed_from: i64,
 		gives_from: i64,
+		seq_from: i64,
 		from: i64,
 		until: i64?,
 	) sync {
@@ -1165,6 +1171,8 @@ impl CheckState {
 		) {
 			return
 		}
+		let (opens_at, opens_under) = self.flow.arm_opens.get(id_of(body) as i64)?.clone()
+			?? (self.flow.turns.len() as i64, self.stands_under())
 		let mut any = false
 		for (part, binding) in found {
 			let mut at = handed_from
@@ -1180,7 +1188,7 @@ impl CheckState {
 				at = -1
 			}
 			any = true
-			self.parts_out.push(CheckPartOut {
+			let out = CheckPartOut {
 				subject: path.clone(),
 				part: part.clone(),
 				binding: binding,
@@ -1195,7 +1203,15 @@ impl CheckState {
 				from: from,
 				choices: self.branch.clone(),
 				whole: true,
-			})
+				turn: opens_at,
+				under: opens_under.clone(),
+				of_an_arm: true,
+				seq: seq_from,
+				end_turn: -1,
+				end_under: [],
+			}
+			self.an_arms_part_held(out)
+			self.parts_out.push(out)
 		}
 		if !any {
 			return
@@ -1328,7 +1344,7 @@ impl CheckState {
 		}
 		for (taken, handed, stand_in) in takes {
 			self.facts.taken_parts.insert(taken.node, stand_in.clone())
-			self.parts_out.push(CheckPartOut {
+			let out = CheckPartOut {
 				subject: subject.clone(),
 				part: taken.path.clone(),
 				binding: taken.binding ?? -1,
@@ -1343,7 +1359,15 @@ impl CheckState {
 				from: -1,
 				choices: [],
 				whole: false,
-			})
+				turn: taken.turn,
+				under: stands_under_all(taken),
+				of_an_arm: true,
+				seq: taken.seq,
+				end_turn: -1,
+				end_under: [],
+			}
+			self.an_arms_part_held(out)
+			self.parts_out.push(out)
 		}
 		return true
 	}

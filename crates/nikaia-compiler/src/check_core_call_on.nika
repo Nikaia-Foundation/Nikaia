@@ -284,7 +284,11 @@ fn check_core_call_on_fallback(
 
 /// **Whether a type holds nothing the program declares**, so comparing two of
 /// its values runs none of the program's code. `false` where that is not known.
-fn check_core_call_on_outside(state: ref CheckState, world: ref CheckWorld, on: ref Ty) -> bool sync {
+fn check_core_call_on_outside(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+) -> bool sync {
 	match on {
 		Ty::Named { name, args, .. } => {
 			if world.own.types.contains_key(name) || state.type_parameters.contains_key(name) {
@@ -584,7 +588,16 @@ fn check_core_call_on_undescribed[H: CheckHost](
 			else => on.clone(),
 		}
 	}
-	let compared: Ty? = check_core_call_on_compared(state, world, host, on, receiver, args, entry, span)
+	let compared: Ty? = check_core_call_on_compared(
+		state,
+		world,
+		host,
+		on,
+		receiver,
+		args,
+		entry,
+		span,
+	)
 	if compared != null {
 		return compared ?? Ty::Unknown
 	}
@@ -3043,7 +3056,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.open_pair_params = state.open_pair_walk_params(world, contract, args, pairs)
 	// **And a lambda handed a lent item is lent it** (#626).
 	let outer_lent = state.flow.lent_params.clone()
-	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, args)
+	state.flow.lent_params = state.lent_walk_params(world, contract, entry, receiver, on, args)
 	// **`and_modify` on a map of numbers hands its lambda the number** (#684):
 	// `fn(v) { v += 1 }` and `fn(v) { v = v * 2 }` change the value in the
 	// slot, which is copied in and written back.
@@ -4804,20 +4817,20 @@ fn check_core_call_on_own_kept_as_a_view(
 		if asked
 			&& (own_text
 					|| !check_core_call_on_lends_a_local(state, world, receiver, args[i])
-						&& check_core_call_on_own_value(state, world, args[i], have, want)) {
-			let said = spoken_in(
-				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
-				have,
-				want,
-			)
-			state.findings.push(check_refusal(
-				"NK1102",
-				check_span_at(world, args[i], span),
-				said,
-				[],
-				"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.",
-			))
-		}
+					&& check_core_call_on_own_value(state, world, args[i], have, want)) {
+						let said = spoken_in(
+							f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
+							have,
+							want,
+						)
+						state.findings.push(check_refusal(
+							"NK1102",
+							check_span_at(world, args[i], span),
+							said,
+							[],
+							"Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.",
+						))
+					}
 		i += 1
 	}
 }
@@ -5050,8 +5063,8 @@ fn check_core_call_on_part_outlived(
 	if whole
 		&& (!check_core_call_on_lends_a_local(state, world, receiver, part)
 				|| !check_core_call_on_made_here(state, world, part)) {
-		return
-	}
+					return
+				}
 	let made = state.binding(root) ?? return
 	let holder = state.binding(held) ?? return
 	if made.id <= holder.id

@@ -1063,7 +1063,7 @@ pub(crate) fn check_core_ops_a_mixed_chain(state: &mut CheckState, expr: &Expr) 
         }
     }
     let (_, first) = match kinds.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kinds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |each| { each.1 == first }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kinds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |each| { each.1 == first }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
     for (node, kind) in kinds.iter() {
         let node = *node;let kind = *kind;
         state.facts.jump_lefts.insert(node, kind == LEFT_MADE);

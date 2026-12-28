@@ -1,0 +1,68 @@
+// A turn of the loop reads the part, gives it a new value and hands it over:
+// the next turn would read the empty stand-in (#6013, ADR-views-v5 D23).
+
+struct P {
+	s: String,
+	n: i64,
+}
+
+fn store(keep x: String, mut all: Vec[String]) {
+	all.push(x)
+}
+
+fn make(k: i64) -> String {
+	return f"k{k}"
+}
+
+fn direct(mut p: P, mut all: Vec[String]) {
+	for k in 0..<2 {
+		all.push(f"[{p.s}]")
+		p.s = make(k)
+		store(p.s, all)
+	}
+	p.s = "z"
+}
+
+fn bound(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		if k == 1 {
+			all.push(f"<{p.s}>")
+		}
+		p.s = make(k)
+		let s = p.s
+		store(s, all)
+	}
+	p.s = "z"
+}
+
+fn in_the_condition(mut p: P, mut all: Vec[String]) {
+	let mut k = 0
+	while !p.s.is_empty() && k < 5 {
+		p.s = make(k)
+		store(p.s, all)
+		k += 1
+	}
+	p.s = "z"
+}
+
+fn a_local(mut p: P, mut all: Vec[String]) {
+	let mut s = make(p.n)
+	for k in 0..<3 {
+		all.push(f"<{s}>")
+		s = make(k)
+		store(s, all)
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	let mut p = P { s: "a", n: 1 }
+	direct(p, all)
+	let mut of_bound = P { s: "a", n: 1 }
+	bound(of_bound, all)
+	let mut of_in_the_condition = P { s: "a", n: 1 }
+	in_the_condition(of_in_the_condition, all)
+	let mut of_a_local = P { s: "a", n: 1 }
+	a_local(of_a_local, all)
+	println(all.join(","))
+}

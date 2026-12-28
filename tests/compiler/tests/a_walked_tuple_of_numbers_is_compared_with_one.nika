@@ -1,0 +1,41 @@
+// The items of a walk over tuples of numbers are the tuples themselves, as a
+// `for` binds them, so one is compared with another in a chain's lambda (#6035).
+
+use std::collections
+
+struct Q {
+	at: Vec[(i64, i64)],
+}
+
+fn beside(q: ref Q, token: (i64, i64)) -> Vec[(i64, i64)] {
+	return q.at.iter().filter(fn(one) { one != token }).collect()
+}
+
+fn main() throws {
+	let token = (1, 2)
+	let q = Q { at: [(1, 2), (3, 4), (5, 6)] }
+	for one in beside(q, token) {
+		println(f"{one.0} {one.1}")
+	}
+	println(q.at.iter().any(fn(one) { one == token }))
+	println(q.at.iter().all(fn(one) { one == token }))
+	println(q.at.iter().position(fn(one) { one == (3, 4) }) ?? -1)
+	println(q.at.iter().map(fn((a, b)) { a * b }).sum())
+	println(q.at.iter().rev().map(fn(one) { one.1 }).join(" "))
+	let fixed = [(1, 2), (3, 4)]
+	println(fixed.iter().filter(fn(one) { one != token }).count())
+	let sorted: collections::BTreeSet[(i64, i64)] = q.at.iter().collect()
+	let left: Vec[(i64, i64)] = sorted.iter().filter(fn(one) { one != token }).collect()
+	println(left.len())
+	let hashed: collections::HashSet[(i64, i64)] = q.at.iter().collect()
+	println(hashed.iter().any(fn(one) { one == token }))
+	println(q.at.len())
+	let xs = [1, 2, 3]
+	println(xs.iter().zip(xs.iter()).filter(fn((a, b)) { a + b > 2 }).count())
+	println(xs.iter().enumerate().filter(fn((i, b)) { i > 0 && b > 1 }).count())
+	println(xs.iter().map(fn(x) { (x, 1) }).filter(fn((a, _)) { a > 1 }).count())
+	let mut named: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	named.insert("a", 1)
+	named.insert("b", 2)
+	println(named.iter().filter(fn((k, v)) { k != "a" && v > 1 }).count())
+}

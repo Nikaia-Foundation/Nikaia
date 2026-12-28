@@ -1,0 +1,12 @@
+error[NK2108]: `fails` can fail, and `p.s` is out of `p` at that point.
+   --> tests/a_part_out_in_the_next_turn_leaves_by_no_failing_call.nika:36:11
+    |
+ 36 | 		let q = fails(k * 60)
+    |           ^^^^^ can fail while the part is out
+    ...
+ 38 | 		store(p.s, all)
+    |         --- taken out of `p` here
+    |
+    = note: Between taking `p.s` out of `p` and giving it back, no call that can fail may stand: the caller would be left a `p` with a part missing.
+    = help: Assign `p` (or the part) before the function is left and move the call out from between, or build the value by value with `fn f(p: T) -> T`.
+

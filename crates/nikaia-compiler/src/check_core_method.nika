@@ -1034,6 +1034,17 @@ fn check_core_method_views_of_text(on: ref Ty) -> bool {
 	}
 }
 
+/// The `iter` of a list or a set, which hands each element as it is held; a
+/// map's hands pairs made of two views.
+fn check_core_method_walks_its_elements(callee: String) -> bool {
+	return callee == "Vec::iter"
+		|| callee == "Array::iter"
+		|| callee == "BTreeSet::iter"
+		|| callee == "HashSet::iter"
+		|| callee == "collections::BTreeSet::iter"
+		|| callee == "collections::HashSet::iter"
+}
+
 /// A list whose elements are options of a view, `Vec[ref T?]`.
 fn check_core_method_holds_viewed_options(on: ref Ty) -> bool sync {
 	return match check_overflow_list_item(on) ?? Ty::Unknown {
@@ -1796,6 +1807,19 @@ fn check_core_method_called[H: CheckHost](
 		&& check_core_method_holds_viewed_options(on) {
 		state.facts.copied_walks.insert(id_of(expr) as i64)
 		state.flow.lent_walks.remove(id_of(expr) as i64)
+	}
+	// **So does a walk over tuples of copies** (ADR-294 D9.1, #6035): the
+	// lambda compares `(i64, i64)` with another, and a `collect` keeps them.
+	if check_core_method_walks_its_elements(resolved ?? "") {
+		match walked {
+			Ty::Seq { item, .. } => {
+				if state.a_tuple_of_copies(world, item) {
+					state.facts.copied_walks.insert(id_of(expr) as i64)
+					state.flow.lent_walks.remove(id_of(expr) as i64)
+				}
+			},
+			else => {},
+		}
 	}
 	// **A `collect` of tuples a walk lends copies each out** (#2601): the
 	// language below builds no list, set or map from `&(A, B)`, and the

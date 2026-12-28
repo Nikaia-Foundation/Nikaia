@@ -690,7 +690,7 @@ pub(crate) fn vc_shared(changed: &Expr, at: i64, args: &[Expr], callee: &str, me
     if found.args.is_empty() { return vc_shares_nothing(); }
     for step in vc_steps(changed) {
         let index = match vc_step_index(step) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let shared = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.elements.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { pair.1 == id_of(step) as i64 }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        let shared = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.elements.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |pair| { pair.1 == id_of(step) as i64 }) { __nikaia_found = true; break; } } __nikaia_found } } });
         if shared { for arg in args.iter() { if vc_index_moves(index, arg, ask, &mut &mut *holes_of, walk) { return vc_shares_nothing(); } } } else if vc_reads_path(index, &list, ask.names, &mut &mut *holes_of) { found.before.push(id_of(index) as i64); }
     }
     for j in found.args.iter() {
@@ -883,7 +883,7 @@ pub(crate) fn vc_shared_apart(a: &Expr, b: &Expr, list: &str, found: &VcShared, 
         let k = match vc_parting(&one, steps, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
         if k < 0 || k >= one.len() as i64 { return false; }
         let node = id_of(*unsafe { nikaia_std::proven::read(&one, (k) as usize) }) as i64;
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.elements.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { pair.0 == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.elements.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |pair| { pair.0 == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     }
     true
 }

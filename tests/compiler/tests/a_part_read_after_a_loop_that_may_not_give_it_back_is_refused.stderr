@@ -1,0 +1,40 @@
+error[NK2105]: You're using `p.s` again, but it was passed to `store`, which keeps it.
+   --> tests/a_part_read_after_a_loop_that_may_not_give_it_back_is_refused.nika:22:2
+    |
+ 18 | 	store(p.s, all)
+    |        --- `p.s` is taken here
+    ...
+ 22 | 	all.push(f"<{p.s}>")
+    |  ^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `p.s` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `p.s.clone()`.
+error[NK2105]: You're using `p.s` again, but it was passed to `store`, which keeps it.
+   --> tests/a_part_read_after_a_loop_that_may_not_give_it_back_is_refused.nika:31:2
+    |
+ 27 | 	store(p.s, all)
+    |        --- `p.s` is taken here
+    ...
+ 31 | 	all.push(f"<{p.s}>")
+    |  ^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `p.s` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `p.s.clone()`.
+error[NK2105]: You're using `s` again, but it was passed to `store`, which keeps it.
+   --> tests/a_part_read_after_a_loop_that_may_not_give_it_back_is_refused.nika:41:2
+    |
+ 37 | 	store(s, all)
+    |        - `s` is taken here
+    ...
+ 41 | 	all.push(f"<{s}>")
+    |  ^
+    |
+    = note: `s` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: `s` is given a new value, but not on every path from there to here.
+    = help: If both need it, hand over a copy: `s.clone()`.
+

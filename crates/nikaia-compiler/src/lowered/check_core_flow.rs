@@ -1625,6 +1625,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     }
     let reads_from = state.reads_on_paths.len() as i64;
     let gives_from = state.gives.len() as i64;
+    let seq_from = state.read_seq;
     state.scope.push(frame);
     state.branch.push((choice, taken));
     state.an_arm_opens(id_of(&arm.body) as i64);
@@ -1657,7 +1658,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
             Ty::Nullable(_) => on.clone(),
             _ => typed.clone(),
         };
-        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, handed_from, gives_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
+        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, handed_from, gives_from, seq_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
     }
     if outer >= 0 && !state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { state.parts_taken_through_the_outer_arm(&nikaia_std::index::or(dotted_path(world, value), || "".into()), outer, handed_from); }
     if mut_subject.is_some() || state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { check_core_flow_parts_handed_on_in_place(state, world, &arm.body, &in_place); }
@@ -1689,8 +1690,10 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     if state.facts.arm_subjects.contains_key(&read) { state.flow.part_takers.push((read, key, moved.copy_owned())); }
     let retaken = check_core_flow_retaken(state, world, arm, subject, &moved, changed_from);
     let boxed = state.facts.boxed_reads.contains(&read) && !state.facts.boxed_moves.contains(&read);
+    let opened = check_core_flow_taking_arms(&state, key, &moved);
     if boxed && !retaken { state.facts.opened_arms.insert(key, moved); }
-    state.flow.taking_in = check_core_flow_taking_arms(&state, key);
+    state.flow.arm_takings.insert(key, opened.copy_owned());
+    state.flow.taking_in = opened;
     if subject.contains('.') {
         let seq = state.read_seq;
         state.hands_over_path(world, &nikaia_std::block::Text::from(subject.to_string()), typed, seq, "taken apart by `match`", span);
@@ -1698,21 +1701,57 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     state.flow.taking_in = vec![];
 }
 
-pub(crate) fn check_core_flow_taking_arms(state: &CheckState, key: i64) -> Vec<i64> {
-    let mut out: Vec<i64> = vec![];
-    let mut pending: Vec<i64> = nikaia_std::block::List::from_array_in([key], nikaia_std::block::place::Block);
-    while !pending.is_empty() {
-        let arm = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-        if !state.facts.retaken_names.contains_key(&arm) {
-            out.push(arm);
-            continue;
-        }
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_taking_arms(state: &CheckState, key: i64, moved: &collections::BTreeSet<String>) -> Vec<(i64, Vec<(i64, i64)>)> {
+    let mut out: Vec<(i64, Vec<(i64, i64)>)> = vec![];
+    let own = match match state.flow.arm_opens.get(&key) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return out };
+    if state.facts.retaken_names.contains_key(&key) {
         for (inner, around) in state.facts.retaken_arms.iter() {
             let inner = *inner;let around = *around;
-            if around == arm && inner != arm { pending.push_in(inner, nikaia_std::block::place::Block); }
+            if around == key && inner != key {
+                out.extend(match match state.flow.arm_takings.get(&inner) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => continue });
+            }
         }
+        return out;
+    }
+    for name in moved.iter() {
+        let inside = match check_core_flow_taken_inside(&state, key, name) { Some(__nikaia_value) => __nikaia_value, None => return vec![own] };
+        for (_, under) in inside { out.push((own.0, under)); }
     }
     out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_taken_inside(state: &CheckState, key: i64, name: &str) -> Option<Vec<(i64, Vec<(i64, i64)>)>> {
+    let frame = match state.scope.last() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut part: i64 = -1;
+    for local in frame.iter() { if local.name == name { part = local.id; } }
+    let mut reads = 0;
+    for read in state.reads_on_paths.iter() { if nikaia_std::index::or(read.binding, || -1) == part { reads += 1; } }
+    if part < 0 || reads != 1 { return None; }
+    for inner in state.flow.part_matches.iter() {
+        if inner.arm != key || inner.name != name || inner.repeats != state.repeats.len() as i64 { continue; }
+        let mut out: Vec<(i64, Vec<(i64, i64)>)> = vec![];
+        for (value, body, _) in state.flow.part_takers.iter() {
+            let value = *value;let body = *body;
+            if value == inner.value {
+                out.extend(match match state.flow.arm_takings.get(&body) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None });
+            }
+        }
+        return if out.is_empty() { None } else { Some(out) };
+    }
+    None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

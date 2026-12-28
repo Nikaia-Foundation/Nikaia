@@ -3519,7 +3519,13 @@ over each turn where every path from one hand-over to the next gives it a new
 value: one given under an `if` without an `else`, past a `continue`, or in an
 inner loop that may not run is not enough. Where that is missing for a part
 taken out of a `mut` place, the turn leaves the place without it, which is
-`NK2108` (6.5) instead. A second use in the **same**
+`NK2108` (6.5) instead. **What is gone stays gone until it is given a new
+value**, over the turn's end and past the loop: a read of it, or a change of a
+part of it, that some path reaches before that is refused, also where the
+hand-over was in an earlier turn. `p.s = make(k)`, `store(p.s, all)` in this
+order each turn is allowed; with a read of `p.s` before them it is not. A
+`while`'s condition is part of each turn, and what it hands over is gone where
+the loop is left. A second use in the **same**
 statement is refused too. **A use of a name that keeps a lambda is a use of what
 the lambda borrows** (6.6): `held` may not be handed over by `let u = held`
 between `let f = fn(x: i64) { held.len() + x }` and a later `f(1)`, and the
