@@ -1,0 +1,3 @@
+Fact: Core | `nikaia run scripts/probe.nika -- --file F` refuses a path outside the working directory, so run a scratchpad probe with `target/fast/nikaia run F` from its own directory (2026-12-28, 5d7dbd032d)
+Fact: Core | A value read after its move into an earlier field of the same struct literal passes `lower-std` and fails only in `cargo build` with E0382, so compute it before the literal (2026-12-28, 5d7dbd032d)
+Fact: Core | The checker types a `Vec[String]` that only literals reach as a list of views and one with text of its own as `Vec[String]`, though a message may show both as `Vec[String]`; the text tiers have run before it (2026-12-28, e85a2ca5)

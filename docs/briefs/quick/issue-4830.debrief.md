@@ -1,0 +1,2 @@
+Fact: Self-hosting | What a declaring place asks of the arms of a choice is noted before the walk, beside `check_core_code_wanted` (`let`, assignment, `return`, tail) and `parts_a_view_keeps` (field); after the walk, arms of different types have already met as unknown (2026-12-28, 77d3040a1d).
+Fact: Probes | To check what follows a checker change before building it, replace the unsupported expression in each arm by a call of a function that returns the wanted type and run that on the old binary (2026-12-28, 77d3040a1d).
