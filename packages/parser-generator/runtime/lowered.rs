@@ -30,11 +30,15 @@ use nikaia_std::text::TextQuoted as _;
 #[allow(unused_imports)]
 use nikaia_std::raw::Address as _;
 #[allow(unused_imports)]
+use nikaia_std::bytes;
+#[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
 use nikaia_std::lock;
 #[allow(unused_imports)]
 use nikaia_std::raw;
+#[allow(unused_imports)]
+use nikaia_std::simd;
 
 #[allow(unsafe_code)]
 mod ascii_lowered {
@@ -57,6 +61,17 @@ mod collect_lowered {
 }
 #[allow(unused_imports)]
 pub use collect_lowered::*;
+
+#[allow(unsafe_code)]
+mod find_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/find.rs");
+}
+#[allow(unused_imports)]
+pub use find_lowered::*;
 
 #[allow(unsafe_code)]
 mod intern_cache_lowered {
@@ -110,6 +125,10 @@ pub mod collect {
     #[allow(unused_imports)]
     pub use super::{Collect};
 }
+pub mod find {
+    #[allow(unused_imports)]
+    pub use super::{FindBytes, FindBytes2, FindBytes3};
+}
 pub mod intern_cache {
     #[allow(unused_imports)]
     pub use super::{InternSlot, InternCache};
@@ -133,6 +152,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(find_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -176,4 +196,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5dd21db598028e4984adf36755a8a77d06f25007e08513dad78756e4092f54e0";
+pub const LOWERED_DIGEST: &str = "79873240f86fb37233bd552f4d9cbc3a273a1fc116bfbd03064dff3cbb0677f8";
