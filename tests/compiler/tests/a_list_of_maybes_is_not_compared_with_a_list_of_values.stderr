@@ -1,0 +1,121 @@
+error[NK1102]: This compares `Vec[i64?]` with `Vec[i64]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:24:2
+    |
+ 24 | 	println([a] == [1])
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[i64]` with `Vec[i64?]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:25:2
+    |
+ 25 | 	println([1] == [a])
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[i64?]` with `Vec[i64]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:26:2
+    |
+ 26 | 	println([a] != [b])
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[i64?]` with `Vec[i64]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:27:2
+    |
+ 27 | 	println([a] < [b])
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[Vec[i64?]]` with `Vec[Vec[i64]]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:28:2
+    |
+ 28 | 	println([[a]] == [[b]])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[i64?]` with `Vec[i64]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:29:2
+    |
+ 29 | 	println([1, null] == [1, b])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[i64?]` with `Vec[i64]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:31:2
+    |
+ 31 | 	println([a] == [s])
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[i64?]` with `Array[i64, 1]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:33:2
+    |
+ 33 | 	println([a] == fixed)
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `(i64?, i64)` with `(i64, i64)`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:37:2
+    |
+ 37 | 	println((a, 1) == (b, 1))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `(i64?, i64)` with `(i64, i64?)`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:38:2
+    |
+ 38 | 	println((a, b) == (1, a))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Held[i64?]` with `Held[i64]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:39:2
+    |
+ 39 | 	println(Held { v: a } == Held { v: b })
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[S?]` with `Vec[S]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:43:2
+    |
+ 43 | 	println([made(1)] == [S { n: 1 }])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `Vec[String?]` with a `Vec[String]` whose items are views.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:44:2
+    |
+ 44 | 	println([text(1)] == ["1"])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares `ref Array[i64?]` with `ref Array[i64]`.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:48:2
+    |
+ 48 | 	return x == y
+    |  ^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+error[NK1102]: This compares a `Vec[i64?]?` whose content is a view with a `Vec[i64]?` whose content is a view.
+   --> tests/a_list_of_maybes_is_not_compared_with_a_list_of_values.nika:52:2
+    |
+ 52 | 	return m == n
+    |  ^^^^^^^^^^^^^
+    |
+    = note: A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.
+    = help: Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.
+15 type errors

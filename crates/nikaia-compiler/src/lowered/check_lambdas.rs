@@ -690,7 +690,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_made_method(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr], ty: &Ty) -> (bool, bool) {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
-        let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
+        let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
         let on_a_view = self.flow.made_views.contains_key(&node_key(receiver));
         if contract.borrows.is_empty() {
             let lazy = matches!(ty, Ty::Seq { .. });
@@ -709,7 +709,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn its_items_point_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr]) -> bool {
         let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-        let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let contract = match ledger_function(world, key) { Some(__nikaia_value) => __nikaia_value, None => return true };
         if !contract.borrows.is_empty() { return true; }
         if self.flow.made_walks.contains(&node_key(receiver)) { return false; }
         if nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {

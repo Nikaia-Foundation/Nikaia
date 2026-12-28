@@ -223,7 +223,7 @@ fn reuse_call(
 	if facts.tree_takes.contains_key(node) || reuse_a_part(view, arms, expr) {
 		return
 	}
-	if !facts.owned_args.contains(node) {
+	if !facts.owned_args.contains(node) && !note.taken {
 		let read = if note.read >= 0 { f" at line {walk.line(note.read)}" } else { "" }
 		walk.said(
 			note.at,

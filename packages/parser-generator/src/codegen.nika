@@ -147,14 +147,14 @@ fn is_bracket(t: ref Tok) -> bool {
 
 // Validation ran the frame check once and hands its result over; the
 // generator does not run it again.
-pub fn generate_rust(g: GrammarDefinition, v: Validated) -> String throws {
+pub fn generate_rust(g: GrammarDefinition, v: Validated) -> String sync throws {
 	let mut codegen = codegen_new(g, v.frames, v.streams)
 	return display(codegen.generate())
 }
 
 // `lib.rs`'s `grammar_impl`: the grammar read, validated and generated; what
 // it refuses is the error.
-pub fn grammar_impl(ts: Vec[Tok]) -> String throws {
+pub fn grammar_impl(ts: Vec[Tok]) -> String sync throws {
 	// 1. Parse & Validate using syn-grammar-model with specific built-ins
 	let g = parse_grammar(ts)
 	let v = validate(g)
@@ -331,7 +331,7 @@ impl Codegen {
 
 	// `f` with `plain_calls` set, where the grammar has a plain copy, and
 	// `plain_items` as `items` says.
-	pub fn with_plain_calls[T](mut self, items: bool, f: fn(mut Codegen) -> T sync) -> T {
+	pub fn with_plain_calls[T](mut self, items: bool, f: fn(mut Codegen) -> T sync) -> T sync {
 		let before = (self.plain_calls, self.plain_items)
 		self.plain_calls = self.dual
 		self.plain_items = self.dual && items
@@ -685,7 +685,7 @@ impl Codegen {
 	// The plain copy of every rule - the only one, unless the grammar has a
 	// `#[stream]` rule - and then the tracked one of each rule a stream
 	// reaches (`dual`, `tracked_rules`, ADR 27 §3, *Per-mode copies*).
-	fn generate_rules(mut self) -> (Vec[Tok], Vec[Tok]) {
+	fn generate_rules(mut self) -> (Vec[Tok], Vec[Tok]) sync {
 		let rules_list = self.grammar_.rules.clone()
 		let mut rules: Vec[Tok] = []
 		for r in rules_list {
@@ -777,7 +777,7 @@ impl Codegen {
 		return ws_parser
 	}
 
-	pub fn generate(mut self) -> Vec[Tok] {
+	pub fn generate(mut self) -> Vec[Tok] sync {
 		let grammar_name = ident(self.grammar_.name)
 		let mut use_statements: Vec[Tok] = []
 		for u in self.grammar_.uses {

@@ -355,8 +355,28 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	let tall = walking.iter().map(fn(unit) {
 		compiler::bounds_publishes_height(unit.program, unit.interner)
 	}).collect()
+	// **Which files' claims stay open, and the methods they may read**
+	// (#4985): asked of the program only where one does.
+	let open: Vec[bool] = walking.iter().enumerate().map(fn((at, _)) {
+		package.kept.of.get(at)?.proof?.proved?.open ?? false
+	}).collect()
+	let mut methods: Vec[Vec[String]] = []
+	if open.contains(true) {
+		for unit in walking {
+			methods.push(compiler::bounds_methods(unit.program, unit.interner))
+		}
+	}
 	let offers = compiler::bounds_package_offers(offered)
-	let plan = compiler::bounds_package_plan(offered, besides, free, worth, sizes, tall)
+	let plan = compiler::bounds_package_plan(
+		offered,
+		besides,
+		free,
+		worth,
+		sizes,
+		tall,
+		open,
+		methods,
+	)
 	let mut founds: Vec[compiler::BoundsFound?] = walking.iter().map(fn(_) { null }).collect()
 	for (at, unit) in walking.iter().enumerate() {
 		let foreign = compiler::bounds_package_foreign(offered, offers, besides, at)
@@ -370,10 +390,26 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	let hashed = BoundsHashed::of(package.own, package.library, walking)
 	if !plan.finding.is_empty() {
 		panics_find(package, hashed, offered, offers, besides, plan.finding, founds)
+		panics_hand_returns(package)
 	}
 	let proofs = panics_prove(package, hashed, offered, besides, plan)
 	bounds_passes_said(hashed.passes)
 	return PanicsProofs { proofs: proofs, founds: founds }
+}
+
+/// **What the other files return, handed to each parse whose claims are
+/// checked and which is not the one walked** (#4985): a file with its tests as
+/// functions.
+fn panics_hand_returns(package: ref PanicsPackage) {
+	for (at, walked) in package.walking.iter().enumerate() {
+		if !panics_walked_itself(package, at) {
+			bounds_hand_returns(walked, package.units[at])
+		}
+		match panics_named(package.proved_as, at) {
+			null => {},
+			tested => bounds_hand_returns(walked, tested),
+		}
+	}
 }
 
 /// What a file's walk is handed of the package's other files, before their

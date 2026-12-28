@@ -1,0 +1,47 @@
+// Known defect: NK1154 names one type twice where a list holds a view and a value (#5110)
+// Two elements that differ only in what is a view are told apart in words,
+// whichever comes first: whole, in a list, in a tuple, and by the place in the
+// tuple where each has a view (ADR-views-v5 D4).
+struct S { t: Vec[i64] }
+
+fn view_first(all: ref Vec[S]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return [v, S { t: [1] }].len()
+}
+
+fn value_first(all: ref Vec[S]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return [S { t: [1] }, v].len()
+}
+
+fn in_a_list(all: ref Vec[S]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return [[v], [S { t: [1] }]].len()
+}
+
+fn in_a_tuple(all: ref Vec[S]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return [(1, v), (2, S { t: [1] })].len()
+}
+
+fn at_another_place(all: ref Vec[S]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return [(v, S { t: [1] }), (S { t: [1] }, v)].len()
+}
+
+fn beside_a_number(all: ref Vec[S]) -> i64 {
+	let v = all.get(0) ?? return 0
+	return [v, all.len()].len()
+}
+
+fn declared_at_another_place(all: ref Vec[S]) -> i64 {
+	let v = all.get(0) ?? return 0
+	let p: (S, ref S) = (v, S { t: [1] })
+	return p.0.t.len()
+}
+
+fn main() throws {
+	let all = [S { t: [1] }]
+	println(view_first(all) + value_first(all) + in_a_list(all) + in_a_tuple(all))
+	println(at_another_place(all) + beside_a_number(all) + declared_at_another_place(all))
+}

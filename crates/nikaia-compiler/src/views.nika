@@ -6989,7 +6989,7 @@ fn rsrc_callee(
 		}
 	}
 	if contract.borrows.len() == 0 {
-		if positional.len() > 0 && rsrc_result_is_receivers(asked, signature) {
+		if positional.len() > 0 && rsrc_result_is_receivers(asked.own, asked.library, signature) {
 			return rsrc_unwhole_all(positional[0])
 		}
 		return everything.clone()
@@ -7032,7 +7032,11 @@ fn rsrc_written_paths(contract: ref FnContract) -> Vec[(String, String)] {
 // supplies and no other parameter mentions: `HashMap[K, V].get(key) -> V?` hands
 // back what the map holds, whatever the key was, so it points into the receiver
 // alone (#585 item 4). An entry that also takes a `V` (`insert`) is not one.
-fn rsrc_result_is_receivers(asked: ref Asked, signature: ref Signature) -> bool {
+fn rsrc_result_is_receivers(
+	own: ref Ledger,
+	library: ref Ledger,
+	signature: ref Signature,
+) -> bool {
 	let result = signature.result?.clone() ?? return false
 	if signature.params.len() == 0 || signature.params[0].0 != "self" {
 		return false
@@ -7047,8 +7051,8 @@ fn rsrc_result_is_receivers(asked: ref Asked, signature: ref Signature) -> bool 
 		// a name no ledger describes and no plain type carries is one.
 		let generic = !rsrc_plain_name(name)
 			&& !name.contains("::")
-			&& !asked.own.types.contains_key(name)
-			&& !asked.library.types.contains_key(name)
+			&& !own.types.contains_key(name)
+			&& !library.types.contains_key(name)
 		if generic {
 			generics += 1
 			if !receiver.contains(name) {

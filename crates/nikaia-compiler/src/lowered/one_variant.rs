@@ -536,7 +536,7 @@ pub(crate) fn ov_pattern(pat: &mut MatchPattern, id: u32, words: &winnow_grammar
 pub(crate) fn ov_unalias(path: &mut Vec<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>) {
     if path.len() < 2 { return; }
     let module = match aliases.get(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { Some(__nikaia_value) => __nikaia_value, None => return };
-    { let __nikaia_stored = intern(&module); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
+    { let __nikaia_stored = intern(module); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

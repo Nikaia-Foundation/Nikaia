@@ -452,7 +452,10 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             check_core_expr_declared_method(state, expr, receiver);
             check_core_expr_sent(state, args, id_of(receiver) as i64, &read);
             if args.is_empty() && world.words.resolve(method) == "clone" { state.a_clone_seen(world, expr, receiver, &read, span); }
-            if args.is_empty() && world.words.resolve(method) == "len" { state.a_collect_only_counted(world, expr, receiver, span); }
+            if args.is_empty() && world.words.resolve(method) == "len" {
+                state.a_collect_only_counted(world, expr, receiver, span);
+                state.a_length_read(receiver, span);
+            }
             if world.here.given_pushes.contains(&node_key(expr)) && read.is_a_view() && check_core_expr_pushed_cut(state, world, expr, span) { return a_string_type(); }
             if read.is_never() && check_core_expr_a_never_method(&state, world, receiver) { state.facts.never_values.insert(id_of(expr) as i64); }
             read
@@ -641,6 +644,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let read = check_core_index(state, world, host, expr, base, index, span);
+            state.an_element_read(world, expr, span);
             let holder: String = match dotted_path(world, base) {
                 None => String::from("its container"),
                 Some(ref path) => format!("`{}`", path),
@@ -1038,8 +1042,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_60388 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_60388);
+        let __keep_60472 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_60472);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

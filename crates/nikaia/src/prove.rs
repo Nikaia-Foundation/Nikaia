@@ -54,6 +54,8 @@ pub type Reaches = BTreeMap<(String, String), Reach>;
 /// checked entry, and how each call reaches them.
 #[derive(Debug)]
 pub struct Proved {
+    /// Whether a claim is left open (#4985).
+    pub open: bool,
     pub findings: Vec<Finding>,
     pub held: BTreeMap<(i64, i64), Held>,
     /// By the ledger's key (`f`, `Type::m`): what the checked entry checks.
@@ -178,8 +180,9 @@ pub(crate) fn add_thread_counts(counted: (usize, usize)) {
     SECOND_QUERIES.with(|n| n.set(n.get() + counted.1));
 }
 
-/// What the bounds walk found of each function's result, by its name (#4841).
-pub type Related = BTreeMap<String, nikaia_compiler::bounds_walk::BoundsReturns>;
+/// What the bounds walk found of each function's result, by its name, in this
+/// file and in the package's others (#4841, #4985).
+pub type Related = prove_run::ProveRelated;
 
 /// The runner `prove_rounds` is lent, counting each run (#1117).
 type CountedRun<'a> = std::sync::Arc<dyn Fn(&Expr, &str, &[i64]) -> ClaimRun + 'a>;
@@ -252,7 +255,10 @@ pub(crate) fn for_the_ledger(
     claims: &BTreeSet<(i64, i64)>,
     comptimes: &Comptimes,
 ) -> nikaia_compiler::prove_kept::ProveLedgered {
-    let related = BTreeMap::new;
+    let related = || Related {
+        here: BTreeMap::new(),
+        beside: BTreeMap::new(),
+    };
     let proved = prove(
         parsed, own, library, claims, comptimes, false, never_run, related,
     );
@@ -260,6 +266,7 @@ pub(crate) fn for_the_ledger(
         published: proved.published.clone(),
         asked: proved.asked,
         summaries: proved.summaries.clone(),
+        open: proved.open,
         // For the unit's check (`panics_handed`).
         whole: Some(HandedWhole {
             proved: CheckWalkedProved {
@@ -316,6 +323,7 @@ fn finished(walked: prove_run::ProveWalked) -> Proved {
     } = walked;
     let said = handed_walk(&walk);
     Proved {
+        open: prove_run::prove_left_open(&walk),
         walk: said,
         findings: walk
             .findings
