@@ -23,7 +23,7 @@ fn build(lengths: Array[u8], root: i64, entries: Array[u32], mut table: Array[u3
     let mut top = filled
     let mut begin = 0
     let mut beginning = -1
-    for length in root + 1..15 {
+    for length in root + 1..15 { // the end included
         let bits = 257
         for done in 0..<counts[length] {
             beginning = code & 1
