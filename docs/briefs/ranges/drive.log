@@ -1,0 +1,54 @@
+ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 82e8cf4509)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE no action for: BATCH none (no DIR/batch.txt) (drive.nika 82e8cf4509)
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; a lane: origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>
+would run: a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/5963/comments -F body=@<Brief queued: issue-5963, the brief, the footer>; write /home/user/Nikaia/docs/briefs/ranges/issue-5963.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/5963/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/ranges/issue-5963.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/ranges/issue-5963.md --dir docs/briefs/ranges
+would run: append <date> issue-5963 <seconds from /home/user/Nikaia/docs/briefs/ranges/issue-5963.md.posted to its run.json, else duration_ms> to docs/briefs/ranges/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-5963>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #5963
+would run: append /home/user/Nikaia/docs/briefs/ranges/issue-5963.md to docs/briefs/ranges/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 31875
+STOP-HOOK watch 2026-12-28T03:34:07Z: emptied in /root, written 2874 s ago, container up 2876 s
+STOP-HOOK start 2026-12-28T03:34:07Z: already empty in /root
+BACKUP 5d72d6e4 and docs/briefs/ranges pushed to drive-backup/ranges
+SKIPPED #5963 issue-check: possible missing Needs #5963: #5963 is open and named in *To build*, but no `Needs`, `Part of` or `Found while` line names it (docs/issues.md I4)
+QUEUED-FLAG +#5963
+CHECK 5d72d6e4 started: merged with develop, the short checks, docs/briefs/ranges/check.log
+BINS 5d72d6e46b3f made
+WATCH the driver 31875 runs: watched
+ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 82e8cf4509)
+WAKE ESCALATE read=- do=fix the cause it names, then restart the driver: ESCALATE drive: ESCALATE timed out after 150 minutes (drive.nika 82e8cf4509)
+WATCH the driver 31875 has ended: started again
+STARTED 22996
+STOP-HOOK start 2026-12-28T06:12:44Z: already empty in /root
+RESUME 5d72d6e4 from drive-backup/ranges: 0 commits, 0 lane files
+BACKUP ae228ec9 and docs/briefs/ranges pushed to drive-backup/ranges
+CLEANUP after the ledgers freed 1702 MB, 36848 MB free: target/ledger-target/fast/incremental 1917 MB, 0 stale sandboxes
+MERGE timing build 404s, round 1 build 1s, lower-std 175s, badges 1s, ledgers 120s, total 704s
+MERGE 74831d40 re-lowered crates/nikaia-compiler/src/lowered.rs
+MERGE autostash conflicted in generated crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/emit_core_calls.rs crates/nikaia-compiler/src/lowered/check_tree.rs crates/nikaia-compiler/src/lowered/copy_run.rs crates/nikaia-compiler/src/lowered/parse_findings.rs crates/nikaia-compiler/src/lowered/parser_grammar.rs crates/nikaia-compiler/src/lowered/text_tiers.rs crates/nikaia-compiler/src/lowered/written.rs, took HEAD's copy, stash 3251270470 keeps theirs
+MERGE 74831d40 pulled 54 commits
+RESTART drive: the merge brought scripts/drive.nika
+STOP-HOOK start 2026-12-28T06:25:16Z: already empty in /root
+RESUME ae228ec9 from drive-backup/ranges: 0 commits, 0 lane files
+BACKUP 74831d40 and docs/briefs/ranges pushed to drive-backup/ranges
+CHECK 5d72d6e4 green: checked/ranges
+CHECK 74831d40 started: merged with develop, the short checks, docs/briefs/ranges/check.log
+BINS 74831d40a829 made
+builder done f6c78eaf report /home/user/Nikaia/docs/briefs/ranges/issue-5963.report.md cost 0.6819954000000001 turns 17
+FOUND issue-5963: Found: `let r = a ?? 0..3` and `let r = a ?? 0..=3` give a misleading message: "Expected digits here, but found `.`."; the bare form gives ...
+FOUND issue-5963: Found: `nikaia grammars tests/language/src/dsl_parameters.nika` says "tests/language/src/dsl_parameters.nika: the comments differ", also on...
+FOUND issue-5963: Found: `editors/test/scope-test.mjs` says "FAIL  an attribute is a modifier (ADR-grammar-parallel-v1 D1)" and "\"@frame\" wanted storage.mo...
+FOUND issue-5963: Found: `what_a_comptime_argument_reads_is_not_never_used` failed once in the full gate and passed alone and in the rerun, cause not looked ...
+FILED #6090 issue-5963
+FILED #6091 issue-5963
+FILED #6092 issue-5963
+FILED #6093 issue-5963
