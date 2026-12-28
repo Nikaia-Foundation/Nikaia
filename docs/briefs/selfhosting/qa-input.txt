@@ -1,0 +1,95 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/selfhosting/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+............test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+test c_library::a_c_program_calls_the_library has been running for over 60 seconds
+........................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+..................................................................ii................... 870/2828
+...........................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+............................................ 957/2828
+....................................................................................... 1044/2828
+....................................................................................... 1131/2828
+....................................................................................... 1218/2828
+....................................................................................... 1305/2828
+...test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+.................................................................................... 1392/2828
+...............iiiii................................................................... 1479/2828
+....................................................................................... 1566/2828
+....................................................................................... 1653/2828
+....i.................................................................................. 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+........................................ 1954/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+........................................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+............................... 2042/2828
+....................................................................................... 2129/2828
+....................................................................................... 2216/2828
+....................................................................................... 2303/2828
+....................................................................................... 2390/2828
+....................................................................................... 2477/2828
+.........test specification::what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones has been running for over 60 seconds
+.............................................................................. 2564/2828
+....................................................................................... 2651/2828
+....................................................................................... 2738/2828
+....................................................................................... 2825/2828
+...
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (25188) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/grammar_a_cut_range_passes_over_a_look_ahead.nika:31: for i in 1..9 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 860.29s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+88c2509834 A range's end is searched from the young end of the skipped runs (#5000)
+0f5261ce8c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8557597222 The parser generator's runtime in Nikaia: the error of a parse (#3932)
+d304e8e3f0 A cut of a field that views a `Bytes` builds (#3932)
+4230db05eb u8 has the integers' arithmetic names (#3932)
+02f5c9109c A function of an impl may answer `-> Self` in a static call (#3932)
+d452216585 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7aa3b8bc20 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+91d83e3695 What does not fit a tuple assignment is refused where it stands (#5642)
+570ce7295e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+e8cf1e7617 Merge develop (0.0.1855) into the self-hosting lane
+48632236af Merge develop (0.0.1854) into the self-hosting lane
+24a4a5cb36 A tuple on the left of `=` is the assignments written out (#5642)
+3cb78fadcb A known defect: an index assigned through a tuple is read unchecked (#5642)
+f5753f3aea The parser generator's runtime in Nikaia: frame, ascii, spans, interner, collect (#3932)
+7839fac7cb A trait's method that calls the type's own of its name is no loop (#3932)
+56a9414d57 A text's bytes beside lent bytes compare (#3932)
+81dee279ac A made struct with a private map names its hasher (#3932)
+79ec45b320 An impl of a Rust trait calls another through a bound (#3932)
+
+Briefs and reports of this batch (docs/briefs/selfhosting/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/selfhosting/issue-3932.md
+/home/user/Nikaia/docs/briefs/selfhosting/issue-3932.md.report.md
+/home/user/Nikaia/docs/briefs/selfhosting/issue-5000.md
+/home/user/Nikaia/docs/briefs/selfhosting/issue-5000.report.md
