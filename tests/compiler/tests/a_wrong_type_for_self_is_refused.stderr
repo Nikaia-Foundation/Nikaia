@@ -1,0 +1,30 @@
+error[NK1104]: You're returning `B`, but the function is declared to return `A`.
+   --> tests/a_wrong_type_for_self_is_refused.nika:14:10
+    |
+ 14 | 		return B { n: x }
+    |          ^^^^^^^^^^
+    |
+    = help: Make it an `A`, or change the declaration to `B`.
+error[NK1104]: You're returning `Vec[B]`, but the function is declared to return `Vec[A]`.
+   --> tests/a_wrong_type_for_self_is_refused.nika:18:10
+    |
+ 18 | 		return [B { n: 1 }]
+    |          ^^^^^^^^^^^^
+    |
+    = help: Make it a `Vec[A]`, or change the declaration to `Vec[B]`.
+error[NK1107]: `A` has no field called `m`.
+   --> tests/a_wrong_type_for_self_is_refused.nika:22:3
+    |
+ 22 | 		return self.n == other.m
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Its fields are `n`.
+    = help: Add `m` to `A`, or use one of the fields it has.
+error[NK1103]: This value is `B`, but the `let` declares `A`.
+   --> tests/a_wrong_type_for_self_is_refused.nika:28:17
+    |
+ 28 | 		let b: Self = B { n: 1 }
+    |                 ^^^^^^^^^^
+    |
+    = help: Make it an `A`, or change the declaration to `B`.
+4 type errors
