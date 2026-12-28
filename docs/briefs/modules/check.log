@@ -1,0 +1,402 @@
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+warning[NK1308]: `exe` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:4161:2
+      |
+ 4161 | 	let (failed, passed) = drive_package_tests(exe, drive_pin_package(dir))
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `exe` reaches the program `process::command` names, and it comes from outside the program.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:4163:2
+      |
+ 4163 | 	let ran = process::command(
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_abs(fresh)` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:4271:2
+      |
+ 4271 | 	let (failed, passed) = drive_package_tests(drive_abs(fresh), package)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `drive_abs(fresh)` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `paths` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_warnings`, and it comes from outside the program.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:6593:3
+      |
+ 6593 | 		let warned = drive_warnings(paths)
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `paths` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Push into `paths` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `changed` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_warnings`, and it comes from outside the program.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:7912:2
+      |
+ 7912 | 	let warned = drive_warnings(changed)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `changed` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Push into `changed` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_changed_since(base, head)` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_warnings`, and it comes from outside the program.
+      --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:13384:21
+       |
+ 13384 | 		if failed == "" { failed = drive_warnings(drive_changed_since(base, head)) }
+       |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `drive_changed_since(base, head)` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Push into `drive_changed_since(base, head)` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:13828:3
+       |
+ 13828 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Value assigned to `at` is never read.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:5073:2
+      |
+ 5073 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:5085:2
+      |
+ 5085 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> /root/.cache/nikaia/drive-script/2bc47a399130e94e702c8e3271a422f5d79d3131/drive.nika:5854:1
+      |
+ 5854 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: Read it, remove it, or ignore the value with `_`.
+MERGE 2893c9bd short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (30 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (2 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (6 s)
+LOCAL tests agent drive lowered_digest_names_its_set a_build_time_cycle_across_directories a_call_that_hands_back_literals_extends_owned_text a_directory_and_a_dependency_of_one_name a_directory_is_a_package a_directory_package_is_tested a_nested_directory_is_a_package a_parallel_walk_over_a_function_without_sync_adds_its_budget a_private_item_of_a_directory_is_refused a_tuple_a_walk_finds_is_lent drive_close_fixed drive_queue_fixed drive_queue_met two_directories_declare_one_name two_directories_end_in_one_name two_directories_use_each_other use_refused_path_nk1337
+LOCAL RED nikaia test of the changed tests, scripts and areas (258 s)
+  program "drive_package" (tests/drive_package.nika) ... FAILED
+  program "drive_package_integrate" (tests/drive_package_integrate.nika) ... FAILED
+LOCAL tests of it (all but 7 heavy)
+LOCAL GREEN cargo test --test it (834 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (20 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (31 s)
+LOCAL ledgers --check (the work gate's log)
+LOCAL nikaia run scripts/unproved.nika -- --check
+LOCAL nikaia test --project packages/logic-sound
+LOCAL cargo test --workspace --exclude nikaia
+LOCAL GREEN cargo test --workspace --exclude nikaia (177 s)
+LOCAL GREEN nikaia test --project packages/logic-sound (227 s)
+LOCAL nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check (499 s)
+LOCAL cargo clippy --all-targets
+CLEANUP after the perf gate freed 7 MB, 30397 MB free: target/release/incremental 7 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (495 s)
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (755 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (0 s)
+LOCAL GREEN cargo clippy --all-targets (358 s)
+CHECK red
+nikaia test of the changed tests, scripts and areas
+running 81 tests
+program "a_build_time_cycle_across_directories" (tests/a_build_time_cycle_across_directories.nika) ... ok
+program "a_call_that_hands_back_literals_extends_owned_text" (tests/a_call_that_hands_back_literals_extends_owned_text.nika) ... ok
+program "a_directory_and_a_dependency_of_one_name" (tests/a_directory_and_a_dependency_of_one_name.nika) ... ok
+program "a_directory_is_a_package" (tests/a_directory_is_a_package.nika) ... ok
+program "a_directory_package_is_tested" (tests/a_directory_package_is_tested.nika) ... ok
+program "a_nested_directory_is_a_package" (tests/a_nested_directory_is_a_package.nika) ... ok
+program "a_parallel_walk_over_a_function_without_sync_adds_its_budget" (tests/a_parallel_walk_over_a_function_without_sync_adds_its_budget.nika) ... ok
+program "a_private_item_of_a_directory_is_refused" (tests/a_private_item_of_a_directory_is_refused.nika) ... ok
+program "a_tuple_a_walk_finds_is_lent" (tests/a_tuple_a_walk_finds_is_lent.nika) ... ok
+program "agent_commits" (tests/agent_commits.nika) ... ok
+program "agent_effort" (tests/agent_effort.nika) ... ok
+program "agent_facts" (tests/agent_facts.nika) ... ok
+program "agent_facts_by_paths" (tests/agent_facts_by_paths.nika) ... ok
+program "agent_named_numbers" (tests/agent_named_numbers.nika) ... ok
+program "agent_script" (tests/agent_script.nika) ... ok
+program "drive_actions" (tests/drive_actions.nika) ... ok
+program "drive_autostash_lowered_set" (tests/drive_autostash_lowered_set.nika) ... ok
+program "drive_backup" (tests/drive_backup.nika) ... ok
+program "drive_badges_head" (tests/drive_badges_head.nika) ... ok
+program "drive_blocked_on" (tests/drive_blocked_on.nika) ... ok
+program "drive_cache_limit" (tests/drive_cache_limit.nika) ... ok
+program "drive_changed" (tests/drive_changed.nika) ... ok
+program "drive_check_branch" (tests/drive_check_branch.nika) ... ok
+program "drive_check_mark" (tests/drive_check_mark.nika) ... ok
+program "drive_check_queue" (tests/drive_check_queue.nika) ... ok
+program "drive_check_target" (tests/drive_check_target.nika) ... ok
+program "drive_check_turn" (tests/drive_check_turn.nika) ... ok
+program "drive_cleanup" (tests/drive_cleanup.nika) ... ok
+program "drive_close_fixed" (tests/drive_close_fixed.nika) ... ok
+program "drive_docs" (tests/drive_docs.nika) ... ok
+program "drive_found_cut" (tests/drive_found_cut.nika) ... ok
+program "drive_found_lane" (tests/drive_found_lane.nika) ... ok
+program "drive_improve_plan" (tests/drive_improve_plan.nika) ... ok
+program "drive_integrate" (tests/drive_integrate.nika) ... ok
+program "drive_issue" (tests/drive_issue.nika) ... ok
+program "drive_issue_check" (tests/drive_issue_check.nika) ... ok
+program "drive_killed_beside" (tests/drive_killed_beside.nika) ... ok
+program "drive_known" (tests/drive_known.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "drive_local_tests" (tests/drive_local_tests.nika) ... ok
+program "drive_merge_check" (tests/drive_merge_check.nika) ... ok
+program "drive_merge_one_side" (tests/drive_merge_one_side.nika) ... ok
+program "drive_merge_shared_checkout" (tests/drive_merge_shared_checkout.nika) ... ok
+program "drive_merge_unproved" (tests/drive_merge_unproved.nika) ... ok
+program "drive_named_filters" (tests/drive_named_filters.nika) ... ok
+program "drive_package" (tests/drive_package.nika) ... FAILED
+program "drive_package_integrate" (tests/drive_package_integrate.nika) ... FAILED
+program "drive_perf_lines" (tests/drive_perf_lines.nika) ... ok
+program "drive_pickup" (tests/drive_pickup.nika) ... ok
+program "drive_pin" (tests/drive_pin.nika) ... ok
+program "drive_post_body" (tests/drive_post_body.nika) ... ok
+program "drive_proved" (tests/drive_proved.nika) ... ok
+program "drive_pull" (tests/drive_pull.nika) ... ok
+program "drive_push_rounds" (tests/drive_push_rounds.nika) ... ok
+program "drive_queue_add" (tests/drive_queue_add.nika) ... ok
+program "drive_queue_ahead" (tests/drive_queue_ahead.nika) ... ok
+program "drive_queue_fixed" (tests/drive_queue_fixed.nika) ... ok
+program "drive_queue_met" (tests/drive_queue_met.nika) ... ok
+program "drive_queue_trust" (tests/drive_queue_trust.nika) ... ok
+program "drive_queue_waits" (tests/drive_queue_waits.nika) ... ok
+program "drive_queued" (tests/drive_queued.nika) ... ok
+program "drive_rejected_push" (tests/drive_rejected_push.nika) ... ok
+program "drive_relower" (tests/drive_relower.nika) ... ok
+program "drive_repair_check" (tests/drive_repair_check.nika) ... ok
+program "drive_run_body" (tests/drive_run_body.nika) ... ok
+program "drive_scripts_only" (tests/drive_scripts_only.nika) ... ok
+program "drive_slow_lines" (tests/drive_slow_lines.nika) ... ok
+program "drive_take_shared" (tests/drive_take_shared.nika) ... ok
+program "drive_time_up" (tests/drive_time_up.nika) ... ok
+program "drive_waiter_state" (tests/drive_waiter_state.nika) ... ok
+program "drive_wake" (tests/drive_wake.nika) ... ok
+program "drive_walk_version" (tests/drive_walk_version.nika) ... ok
+program "drive_watch" (tests/drive_watch.nika) ... ok
+program "drive_wip" (tests/drive_wip.nika) ... ok
+program "kani_driver_names_a_refusal" (tests/kani_driver_names_a_refusal.nika) ... ok
+program "kani_driver_takes_an_absolute_project" (tests/kani_driver_takes_an_absolute_project.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "two_directories_declare_one_name" (tests/two_directories_declare_one_name.nika) ... ok
+program "two_directories_end_in_one_name" (tests/two_directories_end_in_one_name.nika) ... ok
+program "two_directories_use_each_other" (tests/two_directories_use_each_other.nika) ... ok
+program "use_refused_path_nk1337" (tests/use_refused_path_nk1337.nika) ... ok
+
+failures:
+
+--- program "drive_package" (tests/drive_package.nika)
+standard output (- expected, + printed):
+  …
+  exit 3, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/four <lane four> queue/24.12 <Merge queue/three into develop>
+  == collect: three marked states
++ PACKAGE-COLLECT 24.12-3: four@checked five@checked six@checked
++ QUEUE-MERGED four <lane four>: 0 reports
+- PACKAGE-COLLECT 24.12-3: five@checked four@checked six@checked
+  QUEUE-MERGED five <lane five>: 0 reports
+- QUEUE-MERGED four <lane four>: 0 reports
+  QUEUE-MERGED six <lane six>: 0 reports
+  PACKAGE 24.12-3 <package 24.12-3: regenerate the expected output, the logic ledgers and the badges>: the whole check
+
+--- program "drive_package_integrate" (tests/drive_package_integrate.nika)
+standard output (- expected, + printed):
+  …
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == a name with the hour, no mark
++ PACKAGE-REFUSED 24.12-11h: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12-11h: no mark: checked/24.12-11h not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12-11h
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == no mark
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: no mark: checked/24.12 not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == a lane's mark
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: checked/24.12 is a mark of the kind lane, not package
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == HEAD beside the mark
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: HEAD <aside> does not continue checked/24.12 <one>: start at that commit, repairs on top of it
+  exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: aside
+  == a run in progress on ci/integrator
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PACKAGE-WAITS 24.12: a run on ci/integrator has not ended: 9 in_progress
+- exit 3, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+  == a version step alone, develop pending
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED 0.0.8 <0.0.8: one>: 1 entries
+- PACKAGE 24.12 <0.0.8: one>: the short check
+- PACKAGE <0.0.8: one> green, the short check
+- PACKAGE-WAITS 24.12 <0.0.8: one>: develop is pending at <base>; not pushed, call this again when it is green
+- exit 3, whole checks: 0, steps: some, ci/integrator: nothing, HEAD: 0.0.8: one
+  # Changelog
+  
++ ## [0.0.7] — 2026-01-01
+- ## [0.0.8] — today
+  
++ **old**
++ - old
++ docs/notes
+- **one**
+- - one changed
+- 
+- ## [0.0.7] — 2026-01-01
+- CHANGELOG.md
+- docs/specification/10-nikaia-light.md
+- docs/specification/20-nikaia-advance.md
+- docs/specification/30-nikaia-tooling.md
+  == develop red
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED already: 0.0.8 <0.0.8: one>
+- PACKAGE <0.0.8: one> was found green before: not checked again
+- PACKAGE-WAITS 24.12 <0.0.8: one>: develop is red at <base>; not pushed, call this again when it is green
+- exit 3, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: 0.0.8: one
+  == --no-push
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED already: 0.0.8 <0.0.8: one>
+- PACKAGE <0.0.8: one> was found green before: not checked again
+- PACKAGE-GREEN 24.12 <0.0.8: one>: not pushed (--no-push)
+- exit 0, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: 0.0.8: one
+  == develop green
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+- PREPARED already: 0.0.8 <0.0.8: one>
+- PACKAGE <0.0.8: one> was found green before: not checked again
+- PACKAGE-PUSHED 24.12 <0.0.8: one>: ci/integrator
+- exit 0, whole checks: 0, steps: none, ci/integrator: <0.0.8: one>, HEAD: 0.0.8: one
+  == a repair after a red run, a step red
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: repair
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 1
+- PACKAGE 24.12 <repair>: the whole check
+- LOCAL RED nikaia run scripts/unproved.nika -- --check
+- PACKAGE-RED 24.12 <repair>: nikaia run scripts/unproved.nika -- --check
+- exit 1, whole checks: 1, steps: some, ci/integrator: <0.0.8: one>, HEAD: repair
+  == the repair green
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: repair
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 1
+- PACKAGE 24.12 <repair>: the whole check
+- PACKAGE <repair> green, the whole check
+- PACKAGE-PUSHED 24.12 <repair>: ci/integrator
+- exit 0, whole checks: 1, steps: some, ci/integrator: <repair>, HEAD: repair
+  == develop moved
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: repair
+- PACKAGE merged develop <beside 1>
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 3
+- PACKAGE 24.12 <Merge develop into the package>: the whole check
+- PACKAGE <Merge develop into the package> green, the whole check
+- PACKAGE-PUSHED 24.12 <Merge develop into the package>: ci/integrator
+- exit 0, whole checks: 1, steps: some, ci/integrator: <Merge develop into the package>, HEAD: Merge develop into the package
+  == a priority package, develop pending
++ PACKAGE-REFUSED 24.12.priority.fix: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: mended
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+- PACKAGE <mended> was found green before: not checked again
+- PACKAGE-WAITS 24.12.priority.fix <mended>: develop is pending at <beside 1>; not pushed, call this again when it is green
+- exit 3, whole checks: 0, steps: none, ci/integrator: <Merge develop into the package>, HEAD: mended
+  == a priority package, develop red
++ PACKAGE-REFUSED 24.12.priority.fix: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: mended
+- PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+- PACKAGE <mended> was found green before: not checked again
+- PACKAGE-PUSHED 24.12.priority.fix <mended>: ci/integrator
+- exit 0, whole checks: 0, steps: none, ci/integrator: <mended>, HEAD: mended
+  == another package on ci/integrator
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
++ setup failed: git push -q origin package:develop
++ To /root/.cache/nikaia/test-places/3a0669a7fb69c3fa/0-drive_package_integrate/nikaia-scratch-21237-0-237771137/origin.git
++  ! [rejected]        package -> develop (non-fast-forward)
++ error: failed to push some refs to '/root/.cache/nikaia/test-places/3a0669a7fb69c3fa/0-drive_package_integrate/nikaia-scratch-21237-0-237771137/origin.git'
++ hint: Updates were rejected because a pushed branch tip is behind its remote
++ hint: counterpart. If you want to integrate the remote changes, use 'git pull'
++ hint: before pushing again.
++ hint: See the 'Note about fast-forwards' in 'git push --help' for details.
++ 
+- PACKAGE-PARKED 24.12: ci/integrator stands at <aside>, which HEAD does not hold; nothing is forced, the integrator decides
+- exit 4, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
+  == landed
++ PACKAGE-REFUSED 24.12: missing here: ssh-keygen (package openssh-client)
+- PACKAGE-REFUSED 24.12: develop holds <one> already
+  exit 2, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
+  == --land: a workflow changed
++ PACKAGE-REFUSED 24.12-2: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: <beside 1>, HEAD: a workflow
++ setup failed: git reset -q --hard origin/develop; echo last > docs/repair; git commit -q -am last
++ 
+- PACKAGE 24.12-2 <a workflow>: the whole check
+- PACKAGE <a workflow> green, the whole check
+- PACKAGE-PUSHED 24.12-2 <a workflow>: queue/24.12-2, checked/24.12-2 and checked-at/24.12-2
+- PACKAGE-LOOK 24.12-2: .github/w changed
+- PACKAGE-REFUSED 24.12-2: pushed and marked, not landed: look at the lines above, then --integrate-package 24.12-2
+- exit 2, whole checks: 1, steps: some, ci/integrator: <a second repair>, HEAD: a workflow
+  == --land
++ PACKAGE-REFUSED 24.12-3: missing here: ssh-keygen (package openssh-client)
++ exit 2, whole checks: 0, steps: none, ci/integrator: <beside 1>, HEAD: beside 1
+- PACKAGE 24.12-3 <last>: the whole check
+- PACKAGE <last> green, the whole check
+- PACKAGE-PUSHED 24.12-3 <last>: queue/24.12-3, checked/24.12-3 and checked-at/24.12-3
+- NO BUMP: no changelog line
+- PACKAGE <last> was found green before: not checked again
+- PACKAGE-PUSHED 24.12-3 <last>: ci/integrator
+- exit 0, whole checks: 1, steps: some, ci/integrator: <last>, HEAD: last
+
+test result: FAILED. 79 passed; 2 failed
