@@ -8,6 +8,17 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1862] — 2026-12-28
+
+**Builders' changes (#5643, #5906, #5907, #5908, #5910, #5911, #5888, #5923, #5999)**
+- A list, set or map of plain numbers now takes its number type from how it is used, and putting in a value of another number type is reported as a clear error.
+- A `catch` no longer swallows a fatal error of a trait's method called through a bound, errors that cross a task keep the place they were raised, and several valid programs around `catch`, `throws` and code handed over compile instead of being refused or ending in an internal compiler error.
+- Where only a call's brackets can say its type, as for `make()` of `fn make[T]() -> T`, NK1245 now says to write `make[MyType](…)` instead of a type on the `let`, which did not help.
+- `nikaia fmt` breaks a long line that starts with a closing bracket, as `} else if (a || b) && c {`, before the operators outside its brackets, and indents the block of a broken head one level.
+- A stored function that no failing code reaches is called without `throws` or `catch`, and calling a published field of code of another package without `throws` is now refused with NK2605 instead of ending in an internal compiler error.
+- A type written on the running value of a `fold` or a parallel `fold`, as in `fold(0, fn(all: u64, x) { … })`, now types the start value and the result, where it was silently dropped before.
+- A range says whether it includes its end, `a..=b` or `a..<b`, also in a pattern, and a bare `a..b` is refused with `NK1434`, whose help writes both forms.
+
 ## [0.0.1861] — 2026-12-28
 
 **Builders' changes (#5891, #5892, #5893, #5924, #5938, #5941, #2744, #5886)**
