@@ -64,13 +64,14 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 	let work = bench.work.clone()
 	println(f"== {title}")
 	sh(work, "rm -f bin/ran")
+	let build = if sh(work, "cat bin/build") == "false" { "false" } else { "true" }
 	let mut all: Vec[String] = [
 		"run",
 		f"{root()}/scripts/drive.nika",
 		"--",
 		"--package-using",
 		"true",
-		"true",
+		build,
 		"true",
 	]
 	for a in args { all.push(a.clone()) }
@@ -136,7 +137,7 @@ fn main() throws {
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(
 		work,
-		f"touch bin/red bin/killed bin/during bin/built; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
+		f"touch bin/red bin/killed bin/during bin/built; echo true > bin/build; chmod +x bin/*; cp bin/nikaia target/fast/nikaia; cp bin/nikaia target/ledger-target/fast/nikaia; ln -s '{drive}/scripts/drive.nika' scripts/drive.nika",
 	)
 	sh(
 		work,
@@ -216,7 +217,9 @@ fn main() throws {
 	fs::write("work/bin/built", tmp, "touch made\n")
 	package(bench, "a build leaves a new file", ["24.12", "two", "three"])
 	fs::write("work/bin/built", tmp, "")
-	sh(work, "git clean -q -f packages")
+	sh(work, "git clean -q -f packages; echo false > bin/build")
+	package(bench, "nothing builds: the lanes merged before are tried too", ["24.12", "two", "three"])
+	sh(work, "echo true > bin/build")
 	package(bench, "merged by hand, the rest goes on", ["24.12", "two", "three"])
 	println(f"built: {sh(work, "grep -c '^nikaia build$' bin/ran || true")} packages, the expected output: {sh(work, "cat tests/specification/EXPECTED.txt")}")
 	sh(work, "git checkout -q -B package origin/develop")
