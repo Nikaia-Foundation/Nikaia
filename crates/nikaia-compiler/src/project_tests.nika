@@ -3250,3 +3250,12 @@ pub fn project_tests_run[H: ProjectTestsHost](
 pub fn project_tests_wanted(name: String, filters: ref Vec[String]) -> bool {
 	return filters.is_empty() || filters.iter().any(fn(text) { name.contains(text) })
 }
+
+/// #823: only the Nikaia compiler's `error[NKxxxx]` is a refusal.
+test "a rustc failure is no refusal" {
+	assert(is_refusal("error[NK1103]: mismatched\n"))
+	assert(is_refusal("error: expected `)`\n"))
+	assert(!is_refusal("error[E0308]: mismatched\nerror: could not compile `p`\n"))
+	assert(!is_refusal("error[NK1103]: x\nerror: could not compile `p`\n"))
+	assert(!is_refusal("warning: unused\n"))
+}

@@ -29,7 +29,7 @@ Paths: `parser`, `Expr::`, `AsyncGroup`, `syntax tree`
 
 Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, `cargo test`, `fails-before`
 
-* **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; for `nikaia`, `-p nikaia --test it -- units::<module>::`. A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
+* **One crate's unit tests**: `cargo test --profile fast -p <crate> --lib <module>::`; crate `nikaia` has none (its tests are `test` blocks of `crates/nikaia-compiler/src/`, run by `nikaia test --std`, and programs). A `sysroot` test is needed only after a change to `sysroot.rs`, `described.contracts` or a `std` `.nika`. A new test program runs alone first, formatted with `nikaia fmt` and checked with `scripts/warnings.nika -- FILE`.
 * **A test that breaks a list's type rule to reach the run time check changes the list with `insert`**: `push`, `pop`, `clear`, `resize` and `truncate` are followed by the checker, so it is refused with NK1207 before it runs. (qa http)
 * After rewording a diagnostic, grep the `.stdout` tests that print the compiler's own help: pre-push's expectations step does not cover them. (qa http)
 * A `.nika` fix changes nothing until `lower-std` ran, so a fails-before run needs the old lowered set too. (qa http)
@@ -115,7 +115,7 @@ Paths: `tests/compiler/tests/`, `.stdout`, `.stderr`, `--bless`, `nikaia test`, 
 * Test programs had only `.stdout`, `.stderr`, `.stops`, `.bounds` and `.loops.bounds` expectations until `.asserts` (#1350); a new report expectation goes through `project_tests_bounds_outcome` and the host's `explained(args)`. (issue-1350)
 * A change to the `check --asserts` header breaks `it` tests `assert::asserts_reports_every_claim` and `assume::asserts_lists_every_assume`, which match it exactly. (issue-1350)
 * After an interrupted build, `cargo test --test it` can fail at link time with "undefined hidden symbol"; delete only `target/fast/deps/it-*` and `target/fast/incremental/it-*`, then rebuild. The same error linking `nikaia` itself: `cargo clean --profile fast -p nikaia-std -p nikaia` cured it (a 7.3 GiB rebuild); deleting only `target/fast/incremental/nikaia-*` and `nikaia_std-*` first is cheaper and untried. (issue-1366, #1671)
-* The library of crate nikaia has no test harness (`test = false`, so CI compiles it once): its unit tests are `units::` of `it` (`crates/nikaia/tests/it/units/`, one file per module). The prover is covered by the `it` tests `prove::`, `assert::`, `assume::` and by `tests/compiler` programs. (issue-1358)
+* The library of crate nikaia has no test harness (`test = false`, so CI compiles it once) and no unit tests. The prover is covered by the `it` tests `prove::`, `assert::`, `assume::` and by `tests/compiler` programs. (issue-1358)
 * The LSP test programs in `tests/compiler/tests/` are already unformatted on HEAD; `fmt --check` on them proves nothing about your change. (issue-1361)
 * In cargo test output, grep `test result:` with the colon; `^test result` also matches `it` tests named `result_source::…`. (issue-1310)
 * `nikaia fmt` or `fmt --check` on a file outside a project formats with tabs, and the committed `tests/compiler` tests fail `--check` too; it proves nothing about a new test. (issue-1327)

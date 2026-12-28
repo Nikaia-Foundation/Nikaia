@@ -2997,8 +2997,7 @@ fn drive_warnings_beside(exe: String) -> Vec[DriveWaiting] throws {
 // perf gate's compile rows (below), the compiler's tests the batch names
 // (drive_round_filters), every
 // test of `it` but the heavy ones CI deals to shards of their own
-// (drive_heavy_tests; about 8 minutes on four cores; the unit tests of crate
-// nikaia are its `units::`), `nikaia test --std`, the ledger refresh's
+// (drive_heavy_tests; about 8 minutes on four cores), `nikaia test --std`, the ledger refresh's
 // verdict (drive_ledgers_refresh_on: a failed refresh is red), where the
 // batch can change the prover's work (drive_work_touched) CI's
 // `ledgers.nika -- --check` and the work gate on the work it logged (#2897,

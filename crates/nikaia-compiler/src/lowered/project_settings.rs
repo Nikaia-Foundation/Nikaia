@@ -586,3 +586,81 @@ pub async fn project_settings_trace<H: ProjectSettingsHost>(trace_var: &str, cra
     };
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(encoded_with_cpu(None, None, "x86-64-v3")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(encoded_with_cpu(null, null, \"x86-64-v3\") == null)", None, &[("encoded_with_cpu(null, null, \"x86-64-v3\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(encoded_with_cpu(None, Some(" -C  overflow-checks=off "), "x86-64-v3"), || "".into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "-C\u{1f}overflow-checks=off\u{1f}-C\u{1f}target-cpu=x86-64-v3") { nikaia_std::abort::assertion_failed("assert((encoded_with_cpu(null, \" -C  overflow-checks=off \", \"x86-64-v3\") ?? \"\") == \"-C\\u{1f}overflow-checks=off\\u{1f}-C\\u{1f}target-cpu=x86-64-v3\")", None, &[("encoded_with_cpu(null, \" -C  overflow-checks=off \", \"x86-64-v3\") ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(encoded_with_cpu(Some("-C\u{1f}target-cpu=x86-64"), Some("-g"), "x86-64-v3"), || "".into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "-C\u{1f}target-cpu=x86-64\u{1f}-C\u{1f}target-cpu=x86-64-v3") { nikaia_std::abort::assertion_failed("assert((encoded_with_cpu(\"-C\\u{1f}target-cpu=x86-64\", \"-g\", \"x86-64-v3\") ?? \"\") == \"-C\\u{1f}target-cpu=x86-64\\u{1f}-C\\u{1f}target-cpu=x86-64-v3\")", None, &[("encoded_with_cpu(\"-C\\u{1f}target-cpu=x86-64\", \"-g\", \"x86-64-v3\") ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(nikaia_std::index::or(encoded_with_cpu(Some(""), None, "znver4"), || "".into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "-C\u{1f}target-cpu=znver4") { nikaia_std::abort::assertion_failed("assert((encoded_with_cpu(\"\", null, \"znver4\") ?? \"\") == \"-C\\u{1f}target-cpu=znver4\")", None, &[("encoded_with_cpu(\"\", null, \"znver4\") ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(panic_strategy(&Target::X86_64Linux)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unwind") { nikaia_std::abort::assertion_failed("assert(panic_strategy(Target::X86_64Linux) == \"unwind\")", None, &[("panic_strategy(Target::X86_64Linux)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(panic_strategy(&Target::Wasm32Unknown)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "abort") { nikaia_std::abort::assertion_failed("assert(panic_strategy(Target::Wasm32Unknown) == \"abort\")", None, &[("panic_strategy(Target::Wasm32Unknown)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn project_settings_test_target(flag: Option<&str>, written: Option<&'static str>) -> String {
+    let words = match project_settings_resolve(&mut |key, default| {
+        if key == "target" {
+            nikaia_std::index::or(match written {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || nikaia_std::block::Text::from(default.to_string()).into())
+        } else { nikaia_std::block::Text::from(default.to_string()) }
+    }, None, flag, "x86_64-linux") {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            return format!("{}", error);
+        },
+    };
+    words.target
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let written = project_settings_test_target(None, Some("wasm32-unknown"));
+    if !(written == "wasm32-unknown") { nikaia_std::abort::assertion_failed("assert(written == \"wasm32-unknown\")", None, &[("written", (&&nikaia_std::abort::Operand(&(written))).shown()), ]) };
+    let flagged = project_settings_test_target(Some("x86_64-linux"), Some("wasm32-unknown"));
+    if !(flagged == "x86_64-linux") { nikaia_std::abort::assertion_failed("assert(flagged == \"x86_64-linux\")", None, &[("flagged", (&&nikaia_std::abort::Operand(&(flagged))).shown()), ]) };
+    let built_in = project_settings_test_target(None, None);
+    if !(built_in == "x86_64-linux") { nikaia_std::abort::assertion_failed("assert(built_in == \"x86_64-linux\")", None, &[("built_in", (&&nikaia_std::abort::Operand(&(built_in))).shown()), ]) };
+    Ok(())
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn project_settings_runtime_crates(rust: &str) -> Vec<String> {
+    let mut named: Vec<String> = vec![];
+    for name in ["nikaia-std", "winnow-grammar", "winnow"] { if rust.contains(&*nikaia_std::block::Text::from(name.replace('-', "_"))) { named.push(nikaia_std::block::Text::from(name.to_string())); } }
+    named
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn project_settings_runtime_trace(crates: &[String]) -> Vec<String> {
+    if nikaia_std::list::contains(&crates, &"winnow-grammar") { return vec![String::from("winnow-grammar/trace")]; }
+    vec![]
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let parsed = project_settings_runtime_crates("use winnow_grammar::grammar; use nikaia_std::prelude;");
+    match (&(vec!["nikaia-std", "winnow-grammar", "winnow"]), ) { (__nikaia_right, ) => if !(parsed == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(parsed == [\"nikaia-std\", \"winnow-grammar\", \"winnow\"])", None, &[("parsed", (&&nikaia_std::abort::Operand(&(parsed))).shown()), ("[\"nikaia-std\", \"winnow-grammar\", \"winnow\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(project_settings_runtime_trace(&parsed)), &(vec!["winnow-grammar/trace"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(project_settings_runtime_trace(parsed) == [\"winnow-grammar/trace\"])", None, &[("project_settings_runtime_trace(parsed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"winnow-grammar/trace\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    let plain = project_settings_runtime_crates("use nikaia_std::prelude;");
+    match (&(vec!["nikaia-std"]), ) { (__nikaia_right, ) => if !(plain == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(plain == [\"nikaia-std\"])", None, &[("plain", (&&nikaia_std::abort::Operand(&(plain))).shown()), ("[\"nikaia-std\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(project_settings_runtime_trace(&plain).is_empty()) { nikaia_std::abort::assertion_failed("assert(project_settings_runtime_trace(plain).is_empty())", None, &[]) };
+    if !(project_settings_runtime_crates("fn main() { println!(\"hi\"); }").is_empty()) { nikaia_std::abort::assertion_failed("assert(project_settings_runtime_crates(\"fn main() { println!(\\\"hi\\\"); }\").is_empty())", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn project_settings_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("project_settings::cpu_comes_after_the_user_s_rustflags", __nikaia_test_0),
+        ("project_settings::the_machine_decides_the_panic_strategy", __nikaia_test_1),
+        ("project_settings::a_flag_beats_the_manifest_and_the_manifest_beats_the_default", __nikaia_test_2),
+        ("project_settings::a_program_depends_on_the_runtime_its_rust_names", __nikaia_test_3),
+    ]
+}

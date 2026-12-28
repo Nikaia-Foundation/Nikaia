@@ -1,0 +1,79 @@
+// ADR-002 D6, D7: the compiled `std` lies in a directory of its own for each
+// codegen table, CPU level and machine, so switching one keeps the other's
+// artifacts, and an unchanged build finds its directory again. `native` is
+// kept by the CPU found, so its directory is not one of a level. Through a
+// Cargo that records the `NIKAIA_TARGET_DIR` it got and builds nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// The directory a build of a project with `manifest`, for the CPU level `cpu`
+/// where one is named, compiles into: empty where it never came to Cargo.
+fn directory(
+	nikaia: String,
+	tmp: ref fs::Root,
+	manifest: String,
+	cpu: String,
+) -> String throws {
+	let at = tmp.path().to_text()
+	let root = tmp.join("p")
+	fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{manifest}")
+	fs::write("dir", tmp, "")
+	let mut args: Vec[String] = ["build"]
+	if !cpu.is_empty() {
+		args.push("--cpu")
+		args.push(cpu)
+	}
+	process::command(nikaia, args).dir(f"{at}/p").envs([
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("NIKAIA_CACHE_DIR", f"{at}/cache"),
+		("CARGO", f"{at}/bin/cargo"),
+		("SHIM_LOG", f"{at}/dir"),
+	]).run()
+	return fs::read_to_string("dir", tmp).trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{at}/p/src", f"{at}/bin"]).run()
+	fs::write(
+		"bin/cargo",
+		tmp,
+		"#!/bin/bash\nif [ \"$1\" = build ]; then echo \"$NIKAIA_TARGET_DIR\" > \"$SHIM_LOG\"; fi\nexit 3\n",
+	)
+	process::command("chmod", ["+x", f"{at}/bin/cargo"]).run()
+	let p = tmp.join("p")
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"hi\")\n}\n")
+
+	let plain = directory(nikaia, tmp, "", "")
+	println(f"in the cache's rlib tree: {plain.starts_with(f"{at}/cache/rlib/")}")
+	let again = directory(nikaia, tmp, "", "")
+	println(f"unchanged build, same directory: {again == plain}")
+
+	let mut seen = [plain]
+	let own = directory(nikaia, tmp, "\n[build.x86_64-linux]\nopt-level = 3\n", "")
+	println(f"opt-level = 3, a directory of its own: {!own.is_empty() && !seen.contains(own)}")
+	seen.push(own)
+	for level in ["x86-64-v2", "x86-64-v3", "native"] {
+		let kept = directory(nikaia, tmp, "", level.clone())
+		println(f"--cpu {level}, a directory of its own: {!kept.is_empty() && !seen.contains(kept)}")
+		seen.push(kept)
+	}
+
+	fs::write("src/main.nika", p, "pub extern fn three() -> i64 {\n\treturn 3\n}\n")
+	let wasm = "\n[build]\ntarget = \"wasm32-unknown\"\nartifact = \"c-library\"\n"
+	let machine = directory(nikaia, tmp, wasm, "")
+	println(f"wasm32-unknown, a directory of its own: {!machine.is_empty() && !seen.contains(machine)}")
+}

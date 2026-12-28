@@ -7,6 +7,7 @@
 // package's index - moved. `sysroot.rs` keeps the parallel lowering, the cache
 // and `Phases`; the renderer of a finding stays Rust and is the host's.
 
+use std::collections
 use std::hash
 
 /// **What `lib.rs` writes by hand beside the package, by the file it serves**:
@@ -581,4 +582,14 @@ test "a dependency lowered elsewhere is its crate under its name, with no files"
 	let all = sysroot_package_with_dependencies(one, theirs, elsewhere) ?? return
 	assert(all.len() == 1)
 	assert(all[0].1.contains("pub use nikaia_compiler as compiler;"))
+}
+
+/// The panic strategy is not a choice (ADR-037 D1), and it still changes the
+/// code, so it is in the compiled `std`'s key beside the choices.
+test "the panic strategy is part of the codegen dimension" {
+	let mut unwinds: collections::BTreeMap[String, String] = collections::BTreeMap()
+	unwinds.insert("panic", "unwind")
+	let mut aborts: collections::BTreeMap[String, String] = collections::BTreeMap()
+	aborts.insert("panic", "abort")
+	assert(sysroot_package_render(unwinds) != sysroot_package_render(aborts))
 }

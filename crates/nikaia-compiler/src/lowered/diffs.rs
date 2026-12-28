@@ -98,3 +98,41 @@ pub(crate) fn same_lines(a: &[String], b: &[String]) -> bool {
     true
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let committed: String = String::from("version = 1\n\n[fn.\"a\"]\nsync = true\n\n[fn.\"b\"]\n");
+    let built: String = String::from("version = 1\n\n[fn.\"a\"]\nsync = true\n\n[fn.\"b\"]\nsync = \"inferred\"\n");
+    match (&(changed_lines(&built, &committed)), &(vec!["  [fn.\"b\"]", "      sync = \"inferred\""]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, committed) == [\"  [fn.\\\"b\\\"]\", \"      sync = \\\"inferred\\\"\"])", None, &[("changed_lines(built, committed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"  [fn.\\\"b\\\"]\", \"      sync = \\\"inferred\\\"\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let committed: String = String::from("version = 1\n\n[fn.\"a\"]\n");
+    let built: String = String::from("version = 1\n\n[fn.\"a\"]\nsync = \"inferred\"\nthrows = true\n");
+    match (&(changed_lines(&built, &committed)), &(vec!["  [fn.\"a\"]", "      sync = \"inferred\"", "      throws = true"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, committed) == [\"  [fn.\\\"a\\\"]\", \"      sync = \\\"inferred\\\"\", \"      throws = true\"])", None, &[("changed_lines(built, committed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"  [fn.\\\"a\\\"]\", \"      sync = \\\"inferred\\\"\", \"      throws = true\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let committed: String = String::from("version = 1\n");
+    let built: String = String::from("version = 1\n\n[fn.\"z\"]\nsync = \"inferred\"\nthrows = true\n");
+    match (&(changed_lines(&built, &committed)), &(vec!["  [fn.\"z\"]", "      sync = \"inferred\"", "      throws = true"]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, committed) == [\"  [fn.\\\"z\\\"]\", \"      sync = \\\"inferred\\\"\", \"      throws = true\"])", None, &[("changed_lines(built, committed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"  [fn.\\\"z\\\"]\", \"      sync = \\\"inferred\\\"\", \"      throws = true\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let committed: String = String::from("version = 1\ninference = \"stage0-signatures\"\n");
+    let built: String = String::from("version = 1\ninference = \"stage0-signatures+sync-bodies\"\n");
+    match (&(changed_lines(&built, &committed)), &(vec!["  inference = \"stage0-signatures+sync-bodies\""]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, committed) == [\"  inference = \\\"stage0-signatures+sync-bodies\\\"\"])", None, &[("changed_lines(built, committed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"  inference = \\\"stage0-signatures+sync-bodies\\\"\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn diffs_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("diffs::a_locked_diff_says_whose_contract_moved", __nikaia_test_0),
+        ("diffs::an_entry_is_named_once_for_all_of_its_changes", __nikaia_test_1),
+        ("diffs::a_new_entry_names_itself_once", __nikaia_test_2),
+        ("diffs::a_changed_header_is_reported_without_an_entry", __nikaia_test_3),
+    ]
+}
