@@ -1,0 +1,3 @@
+Fact: Core | After an interrupted run compare `git status` with your own file list: the driver's merge puts your sources back but takes HEAD's copy of conflicting generated files (`MERGE autostash conflicted in generated` in the lane's `drive.log`), so lower and build again (2026-12-28, 74831d40).
+Fact: Core | A search for Nikaia code to move must also cover the programs inside the strings of `crates/nikaia/tests/it/*.rs`; four bare ranges there were missed at first and found by failing tests and a wider search (2026-12-28, f6c78eaf).
+Fact: Core | Changing a `.nika` file in `tests/language` or `tests/build-time` makes its `nikaia.derived` stale and the gate's `derived` check red; run `nikaia build` in that project and commit the ledger with it (2026-12-28, ae228ec9).

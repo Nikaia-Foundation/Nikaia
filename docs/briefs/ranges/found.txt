@@ -1,0 +1,8 @@
+issue-5963: Found: `let r = a ?? 0..3` and `let r = a ?? 0..=3` give a misleading message: "Expected digits here, but found `.`."; the bare form gives it on the unfixed compiler too
+issue-5963: Found: `nikaia grammars tests/language/src/dsl_parameters.nika` says "tests/language/src/dsl_parameters.nika: the comments differ", also on the unfixed compiler
+issue-5963: Found: `editors/test/scope-test.mjs` says "FAIL  an attribute is a modifier (ADR-grammar-parallel-v1 D1)" and "\"@frame\" wanted storage.modifier.attribute.nika", also on 5d72d6e4
+issue-5963: Found: `what_a_comptime_argument_reads_is_not_never_used` failed once in the full gate and passed alone and in the rerun, cause not looked into: "error while loading shared libraries: libnikaia_run_plain_bundle_d2b397d24a2a7513.so: cannot open shared object file: No such file or directory"
+issue-5963: filed #6090
+issue-5963: filed #6091
+issue-5963: filed #6092
+issue-5963: filed #6093
