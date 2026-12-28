@@ -213,7 +213,11 @@ reports under *Briefs and reports*.
     check (below) and pushes `queue/NAME` with its
     mark of the kind `package`. A `develop` that moved during the check does
     not hold it back: the mark names the one it was tested on. A source
-    conflict stops it: merge by hand, call it again.
+    conflict stops it: merge by hand, call it again with the same lanes (the
+    compiler of each is tried when the merged tree does not build). Where the
+    script itself no longer compiles on the merged `std`, put
+    `NIKAIA_SYSROOT=<dir>/crates` in front, `<dir>` a worktree of the commit
+    `target/fast/nikaia` was built from.
   * **The integrator**: `-- --integrate-package NAME`, HEAD at `checked/NAME`
     or repairs on top of it, merges a `develop` that moved, writes the version
     (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
