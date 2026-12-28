@@ -3628,7 +3628,7 @@ views = ["text: borrowed"]
 signature = "(text: String) -> Vec[(i64, i64)]"
 
 [fn."main"]
-throws = ["?", "io::IoError"]
+throws = ["io::IoError"]
 locks = true
 panics = true
 places = true
