@@ -92,6 +92,10 @@ impl CheckState {
             _ => { },
         }
         let node = id_of(value) as i64;
+        if check_core_stmt_a_kept_read(self, value) && !self.a_read_copied_out(value) && !self.flow.view_reads.contains(&node) && check_core_a_text_option_into_a_view(found, want) {
+            self.facts.text_option_results.insert(node);
+            return;
+        }
         if self.flow.list_ends.contains(&node) || self.flow.lent_ends.contains(&node) && !self.facts.copied_walks.contains(&node) {
             let inner = match want {
                 Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
@@ -152,6 +156,12 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_copied_out(&self, read: &Expr) -> bool {
+        let node = id_of(read) as i64;
+        self.facts.copied_walks.contains(&node) || self.facts.copied_reads.contains(&node)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn a_map_read_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, body: &Block) {
         for value in block_tail(body) {
             let node = id_of(value) as i64;
@@ -170,16 +180,58 @@ impl CheckState {
         match value {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
-                let node = id_of(read) as i64;
-                if !self.jumps(world, fallback) || !self.flow.map_read_sites.contains(&node) || self.facts.copied_walks.contains(&node) || a_view_or_views(into) || into.is_unknown() { return; }
-                if self.copied(world, into) || !self.takes_away(world, into) {
-                    let added = self.facts.copied_reads.insert(node);
+                if self.leaves(world, fallback) { self.a_read_past_a_jump_kept(world, into, read, span); } else if check_core_stmt_elements_read(self, world, fallback) > 0 {
+                    self.a_read_past_a_jump_kept(world, into, read, span);
+                    self.a_map_read_assigned(world, into, fallback, span);
+                }
+            },
+            Expr::Match { value: read, arms, .. } => {
+                let read = nikaia_std::boxed::open(read);
+                if check_core_stmt_jumps_or_hands_back(self, world, arms) {
+                    self.a_read_past_a_jump_kept(world, into, read, span);
                     return;
                 }
-                self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a map's read is a view of what the map keeps.", into.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `m[k]?.clone()`."))));
+                for arm in arms.iter() { self.a_map_read_assigned(world, into, &arm.body, &check_span_at(world, &arm.body, span)); }
             },
+            Expr::If { then_branch, else_branch, .. } => {
+                let other = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+                for tail in block_tail(then_branch) { self.a_map_read_assigned(world, into, tail, &check_span_at(world, tail, span)); }
+                for tail in block_tail(other) { self.a_map_read_assigned(world, into, tail, &check_span_at(world, tail, span)); }
+            },
+            Expr::Block(block, _) => { for tail in block_tail(block) { self.a_map_read_assigned(world, into, tail, &check_span_at(world, tail, span)); } },
             _ => { },
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_read_past_a_jump_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, into: &Ty, read: &Expr, span: &Span) {
+        let node = id_of(read) as i64;
+        let list_end = self.flow.list_ends.contains(&node);
+        if !(list_end || self.flow.map_read_sites.contains(&node)) || self.facts.copied_walks.contains(&node) || a_view_or_views(into) || into.is_unknown() { return; }
+        if self.copied(world, into) || !self.takes_away(world, into) {
+            let added = self.facts.copied_reads.insert(node);
+            return;
+        }
+        let mut of = "a map's read is a view of what the map keeps";
+        let mut copy = "m[k]";
+        if list_end {
+            of = "a list's `first` or `last` is a view of what the list keeps";
+            copy = "xs.first()";
+        } else if self.flow.list_gets.contains(&node) {
+            of = "a list's `get` is a view of what the list keeps";
+            copy = "xs.get(i)";
+        }
+        self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and {}.", into.shown(), of), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(format!("Write `?.clone()` after the read: `{}?.clone()`.", copy))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_jump_read_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr, span: &Span) {
+        let into = match want {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+            _ => want.clone(),
+        };
+        let code = matches!(into, Ty::Fn { .. });
+        if !code && !into.holds_unknown() && !a_copy_by_value(&into) && check_core_stmt_elements_read(self, world, value) > 0 { self.a_map_read_assigned(world, &into, value, span); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -375,7 +427,7 @@ impl CheckState {
         self.read_seq = self.read_seq + 1;
         self.flow.read_index.insert(key, self.reads_on_paths.len() as i64);
         let binding = self.binding_view(&a_root_segment(path)).as_ref().map(|__nikaia_it| __nikaia_it.id);
-        self.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(path.to_string()), at: span.start as i64, choices: self.branch.copy_owned(), seq: self.read_seq, binding });
+        self.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(path.to_string()), at: span.start as i64, choices: self.branch.copy_owned(), seq: self.read_seq, binding, element: None, target: false });
         if binding.is_some() && !self.flow.place_clones.is_empty() { self.a_place_clone_read(std::convert::identity(binding)); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -465,7 +517,7 @@ impl CheckState {
                     let mut read_at = reads_from;
                     while read_at < self.reads_on_paths.len() as i64 {
                         let read = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (read_at) as usize) };
-                        if nikaia_std::index::or(read.binding, || -1) == local.id && read.at > give.at && !choices_apart(&read.choices, &give.choices) { late.push(CheckTaken { path: nikaia_std::block::Text::from(read.path.to_string()), ty: local.ty.clone(), from: read.at, at: read.at, seq: read.seq, choices: read.choices.copy_owned(), until: None, to: format!("read after `{}` was assigned", given), binding: Some(local.id), copy_at: -1, node: -1 }); }
+                        if nikaia_std::index::or(read.binding, || -1) == local.id && read.at > give.at && !choices_apart(&read.choices, &give.choices) { late.push(CheckTaken { path: nikaia_std::block::Text::from(read.path.to_string()), ty: local.ty.clone(), from: read.at, at: read.at, seq: read.seq, choices: read.choices.copy_owned(), until: None, to: format!("read after `{}` was assigned", given), binding: Some(local.id), copy_at: -1, node: -1, index: None }); }
                         read_at = unsafe { nikaia_std::proven::add::<i64>(read_at, 1) };
                     }
                 }

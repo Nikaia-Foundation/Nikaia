@@ -33,7 +33,7 @@ fn byte_builtin() -> String {
 // crate combines the shadowing errors into one `syn::Error`, the first of
 // them is the one thrown (its message is the one `syn` shows first), and the
 // others stay in the analysis.
-pub fn validate(g: ref GrammarDefinition) -> Validated throws {
+pub fn validate(g: ref GrammarDefinition) -> Validated sync throws {
 	let mut builtin_names: collections::HashSet[String] = collections::HashSet()
 	for b in builtins() {
 		builtin_names.insert(b.name.clone())

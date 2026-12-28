@@ -1,4 +1,4 @@
-// Known defect: A function that puts one child of its tree back as it is allocates a new box for every node it rebuilds (#4983)
+// A function that puts one child of its tree back as it is makes no new box for a node it rebuilds (#4983).
 
 use std::mem
 

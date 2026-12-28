@@ -204,7 +204,7 @@ pub(crate) fn grammar_packages_path(path: &mut Vec<winnow_grammar::Symbol>, word
     if !walk.theirs(head, words) {
         if path.len() > 1 && !walk.bound.contains(&head) {
             let third = match walk.thirds.get(nikaia_std::index::as_text(&(words.resolve(head)))) { Some(__nikaia_value) => __nikaia_value, None => return };
-            { let __nikaia_stored = intern(&third); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
+            { let __nikaia_stored = intern(third); unsafe { nikaia_std::proven::write(&mut *path, (0) as usize, __nikaia_stored) }; }
         }
         return;
     }

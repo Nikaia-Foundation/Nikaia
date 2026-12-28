@@ -579,11 +579,13 @@ fn check_core_ops_written_texts(side: ref Expr) -> bool sync {
 
 /// **The type of a side with what a container's read hands back as the view it
 /// is** (#4990): `all.get(0)` is typed `T?` and is the option of a reference
-/// below, alone or written in a list or a tuple.
+/// below, alone or written in a list or a tuple. A read that is copied out is
+/// the value, and a choice whose arms are all reads is a read (#5256).
 fn check_core_ops_read_type(state: ref CheckState, side: ref Expr, ty: ref Ty) -> Ty sync {
 	match ty {
 		Ty::Nullable(_) => {
-			if check_core_stmt_a_kept_read(state, side) {
+			if (check_core_stmt_a_kept_read(state, side) && !state.a_read_copied_out(side))
+				|| check_core_stmt_arms_all_reads(state, side) {
 				return a_view_of_type(ty) ?? ty.clone()
 			}
 		}
@@ -663,6 +665,60 @@ fn check_core_ops_compared_parts(
 	}
 	if apart {
 		state.facts.compared_parts.insert(at.start as i64, parts)
+	}
+}
+
+/// **A list asked for a value held another way than its elements** (#5105):
+/// `[v].contains(made())` with `v` out of `all.get(0) ?? return` is a list of
+/// references asked for a value, and Rust's `contains` takes only what the
+/// list holds. Text in an element is read as `str` whichever way it is held;
+/// a list of text itself is `text_in_lists`'.
+fn check_core_ops_contained_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	receiver: ref Expr,
+	value: ref Expr,
+	found: ref Ty,
+) sync {
+	let held = check_core_ops_read_type(state, receiver, on)
+	let item = check_overflow_list_item(held) ?? return
+	if is_text_type(item) || item.is_open() {
+		return
+	}
+	// Text asked of a list of paths is made a path where it is asked (ADR-319 D9).
+	if check_core_stmt_a_path(item) && is_text_type(found) {
+		return
+	}
+	let put = check_core_stmt_put_in(state, world, value, found)
+	let asked = check_core_ops_read_type(state, value, put)
+	let read = held != on || asked != put
+	let whole = match item.unseen() {
+		Ty::Nullable(inner) => match asked.unseen() {
+			Ty::Nullable(_) => null,
+			// A number nothing typed yet is a plain value (#5107).
+			else => if asked.is_unknown() { null } else { inner.clone() },
+		},
+		else => null,
+	}
+	let parts = if whole != null {
+		FactCompared::Present(check_core_ops_parts(whole ?? return, asked, true, read))
+	} else {
+		check_core_ops_parts(item, asked, true, read)
+	}
+	let apart = match parts {
+		// A view asked for among views is lent once more.
+		FactCompared::Same => item.is_a_view() && !copies_as_a_view(item),
+		// A name of a view is handed on as the reference it is.
+		FactCompared::Right => match value {
+			Expr::Variable(_, _) => false,
+			else => true,
+		},
+		else => true,
+	}
+	if apart {
+		let how = if check_core_ops_alike(parts) { FactCompared::Left } else { parts }
+		state.facts.contained_parts.insert(id_of(receiver) as i64, how)
 	}
 }
 
@@ -1735,10 +1791,10 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// **The left side alone** (D13): the fallback is still checked, and what
 	// it would take is not taken, because it never runs.
 	if state.nothing_to_fall_back_from(world, value, left, expr, span) {
-		let (walked, handed) = state.taken_so_far()
+		let before = state.taken_so_far()
 		check_core_expr(state, world, host, fallback, span)
-		state.walked.truncate(walked)
-		state.handed.truncate(handed)
+		state.walked.truncate(before.walked)
+		state.handed.truncate(before.handed)
 		return left
 	}
 	let from_a_map = check_core_ops_from_a_map(state, world, value, read_now)

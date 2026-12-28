@@ -164,9 +164,9 @@ impl EmitState {
             let place = *place;
             let param = match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let named = match names.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let name = emit_tail_name(&param);
+            let name = emit_tail_name(param);
             let part = if planned.changed.len() == 1 { String::from("") } else { format!(".{}", types.len() as i64) };
-            types.push_in(emit_tail_type(&param), nikaia_std::block::place::Block);
+            types.push_in(emit_tail_type(param), nikaia_std::block::place::Block);
             let begins = if adds.ahead { nikaia_std::block::Text::from(named.to_string()) } else { format!("__nikaia_put{}", part) };
             { lets.write_fmt_in(format_args!("{}let mut {} = {};\n", pad, name, begins), nikaia_std::block::place::Block); };
             { puts.write_fmt_in(format_args!("{}        {} = __nikaia_next{};\n", pad, name, part), nikaia_std::block::place::Block); };

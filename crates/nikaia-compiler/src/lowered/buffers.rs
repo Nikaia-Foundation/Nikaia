@@ -5475,18 +5475,43 @@ pub(crate) fn method_sources(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_,
     let mut any = false;
     for key in method_keys(ask.own_methods, method) {
         let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if a_free_function(contract) { continue; }
         any = true;
-        if !sources_of_a_method(contract, &mut out) { return None; }
+        if !sources_of_a_result(contract, ask, &mut out) { return None; }
     }
     for key in method_keys(ask.library_methods, method) {
         let contract = match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if a_free_function(contract) { continue; }
         any = true;
-        if !sources_of_a_method(contract, &mut out) { return None; }
+        if !sources_of_a_result(contract, ask, &mut out) { return None; }
     }
     if !any { return None; }
     Some(out)
 }
 
+pub(crate) fn a_free_function(contract: &FnContract) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    !signature.takes_a_receiver()
+}
+
+#[inline(always)]
+pub(crate) fn sources_of_a_result(contract: &FnContract, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, into: &mut collections::BTreeSet<i64>) -> bool {
+    if !contract.borrows.is_empty() { return sources_of_a_method(contract, into); }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if signature.params.is_empty() || unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 != "self" { return false; }
+    let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for (_, ty) in signature.params.iter() {
+        match ty {
+            Ty::Fn { .. } => { return false; },
+            _ => { },
+        }
+    }
+    if !rsrc_result_is_receivers(ask.own, ask.library, signature) && !holds_no_view(result, ask, &vec![]) { return false; }
+    into.insert(-1);
+    true
+}
+
+#[inline(always)]
 pub(crate) fn sources_of_a_method(contract: &FnContract, into: &mut collections::BTreeSet<i64>) -> bool {
     if contract.borrows.is_empty() { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };

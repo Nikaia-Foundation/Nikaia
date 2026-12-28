@@ -9,7 +9,7 @@
 #         [--reviews FILE --head COMMIT] [--out FILE] [--static]
 #     nikaia run --project tools/registry -- workflows --index CHECKOUT
 #     nikaia run --project tools/registry -- pages --index CHECKOUT --out DIR
-#     nikaia run --project tools/registry -- search WORD --index CHECKOUT
+#     nikaia run --project tools/registry -- search WORD (--index CHECKOUT | --list FILE)
 [package]
 name = "registry"
 version = "0.1.0"
