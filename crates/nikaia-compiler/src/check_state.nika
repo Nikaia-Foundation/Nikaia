@@ -365,6 +365,13 @@ pub struct CheckGive {
 	pub choices: Vec[(i64, i64)],
 	/// The binding of the name in the brackets, `i` in `w[i] = …` (#5552).
 	pub index: i64?,
+	/// Where a plain `=` ends, once its value has been walked (#5728); -1
+	/// before that, and for a `+=`.
+	pub ends: i64,
+	/// The ways out inside its value that pass the write by, by their place
+	/// in `ways_out`, and whether each goes on to a turn that finds the same
+	/// local again: a `continue` of a loop it is bound outside of (#5728).
+	pub skips: Vec[(i64, bool)],
 }
 
 /// **A failing cleanup's `NK2605`, held until its block ends** (#934): the
@@ -414,6 +421,11 @@ pub struct CheckWayOut {
 	/// The lambda it stands in, by where its names begin in `scope`; -1
 	/// outside any.
 	pub lambda: i64,
+	/// **Where the run goes on after it** (#5728), as the last read before
+	/// that place: the end of the loop a jump leaves, or the handler of the
+	/// `catch` a failure reaches; -1 until that is seen, and where it leaves the
+	/// function.
+	pub lands: i64,
 }
 
 /// A `??` whose left side may be lent rather than taken.

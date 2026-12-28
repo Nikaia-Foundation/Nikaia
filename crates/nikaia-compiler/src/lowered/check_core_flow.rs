@@ -2268,9 +2268,11 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.escaped = None;
     let task_held = state.flow.task_held;
     state.flow.task_held = false;
+    let ways_from = state.ways_out.len() as i64;
     state.may_be_passed_by();
     let answers = check_core_expr(state, world, host, guarded_expr, span);
     state.flow.passed_by.pop();
+    state.failures_reach_the_handler(ways_from);
     state.flow.task_held = task_held;
     state.flow.task_probe = probing;
     for task in past.iter() {

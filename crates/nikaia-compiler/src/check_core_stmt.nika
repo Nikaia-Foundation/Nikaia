@@ -5374,6 +5374,8 @@ fn check_core_stmt_assign[H: CheckHost](
 			at: span.start as i64,
 			choices: choices,
 			index: null,
+			ends: -1,
+			skips: [],
 		})
 		state.written_at.push((written, span.start as i64, binding ?? -1))
 	}
@@ -5388,6 +5390,8 @@ fn check_core_stmt_assign[H: CheckHost](
 			at: span.start as i64,
 			choices: state.branch.clone(),
 			index: state.binding_id(the_index_of_an_element(written)),
+			ends: -1,
+			skips: [],
 		})
 	}
 	// **D3**: an assignment into a parameter says `mut`.
@@ -6579,6 +6583,66 @@ fn check_core_stmt_a_list_type(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **Whether a `for` walks a list's elements in their order** and nothing
+/// else (ADR-checked-sum-blocks-v1 D4): a place that holds the list, or its `iter()`.
+fn check_core_stmt_walks_a_list(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+	over: ref Ty,
+) -> bool sync {
+	return match iter {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let callee = state.facts.method_callees[id_of(receiver) as i64] ?? ""
+			world.words.resolve(method) == "iter"
+				&& args.is_empty()
+				&& (callee == "Vec::iter" || callee == "Array::iter")
+		},
+		else => is_a_place(iter) && match over {
+			// `ref Array[i64]`, a view of a run.
+			Ty::Pointed { slice, .. } => slice,
+			else => check_core_stmt_a_list_type(over),
+		},
+	}
+}
+
+/// **Whether a `for`'s body is `sum += v` and no more** (ADR-checked-sum-blocks-v1
+/// D4): `v` the loop's binding, an `i64`, and `sum` a `let mut` around it.
+fn check_core_stmt_only_sums(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	binding: winnow_grammar::Symbol,
+	body: ref Block,
+	frame_at: i64,
+) -> bool sync {
+	if body.stmts.len() != 1 {
+		return false
+	}
+	let element = world.words.resolve(binding)
+	let item = state.scope.get(frame_at)?.first() ?? return false
+	let whole = match item.ty.unseen() {
+		Ty::Named { name, args, .. } => name == "i64" && args.is_empty(),
+		else => item.ty.is_open(),
+	}
+	if !whole {
+		return false
+	}
+	let only = body.stmts.first() ?? return false
+	return match only.node {
+		Stmt::Assign { target: Expr::Variable(sum, _), op: BinaryOp::Add, value: Expr::Variable(added, _) } => {
+			let name = world.words.resolve(sum)
+			let held = state.binding(name) ?? return false
+			name != element
+				&& world.words.resolve(added) == element
+				&& held.written_mut
+				&& !held.changing
+				&& !held.at_a_door
+				&& held.view_of == ""
+		},
+		else => false,
+	}
+}
+
 /// **A value whose type has an `impl Iterator` is a `Seq[T]`**
 /// (ADR-iterator-v2 D2): `T` is what its `next` hands back without the
 /// `null`, a step fails as `next` does, and the words after the `impl`'s type
@@ -7614,6 +7678,11 @@ fn check_core_stmt_for[H: CheckHost](
 		state.flow.passed_by.pop()
 	}
 	state.flow.loops -= 1
+	if !mutable && handler == null && bindings.len() == 1 && shape.is_empty()
+		&& check_core_stmt_walks_a_list(state, world, iter, over)
+		&& check_core_stmt_only_sums(state, world, bindings[0], body, frame_at) {
+		state.facts.block_sum_loops.insert(span.start as i64)
+	}
 	if later != null {
 		check_core_stmt_the_later_read_named(
 			state,
@@ -7978,7 +8047,12 @@ fn check_core_stmt[H: CheckHost](
 		),
 		Stmt::Assign { target, op, value, .. } => {
 			let changes_from = state.flow.changes_bound.len() as i64
+			let gave = state.gives.len() as i64
+			let ways_from = state.ways_out.len() as i64
 			let assigned = check_core_stmt_assign(state, world, host, target, op, value, span)
+			if op == null {
+				state.an_assignment_ends(gave, ways_from, span)
+			}
 			state.lanes_assigned(world, target, op, value, changes_from)
 			state.an_assignment_made(world, target, op == null)
 			assigned

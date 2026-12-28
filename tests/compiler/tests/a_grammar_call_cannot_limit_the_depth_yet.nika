@@ -1,0 +1,13 @@
+// **`depth:` is refused until the parser counts its levels** (#4794,
+// ADR-recursion-depth-v1 D7): a limit the parse does not keep would be none,
+// so the call is refused rather than the option dropped.
+
+grammar Nest {
+	entry rule top -> i64 = v:level eof -> { v }
+	rule level -> i64 = "(" v:level ")" -> { v + 1 }
+		| "x" -> { 0 }
+}
+
+fn main() throws {
+	println(Nest::top("(x)"; depth: 500))
+}

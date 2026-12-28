@@ -18,6 +18,9 @@ pub struct CheckUse {
 	pub index: i64,
 }
 
+/// Later than every read, in the order of reads.
+comptime READS_NO_END: i64 = 9223372036854775807
+
 /// The use of a name that keeps a lambda, after a taking of what the lambda
 /// reads (#5724): where, the name, and the `let` that bound it.
 struct CheckKeptUse {
@@ -378,6 +381,7 @@ impl CheckState {
 			loop_frame: loop_frame,
 			in_loop: in_loop,
 			lambda: self.lambda_around(),
+			lands: -1,
 		})
 	}
 
@@ -499,6 +503,90 @@ impl CheckState {
 		if list != null && read.element == null {
 			read.element = f"{read.path}[…]"
 		}
+	}
+
+	/// **A plain assignment is done** (#5728): the one at `gave`, where it
+	/// wrote a place, ends here, and a way out since `from` that has not
+	/// landed inside its value passes the write by.
+	fn an_assignment_ends(ref mut self, gave: i64, from: i64, span: ref Span) sync {
+		let written: String = self.gives.get(gave)?.path?.clone() ?? return
+		let bound = self.frame_of(a_root_segment(written))
+		let mut skips: Vec[(i64, bool)] = []
+		for at in from..<self.ways_out.len() as i64 {
+			let way = self.ways_out.get(at) ?? break
+			if way.lands < 0 && way.how != "return" {
+				skips.push((at, way.how == "continue" && bound < way.loop_frame))
+			}
+		}
+		let mut give = self.gives.get(gave) ?? return
+		// One nested in the value, where the outer one writes no place.
+		if give.at != span.start as i64 {
+			return
+		}
+		give.ends = span.end as i64
+		give.skips = skips
+	}
+
+	/// **What failed since `from` goes on in the handler** the walk comes to
+	/// now (#5728), unless a `catch` further in has it.
+	fn failures_reach_the_handler(ref mut self, from: i64) sync {
+		let lambda = self.lambda_around()
+		let last = self.read_seq
+		for at in from..<self.ways_out.len() as i64 {
+			let mut way = self.ways_out.get(at) ?? break
+			if way.lands < 0 && way.lambda == lambda && (way.how == "fails" || way.how == "throw") {
+				way.lands = last
+			}
+		}
+	}
+
+	/// **A `break` or a `continue` of the loop opened at `loop_at` goes on
+	/// behind it** (#5728).
+	fn jumps_reach_the_end(ref mut self, loop_at: i64) sync {
+		let last = self.read_seq
+		for mut way in self.ways_out {
+			if way.in_loop == loop_at && (way.how == "break" || way.how == "continue") {
+				way.lands = last
+			}
+		}
+	}
+
+	/// **Which reads `give` stands before**, for what was taken at `from`, as
+	/// the read `seq`, under `choices`: those past the first number, a byte,
+	/// and in the order of reads no later than the second. `null` where it
+	/// gives nothing back. An assignment writes once its value is made, so it
+	/// gives back what was taken inside that value too (#5728), `v = if c {
+	/// f(v) } else { g(v) }`, for what is read after it; but not where a jump
+	/// or a failure after the taking lands, which passed the write by, and for
+	/// no read where the next turn would take it again.
+	fn given_from(
+		ref self,
+		give: ref CheckGive,
+		from: i64,
+		seq: i64,
+		choices: ref Vec[(i64, i64)],
+	) -> (i64, i64)? sync {
+		if give.at >= from {
+			return (give.at, READS_NO_END)
+		}
+		if from >= give.ends {
+			return null
+		}
+		let mut lost: i64 = READS_NO_END
+		for (at, again) in give.skips {
+			let way = self.ways_out.get(at) ?? continue
+			let after = way.at > from || (way.at == from && way.seq >= seq)
+			if !after || choices_apart(way.choices, choices) {
+				continue
+			}
+			if again {
+				return null
+			}
+			if way.lands >= 0 && way.lands < lost {
+				lost = way.lands
+			}
+		}
+		return (give.ends.saturating_sub(1), lost)
 	}
 
 	/// **Whether the assignment `give` gives back what `taken` took** (#5552):
@@ -872,6 +960,46 @@ impl CheckState {
 	/// facts of a literal's rules stand at the literal's end, and so does the end
 	/// of the `let` that takes it.
 	fn first_read_after(ref self, taken: ref CheckTaken) -> CheckUse? sync {
+		let mut best = self.first_read_not_given(taken, [])
+		if best < 0 {
+			return null
+		}
+		// The assignments that stand before some of the reads (`given_from`),
+		// those before every later read as one.
+		let mut every: i64 = READS_NO_END
+		let mut back: Vec[(i64, i64)] = []
+		for give in self.gives {
+			if !self.gives_it_back(give, taken) || choices_apart(give.choices, taken.choices) {
+				continue
+			}
+			let (first, lost) = self.given_from(give, taken.from, taken.seq, taken.choices)
+				?? continue
+			if lost < READS_NO_END {
+				back.push((first, lost))
+			} else if first < every {
+				every = first
+			}
+		}
+		if every < READS_NO_END {
+			back.push((every, READS_NO_END))
+		}
+		if !back.is_empty() {
+			best = self.first_read_not_given(taken, back)
+			if best < 0 {
+				return null
+			}
+		}
+		let read = self.reads_on_paths.get(best) ?? return null
+		return CheckUse { at: read.at, path: read.shown(), index: best }
+	}
+
+	/// The first read after `taken` that none of `back` stands before
+	/// (`given_from`), by its place in `reads_on_paths`; -1 where there is none.
+	fn first_read_not_given(
+		ref self,
+		taken: ref CheckTaken,
+		back: ref Vec[(i64, i64)],
+	) -> i64 sync {
 		let mut best: i64 = -1
 		let mut at = 0
 		while at < self.reads_on_paths.len() {
@@ -885,6 +1013,7 @@ impl CheckState {
 				&& !read.only_writes(taken.path)
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
+				&& !back.iter().any(fn(one) { read.at > one.0 && read.seq <= one.1 })
 				&& !self.flow.landed_reads.contains(at)
 				&& (read.at > taken.at
 					|| (read.seq > taken.seq
@@ -902,19 +1031,7 @@ impl CheckState {
 				}
 			at = at + 1
 		}
-		if best < 0 {
-			return null
-		}
-		let used = self.reads_on_paths[best].at
-		for give in self.gives {
-			if self.gives_it_back(give, taken)
-				&& give.at >= taken.from
-				&& give.at < used
-				&& !choices_apart(give.choices, taken.choices) {
-				return null
-			}
-		}
-		return CheckUse { at: used, path: self.reads_on_paths[best].shown(), index: best }
+		return best
 	}
 
 	/// **What a `let` keeps of lambdas** (Part I 6.6, #5724): its name runs
@@ -1652,6 +1769,7 @@ impl CheckState {
 	/// next loop out asks in turn.
 	fn a_loop_ends(ref mut self, world: ref CheckWorld) sync {
 		let ending = self.repeats.pop() ?? return
+		self.jumps_reach_the_end(ending.opened)
 		let last = self.flow.turns.len() as i64
 		for mut taking in ending.held.clone() {
 			let after = self.out_after_a_turn(ending.opened, taking)
@@ -2406,6 +2524,7 @@ impl CheckState {
 		}
 		self.handed = []
 		self.gives = []
+		self.ways_out = []
 		self.flow.turns = []
 		self.flow.arm_opens.clear()
 		for one in found {
@@ -2631,9 +2750,8 @@ impl CheckState {
 		let gives = self.gives.clone()
 		let ways = self.ways_out.clone()
 		self.parts_out = []
-		// `gives` stays for `data_handed_over_is_used_again`, which clears it
-		// (#3985).
-		self.ways_out = []
+		// `gives` and `ways_out` stay for `data_handed_over_is_used_again`,
+		// which clears them (#3985, #5728).
 		// One report per place the parts are missing at, naming all of them.
 		let mut reports: Vec[CheckMissing] = []
 		for index in 0..<outs.len() {
@@ -2694,8 +2812,10 @@ impl CheckState {
 				// together** (#1140): `if c { e = A } else { e = B }`.
 				let mut held: Vec[Vec[(i64, i64)]] = []
 				for give in gives {
-					if give.at >= from
-						&& give.at < position.0
+					let (first, lost) = self.given_from(give, from, seq, taking_choices) ?? continue
+					let before = position.2 >= 0 && position.1 < lost
+					if position.0 > first
+						&& (before || lost == READS_NO_END)
 						&& ((give.binding == out.subject_binding
 								&& a_path_revives(give.path, out.subject))
 								|| (!out.whole

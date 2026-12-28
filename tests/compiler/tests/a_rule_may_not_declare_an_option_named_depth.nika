@@ -1,0 +1,11 @@
+// **`depth:` is the compiler's at every entry** (ADR-recursion-depth-v1 D7):
+// it says how deep the input may nest, so a rule may not declare an option of
+// that name; a call could not say which of the two it sets.
+
+grammar Marks {
+	entry rule marks(depth: i64 = 4) -> i64 = n:count("!") eof -> { n }
+}
+
+fn main() throws {
+	println(Marks::marks("!!") catch { -1 })
+}

@@ -1,0 +1,48 @@
+// `into_either()` and `into_either_maybe()`, which the compiler writes around
+// text that goes where a view and an owned text may stand (#5919): they call
+// nothing, so `check --stack` does not take them for unknown calls.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "// Without `main`: others may call what is `pub`, and code nobody knows too.
+pub fn maybe(who: String?) -> i64 {
+	let mut all: Vec[String?] = []
+	all.push(who)
+	return (all[0] ?? \"-\").bytes.len()
+}
+
+pub fn short(inner: String, cut: bool) -> String {
+	let mut name: String = inner.clone()
+	let colon = inner.find(\":\")
+	if colon != null {
+		name = inner.before(colon?.start ?? inner.end())
+	}
+	return f\"{name}!\"
+}
+
+pub fn both(who: String) -> i64 {
+	return maybe(who.trim()) + maybe(f\"{who}!\")
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}
