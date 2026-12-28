@@ -1,0 +1,3 @@
+Fact: Checker and views | a tree handed to a by-value parameter makes its builder place its boxes outside the block, so in a test file one such call can turn another function's `reused` lines in `--reuse` into `new`; give each case its own builder function (seen in `check_reuse`, 2026-12-27, the commit for #4983)
+Fact: Core | `NIKAIA_SYSROOT=COPY/crates nikaia lower-std` lowers a copy of the checkout, so compiler `.nika` edits can be checked while a merge holds the checkout; without the variable it works on `/home/user/Nikaia/crates` whatever the working directory (2026-12-27)
+Fact: Measuring | `benches/memory/cfold` aborts under callgrind and still prints a count; run it with `--main-stacksize=1000000000` and compare the program's output (2026-12-27)
