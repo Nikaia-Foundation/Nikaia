@@ -1,0 +1,3 @@
+Fact: Tests and the gate | `nikaia test --both-settings --project tests/compiler --filter registry_` (15 tests) takes over 10 minutes, so start it in the background; `--filter registry_search` or `registry_pages` takes about a minute (2026-12-27, 5666489e).
+Fact: Syntax gaps of tools/*.nika | An owned copy of a field behind `?.` is written `x?.field?.clone()`; `x?.field.clone()` is NK1125, although NK1106's help suggests `.clone()` (2026-12-27, 5666489e).
+Fact: Syntax gaps of tools/*.nika | `eprintln` already escapes untrusted text (ADR-398), so `text::escape_control` in a refusal's message prints `\\u{1b}` twice escaped; `println` needs it written out (2026-12-27, 5666489e).
