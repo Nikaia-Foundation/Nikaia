@@ -1,0 +1,2 @@
+Fact: Probes | a method's options stand after a `;`, `fn m(ref self; p: T = x)`; after a `,` the parser stops with "Expected `)` here, but found `=`" (2026-12-27, 9e873cca)
+Fact: Lowering and lower-std | how a value handed to an option is wrapped is decided in the `passed` loop of `check_arguments` (`check_arguments.nika`), apart from the parameters' `check_widened_slot`, and the emitter only writes what `nullable_args` and `lent_options` hold, so a conversion that works at a parameter must be noted there too (2026-12-27, 9e873cca)

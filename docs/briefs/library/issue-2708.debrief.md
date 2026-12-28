@@ -1,0 +1,2 @@
+Fact: Measuring | `for e in yaml::Yaml::events(input)` with `yaml::event_line` on yaml-deep (1,008,472 bytes, opt-level 3, lto, one codegen unit, overflow checks off) counts 84,318,364 Ir, against 88,916,196 through `yaml::events(yaml::documents(input))` (2026-12-28, bb75d508b3).
+Fact: Measuring | `target/yaml-bench` may be absent; `deep.yaml` comes back by copying `fn deep` out of `benches/yaml/bench.nika` and calling `deep(1000000)`, and the `event_line` output's md5 418bb8e9 shows it is the same input as in the #2708 commits (2026-12-28, bb75d508b3).
