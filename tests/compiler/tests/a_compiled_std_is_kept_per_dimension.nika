@@ -1,7 +1,8 @@
 // ADR-002 D6, D7: the compiled `std` lies in a directory of its own for each
 // codegen table, CPU level and machine, so switching one keeps the other's
 // artifacts, and an unchanged build finds its directory again. `native` is
-// kept by the CPU found, so its directory is not one of a level. Through a
+// kept by the CPU found, so its directory is not one of a level. Only x86-64
+// has named levels above its baseline: another machine refuses them. Through a
 // Cargo that records the `NIKAIA_TARGET_DIR` it got and builds nothing.
 use std::env
 use std::fs
@@ -62,12 +63,23 @@ fn main() throws {
 	let again = directory(nikaia, tmp, "", "")
 	println(f"unchanged build, same directory: {again == plain}")
 
+	let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
 	let mut seen = [plain]
-	let own = directory(nikaia, tmp, "\n[build.x86_64-linux]\nopt-level = 3\n", "")
+	let own = directory(
+		nikaia,
+		tmp,
+		"\n[build.x86_64-linux]\nopt-level = 3\n\n[build.aarch64-linux]\nopt-level = 3\n",
+		"",
+	)
 	println(f"opt-level = 3, a directory of its own: {!own.is_empty() && !seen.contains(own)}")
 	seen.push(own)
 	for level in ["x86-64-v2", "x86-64-v3", "native"] {
 		let kept = directory(nikaia, tmp, "", level.clone())
+		if arch != "x86_64" && level != "native" {
+			// No level of this machine: refused before Cargo.
+			println(f"--cpu {level}, a directory of its own: {kept.is_empty()}")
+			continue
+		}
 		println(f"--cpu {level}, a directory of its own: {!kept.is_empty() && !seen.contains(kept)}")
 		seen.push(kept)
 	}
