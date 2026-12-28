@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | `node_numbers_items` (`node_numbers.nika`) takes the source text since 7ad5eb2a (2026-12-27), so a pass that needs an expression exactly as written can cut it there with `pg_read_at` and `fix_cut`, before grammar copies change types and names
+Fact: Lowering and lower-std | `written_expression` writes casts, lambdas, `if` and `match` as `…`, and pinned `.bounds` files contain such entries, so check those before changing it or using it for text that must be as written
