@@ -1,0 +1,45 @@
+error[NK2305]: `xs` is changed here, but `t` may point into its data and is used later.
+   --> tests/a_mut_parameter_given_anew_under_a_view_is_refused.nika:10:2
+    |
+  9 | 	let t = xs[0]
+    |      - `t` is a view into `xs`
+ 10 | 	xs = []
+    |  ^^ `xs` changes here
+ 11 | 	return t.n
+    |         - `t` is used here, after the change
+    |
+    = help: Use `t` before this change, or take a copy of it with `t.clone()` before the change.
+error[NK2305]: `ty` is changed here, but `t` may point into its data and is used later.
+   --> tests/a_mut_parameter_given_anew_under_a_view_is_refused.nika:16:2
+    |
+ 15 | 	let t = ty ?? return 0
+    |      - `t` is a view into `ty`
+ 16 | 	ty = null
+    |  ^^ `ty` changes here
+ 17 | 	return t.n
+    |         - `t` is used here, after the change
+    |
+    = help: Use `t` before this change, or take a copy of it with `t.clone()` before the change.
+error[NK2305]: `ty` is changed here, but `t` may point into its data and is used later.
+   --> tests/a_mut_parameter_given_anew_under_a_view_is_refused.nika:22:2
+    |
+ 21 | 	let mut t = ty ?? return 0
+    |          - `t` is a mutable view into `ty`
+ 22 | 	ty = null
+    |  ^^ `ty` changes here
+ 23 | 	return t.n
+    |         - `t` is used here, after the change
+    |
+    = help: Use `t` before this change, or take a copy of it with `t.clone()` before the change.
+error[NK2305]: `o` is changed here, but `t` may point into its data and is used later.
+   --> tests/a_mut_parameter_given_anew_under_a_view_is_refused.nika:28:2
+    |
+ 27 | 	let mut t = o.t ?? return 0
+    |          - `t` is a mutable view into `o`
+ 28 | 	o = O { t: null }
+    |  ^ `o` changes here
+ 29 | 	t.n = 3
+    |  - `t` is used here, after the change
+    |
+    = help: Use `t` before this change, or take a copy of it with `t.clone()` before the change.
+4 changes to data a view still to be used may point into

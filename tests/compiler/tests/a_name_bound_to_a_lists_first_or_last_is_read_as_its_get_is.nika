@@ -1,0 +1,92 @@
+// A name bound to a `first()` or `last()` of a list or a sorted set is the
+// option of a view that a name bound to its `get` is (Part I 3.5, #4604): it is
+// read any number of times, falls back on text, is copied where the copy is
+// written, and a test for `null` proves it set, as it does after a `get`.
+
+use std::collections
+
+struct Person {
+	name: String,
+	age: i64,
+}
+
+impl Person {
+	fn next(ref self) -> i64 {
+		self.age + 1
+	}
+}
+
+struct Held {
+	names: Vec[String]?,
+	numbers: Vec[i64]?,
+}
+
+fn age_of(p: Person) -> i64 {
+	p.age
+}
+
+fn main() throws {
+	let ys: Vec[String] = [f"{1}", f"{2}"]
+	let first = ys.first()
+	println(first ?? "-")
+	let again = first
+	println(again ?? "-")
+	println(first ?? "-")
+	let own: String? = ys.last()?.clone()
+	println(own ?? "-")
+	let copied: String? = first?.clone()
+	println(copied ?? "-")
+
+	let people = [Person { name: f"{3}", age: 4 }]
+	let one = people.first()
+	if one != null {
+		println(one.name)
+		println(one.next())
+		println(age_of(one))
+	}
+	let got = people.get(0)
+	if got != null {
+		println(got.name)
+		println(got.next())
+		println(age_of(got))
+	}
+	let mut by_key: collections::BTreeMap[i64, Person] = collections::BTreeMap()
+	by_key.insert(7, Person { name: f"{8}", age: 9 })
+	let found = by_key[7]
+	if found == null {
+		return
+	}
+	println(found.name)
+	println(found.next())
+
+	let person = people.get(0) ?? null
+	println(person?.name ?? "-")
+	let text = ys.get(0) ?? null
+	println(text ?? "-")
+
+	let held = Held { names: [f"{10}"], numbers: [11] }
+	let name = held.names?.first()
+	println(name ?? "-")
+	println(held.names?.last() ?? "-")
+	println(held.names?.get(0) ?? "-")
+	let number = held.numbers?.last()
+	let kept: i64? = number
+	println(kept ?? 0)
+	let read: i64? = held.numbers?.first()
+	println(read ?? 0)
+
+	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+	words.insert(f"{12}")
+	let least = words.first()
+	println(least ?? "-")
+	println(least?.clone() ?? "-")
+	let mut numbers: collections::BTreeSet[i64] = collections::BTreeSet()
+	numbers.insert(13)
+	numbers.insert(14)
+	let low = numbers.first()
+	let low_kept: i64? = low
+	println(low_kept ?? 0)
+	let high: i64? = numbers.last()
+	println(high ?? 0)
+	println(numbers.last() ?? 0)
+}

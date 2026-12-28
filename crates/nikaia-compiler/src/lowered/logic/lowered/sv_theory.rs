@@ -464,8 +464,8 @@ pub(crate) fn sv_theory_test_rewound() -> String {
     let conflict = theory.check(true, &budget, &mut book);
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}\n", sv_theory_test_said_by(&conflict))));
     match conflict {
-        SvChecked::Conflict(ref c) => { book.learn(vec![], vec![c0, c1, c2, c3, c.id]); },
-        _ => { },
+        SvChecked::Conflict(ref c) => { book.learn(vec![], vec![c0, c1, c2, c3, c.id]); ::core::mem::drop(theory); },
+        _ => { ::core::mem::drop(theory); },
     }
     let v = sv_check(&query, &book.log.steps);
     let said = if v.ok { String::from("checked") } else { nikaia_std::block::Text::from(v.reason.to_string()) };

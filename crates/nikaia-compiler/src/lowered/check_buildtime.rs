@@ -163,7 +163,7 @@ impl CheckState {
             title = format!("You can't reach `{}::params` here: a function type names no parameters.", ty);
             note = String::from("A `Fn(…)` arm is handed the type alone, `fn(i64) -> bool`. The names belong to a function that is passed on.");
             help = nikaia_std::block::Text::from("Take the function itself: `fn describe[F: Fn](f: F)`, and use `F::params` inside it.");
-        }
+        } ::core::mem::drop(bounds);
         self.findings.push(check_refusal("NK1171", span, title, vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

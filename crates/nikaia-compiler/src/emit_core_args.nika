@@ -1946,6 +1946,13 @@ impl EmitState {
 						?.clone()
 						?? []
 					for name in captured {
+						// **The arm of a choice between lambdas is a value of
+						// its own here** (#5263): a view in the closure names
+						// a lifetime, and it is read through its `*`.
+						if choice_arms_of(name) != null {
+							out.push(f"let {name} = std::mem::ManuallyDrop::new(*{name}); ")
+							continue
+						}
 						let local = emit_local_name(self.facts.comptime_names, name)
 						if changes.contains(name) {
 							let mut place = local.clone()

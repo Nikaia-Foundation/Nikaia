@@ -190,7 +190,9 @@ impl CheckState {
 		// #4563): a view of what the list keeps, so a value that copies is
 		// copied out where a `T?` of its own is wanted, and one that does not
 		// is refused. A plain copy is in `copied_walks` and never here.
-		if self.flow.list_ends.contains(node) {
+		// **So is a sorted set's** (#4604).
+		if self.flow.list_ends.contains(node)
+			|| (self.flow.lent_ends.contains(node) && !self.facts.copied_walks.contains(node)) {
 			let inner = match want {
 				Ty::Nullable(inner) => inner.clone(),
 				else => return,
@@ -202,13 +204,7 @@ impl CheckState {
 				let added = self.facts.copied_reads.insert(node)
 				return
 			}
-			self.findings.push(check_refusal(
-				"NK1102",
-				span,
-				f"This keeps a `{want.shown()}` of its own, and a list's `first` or `last` is a view of what the list keeps.",
-				["Nikaia never makes a copy behind your back, so the copy is written where it happens."],
-				"Write `?.clone()` after the read: `xs.first()?.clone()`.",
-			))
+			self.an_end_kept(want, value, span)
 			return
 		}
 		// **A word by its kind is copied by its read already** (#1460).
@@ -239,6 +235,10 @@ impl CheckState {
 			let added = self.facts.copied_reads.insert(node)
 			return
 		}
+		if a_read_of_an_end(world, value) {
+			self.an_end_kept(want, value, span)
+			return
+		}
 		if self.flow.list_gets.contains(node) {
 			self.findings.push(check_refusal(
 				"NK1102",
@@ -255,6 +255,33 @@ impl CheckState {
 			f"This keeps a `{want.shown()}` of its own, and a map's read is a view of what the map keeps.",
 			["Nikaia never makes a copy behind your back, so the copy is written where it happens."],
 			"Write `?.clone()` after the read: `m[k]?.clone()`.",
+		))
+	}
+
+	/// The refusal of a list's or a sorted set's `first()` or `last()` kept as
+	/// a `T?` of its own (#1731, #4604).
+	fn an_end_kept(
+		ref mut self,
+		want: ref Ty,
+		value: ref Expr,
+		span: ref Span,
+	) sync {
+		let callee: String = match value {
+			Expr::MethodCall { receiver, .. } => {
+				(self.facts.method_callees.get(id_of(receiver) as i64) ?? "").clone()
+			},
+			Expr::SafeMethod { receiver, .. } => {
+				(self.facts.method_callees.get(id_of(receiver) as i64) ?? "").clone()
+			},
+			else => "",
+		}
+		let holder = if callee.contains("BTreeSet") { "set" } else { "list" }
+		self.findings.push(check_refusal(
+			"NK1102",
+			span,
+			f"This keeps a `{want.shown()}` of its own, and a {holder}'s `first` or `last` is a view of what the {holder} keeps.",
+			["Nikaia never makes a copy behind your back, so the copy is written where it happens."],
+			"Write `?.clone()` after the read: `xs.first()?.clone()`.",
 		))
 	}
 
@@ -854,6 +881,8 @@ impl CheckState {
 			choices: self.branch.clone(),
 			seq: self.read_seq,
 			binding: binding,
+			element: null,
+			target: false,
 		})
 		if binding != null && self.flow.place_clones.len() > 0 {
 			self.a_place_clone_read(binding)
@@ -1023,6 +1052,7 @@ impl CheckState {
 								binding: local.id,
 								copy_at: -1,
 								node: -1,
+								index: null,
 							})
 						}
 						read_at += 1
@@ -1089,7 +1119,6 @@ impl CheckState {
 		body: ref Expr,
 		subject: ref Ty,
 		parts: ref collections::BTreeMap[String, Ty],
-		boxed: ref Vec[String],
 		handed_from: i64,
 		gives_from: i64,
 		from: i64,
@@ -1128,7 +1157,6 @@ impl CheckState {
 			path,
 			subject_binding,
 			found,
-			boxed,
 			handed_from,
 			gives_from,
 			view,
@@ -1241,27 +1269,23 @@ impl CheckState {
 	/// **An arm that assigns a part it takes gives it back where it is** (Part I
 	/// 6.5, ADR-views-v5 D18, D20, #5075): the arm keeps the parts in place, each
 	/// hand-over takes its part out and leaves the empty value or a stand-in,
-	/// and the assignment writes through. `false`, and nothing done, where no
-	/// part is assigned, one is read after the whole got a new value, or
-	/// one has no stand-in or stands in a box: that arm works on the whole
-	/// value taken out.
+	/// and the assignment writes through; a part in a box is the value inside
+	/// it, opened where it is (ADR-246 D2, #5316). `false`, and nothing done,
+	/// where no part is assigned, one is read after the whole got a new value,
+	/// or one has no stand-in: that arm works on the whole value taken out.
 	fn parts_given_back_in_place(
 		ref mut self,
 		world: ref CheckWorld,
 		subject: String,
 		subject_binding: i64?,
 		found: ref Vec[(String, i64)],
-		boxed: ref Vec[String],
 		handed_from: i64,
 		gives_from: i64,
 		view: ref String,
 		around: i64,
 	) -> bool sync {
 		let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()
-		for (name, id) in found {
-			if boxed.contains(name) {
-				return false
-			}
+		for (_, id) in found {
 			ids.insert(id)
 		}
 		let mut assigned = false
@@ -1361,6 +1385,17 @@ impl CheckState {
 		} else {
 			self.facts.narrowing_casts.insert(at, FactNarrowing::Integer)
 		}
+	}
+}
+
+/// Whether a value is a call of `first()` or `last()`, through `?.` or not.
+fn a_read_of_an_end(world: ref CheckWorld, value: ref Expr) -> bool sync {
+	return match value {
+		Expr::MethodCall { method, args, .. } | Expr::SafeMethod { method, args, .. } => {
+			let name = world.words.resolve(method)
+			args.len() == 0 && (name == "first" || name == "last")
+		},
+		else => false,
 	}
 }
 

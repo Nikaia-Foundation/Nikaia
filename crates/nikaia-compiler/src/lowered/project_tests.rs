@@ -909,7 +909,7 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
         None => false,
         Some(ref want) => *want != said.as_bytes(),
     };
-    if !out_differs && !err_differs { return Ok(outcome); }
+    if !out_differs && !err_differs { return Ok(outcome); } ::core::mem::drop(outcome);
     let listed = host.explained(&vec![String::from("--order-free")], entry, own, main)?.text_lossy();
     #[allow(unused_mut)] let mut streams: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut headers = 0;
@@ -1169,7 +1169,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |program| { program.clone() })
     (match project_tests_carrier_at(root, &project, &manifest).await { __nikaia_result => __nikaia_result? });
     let list = nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("keys.list")));
     let keys = nikaia_std::fs::path::join(&(shared), std::path::Path::new(&("keys.keys")));
-    (match project_test_runs_write(&list, &(match project_tests_listed(&wanted, root, shared, &file, &manifest).await { __nikaia_result => __nikaia_result? }).as_bytes().copy_of()).await { __nikaia_result => __nikaia_result? });
+    (match project_test_runs_write(&list, &(match project_tests_listed(&wanted, root, shared, &file, &manifest).await { __nikaia_result => __nikaia_result? }).as_bytes().copy_of()).await { __nikaia_result => __nikaia_result? }); ::core::mem::drop(file);
     project_test_runs_remove(&keys);
     (match host.batched("default", &project, shared, &list, project_tests_build_time_limit(), &nikaia_std::fs::path::join(&(unsafe { nikaia_std::proven::read(&wanted, (0) as usize) }.dir), std::path::Path::new(&(format!("{}.nika", unsafe { nikaia_std::proven::read(&wanted, (0) as usize) }.name)))), true) { __nikaia_result => __nikaia_result? });
     let said = match project_test_runs_read(&keys).await { Some(__nikaia_value) => __nikaia_value, None => return Ok(found) }.text_lossy();
@@ -1392,7 +1392,7 @@ pub(crate) async fn project_tests_prepared<H: ProjectTestsProgramHost>(host: &H,
     };
     let stands = project_tests_stands(&file, &program.name);
     let manifest = if reaches { nikaia_std::block::Text::from(nikaia_std::concat::plus(stands, project_tests_program_toml(root, &file))) } else { nikaia_std::block::Text::from(nikaia_std::concat::plus(stands, "[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n")) };
-    (match fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, manifest, false, true).await { __nikaia_result => __nikaia_result? });
+    (match fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, manifest, false, true).await { __nikaia_result => __nikaia_result? }); ::core::mem::drop(file);
     if reaches { (match project_tests_contracts_copied(root, &project).await { __nikaia_result => __nikaia_result? }); }
     Ok(entry)
 }
@@ -1479,7 +1479,7 @@ pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(hos
                     Some(at) => { project_test_runs_keep(&at.file, &at.key, &ProjectTestRun { code: out.code, stdout: out.stdout.copy_of(), stderr: Bytes(vec![]) }).await; },
                 }
                 return Ok(outcome);
-            }
+            } ::core::mem::drop(ran); ::core::mem::drop(outcome);
             (match project_tests_empty_but(own, "project") { __nikaia_result => __nikaia_result? });
         },
     }

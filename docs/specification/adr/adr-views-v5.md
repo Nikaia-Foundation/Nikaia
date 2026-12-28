@@ -354,7 +354,8 @@ While a caller uses a view that may point into an argument, the argument's
 data stays as it was. Giving the value up (a reassignment, the end of its
 scope, a move into another variable, a lent call) moves its buffer into the
 anchor of whatever holds the view (ADR-tether-v1 D23, D13 below); it is freed with
-the last such view, and no copy is made. Changing it in place, or handing it
+the last such view, and no copy is made. A new value for a `mut` parameter is a
+change, not a give-up: the parameter is the caller's variable. Changing it in place, or handing it
 to a `keep` parameter, while such a view is still to be used is refused with
 `NK2305`, at the change or the hand-over. The message names the view, the call
 that made it and the parameter it comes from, speaks of data and never of how

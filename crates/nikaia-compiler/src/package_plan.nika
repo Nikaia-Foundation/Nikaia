@@ -54,6 +54,32 @@ pub fn bounds_free_functions(
 	out
 }
 
+/// The names of a file's methods of an inherent `impl`: those a file with a
+/// claim left open may read the found returns of (#4985).
+pub fn bounds_methods(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for item in program.items {
+		match item.node {
+			Item::Impl { trait_name, methods, .. } => {
+				if trait_name != null {
+					continue
+				}
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => out.push(words.resolve(name ?? continue).clone()),
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	out
+}
+
 /// **Whether a `pub` function of the file hands back a value with a height**
 /// (ADR-recursion-depth-v1 D3, #4793): what is found of it goes into the
 /// ledger, so the file is walked for its returns even where nothing else
@@ -162,7 +188,10 @@ fn bounds_block_weight(block: ref Block) -> i64 {
 /// private function is proved even where it is not worth it, as its
 /// lowering would prove it. Walked for their returns are the files proved
 /// and those that declare a name another file says, when there are two
-/// files or more, and each file of `tall` (`bounds_publishes_height`).
+/// files or more, and each file of `tall` (`bounds_publishes_height`). Where
+/// the ledger's proof of a file left a claim open (`open`), so are the files
+/// whose `methods` (`bounds_methods`) it says, for the claim to be asked with
+/// what they return (ADR-prover-found-facts-v1 D8, #4985).
 pub fn bounds_package_plan(
 	offered: ref Vec[Vec[DerivedFunction]],
 	besides: ref Vec[ref BoundsBeside],
@@ -170,15 +199,21 @@ pub fn bounds_package_plan(
 	worth: ref Vec[i64],
 	sizes: ref Vec[i64],
 	tall: ref Vec[bool],
+	open: ref Vec[bool],
+	methods: ref Vec[Vec[String]],
 ) -> BoundsPlan {
 	let n = besides.len()
 	let mut proving: Vec[bool] = []
 	for at in 0..<n {
 		proving.push(worth.contains(at) || derived_asks(offered, besides[at], at))
 	}
+	let none: Vec[String] = []
 	let mut finding: Vec[i64] = []
 	for at in 0..<n {
-		let read = n > 1 && (proving[at] || bounds_package_said(free, besides, at))
+		let read = n > 1
+			&& (proving[at]
+					|| bounds_package_said(free.get(at) ?? none, besides, at, [])
+					|| bounds_package_said(methods.get(at) ?? none, besides, at, open))
 		if read || (tall.get(at) ?? false) {
 			finding.push(at)
 		}
@@ -196,18 +231,25 @@ pub fn bounds_package_plan(
 	BoundsPlan { proving, finding, proved }
 }
 
-/// Whether another file than `at` says one of `at`'s free functions.
+/// Whether another file than `at` says one of `names`, declared in `at`; of
+/// the files `among` marks, where it is not empty.
 fn bounds_package_said(
-	free: ref Vec[Vec[String]],
+	names: ref Vec[String],
 	besides: ref Vec[ref BoundsBeside],
 	at: i64,
+	among: ref Vec[bool],
 ) -> bool {
-	for name in free[at] {
-		for other in 0..<besides.len() {
-			if other != at
-				&& (besides[other].called.contains(name) || besides[other].names.contains(name)) {
-				return true
-			}
+	if names.is_empty() {
+		return false
+	}
+	for (other, beside) in besides.iter().enumerate() {
+		if other == at || !(among.is_empty() || (among.get(other) ?? false)) {
+			continue
+		}
+		if names.iter().any(fn(name) {
+			beside.called.contains(name) || beside.names.contains(name)
+		}) {
+			return true
 		}
 	}
 	false

@@ -374,7 +374,7 @@ pub(crate) fn close_scope(walk: &mut BufferWalk) {
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !stack.is_empty() { stack.pop(); }
         walk.locals.insert(nikaia_std::block::Text::from(name.to_string()), stack);
-    }
+    } ::core::mem::drop(names);
     walk.frames.pop();
 }
 
@@ -872,7 +872,7 @@ pub(crate) fn stream_counting(counted: &[String], channels: &[StreamChannel], at
     if counted.is_empty() && channels.is_empty() { return String::from("None"); }
     if channels.is_empty() {
         let looped = match stream_for_body(body, at) { Some(__nikaia_value) => __nikaia_value, None => return String::from("Shared") };
-        if names_in_order(counted, binding, &looped, body, ask) { return String::from("Cursor"); }
+        if names_in_order(counted, binding, &looped, body, ask) { return String::from("Cursor"); } ::core::mem::drop(looped);
         if !in_main { return String::from("Shared"); }
         let mut tasks: Vec<Expr> = vec![];
         block_spawns(body, &mut *holes_of, &mut tasks);
@@ -910,7 +910,7 @@ pub(crate) fn stream_for_body_in(value: &Expr, at: i64) -> Option<Block> {
         Expr::Block(inner, _) => return stream_for_body(inner, at),
         Expr::If { then_branch, else_branch, .. } => {
             let found = stream_for_body(then_branch, at);
-            if found.is_some() { return std::convert::identity(found); }
+            if found.is_some() { return std::convert::identity(found); } ::core::mem::drop(found);
             return stream_for_body(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return None }, at);
         },
         _ => return None,
@@ -1151,7 +1151,7 @@ pub(crate) fn stream_channel(sender: &str, body: &Block, callee: &str, ask: &Buf
     if why.is_some() { return (None, std::convert::identity(why)); }
     let mut names: Vec<String> = vec![];
     names.reserve(kept.iter().size_hint().0); for one in kept.iter() { names.push(nikaia_std::block::Text::from(one.to_string())); }
-    let in_order = received_in_order(&receiver, task_body, &kept, ask);
+    let in_order = received_in_order(&receiver, task_body, &kept, ask); ::core::mem::drop(receiving);
     (Some(StreamChannel { sender: nikaia_std::block::Text::from(sender.to_string()), receiver: nikaia_std::block::Text::from(receiver.to_string()), made: callee_at, capacity, held: unsafe { nikaia_std::proven::add::<i64>(1, kept.len() as i64) }, kept: names, in_order }), None)
 }
 
@@ -1894,7 +1894,7 @@ pub(crate) fn note_pointer_uses(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_
         let pointer = match *nikaia_std::index::get(&walk.pointer_uses, &held.0) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let bound = match local_of(name, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let place = match local_of(&pointer.place, &walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if bound.at != held.0 || place.at != pointer.place_at { continue; }
+        if bound.at != held.0 || place.at != pointer.place_at { continue; } ::core::mem::drop(bound);
         if !stmt_mentions_name(stmt, name, ask.names, &mut *holes_of) { continue; }
         let depth = place.path.len() as i64;
         let mut enclosing = at;
@@ -2110,11 +2110,11 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
             }, || false);
             if op.is_none() && !lent_to_field { note_moved(value, ask, walk); }
             if lent_to_field && viewed_whole(nikaia_std::index::or(field_ty.as_ref(), || &Ty::Unknown), ask) {
-                for of in owner_roots(value, OF_WHOLE, ask, &walk) {
+                ::core::mem::drop(field_ty); for of in owner_roots(value, OF_WHOLE, ask, &walk) {
                     let no_callee: String = String::from("");
                     origins.insert((of, no_callee));
                 }
-            }
+            } else { ::core::mem::drop(field_ty); }
             let root = match root_of(ask.names, target) { Some(__nikaia_value) => __nikaia_value, None => return };
             if whole && a_text_name(target, ask, &walk) {
                 match value {
@@ -2265,7 +2265,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
                 item.made = if taken { Ty::Unknown } else { its_type };
                 bind_local(nikaia_std::block::Text::from(ask.names.resolve(name).to_string()), item, walk);
                 if plain { walk.plain.insert((at, nikaia_std::block::Text::from(ask.names.resolve(name).to_string()))); }
-            }
+            } ::core::mem::drop(walked_type);
             let turns = if walk.streams && a_stream { 2 } else { 1 };
             for _ in 0..turns {
                 for inner in body.stmts.iter() {
@@ -2596,7 +2596,7 @@ pub(crate) fn note_moved(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '
         Expr::Variable(name, _) => { let name = *name; match local_of(ask.names.resolve(name), &walk) { Some(__nikaia_value) => __nikaia_value, None => return } },
         _ => return,
     };
-    let mut at = local.at;
+    let mut at = local.at; ::core::mem::drop(local);
     let mut before = nikaia_std::index::or(walk.renamed.get(&at), || -1);
     while before >= 0 {
         at = before;
@@ -3212,7 +3212,7 @@ pub(crate) fn caught_as_null(value: &Expr, buffer: &str) -> String {
         Expr::TryCatch { handler, .. } => match ending_of(handler) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(buffer.to_string()) },
         _ => return nikaia_std::block::Text::from(buffer.to_string()),
     };
-    let nulled = matches!(answer, Expr::LitNull(_));
+    let nulled = matches!(answer, Expr::LitNull(_)); ::core::mem::drop(answer);
     if nulled && !buffer.ends_with('?') { return format!("{}?", buffer); }
     nikaia_std::block::Text::from(buffer.to_string())
 }
@@ -3598,7 +3598,7 @@ pub(crate) fn struct_made_here(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_,
         _ => return None,
     };
     let result = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: vec![], view: false };
-    if a_struct_of_views(&result, ask) { return None; }
+    if a_struct_of_views(&result, ask) { return None; } ::core::mem::drop(result);
     if ask.own.types.contains_key(nikaia_std::index::as_text(&name)) { return Some(name); }
     None
 }
@@ -3662,7 +3662,7 @@ pub(crate) fn variant_built(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     let built = Ty::Named { name: nikaia_std::block::Text::from(owner.to_string()), args: vec![], view: false };
-    if a_struct_of_views(&built, ask) { return None; }
+    if a_struct_of_views(&built, ask) { return None; } ::core::mem::drop(built);
     Some(nikaia_std::block::Text::from(owner.to_string()))
 }
 
@@ -6875,7 +6875,7 @@ pub(crate) fn untethered_let(name: String, value: &Expr, ty: Option<&Type>, span
     if owned {
         let carried = untethered_struct(value, asked, ask, &walk);
         for place in carried.iter() { untethered_taken(place, span.start as i64, walk); }
-        if !carried.is_empty() { walk.carrying.insert(nikaia_std::block::Text::from(name.to_string()), carried); }
+        if !carried.is_empty() { walk.carrying.insert(nikaia_std::block::Text::from(name.to_string()), carried); } else { ::core::mem::drop(carried); }
         walk.lets.insert(nikaia_std::block::Text::from(name.to_string()), Source::Buffer { at: span.start as i64, name: nikaia_std::block::Text::from(name.to_string()), ty: String::from(""), span });
         walk.owned.insert(name);
         return;
@@ -6904,7 +6904,7 @@ pub(crate) fn untethered_anchor(place: &str, at: i64, ask: &BufferAsk<'_, '_, '_
     let ty = noted_type(&walk.here, &local);
     let bound = source_at(&source);
     if !a_struct_of_views(&ty, ask) {
-        walk.anchored.insert(bound, source);
+        ::core::mem::drop(ty); walk.anchored.insert(bound, source);
         return;
     }
     untethered_taken(place, at, walk);

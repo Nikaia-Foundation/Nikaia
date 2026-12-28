@@ -1,0 +1,13 @@
+// A name bound from the item of a `for` over a list of text takes a view of
+// other text (#4037).
+fn main() throws {
+	let mut names: Vec[String] = ["r"]
+	names.push(f"s{names.len()}")
+	for name in names {
+		let mut file = name
+		println(file)
+		let line = "bounds in a"
+		file = line.strip_prefix("bounds in ") ?? line
+		println(file)
+	}
+}

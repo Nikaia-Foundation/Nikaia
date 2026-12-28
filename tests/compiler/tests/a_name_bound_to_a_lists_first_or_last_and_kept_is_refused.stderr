@@ -1,0 +1,146 @@
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:19:9
+    |
+ 19 | 	return s
+    |         ^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1103]: This value is a view of a `String`, but the `let` declares a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:25:19
+    |
+ 25 | 	let a: String? = first
+    |                   ^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The `let` declares a `String`, which is text of its own, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1103]: This value is a view of a `String`, but the `let` declares a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:27:19
+    |
+ 27 | 	let b: String? = last
+    |                   ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The `let` declares a `String`, which is text of its own, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1103]: This value is a view of a `String`, but the `let` declares a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:29:19
+    |
+ 29 | 	let c: String? = got
+    |                   ^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The `let` declares a `String`, which is text of its own, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1106]: `Kept.s` holds a `String` of its own, but you're giving it a view of a `String`.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:30:23
+    |
+ 30 | 	let kept = Kept { s: first }
+    |                       ^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Kept` keeps its `s` after this line, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1105]: You're assigning a `String?` whose content is a view to something that holds a `String?` whose content is its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:33:6
+    |
+ 33 | 	d = last
+    |      ^^^^
+    |
+    = help: Make it a `String?`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:35:2
+    |
+ 35 | 	all.push(ys.first())
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: `Vec::push` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:36:11
+    |
+ 36 | 	all.push(last)
+    |           ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1103]: This value is a `Person?` whose content is a view, but the `let` declares a `Person?` whose content is its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:39:19
+    |
+ 39 | 	let e: Person? = one
+    |                   ^^^
+    |
+    = help: Make it a `Person?`.
+error[NK1103]: This value is a `(String, i64)?` whose content is a view, but the `let` declares a `(String, i64)?` whose content is its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:42:26
+    |
+ 42 | 	let g: (String, i64)? = row
+    |                          ^^^
+    |
+    = help: Make it a `(String, i64)?` whose content is its own.
+error[NK1103]: This value is a view of a `String`, but the `let` declares a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:44:19
+    |
+ 44 | 	let h: String? = chosen
+    |                   ^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The `let` declares a `String`, which is text of its own, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1103]: This value is a view of a `String`, but the `let` declares a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:46:19
+    |
+ 46 | 	let i: String? = or_null
+    |                   ^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The `let` declares a `String`, which is text of its own, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1103]: This value is a view of a `String`, but the `let` declares a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:49:19
+    |
+ 49 | 	let j: String? = reached
+    |                   ^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The `let` declares a `String`, which is text of its own, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:50:2
+    |
+ 50 | 	let k: String? = maybe?.last()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1103]: This value is a view of a `String`, but the `let` declares a `String` of its own.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:54:19
+    |
+ 54 | 	let l: String? = least
+    |                   ^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The `let` declares a `String`, which is text of its own, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1102]: This keeps a `String?` of its own, and a set's `first` or `last` is a view of what the set keeps.
+   --> tests/a_name_bound_to_a_lists_first_or_last_and_kept_is_refused.nika:55:2
+    |
+ 55 | 	let m: String? = set.last()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+16 type errors

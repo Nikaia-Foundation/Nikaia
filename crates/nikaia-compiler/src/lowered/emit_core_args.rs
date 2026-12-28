@@ -361,7 +361,7 @@ impl EmitState {
         if signature.takes_a_receiver() {
             if method_callee.is_none() { return false; }
             at = i + 1;
-        }
+        } ::core::mem::drop(signature);
         emit_arg_lends_own(contract, at, world.library, &self.described)
     }
     pub(crate) fn emit_arg_of_no_own_method(&self, method_callee: Option<&str>) -> bool {
@@ -968,6 +968,10 @@ impl EmitState {
                         None => None,
                     }, || vec![].into());
                     for name in captured.iter() {
+                        if choice_arms_of(name).is_some() {
+                            out.push(&format!("let {} = std::mem::ManuallyDrop::new(*{}); ", name, name));
+                            continue;
+                        }
                         let local = emit_local_name(&self.facts.comptime_names, name);
                         if nikaia_std::list::contains(&changes, &name) {
                             let mut place = nikaia_std::block::Text::from(local.to_string());
@@ -983,7 +987,7 @@ impl EmitState {
                 } else if runs { out.push(&format!("async |{}| ", joined)); } else { out.push(&format!("|{}| std::boxed::Box::pin(async move ", joined)); }
                 let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
                 changed.extend(mutable.iter().cloned());
-                for name in changes.iter() { if owns { changed.push(world.words.intern_string(name)); } }
+                for name in changes.iter() { if owns { changed.push(world.words.intern_string(name)); } } ::core::mem::drop(changes);
                 let inner = EmitScope { origin: nikaia_std::block::Text::from(scope.origin.to_string()), changed, ..EmitScope::plain() };
                 let valueless = self.facts.valueless_lambdas.contains(&node_key(arg));
                 let leaves = emit_a_body_that_leaves(world, &self.facts, body);
@@ -3007,7 +3011,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if signature_type_variables(&signature).is_empty() { return None; }
+        if signature_type_variables(&signature).is_empty() { return None; } ::core::mem::drop(found); ::core::mem::drop(signature);
         self.emit_call_types_written(world, walk, host, node_key(base), index)
     }
     pub(crate) fn type_argument_named(&self, name: String, overlaps: bool) -> String {
@@ -3039,7 +3043,7 @@ impl EmitState {
                 let count = self.emit_call_hull_count(host, walk, scope, unsafe { nikaia_std::proven::read(&args, (0) as usize) });
                 let hulls = match self.hull_new(world, host.crossings_are_possible(), walk.trusting, "SharedMut", &count) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                 if hulls.len() != 2 { return Ok(false); }
-                out.push(&format!("{}::new({}::supervised_kept(", *unsafe { nikaia_std::proven::read(&hulls, (0) as usize) }, *unsafe { nikaia_std::proven::read(&hulls, (1) as usize) }));
+                out.push(&format!("{}::new({}::supervised_kept(", *unsafe { nikaia_std::proven::read(&hulls, (0) as usize) }, *unsafe { nikaia_std::proven::read(&hulls, (1) as usize) })); ::core::mem::drop(hulls);
                 self.emit_expr(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
                 out.push(", ");
                 let mut named = false;

@@ -1,0 +1,68 @@
+// What a function or method of the package is found to return is known in
+// every file of it, not only in its own: an `assert` on the result of a call
+// is proved with it (#4985, ADR-prover-found-facts-v1 D8). A relation that
+// does not hold leaves the claim refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// `nikaia` asked `command` in the package of `main` and `depths`: its exit, what
+/// it says of each `assert`, and its errors by their first line.
+fn asked(what: String, main: String, depths: String, command: String) throws {
+	let tmp = fs::scratch()
+	fs::create_dir("src", tmp)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"depths\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, main)
+	fs::write("src/depths.nika", tmp, depths)
+	let args: Vec[String] = command.split(" ").map(fn(word) { word.clone() }).collect()
+	let out = process::command(toolchain(), args).dir(tmp.path().to_text()).env(
+		"CARGO_TERM_COLOR",
+		"never",
+	).run()
+	println(f"-- {what}: exit {out.code}")
+	for line in out.stdout.lines() {
+		if command == "run" || line.contains("  assert(") {
+			println(line)
+		}
+	}
+	for line in out.stderr.lines() {
+		if line.starts_with("error[") {
+			println(line)
+		}
+	}
+}
+
+/// A `main.nika` that claims `low <= d` of `call`, on `Steps` or `Jumps`.
+fn claiming(call: String) -> String {
+	return f"fn asked(xs: ref Vec[i64], at: i64, steps: ref Steps, jumps: ref Jumps) -> i64 {{\n\tlet d = xs[at]\n\tif d < 0 || d > 512 {{\n\t\treturn 0\n\t}}\n\tlet low = {call}\n\tassert(low <= d)\n\treturn low\n}}\n\nfn main() throws {{\n\tprintln(asked([1, 2, 3], 2, Steps {{ taken: 0 }}, Jumps {{ taken: 0 }}))\n}}\n"
+}
+
+/// A `depths.nika` with a function that returns `more` than it did a step
+/// before, and two types with a method of one name, `Jumps`' the one that climbs.
+fn declared(more: i64) -> String {
+	return f"pub struct Steps {{\n\tpub taken: i64,\n}}\n\npub struct Jumps {{\n\tpub taken: i64,\n}}\n\nfn down(depth: i64) -> i64 {{\n\tif depth <= 0 {{\n\t\treturn 0\n\t}}\n\tlet below = down(depth - 1)\n\treturn below + {more}\n}}\n\nimpl Steps {{\n\tfn under(ref self, depth: i64) -> i64 {{\n\t\tif depth <= 0 {{\n\t\t\treturn 0\n\t\t}}\n\t\tlet below = self.under(depth - 1)\n\t\treturn below\n\t}}\n}}\n\nimpl Jumps {{\n\tfn under(ref self, depth: i64) -> i64 {{\n\t\tif depth <= 0 {{\n\t\t\treturn 0\n\t\t}}\n\t\tlet below = self.under(depth - 1)\n\t\treturn below + 2\n\t}}\n}}\n"
+}
+
+fn main() throws {
+	// No index and no arithmetic, so nothing else asks what it returns.
+	let least = "pub struct Steps {\n\tpub taken: i64,\n}\n\npub struct Jumps {\n\tpub taken: i64,\n}\n\nimpl Steps {\n\tfn least(ref self, depth: i64) -> i64 {\n\t\tif depth > 10 {\n\t\t\treturn 10\n\t\t}\n\t\treturn depth\n\t}\n}\n"
+	let check = "check --asserts src/main.nika"
+	asked("a function", claiming("down(d)"), declared(0), check)
+	asked("it runs", claiming("down(d)"), declared(0), "run")
+	asked("a function that climbs", claiming("down(d)"), declared(2), check)
+	asked("a method", claiming("steps.under(d)"), declared(0), check)
+	asked("it runs", claiming("steps.under(d)"), declared(0), "run")
+	asked("a method in the value", claiming("1 + steps.under(d) - 1"), declared(0), check)
+	asked("another type's method of that name", claiming("jumps.under(d)"), declared(0), check)
+	asked("a method of a file without a check", claiming("steps.least(d)"), least, check)
+	let tested = f"{claiming("down(d)")}\ntest \"it is at most what it is asked\" {{\n\tlet low = asked([4], 0, Steps {{ taken: 0 }}, Jumps {{ taken: 0 }})\n\tassert(low == 0)\n}}\n"
+	asked("a file with a test", tested, declared(0), "test")
+}

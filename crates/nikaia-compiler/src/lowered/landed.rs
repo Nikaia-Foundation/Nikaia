@@ -459,7 +459,7 @@ pub(crate) fn landed_reads_decided(state: &mut CheckState, world: &CheckWorld<'_
             let of = *of;
             if of == one.binding { state.flow.clone_loans.push((nikaia_std::block::Text::from(viewer.to_string()), one.onto)); }
         }
-    }
+    } ::core::mem::drop(loans);
     let blocks = check_visit_blocks_within(body);
     let mut reads: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
     for (key, index) in state.flow.read_index.iter() {
@@ -605,7 +605,7 @@ pub(crate) fn landed_reads_judged(state: &mut CheckState, world: &CheckWorld<'_,
                 state.facts.landed_reads.insert(node, one.from);
                 state.facts.landed_pushes.insert(one.from, one.place.clone());
                 state.facts.pos_views.insert((-1 as i64).wrapping_sub(one.from), vec![(nikaia_std::block::Text::from(one.name.to_string()), one.place.clone())]);
-                state.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(one.list.to_string()), at: read.at, choices: read.choices.copy_owned(), seq: read.seq, binding: one.onto });
+                state.reads_on_paths.push(CheckRead { path: nikaia_std::block::Text::from(one.list.to_string()), at: read.at, choices: read.choices.copy_owned(), seq: read.seq, binding: one.onto, element: None, target: false });
             } else if ended.is_some() { state.flow.landed_ends.insert(index, match ended { Some(__nikaia_value) => __nikaia_value, None => continue }.clone()); }
         }
     }

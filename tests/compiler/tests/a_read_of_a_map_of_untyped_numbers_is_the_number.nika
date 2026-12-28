@@ -1,0 +1,196 @@
+// Known defect: A map nothing types, filled by `insert("a", 1)` and read past a jump, ends in NK1343 (#4630)
+//
+// ADR-285 D43: the values of a map nothing types are one open number, decided
+// by its uses, so what `m.get(k)` and `m[k]` hand back holds that number, as
+// it does where the map's type is written.
+use std::collections
+
+fn key(k: i64) -> String {
+	return if k == 0 { "a" } else { "b" }
+}
+
+fn got(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	let x = m.get(key(k)) ?? return false
+	return x == 1
+}
+
+fn got_in_place(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	return (m.get(key(k)) ?? return false) == 1
+}
+
+fn indexed_in_place(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m["a"] = 1
+	return (m[key(k)] ?? return false) == 1
+}
+
+fn indexed(k: i64) -> bool {
+	let mut m = collections::BTreeMap()
+	m.insert("a", 1)
+	let x = m[key(k)] ?? return false
+	return x == 1
+}
+
+fn by_name(k: i64) -> bool {
+	let mut m = collections::BTreeMap()
+	m.insert("a", 1)
+	let v = m.get(key(k))
+	let w = m[key(k)]
+	let x = v ?? return false
+	let y = w ?? { return false }
+	return x + y == 2
+}
+
+fn tested(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert(0, 1)
+	let v = m.get(k)
+	if v != null {
+		return v == 1
+	}
+	return false
+}
+
+fn matched(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert(0, 1)
+	return match m.get(k) {
+		null => false,
+		x => x == 1,
+	}
+}
+
+fn matched_index(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert(0, 1)
+	return match m[k] {
+		null => false,
+		x => x == 1,
+	}
+}
+
+fn chained(k: i64) -> i64 {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	m.insert("c", 2)
+	let x = m.get(key(k)) ?? m.get("c") ?? return 0
+	let y = m[key(k)] ?? m["c"] ?? return 0
+	return x + y
+}
+
+fn in_a_loop(k: i64) -> i64 {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	let mut sum = 0
+	for i in 0..<3 {
+		let x = m.get(key(k)) ?? continue
+		sum += x + i
+	}
+	return sum
+}
+
+fn changed(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	let mut x = m.get(key(k)) ?? return false
+	x += 1
+	return x == 2 && (m.get("a") ?? 0) == 1
+}
+
+fn put_in_a_list(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	let xs = [m.get(key(k)) ?? return false, m[key(k)] ?? return false]
+	return xs[0] == 1
+}
+
+fn as_an_index(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	let xs = [5, 6, 7]
+	return xs[m.get(key(k)) ?? return false] == 6
+}
+
+// The use decides the type of the map's numbers.
+fn asked(k: i64) -> u8 {
+	let mut m = collections::HashMap()
+	m.insert("a", 200)
+	let n: u8 = m.get(key(k)) ?? return 0
+	return n
+}
+
+fn past_an_i32(k: i64) -> i64 {
+	let mut m = collections::HashMap()
+	m.insert("a", 5000000000)
+	let n = m.get(key(k)) ?? return 0
+	return n
+}
+
+fn a_float(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert("a", 1.5)
+	let x = m.get(key(k)) ?? return false
+	return x == 1.5
+}
+
+fn taken_out(k: i64) -> bool {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	let x = m.remove(key(k)) ?? return false
+	return x == 1 && m.len() == 0
+}
+
+// Each read of a chain that jumps is copied out, where the map is typed too.
+fn chained_in_place(k: i64) -> bool {
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert("a", 1)
+	return (m[key(k)] ?? m["b"] ?? return false) == 1
+}
+
+// A number copied out leaves the map free to change.
+fn changed_after(k: i64) -> i64 {
+	let mut m = collections::HashMap()
+	m.insert("a", 1)
+	let x = m.get(key(k))
+	m.insert("a", 9)
+	return x ?? 0
+}
+
+// So does a list's.
+fn of_a_list(k: i64) -> bool {
+	let mut xs = Vec()
+	xs.push(1)
+	let v = xs.get(k)
+	if v != null {
+		return v == 1
+	}
+	let last = xs.pop() ?? return false
+	return last == 2
+}
+
+fn main() throws {
+	println(f"{got(0)} {got(5)}")
+	println(f"{got_in_place(0)} {got_in_place(5)}")
+	println(f"{indexed_in_place(0)} {indexed_in_place(5)}")
+	println(f"{indexed(0)} {indexed(5)}")
+	println(f"{by_name(0)} {by_name(5)}")
+	println(f"{tested(0)} {tested(5)}")
+	println(f"{matched(0)} {matched(5)}")
+	println(f"{matched_index(0)} {matched_index(5)}")
+	println(f"{chained(0)} {chained(5)}")
+	println(f"{in_a_loop(0)} {in_a_loop(5)}")
+	println(f"{changed(0)} {changed(5)}")
+	println(f"{put_in_a_list(0)} {put_in_a_list(5)}")
+	println(f"{as_an_index(0)} {as_an_index(5)}")
+	println(f"{asked(0)} {asked(5)}")
+	println(f"{past_an_i32(0)} {past_an_i32(5)}")
+	println(f"{a_float(0)} {a_float(5)}")
+	println(f"{taken_out(0)} {taken_out(5)}")
+	println(f"{chained_in_place(0)} {chained_in_place(5)}")
+	println(f"{changed_after(0)} {changed_after(5)}")
+	println(f"{of_a_list(0)} {of_a_list(5)}")
+}

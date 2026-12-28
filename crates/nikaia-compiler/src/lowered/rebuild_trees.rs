@@ -469,7 +469,7 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
     if rebuild_binds_again(world, &exprs, &blocks, &bound) {
         state.facts.reuse_arms.insert(body, String::from("the arm binds a part's name again"));
         return;
-    } ::core::mem::drop(blocks);
+    } ::core::mem::drop(blocks); ::core::mem::drop(bound);
     let mut parts: Vec<RebuildPart<'_>> = vec![];
     #[allow(unused_mut)] let mut takes: Vec<(i64, i64, String)> = vec![];
     let mut kept = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut takes = takes;

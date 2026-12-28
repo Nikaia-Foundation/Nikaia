@@ -1,0 +1,10 @@
+error[NK1245]: The compiler can't tell what type `x` is.
+  --> tests/a_choice_between_lambdas_no_use_types_names_an_argument.nika:6:2
+   |
+ 6 | 	let unused = if a > 2 { fn(x) { x + a } } else { fn(x) { x } }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `x` is an argument of a lambda `unused` chooses, and no use of `unused` says its type: it is never handed to a place of a function type that is known here (Part I 5.3).
+   = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+   = help: Write the type of `unused`, such as `let unused: fn(i64) -> i64 = …`.
+1 type error

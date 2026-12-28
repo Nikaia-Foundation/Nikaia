@@ -1,0 +1,10 @@
+// The counter of a `for` over a stepped range of literals takes its type from
+// its use, as without the step (#4757).
+fn main() throws {
+	let mut big: Vec[u8] = []
+	for i in (0..<9).step_by(2) { big.push(i) }
+	println(f"{big.len()} {big[4]}")
+	let mut all: Vec[u8] = []
+	for i in 0..<9 { all.push(i) }
+	println(f"{all.len()} {all[4]}")
+}

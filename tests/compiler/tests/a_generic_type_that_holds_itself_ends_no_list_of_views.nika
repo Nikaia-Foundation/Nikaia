@@ -1,0 +1,19 @@
+// Whether a value holds a list of views is asked of its type's fields (#5717).
+// A generic type that holds itself, by a field or by a list, is asked once and
+// not without end.
+struct Held[T] {
+	one: T,
+	next: Held[T]?,
+}
+
+struct Tree[T] {
+	one: T,
+	below: Vec[Tree[T]],
+}
+
+fn main() throws {
+	let held: Held[i64]? = Held { one: 1, next: Held { one: 2, next: null } }
+	println(f"{held?.one ?? 0} {held?.next?.one ?? 0}")
+	let tree = Tree { one: "root", below: [Tree { one: "leaf", below: [] }] }
+	println(f"{tree.one} {tree.below[0].one}")
+}

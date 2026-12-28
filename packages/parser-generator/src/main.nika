@@ -87,7 +87,7 @@ fn main() throws {
 }
 
 // The tokens inside each `grammar! { … }` of a file, at any depth, in order.
-pub fn macro_blocks(ts: Vec[Tok]) -> Vec[Vec[Tok]] {
+pub fn macro_blocks(ts: Vec[Tok]) -> Vec[Vec[Tok]] sync {
 	let mut out: Vec[Vec[Tok]] = []
 	collect_blocks(ts, out)
 	return out

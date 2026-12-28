@@ -1045,15 +1045,17 @@ own driver run:
   is on `develop`, and the lane goes on with other moves meanwhile. Nothing is
   written around the defect (`CLAUDE.md`, *Fix, do not work around*).
 * **Bug lane, `docs/briefs/bugs/`**: `ready` defects (kind 3 of `CLAUDE.md`,
-  *A missing form stops the work*). A brief with a `Blocks:` line goes before
+  *A missing form stops the work*): text owned or lent (`text_tiers.nika`),
+  `mut` and moves, generics and traits, and whatever fits neither lane below.
+  Its session does the triage for all three (*Which bug lane gets a defect*).
+  A brief with a `Blocks:` line goes before
   the lane's own picks. Its own `NK` block, no version raise (`--no-bump`).
 * **Second bug lane, `docs/briefs/bugs-2/`** (owner, 2026-12-22): the `ready`
-  defects labelled `bugs-2`, beside the bug lane: the prover's walk and the
-  books, Kani, `throws`/`catch`, tasks, `comptime`, `use ... as`, `lower-std`
-  and its caches, the driver, `fmt` and the tools. Views, ownership, lending
-  and copying, and the lowering of text and lists stay the bug lane's. The
-  label says whose an issue is; the bug lane's session gives it these defects
-  (*Every Found goes to `bugs`*). No version raise (`--no-bump`).
+  defects labelled `bugs-2`: numbers and their open types (also of a lambda
+  bound to a `let`; `check_literals.nika`, `check_numbers*.nika`), `comptime`,
+  `throws`/`catch`, tasks, the prover's walk and the books, Kani,
+  `use ... as`, `lower-std` and its caches, the driver, `fmt` and the tools.
+  No version raise (`--no-bump`).
 * **Library lane, `docs/briefs/library/`** (owner, 2026-12-22): the issues
   labelled `library`: grammars and their scans (`until`, `recover`, typed
   reads, `@stream`), the `json` package and `yaml`'s remaining parts, `std`
@@ -1065,10 +1067,23 @@ own driver run:
   again (ADR-327 D18, D20, D21), and the defects found on the way there. It
   queues on `queue/turn-drop`. No version raise (`--no-bump`).
 * **Third bug lane, `docs/briefs/bugs-3/`** (owner, 2026-12-22): the `ready`
-  defects labelled `bugs-3`, beside the other two: the old checker and
-  lowering issues no lane had queued (a program the checker passes and rustc
-  refuses, a false refusal, a missing refusal). Its
+  defects labelled `bugs-3`: views and how long they live: a view of a
+  temporary, out of a lambda or a loop, or handed back; a change under a view
+  still read; what the frame keeps (`view_changes.nika`, `check_takes.nika`,
+  `buffers.nika`, `emit_core_reads.nika`, `check_lambdas.nika`,
+  `check_core_leaves.nika`). Its
   `NK` block is NK1420 to NK1429. No version raise (`--no-bump`).
+* **Which bug lane gets a defect** (owner, 2026-12-27). The bug lane's session
+  reads every new Found, closes the invalid and the double (*Every Found goes
+  to `bugs`*) and labels the rest, in this order:
+  1. **The source file goes before the topic**: a defect whose cause lies in a
+     file one lane is changing, or has changed and not yet landed, goes to that
+     lane.
+  2. Else the topics of the three entries above.
+  3. **After a merge conflict** between two of the lanes, the open issues of
+     that file or cause go to one of them.
+
+  An issue labelled `wip` is not moved.
 * **Memory lane, `docs/briefs/memory-gaps/`** (owner, 2026-12-25): the issues
   labelled `memory-gaps`: the defects of what a value keeps, lends, reuses and
   frees, taken over with #5348. No version raise (`--no-bump`).

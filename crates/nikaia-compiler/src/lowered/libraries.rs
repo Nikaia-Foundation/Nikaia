@@ -107,7 +107,7 @@ pub async fn libraries_static_flags(package: &str, entries: &collections::BTreeM
                 None => { if why.is_none() { why = Some(format!("`{}` was not found", file)); } },
                 Some(ref found) => { if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match archives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { a.stamp == *found }) { __nikaia_found = true; break; } } __nikaia_found } } }) { archives.push(LibrariesArchive { stamp: nikaia_std::block::Text::from(found.to_string()), package: nikaia_std::block::Text::from(package.to_string()), name: nikaia_std::block::Text::from(name.to_string()), found_by: nikaia_std::block::Text::from(found_by.to_string()) }); } },
             }
-        }
+        } ::core::mem::drop(searched);
         match why {
             None => { },
             Some(ref reason) => { warnings.push(format!("warning[NK1266]: package `{}` links `{}` dynamically: {}, so the program uses the system's shared C library.\n  = help: Install the library's static archive (often its `-dev` or `-static` package) to link it statically, or write `link = \"dynamic\"` in the `[build]` table of the manifest to choose the shared link and silence this.\n", package, name, reason)); },

@@ -307,7 +307,7 @@ impl EmitState {
                 one.push(&format!("__nikaia_arg{}", i));
             }
             parts.push(one);
-        }
+        } ::core::mem::drop(options);
         if through {
             match reach {
                 None => { },

@@ -1,0 +1,30 @@
+// Known defect: An element taken by an index name that is changed before the give-back is left with the stand-in (#5552)
+//
+// ADR-views-v5 D33: `w[q] = …` gives back what `w[q]` took only while `q`
+// is the same name and holds the same number.
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn moved_on(mut w: Vec[String], mut all: Vec[String]) {
+	let mut q = 0
+	store(w[q], all)
+	q = 1
+	w[q] = "x"
+}
+
+fn another_name(mut w: Vec[String], mut all: Vec[String]) {
+	let q = 0
+	store(w[q], all)
+	let q = 1
+	w[q] = "x"
+}
+
+fn main() throws {
+	let one = 1
+	let mut all: Vec[String] = []
+	let mut w: Vec[String] = [f"k{one}", f"m{one}"]
+	moved_on(w, all)
+	another_name(w, all)
+	println(f"{all.len()} {w[0]}")
+}
