@@ -124,13 +124,20 @@ fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
 			continue
 		}
 		let text = fs::read_to_string(dir.join(name), fs::Root::Anywhere) catch { continue }
-		for line in text.lines() {
-			let rest = line.strip_prefix("use ") ?? continue
-			let word: String = rest.trim_start().scalars.take_while(fn(c) {
-				c.is_alphanumeric() || c == '_'
-			}).collect()
-			out.insert(word)
-		}
+		out.extend(project_members_used_in(text))
+	}
+	return out
+}
+
+/// The package each `use` line of one file's `text` names.
+fn project_members_used_in(text: String) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for line in text.lines() {
+		let rest = line.strip_prefix("use ") ?? continue
+		let word: String = rest.trim_start().scalars.take_while(fn(c) {
+			c.is_alphanumeric() || c == '_'
+		}).collect()
+		out.insert(word)
 	}
 	return out
 }
@@ -246,6 +253,38 @@ pub fn project_members_packages_of[H: ProjectMembersHost](
 ) -> Vec[ProjectMembersDependency] throws {
 	let fetched = project_members_fetched_of(manifest, root, host)
 	return project_members_packages_in(manifest, root, announce, fetched, host)
+}
+
+/// **The manifest a single file outside a project is read under**
+/// ([ADR-338](../../../docs/specification/adr/adr-338.md) D3): it
+/// declares the official packages its `text` names after `use`, at the version
+/// this toolchain ships, for `project_members_packages_of` to resolve. The
+/// file has no `nikaia.toml` to declare another package in and no directory of
+/// a project beside it, so every other name is left to the `use` line's
+/// refusal (`NK1339`).
+pub fn project_members_manifest_of_text[H: ProjectMembersHost](
+	text: String,
+	host: ref H,
+) -> ProjectMembersManifest {
+	let used = project_members_used_in(text)
+	let paths: Vec[(String, fs::Path)] = project_members_official().iter().filter(fn(listed) {
+		used.contains(listed.0)
+	}).map(fn(listed) {
+		(listed.0.clone(), host.shipped().join(listed.0))
+	}).collect()
+	return ProjectMembersManifest {
+		name: null,
+		keys: paths.iter().map(fn(taken) { taken.0.clone() }).collect(),
+		paths: paths,
+		versions: [],
+		foreign: [],
+		has_build: false,
+		uses_in: null,
+		within_std: false,
+		described: null,
+		rust_root: null,
+		lowered: [],
+	}
 }
 
 /// `project_members_packages_of` with the packages by version already

@@ -159,11 +159,18 @@ pub(crate) async fn project_members_used(dir: &std::path::Path) -> collections::
             Ok(value) => value,
             Err(_error) => { continue; },
         };
-        for line in nikaia_std::text::text_lines(&text) {
-            let rest = match line.strip_prefix("use ") { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let word: String = rest.trim_start().chars().take_while(|&c| { c.is_alphanumeric() || c == '_' }).collect();
-            out.insert(word);
-        }
+        out.extend(project_members_used_in(&text));
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn project_members_used_in(text: &str) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for line in nikaia_std::text::text_lines(&text) {
+        let rest = match line.strip_prefix("use ") { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let word: String = rest.trim_start().chars().take_while(|&c| { c.is_alphanumeric() || c == '_' }).collect();
+        out.insert(word);
     }
     out
 }
@@ -231,6 +238,12 @@ impl nikaia_std::block::DeepSize for ProjectMembersDependency {
 pub async fn project_members_packages_of<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
     let fetched = project_members_fetched_of(manifest, root, host).await?;
     Ok(project_members_packages_in(manifest, root, announce, &fetched, host).await?)
+}
+
+pub fn project_members_manifest_of_text<H: ProjectMembersHost>(text: &str, host: &H) -> ProjectMembersManifest {
+    let used = project_members_used_in(text);
+    let paths: Vec<(String, fs::Path)> = project_members_official().iter().filter(|&listed| { used.contains(nikaia_std::index::as_text(&listed.0)) }).map(move |listed| { (nikaia_std::block::Text::from(listed.0.to_string()), nikaia_std::fs::path::join(&(host.shipped()), std::path::Path::new(&(listed.0)))) }).collect::<Vec<_>>();
+    ProjectMembersManifest { name: None, keys: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match paths.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |taken| { nikaia_std::block::Text::from(taken.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), paths, versions: vec![], foreign: vec![], has_build: false, uses_in: None, within_std: false, described: None, rust_root: None, lowered: vec![] }
 }
 
 pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {

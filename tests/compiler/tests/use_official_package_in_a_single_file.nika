@@ -1,0 +1,43 @@
+// #6115: a single file outside a project takes in an official package by its
+// `use`, at the version this toolchain ships (ADR-338 D3): one reads JSON, one
+// renders a `dsl html` template, and one is checked and lowered with an alias.
+// Nothing is written beside a file that is run, no `nikaia.lock` either. A
+// package that is not official is `NK1339`, beside an official one too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn told(tmp: String, args: Vec[String]) throws {
+	let out = process::command(toolchain(), args).dir(tmp).run()
+	print(f"{out.stdout}{out.stderr}".replace(tmp, "TMP"))
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	let tmp = root.path().to_text()
+	let reads = "use json\n\nfn main() throws {\n    let v = json::parse(\"[1, {\\\"a\\\": true}]\")\n    println(json::to_string(v))\n}\n"
+	fs::write("reads.nika", root, reads)
+	let page = "use html\n\nfn page(title: String) -> String {\n    return dsl html {\n        <h1>{title}</h1>\n    } eod\n}\n\nfn main() throws {\n    println(page(\"a < b\"))\n}\n"
+	fs::write("page.nika", root, page)
+	let alias = "use json as j\n\nfn main() throws {\n    println(j::to_string(j::parse(\"[1, 2]\")))\n}\n"
+	fs::write("alias.nika", root, alias)
+	let other = "use json\nuse other\n\nfn main() {}\n"
+	fs::write("other.nika", root, other)
+
+	told(tmp, ["run", "reads.nika"])
+	told(tmp, ["run", "page.nika"])
+	told(tmp, ["run", "alias.nika"])
+	print(process::command("ls", []).dir(tmp).run().stdout)
+	told(tmp, ["check", "page.nika"])
+	told(tmp, ["check", "--rustc", "reads.nika"])
+	told(tmp, ["lower", "alias.nika"])
+	told(tmp, ["check", "other.nika"])
+	told(tmp, ["run", "other.nika"])
+}

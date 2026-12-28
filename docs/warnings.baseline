@@ -66,7 +66,7 @@ crates/nikaia-compiler/src/libraries.nika NK1308 1
 crates/nikaia-compiler/src/lsp.nika NK1308 7
 crates/nikaia-compiler/src/manifest.nika NK1308 1
 crates/nikaia-compiler/src/modules.nika NK1261 1
-crates/nikaia-compiler/src/modules.nika NK1308 12
+crates/nikaia-compiler/src/modules.nika NK1308 11
 crates/nikaia-compiler/src/project_batch.nika NK1350 1
 crates/nikaia-compiler/src/project_drive.nika NK1308 74
 crates/nikaia-compiler/src/project_git.nika NK1308 5
