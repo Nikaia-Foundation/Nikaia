@@ -15,8 +15,8 @@ impl nikaia_std::block::DeepSize for CheckOpenComptime {
 
 pub(crate) fn checked_constant(folded: &Folded) -> Option<CheckConstant> {
     match folded {
-        Folded::Value(c) => Some(CheckConstant { value: c.value.clone(), beyond: false, pinned: pinned_or_none(&c.pinned) }),
-        Folded::Overflows(c) => Some(CheckConstant { value: c.value.clone(), beyond: false, pinned: pinned_or_none(&c.pinned) }),
+        Folded::Value(c) => Some(CheckConstant { value: c.value, beyond: false, pinned: pinned_or_none(&c.pinned) }),
+        Folded::Overflows(c) => Some(CheckConstant { value: c.value, beyond: false, pinned: pinned_or_none(&c.pinned) }),
         Folded::TooLarge(negative) => { let negative = *negative; Some(CheckConstant { value: integer(18446744073709551615u64, negative), beyond: true, pinned: None }) },
         Folded::Nothing => None,
     }
@@ -106,7 +106,7 @@ impl CheckState {
         let written = world.words.resolve(name);
         let local = match self.binding(written) { Some(__nikaia_value) => __nikaia_value, None => return Folded::Nothing };
         let mut known: Option<Integer> = match local.constant.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if known.is_none() { known = self.followed_here(local.id, written); }
@@ -142,7 +142,7 @@ impl CheckState {
     pub(crate) fn an_open_comptime_named(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: winnow_grammar::Symbol) -> Option<CheckOpenComptime> {
         let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let at = match *nikaia_std::index::get(&self.open_comptimes, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        Some(CheckOpenComptime { name: nikaia_std::block::Text::from(local.name.to_string()), at: at.clone() })
+        Some(CheckOpenComptime { name: nikaia_std::block::Text::from(local.name.to_string()), at: *at })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -320,7 +320,7 @@ impl CheckState {
     pub(crate) fn labelled_with_its_comptime(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &str, span: &Span) {
         let found = match self.an_open_comptime_in(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut finding = match self.findings.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
-        finding.labels.push(CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("taken as a `{}` here", ty), main: true });
+        finding.labels.push(CheckLabel { span: *span, word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("taken as a `{}` here", ty), main: true });
         finding.labels.push(CheckLabel { span: found.at, word: nikaia_std::block::Text::from(found.name.to_string()), text: format!("`{}` is computed here", found.name), main: false });
         self.findings.push(finding);
     }
@@ -338,7 +338,7 @@ impl CheckState {
         let found = match *nikaia_std::index::get(&self.flow.open_numbers, &number) { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut entry = found.clone();
         self.given_to(&mut entry, known, derived, value, span);
-        for count in shifts.iter() { entry.shifts.push((count.clone(), span.clone())); }
+        for count in shifts.iter() { entry.shifts.push((count.clone(), *span)); }
         entry.written.push((span.start as i64, literals_in(value), wants_widening(&pure)));
         self.flow.open_numbers.insert(number, entry);
     }
@@ -347,11 +347,11 @@ impl CheckState {
     pub(crate) fn given_to(&self, entry: &mut CheckOpenNumber, known: Option<CheckConstant>, derived: Option<CheckConstant>, value: &Expr, span: &Span) {
         if known.is_some() {
             let folded = match known { Some(__nikaia_value) => __nikaia_value, None => return };
-            if shifts_literals(value) { entry.shifted.push(folded); } else { entry.given.push((folded, span.clone(), a_lit_int(value))); }
+            if shifts_literals(value) { entry.shifted.push(folded); } else { entry.given.push((folded, *span, a_lit_int(value))); }
         }
         if derived.is_some() {
             let folded = match derived { Some(__nikaia_value) => __nikaia_value, None => return };
-            entry.derived.push((folded, span.clone()));
+            entry.derived.push((folded, *span));
         }
     }
 }

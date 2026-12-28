@@ -293,7 +293,60 @@ impl CheckState {
 		value: ref Expr?,
 	) -> bool sync {
 		let given = value ?? return false
+		return self.a_given_copied_out(world, found, want, given)
+	}
+
+	/// **A choice whose arms hand on views of values that copy** (ADR-294
+	/// D9.1, #1412): each such arm is copied out as it is where it stands
+	/// alone, and an arm that is a value already, or `null`, or `[]`, stays. Where one
+	/// arm is neither, nothing is copied and the choice is asked as a whole.
+	fn a_choice_copied_out(
+		ref mut self,
+		world: ref CheckWorld,
+		want: ref Ty,
+		choice: ref Expr,
+	) -> bool sync {
+		let views = self.facts.copied_views.clone()
+		let apart = self.facts.copied_apart.clone()
+		let mut copied = false
+		for leaf in self.value_leaves(world, choice) {
+			let holds_none = match leaf {
+				Expr::LitNull(_) => true,
+				Expr::ListLit { items, .. } => items.is_empty(),
+				else => false,
+			}
+			if holds_none {
+				continue
+			}
+			let ty = self.arm_type_of(leaf) ?? Ty::Unknown
+			let stays = match want {
+				Ty::Nullable(inner) => expect_part_stays(ty, want) || expect_part_stays(ty, inner),
+				else => expect_part_stays(ty, want),
+			}
+			if stays {
+				continue
+			}
+			if !self.a_given_copied_out(world, ty, want, leaf) {
+				self.facts.copied_views = views
+				self.facts.copied_apart = apart
+				return false
+			}
+			copied = true
+		}
+		return copied
+	}
+
+	/// `a_view_copied_out`, of a value there is.
+	fn a_given_copied_out(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		want: ref Ty,
+		given: ref Expr,
+	) -> bool sync {
 		let named = match given {
+			Expr::If { .. } => return self.a_choice_copied_out(world, want, given),
+			Expr::Match { .. } => return self.a_choice_copied_out(world, want, given),
 			Expr::Variable(_, _) => true,
 			Expr::Call { .. } => true,
 			Expr::MethodCall { .. } => true,
@@ -333,6 +386,37 @@ impl CheckState {
 		return true
 	}
 
+	/// **A `mut` parameter whose type copies, given as a value** (ADR-294 D9.1,
+	/// #1412): it is the caller's, changed in place, and is copied out of it, at
+	/// each arm of a choice and each part of a tuple or a list written out. A
+	/// number is copied out where it is emitted.
+	fn mut_parameters_copied_out(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		for leaf in self.value_leaves(world, value) {
+			match leaf {
+				Expr::Tuple(parts, _) => {
+					for part in parts {
+						self.mut_parameters_copied_out(world, part)
+					}
+				},
+				Expr::ListLit { items, .. } => {
+					for item in items {
+						self.mut_parameters_copied_out(world, item)
+					}
+				},
+				Expr::Variable(_, _) => {
+					let read = match self.facts.declared.get(node_key(leaf)) {
+						null => continue,
+						CheckDeclared::Binding(id) => id,
+						else => continue,
+					}
+					let copied: Ty = self.flow.mut_copies.get(read)?.clone() ?? continue
+					self.copied_out_at(leaf, copied)
+				},
+				else => {},
+			}
+		}
+	}
+
 	/// The copy `given` is read as, a `copied`, and whether it stands apart
 	/// from what it was made from.
 	fn copied_out_at(ref mut self, given: ref Expr, copied: ref Ty) sync {
@@ -357,44 +441,42 @@ impl CheckState {
 			Ty::Tuple(inner) => inner.clone(),
 			else => return false,
 		}
-		let want_parts: Vec[Ty] = match want {
+		let whole = match want {
+			Ty::Nullable(inner) => inner,
+			else => want,
+		}
+		let want_parts: Vec[Ty] = match whole {
 			Ty::Tuple(inner) => inner.clone(),
 			else => return false,
 		}
 		if found_parts.len() != parts.len() || want_parts.len() != parts.len() {
 			return false
 		}
+		let views = self.facts.copied_views.clone()
+		let apart = self.facts.copied_apart.clone()
 		let mut copied = false
 		let mut at = 0
 		for part in parts {
 			if !expect_part_stays(found_parts[at], want_parts[at]) {
-				let named = match part {
-					Expr::Variable(_, _) => true,
-					Expr::Call { .. } => true,
-					Expr::MethodCall { .. } => true,
+				// A tuple inside the tuple is asked part by part (#1412).
+				let fits = match part {
+					Expr::Tuple(_, _) => true,
+					Expr::Variable(_, _) => unviewed_type(found_parts[at]) == want_parts[at],
+					Expr::Call { .. } => unviewed_type(found_parts[at]) == want_parts[at],
+					Expr::MethodCall { .. } => unviewed_type(found_parts[at]) == want_parts[at],
 					else => false,
 				}
-				if !named
-					|| !self.a_view_that_copies(world, found_parts[at])
-					|| unviewed_type(found_parts[at]) != want_parts[at] {
+				if !fits
+					|| !self.a_given_copied_out(world, found_parts[at], want_parts[at], part) {
+					self.facts.copied_views = views
+					self.facts.copied_apart = apart
 					return false
 				}
 				copied = true
 			}
 			at += 1
 		}
-		if !copied {
-			return false
-		}
-		at = 0
-		for part in parts {
-			if !expect_part_stays(found_parts[at], want_parts[at]) {
-				let one: Expr? = part.clone()
-				self.a_view_copied_out(world, found_parts[at], want_parts[at], one)
-			}
-			at += 1
-		}
-		return true
+		return copied
 	}
 
 	/// **A list literal of named views of values that copy** (ADR-387 D1):
@@ -434,8 +516,7 @@ impl CheckState {
 			return false
 		}
 		for item in items {
-			let one: Expr? = item.clone()
-			self.a_view_copied_out(world, has[0], wants[0], one)
+			self.a_given_copied_out(world, has[0], wants[0], item)
 		}
 		return true
 	}

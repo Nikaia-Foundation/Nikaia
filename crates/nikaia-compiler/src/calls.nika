@@ -272,7 +272,7 @@ fn seen_through(
 						name: called,
 						node: if steps.contains_key(name) { -1 } else { node },
 						wrote: wrote?.clone(),
-						span: span.clone(),
+						span: span,
 						literals: literals.clone(),
 						bindings: bindings.clone(),
 						root_dir: root_dir?.clone(),

@@ -306,7 +306,7 @@ fn keep_marks_of_closure(
 								is_comptime: false,
 								maybe_comptime: false,
 								from_param: null,
-								span: item.span.clone(),
+								span: item.span,
 								attributes: [],
 							},
 						],
@@ -321,7 +321,7 @@ fn keep_marks_of_closure(
 						is_extern: false,
 						ret_from: ret_from.clone(),
 					},
-					item.span.clone(),
+					item.span,
 				)
 				if !keep_marks_body_keeps(
 					view,
@@ -347,7 +347,7 @@ fn keep_marks_of_closure(
 					resolved,
 					holes_of,
 				)
-					?? fallback.clone()
+					?? fallback
 				out.push(check_refusal(
 					"NK2302",
 					at,
@@ -817,7 +817,7 @@ fn keep_marks_fed_without_from(
 						resolved,
 						holes_of,
 					)
-						?? arg.span.clone()
+						?? arg.span
 					out.push(check_refusal(
 						"NK2302",
 						span,
@@ -1021,7 +1021,7 @@ fn keep_marks_of_body(
 							resolved,
 							holes_of,
 						)
-							?? arg.span.clone()
+							?? arg.span
 						out.push(check_refusal(
 							"NK2302",
 							at,
@@ -1130,7 +1130,7 @@ fn keep_marks_keeping_statement(
 					resolved,
 					holes_of,
 				) {
-					return stmt.span.clone()
+					return stmt.span
 				}
 			}
 		},
@@ -1433,7 +1433,7 @@ fn keep_marks_keeping_site(
 								arms: taken.clone(),
 								id: id,
 							}),
-							stmt.span.clone(),
+							stmt.span,
 						))
 						if keep_marks_prefix_keeps(
 							view,
@@ -1447,7 +1447,7 @@ fn keep_marks_keeping_site(
 							resolved,
 							holes_of,
 						) {
-							let at = view.spans.get(id_of(arm.body)) ?? return stmt.span.clone()
+							let at = view.spans.get(id_of(arm.body)) ?? return stmt.span
 							return Span { start: at.start, end: at.end }
 						}
 					}
@@ -1456,7 +1456,7 @@ fn keep_marks_keeping_site(
 			},
 			else => {},
 		}
-		return stmt.span.clone()
+		return stmt.span
 	}
 	return null
 }
@@ -1623,7 +1623,7 @@ pub fn keep_marks_sites(
 			if at_unit == here {
 				if finding.labels.is_empty() {
 					finding.labels.push(CheckLabel {
-						span: finding.span.clone(),
+						span: finding.span,
 						word: "",
 						text: "",
 						main: true,

@@ -932,7 +932,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn literals_placed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, span: &Span) -> i64 {
         let at = -(id_of(value) as i64) - 1;
-        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, value), element: false, levels: 0, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
+        self.flow.open_numbers.insert(at, CheckOpenNumber { name: written_expression(world.words, value), element: false, levels: 0, at: *span, joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
         self.flow.open_literal_lists.insert(at);
         self.open_number_given(world, at, value, span);
         at
@@ -971,7 +971,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn add_ask(&mut self, number: i64, ty: String, at: &Span, beside: bool) {
         let entry = match self.flow.open_numbers.get_mut(&number) { Some(__nikaia_value) => __nikaia_value, None => return };
-        entry.asks.push((ty, at.clone(), beside));
+        entry.asks.push((ty, *at, beside));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -1330,7 +1330,7 @@ impl CheckState {
                 if open.is_empty() {
                     if !self.number_shaped(world, start) || !self.number_shaped(world, end) { return; }
                     let at = -node - 1;
-                    self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("…..<…"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
+                    self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("…..<…"), element: true, levels: 1, at: *span, joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
                     self.flow.open_literal_lists.insert(at);
                     self.open_number_given(world, at, start, span);
                     self.open_number_given(world, at, end, span);
@@ -1350,7 +1350,7 @@ impl CheckState {
                     return;
                 }
                 let at = -node - 1;
-                self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("[…]"), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
+                self.flow.open_numbers.insert(at, CheckOpenNumber { name: String::from("[…]"), element: true, levels: 1, at: *span, joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
                 self.flow.open_literal_lists.insert(at);
                 for item in items.iter() { self.open_number_given(world, at, item, span); }
                 self.flow.open_walks.insert(node, at);

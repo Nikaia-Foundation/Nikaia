@@ -417,7 +417,7 @@ fn fix_text_by_ref(shown: ref Shown, source: String) -> CheckEdit? sync {
 	}
 	let mut within = shown.span.clone()
 	if !shown.labels.is_empty() {
-		within = shown.labels[0].span.clone()
+		within = shown.labels[0].span
 	}
 	let text = fix_cut(source, within.start as i64, within.end as i64) ?? return null
 	let pieces: Vec[ref String] = text.split("ref String").collect()

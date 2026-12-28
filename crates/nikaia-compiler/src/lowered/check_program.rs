@@ -43,7 +43,7 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
 pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str, span: &Span) {
     let shown = format!("\"{}\"", abi);
     let note: String = String::from("`extern` is the C calling convention, the only one on every target, so it is not written.");
-    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1227"), message: format!("`extern` takes no convention, and this names `{}`.", shown), notes: vec![note], help: Some(String::from("Write `extern { … }`, or `extern(library: \"name\") { … }` for a block whose functions come from a system library.")), labels: vec![], edit: None });
+    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: *span, code: String::from("NK1227"), message: format!("`extern` takes no convention, and this names `{}`.", shown), notes: vec![note], help: Some(String::from("Write `extern { … }`, or `extern(library: \"name\") { … }` for a block whose functions come from a system library.")), labels: vec![], edit: None });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -354,7 +354,7 @@ impl nikaia_std::block::DeepSize for CheckWalkHome {
 pub(crate) fn check_program_walk_copy<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, home: &CheckWalkHome, item: &Item, span: &Span) {
     match &home.target {
         None => { check_function_function(state, world, host, item, span, None, false); },
-        Some(target) => { check_program_impl(state, world, host, &home.generics, target, &vec![Spanned::attributed(item.clone(), span.clone(), None, vec![])], &home.bounds, target.generics.is_empty()); },
+        Some(target) => { check_program_impl(state, world, host, &home.generics, target, &vec![Spanned::attributed(item.clone(), *span, None, vec![])], &home.bounds, target.generics.is_empty()); },
     }
 }
 

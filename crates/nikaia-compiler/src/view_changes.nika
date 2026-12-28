@@ -1251,14 +1251,14 @@ fn vc_shared_noted(
 		let read = vc_captured_view(arg, shared.root, shared.list, views, ask, holes_of) ?? continue
 		let root = shared.root
 		let labels: Vec[CheckLabel] = [vc_label(
-			at.clone(),
+			at,
 			root,
 			f"`{callee}` changes `{root}` and is handed `{read}`, a view into it",
 			true,
 		)]
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 			notes: [f"`{callee}` changes `{root}` for the whole call, so no argument it borrows is a view into `{root}`."],
 			help: vc_read_before(callee),
@@ -1702,7 +1702,7 @@ fn vc_walk_view(
 	view.name = name.clone()
 	view.next = null
 	view.past = null
-	view.made = at.clone()
+	view.made = at
 	view.from = f"`{name}` walks `{written_expression(ask.names, value)}`"
 	view.call = null
 	view.callee = null
@@ -1901,7 +1901,7 @@ fn vc_keeping(
 		roots: collections::BTreeSet(),
 		parts: collections::BTreeSet(),
 		held: [],
-		made: at.clone(),
+		made: at,
 		from: f"`{name}` keeps a lambda that reads it",
 		way_out: collections::BTreeMap(),
 		used: null,
@@ -2040,14 +2040,14 @@ fn vc_captured_read(
 		let name = view.name
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{root}` is read here, but `{name}` changes it when it runs and is used later.",
 			notes: [],
 			help: f"Read `{root}` before `{name}` is bound, or after its last use.",
 			warning: false,
 			labels: [
-				vc_label(at.clone(), root, f"`{root}` is read here", true),
-				vc_label(view.made.clone(), name, vc_capture_shown(one), false),
+				vc_label(at, root, f"`{root}` is read here", true),
+				vc_label(view.made, name, vc_capture_shown(one), false),
 				vc_label(used, name, f"`{name}` is used here, after the read", false),
 			],
 		})
@@ -2487,7 +2487,7 @@ fn vc_first_use(
 	for block in check_visit_stmt_blocks(stmt) {
 		for each in block.stmts {
 			if vc_mentions_stmt(each.node, name, ask, holes_of) {
-				return vc_first_use(each.node, name, ask, holes_of) ?? each.span.clone()
+				return vc_first_use(each.node, name, ask, holes_of) ?? each.span
 			}
 		}
 	}
@@ -3023,14 +3023,14 @@ fn vc_receiver_lent(
 			f"Hand `{method}` a copy: `{shown}.clone()`."
 		}
 		let labels: Vec[CheckLabel] = [vc_label(
-			at.clone(),
+			at,
 			root,
 			f"`{method}` changes `{root}` and is handed a view into it",
 			true,
 		)]
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{root}` is read here, but `{method}` changes it in the same call.",
 			notes: [f"`{method}` changes `{root}`, which it is called on, for the whole call, so no argument it borrows reads `{root}`."],
 			help: help,
@@ -3049,14 +3049,14 @@ fn vc_receiver_lent(
 		// A cut is copied where it stands: `c[0..<1].clone()`.
 		let shown = call.paths.get(handed.at) ?? ""
 		let labels: Vec[CheckLabel] = [vc_label(
-			at.clone(),
+			at,
 			root,
 			f"`{method}` changes `{root}` and is handed a view into it",
 			true,
 		)]
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{root}` is read here, but `{method}` changes it in the same call.",
 			notes: [f"`{method}` changes `{root}`, which it is called on, for the whole call, so no argument it borrows reads `{root}`."],
 			help: if shown.ends_with("]") { f"Hand `{method}` a copy: `{shown}.clone()`." } else {
@@ -3153,14 +3153,14 @@ fn vc_view_read_after(
 				continue
 			}
 			let labels: Vec[CheckLabel] = [vc_label(
-				at.clone(),
+				at,
 				root,
 				f"`{root}` is handed to `{callee}` to change, and a later argument reads `{read}`, a view into it",
 				true,
 			)]
 			walk.findings.push(Finding {
 				code: "NK2305",
-				span: at.clone(),
+				span: at,
 				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 				notes: [f"A `mut` parameter lends `{root}`, or a part of it, for the whole call, so no argument after it reads it."],
 				help: vc_read_before(callee),
@@ -3255,14 +3255,14 @@ fn vc_walk_read(
 		}
 	}
 	let labels: Vec[CheckLabel] = [vc_label(
-		at.clone(),
+		at,
 		root,
 		f"`{callee}` changes `{root}` and is handed a walk that reads it",
 		true,
 	)]
 	walk.findings.push(Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 		notes: [f"`{callee}` changes `{root}`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `{root}`."],
 		help: help,
@@ -3290,10 +3290,10 @@ fn vc_lambda_reads(
 			f"Make a copy before the call, `let copy = {view}.clone()`, and use `copy` in the lambda.",
 		),
 	}
-	let labels: Vec[CheckLabel] = [vc_label(at.clone(), root, shown, true)]
+	let labels: Vec[CheckLabel] = [vc_label(at, root, shown, true)]
 	walk.findings.push(Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 		notes: [f"`{callee}` changes `{root}` for the whole call and runs the lambda while it does, so the lambda does not read `{root}`."],
 		help: help,
@@ -3367,14 +3367,14 @@ fn vc_view_beside_mut(
 				continue
 			}
 			let labels: Vec[CheckLabel] = [vc_label(
-				at.clone(),
+				at,
 				root,
 				f"`{callee}` changes `{root}` and is handed a view into it",
 				true,
 			)]
 			walk.findings.push(Finding {
 				code: "NK2305",
-				span: at.clone(),
+				span: at,
 				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 				notes: [f"A `mut` parameter lends `{root}` for the whole call, so no argument it borrows is a view into `{root}`."],
 				help: f"Hand `{callee}` a copy of the view, with `.clone()`.",
@@ -3396,14 +3396,14 @@ fn vc_view_beside_mut(
 					continue
 				}
 			let labels: Vec[CheckLabel] = [vc_label(
-				at.clone(),
+				at,
 				root,
 				f"`{callee}` changes `{root}` and is handed a view into it",
 				true,
 			)]
 			walk.findings.push(Finding {
 				code: "NK2305",
-				span: at.clone(),
+				span: at,
 				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 				notes: [f"A `mut` parameter lends `{root}` for the whole call, so no argument it borrows is a view into `{root}`."],
 				help: vc_read_before(callee),
@@ -3641,14 +3641,14 @@ fn vc_changes_its_receiver(
 			arg => vc_place_shown(arg, ask),
 		}
 		let labels: Vec[CheckLabel] = [vc_label(
-			at.clone(),
+			at,
 			root,
 			f"`{callee}` is called on `{call.shown}` and handed `{handed}` to change",
 			true,
 		)]
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{handed}` is changed here, but `{callee}` is called on `{call.shown}` in the same call.",
 			notes: [f"A method borrows what it is called on for the whole call, so no argument it changes is, or is part of, what `{call.shown}` holds."],
 			help: f"Hand `{callee}` a value of its own to change, `let mut part = {handed}.clone()`, and assign it back after the call.",
@@ -3705,14 +3705,14 @@ fn vc_changes_in(
 		let callee = call.callee ?? continue
 		for root in call.lent_and_read {
 			let labels: Vec[CheckLabel] = [vc_label(
-				at.clone(),
+				at,
 				root,
 				f"`{root}` is handed to `{callee}` to change, and read by a later argument",
 				true,
 			)]
 			walk.findings.push(Finding {
 				code: "NK2305",
-				span: at.clone(),
+				span: at,
 				message: f"`{root}` is read here, but `{callee}` changes it in the same call.",
 				notes: [f"A `mut` parameter lends `{root}`, or a part of it, for the whole call, so no argument after it reads it."],
 				help: f"Read what you need into a name before the call, `let first = {root}[0]`, and hand that.",
@@ -3885,7 +3885,7 @@ fn vc_view_of(
 			view.name = name.clone()
 			view.next = null
 			view.past = null
-			view.made = at.clone()
+			view.made = at
 			return view
 		}
 		Expr::Index { index, .. } => {
@@ -4088,7 +4088,7 @@ fn vc_view_of(
 				name: name.clone(),
 				roots: roots,
 				parts: parts,
-				made: at.clone(),
+				made: at,
 				from: f"`{name}` is made here by `{callee}`",
 				way_out: way_out,
 				used: null,
@@ -4547,7 +4547,7 @@ fn vc_joined(held: VcView?, part: VcView?, at: ref Span, name: String) -> VcView
 	added.name = name.clone()
 	added.next = null
 	added.past = null
-	added.made = at.clone()
+	added.made = at
 	// A struct that holds views is not a reference to what they view (#4745).
 	added.reference = false
 	let mut both = held ?? return added
@@ -4666,7 +4666,7 @@ fn vc_entry_looped(
 	}
 	let root = (view.roots.iter().find(fn(root) { !vc_entry_named(root, outer) }) ?? "").clone()
 	view.name = written_expression(ask.names, iter)
-	view.used = at.clone()
+	view.used = at
 	view.looped = true
 	view.lent_only = false
 	view.from = "this loop walks what an entry of the map holds"
@@ -4848,14 +4848,14 @@ fn vc_entry_reads(
 		given => {
 			let (root, method) = given
 			let labels: Vec[CheckLabel] = [vc_label(
-				at.clone(),
+				at,
 				root,
 				f"`{method}` puts a value into `{root}` and is handed a view into it",
 				true,
 			)]
 			walk.findings.push(Finding {
 				code: "NK2305",
-				span: at.clone(),
+				span: at,
 				message: f"`{root}` is read here, but `{method}` changes it in the same call.",
 				notes: [f"The entry holds `{root}` for a change, so what goes into it does not point into `{root}`."],
 				help: f"Hand `{method}` a copy of what it reads, with `.clone()`.",
@@ -4918,10 +4918,10 @@ fn vc_refuse_entry_read(root: String, at: ref Span, view: ref VcView, mut walk: 
 		}
 	}
 	let mut labels: Vec[CheckLabel] = [
-		vc_label(at.clone(), root, f"`{root}` is read here", true),
+		vc_label(at, root, f"`{root}` is read here", true),
 	]
 	if name != "" && !view.looped {
-		labels.push(vc_label(view.made.clone(), name, view.from.clone(), false))
+		labels.push(vc_label(view.made, name, view.from.clone(), false))
 	}
 	match view.used {
 		null => {}
@@ -4940,7 +4940,7 @@ fn vc_refuse_entry_read(root: String, at: ref Span, view: ref VcView, mut walk: 
 	}
 	walk.findings.push(Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: message,
 		notes: [f"What `or_insert` hands back points into the entry, and the entry holds `{of}` for a change."],
 		help: view.help?.clone() ?? "",
@@ -5033,10 +5033,10 @@ fn vc_loop_view(
 		name: path,
 		roots: roots,
 		parts: parts,
-		made: at.clone(),
+		made: at,
 		from: from,
 		way_out: collections::BTreeMap(),
-		used: at.clone(),
+		used: at,
 		call: null,
 		callee: null,
 		shown: [],
@@ -5075,7 +5075,7 @@ fn vc_place_view(
 		name: name.clone(),
 		roots: roots,
 		parts: parts,
-		made: at.clone(),
+		made: at,
 		from: f"`{name}` is a view into `{root}`",
 		way_out: collections::BTreeMap(),
 		used: null,
@@ -5459,7 +5459,7 @@ fn vc_kept_by(
 			name: holder.clone(),
 			roots: roots,
 			parts: parts,
-			made: at.clone(),
+			made: at,
 			from: f"`{callee}` keeps a view of `{root}` in `{holder}` here",
 			way_out: way_out,
 			used: null,
@@ -5643,7 +5643,7 @@ fn vc_read_after(
 	}
 	for k in from..<block.stmts.len() {
 		match vc_next_in(block.stmts[k].node, name, ask, holes_of) {
-			VcNext::Read => return (block.stmts[k].span.clone(), false),
+			VcNext::Read => return (block.stmts[k].span, false),
 			VcNext::Replaced => return (null, true),
 			VcNext::Nothing => {}
 		}
@@ -5910,7 +5910,7 @@ fn vc_stored_in(
 				name: holder.clone(),
 				roots: roots,
 				parts: read,
-				made: at.clone(),
+				made: at,
 				from: f"`{holder}` keeps a view into `{base}` here",
 				way_out: collections::BTreeMap(),
 				used: null,
@@ -6299,7 +6299,7 @@ fn vc_block_from(
 			Stmt::While { .. } => true,
 			else => false,
 		}
-		let at = stmt.span.clone()
+		let at = stmt.span
 		let refused_before = walk.findings.len()
 		vc_changes_in(stmt.node, at, views, ask, holes_of, nodes, walk)
 		vc_pointer_escapes(stmt.node, at, views, nodes, ask, walk)
@@ -6615,7 +6615,7 @@ fn vc_next_turn(
 	match stmt.node {
 		Stmt::While { cond, .. } => {
 			if vc_mentions_in(cond, view.name, ask, holes_of) {
-				return stmt.span.clone()
+				return stmt.span
 			}
 		}
 		else => {}
@@ -7139,7 +7139,7 @@ fn vc_descend(
 					}
 					else => {
 						let alone = Block {
-							stmts: [Spanned(Stmt::Expr(arm.body.clone()), at.clone())]
+							stmts: [Spanned(Stmt::Expr(arm.body.clone()), at)]
 						}
 						vc_block_from(alone, views, seeds, ask, holes_of, walk)
 					},
@@ -7534,7 +7534,7 @@ fn vc_let(
 			name: name.clone(),
 			roots: lent,
 			parts: collections::BTreeSet(),
-			made: at.clone(),
+			made: at,
 			from: f"`{name}` is built here over `{root}`, which it views",
 			way_out: collections::BTreeMap(),
 			used: null,
@@ -7728,8 +7728,8 @@ fn vc_refuse_move(
 	let viewer = view.name
 	let position = refusal.position
 	let mut labels: Vec[CheckLabel] = [
-		vc_label(at.clone(), root, f"`{position}` must hold text of its own", true),
-		vc_label(view.made.clone(), viewer, view.from.clone(), false),
+		vc_label(at, root, f"`{position}` must hold text of its own", true),
+		vc_label(view.made, viewer, view.from.clone(), false),
 	]
 	match refusal.forced {
 		null => {}
@@ -7777,7 +7777,7 @@ fn vc_refuse_move(
 	help.push_str(".")
 	walk.findings.push(Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{position}` gets `{root}`, but `{viewer}` {vc_still_reads(view, root)}.",
 		notes: notes,
 		help: help,
@@ -7830,12 +7830,12 @@ fn vc_refuse_hand_over(
 		let maker = view.callee ?? ""
 		let mut labels: Vec[CheckLabel] = [
 			vc_label(
-				at.clone(),
+				at,
 				root,
 				f"`{callee}` takes `{root}` `mut` and may change what it holds",
 				true,
 			),
-			vc_label(view.made.clone(), name, f"`{name}` is memory `{root}` owns", false),
+			vc_label(view.made, name, f"`{name}` is memory `{root}` owns", false),
 		]
 		match view.used {
 			null => {}
@@ -7843,7 +7843,7 @@ fn vc_refuse_hand_over(
 		}
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{callee}` changed `{root}`, but `{name}`, memory `{root}` owns, is still read afterwards.",
 			notes: [
 				f"`{maker}` says `of {root}`: what it hands back is memory the library keeps for the handle until a call that takes the handle `mut` (ADR-c-boundary-v2 D19).",
@@ -7855,8 +7855,8 @@ fn vc_refuse_hand_over(
 		return
 	}
 	let mut labels: Vec[CheckLabel] = [
-		vc_label(at.clone(), root, f"`{callee}` keeps `{root}` and may change or discard it", true),
-		vc_label(view.made.clone(), name, vc_read_shown(view, root), false),
+		vc_label(at, root, f"`{callee}` keeps `{root}` and may change or discard it", true),
+		vc_label(view.made, name, vc_read_shown(view, root), false),
 	]
 	match view.used {
 		null => {}
@@ -7879,7 +7879,7 @@ fn vc_refuse_hand_over(
 	}
 	let refusal = Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{callee}` gets `{root}`, but `{name}` {vc_still_reads(view, root)}.",
 		notes: notes,
 		help: help,
@@ -7913,12 +7913,12 @@ fn vc_refuse_given_cut(
 	let viewer = view.name
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(
-			at.clone(),
+			at,
 			root,
 			f"`{name}` is changed later, so it takes the text of `{root}` here",
 			true,
 		),
-		vc_label(view.made.clone(), viewer, vc_read_shown(view, root), false),
+		vc_label(view.made, viewer, vc_read_shown(view, root), false),
 	]
 	match view.used {
 		null => {}
@@ -7928,7 +7928,7 @@ fn vc_refuse_given_cut(
 	let help = f"Read `{viewer}` before `{name}` is cut, or make `{name}` a copy: add `.clone()` after the cut."
 	walk.findings.push(Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{name}` gets the text of `{root}`, but `{viewer}` still reads it afterwards.",
 		notes: notes,
 		help: help,
@@ -8100,16 +8100,16 @@ fn vc_pointer_handed(call: ref VcCall, at: ref Span, views: ref Vec[VcView], mut
 				}
 				let labels: Vec[CheckLabel] = [
 					vc_label(
-						at.clone(),
+						at,
 						root,
 						f"`{root}` is handed to `{callee}` to change through `{pointer_name}`, and read through `{other}`",
 						true,
 					),
-					vc_label(views[v].made.clone(), other, views[v].from.clone(), false),
+					vc_label(views[v].made, other, views[v].from.clone(), false),
 				]
 				walk.findings.push(Finding {
 					code: "NK2305",
-					span: at.clone(),
+					span: at,
 					message: f"`{other}` is read here, but `{callee}` may change `{root}` through `{pointer_name}` in the same call.",
 					notes: [f"A `raw::PointerMut` into `{root}` lends `{root}` for the whole call, as a `mut` parameter does, so no argument beside it reads `{root}`."],
 					help: f"Read what you need into a value of its own before the call, with `{other}.clone()`, and hand that.",
@@ -8141,14 +8141,14 @@ fn vc_pointer_ends(
 	if name == "" {
 		return
 	}
-	let ends = at.clone()
+	let ends = at
 	match vc_ended_place(value, ask) {
 		null => {}
 		root => {
 			let ended = VcEnded {
 				name: name.clone(),
 				root: root.clone(),
-				made: at.clone(),
+				made: at,
 				ends: ends,
 			}
 			match vc_pointer_used_after(block, j + 1, name, ask, holes_of) {
@@ -8167,7 +8167,7 @@ fn vc_pointer_ends(
 	}
 	let root = vc_taken_root(value, ask) ?? return
 	if declared.contains_key(root) {
-		walk.ended.push(VcEnded { name: name.clone(), root: root, made: at.clone(), ends: null })
+		walk.ended.push(VcEnded { name: name.clone(), root: root, made: at, ends: null })
 	}
 }
 
@@ -8186,7 +8186,7 @@ fn vc_ended_after(
 	if walk.ended.len() <= from {
 		return
 	}
-	let at = block.stmts[j].span.clone()
+	let at = block.stmts[j].span
 	let mut found: Vec[VcEnded] = []
 	for k in from..<walk.ended.len() {
 		found.push(walk.ended[k].clone())
@@ -8233,7 +8233,7 @@ fn vc_pointer_used_after(
 			}
 			else => {}
 		}
-		return stmt.span.clone()
+		return stmt.span
 	}
 	return null
 }
@@ -8400,8 +8400,8 @@ fn vc_refuse_pointer(
 ) {
 	let name = view.name
 	let mut labels: Vec[CheckLabel] = [
-		vc_label(at.clone(), root, f"`{root}` is {verb} here", true),
-		vc_label(view.made.clone(), name, view.from.clone(), false),
+		vc_label(at, root, f"`{root}` is {verb} here", true),
+		vc_label(view.made, name, view.from.clone(), false),
 	]
 	match view.used {
 		null => {}
@@ -8418,7 +8418,7 @@ fn vc_refuse_pointer(
 	}
 	walk.findings.push(Finding {
 		code: "NK2306",
-		span: at.clone(),
+		span: at,
 		message: f"`{root}` is {verb} here, but the raw pointer `{name}` into it is used later.",
 		notes: [f"A pointer into `{root}` holds until `{root}` is moved, changed other than through the pointer, or ends."],
 		help: help,
@@ -8652,13 +8652,13 @@ fn vc_refuse_escape(
 	} else {
 		word.clone()
 	}
-	let mut labels: Vec[CheckLabel] = [vc_label(at.clone(), shown, f"{what} is {how} here", true)]
+	let mut labels: Vec[CheckLabel] = [vc_label(at, shown, f"{what} is {how} here", true)]
 	if name != "" {
-		labels.push(vc_label(view.made.clone(), name, view.from.clone(), false))
+		labels.push(vc_label(view.made, name, view.from.clone(), false))
 	}
 	walk.findings.push(Finding {
 		code: "NK2307",
-		span: at.clone(),
+		span: at,
 		message: f"{what} is {how}, where it may outlive `{root}`.",
 		notes: [f"A pointer into a place does not leave the place's scope: it is not returned, kept, given to a task, handed to C or turned into an integer."],
 		help: f"Memory that must outlive `{root}` is made with `raw::alloc` and given back with `raw::free`.",
@@ -8727,8 +8727,8 @@ fn vc_refuse_by(
 		one => vc_capture_shown(one),
 	}
 	let mut labels: Vec[CheckLabel] = [
-		vc_label(at.clone(), root, f"`{root}` changes here", true),
-		vc_label(view.made.clone(), name, shown, false),
+		vc_label(at, root, f"`{root}` changes here", true),
+		vc_label(view.made, name, shown, false),
 	]
 	if view.looped {
 		let looped_help: String = match view.help {
@@ -8737,7 +8737,7 @@ fn vc_refuse_by(
 		}
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{root}` is changed here, inside the loop that lends it.",
 			notes: [],
 			help: looped_help,
@@ -8758,7 +8758,7 @@ fn vc_refuse_by(
 	if captured != null {
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{root}` is changed here, but `{name}` reads it when it runs and is used later.",
 			notes: [],
 			help: vc_capture_help(name),
@@ -8778,7 +8778,7 @@ fn vc_refuse_by(
 	}
 	walk.findings.push(Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{root}` is changed here, but `{name}` may point into its data and is used later.",
 		notes: notes,
 		help: help,
@@ -8794,12 +8794,12 @@ fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk
 	let name = view.name
 	if view.looped && !view.entry {
 		let labels: Vec[CheckLabel] = [
-			vc_label(at.clone(), root, f"`{root}` is read here", true),
-			vc_label(view.made.clone(), name, view.from.clone(), false),
+			vc_label(at, root, f"`{root}` is read here", true),
+			vc_label(view.made, name, view.from.clone(), false),
 		]
 		walk.findings.push(Finding {
 			code: "NK2305",
-			span: at.clone(),
+			span: at,
 			message: f"`{root}` is read here, inside the loop whose element is a mutable view of it.",
 			notes: [],
 			help: f"Read what you need into a name before the loop, or write the index loop: `for i in 0..<{name}.len()`.",
@@ -8813,8 +8813,8 @@ fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk
 		return
 	}
 	let mut labels: Vec[CheckLabel] = [
-		vc_label(at.clone(), root, f"`{root}` is read here", true),
-		vc_label(view.made.clone(), name, view.from.clone(), false),
+		vc_label(at, root, f"`{root}` is read here", true),
+		vc_label(view.made, name, view.from.clone(), false),
 	]
 	match view.used {
 		null => {}
@@ -8827,7 +8827,7 @@ fn vc_refuse_read(root: String, at: ref Span, view: ref VcView, mut walk: VcWalk
 	}
 	walk.findings.push(Finding {
 		code: "NK2305",
-		span: at.clone(),
+		span: at,
 		message: f"`{root}` is read here, but `{name}` is a mutable view into it and is used later.",
 		notes: [],
 		help: f"End the view first, or read through `{name}`.",

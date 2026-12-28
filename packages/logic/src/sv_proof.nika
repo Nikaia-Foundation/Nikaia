@@ -193,7 +193,7 @@ fn sv_lit_bound(atom: ref SvAtom, l: u32, real: bool) -> SvBound? {
 /// without its row; `null` where `l` negates an equality.
 fn sv_lit_rel(atom: ref SvAtom, l: u32, real: bool) -> SvRel? {
 	if l % 2 == 0 {
-		return atom.rel.clone()
+		return atom.rel
 	}
 	return match atom.rel {
 		SvRel::Le => if real { SvRel::Lt } else { SvRel::Le },

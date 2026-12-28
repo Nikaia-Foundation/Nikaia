@@ -2001,7 +2001,8 @@ impl EmitState {
 		// **a struct written out**, or a `bool`, **or a name of the word the
 		// left side holds** (#1841); **and a vector of `std::simd`'s made
 		// there**, which takes the option's type from `index::or` (ADR-377 D3)
-		// and has none of its own for `into()`.
+		// and has none of its own for `into()`; **and a view copied out**
+		// (ADR-387 D1), which is the held type itself.
 		let bare = a_number(fallback)
 			|| emit_flow_a_simd_call(world, fallback)
 			|| self.emit_flow_a_declared_variant(world, fallback)
@@ -2010,6 +2011,7 @@ impl EmitState {
 			|| (emit_flow_a_lit_str(fallback) && self.facts.view_fallbacks.contains(node_key(fallback)))
 			|| self.facts.view_coalesces.contains(node_key(node))
 			|| self.facts.word_fallbacks.contains(node_key(node))
+			|| self.a_fallback_copied_out(fallback)
 		// **A fallback that may be `null` too** (Part I 3.5): the first option that
 		// has a value, which is the language below's `or_else`, and the answer is
 		// an option still.
@@ -2206,6 +2208,12 @@ impl EmitState {
 		} else {
 			out.push(".into())")
 		}
+	}
+
+	/// Whether the fallback of a `??` is a view copied out where it stands.
+	fn a_fallback_copied_out(ref self, fallback: ref Expr) -> bool sync {
+		let at = node_key(fallback)
+		return self.facts.copied_views.contains(at) && !self.facts.copied_args.contains(at)
 	}
 
 	/// Kap 7.1: `expr catch { handler }`, the handler sees the error as `error`.

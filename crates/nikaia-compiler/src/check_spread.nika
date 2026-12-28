@@ -96,7 +96,7 @@ fn check_spread_arguments[H: CheckHost](
 	for arg in args {
 		at += 1
 		let value = check_spread_value(world, arg) ?? continue
-		let stands = world.here.spans.get(id_of(arg))?.clone() ?? span.clone()
+		let stands = world.here.spans.get(id_of(arg))?.clone() ?? span
 		let written = written_expression(world.words, value)
 		let found = check_core_expr(state, world, host, value, span)
 		if seen {

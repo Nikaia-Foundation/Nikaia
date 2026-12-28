@@ -918,7 +918,7 @@ fn bounds_entry_over(
 ) -> BoundsEntry? sync {
 	let key = compiler::walker_facts_key(
 		bounds::walker(),
-		pass_name.clone(),
+		pass_name,
 		env::var("NIKAIA_LOWER_CACHE_SALT") ?? "",
 		project::kani_asked(),
 		proofs::locked(),
@@ -1081,7 +1081,7 @@ pub fn bounds_passes_said(passes: ref BoundsPasses) sync {
 	let lines: Vec[String] = passes.held.access(fn(all) {
 		let mut lines: Vec[String] = []
 		for (pass_name, one) in all {
-			lines.push(compiler::walker_facts_line(pass_name.clone(), one.proved, one.taken))
+			lines.push(compiler::walker_facts_line(pass_name, one.proved, one.taken))
 		}
 		lines
 	})
@@ -1385,7 +1385,7 @@ fn bounds_asked_of(
 fn bounds_ledger_hash(ledger: ref compiler::Ledger) -> BoundsHash sync {
 	return match bounds::std_hashed(ledger) {
 		null => bounds_functions_hash(ledger),
-		std => std.sum.clone(),
+		std => std.sum,
 	}
 }
 

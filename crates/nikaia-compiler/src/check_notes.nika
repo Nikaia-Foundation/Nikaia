@@ -11,7 +11,7 @@ use std::collections
 
 fn note_seq_shape(ty: ref Ty) -> Shape? {
 	return match ty {
-		Ty::Seq { shape, .. } => shape.clone(),
+		Ty::Seq { shape, .. } => shape,
 		else => null,
 	}
 }
@@ -146,7 +146,7 @@ impl CheckState {
 		]
 		self.findings.push(CheckFinding {
 			severity: CheckSeverity::Warning,
-			span: span.clone(),
+			span: span,
 			code: "NK2402",
 			message: f"This `catch` now also receives {named} from `{key}`.",
 			notes: notes,
@@ -195,7 +195,7 @@ impl CheckState {
 		]
 		self.findings.push(CheckFinding {
 			severity: CheckSeverity::Warning,
-			span: span.clone(),
+			span: span,
 			code: "NK2403",
 			message: message,
 			notes: notes,
@@ -277,7 +277,7 @@ impl CheckState {
 			for number in open {
 				let found = self.flow.open_numbers[number] ?? continue
 				let mut entry = found.clone()
-				entry.met.push((folded.clone(), span.clone(), a_lit_int(side)))
+				entry.met.push((folded.clone(), span, a_lit_int(side)))
 				self.flow.open_numbers.insert(number, entry)
 			}
 			return
@@ -318,7 +318,7 @@ impl CheckState {
 			for number in open {
 				let found = self.flow.open_numbers[number] ?? continue
 				let mut entry = found.clone()
-				entry.shifts.push((count.clone(), span.clone()))
+				entry.shifts.push((count.clone(), span))
 				self.flow.open_numbers.insert(number, entry)
 			}
 			return
@@ -440,7 +440,7 @@ impl CheckState {
 		local.at_a_door = written && self.flow.at_a_write_door
 		if asked {
 			local.without_mut = CheckImmutable {
-				at: span.clone(),
+				at: span,
 				kind: CheckKind::Parameter,
 				over: "",
 			}

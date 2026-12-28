@@ -1119,11 +1119,11 @@ pub(crate) fn check_function_action<H: CheckHost>(state: &mut CheckState, world:
             Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
             None => None,
         }, || Ty::Unknown);
-        let at = unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span;
+        let at = &unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.span;
         match &unsafe { nikaia_std::proven::read(&action.stmts, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.node {
             Stmt::Expr(value) => {
                 tail = nikaia_std::index::or(state.text_literal(world, &wanted, value, true), || tail.into());
-                tail = nikaia_std::index::or(state.array_literal(world, &tail, &wanted, value, &at), || tail.into());
+                tail = nikaia_std::index::or(state.array_literal(world, &tail, &wanted, value, at), || tail.into());
                 if !wanted.is_a_view() { for leaf in state.value_leaves(world, value) { state.a_text_bytes_kept(world, leaf); } }
             },
             _ => { },
@@ -1302,6 +1302,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         if arg.mutable {
             let copied = !local.ty.is_a_view() && copies_plainly(&local.ty) && !a_run_parameter(&local.ty);
             state.facts.mut_parameters.insert(id, copied);
+            if !copied && state.a_copy_read_out(world, &local.ty) { state.flow.mut_copies.insert(id, local.ty.clone()); }
         }
         let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1403,7 +1404,10 @@ pub(crate) fn check_function_tail_checks<H: CheckHost>(state: &mut CheckState, w
             if !lending {
                 if !tail_view {
                     state.narrowed_reads_given_back(value);
-                    if !expected.is_a_view() { state.a_proved_base_given_back(world, value, &shown); }
+                    if !expected.is_a_view() {
+                        state.mut_parameters_copied_out(world, value);
+                        state.a_proved_base_given_back(world, value, &shown);
+                    }
                 }
                 if !tail_view && !expected.is_a_view() { for leaf in state.value_leaves(world, value) { state.a_text_bytes_kept(world, leaf); } }
                 let mut result: Option<Ty> = state.text_literal(world, expected, value, true);
@@ -1599,17 +1603,14 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         if nikaia_std::list::contains(&keeps, &named) {
             for local in frame.iter() {
                 if local.name == named {
-                    kept_args.push_in((nikaia_std::block::Text::from(named.to_string()), local.ty.clone(), arg.span.clone()), nikaia_std::block::place::Block);
+                    kept_args.push_in((nikaia_std::block::Text::from(named.to_string()), local.ty.clone(), arg.span), nikaia_std::block::place::Block);
                     break;
                 }
             }
         }
     } ::core::mem::drop(keeps);
     state.scope.push(frame);
-    for (named, ty, span) in kept_args.iter() {
-        let span = *span;
-        check_crossings_a_kept_parameter_with_a_cleanup(state, world, named, ty, &span);
-    }
+    for (named, ty, span) in kept_args { check_crossings_a_kept_parameter_with_a_cleanup(state, world, &named, &ty, &span); }
     state.failing_cleanups_bound();
     let tail_span = check_function_last_span(body);
     let outer_lists = state.flow.empty_lists.copy_owned();
@@ -2249,9 +2250,9 @@ pub fn check_function_public_shape_walks(file: &ParsedView<'_, '_, '_, '_, '_, '
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let (what, at) = check_function_shape_reason(file, body, &parameter, walks);
                 let span: Span = nikaia_std::index::or(match file.spans.get(&at) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    Some(__nikaia_it) => Some(*__nikaia_it),
                     None => None,
-                }, || item.span.clone());
+                }, || item.span);
                 refused.push(CheckFinding { severity: CheckSeverity::Error, span, code: String::from("NK1389"), message: format!("`{}` is a shape walk, which `std` cannot copy per type: {} needs the shape of `{}`.", own, what, parameter), notes: vec![String::from("`std` is lowered once, before the programs that use it exist, so no copy per type can be made of a `pub` generic there (ADR-type-kinds-v1 D11).")], help: Some(String::from("Write the `match` with arms that only narrow (`Text`, `Bytes`, `I64`, ..., `else`), a kind test written once; or keep the function out of `std`'s public names.")), labels: vec![], edit: None });
             },
             _ => { },

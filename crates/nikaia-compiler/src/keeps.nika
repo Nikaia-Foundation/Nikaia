@@ -6505,13 +6505,13 @@ fn keeps_keeping_statement(
 						passed.parameter == parameter
 							&& keeps_its(passed.callee, passed.at, own_kept, ledger, library)
 					}) {
-						return stmt.span.clone()
+						return stmt.span
 					}
 			}
 		},
 		else => {},
 	}
-	return method.span.clone()
+	return method.span
 }
 
 // The name the trait method's signature gives the parameter at `at`.
@@ -6563,7 +6563,7 @@ fn add_keeper(
 fn copied_keepers(keepers: ref Vec[KeepsKeeper]) -> Vec[KeepsKeeper] {
 	let mut copy: Vec[KeepsKeeper] = []
 	for one in keepers {
-		copy.push(KeepsKeeper { name: one.name.clone(), unit: one.unit, span: one.span.clone() })
+		copy.push(KeepsKeeper { name: one.name.clone(), unit: one.unit, span: one.span })
 	}
 	return copy
 }

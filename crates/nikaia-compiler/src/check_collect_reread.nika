@@ -805,7 +805,7 @@ fn reread_labels(
 ) -> Vec[CheckLabel] sync {
 	let mut labels: Vec[CheckLabel] = [
 		CheckLabel {
-			span: block.stmts[at].span.clone(),
+			span: block.stmts[at].span,
 			word: "collect",
 			text: "copied here",
 			main: true,
@@ -817,7 +817,7 @@ fn reread_labels(
 		let stmt = block.stmts[later]
 		if reread_stmt_mentions(words, stmt.node, list) {
 			labels.push(CheckLabel {
-				span: stmt.span.clone(),
+				span: stmt.span,
 				word: list.clone(),
 				text: "only read here",
 				main: false,

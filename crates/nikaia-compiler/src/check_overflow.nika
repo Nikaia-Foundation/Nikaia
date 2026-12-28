@@ -135,7 +135,7 @@ impl CheckState {
 	fn overflow_derived(ref mut self, number: i64, value: ref CheckConstant, span: ref Span) sync {
 		let found = self.flow.open_numbers[number] ?? return
 		let mut entry = found.clone()
-		entry.derived.push((value.clone(), span.clone()))
+		entry.derived.push((value.clone(), span))
 		self.flow.open_numbers.insert(number, entry)
 	}
 
@@ -166,7 +166,7 @@ impl CheckState {
 		}
 		for index in pushed..<self.findings.len() {
 			if self.findings[index].span == span {
-				self.findings[index].span = at.clone()
+				self.findings[index].span = at
 			}
 		}
 		let key = span.start as i64
@@ -177,7 +177,7 @@ impl CheckState {
 			let refusal = slots[index].refusal?.clone() ?? continue
 			if !was && refusal.span == span {
 				let mut moved = refusal.clone()
-				moved.span = at.clone()
+				moved.span = at
 				slots[index].refusal = moved
 			}
 		}
@@ -369,7 +369,7 @@ fn check_widened_slot[H: CheckHost](
 				want: want.clone(),
 				into: into.clone(),
 				written: check_walked_written(given, world.words),
-				span: span.clone(),
+				span: span,
 				refusal: null,
 			}
 			let mut slots: Vec[CheckUnsignedSlot] = []
@@ -509,6 +509,13 @@ fn check_overflow_goes_inside(
 	// A `collect` builds what its place says (ADR-collections-v4 D35, #4734).
 	let item = collected_item(world, found, given)
 	if item != null && collect_builds(state, item ?? return true, inner) {
+		return true
+	}
+	// **Parts that are views of values that copy** go in copied out
+	// (ADR-387 D1, #1412): `(text, at)` over a `ref Own` into a
+	// `(String, Own)?`. The text is asked by its own rule.
+	let but_text = check_core_call_text_given(inner, found, false)
+	if state.a_given_copied_out(world, found, but_text, given) {
 		return true
 	}
 	return check_float_literal_fits(given, inner)

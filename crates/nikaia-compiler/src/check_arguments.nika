@@ -1415,6 +1415,11 @@ fn check_arguments[H: CheckHost](
 			if given_here != null {
 				let value = given_here ?? continue
 				let wrap = how ?? continue
+				// **A view of a value that copies goes into a `T?` the callee
+				// keeps as the value** (ADR-387 D1, #1412): `Some(*at)`.
+				if !lent {
+					let copied = state.a_given_copied_out(world, found_here, want, value)
+				}
 				// **Text made a file's name for a parameter the callee only
 				// reads is lent as made** (ADR-319 D2, #1195): `&PathBuf::from(..)`.
 				if lent && !want.is_a_view() && check_arguments_made_a_path(wrap) {
@@ -1553,7 +1558,7 @@ fn check_arguments[H: CheckHost](
 			notes.push(f"Parameter {kept_code} differs in `keep`: the function keeps the code it is handed there, and a function type's plain parameter is lent (ADR-views-v5 D2).")
 			help = f"Write `keep` before parameter {kept_code} of the declaration's type, or hand a function that does not keep it."
 		}
-		let mut at_span = span.clone()
+		let mut at_span = span
 		if given_here != null {
 			let value = given_here ?? continue
 			at_span = check_span_at(world, value, span)

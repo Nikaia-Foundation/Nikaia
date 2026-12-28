@@ -4347,7 +4347,7 @@ impl EmitState {
                 Some(__nikaia_it) => __nikaia_it.get(&i),
                 None => None,
             } {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             };
             let at = self.emit_held_fields(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, fields, whole, &none, true);

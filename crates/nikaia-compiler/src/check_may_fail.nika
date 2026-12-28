@@ -256,7 +256,7 @@ impl CheckState {
 		}
 		self.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
-			span: span.clone(),
+			span: span,
 			code: "NK2605",
 			message: f"This function can fail, because `{key}` can fail.",
 			notes: [

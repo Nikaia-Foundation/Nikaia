@@ -236,7 +236,7 @@ pub fn diagnostics_placed(
 			placed.located = true
 			placed.line = line + 1
 			placed.column = at - starts[one.unit][line] + 1
-			placed.span = one.span.clone()
+			placed.span = one.span
 			placed.unit = one.unit
 			placed.about_the_program = one.code == null
 				&& diagnostics_in_a_grammar(starts[one.unit], sources[one.unit], at)

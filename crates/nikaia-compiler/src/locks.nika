@@ -303,7 +303,7 @@ fn locking_of(
 	let mut itself: collections::BTreeMap[String, Lock] = collections::BTreeMap()
 	let mut callees: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (name, reaches) in graph {
-		itself.insert(name.clone(), reaches.itself.clone())
+		itself.insert(name.clone(), reaches.itself)
 		callees.insert(name.clone(), reaches.callees.clone())
 	}
 	return locking(itself, callees, declared, library, own)
@@ -701,7 +701,7 @@ fn connect(
 /// What a library's ledger says a function does about locks, where it says.
 fn described(library: ref Ledger, key: String) -> Lock? {
 	let contract = library.functions[key] ?? return null
-	return contract.touches_a_lock.clone()
+	return contract.touches_a_lock
 }
 
 /// **A variant is a value, not a callee**: `Json::Array(items)` builds a value

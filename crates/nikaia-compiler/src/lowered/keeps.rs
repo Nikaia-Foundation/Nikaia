@@ -3392,12 +3392,12 @@ pub(crate) fn keeps_keeping_statement(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
                     None => None,
                 }, body: Block { stmts: stmts.copy_owned() }, is_sync, sync_by: sync_by.copy_owned(), is_public, can_throw, is_extern, ret_from: ret_from.copy_owned() };
                 let found = match keeps_uses_of(view, &prefix, Some(target), ledger, library, &indexes, resolved, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if found.uses.kept.contains(nikaia_std::index::as_text(&parameter)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.uses.passed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |passed| { passed.parameter == parameter && keeps_its(&passed.callee, passed.at, own_kept, ledger, library) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return stmt.span.clone(); }
+                if found.uses.kept.contains(nikaia_std::index::as_text(&parameter)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.uses.passed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |passed| { passed.parameter == parameter && keeps_its(&passed.callee, passed.at, own_kept, ledger, library) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return stmt.span; }
             }
         },
         _ => { },
     }
-    method.span.clone()
+    method.span
 }
 
 pub(crate) fn trait_parameter_at(contract: &FnContract, at: i64) -> Option<String> {
@@ -3435,7 +3435,7 @@ pub(crate) fn add_keeper(column: &mut KeepsColumn, at_trait: &str, parameter: &s
 #[inline(always)]
 pub(crate) fn copied_keepers(keepers: &[KeepsKeeper]) -> Vec<KeepsKeeper> {
     let mut copy: Vec<KeepsKeeper> = vec![];
-    copy.reserve(keepers.iter().size_hint().0); for one in keepers.iter() { copy.push(KeepsKeeper { name: nikaia_std::block::Text::from(one.name.to_string()), unit: one.unit, span: one.span.clone() }); }
+    copy.reserve(keepers.iter().size_hint().0); for one in keepers.iter() { copy.push(KeepsKeeper { name: nikaia_std::block::Text::from(one.name.to_string()), unit: one.unit, span: one.span }); }
     copy
 }
 

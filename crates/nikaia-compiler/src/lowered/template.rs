@@ -89,7 +89,7 @@ pub fn illegal(segments: &[Segment]) -> Vec<(String, Position)> {
     let mut found: Vec<(String, Position)> = vec![];
     for segment in segments.iter() {
         match segment {
-            Segment::Hole { expr, at } => { if !at.escapable() { found.push((nikaia_std::block::Text::from(expr.to_string()), at.clone())); } },
+            Segment::Hole { expr, at } => { if !at.escapable() { found.push((nikaia_std::block::Text::from(expr.to_string()), *at)); } },
             Segment::For { body, .. } => { for inner in illegal(body) { found.push(inner); } },
             _ => { },
         }

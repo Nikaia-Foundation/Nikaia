@@ -89,7 +89,7 @@ impl Target {
     // this was written - see `contracts::sync`.
     pub fn parse(name: &str) -> Result<Target, nikaia_std::error::Thrown<Refused>> {
         match emit_build_targets().iter().find(|&target| { target.name() == name }) {
-            Some(target) => { return Ok(target.clone()); },
+            Some(target) => { return Ok(*target); },
             None => { },
         }
         let triple = match name {
@@ -99,7 +99,7 @@ impl Target {
             other => other,
         };
         match emit_build_targets().iter().find(|&target| { target.triple() == triple }) {
-            Some(target) => { return Ok(target.clone()); },
+            Some(target) => { return Ok(*target); },
             None => { },
         }
         Ok(match emit_build_rust_targets().iter().position(|known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(triple)) }).map(|at| at as i64) {

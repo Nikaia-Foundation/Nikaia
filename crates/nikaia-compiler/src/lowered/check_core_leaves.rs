@@ -21,11 +21,7 @@ pub(crate) fn check_core_a_field_of_a_borrowed_subject_given<H: CheckHost>(state
     if !state.borrowing_self { return; }
     let field = match check_core_field_of_self(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
     let ty = check_core_expr(state, world, host, value, span);
-    let in_package = match ty {
-        Ty::Named { ref name, .. } => state.copies_in_the_package.contains(nikaia_std::index::as_text(&name)),
-        _ => false,
-    };
-    if ty.is_unknown() || state.copied(world, &ty) || in_package { return; }
+    if ty.is_unknown() || state.copied(world, &ty) || state.a_copy_read_out(world, &ty) { return; }
     if read && is_text_type(&ty) { return; }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`self` and `mut self` borrow the value, and `{}` is a `{}`. Giving it away would take a piece out of something this method doesn't own.", field, ty.shown())];
     let mut help: String = format!("Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value.", field); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
@@ -273,10 +269,11 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             let a_mut_parameter = local.view_of == "" && !a_let_view && local.changing && written != "self" && !handed_back;
             if local.view_of == "" && !a_let_view && !a_mut_parameter || !keeps { return; }
             let ty = check_core_expr(state, world, host, value, span);
+            if a_mut_parameter { state.mut_parameters_copied_out(world, value); }
             let a_read_viewed = ty.is_a_view() && check_core_leaves_list_of_a_read(&local.view_of).is_some();
             if !state.does_not_copy(world, &ty) && !(a_read_viewed && state.does_not_copy(world, &ty.owned())) { return; }
             if a_mut_parameter {
-                check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed");
+                check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed", false);
                 return;
             }
             if a_let_view {
@@ -402,20 +399,17 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
         _ => { },
     }
     if !handed_back && !element && state.a_part_taken_out(world, &path, &ty).is_some() { return; }
+    if state.a_copy_read_out(world, &ty) { return; }
     if !handed_back {
         let held: Ty = match ty {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
             _ => ty.clone(),
         };
-        let in_package = match held {
-            Ty::Named { ref name, .. } => state.copies_in_the_package.contains(nikaia_std::index::as_text(&name)),
-            _ => false,
-        };
         let text = match held {
             Ty::Named { ref name, .. } => (a_type_base(name) == "String" || a_type_base(name) == "str") && !(in_an_element && keeps),
             _ => false,
         };
-        if text || ty.is_a_view() || held.is_a_view() || state.copied(world, &held) || in_package { return; }
+        if text || ty.is_a_view() || held.is_a_view() || state.copied(world, &held) { return; }
     }
     let nullable = matches!(ty, Ty::Nullable(_));
     let a_list_element = match value {
@@ -761,7 +755,7 @@ pub(crate) fn check_core_let_lambda_shape(state: &CheckState, name: &str) -> Opt
     let closure = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let key = node_key(closure);
     let kept: Option<(bool, bool)> = match state.facts.kept_lambdas.get(&key) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     Some(nikaia_std::index::or(kept, || (state.facts.run_lambdas.contains(&key), state.facts.failing_lambdas.contains(&key))))
@@ -1228,7 +1222,7 @@ pub(crate) fn check_core_a_kept_function<H: CheckHost>(state: &mut CheckState, w
         None => None,
     };
     let handed: Option<CheckHanded> = match state.handed_over.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     state.flow.caught = true;
@@ -1419,18 +1413,19 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.scope.push(frame);
     let saved = state.enter_boundary("lambda");
     let outer_handed: Option<CheckHanded> = match state.handed_over.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
-    state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: promised.clone() });
+    state.handed_over = Some(CheckHanded { pauses: false, fails: false, caught: false, promised: *promised });
     let outer = check_core_lambda_enter(state);
+    state.clones_a_lambda_hands_on(world, params, body);
     let walked = check_core_block(state, world, host, body);
     state.a_map_read_handed_back(world, &walked, body);
     check_core_lambda_parts_handed_back(state, world, host, body, span);
     let tail = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
     if !state.flow.last_lambda_returns.is_empty() { state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.copy_owned()); }
     let seen: Option<CheckHanded> = match state.handed_over.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     state.handed_over = outer_handed;
@@ -1743,7 +1738,10 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back");
             let before = state.findings.len() as i64;
             check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span, None);
-            check_core_a_mut_parameter_given_away(state, world, host, given, span, "handed back");
+            ({ let __nikaia_arg6 = nikaia_std::index::or(match state.expected.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.is_a_view()),
+                None => None,
+            }, || false); check_core_a_mut_parameter_given_away(state, world, host, given, span, "handed back", __nikaia_arg6) });
             refused = (state.findings.len() as i64) > before;
         }
     }
@@ -1770,7 +1768,10 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
     if value.is_some() {
         let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
         found = check_core_expr(state, world, host, given, span);
-        if gives_out && !lending && !refused { state.parts_handed_back(world, given, &found, span); }
+        if gives_out && !lending && !refused {
+            state.parts_handed_back(world, given, &found, span);
+            state.mut_parameters_copied_out(world, given);
+        }
         if !lending { check_core_ops_a_boxed_move(state, world, given, &found); }
         if !lending && state.a_made_element_lent(world, given, &nikaia_std::index::or(match state.expected.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

@@ -1885,7 +1885,7 @@ fn grammar_reached_from(
 fn grammar_emits_in(block: ref Block, mut out: Vec[Span]) sync {
 	for stmt in block.stmts {
 		match stmt.node {
-			Stmt::Emit(_) => out.push(stmt.span.clone()),
+			Stmt::Emit(_) => out.push(stmt.span),
 			else => {},
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {

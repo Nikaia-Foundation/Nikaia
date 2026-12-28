@@ -118,7 +118,7 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
         let named = nikaia_std::block::Text::from(names.resolve(source).to_string());
         if !nikaia_std::list::contains(&parameters, &named) {
             let help = if parameters.is_empty() { String::from("Name the function type's parameters, as `fn(s: String) -> String from s`, and write the one the result points into after `from`.") } else { format!("Name one of `{}`'s parameters after `from`.", function) };
-            return Some(refusal("NK1335", span.clone(), result_from_unknown(&function, &named), vec![result_from_note(), String::from("A function type names the parameters its `from` reads; the names do not change the type (ADR-views-v5 D14).")], help));
+            return Some(refusal("NK1335", *span, result_from_unknown(&function, &named), vec![result_from_note(), String::from("A function type names the parameters its `from` reads; the names do not change the type (ADR-views-v5 D14).")], help));
         }
     }
     None

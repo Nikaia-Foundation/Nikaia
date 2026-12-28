@@ -659,10 +659,10 @@ impl EmitState {
 			return EmitLifetimes::Named
 		}
 		if sig.has_kept && self.tethered_position(sig.key, text) {
-			return sig.kept.clone()
+			return sig.kept
 		}
 		if sig.has_kept && sig.source_kept && emit_same_symbol(sig.source_name, name) {
-			return sig.kept.clone()
+			return sig.kept
 		}
 		if sig.inner_views.contains(name) {
 			return EmitLifetimes::Named
@@ -683,7 +683,7 @@ impl EmitState {
 		if emit_is_inner(sig.lifetimes) && read_only {
 			return EmitLifetimes::Elided
 		}
-		return sig.lifetimes.clone()
+		return sig.lifetimes
 	}
 
 	/// Whether the result points into the parameter `name`, whole

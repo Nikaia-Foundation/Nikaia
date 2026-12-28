@@ -380,11 +380,11 @@ pub(crate) fn a_parameter_call(callee: &str, passed: &[String], subject: Option<
         let shown: String = if callee.is_empty() { String::from("this call") } else { nikaia_std::block::Text::from(callee.to_string()) };
         let first: String = if !passed.is_empty() { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passed, (0) as usize) }).to_string()) } else { String::from("") };
         let reached = parameter_list(&passed);
-        found.push(refusal("NK1109", span.clone(), format!("`{}` has no option called `{}`.", shown, first), vec![format!("`{}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{}` that way, so {} would reach nothing.", name, shown, reached)], format!("Hand `{}` to a driver, a method declared `run(self, statement: String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({}; {}: …)`.", name, name, first)));
+        found.push(refusal("NK1109", *span, format!("`{}` has no option called `{}`.", shown, first), vec![format!("`{}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{}` that way, so {} would reach nothing.", name, shown, reached)], format!("Hand `{}` to a driver, a method declared `run(self, statement: String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({}; {}: …)`.", name, name, first)));
         return;
     }
     let listed = parameter_list(declared);
-    for parameter in declared.iter() { if !nikaia_std::list::contains(&passed, &parameter) { found.push(refusal("NK1112", span.clone(), format!("`{}` needs `:{}`, but this call doesn't pass it.", name, parameter), vec![format!("The statement's parameters are {}.", listed)], format!("Pass it after the `;`: `{}: …`.", parameter))); } }
+    for parameter in declared.iter() { if !nikaia_std::list::contains(&passed, &parameter) { found.push(refusal("NK1112", *span, format!("`{}` needs `:{}`, but this call doesn't pass it.", name, parameter), vec![format!("The statement's parameters are {}.", listed)], format!("Pass it after the `;`: `{}: …`.", parameter))); } }
     found.reserve(passed.iter().size_hint().0); for given in passed.iter() {
         if nikaia_std::list::contains(&declared, &given) { continue; }
         let note: String = if declared.is_empty() { format!("`{}` has no parameters at all.", name) } else { format!("The statement's parameters are {}.", listed) };
@@ -393,7 +393,7 @@ pub(crate) fn a_parameter_call(callee: &str, passed: &[String], subject: Option<
             let one = nikaia_std::index::or(near, || "".into());
             format!("Did you mean `{}`?", one)
         } else { format!("Add `:{}` to the statement, or remove it here.", given) };
-        found.push(refusal("NK1113", span.clone(), format!("`{}` has no parameter called `:{}`.", name, given), vec![note], help));
+        found.push(refusal("NK1113", *span, format!("`{}` has no parameter called `:{}`.", name, given), vec![note], help));
     }
 }
 

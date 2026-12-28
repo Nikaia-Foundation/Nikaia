@@ -1019,7 +1019,7 @@ impl EmitState {
     pub(crate) fn emit_arg_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, arg: &Expr, i: i64, depth: i64, inside: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let node = node_key(arg);
         let fit: Option<FactCodeFit> = match self.facts.fitted_run_code.get(&node) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if fit.is_some() {
@@ -1055,7 +1055,7 @@ impl EmitState {
                 Some(__nikaia_it) => __nikaia_it.get(&i),
                 None => None,
             } {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             };
             let (args_held, places_held) = (match walk.hold_args.as_ref() {
@@ -1123,7 +1123,7 @@ impl EmitState {
         let arity = self.emit_arg_run_async(world, inside.statement, i, arg);
         let lent = self.emit_arg_lent_params(world, arg);
         let never_fn: Option<(i64, bool)> = match self.facts.never_fn_values.get(&node_key(arg)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         };
         if never_fn.is_some() {

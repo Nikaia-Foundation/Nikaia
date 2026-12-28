@@ -40,7 +40,7 @@ pub(crate) fn check_core_expr_char_scalars<H: CheckHost>(state: &mut CheckState,
         let one = *unsafe { nikaia_std::proven::read(&scalars, (0) as usize) };
         let hex = hex_of(one as i64);
         let note = format!("Your editor stored this character decomposed, as {} scalars; composed (NFC) they are the one scalar `'{}'`, and that is what the literal is.", count, one);
-        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1213"), message: format!("This `'…'` is written as {} scalars that compose to one, `'{}'`.", count, one), notes: vec![note], help: Some(format!("Write the composed character, `'{}'`, or `'\\u{{{}}}'`.", one, hex)), labels: vec![], edit: None });
+        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: *span, code: String::from("NK1213"), message: format!("This `'…'` is written as {} scalars that compose to one, `'{}'`.", count, one), notes: vec![note], help: Some(format!("Write the composed character, `'{}'`, or `'\\u{{{}}}'`.", one, hex)), labels: vec![], edit: None });
         return;
     }
     let mut quoted: String = String::from("");
@@ -148,7 +148,7 @@ pub(crate) fn check_core_expr_hold_a_task(state: &mut CheckState) -> CheckHeldTa
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, handed: match state.handed_over.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     }, probing: state.flow.task_probe, held: state.flow.task_held };
     state.flow.guarded = Some(CheckGuarded::nothing());
@@ -199,7 +199,7 @@ pub(crate) fn check_core_expr_carrying(ty: &Ty, raw: &collections::BTreeSet<Stri
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, span: &Span) -> Ty {
     let past: Option<bool> = match state.flow.tasks_past_the_catch.get(&(id_of(expr) as i64)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        Some(__nikaia_it) => Some(*__nikaia_it),
         None => None,
     };
     let enclosing: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
@@ -257,7 +257,7 @@ pub(crate) fn check_core_expr_an_open_char_read(state: &mut CheckState, expr: &E
     let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return };
     let found = match *nikaia_std::index::get(&state.flow.open_chars, &local.id) { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut open = found.clone();
-    open.reads.insert(id_of(expr) as i64, span.clone());
+    open.reads.insert(id_of(expr) as i64, *span);
     state.flow.open_chars.insert(local.id, open);
 }
 
@@ -364,13 +364,13 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
         Expr::LitInterpolated { parts, .. } => check_core_expr_interpolated(state, world, host, expr, parts, span),
         Expr::LitChar(text, _) => {
             if a_high_byte(text).is_some() {
-                state.flow.high_bytes.insert(id_of(expr) as i64, (nikaia_std::block::Text::from(text.to_string()), span.clone()));
+                state.flow.high_bytes.insert(id_of(expr) as i64, (nikaia_std::block::Text::from(text.to_string()), *span));
                 return check_core_expr_named("scalar");
             }
             check_core_expr_escapes(state, host, text, span);
             check_core_expr_char_scalars(state, host, text, span);
             let value = nikaia_std::index::or(host.decoded(text), || "".into());
-            if (value.chars().count() as i64) == 1 && value.as_bytes().len() > 1 { state.flow.wide_chars.insert(id_of(expr) as i64, (value.as_bytes().len() as i64, span.clone())); }
+            if (value.chars().count() as i64) == 1 && value.as_bytes().len() > 1 { state.flow.wide_chars.insert(id_of(expr) as i64, (value.as_bytes().len() as i64, *span)); }
             check_core_expr_named("scalar")
         },
         Expr::LitBool(_, _) => check_core_expr_named("bool"),
@@ -466,6 +466,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let read = check_core_method(state, world, host, expr, true, receiver, method, args, config, span);
             check_core_expr_declared_method(state, expr, receiver);
             check_core_expr_sent(state, args, id_of(receiver) as i64, &read);
+            if args.is_empty() && world.words.resolve(method) == "clone" && state.a_clone_that_copies(world, &read) && !clone_type_names_any(&read, &state.flow.copied_for) { state.facts.copying_clones.insert(id_of(expr) as i64); }
             read
         },
         Expr::Field { base, name, .. } => {
@@ -564,7 +565,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.flow.barrier = barrier;
             check_core_async_crash(state, world, host, inner, span);
             let waits_for = nikaia_std::index::or(match state.facts.async_abandoned.get(&(id_of(expr) as i64)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                Some(__nikaia_it) => Some(*__nikaia_it),
                 None => None,
             }, || -1);
             if waits_for >= 0 && state.flow.fallible_tasks.contains(&waits_for) {
@@ -884,7 +885,7 @@ pub(crate) fn check_core_expr_function_value(state: &mut CheckState, world: &Che
     let mut entry: CheckStoredCode = nikaia_std::index::or(state.stored_code.remove(nikaia_std::index::as_text(&AS_VALUE)), || CheckStoredCode::empty());
     entry.free.insert(nikaia_std::block::Text::from(key.to_string()));
     state.stored_code.insert(nikaia_std::block::Text::from(AS_VALUE.to_string()), entry);
-    if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&key)) { state.facts.functions_as_values.insert(nikaia_std::block::Text::from(key.to_string()), span.clone()); }
+    if !state.facts.functions_as_values.contains_key(nikaia_std::index::as_text(&key)) { state.facts.functions_as_values.insert(nikaia_std::block::Text::from(key.to_string()), *span); }
     Some(as_value)
 }
 
@@ -993,7 +994,7 @@ pub(crate) fn check_core_expr_throw<H: CheckHost>(state: &mut CheckState, world:
     let mut stops_at_the_lambda = false;
     if state.handed_over.is_some() {
         let held = match match state.handed_over.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         if !held.caught {
@@ -1045,8 +1046,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_61085 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_61085);
+        let __keep_61282 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_61282);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
@@ -1346,7 +1347,7 @@ pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error:
     }
     if state.handed_over.is_some() {
         let handed_held = match match state.handed_over.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            Some(__nikaia_it) => Some(*__nikaia_it),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         if !handed_held.caught {

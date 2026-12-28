@@ -63,7 +63,7 @@ impl Crossing {
     }
     pub fn why(&self) -> Option<Refusal> {
         match self {
-            Crossing::MayNot { why, .. } => Some(why.clone()),
+            Crossing::MayNot { why, .. } => Some(*why),
             _ => None,
         }
     }

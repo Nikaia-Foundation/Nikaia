@@ -100,13 +100,12 @@ pub fn foreign_traits_refused(program: &Program, names: &winnow_grammar::Interne
     for item in program.items.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut written: Vec<(String, Span)> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        for name in trait_paths(&item.node, names) { written.push_in((name, item.span.clone()), nikaia_std::block::place::Block); }
+        for name in trait_paths(&item.node, names) { written.push_in((name, item.span), nikaia_std::block::place::Block); }
         match &item.node {
-            Item::Impl { methods, .. } => { for method in methods.iter() { for name in trait_paths(&method.node, names) { written.push_in((name, method.span.clone()), nikaia_std::block::place::Block); } } },
+            Item::Impl { methods, .. } => { for method in methods.iter() { for name in trait_paths(&method.node, names) { written.push_in((name, method.span), nikaia_std::block::place::Block); } } },
             _ => { },
         }
-        out.reserve(written.iter().size_hint().0); for (name, span) in written.iter() {
-            let span = *span;
+        for (name, span) in written {
             let (head, _) = match name.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !declared.contains(nikaia_std::index::as_text(&head)) || !described.contains(nikaia_std::index::as_text(&head)) || met.contains(nikaia_std::index::as_text(&name)) { continue; }
             met.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -171,15 +170,15 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::Spawn { .. } => { found.seen.push(Seen::Spawn { span: span.clone() }); },
-        Expr::Dsl { .. } if !dsl_is_a_value(names, expr) => { found.seen.push(Seen::Opaque { span: span.clone() }); },
-        Expr::Select(_, _, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("select"), span: span.clone() }); },
-        Expr::Async(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },
-        Expr::AsyncGroup(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },
+        Expr::Spawn { .. } => { found.seen.push(Seen::Spawn { span: *span }); },
+        Expr::Dsl { .. } if !dsl_is_a_value(names, expr) => { found.seen.push(Seen::Opaque { span: *span }); },
+        Expr::Select(_, _, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("select"), span: *span }); },
+        Expr::Async(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: *span }); },
+        Expr::AsyncGroup(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: *span }); },
         Expr::Call { func, args, config, .. } => { let func = nikaia_std::boxed::open(func); a_named_call(func, args, config, span, names, &mut &mut *root_at, found); },
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            if a_raced_walk(receiver, &method, names) { found.seen.push(Seen::Joins { construct: String::from("race"), span: span.clone() }); }
+            if a_raced_walk(receiver, &method, names) { found.seen.push(Seen::Joins { construct: String::from("race"), span: *span }); }
         },
         _ => { },
     }
@@ -410,7 +409,7 @@ pub(crate) fn path_name(segments: &[winnow_grammar::Symbol], names: &winnow_gram
     name
 }
 
-pub(crate) fn named_at(name: String, span: &Span) -> Seen { Seen::Path { name, span: span.clone() } }
+pub(crate) fn named_at(name: String, span: &Span) -> Seen { Seen::Path { name, span: *span } }
 
 #[inline(always)]
 pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], span: &Span, names: &winnow_grammar::InternerContext, root_at: &mut impl ::core::ops::FnMut(&str) -> i64, found: &mut Walked) {
@@ -425,7 +424,7 @@ pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], spa
         _ => String::from(""),
     };
     if name.is_empty() {
-        found.seen.push(Seen::Opaque { span: span.clone() });
+        found.seen.push(Seen::Opaque { span: *span });
         return;
     }
     let at = root_at(&name);
@@ -447,7 +446,7 @@ pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], spa
             _ => None,
         });
     }
-    found.seen.push(Seen::Call { name, node: node_key(func), wrote, span: span.clone(), literals, bindings, root_dir: dir });
+    found.seen.push(Seen::Call { name, node: node_key(func), wrote, span: *span, literals, bindings, root_dir: dir });
 }
 
 pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
@@ -502,7 +501,6 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
     let mut met: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut stale = own.moved.is_empty();
     for (name, span) in written.iter() {
-        let span = *span;
         let head = match name.split("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if head == name || !own.heads.contains(nikaia_std::index::as_text(&head)) || met.contains(nikaia_std::index::as_text(&name)) { continue; }
         met.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -510,12 +508,12 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
             let head = nikaia_std::index::or(name.split("::").next(), || "");
             let file = nikaia_std::block::Text::from(nikaia_std::index::or(own.files.get(nikaia_std::index::as_text(&head)), || "its file").to_string());
             let notes: Vec<String> = vec![String::from("The package's Nikaia code reaches its Rust from the crate root, so an item it calls must be visible there: `pub(crate)` or wider. A private or `pub(super)` item is not widened for the call.")];
-            out.push(check_refusal("NK2504", &span, format!("`{}` is the package's own Rust, and it isn't visible at the crate root.", name), notes, Some(format!("Declare it `pub(crate)` in `{}`, then run `nikaia describe crate`.", file))));
+            out.push(check_refusal("NK2504", span, format!("`{}` is the package's own Rust, and it isn't visible at the crate root.", name), notes, Some(format!("Declare it `pub(crate)` in `{}`, then run `nikaia describe crate`.", file))));
             continue;
         }
         if !own.described.contains(nikaia_std::index::as_text(&name)) {
             let notes: Vec<String> = vec![String::from("Nikaia needs to know what a Rust function does: whether it pauses, can fail, reaches locks, or moves values between threads."), String::from("`nikaia describe crate` drafts entries for the package's own Rust that its Nikaia code calls, for you to review and commit as `contracts/crate.contracts`.")];
-            out.push(check_refusal("NK2504", &span, format!("`{}` is the package's own Rust and has no description yet.", name), notes, Some(String::from("Run `nikaia describe crate`."))));
+            out.push(check_refusal("NK2504", span, format!("`{}` is the package's own Rust and has no description yet.", name), notes, Some(String::from("Run `nikaia describe crate`."))));
             continue;
         }
         if !stale {
@@ -523,7 +521,7 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
             let mut which = format!("{} files", own.moved.len() as i64);
             if own.moved.len() == 1 { which = format!("`{}`", *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }); } else if own.moved.len() > 1 { which = format!("{} files, among them `{}`", own.moved.len() as i64, *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }); }
             let notes: Vec<String> = vec![format!("`contracts/crate.contracts` describes an older version of the package's Rust: {} changed since.", which), String::from("A description is written by a person, so it has to be reviewed again, not just regenerated.")];
-            out.push(check_refusal("NK2505", &span, String::from("The package's own Rust has changed since its description was reviewed."), notes, Some(String::from("Run `nikaia describe crate` and review the diff before committing it."))));
+            out.push(check_refusal("NK2505", span, String::from("The package's own Rust has changed since its description was reviewed."), notes, Some(String::from("Run `nikaia describe crate` and review the diff before committing it."))));
         }
     }
     out

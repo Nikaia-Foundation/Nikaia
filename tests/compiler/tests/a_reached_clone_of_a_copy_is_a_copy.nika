@@ -1,0 +1,58 @@
+// `x?.clone()` over a value that copies is that copy below (ADR-294 D9.1,
+// #1412), whatever the option is read from: a field, a lent field, a name, a
+// map's or a list's read, and one a call hands back.
+use std::collections
+
+struct Own { start: u32, end: u32 }
+
+struct Has { open: Own?, count: i64?, all: Vec[Own], some: Vec[Own?], m: collections::BTreeMap[i64, Own] }
+
+fn made(at: u32) -> Own? {
+	return Own { start: at, end: at }
+}
+
+fn of_a_lent_one(h: ref Has) -> Own? {
+	return h.open?.clone()
+}
+
+fn of_a_lent_option(o: ref Own?) -> Own? {
+	return o?.clone()
+}
+
+fn of_its_count(h: ref Has) -> i64? {
+	return h.count?.clone()
+}
+
+fn of_the_map(h: ref Has) -> Own? {
+	return h.m[1]?.clone()
+}
+
+fn of_a_get(h: ref Has) -> Own? {
+	return h.m.get(1)?.clone()
+}
+
+fn of_the_last(h: ref Has) -> Own? {
+	return h.all.last()?.clone()
+}
+
+fn of_an_element(h: ref Has) -> Own? {
+	return h.some[0]?.clone()
+}
+
+fn of_a_generic[T: Clone](xs: ref Vec[T]) -> T? {
+	return xs.first()?.clone()
+}
+
+fn main() throws {
+	let mut h = Has { open: Own { start: 1, end: 2 }, count: 7, all: [Own { start: 3, end: 4 }], some: [Own { start: 5, end: 5 }], m: collections::BTreeMap() }
+	h.m.insert(1, Own { start: 6, end: 6 })
+	println(f"{of_a_lent_one(h)?.start ?? 0} {of_a_lent_option(h.open)?.end ?? 0} {of_its_count(h) ?? 0}")
+	println(f"{of_the_map(h)?.start ?? 0} {of_a_get(h)?.start ?? 0}")
+	println(f"{of_the_last(h)?.start ?? 0} {of_an_element(h)?.start ?? 0} {of_a_generic(h.all)?.end ?? 0}")
+	println(f"{made(8)?.clone()?.start ?? 0}")
+	let held = h.m.get(1)
+	println(f"{held?.clone()?.end ?? 0}")
+	let mut mine = h.open?.clone() ?? return
+	mine.start = 90
+	println(f"{mine.start} {h.open?.start ?? 0}")
+}

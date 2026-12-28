@@ -817,7 +817,7 @@ impl FbWalk {
                         let held = *held;
                         let whole = match self.given.get(nikaia_std::index::as_text(&(ix.text(held)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
                         return match whole.fields.get(nikaia_std::index::as_text(&(ix.text(name)))) {
-                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            Some(__nikaia_it) => Some(*__nikaia_it),
                             None => None,
                         };
                     },

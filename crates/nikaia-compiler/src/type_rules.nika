@@ -218,7 +218,7 @@ fn tr_on(
 			let l = tr_on(words, lhs, base, fields, renew) ?? return null
 			let r = tr_on(words, rhs, base, fields, renew) ?? return null
 			return Expr::Binary {
-				op: op.clone(),
+				op: op,
 				lhs: l,
 				rhs: r,
 				span: tr_span(span),
@@ -228,7 +228,7 @@ fn tr_on(
 		},
 		Expr::Unary { op, expr, .. } => {
 			let inner = tr_on(words, expr, base, fields, renew) ?? return null
-			return Expr::Unary { op: op.clone(), expr: inner, id: node_id::NodeId::fresh() }
+			return Expr::Unary { op: op, expr: inner, id: node_id::NodeId::fresh() }
 		},
 		Expr::Field { base: inner, name, .. } => {
 			let over = tr_on(words, inner, base, fields, renew) ?? return null
@@ -4568,7 +4568,7 @@ fn tr_unself(words: ref winnow_grammar::InternerContext, value: ref Expr) -> Exp
 			let l = tr_unself(words, lhs) ?? return null
 			let r = tr_unself(words, rhs) ?? return null
 			return Expr::Binary {
-				op: op.clone(),
+				op: op,
 				lhs: l,
 				rhs: r,
 				span: tr_span(span),
@@ -4578,7 +4578,7 @@ fn tr_unself(words: ref winnow_grammar::InternerContext, value: ref Expr) -> Exp
 		},
 		Expr::Unary { op, expr, .. } => {
 			let inner = tr_unself(words, expr) ?? return null
-			return Expr::Unary { op: op.clone(), expr: inner, id: node_id::NodeId::fresh() }
+			return Expr::Unary { op: op, expr: inner, id: node_id::NodeId::fresh() }
 		},
 		Expr::Field { base, name, .. } => {
 			if tr_is_self(base, words) {

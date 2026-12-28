@@ -585,7 +585,7 @@ impl CheckState {
 			}
 			self.findings.push(CheckFinding {
 				severity: CheckSeverity::Error,
-				span: span.clone(),
+				span: span,
 				code: "NK1137",
 				message: "You don't need the `ref` here: the compiler lends where it's needed.",
 				notes: [f"`{written}` only reads this argument, so it's lent already. Whether an argument is lent or handed over is decided by the function, not the call."],
