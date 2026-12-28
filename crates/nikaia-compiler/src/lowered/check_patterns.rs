@@ -404,3 +404,50 @@ impl CheckState {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_pattern_range_without_a_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &MatchPattern, span: &Span) {
+    match pattern {
+        MatchPattern::Range { start, end } => {
+            let low_text = written_expression(world.words, start);
+            let high_text = written_expression(world.words, end);
+            let ordered = pattern_range_order(host, start, end);
+            if ordered.is_none() {
+                state.findings.push(check_refusal("NK1433", span, format!("The pattern `{}..{}` is no range: its ends aren't two numbers or two characters.", low_text, high_text), vec![String::from("A range in a pattern goes from one number to another, or from one character to another.")], Some(String::from("Write two numbers or two characters, or name the values one by one: `a | b`."))));
+                return;
+            }
+            if nikaia_std::index::or(ordered, || 0) > 0 { state.findings.push(check_refusal("NK1433", span, format!("The range `{}..{}` holds no value, so this arm can never match.", low_text, high_text), vec![format!("A range goes up from its first end, and `{}` comes after `{}`.", low_text, high_text)], Some(format!("Write the smaller end first: `{}..{}`.", high_text, low_text)))); }
+        },
+        MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { a_pattern_range_without_a_value(state, world, host, alternative, span); } },
+        MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { a_pattern_range_without_a_value(state, world, host, part, span); } },
+        MatchPattern::List(parts) => { for part in parts.iter() { a_pattern_range_without_a_value(state, world, host, part, span); } },
+        MatchPattern::Named { fields, .. } => { for field in fields.iter() { a_pattern_range_without_a_value(state, world, host, &field.pat, span); } },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pattern_range_order<H: CheckHost>(host: &H, start: &Expr, end: &Expr) -> Option<i64> {
+    if kind_of_a_literal(start) != kind_of_a_literal(end) { return None; }
+    let low = match pattern_range_end(host, start) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let high = match pattern_range_end(host, end) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(integer_order(&low, &high))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pattern_range_end<H: CheckHost>(host: &H, end: &Expr) -> Option<Integer> {
+    match end {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; return Some(integer(value, negative)) },
+        Expr::LitChar(text, _) => {
+            let byte = a_high_byte(text);
+            if byte.is_some() { return Some(integer_of_count(nikaia_std::index::or(byte, || 0))); }
+            let value = nikaia_std::index::or(host.decoded(text), || "".into());
+            let first = match value.chars().next() { Some(__nikaia_value) => __nikaia_value, None => return Some(integer_of_count(0)) };
+            return Some(integer_of_count(first as i64));
+        },
+        _ => return None,
+    }
+}
+

@@ -585,3 +585,98 @@ impl CheckState {
 		))
 	}
 }
+
+/// **`NK1433`: a range in a pattern that holds no value**, `9..5`, or whose
+/// ends are not two numbers or two characters, `"a"..5` (ADR-patterns-v1 D28).
+/// Its arm could never be taken, and `rustc` refuses it in a message about a
+/// generated file.
+///
+/// Recursive, because a pattern nests: a range inside a tuple's part or a
+/// field is the same rule one level down.
+fn a_pattern_range_without_a_value[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	pattern: ref MatchPattern,
+	span: ref Span,
+) sync {
+	match pattern {
+		MatchPattern::Range { start, end } => {
+			let low_text = written_expression(world.words, start)
+			let high_text = written_expression(world.words, end)
+			let ordered = pattern_range_order(host, start, end)
+			if ordered == null {
+				state.findings.push(check_refusal(
+					"NK1433",
+					span,
+					f"The pattern `{low_text}..{high_text}` is no range: its ends aren't two numbers or two characters.",
+					["A range in a pattern goes from one number to another, or from one character to another."],
+					"Write two numbers or two characters, or name the values one by one: `a | b`.",
+				))
+				return
+			}
+			if (ordered ?? 0) > 0 {
+				state.findings.push(check_refusal(
+					"NK1433",
+					span,
+					f"The range `{low_text}..{high_text}` holds no value, so this arm can never match.",
+					[f"A range goes up from its first end, and `{low_text}` comes after `{high_text}`."],
+					f"Write the smaller end first: `{high_text}..{low_text}`.",
+				))
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				a_pattern_range_without_a_value(state, world, host, alternative, span)
+			}
+		},
+		MatchPattern::Tuple { parts, .. } => {
+			for part in parts {
+				a_pattern_range_without_a_value(state, world, host, part, span)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for part in parts {
+				a_pattern_range_without_a_value(state, world, host, part, span)
+			}
+		},
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				a_pattern_range_without_a_value(state, world, host, field.pat, span)
+			}
+		},
+		else => {},
+	}
+}
+
+/// The two ends of a pattern's range against each other: -1 where it goes up,
+/// 0 where they are one value, 1 where it holds nothing. `null` where they are
+/// not two numbers or two characters.
+fn pattern_range_order[H: CheckHost](host: ref H, start: ref Expr, end: ref Expr) -> i64? sync {
+	if kind_of_a_literal(start) != kind_of_a_literal(end) {
+		return null
+	}
+	let low = pattern_range_end(host, start) ?? return null
+	let high = pattern_range_end(host, end) ?? return null
+	return integer_order(low, high)
+}
+
+/// Where an end of a pattern's range stands among the values of its kind: a
+/// number itself, a character by its code point, a `'\xNN'` by its byte
+/// (ADR-320 D8). `null` for a text or a `bool`, which make no range. An escape
+/// that names nothing has its own refusal and counts as `0` here.
+fn pattern_range_end[H: CheckHost](host: ref H, end: ref Expr) -> Integer? sync {
+	match end {
+		Expr::LitInt { value, negative, .. } => return integer(value, negative),
+		Expr::LitChar(text, _) => {
+			let byte = a_high_byte(text)
+			if byte != null {
+				return integer_of_count(byte ?? 0)
+			}
+			let value = host.decoded(text) ?? ""
+			let first = value.scalars.next() ?? return integer_of_count(0)
+			return integer_of_count(first as i64)
+		},
+		else => return null,
+	}
+}
