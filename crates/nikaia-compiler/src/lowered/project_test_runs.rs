@@ -3,7 +3,7 @@
 
 pub fn project_test_runs_var() -> String { String::from("NIKAIA_TEST_KEYS") }
 
-pub(crate) const PROJECT_TEST_RUNS_PURE: [&str; 48] = ["abort", "arm", "bigint", "block", "boxed", "build_time", "bytes", "byteset", "channel", "cleanup", "collections", "concat", "count", "either_text", "error", "fixed", "func", "grammar", "graphemes", "hash", "hint", "html", "index", "joined", "kind", "list", "lock", "map", "mem", "meta", "moved_task", "never", "node_id", "num", "par", "prelude", "proven", "range", "raw", "regex", "search", "simd", "string", "task", "task_view", "tether", "text", "__nikaia_deep_size"];
+pub(crate) const PROJECT_TEST_RUNS_PURE: [&str; 47] = ["abort", "arm", "bigint", "block", "boxed", "build_time", "bytes", "byteset", "channel", "cleanup", "collections", "concat", "count", "either_text", "error", "fixed", "func", "grammar", "graphemes", "hash", "hint", "index", "joined", "kind", "list", "lock", "map", "mem", "meta", "moved_task", "never", "node_id", "num", "par", "prelude", "proven", "range", "raw", "regex", "search", "simd", "string", "task", "task_view", "tether", "text", "__nikaia_deep_size"];
 
 pub(crate) const PROJECT_TEST_RUNS_ITEMS: [&str; 25] = ["env::stop_a_privileged_start", "io::IoError", "io::LineFailed", "io::LineTooLong", "io::Lines", "io::eprint", "io::eprint_bytes", "io::eprintln", "io::eprintln_bytes", "io::lines", "io::print", "io::print_bytes", "io::println", "io::println_bytes", "io::read_line", "process::ended", "rt::UserCode", "rt::exec", "rt::install_admission", "rt::install_io", "rt::install_pool", "rt::main_body", "rt::on_demand", "runtime::line_breaks", "time::SpanMinus"];
 

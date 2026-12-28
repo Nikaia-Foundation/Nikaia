@@ -1,7 +1,6 @@
-// The preconditions of the raw sinks (ADR-raw-sinks-1 D2, #1253):
-// `html::is_plain`, written in Nikaia in `std`; `std` runs no shell, so it
-// has no `process::is_word` (D9).
-use std::html
+// `html::is_plain`, the precondition of `html::Raw` on a part from outside
+// the program (ADR-raw-sinks-1 D2, #1253).
+use html
 
 fn main() throws {
     println(html::is_plain("Ada Lovelace"))

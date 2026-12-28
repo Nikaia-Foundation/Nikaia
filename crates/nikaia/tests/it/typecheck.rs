@@ -493,7 +493,8 @@ fn a_hole_in_a_string_is_checked_like_anything_else() {
 /// …and a template's holes too (ADR-017), which reach the emitter the same way.
 #[test]
 fn a_hole_in_a_template_is_checked_too() {
-    let (code, _) = one("fn add(a: i32, b: i32) -> i32 { return a + b }\n\
+    let (code, _) = one("use html\n\
+         fn add(a: i32, b: i32) -> i32 { return a + b }\n\
          fn page() -> String {\n\
          \x20   return dsl html {\n\
          \x20       <p>{add(1)}</p>\n\
@@ -1545,6 +1546,8 @@ fn a_template_binding_and_a_config_option_declare_a_name() {
     for source in [
         // A template's `<for>`, which is `examples/escaping/src/main.nika`'s shape.
         r#"
+use html
+
 struct Row { name: String }
 fn table(rows: Vec[Row]) -> String {
     return dsl html {

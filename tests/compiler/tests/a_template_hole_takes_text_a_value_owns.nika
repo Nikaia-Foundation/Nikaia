@@ -2,6 +2,7 @@
 // list's element, a local built here and a call's answer, each escaped
 // (ADR-017 D2, D3). Such a text is a block's text (ADR-327 D4), and until
 // #4613 only a lent one could stand in a hole: rustc refused the others.
+use html
 
 struct Row { name: String, note: String }
 

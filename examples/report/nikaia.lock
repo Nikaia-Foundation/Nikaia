@@ -8,7 +8,7 @@ version = 1
 toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"
 
 [units."src/main.nika"]
-source = "06f5add3da455fe77e3da68c052ea053d9509c9837d3cf8c1475176610fa8d72"
+source = "2002aa498ac2d1811135912697185571a8201987d0509a9c49d069c7d2e4eff5"
 
 [[dependencies]]
 name = "ahash"
@@ -332,6 +332,13 @@ name = "host-random"
 version = "0.1.0"
 dependencies = [
  "getrandom 0.3.4",
+]
+
+[[dependencies]]
+name = "html"
+version = "0.1.0"
+dependencies = [
+ "nikaia-std",
 ]
 
 [[dependencies]]
@@ -671,6 +678,7 @@ version = "0.1.0"
 name = "report"
 version = "0.1.0"
 dependencies = [
+ "html",
  "nikaia-std",
  "winnow",
  "winnow-grammar",

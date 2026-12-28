@@ -820,50 +820,6 @@ sync = true
 touches = []
 signature = "[K](value: ref K) -> ref(value) Bytes?"
 
-# The same text, with the five characters HTML reads as markup written as
-# entities.
-#
-# What comes back **borrows** its argument where nothing had to change, so text
-# with no markup in it costs no allocation.
-[fn."html::escape"]
-pub = true
-panics = false
-sync = true
-touches = []
-returns = "from text"
-signature = "(text: ref String) -> ref String"
-
-# Whether `part` holds none of `&`, `<`, `>`, `"` and `'`: the precondition
-# of `html::Raw` on each part from outside the program (ADR-raw-sinks-1 D2).
-# A pure `bool` call, so a guard on it is a fact the prover reads (ADR-381).
-# Written in Nikaia, `src/runtime/raw_sinks.nika`.
-[fn."html::is_plain"]
-pub = true
-panics = false
-sync = true
-touches = []
-signature = "(part: ref String) -> bool"
-
-# **What a breached markup precondition throws** (ADR-raw-sinks-1 D7): under
-# `raw-sinks = "warn"` an unproved part from outside at an `html::Raw(...)`
-# site that is not `html::is_plain` throws `NotPlain(part)` where the value is
-# made, the part escaped as the log escapes it. Written in Nikaia,
-# `src/runtime/raw_sinks.nika`; its parts are a `String`, so it crosses and
-# compares.
-[type."html::HtmlError"]
-pub = true
-crosses = true
-compares = true
-variants = ["NotPlain(String)"]
-
-# What went wrong, in words: `Error`'s `message` (Part I 7.1).
-[fn."html::HtmlError::message"]
-pub = true
-panics = false
-sync = true
-touches = []
-signature = "(self: ref html::HtmlError) -> String"
-
 # Whether `p` is one component of a path: not empty, not `.` or `..`, no `/`
 # and no `\` (ADR-raw-sinks-1 D14). A pure `bool` call, so a guard on it is a
 # fact the prover reads (ADR-prover-refusals-v1 D7). Written in Nikaia,
@@ -958,33 +914,6 @@ panics = false
 sync = true
 touches = []
 signature = "(runner: ref String, written: ref Vec[String]) -> i64"
-
-# Promise that `markup` is already HTML: the one constructor of `html::Raw`,
-# and the one line to review, because everything downstream of it trusts this
-# call.
-[fn."html::Raw::new"]
-pub = true
-panics = false
-sync = true
-touches = []
-signature = "(markup: ?) -> ?"
-
-# `text`, escaped: the safe way to build markup out of what is not markup yet.
-# `std`'s own, for its test blocks (ADR-rust-boundary-1 D24, D26, #2304).
-[fn."html::Raw::escaped"]
-pub = false
-panics = false
-sync = true
-touches = []
-signature = "(text: ref String) -> html::Raw"
-
-# The markup, for whoever writes it out. `std`'s own (#2304).
-[fn."html::Raw::as_str"]
-pub = false
-panics = false
-sync = true
-touches = []
-signature = "(self: ref html::Raw) -> ref String"
 
 # The runtime a program starts with, and whether user code runs on a pool.
 # `std`'s own (#2304): a program finds the one runtime, never builds one.

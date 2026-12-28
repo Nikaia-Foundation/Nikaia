@@ -353,7 +353,7 @@ impl EmitState {
         }
         out.push("{ let __part = ::std::string::ToString::to_string(&(");
         self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)?;
-        if markup { out.push(")); if nikaia_std::html::is_plain(&__part) { Ok(__part) } else { Err(nikaia_std::html::HtmlError::NotPlain(::std::convert::Into::into(nikaia_std::text::escape_control(&__part)))) } }"); } else { out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }"); }
+        if markup { out.push(")); if ::html::is_plain(&__part) { Ok(__part) } else { Err(::html::HtmlError::NotPlain(::std::convert::Into::into(nikaia_std::text::escape_control(&__part)))) } }"); } else { out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }"); }
         if breaks { self.emit_expr_break_close(out, &flow, false); } else { out.push("?"); }
         Ok(())
     }

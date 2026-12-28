@@ -38,8 +38,6 @@ use nikaia_std::fs;
 #[allow(unused_imports)]
 use nikaia_std::hash;
 #[allow(unused_imports)]
-use nikaia_std::html;
-#[allow(unused_imports)]
 use nikaia_std::io;
 #[allow(unused_imports)]
 use nikaia_std::mem;
@@ -527,7 +525,7 @@ pub mod process_command {
 }
 pub mod raw_sinks {
     #[allow(unused_imports)]
-    pub use super::{is_plain, HtmlError, is_operand, shells, runners, is_shell, is_runner, runner_options, runner_operand, shell_refusal};
+    pub use super::{is_operand, shells, runners, is_shell, is_runner, runner_options, runner_operand, shell_refusal};
 }
 pub mod regex_known {
     #[allow(unused_imports)]
@@ -632,4 +630,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "72cf6ffe449d0ab4f92cd07f8a03976fb854d21050d1c919603cc8972b43e554";
+pub const LOWERED_DIGEST: &str = "f75deb03858bcfeb6ba73df64538659a3e89901398791d38062e2aebd8209829";

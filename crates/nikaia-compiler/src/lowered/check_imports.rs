@@ -81,12 +81,15 @@ impl CheckState {
         let near = nearest_name(module, &offered);
         let mut why: String = format!("`{}` is not one of the modules `std` offers.", module);
         if module == "compiler" { why = String::from("`compiler` is the toolchain's own, not `std`'s: it holds the compiler's Rust-signature grammar, which `nikaia describe` calls and a program cannot reach"); }
+        let official = project_members_is_official(module);
+        if official { why = format!("`{}` is an official package of its own: the toolchain ships it, and a `use` of it takes it in (ADR-338 D3).", module); }
         if self.offers_as_a_module(module) {
             why = format!("`{}` is `std`'s own: everything in it is private to `std`, for its test blocks, and a program cannot reach it", module);
             self.facts.std_helpers_reached.insert(span.start as i64);
         }
         let mut help: String = format!("`std` offers: {}.", nikaia_std::block::Text::from(offered.join(", ")));
         if near.is_some() { help = format!("Did you mean `use std::{}`?", nikaia_std::index::or(near.as_deref(), || "")); }
+        if official { help = format!("Write `use {}`, and `{}::…` where you need it.", module, module); }
         self.findings.push(check_refusal("NK1186", span, format!("`std` has no module called `{}`.", written), vec![why], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

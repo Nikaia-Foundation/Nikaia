@@ -5,7 +5,7 @@
 // `either_text.rs`, `html.rs` and `bytes.rs` that held a buffer's pointer
 // (#2215).
 use std::collections
-use std::html
+use html
 use std::mem
 
 fn main() throws {

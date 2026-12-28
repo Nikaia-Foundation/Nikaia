@@ -170,6 +170,127 @@ provenance = "untrusted"
 views = ["dir: borrowed"]
 signature = "(dir: String, keep args: Vec[String]) -> process::Output"
 
+[fn."html::HtmlError::message"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(ref self) -> String"
+
+[fn."html::Raw::as_str"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["<result>: borrowed"]
+signature = "(ref self) -> String from self"
+
+[fn."html::Raw::escaped"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> html::Raw"
+
+[fn."html::Raw::new"]
+pub = true
+sync = true
+keeps = ["markup"]
+panics = false
+touches = []
+signature = "(keep markup: String) -> html::Raw"
+
+[fn."html::Raw::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(ref self, mut page: String)"
+
+[fn."html::Render::render_into"]
+pub = true
+sync = true
+signature = "(ref self, mut page: String)"
+
+[fn."html::String::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref String, mut page: String)"
+
+[fn."html::bool::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref bool, mut page: String)"
+
+[fn."html::escape"]
+pub = true
+sync = true
+returns = "from text"
+mixed = ["<result>"]
+panics = false
+touches = []
+views = ["text: borrowed", "<result>: borrowed"]
+signature = "(text: ref String) -> String"
+
+[fn."html::escaped_text"]
+sync = true
+mixed = ["text"]
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> String"
+
+[fn."html::f32::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref f32, mut page: String)"
+
+[fn."html::f64::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref f64, mut page: String)"
+
+[fn."html::i32::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref i32, mut page: String)"
+
+[fn."html::i64::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref i64, mut page: String)"
+
+[fn."html::is_plain"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["part: borrowed"]
+signature = "(part: ref String) -> bool"
+
+[fn."html::u32::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref u32, mut page: String)"
+
+[fn."html::u64::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref u64, mut page: String)"
+
+[fn."html::u8::render_into"]
+sync = true
+panics = false
+touches = []
+signature = "(self: ref u8, mut page: String)"
+
 [fn."identifier"]
 sync = true
 panics = false
@@ -1236,9 +1357,13 @@ provenance = "untrusted"
 views = ["index: borrowed"]
 signature = "(index: String) -> Vec[String]"
 
+[trait."html::Render"]
+
 [impl."Error for ConvertError"]
 
 [impl."Error for Error"]
+
+[impl."Error for HtmlError"]
 
 [impl."Error for KeyTwice"]
 
@@ -1251,6 +1376,8 @@ signature = "(index: String) -> Vec[String]"
 [impl."Error for TablesNested"]
 
 [impl."Error for UnknownEscape"]
+
+[impl."Error for html::HtmlError"]
 
 [impl."Error for json::ConvertError"]
 
@@ -1269,6 +1396,90 @@ signature = "(index: String) -> Vec[String]"
 [impl."Error for toml::UnknownEscape"]
 
 [impl."Ord for Semver"]
+
+[impl."Render for Raw"]
+
+[impl."Render for String"]
+
+[impl."Render for bool"]
+
+[impl."Render for f32"]
+
+[impl."Render for f64"]
+
+[impl."Render for html::Raw"]
+
+[impl."Render for html::String"]
+
+[impl."Render for html::bool"]
+
+[impl."Render for html::f32"]
+
+[impl."Render for html::f64"]
+
+[impl."Render for html::i32"]
+
+[impl."Render for html::i64"]
+
+[impl."Render for html::u32"]
+
+[impl."Render for html::u64"]
+
+[impl."Render for html::u8"]
+
+[impl."Render for i32"]
+
+[impl."Render for i64"]
+
+[impl."Render for u32"]
+
+[impl."Render for u64"]
+
+[impl."Render for u8"]
+
+[impl."html::Error for HtmlError"]
+
+[impl."html::Error for html::HtmlError"]
+
+[impl."html::Render for Raw"]
+
+[impl."html::Render for String"]
+
+[impl."html::Render for bool"]
+
+[impl."html::Render for f32"]
+
+[impl."html::Render for f64"]
+
+[impl."html::Render for html::Raw"]
+
+[impl."html::Render for html::String"]
+
+[impl."html::Render for html::bool"]
+
+[impl."html::Render for html::f32"]
+
+[impl."html::Render for html::f64"]
+
+[impl."html::Render for html::i32"]
+
+[impl."html::Render for html::i64"]
+
+[impl."html::Render for html::u32"]
+
+[impl."html::Render for html::u64"]
+
+[impl."html::Render for html::u8"]
+
+[impl."html::Render for i32"]
+
+[impl."html::Render for i64"]
+
+[impl."html::Render for u32"]
+
+[impl."html::Render for u64"]
+
+[impl."html::Render for u8"]
 
 [impl."json::Error for ConvertError"]
 
@@ -1364,6 +1575,9 @@ hashes = true
 
 [type."Needed"]
 fields = ["link: html::Raw", "name: String", "range: String", "public: ref String"]
+compares = true
+equates = true
+hashes = true
 
 [type."PackageList"]
 fields = ["package: Vec[ListedPackage]"]
@@ -1392,6 +1606,9 @@ hashes = true
 
 [type."Row"]
 fields = ["link: html::Raw", "version: String", "description: String"]
+compares = true
+equates = true
+hashes = true
 
 [type."Semver"]
 fields = ["major: i64", "minor: i64", "patch: i64", "pre: Vec[String]"]
@@ -1416,6 +1633,21 @@ fields = ["version: String", "repository: String", "subdir: String?", "commit: S
 compares = true
 equates = true
 hashes = true
+
+[type."html::HtmlError"]
+pub = true
+variants = ["NotPlain(String)"]
+compares = true
+equates = true
+hashes = true
+
+[type."html::Raw"]
+pub = true
+fields = ["markup: String"]
+compares = true
+equates = true
+hashes = true
+functions = ["as_str"]
 
 [type."json::ConvertError"]
 pub = true

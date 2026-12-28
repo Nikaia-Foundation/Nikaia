@@ -17,7 +17,7 @@
 
 use std::env
 use std::fs
-use std::html
+use html
 
 /// Writes the pages of the index's checkout to the directory `out`, which is
 /// made where it is missing. A file already there that no page replaces stays.
