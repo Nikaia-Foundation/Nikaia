@@ -9,15 +9,22 @@ This branch is for reading, not for merging.
 * **0.0.1860** (`b0f66d9b7f`) is on `develop`, its suite green. `Stage` was
   still queued when this was written. Look at it first: green moves `main` and
   the website by itself; red leaves `main` on 0.0.1859 (`d90fd7a8a4`).
-* **0.0.1861** is not landed. The session "Pakete bauen" builds it: sat-search,
-  recursion-depth, ranges, selfhosting, meta, prover, bugs-3 were merged and
-  its test round green by its report; bugs, a newer bugs-3 and performance were
-  to be added and the round repeated. It was advised to save its state as
-  `queue/28.12-N`; check whether it did. Missing by its report: lock check,
-  pre-push, version and `CHANGELOG.md`.
-* **sat-search is not cleared.** Its mark is the old `5214bbe52b`, which its
-  session said not to merge; its queue ref was at `13a9272b73`, unmarked. Ask,
-  or leave it out.
+* **0.0.1861** is not finished and must not land as it is. Saved as
+  `queue/28.12-6` (`7d76c3cfcb`, on `b0f66d9b7f`), nine lanes: sat-search,
+  recursion-depth, ranges, selfhosting, meta, prover, bugs-3, bugs,
+  performance. No check has run on it and the `lower-std` fixed point is not
+  shown. **Its commit message is the full handover**: steps left, the 27 issues
+  that need a `Fixes` line, merge decisions, findings, scripts
+  (`git log -1 7d76c3cfcb`).
+* **Fallback for 0.0.1861**: its ancestor `cd3938992`, without bugs, bugs-3 and
+  performance; its checks are reported green, except cold lock check, pre-push
+  and version, which were not run.
+* **sat-search is not cleared, and it is in both.** What was merged is the old
+  mark `5214bbe52b`, which its session said not to merge; `queue/sat-search` is
+  at `13a9272b73`, unmarked. Clear this first; without clearance build the
+  package again without that lane.
+* In the script `ver61.sh` of that commit message the pattern reads `Fixes_#`,
+  which finds no line; it has to read `Fixes #`. Count 27 lines before the push.
 * **copies** is not in 0.0.1861: it solves one thing in `view_changes.nika`
   differently from 0.0.1860 (`fd2948ca3a` against `998eb7b607`). It merges
   `develop` and gets a new mark first.
