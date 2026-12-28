@@ -408,12 +408,15 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         };
         state.flow.unrolling = Some(turn.clone());
+        let outer_types = state.flow.walked_types.copy_owned();
+        for (parameter, stands_for, _) in parts.iter() { state.flow.walked_types.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(stands_for.to_string())); }
         for (at, place) in places.iter() {
             let at = *at;
             state.flow.inner_at.insert(at, place.clone());
         }
         check_program_walk_copy(state, world, host, home, &item, span);
         state.flow.unrolling = outer;
+        state.flow.walked_types = outer_types;
         state.flow.inner_at.clear();
         let mut found = state.flow.inner_found.copy_owned();
         state.flow.inner_found.clear();

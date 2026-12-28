@@ -2318,6 +2318,8 @@ fn check_reflect_match[H: CheckHost](
 	}
 	let mut found_its_arm = false
 	let held_before = state.flow.held_types.clone()
+	let walked_before = state.flow.walked_types.clone()
+	let walked_type: String? = walked_before.get(subject)?.clone()
 	let bound_before: collections::BTreeMap[String, String] = state.flow.turn_bindings.clone()
 	let made = f"$new {subject}"
 	let made_before: String? = state.walks_fields.get(made)?.clone()
@@ -2374,6 +2376,13 @@ fn check_reflect_match[H: CheckHost](
 			match check_reflect_stands_for(state, held_type, case, nth as i64) {
 				null => {
 					state.flow.held_types.remove(name)
+					// It is the function's own type, in this copy too.
+					match walked_type {
+						null => {},
+						own => {
+							state.flow.walked_types.insert(name.clone(), own.clone())
+						},
+					}
 				},
 				one => {
 					state.flow.held_types.insert(name.clone(), one.clone())
@@ -2466,6 +2475,7 @@ fn check_reflect_match[H: CheckHost](
 			state.walks_fields.remove(f"$kind {one.0}")
 			state.flow.turn_bindings = bound_before.clone()
 			state.flow.held_types = held_before.clone()
+			state.flow.walked_types = walked_before.clone()
 			match one.1 {
 				null => {
 					state.type_parameters.remove(one.0)

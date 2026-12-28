@@ -596,11 +596,16 @@ fn check_program_turns[H: CheckHost](
 		let before = state.findings.len()
 		let outer: CheckUnrolling? = state.flow.unrolling?.clone()
 		state.flow.unrolling = turn.clone()
+		let outer_types = state.flow.walked_types.clone()
+		for (parameter, stands_for, _) in parts {
+			state.flow.walked_types.insert(parameter.clone(), stands_for.clone())
+		}
 		for (at, place) in places {
 			state.flow.inner_at.insert(at, place.clone())
 		}
 		check_program_walk_copy(state, world, host, home, item, span)
 		state.flow.unrolling = outer
+		state.flow.walked_types = outer_types
 		state.flow.inner_at.clear()
 		let mut found = state.flow.inner_found.clone()
 		state.flow.inner_found.clear()

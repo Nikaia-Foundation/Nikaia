@@ -559,6 +559,54 @@ impl CheckState {
 		))
 	}
 
+	/// `NK1101`: `field.of(…)` with none or several values (ADR-304 D2).
+	fn a_field_is_read_out_of_one_value(
+		ref mut self,
+		field: String,
+		given: i64,
+		span: ref Span,
+	) sync {
+		self.findings.push(check_refusal(
+			"NK1101",
+			span,
+			f"`{field}.of` takes 1 argument, but you passed {given}.",
+			[f"`{field}.of(value)` is what the field `{field}` holds in `value`."],
+			"Pass the one value to read the field out of.",
+		))
+	}
+
+	/// `NK1102`: `field.of(value)` with a value of another type than the one
+	/// whose fields the turn goes through (ADR-304 D2, #5885).
+	fn a_field_is_read_out_of_its_struct(
+		ref mut self,
+		field: String,
+		turn: ref CheckUnrolling,
+		held: ref Ty,
+		span: ref Span,
+	) sync {
+		let nullable = match held {
+			Ty::Nullable(inner) => inner.shown() == turn.on,
+			else => false,
+		}
+		let shown: String = match held {
+			Ty::Nullable(inner) if inner.is_unknown() => "null",
+			else => held.shown(),
+		}
+		let mut help = f"Pass a value of type `{turn.on}`."
+		if nullable {
+			help = "Handle the `null` first, with `??`, `if` or `match`, and pass the value it leaves."
+		} else if turn.walks == "$inner" {
+			help = f"Pass a value of type `{turn.on}`. To go through what another field holds, read that field first, as in `{field}.of(outer.of(value))`."
+		}
+		self.findings.push(check_refusal(
+			"NK1102",
+			span,
+			f"`{field}.of` expects a value of type `{turn.on}`, but you're passing `{shown}`.",
+			[f"`{field}` goes through the fields of `{turn.on}`, and `{field}.of(value)` reads one of them out of `value`."],
+			help,
+		))
+	}
+
 	/// `NK1180`: a method a parameter from `F::params` does not have
 	/// (ADR-function-reflection-v1 D1).
 	fn a_reflected_parameter_has_no_value(ref mut self, member: String, span: ref Span) sync {
