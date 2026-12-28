@@ -2,7 +2,9 @@
 // directory Cargo builds in as `NIKAIA_TARGET_DIR`, chosen in one place with
 // the `--target-dir` it hands Cargo (ADR-platform-layer-v1 D5, D7 item 2).
 // Through a Cargo that records both: the shared tree of the user's cache,
-// then a build that asked for its own directory with `CARGO_TARGET_DIR`.
+// then a build that asked for its own directory with `CARGO_TARGET_DIR`. That
+// one leaves the program in the project's `target/nikaia/bin/` as well (#690):
+// the first build's is removed and the source changed before it.
 use std::env
 use std::fs
 use std::process
@@ -57,6 +59,8 @@ fn main() throws {
 	}
 	println(f"shared: built {shared.code}; {recorded(log, at)}")
 
+	process::command("rm", ["-r", f"{at}/p/target/nikaia/bin"]).run()
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"built in its own\")\n}\n")
 	let mut own = env
 	own.push(("CARGO_TARGET_DIR", f"{at}/own"))
 	let asked = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(own).run()
@@ -66,6 +70,8 @@ fn main() throws {
 	println(f"CARGO_TARGET_DIR: built {asked.code}; {recorded(log, at)}")
 	let found = process::command("sh", ["-c", f"test -f {at}/own/CACHEDIR.TAG && echo yes || echo no"]).run().stdout.trim().clone()
 	println(f"Cargo built in it: {found}")
+	let left = process::command("sh", ["-c", f"test -x {at}/p/target/nikaia/bin/aimed && echo yes || echo no"]).run().stdout.trim().clone()
+	println(f"the program is in target/nikaia/bin: {left}")
 	let ran = process::command(f"{at}/p/target/nikaia/bin/aimed", []).run()
 	println(f"the program prints: {ran.stdout.trim()}")
 }
