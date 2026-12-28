@@ -1,0 +1,69 @@
+// `-> Self` in an `impl` is the type the `impl` is for, so a method, a field
+// and an index follow the call: they had no type (`NK1245`), and a `sync`
+// method that called one so was refused as pausing (`NK1129`).
+
+trait Made {
+	fn made(n: i64) -> Self sync
+	fn next(n: i64) -> Self sync
+}
+
+struct Mark {
+	n: i64
+}
+
+impl Mark {
+	fn own(n: i64) -> Self {
+		return Mark { n: n }
+	}
+
+	fn maybe(n: i64) -> Self? {
+		if n == 0 {
+			return null
+		}
+		return Mark { n: n }
+	}
+
+	fn some(n: i64) -> Vec[Self] {
+		return [Mark { n: n }, Mark { n: n + 1 }]
+	}
+
+	fn doubled(self) -> Self {
+		return Mark { n: self.n * 2 }
+	}
+
+	fn value(self) -> i64 {
+		return self.n
+	}
+}
+
+impl Made for Mark {
+	fn made(n: i64) -> Self {
+		return Mark { n: n }
+	}
+
+	fn next(n: i64) -> Self {
+		return Mark::made(n + 1).doubled()
+	}
+}
+
+struct Shelf[T] {
+	item: T
+}
+
+impl Shelf[T] {
+	fn holding(item: T) -> Self {
+		return Shelf { item: item }
+	}
+}
+
+fn main() throws {
+	println(Mark::own(1).value())
+	println(Mark::own(2).n)
+	println(Mark::maybe(3)?.n ?? 0)
+	println(Mark::maybe(0)?.n ?? 0)
+	println(Mark::some(4)[1].n)
+	println(Mark::made(6).value())
+	println(Mark::next(6).doubled().value())
+	let n: i64 = 8
+	println(Shelf::holding(n).item + 1)
+}
