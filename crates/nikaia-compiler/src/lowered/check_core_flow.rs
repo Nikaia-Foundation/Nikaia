@@ -384,6 +384,7 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let other = check_core_flow_proved_block(state, world, host, cond, false, otherwise);
     let leaves = check_core_flow_leaves(&state, world, otherwise);
     state.a_branch_that_leaves(&from, leaves, span);
+    state.a_dead_end(leaves || other.is_never());
     state.branch.pop();
     let then_leaves = check_core_flow_leaves(&state, world, then_branch) || then.is_never();
     let other_leaves = check_core_flow_leaves(&state, world, otherwise) || other.is_never();
@@ -447,6 +448,7 @@ pub(crate) fn check_core_flow_if<H: CheckHost>(state: &mut CheckState, world: &C
     if then_dead { state.flow.short_circuited -= 1; }
     let leaves = check_core_flow_leaves(&state, world, then_branch);
     state.a_branch_that_leaves(&from, leaves, span);
+    state.a_dead_end(leaves || then.is_never());
     state.branch.pop();
     let mut branches = Ty::Tuple(vec![]);
     let mut else_leaves = false;
@@ -1608,6 +1610,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let gives_from = state.gives.len() as i64;
     state.scope.push(frame);
     state.branch.push((choice, taken));
+    state.an_arm_opens(id_of(&arm.body) as i64);
     let from = state.taken_so_far();
     let handed_from = from.handed;
     let changed_from = state.changed.len() as i64;
@@ -1645,6 +1648,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     check_core_flow_changed_copies(state, &arm.body, changed_from, &in_place, mut_subject.is_some());
     if mut_subject.is_some() && !through_the_reference { check_core_flow_kept_in_place(state, &arm.body, &in_place); }
     if mut_subject.is_none() && !by_reference && !typed.is_a_view() && !lent_parts { state.boxes_passed_through(world, host, &arm.pattern, (arm.guard).as_ref(), &arm.body); }
+    state.a_dead_end(leaves || state.leaves(world, &arm.body) || ty.is_never());
     state.branch.pop();
     state.scope.pop();
     if state.leaves(world, &arm.body) || ty.is_never() { return None; }
@@ -1669,10 +1673,29 @@ pub(crate) fn check_core_flow_subject_taken(state: &mut CheckState, world: &Chec
     let retaken = check_core_flow_retaken(state, world, arm, subject, &moved, changed_from);
     let boxed = state.facts.boxed_reads.contains(&read) && !state.facts.boxed_moves.contains(&read);
     if boxed && !retaken { state.facts.opened_arms.insert(key, moved); }
+    state.flow.taking_in = check_core_flow_taking_arms(&state, key);
     if subject.contains('.') {
         let seq = state.read_seq;
         state.hands_over_path(world, &nikaia_std::block::Text::from(subject.to_string()), typed, seq, "taken apart by `match`", span);
     } else { state.hands_over_name(world, subject, "taken apart by `match`", span); }
+    state.flow.taking_in = vec![];
+}
+
+pub(crate) fn check_core_flow_taking_arms(state: &CheckState, key: i64) -> Vec<i64> {
+    let mut out: Vec<i64> = vec![];
+    let mut pending: Vec<i64> = nikaia_std::block::List::from_array_in([key], nikaia_std::block::place::Block);
+    while !pending.is_empty() {
+        let arm = match pending.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        if !state.facts.retaken_names.contains_key(&arm) {
+            out.push(arm);
+            continue;
+        }
+        for (inner, around) in state.facts.retaken_arms.iter() {
+            let inner = *inner;let around = *around;
+            if around == arm && inner != arm { pending.push_in(inner, nikaia_std::block::place::Block); }
+        }
+    }
+    out
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -2244,7 +2267,9 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.escaped = None;
     let task_held = state.flow.task_held;
     state.flow.task_held = false;
+    state.may_be_passed_by();
     let answers = check_core_expr(state, world, host, guarded_expr, span);
+    state.flow.passed_by.pop();
     state.flow.task_held = task_held;
     state.flow.task_probe = probing;
     for task in past.iter() {
@@ -2346,7 +2371,9 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let dropped = state.discarded.contains(&(id_of(whole) as i64));
     if dropped { check_core_stmt_body_discarded(state, handler); }
     let fallback_held: Option<CheckHeldTask> = if task_set.is_some() { Some(check_core_expr_hold_a_task(state)) } else { None };
+    state.may_be_passed_by();
     let handled = check_core_block(state, world, host, handler);
+    state.flow.passed_by.pop();
     let mut fallback_set: collections::BTreeSet<String> = collections::BTreeSet::new();
     match fallback_held {
         Some(saved) => { fallback_set = check_core_expr_task_held(state, saved); },

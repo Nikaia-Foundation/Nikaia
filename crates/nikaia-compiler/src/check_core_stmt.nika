@@ -5856,7 +5856,8 @@ fn check_core_stmt_while[H: CheckHost](
 	let at = check_span_at(world, cond, span)
 	state.expect_bool(cond_ty, at, "A `while` loop repeats while a `bool` is `true`.")
 	let depth = state.scope.len() as i64
-	state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, body))
+	let begins = state.flow.turns.len() as i64
+	state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body))
 	// **The body sees what the condition proves not `null`** (ADR-382 D2).
 	let proved = check_narrow_proved_here(state, world, cond, true)
 	state.scope.push(proved)
@@ -5869,6 +5870,9 @@ fn check_core_stmt_while[H: CheckHost](
 	check_narrow_turn_ends(state)
 	state.a_loop_ends(world)
 	state.repeats.pop()
+	if a_true_literal(cond) {
+		state.a_turn_event(CheckTurn::Endless(span.start as i64, begins))
+	}
 	return check_core_stmt_unit()
 }
 
@@ -7402,7 +7406,8 @@ fn check_core_stmt_for[H: CheckHost](
 		state.nameable(local.name, span, "a `for` binding")
 	}
 	let depth = state.scope.len() as i64
-	state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, body))
+	let begins = state.flow.turns.len() as i64
+	state.repeats.push(CheckRepeats::a_loop(world.words, depth, span.start as i64, begins, body))
 	check_narrow_turn_begins(state, depth)
 	// **A text the body gives a new value is another text in it**
 	// (ADR-text-positions-v3 D9, #2523).
@@ -7422,7 +7427,14 @@ fn check_core_stmt_for[H: CheckHost](
 	let findings_before = state.findings.len()
 	state.flow.loops += 1
 	check_core_stmt_body_discarded(state, body)
+	// Where a step fails, the handler runs in place of the body.
+	if handler != null {
+		state.may_be_passed_by()
+	}
 	check_core_block(state, world, host, body)
+	if handler != null {
+		state.flow.passed_by.pop()
+	}
 	state.flow.loops -= 1
 	if later != null {
 		check_core_stmt_the_later_read_named(
@@ -7467,7 +7479,9 @@ fn check_core_stmt_for[H: CheckHost](
 		state.flow.loops += 1
 		check_core_stmt_resumes(state, world, over, block, armed, iter, span)
 		check_core_stmt_body_discarded(state, block)
+		state.may_be_passed_by()
 		check_core_block(state, world, host, block)
+		state.flow.passed_by.pop()
 		state.flow.loops -= 1
 		state.scope.pop()
 	}
@@ -7788,6 +7802,7 @@ fn check_core_stmt[H: CheckHost](
 			let changes_from = state.flow.changes_bound.len() as i64
 			let assigned = check_core_stmt_assign(state, world, host, target, op, value, span)
 			state.lanes_assigned(world, target, op, value, changes_from)
+			state.an_assignment_made(world, target, op == null)
 			assigned
 		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),

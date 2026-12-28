@@ -361,6 +361,13 @@ impl CheckState {
 				}
 			}
 		}
+		match how {
+			"break" => self.a_turn_event(CheckTurn::Break(in_loop)),
+			"continue" => self.a_turn_event(CheckTurn::Continue(in_loop)),
+			"return" => self.a_turn_event(CheckTurn::Left),
+			"throw" => self.a_turn_event(CheckTurn::Left),
+			else => {},
+		}
 		self.ways_out.push(CheckWayOut {
 			how: how.clone(),
 			word: word.clone(),
@@ -1413,15 +1420,19 @@ impl CheckState {
 		}
 		let around = self.around_a_repeat(bound, path)
 		if around < 0 {
-			self.held_in_a_loop(bound, path, ty, to, span)
+			let mut taken = self.taken(path.clone(), ty.clone(), self.read_seq, to, span)
+			if path.contains("[") {
+				taken.index = self.binding_id(the_index_of_an_element(path))
+			}
+			self.held_in_a_loop(bound, taken, CheckAgain::HandedOver)
 			return
 		}
 		let what = self.repeats[around].what.clone()
-		self.handed_over_again(world, what, path, ty, to, span)
+		self.handed_over_again(world, what, path, ty, to, span, false)
 	}
 
 	/// `NK2105`: `path`, declared outside the `what` around it, handed over
-	/// inside it.
+	/// inside it. `given` where a loop gives it a new value on some paths.
 	fn handed_over_again(
 		ref mut self,
 		world: ref CheckWorld,
@@ -1430,6 +1441,7 @@ impl CheckState {
 		ty: ref Ty,
 		to: String,
 		span: ref Span,
+		given: bool,
 	) sync {
 		let mut again: String = "a lambda may run more than once, and the second run would find it gone"
 		if what == "loop" {
@@ -1445,6 +1457,9 @@ impl CheckState {
 			f"`{path}` is a `{ty.shown()}`, so it's handed over itself, not a copy - {again}.",
 			"Numbers, `bool`s, `scalar`s and views would be fine: they're copied.",
 		]
+		if given {
+			notes.push(f"The loop gives `{path}` a new value, but not on every path to its next turn.")
+		}
 		if self.never_copies(world, ty) {
 			notes.push(NO_COPY_NOTE.clone())
 		}
@@ -1478,127 +1493,312 @@ impl CheckState {
 		let to = f"taken by {who}"
 		let around = self.around_a_repeat(bound, name)
 		if around < 0 {
-			self.held_in_a_loop(bound, name, ty, to, span)
+			let taken = self.taken(name.clone(), ty.clone(), self.read_seq, to, span)
+			self.held_in_a_loop(bound, taken, CheckAgain::HandedOver)
 			return
 		}
 		let what = self.repeats[around].what.clone()
-		self.handed_over_again(world, what, name, ty, to, span)
+		self.handed_over_again(world, what, name, ty, to, span, false)
 	}
 
-	/// **A taking in a loop that a `break` or a `return` may end** (#1366):
-	/// held on the innermost such loop, to be asked where it ends. Not when
-	/// the loop gives `path` a new value, nor inside a lambda, whose ways out
-	/// are not recorded.
-	fn held_in_a_loop(
-		ref mut self,
-		bound: i64,
-		path: String,
-		ty: ref Ty,
-		to: String,
-		span: ref Span,
-	) sync {
-		let mut loops: Vec[i64] = []
-		let mut holder: i64 = -1
-		let mut at = self.repeats.len()
-		while at > 0 {
-			at = at - 1
-			if self.repeats[at].what != "loop" {
-				return
-			}
-			loops.push(self.repeats[at].opened)
-			if self.repeats[at].frame > bound && holder < 0 {
-				if self.repeats[at].revives(path) {
-					return
-				}
-				if self.repeats[at].leaves {
-					holder = at
-				}
-			}
+	/// **A taking in a loop that a `break` or a `return` may end** (#1366)
+	/// **or that gives the value back** (#5890): held on the innermost loop, to
+	/// be asked where it ends. The callers have seen that no loop or lambda
+	/// around it, inside the frame `bound`, surely takes it again.
+	fn held_in_a_loop(ref mut self, bound: i64, taken: CheckTaken, again: CheckAgain) sync {
+		let mut places: Vec[(i64, Vec[(i64, i64)])] = []
+		for arm in self.flow.taking_in {
+			places.push(self.flow.arm_opens.get(arm)?.clone() ?? continue)
 		}
-		if holder < 0 {
+		if places.is_empty() {
+			places.push((self.flow.turns.len() as i64, self.stands_under()))
+		}
+		let mut around = self.repeats.last() ?? return
+		if around.what != "loop" || around.frame <= bound {
 			return
 		}
-		let held = CheckHeldTaking {
-			path: path.clone(),
-			ty: ty.clone(),
-			to: to.clone(),
-			span: span.clone(),
-			choices: self.branch.clone(),
-			from: self.ways_out.len() as i64,
-			bound: bound,
-			loops: loops,
-		}
-		self.repeats[holder].held.push(held)
-	}
-
-	/// **Where a loop ends, what it held** (#1366): handed over again when a
-	/// `continue` of the loop, or the end of its body, can follow the taking
-	/// on some path, that is before a `return`, a `throw` or a `break` of the
-	/// loop that stands on every path from it. Otherwise it is held on the
-	/// next loop out that may end, which would hand it over again in turn.
-	fn a_loop_ends(ref mut self, world: ref CheckWorld) sync {
-		let last = self.repeats.len() as i64 - 1
-		if last < 0 {
-			return
-		}
-		let ending = self.repeats[last].opened
-		let held = self.repeats[last].held.clone()
-		self.repeats[last].held = []
-		for taking in held {
-			if self.a_turn_follows(ending, taking) {
-				self.handed_over_again(
-					world,
-					"loop",
-					taking.path,
-					taking.ty,
-					taking.to,
-					taking.span,
-				)
-				continue
-			}
-			let mut out = last
-			while out > 0 {
-				out = out - 1
-				if self.repeats[out].frame <= taking.bound
-					|| self.repeats[out].revives(taking.path) {
-					break
-				}
-				if self.repeats[out].leaves {
-					self.repeats[out].held.push(taking.clone())
-					break
-				}
-			}
-		}
-	}
-
-	/// Whether the next turn of the loop opened at `ending` can follow `taking`.
-	fn a_turn_follows(ref self, ending: i64, taking: ref CheckHeldTaking) -> bool {
-		let mut at = taking.from
-		while at < self.ways_out.len() as i64 {
-			let way = self.ways_out[at]
-			at = at + 1
-			// A lambda's own ways out leave the lambda.
-			if way.lambda >= 0 {
-				continue
-			}
-			if choices_apart(taking.choices, way.choices) {
-				continue
-			}
-			if way.how == "continue" && way.in_loop == ending {
-				return true
-			}
-			let leaves = way.how == "return"
-				|| way.how == "throw"
-				|| (way.how == "break" && way.in_loop == ending)
-			let on_every_path = way.choices.iter().all(fn(choice) {
-				taking.choices.contains(choice)
+		for (at, under) in places {
+			around.held.push(CheckHeldTaking {
+				taken: taken.clone(),
+				again: again.clone(),
+				under: under.clone(),
+				at: at,
+				out: at,
+				bound: bound,
 			})
-				&& taking.loops.contains(way.in_loop)
-			if leaves && on_every_path {
+		}
+	}
+
+	/// Where the arm of `body` opens, for what a `match` takes there.
+	fn an_arm_opens(ref mut self, body: i64) {
+		let under = self.stands_under()
+		self.flow.arm_opens.insert(body, (self.flow.turns.len() as i64, under))
+	}
+
+	/// **Where a loop ends, what it held** (#1366, #5890): gone on the next
+	/// turn when a `continue` of the loop, or the end of its body, can follow
+	/// the taking with nothing given back on the way, nor given in a turn
+	/// before the taking is reached. Where it is still out after the loop, the
+	/// next loop out asks in turn.
+	fn a_loop_ends(ref mut self, world: ref CheckWorld) sync {
+		let ending = self.repeats.pop() ?? return
+		let last = self.flow.turns.len() as i64
+		for mut taking in ending.held.clone() {
+			let after = self.out_after_a_turn(ending.opened, taking)
+			if after.0
+				&& !self.back_between(
+					ending.begins,
+					taking.at,
+					taking.under,
+					taking.taken,
+					taking.at,
+				) {
+					self.a_next_turn_finds_it_gone(world, taking, ending.revives(taking.taken.path))
+					continue
+				}
+			if !after.1 {
+				continue
+			}
+			taking.out = last
+			let mut out = self.repeats.last() ?? continue
+			if out.what == "loop" && out.frame > taking.bound {
+				out.held.push(taking.clone())
+			}
+		}
+		self.repeats.push(ending)
+	}
+
+	/// Whether `taking` is still out where the next turn of the loop opened at
+	/// `ending` begins, and whether it is where the loop is left.
+	fn out_after_a_turn(ref self, ending: i64, taking: ref CheckHeldTaking) -> (bool, bool) {
+		let mut next = false
+		let mut left = false
+		for (at, event) in self.flow.turns.iter().enumerate() {
+			if at < taking.out {
+				continue
+			}
+			let goes_on = match event.how {
+				CheckTurn::Continue(opened) if opened == ending => true,
+				CheckTurn::Break(opened) if opened == ending => false,
+				else => continue,
+			}
+			if choices_apart(taking.under, event.under) {
+				continue
+			}
+			let mut base = taking.under.clone()
+			base.extend(event.under.clone())
+			if !self.back_between(taking.out, at, base, taking.taken, taking.at) {
+				left = true
+				next = next || goes_on
+			}
+		}
+		let end = self.flow.turns.len() as i64
+		if !self.back_between(taking.out, end, taking.under, taking.taken, taking.at) {
+			return (true, true)
+		}
+		return (next, left)
+	}
+
+	/// **Whether every path that stands under `base` from `from` to `to`, two
+	/// places in `flow.turns`, gives `taken` back or leaves before `to`**
+	/// (#5890). `taken_at` is where it was taken: an element given back by a
+	/// name, `w[i]`, is that one only while `i` holds the same number.
+	fn back_between(
+		ref self,
+		from: i64,
+		to: i64,
+		base: ref Vec[(i64, i64)],
+		taken: ref CheckTaken,
+		taken_at: i64,
+	) -> bool {
+		let mut held: Vec[Vec[(i64, i64)]] = []
+		for (at, event) in self.flow.turns.iter().enumerate() {
+			if at < from {
+				continue
+			}
+			if at >= to {
+				break
+			}
+			let counts = match event.how {
+				CheckTurn::Given(path, binding, index) => binding == taken.binding
+					&& a_path_revives(path, taken.path)
+					&& self.the_same_element(path, index, taken, at, taken_at),
+				CheckTurn::Changed(_) => false,
+				CheckTurn::Endless(opened, begins) => begins >= from
+					&& self.back_at_every_break(opened, begins, at, event.under, taken, taken_at),
+				else => true,
+			}
+			if counts {
+				held.push(event.under.clone())
+			}
+		}
+		return gives_cover(held, base, self.flow.choice_arms)
+	}
+
+	/// Whether each `break` of the `while true` loop opened at `opened` finds
+	/// `taken` back: nothing else leads out of it.
+	fn back_at_every_break(
+		ref self,
+		opened: i64,
+		begins: i64,
+		end: i64,
+		around: ref Vec[(i64, i64)],
+		taken: ref CheckTaken,
+		taken_at: i64,
+	) -> bool {
+		for (at, event) in self.flow.turns.iter().enumerate() {
+			if at < begins {
+				continue
+			}
+			if at >= end {
+				break
+			}
+			let out = match event.how {
+				CheckTurn::Break(of) => of == opened,
+				else => false,
+			}
+			if !out {
+				continue
+			}
+			let mut base = around.clone()
+			base.extend(event.under.clone())
+			if !self.back_between(begins, at, base, taken, taken_at) {
 				return false
 			}
 		}
 		return true
+	}
+
+	/// Whether `path`, given a value at `given_at`, is the element `taken`
+	/// took at `taken_at`: under a name in the brackets, only where the name is
+	/// the same and nothing wrote it between the two.
+	fn the_same_element(
+		ref self,
+		path: String,
+		index: i64?,
+		taken: ref CheckTaken,
+		given_at: i64,
+		taken_at: i64,
+	) -> bool {
+		let name = the_index_of_an_element(path)
+		if name == "" || a_literal_index(name) {
+			return true
+		}
+		if index != taken.index {
+			return false
+		}
+		let low = if given_at < taken_at { given_at } else { taken_at }
+		let high = if given_at < taken_at { taken_at } else { given_at }
+		for (at, event) in self.flow.turns.iter().enumerate() {
+			if at < low {
+				continue
+			}
+			if at >= high {
+				break
+			}
+			let written = match event.how {
+				CheckTurn::Given(changed, binding, _) => changed == name && binding == index,
+				CheckTurn::Changed(binding) => binding == index,
+				else => false,
+			}
+			if written {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// What a loop does about `taking`, which its next turn finds gone.
+	fn a_next_turn_finds_it_gone(
+		ref mut self,
+		world: ref CheckWorld,
+		taking: ref CheckHeldTaking,
+		given: bool,
+	) sync {
+		let taken = taking.taken
+		let span = Span { start: taken.from as u32, end: taken.at as u32 }
+		match taking.again {
+			CheckAgain::HandedOver => {
+				// Said once where several arms of one `match` take it.
+				let what = f"`{taken.path}` is "
+				if !self.findings.iter().any(fn(said) {
+					said.code == "NK2105" && said.span == span && said.message.starts_with(what)
+				}) {
+					self.handed_over_again(
+						world,
+						"loop",
+						taken.path,
+						taken.ty,
+						taken.to,
+						span,
+						given,
+					)
+				}
+			},
+			CheckAgain::UsedUp => self.used_up_again("loop", taken.path, taken.ty, span),
+			CheckAgain::Beside(node) => {
+				self.facts.lent_concatenated.insert(node)
+			},
+			CheckAgain::Handle(node, field) => {
+				self.flow.pending_handles.retain(fn(one) { one.node != node || one.field != field })
+			},
+		}
+	}
+
+	/// All the walk stands under that a run may pass by (`CheckTurnEvent`):
+	/// the arms, the fallbacks and handlers, and each loop and lambda.
+	fn stands_under(ref self) -> Vec[(i64, i64)] {
+		// A choice counts up from 0, a lambda is -1, a loop is one from here down.
+		let loops: i64 = -2
+		let mut under = self.branch.clone()
+		under.extend(self.flow.passed_by.clone())
+		for around in self.repeats {
+			if around.what == "loop" {
+				under.push((loops.saturating_sub(around.opened), 0))
+			} else if around.what == "lambda" {
+				under.push((-1, around.frame))
+			}
+		}
+		return under
+	}
+
+	/// What the walk met, in the order it is run (`flow.turns`).
+	fn a_turn_event(ref mut self, how: CheckTurn) {
+		let under = self.stands_under()
+		self.flow.turns.push(CheckTurnEvent { how: how, under: under })
+	}
+
+	/// **An assignment, once its value is made** (#5890): a plain one gives
+	/// its place back, `+=` reads what it writes and gives nothing.
+	fn an_assignment_made(
+		ref mut self,
+		world: ref CheckWorld,
+		target: ref Expr,
+		plain: bool,
+	) sync {
+		let path = self.place_path(world, target) ?? self.an_element_path(world, target, false)
+			?? return
+		let binding = self.binding_id(a_root_segment(path))
+		if !plain {
+			self.a_turn_event(CheckTurn::Changed(binding))
+			return
+		}
+		let index = self.binding_id(the_index_of_an_element(path))
+		self.a_turn_event(CheckTurn::Given(path.clone(), binding, index))
+	}
+
+	/// The code walked next may be passed by, or left half way; the caller pops
+	/// it off `flow.passed_by` after it.
+	fn may_be_passed_by(ref mut self) {
+		self.flow.passed_by.push((self.flow.next_choice, 0))
+		self.flow.next_choice = self.flow.next_choice.saturating_add(1)
+	}
+
+	/// A branch whose end is never reached, where `dead`.
+	fn a_dead_end(ref mut self, dead: bool) {
+		if dead {
+			self.a_turn_event(CheckTurn::Left)
+		}
 	}
 
 	/// Whether `name` is bound by an `immutable` (ADR-389 D2).
@@ -1725,6 +1925,7 @@ impl CheckState {
 		}
 		let read = self.reads_on_paths[found ?? 0].clone()
 		let taken = self.taken(read.path.clone(), ty.clone(), read.seq, "", span)
+		self.held_in_a_loop(bound, taken.clone(), CheckAgain::Beside(node))
 		self.flow.pending_concatenations.push(CheckPendingConcat { node: node, taken: taken })
 	}
 
@@ -1916,6 +2117,7 @@ impl CheckState {
 				return
 			}
 		}
+		self.held_in_a_loop(bound, taken.clone(), CheckAgain::Handle(node, field.clone()))
 		self.flow.pending_handles.push(CheckPendingHandle {
 			node: node,
 			field: field.clone(),
@@ -2094,6 +2296,8 @@ impl CheckState {
 		}
 		self.handed = []
 		self.gives = []
+		self.flow.turns = []
+		self.flow.arm_opens.clear()
 		for one in found {
 			self.findings.push(one.clone())
 		}
@@ -2123,16 +2327,28 @@ impl CheckState {
 			return
 		}
 		let taken = self.taken(name.clone(), ty.clone(), self.read_seq, "", span)
-		self.walked.push(taken)
+		self.walked.push(taken.clone())
 		let bound = self.frame_of(name)
 		if bound < 0 {
 			return
 		}
 		let around = self.around_a_repeat(bound, name)
 		if around < 0 {
+			self.held_in_a_loop(bound, taken, CheckAgain::UsedUp)
 			return
 		}
 		let what = self.repeats[around].what.clone()
+		self.used_up_again(what, name, ty, span)
+	}
+
+	/// `NK2702`: `name`, declared outside the `what` around it, used up inside.
+	fn used_up_again(
+		ref mut self,
+		what: String,
+		name: String,
+		ty: ref Ty,
+		span: ref Span,
+	) sync {
 		let item = an_item_text(ty)
 		let mut again: String = "a lambda may run more than once, and the second run would find it used up"
 		let mut help: String = f"Collect it into a list before the lambda and walk the list inside: `let {name} = {name}.collect()`."
@@ -4609,7 +4825,13 @@ pub fn kept_params_of(
 		match item.node {
 			Item::Impl { target, methods, .. } => {
 				for method in methods {
-					kept_params_written(words, words.resolve(target.name), method.node, kept, called)
+					kept_params_written(
+						words,
+						words.resolve(target.name),
+						method.node,
+						kept,
+						called,
+					)
 				}
 			},
 			else => kept_params_written(words, "", item.node, kept, called),

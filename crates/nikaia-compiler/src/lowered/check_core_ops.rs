@@ -1139,7 +1139,9 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     state.flow.lending_let = lending;
     state.flow.lambda_expected = check_simd_wanted(world, fallback, Some(&check_core_ops_inside(&left)));
     check_core_code_wanted(state, world, fallback, &check_core_ops_inside(&left));
+    state.may_be_passed_by();
     let mut other = check_core_expr(state, world, host, fallback, span);
+    state.flow.passed_by.pop();
     state.flow.lambda_expected = None;
     other = check_core_code_kept(state, world, host, fallback, &other, &check_core_ops_inside(&left), span);
     state.flow.lending_let = false;
