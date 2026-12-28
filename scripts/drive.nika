@@ -7369,7 +7369,9 @@ fn drive_package_look() -> Vec[String] throws {
 // Waits until the marked states on origin are worth a package and gives its
 // name and them, each as `LANE@checked`, a priority one first, then the ones
 // with the newest develop: three of them, or one that has waited three hours,
-// or a priority one. A package's own mark is no lane. Asked every five minutes
+// or a priority one. A package's own mark is no lane, nor is a state HEAD holds
+// already (an earlier package's), nor a mark over a day old: its lane stands
+// still, and whether it still belongs in is a decision. Asked every five minutes
 // (NIKAIA_DRIVE_COLLECT_WAIT seconds; 0: once, no lanes where it is not enough).
 fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
@@ -7377,12 +7379,17 @@ fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 	while true {
 		let names = drive_queue_names()
 		let mut rows: Vec[(i64, i64, i64, String)] = []
+		let mut old: Vec[String] = []
 		let mut enough = false
 		for lane in names {
 			let (sha, kind, at, _) = drive_check_marked(lane)
-			if sha == "" || kind == "package" { continue }
+			if sha == "" || kind == "package" || drive_package_holds("HEAD", sha) { continue }
 			let (behind, mark) = drive_queue_mark(lane)
 			if mark == "" { continue }
+			if drive_now() - at >= 86400 {
+				old.push(lane.clone())
+				continue
+			}
 			let first = drive_queue_priority(lane)
 			if first || drive_now() - at >= 10800 { enough = true }
 			let n = rows.len()
@@ -7394,9 +7401,11 @@ fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 		if lanes.len() >= 3 || enough {
 			let took = if name == "" { drive_package_free(names) } else { name.clone() }
 			println(f"PACKAGE-COLLECT {took}: {lanes.join(" ")}")
+			if old.len() > 0 { println(f"PACKAGE-COLLECT marked over a day ago, not taken: {old.join(" ")}") }
 			return (took, lanes)
 		}
-		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}"
+		let past = if old.len() == 0 { "" } else { f"; marked over a day ago, not taken: {old.join(" ")}" }
+		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}{past}"
 		if said != told { println(said) }
 		if wait == 0 { return (name.clone(), []) }
 		told = said

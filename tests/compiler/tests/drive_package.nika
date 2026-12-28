@@ -246,4 +246,12 @@ fn main() throws {
 	sh(work, f"{mark}; mark five; mark six")
 	package(bench, "collect: three marked states", ["--no-push", "--collect", "24.12-3"])
 	println(sh(work, "ls docs | tr '\\n' ' '"))
+
+	// What the tree holds already does not count, and a mark over a day old is
+	// named, not taken.
+	sh(
+		work,
+		f"{lane}; {mark}; for l in seven eight; do lane $l docs/$l $l; done; git fetch -q origin; mark seven; GIT_COMMITTER_DATE='2026-01-01T00:00:00Z' mark eight",
+	)
+	package(bench, "collect: three held, one new, one old", ["--no-push", "--collect", "24.12-4"])
 }

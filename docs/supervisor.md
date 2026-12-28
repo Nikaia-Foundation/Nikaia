@@ -249,7 +249,9 @@ reports under *Briefs and reports*.
     `--package --land --collect` waits until three marked lanes are there, or
     one that has waited three hours, or a priority one; takes the next free
     name of the day, builds, checks, pushes and goes on to
-    `--integrate-package`. `--collect` and `--land` also work alone. A source
+    `--integrate-package`. A state the tree already holds does not count, and
+    a mark over a day old is named but not taken: the integrator decides
+    whether that lane still belongs in. `--collect` and `--land` also work alone. A source
     conflict, the cause of a red step and taking a lane out stay with the
     integrator, a model that decides.
   * **Before a package is pushed, look at**: the `Fixes #N` lines are all
