@@ -1,0 +1,36 @@
+Gate: red short-checks
+nikaia test of the changed tests, scripts and areas
+running 7 tests
+program "a_rule_value_one_copy_leaves_unread_is_not_unused" (tests/a_rule_value_one_copy_leaves_unread_is_not_unused.nika) ... ok
+program "a_span_times_a_literal_above_i32_takes_the_ledgers_u32" (tests/a_span_times_a_literal_above_i32_takes_the_ledgers_u32.nika) ... ok
+program "a_warm_build_renews_the_lock_and_locked_refuses_it" (tests/a_warm_build_renews_the_lock_and_locked_refuses_it.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "publish_reads_a_manifest_with_other_tables" (tests/publish_reads_a_manifest_with_other_tables.nika) ... FAILED
+
+failures:
+
+--- program "publish_reads_a_manifest_with_other_tables" (tests/publish_reads_a_manifest_with_other_tables.nika)
+standard output (- expected, + printed):
+- exit 0
+- [package]
+- name = "hello"
+- owners = ["ada"]
+- 
+- [[version]]
+- version = "0.1.0"
+- repository = "file://TMP/hello.git"
+- subdir = "nikaia"
+- commit = "COMMIT"
+- hash = "sha256:nkpkg1:..."
+- nikaia = "0.0.1800"
+- licence = "MIT"
+- description = "Says hello"
+- dependencies = []
+- key = "KEY"
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+test result: FAILED. 6 passed; 1 failed

@@ -1,0 +1,63 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/meta/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia test of the changed tests, scripts and areas
+running 7 tests
+program "a_rule_value_one_copy_leaves_unread_is_not_unused" (tests/a_rule_value_one_copy_leaves_unread_is_not_unused.nika) ... ok
+program "a_span_times_a_literal_above_i32_takes_the_ledgers_u32" (tests/a_span_times_a_literal_above_i32_takes_the_ledgers_u32.nika) ... ok
+program "a_warm_build_renews_the_lock_and_locked_refuses_it" (tests/a_warm_build_renews_the_lock_and_locked_refuses_it.nika) ... ok
+program "drive_ledgers_tree" (tests/drive_ledgers_tree.nika) ... ok
+program "ledgers_lists_and_checks" (tests/ledgers_lists_and_checks.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "publish_reads_a_manifest_with_other_tables" (tests/publish_reads_a_manifest_with_other_tables.nika) ... FAILED
+
+failures:
+
+--- program "publish_reads_a_manifest_with_other_tables" (tests/publish_reads_a_manifest_with_other_tables.nika)
+standard output (- expected, + printed):
+- exit 0
+- [package]
+- name = "hello"
+- owners = ["ada"]
+- 
+- [[version]]
+- version = "0.1.0"
+- repository = "file://TMP/hello.git"
+- subdir = "nikaia"
+- commit = "COMMIT"
+- hash = "sha256:nkpkg1:..."
+- nikaia = "0.0.1800"
+- licence = "MIT"
+- description = "Says hello"
+- dependencies = []
+- key = "KEY"
+Error: no such file or directory: ssh-keygen
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+test result: FAILED. 6 passed; 1 failed
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+dadc2b89b7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6e8e0990f4 Read the argument of a field's `of` with a check, so the index ledger holds (#5883)
+9843aa132d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+2ecb9d95ce A field's default with a text or bool fallback is typed in each turn (Fixes #5883)
+645aa2d9fe known: a field's default with a text or bool fallback has no type (#5883)
+20e39af034 Tests: three nested walks over a field's own type need a struct at each level (Fixes #5827)
+3f1e4bbd77 Tests: `q.ty::fields` in a walk over the fields of a field's own type (Fixes #5825)
+dfe174ca34 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+91a4f6ee53 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+0145ecee4e A loop inside a walk stands at its own field: `q.default` of an inner walk is the inner field's (Fixes #5826)
+53016b2392 known: `q.default` in an inner walk is typed as the outer field's type (#5826)
+
+Briefs and reports of this batch (docs/briefs/meta/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/meta/issue-5827.md
+/home/user/Nikaia/docs/briefs/meta/issue-5827.report.md
+/home/user/Nikaia/docs/briefs/meta/issue-5883.md
+/home/user/Nikaia/docs/briefs/meta/issue-5883.report.md
+docs/briefs/meta/qa/qa-task.md
+docs/briefs/meta/qa/qa-task.report.md

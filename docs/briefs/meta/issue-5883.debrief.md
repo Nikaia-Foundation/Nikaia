@@ -1,0 +1,2 @@
+Fact: Core | Checker facts are keyed by node and shared by every turn of a `T::fields` walk, so probe reflection with a struct whose text fields are one borrowed (`b: "x"`) and one owned (made in a call), seen 2026-12-27 at 2ecb9d95.
+Fact: Core | `nikaia run FILE` refuses a file inside `tests/compiler`, so copy a known-defect program to the scratchpad to see its whole output, seen 2026-12-27 at 2ecb9d95.
