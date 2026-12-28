@@ -1,0 +1,2 @@
+Fact: Core | A field that is not `pub` may stand in the ledger as a text view, `Ty::Named` with the name `str` and `view` true, which `Ty::text` prints as `ref String`, so test the type's structure and not its spelling (2026-12-27, 8e9efa3c).
+Fact: Core | `.get(k)` with a negative `k` stops the program with "a count cannot be negative", so return `i64?` or guard `k < 0` instead of handing on `-1` (2026-12-27, 8e9efa3c).
