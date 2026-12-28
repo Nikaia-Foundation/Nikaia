@@ -1,0 +1,8 @@
+issue-6134: Found: a type of a package beneath a dependency is unknown to the program that uses the dependency, on the old compiler with plain path dependencies too: with `pub fn row() -> inner::Row { return inner::Row { v: 5 } }` in `lib`, `println(f"{lib::row().v}")` in `app` gives `error[NK1245]: The compiler can't tell what type `lib::row().v` is.`
+issue-6134: Found: running tests or programs that use the official packages rewrites the checked-in `packages/{db,json,nkpkg,toml}/nikaia.lock`: `-toolchain = "rustc 1.100.1 (20ddd0171 2026-11-25)"` `+toolchain = "rustc 1.101.0 (4fe83d837 2026-12-22)"`
+issue-6134: filed #6148
+issue-6134: filed #6149
+issue-6135: Found: a directory package named like a std module breaks another file that uses that module: `src/text/a.nika` with `use text` in `src/main.nika` and `use std::text` plus `text::parse_i64("3")` in `src/other.nika` gives `error[NK1343]: Internal compiler error.` with `Rustc output: unresolved import `text::Decode`.` and `cannot find function `parse_i64` in module `text``
+issue-6135: Found: one package imported twice under two names in one file is accepted without a message, perhaps on purpose: `use model as m` and `use model as n`, then `println(f"{m::f() + n::f()}")` prints `14`
+issue-6135: filed #6156
+issue-6135: filed #6157
