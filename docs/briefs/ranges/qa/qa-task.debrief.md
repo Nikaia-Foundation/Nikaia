@@ -1,0 +1,1 @@
+Fact: Core | A change that refuses a form the language used to accept must also move the perf gate's frozen inputs (`benches/compile/*.frozen`, `benches/compile/project/`) and run `nikaia run scripts/perfgate.nika -- --digests` (2026-12-28, 11c0322554).

@@ -1,0 +1,43 @@
+Gate: red short-checks
+2 steps red: nikaia run scripts/perfgate.nika -- --digests; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+nikaia run scripts/perfgate.nika -- --digests
+error[NK1434]: `0..157` doesn't say whether it includes `157`.
+     --> benches/compile/drive.frozen:6543:78
+      |
+ 6543 | 		if out.bytes.len() <= 160 { lines.push(out) } else { lines.push(out.bytes[0..157].text() + "...") }
+      |                                                                              ^^
+      |
+      = help: Write `0..=157` to include it, or `0..<157` to stop before it.
+
+Perf: error the run of check.drive (exit 1, log in /home/user/Nikaia/target/perfgate/out/check.drive.log)
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from f6c78eafaa
+PERF check.gate 1027224233 1062689445 -3.34 per token 35299.80 37740.23 -6.47
+PERF check.chain 439973936 505379362 -12.94 per token 16677.68 19803.26 -15.78 under 10%
+==9660== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==9660== Command: /home/user/Nikaia/target/fast/nikaia check tests/program_1.nika
+==9660== 
+==9660== For interactive control, run 'callgrind_control -h'.
+error[NK1434]: `0..n` doesn't say whether it includes `n`.
+   --> /home/user/Nikaia/target/perfgate/project/src/item.nika:24:12
+    |
+ 24 | 	for i in 0..n {
+    |            ^^
+    |
+    = help: Write `0..=n` to include it, or `0..<n` to stop before it.
+==9660== 
+==9660== Events    : Ir Bc Bcm Bi Bim
+==9660== Collected : 35633687 5710169 229770 674401 36541
+==9660== 
+==9660== I   refs:      35,633,687
+==9660== 
+==9660== Branches:       6,384,570  (5,710,169 cond + 674,401 ind)
+==9660== Mispredicts:      266,311  (  229,770 cond +  36,541 ind)
+==9660== Mispred rate:         4.2% (      4.0%     +     5.4%   )
+
+Perf: error the run of check.project (exit 1, log in /home/user/Nikaia/target/perfgate/out/check.project.log)
+
+2 steps red: nikaia run scripts/perfgate.nika -- --digests; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
