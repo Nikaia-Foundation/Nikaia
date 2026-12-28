@@ -34,9 +34,20 @@ below `2^62 + 256 * 2^54 = 2^63` (D1).
 
 ## What it costs
 
-Instructions of a whole sum with its loop, callgrind, `opt-level = 3`, x86-64
-without AVX (2026-12-28): 1.85 an element without negative numbers and 2.34
-with both signs at 100000 elements, against 5.0 for the checked loop.
+Instructions of a whole `total(of: ref Vec[i64])` for n elements, as `nikaia
+build --release` writes it, x86-64 with SSE2 only, callgrind (2026-12-28):
+
+| n | 0 | 1 | 2 | 3 | 10 | 31 | 47 | 48 | 100 | 1000 | 100000 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| each addition checked | 4 | 12 | 17 | 22 | 57 | 162 | 242 | 247 | 507 | 5007 | 500007 |
+| no negative number | 6 | 14 | 19 | 24 | 59 | 164 | 244 | 188 | 292 | 1953 | 185627 |
+| both signs | 6 | 14 | 19 | 24 | 59 | 164 | 244 | 211 | 339 | 2445 | 235236 |
+| the first negative at 300 | 6 | 14 | 19 | 24 | 59 | 164 | 244 | 188 | 292 | 2763 | 235554 |
+| every element past the limit | 6 | 14 | 19 | 24 | 59 | 164 | 244 | 445 | 810 | 7516 | 750830 |
+
+The compiler calls it from 48 elements on (D3). At 40, a hand-written Rust
+loop of the same shape took 211 or 225 instructions with it, against 207
+without.
 
 ## How it is checked
 
