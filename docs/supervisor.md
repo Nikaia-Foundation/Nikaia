@@ -190,10 +190,10 @@ reports under *Briefs and reports*.
   lands. Green, `promote` in `nikaia.yml` fast-forwards `develop` to exactly
   that commit, moves `stage`, starts `stage.yml` and closes the issues its
   commits finish; nothing is tested a second time. Red, nothing moves:
-  * the package that caused it goes back to its lane at once and the rest runs
-    again. The search for the cause ends after 30 minutes, and a package is
-    restarted at most once; otherwise all of it goes back and the next one has
-    its turn. The lane repairs beside the queue.
+  * the cause is clear: fix it in the package, or take the lane that caused it
+    out, and run the rest again. The lane repairs beside the queue.
+  * the cause is still unclear after 30 minutes: halve the package and build
+    again (owner, 2026-12-28).
   * `develop` moved during the run: merge it in and push again.
 
   A push to `ci/integrator` cancels the run in progress there, so only the
@@ -229,11 +229,51 @@ reports under *Briefs and reports*.
     too: the whole check, where every test program goes through `nikaia
     check` and every program the `it` tests accept through `rustc`; what they
     print is CI's.
+  * **With a fresh cache, by hand, for every package**: a round with kept
+    results can hide a red program. 0.0.1860 was reported green and was red on
+    CI in these two, which fail at once with an empty cache:
+
+    ```sh
+    cache=$(mktemp -d)
+    (cd tests/compiler && NIKAIA_CACHE_DIR="$cache" ../../target/fast/nikaia test \
+      --filter project_fresh_roots --filter an_unchanged_build_starts_no_cargo)
+    rm -rf "$cache"
+    ```
+
+    The path is absolute, without `..` or a doubled slash: a relative one
+    fails every program, the others miss the kept runs. If the second one is
+    red, look first for a file `std` includes from outside `crates/`: it must
+    be a root of the build record (`project_drive.nika`), spelled as Cargo's
+    `.d` file spells it, or every unchanged build starts Cargo, silently.
+  * **Also by hand for a package that gets the whole check**: `cargo test -p
+    nikaia --test it range_spelling`; `nikaia test` in `tests/compiler` with
+    the filters `deny_warnings_contract`, `ran_vars`, `corpus_`, `drive_`,
+    `trmc_`, `pre_push` and `check_tree`; `nikaia lower` over all test
+    programs. `accepted_sweep` needs the dump of the whole suite, so only CI
+    shows it.
+  * **Before a package is pushed, look at**: `develop` is an ancestor; the
+    `Fixes #N` lines are all there; the diff of `.github` and of the
+    baselines; no conflict markers (`<<<<<<<` is legitimate in
+    `scripts/drive.nika`, `drive_pull.stdout` and `spec_rows.stdout`); no
+    moved winnow-grammar pin; no `nikaia.lock` that `nikaia test` rewrote.
+  * **Repairs in a package**: after a change to a compiler `.nika`,
+    `lower-std` until nothing changes, build, `lower-std` once more; a lowered
+    file patched by hand keeps the old digest. A fix on top of a package that
+    has not landed needs no new version.
   * **Names by date**: `queue/<day.month>` of the day the building starts,
     `queue/24.12`, then `queue/24.12-2`; or with the hour, 0 to 23,
-    `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package holds at most
-    15 issues, stands on `develop` alone, and has its mark when it is handed
-    over.
+    `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package stands on
+    `develop` alone and has its mark when it is handed over.
+  * **Packages are large** (owner, 2026-12-28): every marked state that is
+    ready goes in. There is no limit on the number of issues.
+  * **Two sessions, two roles** (owner, 2026-12-28): one collects, builds and
+    checks packages and pushes only `queue/<day.month>[-N]`; one other session
+    alone pushes `ci/integrator`. An order to stand in for the integrator
+    holds for the session that got it: a new session asks the owner first.
+  * **Baselines in a package** (owner, 2026-12-28): the warnings census and
+    the unproved ledger are raised by the owner only. The census is not in CI,
+    but every short check that touches a `.nika` file reads it, so a `develop`
+    above it blocks all lanes: fix the cause in the package.
   * **Marked states only** go into one, those that contain the newest
     `develop` first.
   * **The full suite runs only on `ci/integrator`**, once per package, not in
@@ -813,16 +853,16 @@ sessions (*Trunk, CI and issues*).
    (*The checked mark*).
 2. **Collector**: a ref that nobody has marked for 12 hours gets its check
    from this session.
-3. **Helper**: puts marked states into one package of at most 15 issues, with
-   `develop` merged in, regenerated and checked (`--package`, *Packages*).
+3. **Helper**: puts marked states into one large package, with `develop`
+   merged in, regenerated and checked (`--package`, *Packages*).
 4. **Integrator**: takes the next package, priority packages first, writes the
    version and the changelog and pushes `ci/integrator`
    (`--integrate-package`). One full CI run answers for it.
 5. **Green**: CI's `promote` moves `develop` and `stage` to that commit by
    itself. `develop` is not tested a second time.
-   **Red**: the lane that caused it is taken out of the package at once. The
-   search takes at most 30 minutes, the package is started again at most once,
-   and the lane gets its work back with the reason.
+   **Red** with a clear cause: it is fixed, or the lane that caused it is
+   taken out and gets its work back with the reason. Red with a cause still
+   unclear after 30 minutes: the package is halved and built again.
 6. **Stage**: its slow tests start directly. Green moves `main`, publishes the
    website and closes the issues. Red is the red lane's.
 
