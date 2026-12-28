@@ -54,7 +54,7 @@ fn a_part_as_the_operand() throws {
 
 fn in_a_loop() throws {
 	let b = row(1)
-	for i in 0..3 {
+	for i in 0..<4 {
 		let w = b with { n: i }
 		println(w.text)
 	}
