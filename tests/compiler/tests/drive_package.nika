@@ -80,12 +80,13 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 	).env(
 		"CARGO",
 		bench.cargo,
-	).env("NIKAIA_DRIVE_FREE_MB", "90000").run()
+	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("PACKAGE")
 			|| line.starts_with("QUEUE-")
 			|| line.starts_with("QUEUE regenerated")
-			|| line.starts_with("LOCAL RED ") {
+			|| line.starts_with("LOCAL RED ")
+			|| line.starts_with("LOCAL first ") {
 			println(named(work, line))
 		}
 	}
@@ -94,7 +95,7 @@ fn package(bench: ref Bench, title: String, args: Vec[String]) throws {
 		work,
 		"git for-each-ref --format='%(refname:lstrip=3) %(objectname)' refs/remotes/origin/queue/24.12 refs/remotes/origin/checked refs/remotes/origin/checked-at | tr '\\n' ' '",
 	)
-	println(f"exit {out.code}, steps run: {sh(work, "cat bin/ran 2> /dev/null | wc -l || true")}, on origin: {if on == "" { "nothing" } else { named(work, named(work, on)) }}")
+	println(f"exit {out.code}, steps run: {sh(work, "cat bin/ran 2> /dev/null | grep -v -c -e ' --version$' || true")}, on origin: {if on == "" { "nothing" } else { named(work, named(work, on)) }}")
 }
 
 fn main() throws {
@@ -125,6 +126,13 @@ fn main() throws {
 		stub.replace("WORK/", f"{work}/")
 			+ "echo 'stable-x - Update available : 1.0.0 (a 2020-01-01) -> 999.0.1 (b 2020-01-02)'\n",
 	)
+	// The tools a check needs are looked for before it.
+	fs::write(
+		"work/bin/rustc",
+		tmp,
+		f"#!/bin/sh\ncase \"$*\" in *target-libdir*) dirname \"$0\" ;; *) exec '{sh(work, "command -v rustc")}' \"$@\" ;; esac\n",
+	)
+	fs::write("work/bin/ssh-keygen", tmp, "#!/bin/sh\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
 	sh(
 		work,
@@ -156,6 +164,9 @@ fn main() throws {
 	sh(work, "echo x > left")
 	package(bench, "a file HEAD does not hold", ["24.12"])
 	sh(work, "rm left")
+	fs::write("work/bin/red", tmp, "--version")
+	package(bench, "a tool the check needs is missing", ["24.12"])
+	fs::write("work/bin/red", tmp, "")
 	package(bench, "a document changed, green, --no-push", ["--no-push", "24.12", "one"])
 	for step in ["check-adr-refs", "fmt --all", "digests", "--filter 'kept'", "check-of-the-project", "--test it -- --exact", "--test it -- accepted_sweep:: --ignored", "test --std", "page-examples", "unproved", "logic-sound", "perfgate.nika -- --running", "--workspace", "clippy -q", "wasm32", "ledgers.nika -- --check", "workgate", "pre-push", "toolchain install 999.0.1"] {
 		println(f"  {step}: {sh(work, f"grep -c -F -e \"{step.replace("'", "")}\" bin/ran || true")}")
@@ -169,6 +180,8 @@ fn main() throws {
 	sh(work, "echo repair > docs/repair; git add -A; git commit -q -m repair")
 	fs::write("work/bin/red", tmp, "unproved")
 	package(bench, "a red step", ["24.12"])
+	package(bench, "red again: that step first, and no other", ["24.12"])
+	println(sh(work, "sed \"s|'[^']*/|'|g; s| --allow.*||\" bin/ran"))
 	fs::write("work/bin/red", tmp, "check-of-the-project")
 	package(bench, "a test program the checker refuses", ["24.12"])
 	fs::write("work/bin/red", tmp, "")
@@ -222,4 +235,15 @@ fn main() throws {
 	fs::write("work/bin/red", tmp, "")
 	sh(work, "git rm -q packages/logic-sound/a; git commit -q -m 'a package file deleted'")
 	package(bench, "a file of a package deleted beside it", ["--no-push", "24.12-2"])
+
+	// The marked states: too few, then enough.
+	let mark = "mark() { sha=$(git rev-parse origin/queue/$1); at=$(git commit-tree -m \"checked lane $sha $(git rev-parse origin/develop)\" $(git hash-object -t tree -w /dev/null)); git push -q -f origin $sha:refs/heads/checked/$1 $at:refs/heads/checked-at/$1; }"
+	sh(
+		work,
+		f"{lane}; {mark}; git checkout -q -B package origin/develop; for l in four five six; do lane $l docs/$l $l; done; git fetch -q origin; mark four",
+	)
+	package(bench, "collect: one marked state", ["--no-push", "--collect", "24.12-3"])
+	sh(work, f"{mark}; mark five; mark six")
+	package(bench, "collect: three marked states", ["--no-push", "--collect", "24.12-3"])
+	println(sh(work, "ls docs | tr '\\n' ' '"))
 }

@@ -229,33 +229,34 @@ reports under *Briefs and reports*.
     too: the whole check, where every test program goes through `nikaia
     check` and every program the `it` tests accept through `rustc`; what they
     print is CI's.
-  * **With a fresh cache, by hand, for every package**: a round with kept
-    results can hide a red program. 0.0.1860 was reported green and was red on
-    CI in these two, which fail at once with an empty cache:
-
-    ```sh
-    cache=$(mktemp -d)
-    (cd tests/compiler && NIKAIA_CACHE_DIR="$cache" ../../target/fast/nikaia test \
-      --filter project_fresh_roots --filter an_unchanged_build_starts_no_cargo)
-    rm -rf "$cache"
-    ```
-
-    The path is absolute, without `..` or a doubled slash: a relative one
-    fails every program, the others miss the kept runs. If the second one is
-    red, look first for a file `std` includes from outside `crates/`: it must
-    be a root of the build record (`project_drive.nika`), spelled as Cargo's
-    `.d` file spells it, or every unchanged build starts Cargo, silently.
-  * **Also by hand for a package that gets the whole check**: `cargo test -p
-    nikaia --test it range_spelling`; `nikaia test` in `tests/compiler` with
-    the filters `deny_warnings_contract`, `ran_vars`, `corpus_`, `drive_`,
-    `trmc_`, `pre_push` and `check_tree`; `nikaia lower` over all test
-    programs. `accepted_sweep` needs the dump of the whole suite, so only CI
-    shows it.
-  * **Before a package is pushed, look at**: `develop` is an ancestor; the
-    `Fixes #N` lines are all there; the diff of `.github` and of the
-    baselines; no conflict markers (`<<<<<<<` is legitimate in
-    `scripts/drive.nika`, `drive_pull.stdout` and `spec_rows.stdout`); no
-    moved winnow-grammar pin; no `nikaia.lock` that `nikaia test` rewrote.
+  * **What the whole check also asks**, each after a package that was red only
+    on `ci/integrator`: `project_fresh_roots` and
+    `an_unchanged_build_starts_no_cargo` with an empty cache (kept results hid
+    both in 0.0.1860), `range_spelling`, the areas `deny_warnings_contract`,
+    `ran_vars`, `corpus_`, `drive_`, `trmc_`, `pre_push` and `check_tree`,
+    `nikaia lower` of every test program (a crash or a hang is red) and no
+    conflict marker left. `accepted_sweep` needs the dump of the whole suite,
+    so only CI shows it. If `an_unchanged_build_starts_no_cargo` is red, look
+    first for a file `std` includes from outside `crates/`: it must be a root
+    of the build record (`project_drive.nika`), spelled as Cargo's `.d` file
+    spells it, or every unchanged build starts Cargo, silently.
+  * **Before the check** the command looks for the tools it needs
+    (`ssh-keygen`, `cargo fmt`, `cargo clippy`, `std` for wasm32) and refuses
+    with the missing ones, exit 2. **After a red check** the next one runs
+    the steps that were red first and stops there if one is red again;
+    otherwise it runs everything once.
+  * **Collecting and landing in one call** (owner, 2026-12-28):
+    `--package --land --collect` waits until three marked lanes are there, or
+    one that has waited three hours, or a priority one; takes the next free
+    name of the day, builds, checks, pushes and goes on to
+    `--integrate-package`. `--collect` and `--land` also work alone. A source
+    conflict, the cause of a red step and taking a lane out stay with the
+    integrator, a model that decides.
+  * **Before a package is pushed, look at**: the `Fixes #N` lines are all
+    there; no `nikaia.lock` that `nikaia test` rewrote. `--land` stops, exit
+    2, with the lines to look at when `.github`, a baseline, the unproved
+    ledger (more lines) or a winnow-grammar pin changed; once looked at, call
+    `--integrate-package`.
   * **Repairs in a package**: after a change to a compiler `.nika`,
     `lower-std` until nothing changes, build, `lower-std` once more; a lowered
     file patched by hand keeps the old digest. A fix on top of a package that
@@ -266,10 +267,10 @@ reports under *Briefs and reports*.
     `develop` alone and has its mark when it is handed over.
   * **Packages are large** (owner, 2026-12-28): every marked state that is
     ready goes in. There is no limit on the number of issues.
-  * **Two sessions, two roles** (owner, 2026-12-28): one collects, builds and
-    checks packages and pushes only `queue/<day.month>[-N]`; one other session
-    alone pushes `ci/integrator`. An order to stand in for the integrator
-    holds for the session that got it: a new session asks the owner first.
+  * **One integrator** (owner, 2026-12-28): one session alone pushes
+    `ci/integrator`. It may collect, build and check the packages itself or
+    leave that to a helper, which pushes only `queue/<day.month>[-N]`. A new
+    session takes the role only when the owner gives it.
   * **Baselines in a package** (owner, 2026-12-28): the warnings census and
     the unproved ledger are raised by the owner only. The census is not in CI,
     but every short check that touches a `.nika` file reads it, so a `develop`
@@ -838,7 +839,7 @@ What the owner expects from such a round:
 | QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
 | Lane session | a main session on one entry of *Lanes*, with its own driver | Works its lane's issues; pushes only `queue/<lane>` (and, by its driver, the two marks) |
 | Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator` |
-| Integrator's helper | one or two sessions the integrator starts, tag `integrator-helper` | Prepares the next package and the one after it with `--package`; pushes new `queue/<day.month>` branches |
+| Integrator's helper | none, or one or two sessions the integrator starts, tag `integrator-helper` | Prepares the next package and the one after it with `--package`; pushes new `queue/<day.month>` branches |
 | Red lane | one session (*Lanes*) | Repairs a red `develop` or `stage` and watches the nightly and weekly runs; hands the repair over as a priority package |
 | Collector | one session | Checks queue refs that no driver has marked for 12 hours, with `--check-branch`, so that the work of an ended session is not lost |
 | Accelerator | one session | Watches how long the way from a lane to `main` takes and makes it shorter; measures before and after, recommends to the others, lands nothing itself |
