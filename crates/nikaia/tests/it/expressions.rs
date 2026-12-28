@@ -15,8 +15,8 @@ fn emit(source: &str) -> String {
 }
 
 /// Kap 3.3: `0..<n` is what a `for` counts over, and `0..n` is the same range
-/// with its end in it ([ADR-291](../../../docs/specification/adr/adr-291.md)
-/// D3, D4).
+/// with its end in it ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)
+/// D28).
 #[test]
 fn a_range_is_an_expression() {
     let parsed = parse_to_ast("fn main() { for i in 0..<5 { } }").expect("parses");

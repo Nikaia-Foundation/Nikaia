@@ -27,7 +27,7 @@ fn refused_as(found: &[nikaia::testing::check::Finding], ty: &str) -> usize {
         .count()
 }
 
-/// **A pattern inside a pattern binds from its part's type** (ADR-291 D10):
+/// **A pattern inside a pattern binds from its part's type** (ADR-patterns-v1 D10):
 /// `E::Add(E::Num(x), E::Num(y))` and `E::Add(E::Neg { inner }, _b)`.
 #[test]
 fn a_nested_pattern_binds_typed_names() {

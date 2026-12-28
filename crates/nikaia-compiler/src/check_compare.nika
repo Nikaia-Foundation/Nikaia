@@ -767,7 +767,7 @@ impl CheckState {
 		)
 	}
 
-	/// **The parts an arm only reads are lent** (ADR-291): a part that does
+	/// **The parts an arm only reads are lent** (ADR-patterns-v1): a part that does
 	/// not copy, which nothing in the arm took (`handed` from `from`, `changed`
 	/// from `changed_from`), returned or handed back as the arm's value.
 	fn parts_lent(

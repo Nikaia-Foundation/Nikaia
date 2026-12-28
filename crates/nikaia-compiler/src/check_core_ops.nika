@@ -2692,7 +2692,7 @@ fn check_core_ops_a_pair_split(
 	let mut names: Vec[String] = []
 	for p in params {
 		let name = world.words.resolve(p)
-		// a tuple pattern of its own (ADR-358), whose name nobody wrote
+		// a tuple pattern of its own (ADR-patterns-v1), whose name nobody wrote
 		names.push(if name.starts_with("__nikaia_tuple") { "(…)" } else { name.clone() })
 	}
 	let joined = names.join(", ")

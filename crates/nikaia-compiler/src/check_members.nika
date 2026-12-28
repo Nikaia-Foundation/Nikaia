@@ -513,7 +513,7 @@ impl CheckState {
 		return true
 	}
 
-	/// **`..` is the rest of a variant's values** (ADR-349 D1, ADR-355 D3):
+	/// **`..` is the rest of a variant's values** (ADR-patterns-v1 D35, D44):
 	/// alone, `E::V(..)`, all of them; beside other parts, `E::V(a, ..)`, the
 	/// ones not named. A variant without values has nothing for it to stand
 	/// for (`NK1255`); a second `..` is `NK1258`; the parts named besides it may
@@ -557,7 +557,7 @@ impl CheckState {
 	}
 
 	/// **`NK1258`: at most one `..` in a list, tuple or variant pattern**
-	/// (ADR-355 D4): with two, which values each stands for is not said.
+	/// (ADR-patterns-v1 D45): with two, which values each stands for is not said.
 	fn one_rest_at_most(ref mut self, parts: ref Vec[MatchPattern], span: ref Span) -> bool sync {
 		let mut rests = 0
 		for part in parts {
@@ -578,7 +578,7 @@ impl CheckState {
 		return true
 	}
 
-	/// The same question asked of a `match` arm's pattern (ADR-291 D10's shapes),
+	/// The same question asked of a `match` arm's pattern (ADR-patterns-v1 D10's shapes),
 	/// which is where a misspelled variant is most likely to be written. The
 	/// parts are patterns, so the walk goes into them.
 	fn a_pattern_naming_a_member_a_type_does_not_have(

@@ -1,6 +1,6 @@
 // An or-pattern's alternatives are narrowed on their own (#1127): after the
 // `name: null` arm, `name` of `Item::Fn` is the `String` it holds, as
-// `Item::Enum`'s is, so the arm binds `name` as a `String` (ADR-291 D22),
+// `Item::Enum`'s is, so the arm binds `name` as a `String` (ADR-patterns-v1 D22),
 // and declaring it `bool` is refused.
 enum Item { Fn { name: String?, public: bool }, Enum { name: String, public: bool }, Other }
 

@@ -42,7 +42,7 @@ fn check_core_flow_variable(world: ref CheckWorld, value: ref Expr) -> String sy
 	}
 }
 
-/// Whether a pattern is the literal `null` (ADR-352 D1).
+/// Whether a pattern is the literal `null` (ADR-patterns-v1 D37).
 fn check_core_flow_a_null_pattern(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
 		MatchPattern::Literal(literal) => match literal {
@@ -53,7 +53,7 @@ fn check_core_flow_a_null_pattern(pattern: ref MatchPattern) -> bool sync {
 	}
 }
 
-/// Whether a pattern is a list pattern (ADR-355).
+/// Whether a pattern is a list pattern (ADR-patterns-v1).
 fn check_core_flow_a_list(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
 		MatchPattern::List(_) => true,
@@ -84,7 +84,7 @@ fn check_core_flow_copied(inner: ref Ty) -> Ty sync {
 	}
 }
 
-/// A view of a slice, `..rest` (ADR-355 D2).
+/// A view of a slice, `..rest` (ADR-patterns-v1 D43).
 fn check_core_flow_a_slice(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Named { name, view, .. } => view && name == "Array",
@@ -888,7 +888,7 @@ fn check_core_flow_a_lent_name(
 	return local.lent
 }
 
-/// **The guard is walked inside the arm's scope** (ADR-291 D2).
+/// **The guard is walked inside the arm's scope** (ADR-patterns-v1 D2).
 fn check_core_flow_guard[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1048,7 +1048,7 @@ fn check_core_flow_a_value_part(
 }
 
 /// Whether two parts say the same: both `null`, both the same literal
-/// (ADR-352 D1: one fixed value, compared by value, not spelling), or both
+/// (ADR-patterns-v1 D37: one fixed value, compared by value, not spelling), or both
 /// the same path (`Color::Red`).
 fn check_core_flow_same_part(
 	world: ref CheckWorld,
@@ -1149,7 +1149,7 @@ fn check_core_flow_covers_null_at(
 }
 
 /// **A tuple's position is its `T` once the arms before it cover `null`
-/// there** (ADR-352 D1 per position, #879): the arm `at`, typed with each
+/// there** (ADR-patterns-v1 D37 per position, #879): the arm `at`, typed with each
 /// position that meets only set values as the `T` (a bare name the arms
 /// before took `null` from, a variant, a literal), or `null` where none
 /// does. The positions are kept for the lowering, which writes
@@ -1190,7 +1190,7 @@ fn check_core_flow_set_tuple(
 			}
 		} else if nullable && check_core_flow_a_value_part(state, world, parts[i], types[i]) {
 			// A variant or a literal at a `T?` position meets only set values
-			// (ADR-352 D1, D4): it is matched against the `T`.
+			// (ADR-patterns-v1 D37, D40): it is matched against the `T`.
 			covered = true
 		}
 		if covered {
@@ -1208,7 +1208,7 @@ fn check_core_flow_set_tuple(
 }
 
 /// **A struct's field is its `T` once the arms before it cover `null`
-/// there** (ADR-352 D1 per position, #886), as a tuple's position is: a bare
+/// there** (ADR-patterns-v1 D37 per position, #886), as a tuple's position is: a bare
 /// name at a `T?` field binds the `T` where an earlier unguarded arm of the
 /// same struct has `null` at that field and takes all, or says the same, at
 /// each other field it names; a variant or a literal there is matched
@@ -1280,7 +1280,7 @@ fn check_core_flow_fields_set(
 }
 
 /// **A variant's value is its `T` once the arms before it cover `null`
-/// there** (ADR-352 D1 per position, #902), as a tuple's position and a
+/// there** (ADR-patterns-v1 D37 per position, #902), as a tuple's position and a
 /// struct's field are: a bare name at a `T?` value of `R::V(…)` binds the
 /// `T` where an earlier unguarded arm of the same variant has `null` there
 /// and takes all, or says the same, at each other value; a variant or a
@@ -1558,7 +1558,7 @@ fn check_core_flow_narrow_set(
 /// `R::A { name, .. } | R::B { name, .. }` after `R::A { name: null, .. }`
 /// binds `name` as the `String` both alternatives then give it. A name the
 /// alternatives still type differently is left as `pattern_parts` leaves it
-/// (ADR-291 D22).
+/// (ADR-patterns-v1 D22).
 fn check_core_flow_or_parts(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -1590,7 +1590,7 @@ fn check_core_flow_or_parts(
 	return out
 }
 
-/// The parts a `match` arm binds, as its scope sees them (ADR-291, 0.0.252,
+/// The parts a `match` arm binds, as its scope sees them (ADR-patterns-v1, 0.0.252,
 /// #171).
 fn check_core_flow_parts(
 	mut state: CheckState,
@@ -1685,7 +1685,7 @@ fn check_core_flow_a_copied_option(
 }
 
 /// **A part copied out at the head of the arm** (0.0.236, ADR-246 D5,
-/// ADR-355 D5).
+/// ADR-patterns-v1 D46).
 fn check_core_flow_copied_parts(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2124,7 +2124,7 @@ fn check_core_flow_open_name(
 	}
 }
 
-/// **A part lent where it is not kept** (ADR-291).
+/// **A part lent where it is not kept** (ADR-patterns-v1).
 fn check_core_flow_lent_parts[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2137,7 +2137,7 @@ fn check_core_flow_lent_parts[H: CheckHost](
 	a_list: bool,
 ) sync {
 	let lent = state.parts_lent(world, body, parts, from, changed_from)
-	// **An element a list pattern keeps is taken** (ADR-355 D5, Part I 3.4,
+	// **An element a list pattern keeps is taken** (ADR-patterns-v1 D46, Part I 3.4,
 	// #622): the slice below lends it, so the arm opens with its clone, and
 	// the list, which the arm took, is gone afterwards as anywhere else.
 	if a_list {
@@ -2414,8 +2414,9 @@ fn check_core_flow_arm[H: CheckHost](
 	taken: i64,
 	span: ref Span,
 ) -> Ty? sync {
-	// **Every alternative of an or-pattern binds the same names** (ADR-291 D1).
+	// **Every alternative of an or-pattern binds the same names** (ADR-patterns-v1 D1).
 	state.an_or_pattern_that_binds_unevenly(world, arm.pattern, span)
+	a_pattern_range_without_a_value(state, world, host, arm.pattern, span)
 	state.a_pattern_naming_a_member_a_type_does_not_have(world, arm.pattern, span)
 	state.a_pattern_inside_a_box(world, arm.pattern, span)
 	state.a_struct_pattern_against_its_fields(world, arm.pattern, typed, span)
@@ -3102,7 +3103,7 @@ fn check_core_flow_match[H: CheckHost](
 	if !check_core_flow_unknown(on) && several.len() > 0 {
 		typed = Ty::Unknown
 	}
-	// **With a `null` arm, the other arms match the `T`** (ADR-352 D1).
+	// **With a `null` arm, the other arms match the `T`** (ADR-patterns-v1 D37).
 	let mut null_arm = false
 	for arm in arms {
 		if check_core_flow_a_null_pattern(arm.pattern) {
@@ -3337,7 +3338,7 @@ fn check_core_flow_match[H: CheckHost](
 	let over = check_core_flow_caught(state, world, on, value)
 	state.a_match_over_several_error_types(world, over, value, arms, span)
 	let over_error = subject == "error"
-	// **`Some(x)` and `None` over a `T?`** are refused alone (ADR-352 D5): the
+	// **`Some(x)` and `None` over a `T?`** are refused alone (ADR-patterns-v1 D41): the
 	// cases they leave uncovered are not asked about.
 	if !state.a_some_or_none_over_a_nullable(world, over, value, arms, span)
 		&& !state.a_pattern_naming_nothing(world, over, value, arms, span) {

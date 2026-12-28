@@ -1,6 +1,6 @@
 // A name that keeps a value with something to end, a `Drop` or a `Cleanup`,
 // its own or one it holds, is there for that alone, so nobody says that
-// nothing reads it (ADR-291 D26): the `.stderr` is empty.
+// nothing reads it (ADR-patterns-v1 D26): the `.stderr` is empty.
 use std::fs
 
 struct Guard {

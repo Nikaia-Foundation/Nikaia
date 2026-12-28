@@ -1402,7 +1402,7 @@ impl EmitState {
 					}
 				}
 				// **A value holding views of several parameters at once**
-				// (ADR-352).
+				// (ADR-patterns-v1).
 				let mut several_at: Vec[i64] = []
 				// A receiver the result does not view, by value or `ref mut`,
 				// takes no part in the lifetime (#1230: `fn pick(self, a, b) ->

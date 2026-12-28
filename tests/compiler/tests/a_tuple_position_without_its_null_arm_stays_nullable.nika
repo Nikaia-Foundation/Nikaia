@@ -1,4 +1,4 @@
-// ADR-352 D1 per position, #879: `(null, null)` does not take `(null, "b")`,
+// ADR-patterns-v1 D37 per position, #879: `(null, null)` does not take `(null, "b")`,
 // so `x` in the next arm may still be `null`.
 fn pick(a: String?, b: String?) -> i64 {
     match (a, b) {

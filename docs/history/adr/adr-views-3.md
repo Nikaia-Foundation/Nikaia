@@ -11,7 +11,7 @@ points into a parameter is written (#1213, which absorbed #1211)
 are replaced here, D1, D3-D5 and D7 are restated here;
 [ADR-184](../../specification/adr/adr-184.md) D1 (`ref X` is a view everywhere): replaced here, except
 in `extern "C"`;
-[ADR-358](../../specification/adr/adr-358.md) D3 (`ref`/`mut` on a whole pattern parameter): `mut`
+[ADR-358](adr-358.md) D3 (`ref`/`mut` on a whole pattern parameter): `mut`
 only;
 [ADR-251](../../specification/adr/adr-251.md) D4 (the ledger's `-> ref(a | b) T`): written
 `-> T from a | b`;

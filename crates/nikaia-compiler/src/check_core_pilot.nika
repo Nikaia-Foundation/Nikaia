@@ -2279,7 +2279,7 @@ fn check_reflect_arm(
 						}
 						names.push(words.resolve(written[0]).clone())
 					},
-					// `Struct(_)`: a part the arm doesn't name (ADR-291 D17).
+					// `Struct(_)`: a part the arm doesn't name (ADR-patterns-v1 D17).
 					MatchPattern::Otherwise => names.push("_"),
 					else => return null,
 				}

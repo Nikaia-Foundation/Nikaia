@@ -2519,7 +2519,7 @@ fn check_core_stmt_a_lent_struct(state: ref CheckState, ty: ref Ty) -> bool sync
 	}
 }
 
-/// **`let _ = expr`** (ADR-291 D7): the one name is the ignore pattern.
+/// **`let _ = expr`** (ADR-patterns-v1 D7): the one name is the ignore pattern.
 fn check_core_stmt_ignores(
 	world: ref CheckWorld,
 	names: ref Vec[winnow_grammar::Symbol],
@@ -2529,7 +2529,7 @@ fn check_core_stmt_ignores(
 }
 
 /// A name, or a field or an element read off something: `let _ = place` reads
-/// it and moves nothing (ADR-291 D7).
+/// it and moves nothing (ADR-patterns-v1 D7).
 fn check_core_stmt_a_read_place(value: ref Expr) -> bool {
 	return match value {
 		Expr::Variable(_, _) => true,
@@ -2541,7 +2541,7 @@ fn check_core_stmt_a_read_place(value: ref Expr) -> bool {
 }
 
 /// Whether the statement makes the value it ignores, or one the value is read
-/// off: not where it reads a place that goes on (ADR-291 D7, `NK1144`).
+/// off: not where it reads a place that goes on (ADR-patterns-v1 D7, `NK1144`).
 fn check_core_stmt_made_here(
 	state: ref CheckState,
 	world: ref CheckWorld,
@@ -2685,7 +2685,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !is_a_choice(value)
 		&& check_core_stmt_rooted_at_self(state, world, value)
 		&& state.a_place_of_a_lent_parameter(world, value)
-	// **`let _ = expr` ignores the value** (ADR-291 D7): a place is read and
+	// **`let _ = expr` ignores the value** (ADR-patterns-v1 D7): a place is read and
 	// nothing is given away; any other value dies where it is made, as one of
 	// an expression standing alone does.
 	let ignored = check_core_stmt_ignores(world, names, shape)
@@ -2970,7 +2970,7 @@ fn check_core_stmt_let[H: CheckHost](
 			bound_ty = written_ty(world.words, world.here.aliases, t)
 		}
 		if ignored {
-			// **What has something to end ends on this line** (ADR-291 D7).
+			// **What has something to end ends on this line** (ADR-patterns-v1 D7).
 			if check_core_stmt_made_here(state, world, value) && state.has_an_end(world, bound_ty) {
 				state.an_ignored_value_that_ends(bound_ty, span)
 			}
@@ -3233,7 +3233,7 @@ fn check_core_stmt_let[H: CheckHost](
 			state.view_places.insert((bound_names[0].clone(), depth), (place ?? "").clone())
 		}
 	}
-	// **A tuple of names takes the value apart** (ADR-291).
+	// **A tuple of names takes the value apart** (ADR-patterns-v1).
 	if names.len() >= 2 || shape.len() > 0 {
 		// **An empty list a name takes out of a tuple** is asked as one a
 		// name holds (ADR-135 D2, #3295): `let (a, b) = ([], 1)` with only
@@ -7001,7 +7001,7 @@ fn check_core_stmt_for[H: CheckHost](
 			state.facts.sized_lengths.insert(id_of(iter) as i64)
 		}
 	}
-	// **A nested head walks its top-level width** (ADR-356).
+	// **A nested head walks its top-level width** (ADR-patterns-v1).
 	let mut width = bindings.len() as i64
 	if shape.len() > 0 && shape[0] > 0 {
 		width = shape[0]

@@ -204,7 +204,7 @@ fn a_for_over_a_range_is_evaluated() {
 }
 
 /// **`..` and `..<` are different loops**
-/// ([ADR-291](../../../docs/specification/adr/adr-291.md) D12, D13), and the
+/// ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28), and the
 /// evaluator reads the end the same way the emitter does rather than assuming
 /// one.
 #[test]

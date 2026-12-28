@@ -3330,7 +3330,7 @@ fn bind_tuple_parts(
 	}
 }
 
-/// **A bare name binds the whole subject** (ADR-291 D1): over a name that holds
+/// **A bare name binds the whole subject** (ADR-patterns-v1 D1): over a name that holds
 /// text it is that name's text, as `let t = subject` is (ADR-text-representation-v2 D31), so what
 /// the arm does with `t` - changes it, hands it to a `mut` or owning
 /// parameter - is asked of the subject's position.
@@ -3358,8 +3358,8 @@ fn bind_whole_name(
 	}
 }
 
-/// **The `T` a bare name or `Some(a)` binds** beside a `null` arm (ADR-352
-/// D1) is of the subject's kinds, as `let a = subject ?? ...` binds it
+/// **The `T` a bare name or `Some(a)` binds** beside a `null` arm (ADR-patterns-v1
+/// D37) is of the subject's kinds, as `let a = subject ?? ...` binds it
 /// (#1144); the binders below refine it where they know more.
 fn bind_bare_payload(
 	pattern: ref MatchPattern,
@@ -3928,7 +3928,7 @@ fn bind_some_payload(
 			}
 			return bind_payload_name(parts[0], scrutinee, kinds, ask, walk)
 		}
-		// **A bare name beside a `null` arm** binds the `T` (ADR-352 D1), as
+		// **A bare name beside a `null` arm** binds the `T` (ADR-patterns-v1 D37), as
 		// `Some(a)` did.
 		MatchPattern::Path(_) => {
 			if !null_arm {

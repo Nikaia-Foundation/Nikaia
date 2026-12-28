@@ -1,6 +1,6 @@
 // Known defect: a pattern over a struct of a module binds its fields without a type (#4035)
 // `io::BadText { what, .. }` binds `what` as the field's `String`, as
-// `text.what` reads it (Part I 3.4, ADR-291 D10): so `what.bytes.len()` is its
+// `text.what` reads it (Part I 3.4, ADR-patterns-v1 D10): so `what.bytes.len()` is its
 // length in bytes, in a `match` over a local, inside another pattern and over
 // an alias of the module.
 use std::io

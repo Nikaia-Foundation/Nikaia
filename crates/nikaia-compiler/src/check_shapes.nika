@@ -57,14 +57,14 @@ fn shapes_lends_from_a_binding(world: ref CheckWorld, expr: ref Expr) -> bool sy
 }
 
 /// Whether a pattern matches every value of its type
-/// ([ADR-291](../../docs/specification/adr/adr-291.md) D10,
-/// [ADR-291](../../docs/specification/adr/adr-291.md) D16).
+/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10,
+/// [ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D16).
 ///
 /// **A bare name is a catch-all, and covers**: one segment and no brackets is
 /// the binding form — `Op::Times` is two, and `Message::Write(text)` is a
 /// tuple. An **or-pattern** covers where one of its alternatives does, which
 /// makes `Op::Plus | else` the odd thing it looks like and not a hole.
-/// **Whether a pattern is `null`** (ADR-352 D1): the arm of a `match` over a
+/// **Whether a pattern is `null`** (ADR-patterns-v1 D37): the arm of a `match` over a
 /// `T?` taken where the value is not set.
 fn shapes_is_null(pattern: ref MatchPattern) -> bool sync {
 	return match pattern {
@@ -76,7 +76,7 @@ fn shapes_is_null(pattern: ref MatchPattern) -> bool sync {
 	}
 }
 
-/// **Whether a `match` has a `null` arm**, guarded or not (ADR-352 D1): then
+/// **Whether a `match` has a `null` arm**, guarded or not (ADR-patterns-v1 D37): then
 /// every other arm is matched against the `T` inside.
 fn shapes_has_a_null_arm(arms: ref Vec[MatchArm]) -> bool sync {
 	for arm in arms {
