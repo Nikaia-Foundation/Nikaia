@@ -1,0 +1,56 @@
+// ADR-check-tree-v1 (Part of #5399): `tools/check_json.nika -- FOLDER --outline
+// COMMIT` says of the program whose trees are in FOLDER how it is built: the
+// lines of each file, and of each function its first line, its length, a storey
+// for each depth of nesting and the functions of other files it calls.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let nikaia = toolchain()
+
+	// `main` calls `twice` twice and names it once; `half`, of its own file,
+	// is not in its list. `deep` has a loop with a choice in it. `Pair::of`
+	// is called by its type and `sum` as a method of `self`.
+	fs::create_dir("two", scratch)
+	fs::create_dir("two/src", scratch)
+	fs::write("two/nikaia.toml", scratch, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"two/src/main.nika",
+		scratch,
+		"impl Pair {\n\tfn twice_sum(ref self) -> i64 {\n\t\treturn twice(self.sum())\n\t}\n}\n\nfn half(n: i64) -> i64 {\n\treturn n / 2\n}\n\nfn main() throws {\n\tprintln(twice(twice(half(4))))\n\tprintln(deep(3))\n\tprintln(Pair::of(1, 2).twice_sum())\n}\n",
+	)
+	fs::write(
+		"two/src/other.nika",
+		scratch,
+		"struct Pair {\n\ta: i64,\n\tb: i64,\n}\n\nimpl Pair {\n\tfn of(a: i64, b: i64) -> Pair {\n\t\treturn Pair { a: a, b: b }\n\t}\n\n\tfn sum(ref self) -> i64 {\n\t\treturn self.a + self.b\n\t}\n}\n\nfn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n\nfn deep(n: i64) -> i64 {\n\tlet mut sum = 0\n\tfor i in 0..<n {\n\t\tif i % 2 == 0 {\n\t\t\tsum += i\n\t\t}\n\t}\n\treturn sum\n}\n",
+	)
+	let checked = process::command(
+		nikaia,
+		["check", "--tree", "tree", "two/src/main.nika"],
+	).dir(tmp).run()
+	println(f"check: exit {checked.code}")
+	print(checked.stderr.replace(tmp, "TMP"))
+	let tool = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", "tree", "--outline", "0123abc"],
+	).dir(tmp).run()
+	println(f"outline: exit {tool.code}")
+	print(tool.stdout)
+	print(tool.stderr)
+}

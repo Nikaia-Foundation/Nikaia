@@ -124,7 +124,8 @@ impl Sysroot {
     }
 
     /// The toolchain's packages `lower-std` lowers (`sysroot_toolchain_packages`):
-    /// the compiler's, the run-time one and `crates/nikaia`'s (ADR-294 D23).
+    /// the compiler's, the run-time one, the parser runtime (#3931) and
+    /// `crates/nikaia`'s (ADR-294 D23).
     pub fn toolchain_packages(&self) -> Vec<PathBuf> {
         sysroot_cache::sysroot_toolchain_packages(&self.root)
     }
@@ -1619,7 +1620,12 @@ fn lower_package_in_book(
         })
         .collect();
     let views: Vec<_> = parsed.iter().map(|unit| unit.view()).collect();
-    let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
+    let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(
+        &names,
+        &texts,
+        &views,
+        manifest.within_std,
+    );
     let files = nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(
         &files, &theirs, &elsewhere,
     )

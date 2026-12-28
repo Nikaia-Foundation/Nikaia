@@ -1,0 +1,137 @@
+// Known defect: a name given a new value on some turns only is moved beside a `+` and as a handle, which is NK1343 (#5890)
+//
+// What gives a value back on every path of a turn is still seen to (Part I
+// 6.5): both arms, an arm beside one that leaves, a `while true` whose every
+// `break` stands after it. And a name read beside a `+` or shared needs no
+// giving back: it is lent, or duplicated.
+struct P {
+	s: String,
+}
+
+struct Held {
+	text: Shared[String],
+}
+
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn make(k: i64) -> String {
+	let mut s = String()
+	s.push_str(f"n{k}")
+	return s
+}
+
+fn stop() -> never {
+	panic("no")
+}
+
+fn in_every_arm(mut p: P, mut all: Vec[String]) {
+	for k in 0..<4 {
+		store(p.s, all)
+		if k == 0 {
+			p.s = "a"
+		} else if k == 1 {
+			p.s = make(k)
+		} else {
+			match k {
+				2 => {
+					p.s = "c"
+				},
+				else => {
+					p.s = "d"
+				},
+			}
+		}
+	}
+}
+
+fn beside_an_arm_that_leaves(mut p: P, mut all: Vec[String]) {
+	for k in 0..<4 {
+		if k == 1 {
+			p.s = make(k)
+		} else if k == 9 {
+			stop()
+		} else if k == 2 {
+			continue
+		} else {
+			p.s = "e"
+		}
+		store(p.s, all)
+	}
+	p.s = "f"
+}
+
+fn before_every_break(mut all: Vec[String]) {
+	let mut s = make(7)
+	for k in 0..<3 {
+		all.push(s)
+		let mut n = k
+		while true {
+			n += 1
+			if n > 2 {
+				s = make(n)
+				break
+			}
+		}
+	}
+}
+
+fn under_the_same_index(mut w: Vec[String], mut all: Vec[String]) {
+	let mut i = 0
+	while i < 2 {
+		store(w[i], all)
+		w[i] = "g"
+		i += 1
+	}
+}
+
+fn on_the_way_out(mut p: P, mut all: Vec[String]) {
+	for k in 0..<5 {
+		store(p.s, all)
+		if k == 1 {
+			break
+		}
+		p.s = make(k)
+	}
+	p.s = "h"
+}
+
+fn beside_a_plus(mut all: Vec[String]) {
+	let mut s = make(7)
+	for k in 0..<3 {
+		if k == 1 {
+			s = make(k)
+		}
+		all.push(s + "x")
+	}
+}
+
+fn shared_on() -> i64 {
+	let mut s = Shared(make(7))
+	let mut held: Vec[Held] = []
+	for k in 0..<3 {
+		if k == 1 {
+			s = Shared(make(k))
+		}
+		held.push(Held { text: s })
+	}
+	return held.len()
+}
+
+fn main() throws {
+	let mut p = P { s: make(1) }
+	let mut w: Vec[String] = [make(1), make(2)]
+	let mut all: Vec[String] = []
+	in_every_arm(p, all)
+	beside_an_arm_that_leaves(p, all)
+	println(all.join(","))
+	all.clear()
+	before_every_break(all)
+	under_the_same_index(w, all)
+	on_the_way_out(p, all)
+	println(f"{all.join(",")} {p.s} {w.join(",")}")
+	all.clear()
+	beside_a_plus(all)
+	println(f"{all.join(",")} {shared_on()}")
+}

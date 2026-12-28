@@ -1463,6 +1463,7 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     if mapped { state.stored_frames.push(CheckStoredCode::empty()); }
     if !code_keys.is_empty() { state.stored_frames.push(CheckStoredCode::empty()); }
     let walked = check_core_method_walked(state, world, host, expr, safe, receiver, method, args, config, span);
+    if is_a_choice(receiver) { check_core_method_changes_a_choice(state, world, receiver, span); }
     check_pos_call(state, world, expr, receiver, args, config, span);
     let listed = mapped && check_core_stmt_a_list_type(&walked);
     let floats = listed && check_core_method_float_list(&walked);
@@ -1486,6 +1487,33 @@ pub(crate) fn check_core_method<H: CheckHost>(state: &mut CheckState, world: &Ch
     check_core_method_stream_kept(state, world, receiver, &name, &found, span);
     check_core_method_stream_stored(state, world, receiver, &name, args);
     found
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_changes_a_choice(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, span: &Span) {
+    let key = match match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let own = nikaia_std::index::or(world.own.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.mutates), || false);
+    let described = nikaia_std::index::or(world.library.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.mutates), || false);
+    if !own && !described { return; }
+    let mut lent: Vec<&Expr> = vec![];
+    for leaf in state.value_leaves(world, receiver) { if state.facts.lent_reads.contains(&node_key(leaf)) { lent.push(leaf); } }
+    if state.changing_choice_bound(world, receiver) {
+        for leaf in lent.iter() {
+            let leaf = *leaf;
+            state.facts.lent_reads.remove(&node_key(leaf));
+        }
+        return;
+    }
+    for leaf in lent.iter() {
+        let leaf = *leaf;
+        let root = match state.rooted_at(world, leaf) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let at = check_span_at(world, leaf, span);
+        state.a_changed_binding_says_mut(&root, "changed here", at);
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1794,6 +1822,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         }
     }
     let mut on: Ty = check_core_expr(state, world, host, receiver, span);
+    if !safe && is_a_choice(receiver) { on = nikaia_std::index::or(state.lent_choice_read(world, receiver, state.only_reads_its_receiver(world, &name)), || on.into()); }
     for held in empty_entry.iter() { state.flow.empty_lists.insert(empty_map, held.clone()); }
     on = check_core_method_literal(state, receiver, on);
     on = check_core_method_stream_walked(world, receiver, &name, on);

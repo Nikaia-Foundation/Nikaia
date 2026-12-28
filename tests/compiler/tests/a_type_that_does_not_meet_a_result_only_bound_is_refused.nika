@@ -1,0 +1,62 @@
+// A type that only the place or the brackets of a call say meets the bound
+// as an argument's does (NK1164), a function no bound declares is no member
+// of a type parameter (NK1126), and a `sync` body calls no trait function
+// that can pause (NK2202) (#5871).
+trait Made {
+	fn empty() -> Self
+
+	fn get(ref self) -> i64
+}
+
+struct A {
+	n: i64,
+}
+
+struct B {
+	n: i64,
+}
+
+impl Made for A {
+	fn empty() -> Self {
+		return A { n: 4 }
+	}
+
+	fn get(ref self) -> i64 {
+		return self.n
+	}
+}
+
+fn make[C: Made]() -> C {
+	return C::empty()
+}
+
+fn other[D]() -> D {
+	return make()
+}
+
+fn unknown[C: Made](_c: ref C) -> i64 {
+	return C::nothing()
+}
+
+fn unbound[C](_c: ref C) -> i64 {
+	return C::empty()
+}
+
+fn by_path[C: Made](c: ref C) -> i64 {
+	return C::get(c)
+}
+
+fn never[C: Made]() -> C sync {
+	return C::empty()
+}
+
+fn main() throws {
+	let a: B = make()
+	println(a.n)
+	let b = make[B]()
+	println(b.n)
+	println(unknown(A { n: 1 }) + unbound(1) + by_path(A { n: 1 }))
+	let d: A = never()
+	let e: A = other()
+	println(d.n + e.n)
+}

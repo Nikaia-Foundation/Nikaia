@@ -1,0 +1,73 @@
+// A type's own method wins over a trait's of the same name, so a trait's
+// method that hands back `self.resolve(at)` calls the type's own one. It was
+// taken for a call of itself in tail position and written as a loop that never
+// ended (#3932).
+//
+// The types hold a `String`: for a `Copy` type the call still reaches the
+// trait's method, a defect of its own that this program does not cover.
+trait Names {
+	fn resolve(self, at: i64) -> i64 sync
+}
+
+struct Table {
+	base: i64,
+	name: String,
+}
+
+impl Table {
+	fn resolve(self, at: i64) -> i64 sync {
+		return self.base + at
+	}
+}
+
+impl Names for Table {
+	fn resolve(self, at: i64) -> i64 sync {
+		return self.resolve(at)
+	}
+}
+
+// The type's own method is a loop here, the trait's still is not.
+struct Steps {
+	each: i64,
+	name: String,
+}
+
+impl Names for Steps {
+	fn resolve(self, at: i64) -> i64 sync {
+		return self.resolve(at)
+	}
+}
+
+impl Steps {
+	fn resolve(self, at: i64) -> i64 sync {
+		if at < 1_000_000 {
+			return self.resolve(at + self.each)
+		}
+		return at
+	}
+}
+
+// With no method of the type's own, the call is the trait's method itself.
+struct Down {
+	to: i64,
+	name: String,
+}
+
+impl Names for Down {
+	fn resolve(self, at: i64) -> i64 sync {
+		if at > self.to {
+			return self.resolve(at - 1)
+		}
+		return at
+	}
+}
+
+fn ask[N: Names](names: N, at: i64) -> i64 sync {
+	return names.resolve(at)
+}
+
+fn main() throws {
+	println(f"{ask(Table { base: 40, name: "table" }, 2)}")
+	println(f"{ask(Steps { each: 3, name: "steps" }, 0)}")
+	println(f"{ask(Down { to: 7, name: "down" }, 1_000_000)}")
+}

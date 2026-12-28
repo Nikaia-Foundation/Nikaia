@@ -200,8 +200,35 @@ pub fn refusal_at(error: &anyhow::Error) -> Option<(usize, String)> {
 /// refusals the catalogue does not name, and inventing numbers for them is
 /// [ADR-171](../../../docs/specification/adr/adr-171.md) §4's own open question.
 pub fn render_refusal(message: &str, at: usize, path: &str, source: &str) -> String {
+    render_uncoded(
+        nikaia_compiler::check_state::CheckSeverity::Error,
+        message,
+        at,
+        path,
+        source,
+    )
+}
+
+/// A warning of the lowering on its line, in the form of [`render_refusal`].
+pub fn render_warning(message: &str, at: usize, path: &str, source: &str) -> String {
+    render_uncoded(
+        nikaia_compiler::check_state::CheckSeverity::Warning,
+        message,
+        at,
+        path,
+        source,
+    )
+}
+
+fn render_uncoded(
+    severity: nikaia_compiler::check_state::CheckSeverity,
+    message: &str,
+    at: usize,
+    path: &str,
+    source: &str,
+) -> String {
     let finding = nikaia_compiler::check_state::CheckFinding {
-        severity: nikaia_compiler::check_state::CheckSeverity::Error,
+        severity,
         span: crate::ast::Span::new(at, at),
         code: String::new(),
         message: message.to_text(),

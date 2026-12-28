@@ -1,0 +1,16 @@
+bounds in tests/a_parameter_a_number_is_taken_from_for_a_position_is_bounded_below.nika: 4 indexes, 4 proved; 6 operations, 6 proved
+     8  from - 1       proved
+     9  items[k]       proved
+    15  items[at - 2]  proved
+    15  at - 2         proved
+    19  from - 1       proved
+    24  from - 1       proved
+    26  items[at]      proved
+    27  at += 1        proved
+    33  items[at - 1]  proved
+    33  at - 1         proved
+  derived  before: 0 <= at, at <= items.len(), at < items.len(), 2 <= at, proved at the calls on lines 40
+  derived  counted: 0 <= from, from <= items.len(), from < items.len(), 1 <= from, proved at the calls on lines 40
+  derived  cut: 0 <= from, from <= items.len(), from < items.len(), 1 <= from, proved at the calls on lines 40
+  derived  past: 0 <= from, 1 <= from, proved at the calls on lines 38
+  derived  unsigned: at <= items.len(), at < items.len(), 1 <= at, proved at the calls on lines 38

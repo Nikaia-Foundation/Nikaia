@@ -1,0 +1,150 @@
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:33:3
+    |
+ 33 | 		store(p.s, all)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:40:3
+    |
+ 40 | 		store(p.s, all)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:51:3
+    |
+ 51 | 		store(p.s, all)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:59:3
+    |
+ 59 | 		store(p.s, all)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:72:3
+    |
+ 72 | 		store(p.s, all)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:84:3
+    |
+ 84 | 		store(p.s, all)
+    |   ^^^^^^^^^^^^^^^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:95:4
+    |
+ 95 | 			store(p.s, all)
+    |    ^^^^^^^^^^^^^^^
+    |
+    = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+    = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:107:3
+     |
+ 107 | 		store(p.s, all)
+     |   ^^^^^^^^^^^^^^^
+     |
+     = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `p.s` is bound to `s` by a `let` inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:121:3
+     |
+ 121 | 		let s = p.s
+     |   ^^^^^^^^^^^
+     |
+     = note: `p.s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `p.s` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `p.s.clone()`.
+error[NK2105]: `w[0]` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:135:3
+     |
+ 135 | 		store(w[0], all)
+     |   ^^^^^^^^^^^^^^^^
+     |
+     = note: `w[0]` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `w[0]` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `w[0].clone()`.
+error[NK2105]: `s` is passed to `push`, which keeps it inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:146:3
+     |
+ 146 | 		all.push(s)
+     |   ^^^^^^^^^^^
+     |
+     = note: `s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `s` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `s.clone()`.
+error[NK2105]: `s` is assigned to another name inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:158:3
+     |
+ 158 | 		before = s
+     |   ^^^^^^^^^^
+     |
+     = note: `s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `s` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `s.clone()`.
+error[NK2105]: `s` is passed to `push`, which keeps it inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:171:4
+     |
+ 171 | 			own.push(s)
+     |    ^^^^^^^^^^^
+     |
+     = note: `s` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `s` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `s.clone()`.
+error[NK2702]: `s` is a sequence, and you're using it up inside a loop it was declared outside of.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:185:3
+     |
+ 185 | 		all.push(f"{s.count()}")
+     |   ^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: A sequence of `i64` makes its elements as they're asked for, so walking it uses it up - and the next time round the loop would use it again, but it's already used up.
+     = note: A `Vec` is different: it already holds its elements and can be walked as often as you like.
+     = help: Collect it into a list before the loop and walk the list: `let s = s.collect()`.
+error[NK2105]: `c` is taken apart by `match` inside a loop, but it was declared outside it.
+    --> tests/a_part_given_back_on_some_turns_only_is_taken_again.nika:197:3
+     |
+ 197 | 		match c {
+     |   ^^^^^^^^^
+     |
+     = note: `c` is a `Chain`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = note: The loop gives `c` a new value, but not on every path to its next turn.
+     = help: Hand over a copy each time: `c.clone()`.
+1 sequence walked a second time

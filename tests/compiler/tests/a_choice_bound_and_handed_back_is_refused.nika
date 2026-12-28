@@ -1,0 +1,65 @@
+// **A `let` over a choice of places is a view, and handed back by value it is
+// refused** (ADR-views-v5 D5, ADR-text-representation-v2 D7: a copy is
+// written, never inserted; #3741, #4516), as one over a single place is
+// (#4517). An element of a list of the arm's own is gone with the arm.
+
+struct Q { s: String }
+
+fn text(v: ref Vec[String?], j: i64, b: bool) -> String? {
+	let n = match b { true => null, else => v[j] }
+	return n
+}
+
+fn option(v: ref Vec[Q?], j: i64, b: bool) -> Q? {
+	let n = match b { true => null, else => v[j] }
+	return n
+}
+
+fn beside_a_value(v: ref Vec[Q], j: i64, b: bool) -> Q {
+	let n = match b { true => Q { s: "b" }, else => v[j] }
+	return n
+}
+
+fn single_text(v: ref Vec[String?], j: i64) -> String? {
+	let n = v[j]
+	return n
+}
+
+fn single(v: ref Vec[Q?], j: i64) -> Q? {
+	let n = v[j]
+	return n
+}
+
+fn gone(v: ref Vec[Q], b: bool) -> i64 {
+	let n = if b {
+		let own = [Q { s: "own" }]
+		own[0]
+	} else {
+		v[0]
+	}
+	return n.s.bytes.len()
+}
+
+fn grown(v: ref Vec[String], b: bool) -> i64 {
+	let mut n = if b { v[0] } else { v[1] }
+	n.push_str("x")
+	return n.bytes.len()
+}
+
+fn kept(v: ref Vec[Q], b: bool, mut all: Vec[Q]) {
+	let n = if b { v[0] } else { v[1] }
+	all.push(n)
+}
+
+fn main() throws {
+	print(text(["a", null], 0, false) ?? "-")
+	print(single_text(["a", null], 0) ?? "-")
+	print(option([], 0, true)?.s ?? "-")
+	print(single([null], 0)?.s ?? "-")
+	let qs = [Q { s: "a" }]
+	print(beside_a_value(qs, 0, false).s)
+	print(gone(qs, true))
+	print(grown([], true))
+	let mut all: Vec[Q] = []
+	kept(qs, true, all)
+}

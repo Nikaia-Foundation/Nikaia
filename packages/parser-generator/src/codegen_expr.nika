@@ -54,9 +54,9 @@ fn seq_of(parsers: ref Vec[Vec[Tok]], input_ty: ref Vec[Tok]) -> Vec[Tok] {
 		let o = ident(f"__o{n}")
 		append(lets, q("let mut #p = #parser;", [("p", p.clone()), ("parser", parsers[n].clone())]))
 		append(runs, q("
-			let #o = match ::winnow::Parser::parse_next(&mut #p, i) {
-				::core::result::Result::Ok(o) => o,
-				::core::result::Result::Err(e) => return ::core::result::Result::Err(e),
+			let #o = match ::winnow::Parser::parse_next(&mut #p, __wgl_i) {
+				::core::result::Result::Ok(__wgl_o) => __wgl_o,
+				::core::result::Result::Err(__wgl_e) => return ::core::result::Result::Err(__wgl_e),
 			};
 		", [("o", o.clone()), ("p", p)]))
 		os.push(o)
@@ -65,7 +65,7 @@ fn seq_of(parsers: ref Vec[Vec[Tok]], input_ty: ref Vec[Tok]) -> Vec[Tok] {
 	return q("
 		{
 			#lets
-			move |i: &mut #input_ty| {
+			move |__wgl_i: &mut #input_ty| {
 				#runs
 				::core::result::Result::Ok(( #os ))
 			}
@@ -116,15 +116,15 @@ fn seq_bound(
 	let mut k = 0
 	while k < os.len() && k < parsers.len() {
 		append(runs, q("
-			let #o = match ::winnow::Parser::parse_next(&mut #parser, i) {
-				::core::result::Result::Ok(o) => o,
-				::core::result::Result::Err(e) => return ::core::result::Result::Err(e),
+			let #o = match ::winnow::Parser::parse_next(&mut #parser, __wgl_i) {
+				::core::result::Result::Ok(__wgl_o) => __wgl_o,
+				::core::result::Result::Err(__wgl_e) => return ::core::result::Result::Err(__wgl_e),
 			};
 		", [("o", os[k].clone()), ("parser", parsers[k].clone())]))
 		k += 1
 	}
 	return q("
-		(|i: &mut #input_ty| {
+		(|__wgl_i: &mut #input_ty| {
 			#runs
 			::core::result::Result::Ok(( #os ))
 		})
@@ -134,6 +134,19 @@ fn seq_bound(
 // `syn::Error::new(…, msg).to_compile_error()`.
 pub fn compile_error(msg: String) -> Vec[Tok] {
 	return q("::core::compile_error!{ #msg }", [("msg", str_lit(msg))])
+}
+
+// A value handed to a rule: a clone, because the call may sit in a closure
+// that runs again - an element of `*` - and a value that is not `Copy` cannot
+// be moved out of it; for a number the clone is the copy. What starts with
+// `&` is made at the call each time and moves nothing, so it goes as it is.
+// (The macro clones the reference too, which Clippy 0.1.100 stops at, "capacity
+// overflow", where it is to an owned value: #3925.)
+fn value_handed(e: ref Vec[Tok]) -> Vec[Tok] {
+	if e.len() > 0 && is_punct_tok(e[0], "&") {
+		return expr_toks(e)
+	}
+	return q("::core::clone::Clone::clone(&(#e))", [("e", expr_toks(e))])
 }
 
 // The arguments of a built-in that wraps patterns (`text(p)`, `dec(p)`), or
@@ -1011,14 +1024,8 @@ impl Codegen {
 		let pattern = match arg {
 			Argument::Positional(p) => p
 			Argument::Named(_, p) => p
-			// Passed as it is: the parameter's type decides (ADR 26 D2). As
-			// a clone, because the call may sit in a closure that runs again
-			// - an element of `*` - and a value that is not `Copy` cannot be
-			// moved out of it; for a number the clone is the copy.
-			Argument::Value(_, e) => return q(
-				"::core::clone::Clone::clone(&(#e))",
-				[("e", expr_toks(e))],
-			)
+			// Passed as it is: the parameter's type decides (ADR 26 D2).
+			Argument::Value(_, e) => return value_handed(e)
 		}
 
 		match pattern {
@@ -1445,7 +1452,7 @@ impl Codegen {
 			let fn_name = self.inner_name(name_str, self.edge_copy())
 			if args.len() == 0 {
 				return q(
-					"(|i: &mut #input_ty| #fn_name(i))",
+					"(|__wgl_i: &mut #input_ty| #fn_name(__wgl_i))",
 					[("input_ty", input_ty), ("fn_name", fn_name)],
 				)
 			}
@@ -1454,7 +1461,7 @@ impl Codegen {
 				arg_exprs.push(self.generate_argument_expr(arg, is_lexical))
 			}
 			return q(
-				"(|i: &mut #input_ty| #fn_name(i, #args))",
+				"(|__wgl_i: &mut #input_ty| #fn_name(__wgl_i, #args))",
 				[("input_ty", input_ty), ("fn_name", fn_name), ("args", joined(arg_exprs, ","))],
 			)
 		}
@@ -1500,8 +1507,8 @@ impl Codegen {
 						null => []
 					}
 					append(values, q("
-						let #name #ty = ::core::clone::Clone::clone(&(#e));
-					", [("name", ident(param.name)), ("ty", ty), ("e", expr_toks(e))]))
+						let #name #ty = #e;
+					", [("name", ident(param.name)), ("ty", ty), ("e", value_handed(e))]))
 				}
 				Argument::Positional(p) => subst.insert(param.name.clone(), p.clone())
 				Argument::Named(_, p) => subst.insert(param.name.clone(), p.clone())
@@ -1575,10 +1582,10 @@ impl Codegen {
 		return q("
 			(|input: &mut #input_ty| -> ::winnow::Result<#ret_type, #inner_err_type> {
 				#values
-				let mut parser = (|input: &mut #input_ty| -> ::winnow::Result<#ret_type, #inner_err_type> {
+				let mut __wgl_parser = (|input: &mut #input_ty| -> ::winnow::Result<#ret_type, #inner_err_type> {
 					#body
 				});
-				::winnow::Parser::parse_next(&mut parser, input)
+				::winnow::Parser::parse_next(&mut __wgl_parser, input)
 			})
 		", [("input_ty", input_ty), ("ret_type", ret_type), ("inner_err_type", inner_err_type), ("values", values), ("body", body)])
 	}
@@ -1625,7 +1632,7 @@ impl Codegen {
 		let raw_ident = q("
 			#rts::class_or_wide::<#wgc, __WgEr>(
 				::winnow_grammar::ascii::AsciiClass::IDENT,
-				|c| c.is_alphanumeric(),
+				|__wgl_c| __wgl_c.is_alphanumeric(),
 				1,
 			)
 		", [("rts", rts.clone()), ("wgc", wgc.clone())])
@@ -1925,8 +1932,8 @@ impl Codegen {
 				delimited(
 					'\\'',
 					alt((
-						::winnow::combinator::preceded('\\\\', #rts::char_except(b\"\")).map(|c| {
-							match c {
+						::winnow::combinator::preceded('\\\\', #rts::char_except(b\"\")).map(|__wgl_c| {
+							match __wgl_c {
 								'n' => '\\n',
 								'r' => '\\r',
 								't' => '\\t',
@@ -1934,7 +1941,7 @@ impl Codegen {
 								'\\'' => '\\'',
 								'\\\"' => '\\\"',
 								'0' => '\\0',
-								_ => c
+								_ => __wgl_c
 							}
 						}),
 						#rts::char_except(b\"\\\\'\")
@@ -1960,8 +1967,8 @@ impl Codegen {
 			delimited(
 				'\\'',
 				alt((
-					::winnow::combinator::preceded('\\\\', ::winnow::token::any).map(|c| {
-						match c {
+					::winnow::combinator::preceded('\\\\', ::winnow::token::any).map(|__wgl_c| {
+						match __wgl_c {
 							'n' => '\\n',
 							'r' => '\\r',
 							't' => '\\t',
@@ -1969,7 +1976,7 @@ impl Codegen {
 							'\\'' => '\\'',
 							'\\\"' => '\\\"',
 							'0' => '\\0',
-							_ => c
+							_ => __wgl_c
 						}
 					}),
 					::winnow::token::none_of(['\\\\', '\\''])
@@ -2022,22 +2029,22 @@ impl Codegen {
 			// grammar's error type is; the fast pass drops it, and
 			// says so first, so that the parser need not build one
 			// (`ParseError::from_input`).
-			return q("(|i: &mut #input_ty| {
-				let outer = ::core::mem::replace(&mut ::winnow_grammar::Ctx::cx_mut(&mut i.state).diagnosing, <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING);
-				let r = ::winnow::Parser::parse_next(&mut #rule_path, i);
-				::winnow_grammar::Ctx::cx_mut(&mut i.state).diagnosing = outer;
-				r.map_err(|e| ::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::Diagnostics>::from_parse_error(e)))
+			return q("(|__wgl_i: &mut #input_ty| {
+				let __wgl_outer = ::core::mem::replace(&mut ::winnow_grammar::Ctx::cx_mut(&mut __wgl_i.state).diagnosing, <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING);
+				let __wgl_r = ::winnow::Parser::parse_next(&mut #rule_path, __wgl_i);
+				::winnow_grammar::Ctx::cx_mut(&mut __wgl_i.state).diagnosing = __wgl_outer;
+				__wgl_r.map_err(|__wgl_e| ::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::Diagnostics>::from_parse_error(__wgl_e)))
 			})", [("input_ty", input_ty), ("rule_path", path)])
 		}
 		let mut arg_exprs: Vec[Vec[Tok]] = []
 		for arg in args {
 			arg_exprs.push(self.generate_argument_expr(arg, is_lexical))
 		}
-		return q("(|i: &mut #input_ty| {
-			let outer = ::core::mem::replace(&mut ::winnow_grammar::Ctx::cx_mut(&mut i.state).diagnosing, <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING);
-			let r = #rule_path(i, #args);
-			::winnow_grammar::Ctx::cx_mut(&mut i.state).diagnosing = outer;
-			r.map_err(|e| ::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::Diagnostics>::from_parse_error(e)))
+		return q("(|__wgl_i: &mut #input_ty| {
+			let __wgl_outer = ::core::mem::replace(&mut ::winnow_grammar::Ctx::cx_mut(&mut __wgl_i.state).diagnosing, <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING);
+			let __wgl_r = #rule_path(__wgl_i, #args);
+			::winnow_grammar::Ctx::cx_mut(&mut __wgl_i.state).diagnosing = __wgl_outer;
+			__wgl_r.map_err(|__wgl_e| ::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow_grammar::Diagnostics>::from_parse_error(__wgl_e)))
 		})", [("input_ty", input_ty), ("rule_path", path), ("args", joined(arg_exprs, ","))])
 	}
 
@@ -2254,7 +2261,7 @@ impl Codegen {
 		if !is_lexical && !self.ws_empty {
 			// `WS` is a function and `preceded` wants a parser.
 			elem = q(
-				"::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)",
+				"::winnow::combinator::preceded(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i), #p)",
 				[("input_ty", input_ty), ("ws", ws), ("p", p)],
 			)
 		}
@@ -2331,7 +2338,7 @@ impl Codegen {
 		match pattern {
 			ModelPattern::SpanBinding(inner, _) => {
 				let p = self.generate_parser_expr(inner, is_lexical, false)
-				return q("#p.with_span().map(|(v, _)| v)", [("p", p)])
+				return q("#p.with_span().map(|(__wgl_v, _)| __wgl_v)", [("p", p)])
 			}
 			// `if(cond)` (ADR 26 D4): evaluated where the parser gets here.
 			ModelPattern::Guard(cond, message) => return self.guard_parser(cond, message)
@@ -2396,7 +2403,7 @@ impl Codegen {
 				let input_ty = self.input_ty()
 				let commit = ident(if self.generic_ctx { "commit" } else { "recorded_commit" })
 				return q(
-					"(|i: &mut #input_ty| ::winnow_grammar::rt::#commit(i))",
+					"(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::#commit(__wgl_i))",
 					[("input_ty", input_ty), ("commit", commit)],
 				)
 			}
@@ -2461,7 +2468,7 @@ impl Codegen {
 			null => f"`{rustc_display(c)}`"
 		}
 		return q("
-			(|i: &mut #input_ty| ::winnow_grammar::rt::guard(i, #cond, #what))
+			(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::guard(__wgl_i, #cond, #what))
 		", [("input_ty", input_ty), ("cond", c), ("what", str_lit(what))])
 	}
 
@@ -2575,7 +2582,7 @@ impl Codegen {
 		let p = self.generate_parser_expr(pattern, is_lexical, true)
 		if !is_lexical && !self.ws_empty {
 			return q(
-				"::winnow_grammar::rt::repeat_counting(0, ::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p))",
+				"::winnow_grammar::rt::repeat_counting(0, ::winnow::combinator::preceded(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i), #p))",
 				[("input_ty", input_ty), ("ws", ws), ("p", p)],
 			)
 		}
@@ -2673,10 +2680,10 @@ impl Codegen {
 			is_discarded,
 		)
 		return q("
-			(|i: &mut #input_ty| match #bounds {
-				::core::option::Option::Some((__lo, __hi)) => ::winnow::Parser::parse_next(&mut #rep, i),
+			(|__wgl_i: &mut #input_ty| match #bounds {
+				::core::option::Option::Some((__lo, __hi)) => ::winnow::Parser::parse_next(&mut #rep, __wgl_i),
 				::core::option::Option::None => ::core::result::Result::Err(
-					::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow::error::ParserError<_>>::from_input(i)),
+					::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow::error::ParserError<_>>::from_input(__wgl_i)),
 				),
 			})
 		", [("input_ty", input_ty), ("bounds", bounds), ("rep", rep)])
@@ -2694,7 +2701,7 @@ impl Codegen {
 		let may_be_empty = bool_lit(!always_consumes(f.pattern, self.consuming_rules))
 		if !is_lexical && !self.ws_empty {
 			p = q(
-				"::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #p)",
+				"::winnow::combinator::preceded(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i), #p)",
 				[("input_ty", input_ty.clone()), ("ws", ws.clone()), ("p", p)],
 			)
 		}
@@ -2719,7 +2726,7 @@ impl Codegen {
 						sq
 					} else {
 						q(
-							"::winnow::combinator::preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #q)",
+							"::winnow::combinator::preceded(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i), #q)",
 							[("input_ty", input_ty.clone()), ("ws", ws), ("q", sq)],
 						)
 					}
@@ -2746,13 +2753,13 @@ impl Codegen {
 						)
 					}
 					return q("
-						(|i: &mut #input_ty| match ::winnow_grammar::rt::bounds(#lo, #hi) {
+						(|__wgl_i: &mut #input_ty| match ::winnow_grammar::rt::bounds(#lo, #hi) {
 							::core::option::Option::Some((__lo, __hi)) => ::winnow::Parser::parse_next(
 								&mut #fold(__lo, #may_be_empty, __hi, #sep, #p, #init, #step),
-								i,
+								__wgl_i,
 							),
 							::core::option::Option::None => ::core::result::Result::Err(
-								::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow::error::ParserError<_>>::from_input(i)),
+								::winnow::error::ErrMode::Backtrack(<__WgEr as ::winnow::error::ParserError<_>>::from_input(__wgl_i)),
 							),
 						})
 					", [("input_ty", input_ty), ("lo", lo), ("hi", hi), ("fold", fold), ("may_be_empty", may_be_empty), ("sep", sep), ("p", p), ("init", init), ("step", step)])
@@ -2845,7 +2852,7 @@ impl Codegen {
 				in_cut = true
 				if i > 0 && !is_lexical && !self.ws_empty {
 					parsers.push(q(
-						"(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i))",
+						"(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i))",
 						[("input_ty", input_ty.clone()), ("ws", ws.clone())],
 					))
 				}
@@ -2859,12 +2866,12 @@ impl Codegen {
 			if i > 0 && !is_lexical && !self.ws_empty {
 				if in_cut {
 					parsers.push(q(
-						"(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia_cut(#ws, i))",
+						"(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia_cut(#ws, __wgl_i))",
 						[("input_ty", input_ty.clone()), ("ws", ws.clone())],
 					))
 				} else {
 					parsers.push(q(
-						"(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i))",
+						"(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i))",
 						[("input_ty", input_ty.clone()), ("ws", ws.clone())],
 					))
 				}
@@ -2931,7 +2938,7 @@ impl Codegen {
 		let mut close_t = close_p.clone()
 		if !is_lexical && !self.ws_empty {
 			close_t = q(
-				"preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #close_p)",
+				"preceded(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i), #close_p)",
 				[("input_ty", input_ty.clone()), ("ws", ws.clone()), ("close_p", close_p)],
 			)
 		}
@@ -2947,7 +2954,7 @@ impl Codegen {
 		// Infix logic: Open, WS, Inner, WS, Close
 		// This is: delimited(open, preceded(WS, inner), preceded(WS, close))
 		return q("
-			delimited(#open_p, preceded(|i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, i), #inner_parser), #close)
+			delimited(#open_p, preceded(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::skip_trivia(#ws, __wgl_i), #inner_parser), #close)
 		", [("open_p", open_p), ("input_ty", input_ty), ("ws", ws), ("inner_parser", inner_parser), ("close", close_t)])
 	}
 }

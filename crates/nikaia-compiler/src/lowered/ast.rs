@@ -235,8 +235,12 @@ pub(crate) fn field_key(literal: &Expr, fields: &[FieldInit], init: &FieldInit) 
         if field.name == init.name { break; }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
-    node_key(literal).wrapping_mul(65536).wrapping_add(at).wrapping_neg().wrapping_sub(1)
+    field_place_key(literal, at)
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn field_place_key(literal: &Expr, at: i64) -> i64 { node_key(literal).wrapping_mul(65536).wrapping_add(at).wrapping_neg().wrapping_sub(1) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -738,6 +742,7 @@ impl nikaia_std::block::DeepSize for Repeat {
 pub struct FoldSpec {
     pub parallel: bool,
     pub rule: winnow_grammar::Symbol,
+    pub generics: Vec<Type>,
     pub args: Vec<Expr>,
     pub options: Vec<ConfigArg>,
     pub init: Expr,
@@ -748,7 +753,7 @@ pub struct FoldSpec {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for FoldSpec {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.init) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.merge) + nikaia_std::__nikaia_deep_size!(self.config)
+        nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.init) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.merge) + nikaia_std::__nikaia_deep_size!(self.config)
     }
 }
 

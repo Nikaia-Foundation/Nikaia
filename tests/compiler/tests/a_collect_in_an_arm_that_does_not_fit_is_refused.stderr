@@ -1,0 +1,58 @@
+error[NK1104]: You're returning `Vec[i64]`, but the function is declared to return `collections::HashSet[String]`.
+  --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:8:18
+   |
+ 8 | 	return if ask { xs.iter().map(fn(x) { x + 1 }).collect() } else { collections::HashSet() }
+   |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: Make it a `collections::HashSet[String]`, or change the declaration to `Vec[i64]`.
+error[NK1104]: This function returns `Vec[i64]`, but it's declared to return `collections::HashSet[String]?`.
+   --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:12:11
+    |
+ 12 | 	if ask { xs.iter().map(fn(x) { x + 1 }).collect() } else { null }
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `collections::HashSet[String]?`, or change the declaration to `Vec[i64]`.
+error[NK1104]: You're returning `Vec[i64]`, but the function is declared to return `collections::HashSet[String]`.
+   --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:17:3
+    |
+ 17 | 		xs.iter().map(fn(x) { x + 1 }).collect()
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `collections::HashSet[String]`, or change the declaration to `Vec[i64]`.
+error[NK1104]: You're returning `Vec[i64]`, but the function is declared to return `collections::HashSet[String]`.
+   --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:19:3
+    |
+ 19 | 		xs.iter().map(fn(x) { x + 2 }).collect()
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `collections::HashSet[String]`, or change the declaration to `Vec[i64]`.
+error[NK1103]: This value is `Vec[i64]`, but the `let` declares `collections::HashSet[String]`.
+   --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:29:11
+    |
+ 29 | 		else => xs.iter().map(fn(x) { x + 1 }).collect(),
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `collections::HashSet[String]`, or change the declaration to `Vec[i64]`.
+error[NK1106]: `Bag.seen` holds `collections::HashSet[String]`, but you're giving it `Vec[i64]`.
+   --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:32:27
+    |
+ 32 | 		seen: if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else {
+    |                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `collections::HashSet[String]`, or change the declaration to `Vec[i64]`.
+error[NK1105]: You're assigning `Vec[i64]` to something that holds `collections::HashSet[String]`.
+   --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:36:31
+    |
+ 36 | 	bag.seen = if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else {
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `collections::HashSet[String]`, or change the declaration to `Vec[i64]`.
+error[NK1102]: `taken` expects `seen` to be `collections::HashSet[i64]`, but you're passing `Vec[i64]`.
+   --> tests/a_collect_in_an_arm_that_does_not_fit_is_refused.nika:40:37
+    |
+ 40 | 	println(f"{taken(if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else { collections::HashSet() })}")
+    |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's declared as `taken(seen: collections::HashSet[i64]) -> i64`.
+    = help: Make it a `collections::HashSet[i64]`, or change the declaration to `Vec[i64]`.
+8 type errors

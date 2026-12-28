@@ -1,0 +1,21 @@
+/// **A shift's count keeps its own type at the end of a lambda**: the number
+/// beside `at` is an `i64` as `at` is, whatever type the lambda gives, and the
+/// literal that is shifted is of the lambda's type.
+fn main() throws {
+	let text = "ab"
+	let head = text.bytes().enumerate().fold(
+		0,
+		fn(head: u64, (at, byte)) { head | ((byte as u64) << (at * 8)) },
+	)
+	println(head)
+
+	let shares: Vec[i64] = [1, 2, 3]
+	let places: u64 = shares.iter().fold(0, fn(all: u64, share) { all | (1 << (share * 12)) })
+	println(places)
+
+	let back = text.bytes().enumerate().fold(
+		0,
+		fn(all: u64, (at, byte)) { all + (((byte as u64) * 65536) >> (at * 8)) },
+	)
+	println(back)
+}
