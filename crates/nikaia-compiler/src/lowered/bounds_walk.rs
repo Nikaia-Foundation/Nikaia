@@ -1976,7 +1976,8 @@ pub(crate) fn bounding_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     let held = walk.answers.get(&key);
     let value = nikaia_std::index::or(held, || -1);
     let number = value / 4;
-    if held.is_some() && number >= 0 && number < walk.asked.len() as i64 {
+    let unasked = check && value % 4 == 3;
+    if held.is_some() && !unasked && number >= 0 && number < walk.asked.len() as i64 {
         logic::sv_count("walk.answers");
         if value % 4 == 0 && check {
             walk.answers.insert(key.copy_owned(), unsafe { nikaia_std::proven::add::<i64>(1, nikaia_std::proven::mul::<i64>(4, number)) });
@@ -1997,10 +1998,11 @@ pub(crate) fn bounding_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
     let alike = walk.answers.get(&walk.asked_shape);
     if alike.is_some() {
         let value = nikaia_std::index::or(alike, || 0);
-        if value % 4 > 0 || !check {
+        let state = value % 4;
+        if !check || state == 1 || state == 2 {
             logic::sv_count("walk.shape");
             key.push(goal);
-            walk.answers.insert(key, value);
+            walk.answers.insert(key, if state == 0 { value + 3 } else { value });
             return value / 4;
         }
     }
@@ -2008,8 +2010,8 @@ pub(crate) fn bounding_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
         logic::sv_count("walk.refuted");
         let number = bounding_record(walk, &key, goal, false, false);
         key.push(goal);
-        walk.answers.insert(key, unsafe { nikaia_std::proven::mul::<i64>(4, number) });
-        walk.answers.insert(walk.asked_shape.copy_owned(), unsafe { nikaia_std::proven::mul::<i64>(4, number) });
+        walk.answers.insert(key, unsafe { nikaia_std::proven::add::<i64>(3, nikaia_std::proven::mul::<i64>(4, number)) });
+        walk.answers.insert(walk.asked_shape.copy_owned(), unsafe { nikaia_std::proven::add::<i64>(3, nikaia_std::proven::mul::<i64>(4, number)) });
         return number;
     }
     walk.asks += 1;

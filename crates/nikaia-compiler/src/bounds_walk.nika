@@ -822,9 +822,11 @@ struct BoundsWalk {
 	/// body, through every walk past a loop (ADR-prover-loops-v1 D10), so neither
 	/// `bounding_mark` nor `bounding_back` keeps or puts it back. The
 	/// answer is 2 where proved (and kept), 1 where not proved but kept
-	/// (`check`), 0 where neither: a question goes into `kept` once. The
-	/// value is that state plus four times the question's number in
-	/// `asked` (`bounding_held`), which the answer is read from.
+	/// (`check`), 0 where neither, 3 where neither and the book was never
+	/// asked, the values already refuting it (#5964): a question goes into
+	/// `kept` once, and one kept is one the book was asked. The value is that
+	/// state plus four times the question's number in `asked`
+	/// (`bounding_held`), which the answer is read from.
 	answers: collections::HashMap[Vec[i64], i64],
 	/// The ways between names of the two points questions were asked at
 	/// last (`bounding_near_keep`, #3399).
@@ -3724,8 +3726,11 @@ fn bounding_put(
 	let value = held ?? -1
 	let number = value / 4
 	// Every answer holds the number of an ask in the record
-	// (`bounding_record`); one that does not is asked anew.
-	if held != null && number >= 0 && number < walk.asked.len() {
+	// (`bounding_record`); one that does not is asked anew, and so is one
+	// answered unasked that is a check now (#5964): the book is asked for
+	// what is kept, or the walk's trace would lack it.
+	let unasked = check && value % 4 == 3
+	if held != null && !unasked && number >= 0 && number < walk.asked.len() {
 		logic::sv_count("walk.answers")
 		if value % 4 == 0 && check {
 			walk.answers.insert(key.clone(), 1 + 4 * number)
@@ -3753,10 +3758,11 @@ fn bounding_put(
 	let alike = walk.answers.get(walk.asked_shape)
 	if alike != null {
 		let value = alike ?? 0
-		if value % 4 > 0 || !check {
+		let state = value % 4
+		if !check || state == 1 || state == 2 {
 			logic::sv_count("walk.shape")
 			key.push(goal)
-			walk.answers.insert(key, value)
+			walk.answers.insert(key, if state == 0 { value + 3 } else { value })
 			return value / 4
 		}
 	}
@@ -3767,8 +3773,8 @@ fn bounding_put(
 		logic::sv_count("walk.refuted")
 		let number = bounding_record(walk, key, goal, false, false)
 		key.push(goal)
-		walk.answers.insert(key, 4 * number)
-		walk.answers.insert(walk.asked_shape.clone(), 4 * number)
+		walk.answers.insert(key, 3 + 4 * number)
+		walk.answers.insert(walk.asked_shape.clone(), 3 + 4 * number)
 		return number
 	}
 	walk.asks += 1
