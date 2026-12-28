@@ -11,6 +11,15 @@
 // The walk is passed as `mut walk`, the output as `mut out`; the flow is the
 // pair `EmitFlow` (by value) and `EmitScope` (by reference).
 
+/// **The value out of a slot a crossing empties** (#807), the walk `what`
+/// names: a host method that Nikaia calls and that crosses again finds it
+/// empty. That is a defect of the host method, so it stops naming the place of
+/// the second crossing, `at`, and the rule it broke.
+pub fn emit_host_out_of[T](slot: T?, what: String, at: fn() -> String sync) -> T sync {
+	return slot
+		?? panic(f"{what} is already out on a crossing: {at()} crosses into Nikaia from a host method that Nikaia called. The method must hand the value back (`hosted`) or take it as a parameter; if the sources and the binary disagree on a host signature, rebuild with `cargo build` after `lower-std` (#807)")
+}
+
 /// What the core asks of the Rust side. Every method may refuse.
 pub trait EmitHost {
 	/// Whether a constant sum takes the first type that holds it (ADR-285 D22):
@@ -161,4 +170,23 @@ impl EmitState {
 		let read = flow with { in_a_place: false }
 		self.emit_core_bare_range(world, walk, out, host, node, depth, read, scope)
 	}
+}
+
+test "a full slot gives its value" {
+	let slot: i64? = 3
+	let got = emit_host_out_of(slot, "the walk", fn() { "host.rs:1" })
+	assert(got == 3)
+}
+
+test "a nested crossing names itself" {
+	let task = async(detached) fn {
+		let slot: i64? = null
+		emit_host_out_of(slot, "the walk", fn() { "host.rs:1" })
+	}
+	let mut said = ""
+	task.join() catch {
+		said = f"{error}"
+		0
+	}
+	assert(said.contains("the walk is already out on a crossing: host.rs:1 crosses into Nikaia"))
 }

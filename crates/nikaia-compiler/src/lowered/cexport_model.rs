@@ -840,3 +840,25 @@ pub(crate) fn cx_errno(target: &str, name: &str) -> i64 {
     if wasi { 25 } else { 84 }
 }
 
+pub(crate) fn cx_test_numbers(error: &'static str, target: &'static str) -> Vec<i64> { cx_std_codes(error, target).iter().map(|code| { code.number }).collect::<Vec<_>>() }
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let x86 = cx_test_numbers("io::IoError", "x86_64-linux");
+    let arm = cx_test_numbers("io::IoError", "aarch64-linux");
+    let wasm = cx_test_numbers("io::IoError", "wasm32-unknown");
+    match (&(vec![2, 13, 84, 1000, 1001]), ) { (__nikaia_right, ) => if !(x86 == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(x86 == [2, 13, 84, 1000, 1001])", None, &[("x86", (&&nikaia_std::abort::Operand(&(x86))).shown()), ("[2, 13, 84, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(vec![2, 13, 84, 1000, 1001]), ) { (__nikaia_right, ) => if !(arm == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(arm == [2, 13, 84, 1000, 1001])", None, &[("arm", (&&nikaia_std::abort::Operand(&(arm))).shown()), ("[2, 13, 84, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(vec![44, 2, 25, 1000, 1001]), ) { (__nikaia_right, ) => if !(wasm == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(wasm == [44, 2, 25, 1000, 1001])", None, &[("wasm", (&&nikaia_std::abort::Operand(&(wasm))).shown()), ("[44, 2, 25, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    let crashed = cx_test_numbers("task::Crashed", "x86_64-linux");
+    match (&(vec![1100]), ) { (__nikaia_right, ) => if !(crashed == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(crashed == [1100])", None, &[("crashed", (&&nikaia_std::abort::Operand(&(crashed))).shown()), ("[1100]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(cx_std_codes("ConfigError", "x86_64-linux").is_empty()) { nikaia_std::abort::assertion_failed("assert(cx_std_codes(\"ConfigError\", \"x86_64-linux\").is_empty())", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn cexport_model_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("cexport_model::std_codes_are_the_target_s_errno_or_fixed", __nikaia_test_0),
+    ]
+}

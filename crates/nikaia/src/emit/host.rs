@@ -19,7 +19,7 @@
 //! same `Refused` the Rust side raises, with its position.
 
 use anyhow::Result;
-use nikaia_compiler::emit_host::EmitHost;
+use nikaia_compiler::emit_host::{EmitHost, emit_host_out_of};
 use nikaia_compiler::emit_kinds::EmitRefused;
 use nikaia_compiler::emit_seeds::EmitSeedsShape;
 use nikaia_compiler::emit_state::EmitWalk;
@@ -36,8 +36,9 @@ impl Emitter<'_> {
     /// the time, and comes back.
     #[track_caller]
     pub(super) fn nikaia<R>(&self, f: impl FnOnce(&mut EmitWalk) -> R) -> R {
+        let at = std::panic::Location::caller();
         let slot = self.w.borrow_mut().take();
-        let mut walk = crate::baton::out_of(slot, "the walk");
+        let mut walk = emit_host_out_of(slot, "the walk", &mut || at.to_text());
         let result = f(&mut walk);
         *self.w.borrow_mut() = Some(walk);
         result

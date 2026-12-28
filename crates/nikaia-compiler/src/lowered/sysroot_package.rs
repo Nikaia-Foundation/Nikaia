@@ -389,11 +389,23 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut table: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    table.insert(String::from("panic"), String::from("unwind"));
+    table.insert(String::from("opt-level"), String::from("3"));
+    match (&(sysroot_package_render(&table)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "opt-level=3\npanic=unwind\n") { nikaia_std::abort::assertion_failed("assert(sysroot_package_render(table) == \"opt-level=3\\npanic=unwind\\n\")", None, &[("sysroot_package_render(table)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let unwinding = sysroot_package_render(&table);
+    table.insert(String::from("panic"), String::from("abort"));
+    match (&(sysroot_package_render(&table)), ) { (__nikaia_left, ) => if !((*__nikaia_left) != unwinding) { nikaia_std::abort::assertion_failed("assert(sysroot_package_render(table) != unwinding)", None, &[("sysroot_package_render(table)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("unwinding", (&&nikaia_std::abort::Operand(&(unwinding))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sysroot_package_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sysroot_package::an_empty_package_is_a_failure_in_the_result_not_a_stop", __nikaia_test_0),
         ("sysroot_package::a_dependency_lowered_elsewhere_is_its_crate_under_its_name_with_no_files", __nikaia_test_1),
+        ("sysroot_package::the_panic_strategy_is_part_of_the_codegen_dimension", __nikaia_test_2),
     ]
 }

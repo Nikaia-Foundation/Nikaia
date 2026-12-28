@@ -75,3 +75,52 @@ pub(crate) fn the_boundary(on_the_line: Option<&str>, source: &str, boundaries: 
     -1
 }
 
+pub(crate) fn boundaries_test_error(message: String) -> Reported { Reported { level: String::from("error"), message, label: None, notes: vec![] } }
+
+pub(crate) fn boundaries_test_of(word: String, described: bool, moved: Vec<String>) -> Boundary { Boundary { word, described, moved } }
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let source: String = String::from("let n = util::count()\nlet m = fremd::drei()\n");
+    let known = vec![boundaries_test_of(String::from("util"), false, vec![]), boundaries_test_of(String::from("fremd"), true, vec![])];
+    let future = boundaries_test_error(String::from("`i64` is not a future"));
+    let on_util = nikaia_std::index::or(restated(&future, Some("util::count()"), &source, &known), || future.into());
+    if !(on_util.message == "The ledger of `util` doesn't match its sources.") { nikaia_std::abort::assertion_failed("assert(on_util.message == \"The ledger of `util` doesn't match its sources.\")", None, &[("on_util.message", (&&nikaia_std::abort::Operand(&(on_util.message))).shown()), ]) };
+    if !(nikaia_std::block::Text::from(on_util.notes.join("\n")).contains("The Rust compiler said: `i64` is not a future")) { nikaia_std::abort::assertion_failed("assert(on_util.notes.join(\"\\n\").contains(\"The Rust compiler said: `i64` is not a future\"))", None, &[]) };
+    let tried = boundaries_test_error(String::from("the `?` operator can only be applied to values that implement `Try`"));
+    let on_fremd = nikaia_std::index::or(restated(&tried, Some("fremd::drei()"), &source, &known), || tried.into());
+    if !(on_fremd.message == "The description of `fremd` doesn't match the crate.") { nikaia_std::abort::assertion_failed("assert(on_fremd.message == \"The description of `fremd` doesn't match the crate.\")", None, &[("on_fremd.message", (&&nikaia_std::abort::Operand(&(on_fremd.message))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let source: String = String::from("let n = util::count()\nlet m = fremd::drei()\nlet k = n + m\n");
+    let known = vec![boundaries_test_of(String::from("util"), false, vec![]), boundaries_test_of(String::from("fremd"), true, vec![String::from("src/lib.rs")])];
+    let added = boundaries_test_error(nikaia_std::block::Text::from("cannot add `{integer}` to `Result<i64, String>`"));
+    let off = nikaia_std::index::or(restated(&added, Some("n + m"), &source, &known), || added.into());
+    if !(off.message == "The description of `fremd` doesn't match the crate.") { nikaia_std::abort::assertion_failed("assert(off.message == \"The description of `fremd` doesn't match the crate.\")", None, &[("off.message", (&&nikaia_std::abort::Operand(&(off.message))).shown()), ]) };
+    if !(nikaia_std::list::contains(&off.notes, &"`fremd`'s src/lib.rs changed since it was described.")) { nikaia_std::abort::assertion_failed("assert(off.notes.contains(\"`fremd`'s src/lib.rs changed since it was described.\"))", None, &[]) };
+    let only = vec![boundaries_test_of(String::from("util"), false, vec![])];
+    let future = boundaries_test_error(String::from("`i64` is not a future"));
+    let alone = nikaia_std::index::or(restated(&future, Some("n"), "let n = util::count()\nlet k = n\n", &only), || future.into());
+    if !(alone.message == "The ledger of `util` doesn't match its sources.") { nikaia_std::abort::assertion_failed("assert(alone.message == \"The ledger of `util` doesn't match its sources.\")", None, &[("alone.message", (&&nikaia_std::abort::Operand(&(alone.message))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let known = vec![boundaries_test_of(String::from("fremd"), true, vec![])];
+    let other = restated(&boundaries_test_error(String::from("mismatched types")), Some("fremd"), "fremd::x()", &known);
+    if !(other.is_none()) { nikaia_std::abort::assertion_failed("assert(other == null)", None, &[("other", (&&nikaia_std::abort::Operand(&(other))).shown()), ]) };
+    let unnamed = restated(&boundaries_test_error(String::from("`i64` is not a future")), Some("let n"), "let n = 1", &known);
+    if !(unnamed.is_none()) { nikaia_std::abort::assertion_failed("assert(unnamed == null)", None, &[("unnamed", (&&nikaia_std::abort::Operand(&(unnamed))).shown()), ]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn boundaries_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("boundaries::the_line_names_its_boundary", __nikaia_test_0),
+        ("boundaries::off_the_line_the_moved_or_the_only_boundary", __nikaia_test_1),
+        ("boundaries::nothing_else_is_renamed", __nikaia_test_2),
+    ]
+}

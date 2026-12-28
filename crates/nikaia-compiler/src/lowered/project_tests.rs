@@ -1945,3 +1945,19 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
 
 pub fn project_tests_wanted(name: &str, filters: &[String]) -> bool { filters.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match filters.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |text| { name.contains(::core::convert::AsRef::<str>::as_ref(text)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    if !(is_refusal("error[NK1103]: mismatched\n")) { nikaia_std::abort::assertion_failed("assert(is_refusal(\"error[NK1103]: mismatched\\n\"))", None, &[]) };
+    if !(is_refusal("error: expected `)`\n")) { nikaia_std::abort::assertion_failed("assert(is_refusal(\"error: expected `)`\\n\"))", None, &[]) };
+    if !(!is_refusal("error[E0308]: mismatched\nerror: could not compile `p`\n")) { nikaia_std::abort::assertion_failed("assert(!is_refusal(\"error[E0308]: mismatched\\nerror: could not compile `p`\\n\"))", None, &[]) };
+    if !(!is_refusal("error[NK1103]: x\nerror: could not compile `p`\n")) { nikaia_std::abort::assertion_failed("assert(!is_refusal(\"error[NK1103]: x\\nerror: could not compile `p`\\n\"))", None, &[]) };
+    if !(!is_refusal("warning: unused\n")) { nikaia_std::abort::assertion_failed("assert(!is_refusal(\"warning: unused\\n\"))", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn project_tests_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("project_tests::a_rustc_failure_is_no_refusal", __nikaia_test_0),
+    ]
+}

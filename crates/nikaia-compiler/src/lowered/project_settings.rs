@@ -228,9 +228,7 @@ pub fn panic_strategy(target: &Target) -> String {
     }
 }
 
-pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -> Option<String> { encoded_with(encoded, plain, vec![String::from("-C"), format!("target-cpu={}", cpu)]) }
-
-pub fn encoded_with(encoded: Option<&str>, plain: Option<&str>, extra: Vec<String>) -> Option<String> {
+pub(crate) fn encoded_with(encoded: Option<&str>, plain: Option<&str>, extra: Vec<String>) -> Option<String> {
     let mut flags: Vec<String> = match match encoded {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
@@ -586,3 +584,46 @@ pub async fn project_settings_trace<H: ProjectSettingsHost>(trace_var: &str, cra
     };
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let v3: Vec<String> = vec![String::from("-C"), String::from("target-cpu=x86-64-v3")];
+    match (&(encoded_with(None, None, v3.copy_owned())), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(encoded_with(null, null, v3.clone()) == null)", None, &[("encoded_with(null, null, v3.clone())", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let plain = nikaia_std::index::or(encoded_with(None, Some(" -C  overflow-checks=off "), v3.copy_owned()), || "".into());
+    if !(plain == "-C\u{1f}overflow-checks=off\u{1f}-C\u{1f}target-cpu=x86-64-v3") { nikaia_std::abort::assertion_failed("assert(plain == \"-C\\u{1f}overflow-checks=off\\u{1f}-C\\u{1f}target-cpu=x86-64-v3\")", None, &[("plain", (&&nikaia_std::abort::Operand(&(plain))).shown()), ]) };
+    let both = nikaia_std::index::or(encoded_with(Some("-C\u{1f}target-cpu=x86-64"), Some("-g"), v3), || "".into());
+    if !(both == "-C\u{1f}target-cpu=x86-64\u{1f}-C\u{1f}target-cpu=x86-64-v3") { nikaia_std::abort::assertion_failed("assert(both == \"-C\\u{1f}target-cpu=x86-64\\u{1f}-C\\u{1f}target-cpu=x86-64-v3\")", None, &[("both", (&&nikaia_std::abort::Operand(&(both))).shown()), ]) };
+    let empty = nikaia_std::index::or(encoded_with(Some(""), None, vec![String::from("-C"), String::from("target-cpu=znver4")]), || "".into());
+    if !(empty == "-C\u{1f}target-cpu=znver4") { nikaia_std::abort::assertion_failed("assert(empty == \"-C\\u{1f}target-cpu=znver4\")", None, &[("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(panic_strategy(&Target::X86_64Linux)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unwind") { nikaia_std::abort::assertion_failed("assert(panic_strategy(Target::X86_64Linux) == \"unwind\")", None, &[("panic_strategy(Target::X86_64Linux)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(panic_strategy(&Target::Aarch64Linux)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "unwind") { nikaia_std::abort::assertion_failed("assert(panic_strategy(Target::Aarch64Linux) == \"unwind\")", None, &[("panic_strategy(Target::Aarch64Linux)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(panic_strategy(&Target::Wasm32Unknown)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "abort") { nikaia_std::abort::assertion_failed("assert(panic_strategy(Target::Wasm32Unknown) == \"abort\")", None, &[("panic_strategy(Target::Wasm32Unknown)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn project_settings_test_of(written: Option<&str>, flag: Option<&str>) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
+    Ok(project_settings_resolve(&mut |key, default| { if key == "target" { nikaia_std::block::Text::from(nikaia_std::index::or(written, || std::convert::AsRef::<str>::as_ref(default)).to_string()) } else { nikaia_std::block::Text::from(default.to_string()) } }, None, flag, "x86_64-linux")?)
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let read = project_settings_test_of(Some("wasm32-unknown"), None)?;
+    if !(read.target == "wasm32-unknown") { nikaia_std::abort::assertion_failed("assert(read.target == \"wasm32-unknown\")", None, &[("read.target", (&&nikaia_std::abort::Operand(&(read.target))).shown()), ]) };
+    if !(read.reentrancy_check == "yes") { nikaia_std::abort::assertion_failed("assert(read.reentrancy_check == \"yes\")", None, &[("read.reentrancy_check", (&&nikaia_std::abort::Operand(&(read.reentrancy_check))).shown()), ]) };
+    let flagged = project_settings_test_of(Some("wasm32-unknown"), Some("aarch64-linux"))?;
+    if !(flagged.target == "aarch64-linux") { nikaia_std::abort::assertion_failed("assert(flagged.target == \"aarch64-linux\")", None, &[("flagged.target", (&&nikaia_std::abort::Operand(&(flagged.target))).shown()), ]) };
+    let fallen = project_settings_test_of(None, None)?;
+    if !(fallen.target == "x86_64-linux") { nikaia_std::abort::assertion_failed("assert(fallen.target == \"x86_64-linux\")", None, &[("fallen.target", (&&nikaia_std::abort::Operand(&(fallen.target))).shown()), ]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn project_settings_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("project_settings::the_cpu_comes_after_the_user_s_rustflags", __nikaia_test_0),
+        ("project_settings::the_machine_decides_the_panic_strategy", __nikaia_test_1),
+        ("project_settings::a_flag_beats_the_manifest_and_the_manifest_beats_the_default", __nikaia_test_2),
+    ]
+}

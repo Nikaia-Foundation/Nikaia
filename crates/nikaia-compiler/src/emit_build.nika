@@ -617,3 +617,28 @@ impl OverflowChecks {
 		}
 	}
 }
+
+/// The name of the target `name` parses to, or what refuses it.
+fn emit_build_test_parsed(name: String) -> String {
+	let target = Target::parse(name) catch { return f"{error}" }
+	return target.name()
+}
+
+/// Every triple Rust knows is a target (ADR-037 D9); a short name and its
+/// triple are one target; a bare-metal one is refused with what is missing.
+test "every rust triple is a target" {
+	let android = Target::parse("aarch64-android")
+	let triple = Target::parse("aarch64-linux-android")
+	assert(android == triple)
+	assert(android.triple() == "aarch64-linux-android")
+	assert(android.has_threads())
+	assert(android.unbuildable(false) == null)
+	let host = Target::parse("x86_64-unknown-linux-gnu")
+	assert(host == Target::X86_64Linux)
+	let board = Target::parse("thumbv7em-none-eabihf")
+	assert(board.is_bare_metal())
+	assert(!board.has_threads())
+	assert(board.unbuildable(false) != null)
+	let said = emit_build_test_parsed("z80-spectrum")
+	assert(said.contains("no target called `z80-spectrum`"))
+}

@@ -1168,3 +1168,21 @@ fn cx_errno(target: String, name: String) -> i64 {
 	}
 	return if wasi { 25 } else { 84 }
 }
+
+fn cx_test_numbers(error: String, target: String) -> Vec[i64] {
+	return cx_std_codes(error, target).iter().map(fn(code) { code.number }).collect()
+}
+
+/// **An `errno` is the target's** (ADR-284 D33): Linux's on both Linux
+/// targets, WASI's under WebAssembly; the rest of `std`'s numbers are fixed.
+test "std codes are the target's errno or fixed" {
+	let x86 = cx_test_numbers("io::IoError", "x86_64-linux")
+	let arm = cx_test_numbers("io::IoError", "aarch64-linux")
+	let wasm = cx_test_numbers("io::IoError", "wasm32-unknown")
+	assert(x86 == [2, 13, 84, 1000, 1001])
+	assert(arm == [2, 13, 84, 1000, 1001])
+	assert(wasm == [44, 2, 25, 1000, 1001])
+	let crashed = cx_test_numbers("task::Crashed", "x86_64-linux")
+	assert(crashed == [1100])
+	assert(cx_std_codes("ConfigError", "x86_64-linux").is_empty())
+}

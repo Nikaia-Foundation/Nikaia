@@ -938,10 +938,18 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let said: String = String::from("Available CPUs for this target:\n    native                  - Select the CPU of the current host (currently znver4).\n    x86-64                  - This is the default target CPU.\ndebug_assertions\ntarget_feature=\"avx2\"\ntarget_feature=\"bmi2\"\n");
+    let key = sysroot_native_cpu(&said);
+    if !(key == "native=znver4;target_feature=\"avx2\",target_feature=\"bmi2\"") { nikaia_std::abort::assertion_failed("assert(key == \"native=znver4;target_feature=\\\"avx2\\\",target_feature=\\\"bmi2\\\"\")", None, &[("key", (&&nikaia_std::abort::Operand(&(key))).shown()), ]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sysroot_cache_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sysroot_cache::a_kept_ledger_reads_back_as_it_was_written", __nikaia_test_0),
+        ("sysroot_cache::native_is_keyed_by_the_cpu_found", __nikaia_test_1),
     ]
 }

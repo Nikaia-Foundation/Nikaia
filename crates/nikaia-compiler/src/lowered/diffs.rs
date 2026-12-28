@@ -98,3 +98,34 @@ pub(crate) fn same_lines(a: &[String], b: &[String]) -> bool {
     true
 }
 
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let committed: String = String::from("version = 1\n\n[fn.\"a\"]\nsync = true\n\n[fn.\"b\"]\n");
+    let built: String = String::from("version = 1\n\n[fn.\"a\"]\nsync = true\n\n[fn.\"b\"]\nsync = \"inferred\"\n");
+    match (&(changed_lines(&built, &committed)), &(vec!["  [fn.\"b\"]", "      sync = \"inferred\""]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, committed) == [\"  [fn.\\\"b\\\"]\", \"      sync = \\\"inferred\\\"\"])", None, &[("changed_lines(built, committed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"  [fn.\\\"b\\\"]\", \"      sync = \\\"inferred\\\"\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let named = vec!["  [fn.\"a\"]", "      sync = \"inferred\"", "      throws = true"];
+    let built: String = String::from("version = 1\n\n[fn.\"a\"]\nsync = \"inferred\"\nthrows = true\n"); #[allow(clippy::redundant_locals)] let named = named;
+    match (&(changed_lines(&built, "version = 1\n\n[fn.\"a\"]\n")), ) { (__nikaia_left, ) => if !((match (&((*__nikaia_left)), &(named)) { (__left, __right) => __left.len() == __right.len() && __left.iter().zip(__right.iter()).all(|(__x0, __y0)| ::core::convert::AsRef::<str>::as_ref(__x0) == ::core::convert::AsRef::<str>::as_ref(__y0)) })) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, \"version = 1\\n\\n[fn.\\\"a\\\"]\\n\") == named)", None, &[("changed_lines(built, \"version = 1\\n\\n[fn.\\\"a\\\"]\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("named", (&&nikaia_std::abort::Operand(&(named))).shown()), ]) } };
+    match (&(changed_lines(&built, "version = 1\n")), ) { (__nikaia_left, ) => if !((match (&((*__nikaia_left)), &(named)) { (__left, __right) => __left.len() == __right.len() && __left.iter().zip(__right.iter()).all(|(__x0, __y0)| ::core::convert::AsRef::<str>::as_ref(__x0) == ::core::convert::AsRef::<str>::as_ref(__y0)) })) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, \"version = 1\\n\") == named)", None, &[("changed_lines(built, \"version = 1\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("named", (&&nikaia_std::abort::Operand(&(named))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let committed: String = String::from("version = 1\ninference = \"stage0-signatures\"\n");
+    let built: String = String::from("version = 1\ninference = \"stage0-signatures+sync-bodies\"\n");
+    match (&(changed_lines(&built, &committed)), &(vec!["  inference = \"stage0-signatures+sync-bodies\""]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(changed_lines(built, committed) == [\"  inference = \\\"stage0-signatures+sync-bodies\\\"\"])", None, &[("changed_lines(built, committed)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[\"  inference = \\\"stage0-signatures+sync-bodies\\\"\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn diffs_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("diffs::a_locked_diff_says_whose_contract_moved", __nikaia_test_0),
+        ("diffs::an_entry_is_named_once_for_all_of_its_changes", __nikaia_test_1),
+        ("diffs::a_changed_header_is_reported_without_an_entry", __nikaia_test_2),
+    ]
+}

@@ -435,7 +435,7 @@ removes that), #807 (re-entrant crossing panics in `lower-std`).
 #807 not reproduced: on 64661b76 plus 2018cf10's `.nika` and Rust, the old binary
 lowers all 218 files without a panic; the nested crossing the builder met came from
 a binary and sources that disagreed on a host signature. Both batons (`Emitter::nikaia`,
-`Checker::nikaia`) now take through `baton::out_of`, whose panic names the place of
+`Checker::nikaia`) now take through `emit_host_out_of` (`emit_host.nika`, since #5299), whose panic names the place of
 the second crossing and the rule (a host method Nikaia calls hands the walk back with
 `hosted`, or takes it as a parameter) and says to rebuild after `lower-std`. Still
 a panic, not a refusal: `nikaia` returns the closure's `R`, 24 callers.

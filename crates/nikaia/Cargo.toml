@@ -14,7 +14,8 @@ default = []
 trace = ["winnow-grammar/trace", "nikaia-compiler/trace"]
 
 # No test harness of the library: it would compile the whole crate a second
-# time, a quarter of the tests' build. Its tests are `tests/it/units/`.
+# time, a quarter of the tests' build. A test is a program
+# in `tests/compiler/tests/` or a `test` block beside the Nikaia it tests.
 [lib]
 test = false
 

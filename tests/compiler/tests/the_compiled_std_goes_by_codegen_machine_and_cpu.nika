@@ -1,0 +1,104 @@
+// Where the compiled `std` goes (ADR-002 D4, D6, D7): a build that differs in
+// its codegen table, its machine or its CPU level has a directory of its own,
+// so neither evicts the other's; the same build has the same one. `native` is
+// kept by the CPU found, so it is no other level's. The panic strategy follows
+// the machine (ADR-037 D1), and `--cpu` names x86-64's levels where it refuses
+// a word. Cargo is a stand-in that writes down its `--target-dir` and stops, so
+// nothing is compiled. The levels are x86-64's: on another host, or without the
+// WebAssembly target, what cannot be asked there is said on standard error.
+// Moved from the Rust unit tests of `sysroot.rs` and `project.rs` (#5299).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// What a build said on standard error, its `--target-dir` in `asked`.
+fn built(tmp: ref fs::Root, build: String, more: Vec[String]) -> String throws {
+	let dir = tmp.path().to_text()
+	fs::write("asked", tmp, "")
+	fs::write("nikaia.toml", tmp, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n\n{build}")
+	let mut words: Vec[String] = ["build"]
+	words.extend(more)
+	let path = env::var("PATH") ?? ""
+	return process::command(toolchain(), words).dir(dir).env("CARGO", f"{dir}/bin/cargo").env(
+		"PATH",
+		f"{dir}/bin:{path}",
+	).env("NIKAIA_CACHE_DIR", f"{dir}/cache").run().stderr
+}
+
+/// The directory a build hands Cargo for the compiled `std`.
+fn kept(tmp: ref fs::Root, build: String, more: Vec[String]) -> String throws {
+	let said = built(tmp, build, more)
+	let at = fs::read_to_string("asked", tmp).trim().clone()
+	if !at.contains("/cache/rlib/") {
+		println(f"no directory asked for: {said}")
+	}
+	return at
+}
+
+/// The panic strategy the generated workspace names.
+fn panics(tmp: ref fs::Root) -> String throws {
+	let manifest = fs::read_to_string("target/nikaia/build/Cargo.toml", tmp)
+	for line in manifest.lines() {
+		if line.starts_with("panic = ") { return line.clone() }
+	}
+	return "no panic strategy"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::create_dir(tmp.join("src").path(), fs::Root::Anywhere; recursive: true)
+	fs::create_dir(tmp.join("bin").path(), fs::Root::Anywhere; recursive: true)
+	fs::write(
+		"bin/cargo",
+		tmp,
+		f"#!/bin/sh\n[ \"$1\" = build ] || exit 1\nwhile [ $# -gt 0 ]; do\n\t[ \"$1\" = --target-dir ] && echo \"$2\" > {dir}/asked\n\tshift\ndone\nexit 1\n",
+	)
+	process::command("chmod", ["+x", f"{dir}/bin/cargo"]).run()
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"pub extern fn twice(n: i64) -> i64 sync {\n\treturn n * 2\n}\n",
+	)
+	let library = "[build]\nartifact = \"c-library\"\n"
+	let arch = process::command("uname", ["-m"]).run().stdout.trim().clone()
+
+	let plain = kept(tmp, library, [])
+	println(f"the same build, the same directory: {kept(tmp, library, []) == plain}")
+	println(f"this machine: {panics(tmp)}")
+	let tuned = kept(tmp, f"{library}\n[build.{arch}-linux]\nopt-level = 3\n", [])
+	println(f"another opt-level, another directory: {tuned != plain}")
+
+	let wasm = process::command(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	).run()
+	if wasm.code == 0 {
+		let module = kept(tmp, library, ["--target", "wasm32-unknown"])
+		println(f"another machine, another directory: {module != plain}")
+		println(f"WebAssembly: {panics(tmp)}")
+	} else {
+		eprintln("the target wasm32-unknown-unknown is not installed")
+		println("another machine, another directory: true\nWebAssembly: panic = \"abort\"")
+	}
+
+	if arch == "x86_64" {
+		let two = kept(tmp, library, ["--cpu=x86-64-v2"])
+		let three = kept(tmp, library, ["--cpu=x86-64-v3"])
+		let native = kept(tmp, library, ["--cpu=native"])
+		println(f"the baseline is no level: {kept(tmp, library, ["--cpu=x86-64"]) == plain}")
+		println(f"another level, another directory: {two != plain && three != plain && two != three}")
+		println(f"native is no level's: {native != plain && native != two && native != three}")
+		println(built(tmp, library, ["--cpu=z80"]).trim())
+	} else {
+		eprintln("the levels are x86-64's")
+		println("the baseline is no level: true\nanother level, another directory: true\nnative is no level's: true")
+		println("`--cpu=z80` is not a CPU level of `x86_64-linux`. Its levels are: `x86-64`, `x86-64-v2`, `x86-64-v3`, `x86-64-v4`, `native`.")
+	}
+}

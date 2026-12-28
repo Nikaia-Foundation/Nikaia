@@ -236,3 +236,39 @@ impl OverflowChecks {
     }
 }
 
+pub(crate) fn emit_build_test_parsed(name: &str) -> nikaia_std::either_text::EitherText<'static> {
+    let target = match Target::parse(name) {
+        Ok(value) => value,
+        Err(error) => {
+            let (error, __nikaia_site) = error.split();
+            return nikaia_std::either_text::either(format!("{}", error));
+        },
+    };
+    nikaia_std::either_text::either(target.name())
+}
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let android = Target::parse("aarch64-android")?;
+    let triple = Target::parse("aarch64-linux-android")?;
+    if !(android == triple) { nikaia_std::abort::assertion_failed("assert(android == triple)", None, &[("android", (&&nikaia_std::abort::Operand(&(android))).shown()), ("triple", (&&nikaia_std::abort::Operand(&(triple))).shown()), ]) };
+    match (&(android.triple()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "aarch64-linux-android") { nikaia_std::abort::assertion_failed("assert(android.triple() == \"aarch64-linux-android\")", None, &[("android.triple()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    if !(android.has_threads()) { nikaia_std::abort::assertion_failed("assert(android.has_threads())", None, &[]) };
+    match (&(android.unbuildable(false)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(android.unbuildable(false) == null)", None, &[("android.unbuildable(false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let host = Target::parse("x86_64-unknown-linux-gnu")?;
+    if !(host == Target::X86_64Linux) { nikaia_std::abort::assertion_failed("assert(host == Target::X86_64Linux)", None, &[("host", (&&nikaia_std::abort::Operand(&(host))).shown()), ("Target::X86_64Linux", (&&nikaia_std::abort::Operand(&(Target::X86_64Linux))).shown()), ]) };
+    let board = Target::parse("thumbv7em-none-eabihf")?;
+    if !(board.is_bare_metal()) { nikaia_std::abort::assertion_failed("assert(board.is_bare_metal())", None, &[]) };
+    if !(!board.has_threads()) { nikaia_std::abort::assertion_failed("assert(!board.has_threads())", None, &[]) };
+    match (&(board.unbuildable(false)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_some()) { nikaia_std::abort::assertion_failed("assert(board.unbuildable(false) != null)", None, &[("board.unbuildable(false)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let said = emit_build_test_parsed("z80-spectrum");
+    if !(said.contains("no target called `z80-spectrum`")) { nikaia_std::abort::assertion_failed("assert(said.contains(\"no target called `z80-spectrum`\"))", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn emit_build_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("emit_build::every_rust_triple_is_a_target", __nikaia_test_0),
+    ]
+}

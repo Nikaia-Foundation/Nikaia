@@ -1,0 +1,9 @@
+the same build, the same directory: true
+this machine: panic = "unwind"
+another opt-level, another directory: true
+another machine, another directory: true
+WebAssembly: panic = "abort"
+the baseline is no level: true
+another level, another directory: true
+native is no level's: true
+`--cpu=z80` is not a CPU level of `x86_64-linux`. Its levels are: `x86-64`, `x86-64-v2`, `x86-64-v3`, `x86-64-v4`, `native`.

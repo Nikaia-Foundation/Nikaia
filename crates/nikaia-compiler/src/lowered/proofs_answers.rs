@@ -1593,3 +1593,154 @@ pub fn proofs_book_len(book: &ProofsBook) -> i64 {
     count
 }
 
+pub(crate) const PROOFS_TEST_PARITY: i64 = 12;
+
+pub(crate) async fn proofs_test_ask_two(t: &mut ProofsThread) -> bool {
+    let mut a = logic::TermArena::empty();
+    let one = a.int(1);
+    let minus = a.int(-1);
+    let mut facts: Vec<i64> = vec![];
+    let mut sum = a.int(0);
+    for k in 0..PROOFS_TEST_PARITY {
+        let x = a.var(&format!("x{}", k));
+        let up = a.equal(x, one);
+        let down = a.equal(x, minus);
+        facts.push(a.or(vec![up, down]));
+        sum = a.add(sum, x);
+    }
+    let goal = a.unequal(sum, one);
+    let parity = matches!(proofs_ask(t, &a, &facts, goal).await, ProofsAsked::Proved);
+    let x = a.var("x");
+    let mut rests: Vec<i64> = vec![];
+    for (m, r) in [(7i64, 3i64), (11i64, 5i64)] {
+        let q = a.quot(x, m);
+        let mk = a.int(m);
+        let rk = a.int(r);
+        let back = a.mul(mk, q);
+        let left = a.sub(x, rk);
+        rests.push(a.equal(back, left));
+    }
+    let limit = a.int(1000);
+    let beyond = a.gt(x, limit);
+    let found = match proofs_ask(t, &a, &rests, beyond).await {
+        ProofsAsked::Refuted(ref model) => nikaia_std::index::or(model.values.get("x"), || 1001),
+        _ => 1001,
+    };
+    parity && found <= 1000 && found.rem_euclid(7) == 3 && found.rem_euclid(11) == 5
+}
+
+pub(crate) async fn proofs_test_book(book: ProofsBook) -> ProofsBook {
+    let mut t = proofs_thread();
+    t.book = Some(book);
+    if !proofs_test_ask_two(&mut t).await { return proofs_book_empty(); }
+    nikaia_std::index::or(t.book, || proofs_book_empty().into())
+}
+
+pub(crate) async fn proofs_test_read(text: &str) -> Result<ProofsBook, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+    let dir = fs::scratch()?;
+    fs::write(std::path::Path::new(&(PROOFS_FILE)), &dir, text, false, true).await?;
+    let book = proofs_book_read(&nikaia_std::runtime::root_path(&(dir))).await;
+    fs::remove(&nikaia_std::runtime::root_path(&(dir)), &fs::Root::Anywhere, true)?;
+    Ok(book)
+}
+
+pub(crate) async fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let first = proofs_test_book(proofs_book_empty()).await;
+    if !(first.searched == 2) { nikaia_std::abort::assertion_failed("assert(first.searched == 2)", None, &[("first.searched", (&&nikaia_std::abort::Operand(&(first.searched))).shown()), ]) };
+    match ((proofs_book_len(&first)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert(proofs_book_len(first) == 2)", None, &[("proofs_book_len(first)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    let written = proofs_book_render(&first);
+    if !(written.long.is_empty()) { nikaia_std::abort::assertion_failed("assert(written.long.is_empty())", None, &[]) };
+    let second = proofs_test_book((match proofs_test_read(&written.text).await { __nikaia_result => __nikaia_result? })).await;
+    if !(second.searched == 0) { nikaia_std::abort::assertion_failed("assert(second.searched == 0)", None, &[("second.searched", (&&nikaia_std::abort::Operand(&(second.searched))).shown()), ]) };
+    let again = proofs_book_render(&second);
+    if !(again.text == written.text) { nikaia_std::abort::assertion_failed("assert(again.text == written.text)", None, &[("again.text", (&&nikaia_std::abort::Operand(&(again.text))).shown()), ("written.text", (&&nikaia_std::abort::Operand(&(written.text))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let first = proofs_test_book(proofs_book_empty()).await;
+    let written = proofs_book_render(&first);
+    if !(written.text.contains(" refuted ")) { nikaia_std::abort::assertion_failed("assert(written.text.contains(\" refuted \"))", None, &[]) };
+    if !(written.text.contains(" proved ")) { nikaia_std::abort::assertion_failed("assert(written.text.contains(\" proved \"))", None, &[]) };
+    let mut broken: String = String::from("");
+    for line in nikaia_std::text::text_lines(&written.text) {
+        let key = nikaia_std::index::or(line.split(' ').next(), || "");
+        if line.contains(" refuted ") { { use ::core::fmt::Write as _; let _ = broken.write_fmt(format_args!("{} refuted v0=39\n", key)); }; } else if line.contains(" proved ") { { use ::core::fmt::Write as _; let _ = broken.write_fmt(format_args!("{} proved R(h9)\n", key)); }; } else { { use ::core::fmt::Write as _; let _ = broken.write_fmt(format_args!("{}\n", line)); }; }
+    }
+    let unasked = proofs_key("a question nothing asks");
+    { use ::core::fmt::Write as _; let _ = broken.write_fmt(format_args!("{} proved R(h0)\n", unasked)); };
+    let read = (match proofs_test_read(&broken).await { __nikaia_result => __nikaia_result? });
+    if !(read.entries.contains_key(nikaia_std::index::as_text(&unasked))) { nikaia_std::abort::assertion_failed("assert(read.entries.contains_key(unasked))", None, &[]) };
+    let again = proofs_test_book(read).await;
+    if !(again.searched == 2) { nikaia_std::abort::assertion_failed("assert(again.searched == 2)", None, &[("again.searched", (&&nikaia_std::abort::Operand(&(again.searched))).shown()), ]) };
+    let right = proofs_book_render(&again);
+    if !(right.text == written.text) { nikaia_std::abort::assertion_failed("assert(right.text == written.text)", None, &[("right.text", (&&nikaia_std::abort::Operand(&(right.text))).shown()), ("written.text", (&&nikaia_std::abort::Operand(&(written.text))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut t = proofs_thread();
+    let answered = proofs_test_ask_two(&mut t).await;
+    if !(answered) { nikaia_std::abort::assertion_failed("assert(answered)", None, &[]) };
+    if !(t.book.is_none()) { nikaia_std::abort::assertion_failed("assert(t.book == null)", None, &[("t.book", (&&nikaia_std::abort::Operand(&(t.book))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) async fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let root: fs::Path = std::path::PathBuf::from("/p");
+    let mut t = proofs_thread();
+    t.book = Some(proofs_book_empty());
+    t.at = proofs_where(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("src/a.nika"))), "// one\nfn f() {}\n");
+    t.function = Some(String::from("f"));
+    t.function_at = 7;
+    let answered = proofs_test_ask_two(&mut t).await;
+    if !(answered) { nikaia_std::abort::assertion_failed("assert(answered)", None, &[]) };
+    let book = nikaia_std::index::or(t.book, || proofs_book_empty().into());
+    let shown: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match book.searched_at.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| { proofs_shown(p, &root) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    match (&(vec!["src/a.nika:2, in `f`"]), ) { (__nikaia_right, ) => if !(shown == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(shown == [\"src/a.nika:2, in `f`\"])", None, &[("shown", (&&nikaia_std::abort::Operand(&(shown))).shown()), ("[\"src/a.nika:2, in `f`\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } }; ::core::mem::drop(shown);
+    let nowhere = proofs_test_book(proofs_book_empty()).await;
+    let unnamed: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nowhere.searched_at.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| { proofs_shown(p, &root) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    match (&(vec!["a place the compiler did not name"]), ) { (__nikaia_right, ) => if !(unnamed == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(unnamed == [\"a place the compiler did not name\"])", None, &[("unnamed", (&&nikaia_std::abort::Operand(&(unnamed))).shown()), ("[\"a place the compiler did not name\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let source: String = String::from("fn f() {\n    while x {\n    }\n}\n");
+    match (&(proofs_place_of(13, &source)), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "2:5") { nikaia_std::abort::assertion_failed("assert(proofs_place_of(13, source) == \"2:5\")", None, &[("proofs_place_of(13, source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match ((nikaia_std::index::or(proofs_byte_of("2:5", &source), || -1)), ) { (__nikaia_left, ) => if !(__nikaia_left == 13) { nikaia_std::abort::assertion_failed("assert((proofs_byte_of(\"2:5\", source) ?? -1) == 13)", None, &[("proofs_byte_of(\"2:5\", source) ?? -1", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match (&(proofs_byte_of("2:40", &source)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(proofs_byte_of(\"2:40\", source) == null)", None, &[("proofs_byte_of(\"2:40\", source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(proofs_byte_of("9:1", &source)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(proofs_byte_of(\"9:1\", source) == null)", None, &[("proofs_byte_of(\"9:1\", source)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn proofs_answers_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("proofs_answers::a_recorded_answer_is_read_and_not_searched_again", __nikaia_test_0_to_its_end),
+        ("proofs_answers::a_wrong_entry_is_searched_again_and_an_unasked_one_dropped", __nikaia_test_1_to_its_end),
+        ("proofs_answers::without_a_book_a_question_is_searched", __nikaia_test_2_to_its_end),
+        ("proofs_answers::a_searched_question_keeps_its_place", __nikaia_test_3_to_its_end),
+        ("proofs_answers::a_loop_place_reads_back_to_its_byte", __nikaia_test_4),
+    ]
+}
+
+pub(crate) fn __nikaia_test_0_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_0())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_1())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_2())?;
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3_to_its_end() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    nikaia_std::rt::exec::block_on(__nikaia_test_3())?;
+    Ok(())
+}

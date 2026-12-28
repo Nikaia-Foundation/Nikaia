@@ -1288,3 +1288,11 @@ test "a kept ledger reads back as it was written" {
 		ledger,
 	) == "`Pool.add` is read back and was not written")
 }
+
+/// ADR-002 D6: `native` is keyed by the CPU `rustc` found and the features it
+/// turns on, never by the word.
+test "native is keyed by the cpu found" {
+	let said = "Available CPUs for this target:\n    native                  - Select the CPU of the current host (currently znver4).\n    x86-64                  - This is the default target CPU.\ndebug_assertions\ntarget_feature=\"avx2\"\ntarget_feature=\"bmi2\"\n"
+	let key = sysroot_native_cpu(said)
+	assert(key == "native=znver4;target_feature=\"avx2\",target_feature=\"bmi2\"")
+}

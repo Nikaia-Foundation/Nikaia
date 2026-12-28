@@ -1,0 +1,83 @@
+// What the generated `Cargo.toml` of a package declares: `nikaia-std` by its
+// path in the sysroot the compiler was built in; `winnow-grammar`, `winnow` and
+// the feature `trace` where the program has a `grammar` (its expansion writes
+// `winnow::Parser` and tests `feature = "trace"` in the crate that invokes it),
+// and none of them where it has not; a Rust crate as the manifest wrote it,
+// without Nikaia's marker `type`, which Cargo refuses (ADR-002 D1). Cargo is a
+// stand-in that stops the build, so nothing is fetched or compiled. Moved from
+// the Rust unit tests of `project.rs`, `sysroot.rs` and `manifest.rs` (#5299).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// Whether the path the generated manifest gives `nikaia-std` holds a crate.
+comptime STD_THERE: ref String = "test -f \"$(sed -n 's/^nikaia-std = .*path = \"\\([^\"]*\\)\".*/\\1/p' target/nikaia/build/p/Cargo.toml)/Cargo.toml\""
+
+/// Builds `program` with `dependencies` in its manifest and prints what the
+/// generated manifest says from `[dependencies]` on.
+fn declared(tmp: ref fs::Root, what: String, dependencies: String, program: String) throws {
+	let dir = tmp.path().to_text()
+	fs::write("nikaia.toml", tmp, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{dependencies}")
+	fs::write("src/main.nika", tmp, program)
+	let path = env::var("PATH") ?? ""
+	let built = process::command(
+		toolchain(),
+		["build"],
+	).dir(dir).env("CARGO", f"{dir}/bin/cargo").env("PATH", f"{dir}/bin:{path}").env(
+		"NIKAIA_CACHE_DIR",
+		f"{dir}/cache",
+	).run()
+	println(f"== {what}")
+	if !built.stderr.contains("stopped after the lowering") {
+		println(built.stderr)
+	}
+	let manifest = fs::read_to_string("target/nikaia/build/p/Cargo.toml", tmp)
+	let mut wanted = false
+	for line in manifest.lines() {
+		if line.starts_with("[") {
+			wanted = line == "[dependencies]" || line == "[features]"
+		}
+		if !wanted || line.is_empty() {
+			continue
+		}
+		let name = line.split(" = ").next() ?? ""
+		if name == "nikaia-std" {
+			let held = process::command("sh", ["-c", STD_THERE.clone()]).dir(dir).run().code == 0
+			println(f"nikaia-std by path, a crate there: {held}")
+		} else if name.starts_with("winnow") {
+			// Its version is the compiler's own, which moves.
+			println(name)
+		} else {
+			println(line)
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::create_dir(tmp.join("src").path(), fs::Root::Anywhere; recursive: true)
+	fs::create_dir(tmp.join("bin").path(), fs::Root::Anywhere; recursive: true)
+	fs::write("bin/cargo", tmp, "#!/bin/sh\necho \"stopped after the lowering\" >&2\nexit 1\n")
+	process::command("chmod", ["+x", f"{dir}/bin/cargo"]).run()
+	let plain = "fn main() throws {\n\tprintln(\"hi\")\n}\n"
+	declared(tmp, "no grammar", "", plain)
+	declared(
+		tmp,
+		"a grammar",
+		"",
+		"grammar Word {\n\tentry rule word -> ref String = s:raw_ident -> { s }\n}\n\nfn main() throws {\n\tprintln(Word::word(\"hi\"))\n}\n",
+	)
+	declared(
+		tmp,
+		"a Rust crate",
+		"\n[dependencies]\nregex = { type = \"rust\", version = \"1.5\" }\n",
+		plain,
+	)
+}

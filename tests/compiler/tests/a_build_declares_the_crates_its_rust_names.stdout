@@ -1,0 +1,14 @@
+== no grammar
+[dependencies]
+nikaia-std by path, a crate there: true
+== a grammar
+[dependencies]
+nikaia-std by path, a crate there: true
+winnow
+winnow-grammar
+[features]
+trace = ["winnow-grammar/trace"]
+== a Rust crate
+[dependencies]
+nikaia-std by path, a crate there: true
+regex = { version = "1.5" }

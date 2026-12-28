@@ -444,15 +444,9 @@ pub fn panic_strategy(target: Target) -> String {
 }
 
 /// The user's flags (`CARGO_ENCODED_RUSTFLAGS` first, as Cargo reads them,
-/// else `RUSTFLAGS` split on whitespace) followed by `-C target-cpu=CPU`,
-/// joined with `\u{1f}`; `null` when neither variable is set (#753).
-pub fn encoded_with_cpu(encoded: String?, plain: String?, cpu: String) -> String? {
-	return encoded_with(encoded, plain, ["-C", f"target-cpu={cpu}"])
-}
-
-/// The user's flags, as [`encoded_with_cpu`] reads them, followed by `extra`;
-/// `null` when neither variable is set.
-pub fn encoded_with(encoded: String?, plain: String?, extra: Vec[String]) -> String? {
+/// else `RUSTFLAGS` split on whitespace) followed by `extra`, joined with
+/// `\u{1f}`; `null` when neither variable is set (#753).
+fn encoded_with(encoded: String?, plain: String?, extra: Vec[String]) -> String? {
 	let mut flags: Vec[String] = match encoded?.clone() {
 		e => e.split("\u{1f}").filter(fn(f) { !f.is_empty() }).map(fn(f) { f.clone() }).collect(),
 		null => match plain?.clone() {
@@ -1024,4 +1018,48 @@ pub fn project_settings_trace[H: ProjectSettingsHost](
 		false => verdict,
 	}
 	fs::write(path, fs::Root::Anywhere, f"{named} {said}\n"; append: true) catch {}
+}
+
+test "the cpu comes after the user's rustflags" {
+	let v3: Vec[String] = ["-C", "target-cpu=x86-64-v3"]
+	assert(encoded_with(null, null, v3.clone()) == null)
+	let plain = encoded_with(null, " -C  overflow-checks=off ", v3.clone()) ?? ""
+	assert(plain == "-C\u{1f}overflow-checks=off\u{1f}-C\u{1f}target-cpu=x86-64-v3")
+	let both = encoded_with("-C\u{1f}target-cpu=x86-64", "-g", v3) ?? ""
+	assert(both == "-C\u{1f}target-cpu=x86-64\u{1f}-C\u{1f}target-cpu=x86-64-v3")
+	let empty = encoded_with("", null, ["-C", "target-cpu=znver4"]) ?? ""
+	assert(empty == "-C\u{1f}target-cpu=znver4")
+}
+
+/// ADR-037 D1: the machine decides what a panic does. WebAssembly traps and
+/// has no stack to unwind.
+test "the machine decides the panic strategy" {
+	assert(panic_strategy(Target::X86_64Linux) == "unwind")
+	assert(panic_strategy(Target::Aarch64Linux) == "unwind")
+	assert(panic_strategy(Target::Wasm32Unknown) == "abort")
+}
+
+/// The words of a manifest whose `[build] target` is `written`, with
+/// `--target` `flag`, built on x86-64 Linux.
+fn project_settings_test_of(written: String?, flag: String?) -> ProjectWords throws {
+	return project_settings_resolve(
+		fn(key, default) {
+			if key == "target" { (written ?? default).clone() } else { default.clone() }
+		},
+		null,
+		flag,
+		"x86_64-linux",
+	)
+}
+
+/// ADR-037 D5: a flag beats the manifest, the manifest beats the default, and
+/// a key the manifest does not carry falls through to it.
+test "a flag beats the manifest and the manifest beats the default" {
+	let read = project_settings_test_of("wasm32-unknown", null)
+	assert(read.target == "wasm32-unknown")
+	assert(read.reentrancy_check == "yes")
+	let flagged = project_settings_test_of("wasm32-unknown", "aarch64-linux")
+	assert(flagged.target == "aarch64-linux")
+	let fallen = project_settings_test_of(null, null)
+	assert(fallen.target == "x86_64-linux")
 }

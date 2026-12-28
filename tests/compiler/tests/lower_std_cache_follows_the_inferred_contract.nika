@@ -1,0 +1,64 @@
+// What a file's cache entry follows in a two-file package (#667, #801, #1909):
+// its own text and what it names of the others, down to the contract the
+// compiler infers, and neither the compiler's binary nor the checkout's path.
+// `a_one` keeps `s` only by a copy at first, so a changed body and a function
+// `b` does not name re-lower `a` alone; once it keeps `s` itself, `b`, which
+// hands `s` on, is lowered again too. Moved from the Rust unit tests
+// `the_per_file_cache_follows_the_interface` and
+// `the_lowering_key_follows_text_and_compiler_not_the_binary` (#5299).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// Lowers the sysroot `at` in `tmp` as the compiler `salt` names and prints how
+/// many files came from the cache.
+fn lower(tmp: ref fs::Root, at: String, salt: String, what: String) throws {
+	let dir = tmp.path().to_text()
+	let out = process::command(
+		toolchain(),
+		["lower-std", "--sysroot", f"{dir}/{at}"],
+	).dir(dir).env("NIKAIA_CACHE_DIR", f"{dir}/cache").env("NIKAIA_LOWER_CACHE_SALT", salt).run()
+	for line in out.stderr.lines() {
+		if line.contains(" files from the cache") || line.contains(": unchanged") {
+			println(f"{what}: {line.split(": ").last() ?? ""}")
+			return
+		}
+	}
+	println(f"{what}: exit {out.code}\n{out.stderr}")
+}
+
+/// A sysroot `at` whose compiler package holds `a` and the `b` that calls it.
+fn sysroot(tmp: ref fs::Root, at: String, a: String) throws {
+	let dir = tmp.join(f"{at}/nikaia-compiler/src")
+	fs::create_dir(dir.path(), fs::Root::Anywhere; recursive: true)
+	fs::create_dir(tmp.join(f"{at}/nikaia-std/src").path(), fs::Root::Anywhere; recursive: true)
+	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
+	fs::write("a.nika", dir, a)
+	fs::write("b.nika", dir, "fn b_two(mut v: Vec[String], s: String) sync { a_one(v, s) }\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let one = "fn a_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"1\") }\n"
+	let three = "fn a_one(mut v: Vec[String], s: String) sync { v.push(s.clone() + \"3\") }\n"
+	let kept = "fn a_one(mut v: Vec[String], s: String) sync { v.push(s) }\n"
+	let new = "fn a_new() -> i64 sync { 0 }\n"
+	sysroot(tmp, "crates", one)
+	lower(tmp, "crates", "c1", "cold")
+	lower(tmp, "crates", "c1", "again")
+	sysroot(tmp, "elsewhere", one)
+	lower(tmp, "elsewhere", "c1", "another checkout")
+	lower(tmp, "crates", "c2", "another compiler")
+	sysroot(tmp, "crates", three)
+	lower(tmp, "crates", "c1", "a body")
+	sysroot(tmp, "crates", three + new)
+	lower(tmp, "crates", "c1", "a function b does not name")
+	sysroot(tmp, "crates", kept + new)
+	lower(tmp, "crates", "c1", "the inferred contract")
+}
