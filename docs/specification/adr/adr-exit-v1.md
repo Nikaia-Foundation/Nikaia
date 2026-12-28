@@ -78,8 +78,9 @@ It is `-> never` without `throws`. No `catch` takes it, and there is no
 ### D3 — Every cleanup runs, as for an error, not as for a panic.
 
 The frames an exit leaves drop their values in order, and their `cleanup`
-runs, the pausable ones included; then comes the end of D8. A panic runs no pausable cleanup (Part I 6.4); an exit is not a bug, so
-nothing buffered may be lost to it. The panic hook does not run.
+runs, the pausable ones included; then comes the end of D8. A panic runs no
+pausable cleanup (Part I 6.4); an exit is not a bug, so nothing buffered may be
+lost to it. The panic hook does not run.
 
 ### D4 — Nothing that fails on the way replaces an exit.
 
@@ -194,4 +195,5 @@ one panics at the call. An operating system cuts the number to one byte, so
   pausable cleanups, or a hidden channel). D3's order and completeness are the
   measure on every target, also where a panic traps at once
   (`wasm32-unknown`).
+* The status after a panic in `main`, which Part III A.2 does not name.
 * A signal-driven shutdown (`SIGTERM`).
