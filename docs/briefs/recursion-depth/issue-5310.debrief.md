@@ -1,0 +1,3 @@
+Fact: Core | Wait for a background run by its PID, not with `pgrep -f PATTERN` inside `bash -c`: the pattern matches the waiting shell itself and the loop never ends (2026-12-28).
+Fact: self-hosting rules | `for v in of` over a `ref Array[i64]` parameter has the type `Ty::Pointed { slice }` in the checker, not a list type, so a check for "walks a list" must name both (2026-12-28, 039f975612).
+Fact: self-hosting rules | A loop that only adds up `i64`s calls `num::sum_blocks` from 48 elements on; a list whose elements are all around ±2^60 then costs about 7.5 instructions an element instead of 5.0 (callgrind, 2026-12-28, 522e3e07c3).
