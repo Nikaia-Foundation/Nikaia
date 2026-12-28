@@ -1,0 +1,130 @@
+Gate: red short-checks
+3 steps red: nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+nikaia run scripts/ledgers.nika -- --check
+examples/sqlite: built in 1 s
+examples/tally: built in 1 s
+packages/db: built in 0 s
+examples/trend: built in 1 s
+packages/json: built in 0 s
+packages/nkpkg: built in 0 s
+packages/gzip: built in 10 s
+packages/toml: built in 0 s
+packages/yaml: built in 3 s
+packages/parser-generator: built in 32 s
+tests/compiler: built in 3 s
+tests/language: built in 1 s
+tests/page-examples: built in 0 s
+tests/build-time: built in 72 s
+benches/lowering: ledger current
+examples/access-log: ledger current
+examples/c-library: ledger current
+examples/calc: ledger current
+examples/config: ledger current
+examples/crate-ledger: ledger current
+examples/escaping: ledger current
+examples/foreign-runtime/serve: ledger current
+examples/hello-http: ledger current
+examples/inventory: ledger current
+examples/json: ledger current
+examples/k-nucleotide: ledger current
+examples/n-body: ledger current
+examples/report: ledger current
+examples/sqlite: ledger current
+examples/tally: ledger current
+examples/trend: ledger current
+packages/db: ledger current
+packages/gzip: ledger current
+packages/http: ledger current
+packages/http1: ledger current
+packages/json: ledger current
+packages/logic: ledger current
+packages/logic-sound: ledger current
+packages/logic/competition: ledger current
+packages/logic/rod: ledger current
+packages/nkpkg: ledger current
+packages/parser-generator: ledger current
+packages/toml: ledger current
+packages/yaml: ledger current
+tests/build-time: build failed
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-work.log: /home/user/Nikaia/target/drive-work.log: No space left on device (os error 28)
+NIKAIA_WORK_LOG: /home/user/Nikaia/target/drive-w
+(the work gate not run: it needs the log of a green check)
+
+cargo clippy --all-targets
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+error: couldn't create a temp dir: No space left on device (os error 28) at path "/home/user/Nikaia/target/debug/build/nikaia-std/51c76b9897d3e25b/out/rmetaMcM5SQ"
+
+error: could not compile `nikaia-std` (lib) due to 1 previous error
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: compiler /home/user/Nikaia/target/fast/nikaia built from c900cefa0c
+PERF check.gate 1044799885 1062689445 -1.68 per token 35871.72 37740.23 -4.95
+PERF check.chain 437328861 505379362 -13.47 per token 16561.09 19803.26 -16.37 under 10%
+PERF check.project 534764364 633962147 -15.65 per token 20313.16 23703.06 -14.30 under 10%
+==2589== Callgrind, a call-graph generating cache profiler
+==2589== Copyright (C) 2002-2017, and GNU GPL'd, by Josef Weidendorfer et al.
+==2589== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==2589== Command: /home/user/Nikaia/target/fast/nikaia check
+==2589== 
+==2589== For interactive control, run 'callgrind_control -h'.
+Error: standard output: No space left on device (os error 28)
+==2589== 
+==2589== Events    : Ir Bc Bcm Bi Bim
+==2589== Collected : 2914633759 422634989 23981699 53237518 5251567
+==2589== 
+==2589== I   refs:      2,914,633,759
+==2589== 
+==2589== Branches:        475,872,507  (422,634,989 cond + 53,237,518 ind)
+==2589== Mispredicts:      29,233,266  ( 23,981,699 cond +  5,251,567 ind)
+==2589== Mispred rate:            6.1% (        5.7%     +        9.9%   )
+
+Perf: error the run of check.project.all (exit 1, log in /home/user/Nikaia/target/perfgate/out/check.project.all.log)
+
+3 steps red: nikaia run scripts/ledgers.nika -- --check; cargo clippy --all-targets; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+rustc-LLVM ERROR: IO failure on output stream: No space left on device
