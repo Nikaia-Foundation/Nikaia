@@ -1,0 +1,113 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+............test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+.test c_library::a_c_program_calls_the_library has been running for over 60 seconds
+.......................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+..................................................................ii................... 870/2828
+....................................................................................... 957/2828
+....................................................................................... 1044/2828
+....................................................................................... 1131/2828
+....................................................................................... 1218/2828
+....................................................................................... 1305/2828
+.....................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................................................. 1392/2828
+...............iiiii................................................................... 1479/2828
+....................................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+....................................................................................... 2001/2828
+................................................................................ 2081/2828
+selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ --- FAILED
+....................................................................................... 2169/2828
+....................................................................................... 2256/2828
+....................................................................................... 2343/2828
+....................................................................................... 2430/2828
+....................................................................................... 2517/2828
+....................................................................................... 2604/2828
+....................................................................................... 2691/2828
+....................................................................................... 2778/2828
+..................................................
+failures:
+
+---- selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ stdout ----
+
+thread 'selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ' (27360) panicked at crates/nikaia/tests/it/selfhosting_defects.rs:41:5:
+run-lambdas-by-node did not run
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 391.10s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 8, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 6, overflow 48, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: overflow 886 (ledger 885)
+  fmt.nika overflow 32 (ledger 31)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+48cd026e4b ledgers: regenerate for the tree under test
+3a9fa9b18c Merge remote-tracking branch 'origin/develop' into develop
+ec307a3cf8 Stored code that never fails is called without `throws` (Fixes #6001)
+0bce8c6914 A list of text written after `??` is the list of text the left side holds (#6001)
+172a40efc0 A known defect: a stored function no failing code reaches, called without `throws` (#6001)
+532dffb180 ADR-exit-v1: Ctrl-C and SIGTERM stay the operating system's unless the program waits for them (Part of #6047)
+1e1ff27c0b A collection of open numbers takes its type from its uses, or refuses them
+83078f2a42 ADR-exit-v1: an exit travels as an error does, a panic in main is 101 (Part of #6024)
+ce732476e0 ADR-exit-v1: the status after a panic in main is named as open (Part of #6004)
+ffdce94c60 ADR-exit-v1 is the one record of how a program ends; it replaces ADR-343 and ADR-345 whole
+377e6a9774 ADR-exit-v1: exit ends the program past every catch, only the program may call it (Part of #6004)
+572c2c2386 A map's number past `?? f() ?? return` is read out of the map
+b6809b6d59 fmt: a line that closes an earlier bracket is broken outside its own brackets
+5e1c33efd7 Known defect: `nikaia fmt` breaks an `else if` head inside its brackets (#5999)
+d76a3aa735 Six refusals and internal errors around `catch`, `throws` and code handed over
+58050ee254 Kept code whose body never ends has its type
+aacc29cd05 An error that crossed a task in a sum keeps where it was raised
+650a651e94 A fatal error of a trait's method called through a bound passes a `catch`
+f2e14ef166 A group under a `catch` fails in the `catch`'s box (Part of #5923)
+f4aa565a18 What a loop's own handler calls counts for its function (Part of #5923)
+0fb45dafe5 NK1245 on a call whose type only its brackets can say asks for the brackets (Fixes #5945)
+acb1a55eac Known defect: the help for a call whose type only its brackets can say asks for a type on the let (#5945)
+
+Briefs and reports of this batch (docs/briefs/bugs-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5945.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5945.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5923.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5923.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5999.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5999.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5771.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5771.report.md
