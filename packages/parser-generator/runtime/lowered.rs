@@ -59,6 +59,17 @@ mod collect_lowered {
 pub use collect_lowered::*;
 
 #[allow(unsafe_code)]
+mod error_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/error.rs");
+}
+#[allow(unused_imports)]
+pub use error_lowered::*;
+
+#[allow(unsafe_code)]
 mod intern_cache_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -110,6 +121,10 @@ pub mod collect {
     #[allow(unused_imports)]
     pub use super::{Collect};
 }
+pub mod error {
+    #[allow(unused_imports)]
+    pub use super::{PRIO_NORMAL, PRIO_LABELED, PRIO_AGGREGATED, PRIO_STRUCTURAL, Positions, Excerpt, ErrorCore, ParseError, next_word, Lines, Diagnostics, EmptyError};
+}
 pub mod intern_cache {
     #[allow(unused_imports)]
     pub use super::{InternSlot, InternCache};
@@ -133,6 +148,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(collect_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(error_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(intern_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(interner_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -176,4 +192,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5dd21db598028e4984adf36755a8a77d06f25007e08513dad78756e4092f54e0";
+pub const LOWERED_DIGEST: &str = "231e7a7aac2f911c73052b35e6fcd501959b5497180bc54d48988bbd8092508c";

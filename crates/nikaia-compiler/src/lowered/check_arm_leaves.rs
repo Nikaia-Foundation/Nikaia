@@ -1232,6 +1232,7 @@ impl CheckState {
                 let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.facts.lent_cut_names.contains(&local.id)
             },
+            Expr::Field { .. } => self.facts.lent_bytes_fields.contains(&node_key(value)),
             _ => false,
         }
     }

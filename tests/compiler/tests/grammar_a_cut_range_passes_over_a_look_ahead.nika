@@ -1,0 +1,40 @@
+// Where a `span(..)` ends when the record of skipped whitespace holds more than
+// its own last run (ADR-grammar-syntax-v1 D16, #5000): after a look ahead that
+// left one to nine runs past the end, and where the whitespace before an absent
+// part was skipped in several runs, one that touches the next.
+grammar Ahead {
+	rule WS = multispace0 -> { }
+	entry rule absent -> String = r:span(alpha1 "!"?) text(any)* -> { f"{r.start}..{r.end}" }
+	entry rule first -> String = r:span(text(alpha1) (alpha1+ "!")?) text(any)
+		* -> { f"{r.start}..{r.end}" }
+	entry rule later -> String = digit+ r:span(alpha1 "?"? (alpha1+ "!")?) text(any)
+		* -> { f"{r.start}..{r.end}" }
+	entry rule outer -> String = r:span(inner+ "!"?) text(any)* -> { f"{r.start}..{r.end}" }
+	rule inner = "(" text(alpha1) (alpha1+ "!")? alpha1* ")" -> { }
+}
+
+grammar Row {
+	rule WS = " "? -> { }
+	entry rule absent -> String = r:span(alpha1 "!"? "?"? "."?) text(any)
+		* -> { f"{r.start}..{r.end}" }
+	entry rule ahead -> String = r:span(alpha1 "!"? "?"? (alpha1 alpha1 "!")?) text(any)
+		* -> { f"{r.start}..{r.end}" }
+}
+
+fn bytes(text: String) -> Bytes {
+	return Bytes(text.bytes().collect())
+}
+
+fn main() throws {
+	println(f"absent: {Ahead::absent(bytes("ab   ."))}")
+	let mut words = "ab"
+	for i in 1..<10 {
+		words = f"{words}  c"
+		println(f"first, {i} ahead: {Ahead::first(bytes(f"{words} ."))}")
+		println(f"later, {i} ahead: {Ahead::later(bytes(f"1 2 3 4 {words} ."))}")
+	}
+	println(f"outer: {Ahead::outer(bytes("(a b c) (d e f g h)  ."))}")
+	println(f"row: {Row::absent(bytes("ab      ."))}")
+	println(f"row, two: {Row::absent(bytes("ab  ;"))}")
+	println(f"row, ahead: {Row::ahead(bytes("ab  c d ;"))}")
+}

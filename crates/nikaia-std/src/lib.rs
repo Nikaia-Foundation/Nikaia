@@ -413,7 +413,10 @@ pub mod runtime {
     unused_unsafe,
     // A type's anonymous constructor is lowered to `new`, and no `Default`
     // is written that the source does not write (`InternCache`).
-    clippy::new_without_default
+    clippy::new_without_default,
+    // An `if` inside a `match` arm is lowered as it is written (`error.nika`'s
+    // `found_width`), as in the compiler crate's list.
+    clippy::collapsible_match
 )]
 pub mod parser_runtime {
     include!("../../../packages/parser-generator/runtime/lowered.rs");
