@@ -1,0 +1,135 @@
+/// **Two lists handed as parameters, one element for each of the other**
+/// (ADR-prover-found-facts-v1 D11, #5221): where every call hands `flags` at
+/// least as long as `items`, `flags[k]` below `items.len()` needs no check.
+/// `short` is called once with a shorter list, so its read stays checked, and
+/// `shrunk` loses the claim once it takes an element away.
+struct Row {
+	cols: Vec[i64],
+	name: i64,
+}
+
+struct Marks {
+	flags: Vec[bool],
+}
+
+fn marks(items: ref Vec[i64]) -> Vec[bool] {
+	let mut flags: Vec[bool] = []
+	for item in items {
+		if item > 2 {
+			flags.push(true)
+		} else {
+			flags.push(false)
+		}
+	}
+	return flags
+}
+
+fn count(items: ref Vec[i64]) -> i64 {
+	let flags = marks(items)
+	let mut sum = 0
+	for k in 0..<items.len() {
+		if flags[k] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn both(items: ref Vec[i64], flags: ref Vec[bool]) -> i64 {
+	let mut sum = 0
+	for k in 0..<items.len() {
+		if flags[k] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn named_end(items: ref Vec[i64], flags: ref Vec[bool]) -> i64 {
+	let n = items.len()
+	let mut sum = 0
+	for k in 0..<n {
+		if flags[k] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn next_one(items: ref Vec[i64], flags: ref Vec[bool]) -> i64 {
+	let mut sum = 0
+	for k in 0..<items.len() - 1 {
+		if flags[k + 1] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn of_a_field(row: ref Row, flags: ref Vec[bool]) -> i64 {
+	let mut sum = row.name
+	for k in 0..<row.cols.len() {
+		if flags[k] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn short(items: ref Vec[i64], flags: ref Vec[bool], most: i64) -> i64 {
+	let mut sum = 0
+	for k in 0..<items.len() {
+		if k == most {
+			break
+		}
+		if flags[k] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+fn shrunk(items: ref Vec[i64], mut flags: Vec[bool]) -> i64 {
+	let mut sum = 0
+	for k in 0..<items.len() {
+		if flags[k] {
+			sum += 1
+		}
+	}
+	flags.pop()
+	for k in 0..<items.len() {
+		if k + 1 == items.len() {
+			break
+		}
+		if flags[k] {
+			sum += 1
+		}
+	}
+	return sum
+}
+
+impl Marks {
+	fn among(ref self, items: ref Vec[i64]) -> i64 {
+		let mut sum = 0
+		for k in 0..<items.len() {
+			if self.flags[k] {
+				sum += 1
+			}
+		}
+		return sum
+	}
+}
+
+fn main() throws {
+	let items = [1, 2, 3, 4]
+	println(f"{count(items)} {both(items, marks(items))}")
+	let flags = marks(items)
+	println(f"{named_end(items, flags)} {next_one(items, flags)}")
+	let row = Row { cols: [5, 6], name: 0 }
+	println(f"{of_a_field(row, [true, true, false])}")
+	println(f"{short(items, flags, 9)} {short(items, [true, true], 2)}")
+	let seen = Marks { flags: marks(items) }
+	println(f"{seen.among(items)}")
+	let mut own = marks(items)
+	println(f"{shrunk(items, own)}")
+}
