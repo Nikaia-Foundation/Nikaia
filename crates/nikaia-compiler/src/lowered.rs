@@ -3203,6 +3203,17 @@ mod recursion_lowered {
 pub use recursion_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_code_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_code.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_code_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_depth_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4032,7 +4043,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckIndexed, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4599,6 +4610,7 @@ pub mod recursion {
     #[allow(unused_imports)]
     pub use super::{RecSite, RecOpaque, RecFunction, RecLoop, RecGraph, recursion_graph, recursion_asked, recursion_terminates_report};
 }
+pub mod recursion_code {}
 pub mod recursion_depth {
     #[allow(unused_imports)]
     pub use super::{recursion_reaches};
@@ -4873,4 +4885,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b0695bd35ffb82b25c87f72b22b1b001229462cdbd40f96bd1ee43fe175835e2";
+pub const LOWERED_DIGEST: &str = "29385a2deacef1f97f3d1b20997bf53831da0410aa7b618aca021b54fce52bcd";

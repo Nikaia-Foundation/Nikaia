@@ -2049,7 +2049,7 @@ impl EmitState {
                 let owner = self.unrolled_owner(world, &walk, &on, iter);
                 walk.field_owners.insert(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(owner.to_string()));
                 for field in list.iter() {
-                    walk.turns.push(format!("{} {}", owner, field.name));
+                    walk.turns.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1));
                     walk.field_names.insert(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(field.name.to_string()));
                     walk.field_types.insert(nikaia_std::block::Text::from(first.to_string()), check_reflect_written(&field.ty));
                     self.emit_core_block(world, walk, out, host, body, depth, flow, scope, &EmitTail::Statement)?;

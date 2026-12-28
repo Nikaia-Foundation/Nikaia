@@ -108,7 +108,7 @@ impl EmitState {
             for field in fields.iter() {
                 walk.specialising = Some(EmitPair { first: String::from(""), second: nikaia_std::block::Text::from(on.to_string()) });
                 walk.field_copy = Some(EmitPair { first: nikaia_std::block::Text::from(parameter.to_string()), second: nikaia_std::block::Text::from(field.name.to_string()) });
-                walk.turns = vec![format!("{} {}", on, field.name)];
+                walk.turns = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = field.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1)];
                 walk.field_names.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(field.name.to_string()));
                 walk.field_types.insert(nikaia_std::block::Text::from(parameter.to_string()), check_reflect_written(&field.ty));
                 walk.field_owners.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(on.to_string()));
