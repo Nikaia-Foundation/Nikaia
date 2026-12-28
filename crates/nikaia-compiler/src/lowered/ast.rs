@@ -738,6 +738,7 @@ impl nikaia_std::block::DeepSize for Repeat {
 pub struct FoldSpec {
     pub parallel: bool,
     pub rule: winnow_grammar::Symbol,
+    pub generics: Vec<Type>,
     pub args: Vec<Expr>,
     pub options: Vec<ConfigArg>,
     pub init: Expr,
@@ -748,7 +749,7 @@ pub struct FoldSpec {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for FoldSpec {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.init) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.merge) + nikaia_std::__nikaia_deep_size!(self.config)
+        nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.init) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.merge) + nikaia_std::__nikaia_deep_size!(self.config)
     }
 }
 

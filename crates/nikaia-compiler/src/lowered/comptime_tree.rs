@@ -1241,6 +1241,7 @@ pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContex
         Pattern::Cut => { },
         Pattern::Fold(spec) => {
             comptime_reach_symbol(words, spec.rule, out);
+            for ty in spec.generics.iter() { comptime_reach_type(words, ty, out); }
             comptime_reach_exprs(words, &spec.args, out);
             comptime_reach_options(words, &spec.options, out);
             comptime_reach_expr(words, &spec.init, out);

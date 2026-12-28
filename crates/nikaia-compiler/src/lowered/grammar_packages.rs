@@ -250,6 +250,7 @@ pub(crate) fn grammar_packages_pattern(pattern: &mut Pattern, words: &winnow_gra
         Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
         Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again &mut inner.node; },
         Pattern::Fold(spec) => {
+            for ty in spec.generics.iter_mut() { grammar_packages_type(&mut *ty, words, &mut &mut *intern, walk); }
             grammar_packages_all(&mut spec.args, words, &mut &mut *intern, walk);
             grammar_packages_config(&mut spec.options, words, &mut &mut *intern, walk);
             grammar_packages_expr(&mut spec.init, words, &mut &mut *intern, walk);
