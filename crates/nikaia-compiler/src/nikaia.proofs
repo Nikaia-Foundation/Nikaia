@@ -7995,6 +7995,7 @@ D$0YLW)K}far%3JSJqolik#!7ht23Q@~A@kcydD_ unknown fourier-motzkin-2+sv-1
 trace D$g(7tI3fYzOB2@IlF0DC[_7FQ06Qn{0An4b-OgR
 D%-M}mEV}zLt*f^=~O@m!Z$1O1%R}hO}{+m=Ne*r proved R(h1,h10,c1:1:0:1)
 D%56Q]s8J/SqHl5g:FReKag`U[`!~xfBotAo1uDR proved R(h1,h26,c0:1:1:1)
+trace D%ettvBDb3gTJ+Ow_RMpz(F_k)4/Nj!BV^]P.y3*
 D(%U*vJ1NV5VRbBUd2~0B%RbFKv{0S9hSWM.1rB0 refuted d0,0,-1
 D(D%O[$4E!LrG)J]rnv_j6Is3UPoBzm)UI2:S#S2 proved R(h0,h2,c0:1:1:1)
 D(sLLe$R`fai$ngBojtY_*)W.@_]_^I1RN^+}097 proved R(h4,h8,c0:1:1:1)
@@ -8511,7 +8512,6 @@ E]jPZeau2ID/UPjVSSgb~kTulDliO}K{iR5]Ycnj unknown fourier-motzkin-3+sv-1
 E^PnX:*iMA)A.e!~4*6(}VNA~*To%4+-0/OBLBKf refuted b1.1
 E^~/^:*b!*Buv(4l(6Pb[P33m~a6s.}HA`}El1*~ proved R(h31,h32,c1:1:0:1)
 trace E_6~+.Jw[.yy~az5j=aH-I1u5zwSn)WMv~)ZES4(
-E_AMsHc/oUgcM.FPZonY*Puy?rnokE+Ew@Q3^_gZ unknown fourier-motzkin-3+sv-1
 E_wllbPV)GUvQSIfM+uHVH3iBRX}3+DhRc{QjSk` refuted d1,1,1,1,1,-1
 E`ZPzy1{3qg#Zc@e+ftCUnnP!pwVtdT^_J%Qm)MU proved R(h5,h26,c1:1:0:1)
 E`bXo:ACX:~Jp1IiHlw](#3-7bq4c?vb6x$XnfL) proved R(h2,h14,c0:1:1:1)
@@ -15836,6 +15836,7 @@ trace ]NVLb*C5(/*bJwMl6*phu{18xyv?ia2t5b/j`m6+
 ]OI9gdv{TdznG7MhvON_?:or+i#o4%ecjjG(dj?C proved R(h4,h24,c1:1:0:1)
 ]OJT(tk/+??e-VV9!Vhn*t_p5J_e$%wSsz4.m9+} proved R(h2,h17,c0:1:1:1)
 ]OQj9btaFfM~7?/3?NXN(C:O(MlNsb)e+U`K6Zxv proved S60[R(h6,h194,c1:1:0:1)|R(h5,h195,c0:1:1:1)]
+]OTX}ZOROjTYM#nK--AR3QUZOq92e=WwUs.33dv9 invariant recursion_code.nika:CodeWalk/rules/proven/bfa705b10ccfe6b8293c593ab7bf77a946d190e863ef6b2fc0d2d5cb8a0a228e -
 ]OZTqr8N*GXLKo(Z]iItX~Jj#A}3=eK?s{L_QODn proved S3[R(h11,h24,c1:1:0:1)|R(h10,h25,c0:1:1:1)]
 ]O]CJ{1%v9lF(0_awxX$n3RC}=jsBKyhtOKQew+% proved R(h4,h30,c1:1:0:1)
 trace ]O`%UH-W`Ku5=n*kXz:AQ11^+)H_61(B(oRGG8cf
@@ -21613,6 +21614,7 @@ oIrHW^0v{Nt@ImF1HpvEADc{`vnQW!MT4r*I-_#@ proved R(h2,h47,c0:1:1:1)
 oJ(1L*0KwSG#8@%lrG1Kz=D6*qHq0vQYO+Bi7rzF proved R(h0,h7,h13,h15,c1:1:0:1,c2:1:3:1,c4:1:5:1)
 oJ+?uf`zyxHzQPYa.QzGOYc8zlUS-/=l3peEeg6z proved R(h22,h31,c1:1:0:1)
 oJ/gqCb)6WY}109LwJAU.X4`?jQ3)55On1]o{a-J proved S0[R(h16)|R(h15,h17,c1:1:0:1)]
+oJek[4~Bv{s/Vq)M?Mpphz[o}/g`:269].-^mE=m invariant recursion_code.nika:CodeWalk/rules/found/bfa705b10ccfe6b8293c593ab7bf77a946d190e863ef6b2fc0d2d5cb8a0a228e -
 oJfydlvF7$%e(ayPBQt3]$y_9Mq0TyuO^J-q$4)Y proved R(h1,h4,c1:1:0:1)
 oK.:`t+9oSZv.y::Sdo8@$RY+_gqBYO3UbSf:x6L proved R(h29,h46,c0:1:1:1)
 oKVI*o9^^Q[kDzZ=m7.wkP[/KS+dSPqu6+XIVxX6 unknown fourier-motzkin-2+sv-1
@@ -24115,6 +24117,7 @@ w8n*ysreUre0!KE]q(sjyrxD3m{M^U27cW6yor-k proved R(h0,h2,c0:1:1:1)
 w9#oB-v^7eV?po*V!D6hBqs)(NCl50WD[o7RW:rB proved R(h3,h8,h19,c2:1:0:1,c3:1:1:1)
 w9%S/T/W%y:aUHYz_k9PZT3_O[L?*@5g@cwD]7%X proved R(h8,h9,c1:1:0:1)
 w972#G@l9x+84i_}gXq(l[?qrE(@uRQWx+k!$DUt proved R(h0,h17,c1:1:0:1)
+w9@N%G6jc.D)SKo3L#x-ZP_-[BpryR(41PTiZgK% unknown fourier-motzkin-3+sv-1
 w:3kSvDPtz/@0rZI#6V4kS^]%~UaV.PfI2}QvSy{ proved R(h2,h6,h10,c0:1:2:1,c1:1:3:1)
 w:3km8yvwDvmmp?T4#1j1gtUa8@1[UNM]7fQcO`8 proved R(h1,h144,c1:1:0:1)
 w::s%TtR3#?nj93GX@VH03M7-m.4z+1p%Hm=IZs$ proved R(h1,h38,c1:1:0:1)

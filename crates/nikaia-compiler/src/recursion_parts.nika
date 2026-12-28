@@ -137,17 +137,8 @@ pub fn recursion_parts(
 	library: ref Ledger,
 	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 ) {
-	if !graph.known_cycle.iter().any(fn(on) { on }) {
+	if !graph.cycle.iter().any(fn(on) { on }) {
 		return
-	}
-	let mut around = PartsAround {
-		index: collections::BTreeMap(),
-		summaries: [],
-		effects: [],
-		does: [],
-		told: [],
-		constants: parts_constants(programs, words),
-		copies: !graph.functions.iter().any(fn(f) { f.key.ends_with("::clone") }),
 	}
 	// In the order `recursion_graph` numbers them.
 	let mut bodies: Vec[ref Item] = []
@@ -163,6 +154,19 @@ pub fn recursion_parts(
 				else => {},
 			}
 		}
+	}
+	recursion_code(graph, bodies, words, facts, holes_of)
+	if !graph.known_cycle.iter().any(fn(on) { on }) {
+		return
+	}
+	let mut around = PartsAround {
+		index: collections::BTreeMap(),
+		summaries: [],
+		effects: [],
+		does: [],
+		told: [],
+		constants: parts_constants(programs, words),
+		copies: !graph.functions.iter().any(fn(f) { f.key.ends_with("::clone") }),
 	}
 	let count = graph.functions.len()
 	let mut twins: collections::BTreeSet[String] = collections::BTreeSet()

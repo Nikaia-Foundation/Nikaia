@@ -110,8 +110,7 @@ impl nikaia_std::block::DeepSize for PartsAround {
 }
 
 pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&winnow_grammar::InternerContext], facts: &[&CheckFacts], own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
-    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.known_cycle.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |on| { on }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
-    let mut around = PartsAround { index: collections::BTreeMap::new(), summaries: vec![], effects: vec![], does: vec![], told: vec![], constants: parts_constants(programs, words), copies: !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.key.ends_with("::clone") }) { __nikaia_found = true; break; } } __nikaia_found } } }) };
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.cycle.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |on| { on }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
     let mut bodies: Vec<&Item> = vec![];
     for program in programs.iter() {
         let program = *program;
@@ -123,6 +122,9 @@ pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&wi
             }
         }
     }
+    recursion_code(graph, &bodies, words, facts, &mut *holes_of);
+    if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.known_cycle.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |on| { on }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+    let mut around = PartsAround { index: collections::BTreeMap::new(), summaries: vec![], effects: vec![], does: vec![], told: vec![], constants: parts_constants(programs, words), copies: !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.key.ends_with("::clone") }) { __nikaia_found = true; break; } } __nikaia_found } } }) };
     let count = graph.functions.len() as i64;
     let mut twins: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut callers: Vec<Vec<i64>> = vec![];

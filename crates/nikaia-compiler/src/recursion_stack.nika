@@ -26,6 +26,10 @@ pub fn recursion_stack_report(
 	let mut unknown = 0
 	let mut values = 0
 	let mut heap = 0
+	let mut rows: Vec[RecRow] = []
+	for k in 0..<graph.functions.len() {
+		rows.push(rec_row(graph, answers, k))
+	}
 	for k in 0..<graph.functions.len() {
 		let function = graph.functions[k]
 		let unit = function.unit
@@ -34,21 +38,16 @@ pub fn recursion_stack_report(
 		}
 		let starts = graph.starts.get(unit) ?? continue
 		let path = graph.paths.get(unit) ?? continue
-		let mut class: String = "A"
-		let mut reason: String = "not recursive"
-		let answer = answers.get(rec_known(graph, k))
-		if answer != null {
-			let found = answer ?? continue
-			class = found.class.clone()
-			reason = f"{found.reason}{rec_with(graph, found.members, k)}"
-		}
-		if rec_through_unknown(graph, k) {
-			let (said, value) = rec_unknown(graph, k)
-			otherwise.insert(class.clone(), (otherwise.get(class) ?? 0).saturating_add(1))
-			reason = f"unknown call: {said}; without it {class}, {reason}"
-			class = "E"
+		let row = rec_row_run(graph, rows, k)
+		let class = row.class.clone()
+		let mut reason = row.reason.clone()
+		if row.unknown {
+			otherwise.insert(
+				row.without.clone(),
+				(otherwise.get(row.without) ?? 0).saturating_add(1),
+			)
 			unknown += 1
-			if value {
+			if row.value {
 				values += 1
 			}
 		} else if class == "E" {
@@ -86,6 +85,72 @@ pub fn recursion_stack_report(
 		out[last].push_str(total)
 	}
 	return out
+}
+
+/// What the report says of one function: its class and why, whether that is an
+/// unknown call, one through a function value, and the class `without` it.
+struct RecRow {
+	class: String,
+	reason: String,
+	unknown: bool,
+	value: bool,
+	without: String,
+}
+
+/// The row of the function `k`, by the calls it is on a cycle of.
+fn rec_row(
+	graph: ref RecGraph,
+	answers: ref collections::BTreeMap[i64, RecAnswer],
+	k: i64,
+) -> RecRow {
+	let mut out = RecRow {
+		class: "A",
+		reason: "not recursive",
+		unknown: false,
+		value: false,
+		without: "A",
+	}
+	let answer = answers.get(rec_known(graph, k))
+	if answer != null {
+		let found = answer ?? return out
+		out.class = found.class.clone()
+		out.without = found.class.clone()
+		out.reason = f"{found.reason}{rec_with(graph, found.members, k)}"
+	}
+	if rec_through_unknown(graph, k) {
+		let (said, value) = rec_unknown(graph, k)
+		out.reason = f"unknown call: {said}; without it {out.class}, {out.reason}"
+		out.class = "E"
+		out.unknown = true
+		out.value = value
+	}
+	return out
+}
+
+/// **The row of a function that runs the code of a recursion** (`RecGraph.runs`):
+/// it stands on the stack as often as the recursion comes round through it, so
+/// its class is the worst of theirs and its own.
+fn rec_row_run(graph: ref RecGraph, rows: ref Vec[RecRow], k: i64) -> RecRow {
+	let mut out = rec_row_of(rows, k)
+	for from in graph.runs.get(k)?.clone() ?? [] {
+		let row = rec_row_of(rows, from)
+		if row.class > out.class {
+			let named = graph.functions.get(from)?.key?.clone() ?? ""
+			let reason = f"it runs the code of `{named}`: {row.reason}"
+			out = row with { reason: reason }
+		}
+	}
+	return out
+}
+
+fn rec_row_of(rows: ref Vec[RecRow], k: i64) -> RecRow {
+	return rows.get(k)?.clone() ?? RecRow {
+		class: "A",
+		reason: "not recursive",
+		unknown: false,
+		value: false,
+		without: "A",
+	}
 }
 
 /// **Why a cycle may run through a call whose targets are not known**: the

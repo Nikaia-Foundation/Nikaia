@@ -82,11 +82,12 @@ pub struct RecGraph {
     pub handed: Vec<collections::BTreeMap<i64, Vec<RecHanded>>>,
     pub limits: Vec<Vec<i64>>,
     pub feeds: Vec<Vec<i64>>,
+    pub runs: Vec<Vec<i64>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RecGraph {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.feeds)
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.feeds) + nikaia_std::__nikaia_deep_size!(self.runs)
     }
 }
 
@@ -879,8 +880,10 @@ pub(crate) fn rec_joined(functions: Vec<RecFunction>, inner: collections::BTreeS
     edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match anything.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     let group = rec_components(&edges, -1);
     let known = rec_components(&edges, unknown);
-    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open, handed: vec![], limits: vec![], feeds: vec![] }
+    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open, handed: vec![], limits: vec![], feeds: vec![], runs: vec![] }
 }
+
+pub(crate) const REC_NOT_FOLLOWED: &str = "a method's callers are not followed";
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
@@ -910,7 +913,7 @@ pub(crate) fn rec_place(place: &str, index: &collections::BTreeMap<String, i64>,
     if !owner.is_empty() {
         let param: String = nikaia_std::block::Text::from(nikaia_std::index::or(place.strip_prefix(&*format!("{}::", owner)), || "").to_string());
         let at = match index.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return why };
-        if at >= 0 && at < functions.len() as i64 && nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.params, &param) { if unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.public && around.outside { why = String::from("a caller outside the package hands it"); } else if valued.contains(nikaia_std::index::as_text(&owner)) { why = format!("`{}` is used as a value, so its callers are not all seen", owner); } else if owner.contains("::") { why = String::from("a method's callers are not followed"); } }
+        if at >= 0 && at < functions.len() as i64 && nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.params, &param) { if unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.public && around.outside { why = String::from("a caller outside the package hands it"); } else if valued.contains(nikaia_std::index::as_text(&owner)) { why = format!("`{}` is used as a value, so its callers are not all seen", owner); } else if owner.contains("::") { why = nikaia_std::block::Text::from(REC_NOT_FOLLOWED.to_string()); } }
         return why;
     }
     let dot = match nikaia_std::text::rfind(&place, &".") { Some(__nikaia_value) => __nikaia_value, None => return why };

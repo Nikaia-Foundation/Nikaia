@@ -86,6 +86,9 @@ pub struct RecGraph {
 	/// Of each function, the parameters the names its cycle adds to a set come
 	/// from (`recursion_seen`).
 	pub feeds: Vec[Vec[i64]],
+	/// Of each function, those whose recursion comes round through code they
+	/// hand it (`recursion_code`); empty but for a report.
+	pub runs: Vec[Vec[i64]],
 }
 
 /// What the walk of one body carries.
@@ -1681,8 +1684,13 @@ fn rec_joined(
 		handed: [],
 		limits: [],
 		feeds: [],
+		runs: [],
 	}
 }
+
+/// Why the code a method is handed is not all known, unless a report asks
+/// further (`recursion_code`).
+comptime REC_NOT_FOLLOWED: ref String = "a method's callers are not followed"
 
 /// **What a place of code may run** (ADR-351 D1-D4), into `to`; why it is not
 /// all known, empty where it is.
@@ -1739,7 +1747,7 @@ fn rec_place(
 			} else if valued.contains(owner) {
 				why = f"`{owner}` is used as a value, so its callers are not all seen"
 			} else if owner.contains("::") {
-				why = "a method's callers are not followed"
+				why = REC_NOT_FOLLOWED.clone()
 			}
 		}
 		return why
