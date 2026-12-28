@@ -337,13 +337,13 @@ impl EmitState {
     }
     pub(crate) fn check_index(&self, out: &mut EmitOut, base: &Expr, kind: &str) {
         if !self.bounds_tested { return; }
-        if self.tested_indices.contains(&node_key(base)) { out.check(&format!("{} inside the list", kind), true); } else { out.check(kind, false); }
+        if self.tested_indices.contains(&node_key(base)) { out.check(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind] 16 + nikaia_std::block::room(__nikaia_f0), "{} inside the list", __nikaia_f0), true); } else { out.check(kind, false); }
     }
     pub(crate) fn check_arithmetic(&self, out: &mut EmitOut, op: &BinaryOp, ty: Option<&str>) {
         if !self.overflow_tested { return; }
         let mut kind = "shift";
         if *op == BinaryOp::Add { kind = "sum"; } else if *op == BinaryOp::Sub { kind = "difference"; } else if *op == BinaryOp::Mul { kind = "product"; } else if *op != BinaryOp::Shl && *op != BinaryOp::Shr { return; }
-        if ty.is_none() { out.check(kind, false); } else if kind == "shift" { out.check(&format!("shift inside the width of {}", nikaia_std::index::or(ty, || "")), true); } else { out.check(&format!("{} inside {}", kind, nikaia_std::index::or(ty, || "")), true); }
+        if ty.is_none() { out.check(kind, false); } else if kind == "shift" { out.check(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(ty, || "")] 26 + nikaia_std::block::room(__nikaia_f0), "shift inside the width of {}", __nikaia_f0), true); } else { out.check(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = nikaia_std::index::or(ty, || "")] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} inside {}", __nikaia_f0, __nikaia_f1), true); }
     }
 }
 

@@ -96,7 +96,7 @@ pub fn runner_operand(runner: &str, written: &[String]) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process::command refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", text::escape_control(&nikaia_std::block::Text::from(program.to_string())), text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), text::escape_control(&nikaia_std::block::Text::from(program.to_string()))) }
+pub fn shell_refusal(program: &str, argument: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text::escape_control(&nikaia_std::block::Text::from(program.to_string())), __nikaia_f1 = text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), __nikaia_f2 = text::escape_control(&nikaia_std::block::Text::from(program.to_string()))] 130 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "process::command refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     if !(is_operand("file.txt")) { nikaia_std::abort::assertion_failed("assert(is_operand(\"file.txt\"))", None, &[]) };

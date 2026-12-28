@@ -209,7 +209,7 @@ impl Lexer {
                 return true;
             }
         }
-        write_tok(out, at, &Tok::Ident(format!("__missing_hole_{}", name)));
+        write_tok(out, at, &Tok::Ident(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 15 + nikaia_std::block::room(__nikaia_f0), "__missing_hole_{}", __nikaia_f0)));
         true
     }
     #[inline(always)]

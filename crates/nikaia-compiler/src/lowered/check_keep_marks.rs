@@ -103,7 +103,7 @@ pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
                 }).as_deref(), parameter, own, library, &indexes, resolved, &mut *holes_of), || fallback.clone());
-                out.push(check_refusal("NK2302", &at, format!("The lambda keeps `{}`, but its type does not mark `{}` `keep`.", parameter, parameter), vec![String::from("A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so; a function type's parameter says it as a signature's does, and a plain one is lent (ADR-views-v5 D2).")], Some(format!("Write `keep` before that parameter in the type: `{}`.", marked))));
+                out.push(check_refusal("NK2302", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = parameter] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The lambda keeps `{}`, but its type does not mark `{}` `keep`.", __nikaia_f0, __nikaia_f1), vec![String::from("A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so; a function type's parameter says it as a signature's does, and a plain one is lent (ADR-views-v5 D2).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = marked] 51 + nikaia_std::block::room(__nikaia_f0), "Write `keep` before that parameter in the type: `{}`.", __nikaia_f0))));
             }
         },
         _ => { },
@@ -156,7 +156,7 @@ pub(crate) fn keep_marks_traits_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_,
                 if !declared.insert(nikaia_std::block::Text::from(owner.to_string())) { continue; }
                 for method in methods.iter() {
                     let called = view.text(method.node.name);
-                    marks.insert(format!("{}::{}", owner, called), keep_marks_row((method.node.receiver).as_ref(), &method.node.args));
+                    marks.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), keep_marks_row((method.node.receiver).as_ref(), &method.node.args));
                 }
             },
             _ => { },
@@ -180,7 +180,7 @@ pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_,
         Item::Fn { name, receiver, args, .. } => {
             let name = *name;
             let own = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
-            let at_trait = format!("{}::{}", owner, own);
+            let at_trait = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let marks = match *nikaia_std::index::get(&traits, &at_trait) { Some(__nikaia_value) => __nikaia_value, None => return };
             if (marks.len() as i64) != unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, 1) } { return; }
             let consumes = match receiver {
@@ -189,16 +189,16 @@ pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_,
             };
             if receiver.is_some() && consumes != *unsafe { nikaia_std::proven::read(&marks, (0) as usize) } {
                 let help: String = if *unsafe { nikaia_std::proven::read(&marks, (0) as usize) } { String::from("Write `keep self`, as the trait does.") } else { String::from("Write `self` without `keep`, as the trait does.") };
-                out.push(check_refusal("NK2302", &method.span, format!("`{}` marks `self` otherwise than `{}` does.", own, at_trait), vec![String::from("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2).")], Some(help)));
+                out.push(check_refusal("NK2302", &method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = at_trait] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` marks `self` otherwise than `{}` does.", __nikaia_f0, __nikaia_f1), vec![String::from("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2).")], Some(help)));
             }
             let mut at: i64 = 0;
             for arg in args.iter() {
                 let marked = *unsafe { nikaia_std::proven::read(&marks, (nikaia_std::proven::add::<i64>(at, 1)) as usize) };
                 if arg.keep != marked {
                     let parameter = view.text(arg.name);
-                    let help = if marked { format!("Write `keep` before `{}`, as the trait does.", parameter) } else { format!("Remove `keep` before `{}`, as the trait does.", parameter) };
+                    let help = if marked { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 42 + nikaia_std::block::room(__nikaia_f0), "Write `keep` before `{}`, as the trait does.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 43 + nikaia_std::block::room(__nikaia_f0), "Remove `keep` before `{}`, as the trait does.", __nikaia_f0) };
                     let said = if marked { "keeps" } else { "lends" };
-                    out.push(check_refusal("NK2302", &arg.span, format!("`{}` marks `{}` otherwise than `{}`, which {} it.", own, parameter, at_trait, said), vec![String::from("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait reads that signature, not this one.")], Some(help)));
+                    out.push(check_refusal("NK2302", &arg.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = parameter, __nikaia_f2 = at_trait, __nikaia_f3 = said] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` marks `{}` otherwise than `{}`, which {} it.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![String::from("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait reads that signature, not this one.")], Some(help)));
                 }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
@@ -214,7 +214,7 @@ pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
         Item::Fn { name, args, body, .. } => {
             let name = *name;
             let called = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
-            let at_trait = format!("{}::{}", owner, called);
+            let at_trait = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let here = traits.contains_key(nikaia_std::index::as_text(&at_trait));
             if !here && !own.functions.contains_key(nikaia_std::index::as_text(&at_trait)) && !library.functions.contains_key(nikaia_std::index::as_text(&at_trait)) { return; }
             let mut at: i64 = 0;
@@ -232,18 +232,18 @@ pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                 let is_code = (*arg.ty.code).is_some();
                 let holds_a_view = ty.is_a_view() || keeps_a_held_view(&ty, own, library);
                 if !holds_a_view {
-                    let contract = match *nikaia_std::index::get(&own.functions, &(format!("{}::{}", subject, called))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let contract = match *nikaia_std::index::get(&own.functions, &(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = subject, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if !nikaia_std::list::contains(&contract.keeps, &parameter) || !is_code && keep_marks_fed_into(view, body, args, &parameter).is_some() || keep_marks_a_copy(view, beside, own, library, &ty) { continue; }
                 } ::core::mem::drop(ty);
-                let into = keep_marks_stored_in(own, &format!("{}::{}", subject, called), &parameter);
+                let into = keep_marks_stored_in(own, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = subject, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), &parameter);
                 if !into.is_empty() { if !into.contains("self") { continue; } } else if !is_code && !keep_marks_body_keeps(view, method, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
                 }).as_deref(), &parameter, own, library, &indexes, resolved, &mut *holes_of) { continue; }
-                let place = if here { format!("in `{}` and here", at_trait) } else { format!("in `{}`, which its package declares, and here", at_trait) };
+                let place = if here { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at_trait] 14 + nikaia_std::block::room(__nikaia_f0), "in `{}` and here", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at_trait] 43 + nikaia_std::block::room(__nikaia_f0), "in `{}`, which its package declares, and here", __nikaia_f0) };
                 let hands = if holds_a_view { "hands over a view that may end with the call" } else { "still has the value after the call" };
                 let instead = if is_code { ", or run it here" } else { ", or store a copy with `.clone()`" };
-                out.push(check_refusal("NK1264", &arg.span, format!("`{}::{}` keeps `{}`, which `{}` lends.", subject, called, parameter, at_trait), vec![format!("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait {}.", hands)], Some(format!("Write `keep {}` {}{}.", parameter, place, instead))));
+                out.push(check_refusal("NK1264", &arg.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = subject, __nikaia_f1 = called, __nikaia_f2 = parameter, __nikaia_f3 = at_trait] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}::{}` keeps `{}`, which `{}` lends.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hands] 105 + nikaia_std::block::room(__nikaia_f0), "A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait {}.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = place, __nikaia_f2 = instead] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `keep {}` {}{}.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
             }
         },
         _ => { },
@@ -319,7 +319,7 @@ pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, 
             let is_extern = *is_extern; let name = *name;
             if is_extern || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { arg.mutable }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
             let called = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
-            let at_trait = format!("{}::{}", owner, called);
+            let at_trait = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             let marks = match *nikaia_std::index::get(&traits, &at_trait) { Some(__nikaia_value) => __nikaia_value, None => return };
             if (marks.len() as i64) != unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, 1) } { return; }
             let found = match keeps_uses_of(view, &method.node, (match target {
@@ -342,7 +342,7 @@ pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, 
                         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                         None => None,
                     }).as_deref(), &parameter, own, library, &indexes, resolved, &mut *holes_of), || arg.span.clone());
-                    out.push(check_refusal("NK2302", &span, format!("`{}` stores a part of `{}` into `{}`, but `{}` does not say that `{}` receives views of `{}`.", found.key, parameter, into, at_trait, into, parameter), vec![format!("Without `from`, a `mut` parameter of a trait's method receives nothing that views another parameter (ADR-views-v5 D32): a caller through the trait reads that signature, which lends `{}`.", parameter)], Some(format!("Write `mut {}: … from {}` in `{}`, or store a copy with `.clone()`.", into, parameter, at_trait))));
+                    out.push(check_refusal("NK2302", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.key, __nikaia_f1 = parameter, __nikaia_f2 = into, __nikaia_f3 = at_trait, __nikaia_f4 = into, __nikaia_f5 = parameter] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "`{}` stores a part of `{}` into `{}`, but `{}` does not say that `{}` receives views of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 184 + nikaia_std::block::room(__nikaia_f0), "Without `from`, a `mut` parameter of a trait's method receives nothing that views another parameter (ADR-views-v5 D32): a caller through the trait reads that signature, which lends `{}`.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = into, __nikaia_f1 = parameter, __nikaia_f2 = at_trait] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `mut {}: … from {}` in `{}`, or store a copy with `.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
                     break;
                 }
             }
@@ -370,7 +370,7 @@ pub(crate) fn keep_marks_trait_feeds(own: &Ledger, at_trait: &str, args: &[FnArg
         place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
     }
     if ((place) as usize) >= signature.params.len() || ((source) as usize) >= signature.params.len() { return false; }
-    let wanted = format!("{}:{}", unsafe { nikaia_std::proven::read(&signature.params, (place) as usize) }.0, unsafe { nikaia_std::proven::read(&signature.params, (source) as usize) }.0);
+    let wanted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&signature.params, (place) as usize) }.0, __nikaia_f1 = unsafe { nikaia_std::proven::read(&signature.params, (source) as usize) }.0] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1);
     nikaia_std::list::contains(&contract.stores, &wanted)
 }
 
@@ -454,10 +454,10 @@ pub(crate) fn keep_marks_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
                         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                         None => None,
                     }).as_deref(), &parameter, own, library, &indexes, resolved, &mut *holes_of), || arg.span.clone());
-                    out.push(check_refusal("NK2302", &at, format!("`{}` keeps `{}`, but `{}` is not marked `keep`.", found.key, parameter, parameter), vec![String::from("A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2)."), String::from("Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).")], Some(keep_marks_help(view, item, &parameter, &found.key))));
+                    out.push(check_refusal("NK2302", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.key, __nikaia_f1 = parameter, __nikaia_f2 = parameter] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps `{}`, but `{}` is not marked `keep`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2)."), String::from("Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).")], Some(keep_marks_help(view, item, &parameter, &found.key))));
                 }
                 if arg.keep && !kept {
-                    let mut warned = check_refusal("NK1334", &arg.span, format!("`{}` is marked `keep`, but `{}` never keeps it.", parameter, found.key), vec![String::from("A parameter the body only reads or changes is lent (ADR-views-v5 D2).")], Some(format!("Remove `keep` before `{}`.", parameter)));
+                    let mut warned = check_refusal("NK1334", &arg.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = found.key] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is marked `keep`, but `{}` never keeps it.", __nikaia_f0, __nikaia_f1), vec![String::from("A parameter the body only reads or changes is lent (ADR-views-v5 D2).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 24 + nikaia_std::block::room(__nikaia_f0), "Remove `keep` before `{}`.", __nikaia_f0)));
                     warned.severity = CheckSeverity::Warning;
                     out.push(warned);
                 }
@@ -468,14 +468,14 @@ pub(crate) fn keep_marks_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 pub(crate) fn keep_marks_help(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, parameter: &str, key: &str) -> String {
-    let marked = format!("Write `keep {}` in the signature of `{}`", parameter, key);
+    let marked = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = key] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `keep {}` in the signature of `{}`", __nikaia_f0, __nikaia_f1);
     match &item.node {
         Item::Fn { body, .. } => {
             let grown = grown_text_of(view.words, body);
-            let changed = match keep_marks_changed_cut(view, body, &grown, parameter) { Some(__nikaia_value) => __nikaia_value, None => return format!("{}.", marked) };
-            return format!("{}; or let `{}` change a copy: write `.clone()` after the cut it is bound to, and `{}` stays its caller's.", marked, changed, parameter);
+            let changed = match keep_marks_changed_cut(view, body, &grown, parameter) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = marked] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0) };
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = marked, __nikaia_f1 = changed, __nikaia_f2 = parameter] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}; or let `{}` change a copy: write `.clone()` after the cut it is bound to, and `{}` stays its caller's.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         },
-        _ => return format!("{}.", marked),
+        _ => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = marked] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0),
     }
 }
 
@@ -574,7 +574,7 @@ pub(crate) fn keep_marks_callee_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
         Item::Fn { ref args, .. } => { for arg in args.iter() { if view.text(arg.name) == parameter && arg.keep { return true; } } },
         _ => { return true; },
     }
-    let seen = format!("{} {}", callee, at);
+    let seen = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{} {}", __nikaia_f0, __nikaia_f1);
     if visited.contains(nikaia_std::index::as_text(&seen)) { return false; }
     visited.insert(seen);
     keep_marks_body_keeps_from(view, &item, (target).as_deref(), &parameter, own, library, &indexes, resolved, &mut &mut *holes_of, visited)
@@ -755,13 +755,13 @@ pub fn keep_marks_sites(findings: &mut Vec<CheckFinding>, kept_by_calls: &collec
                 notes.push(nikaia_std::block::Text::from(note.to_string()));
                 if first {
                     first = false;
-                    if at_unit == here { notes.push(format!("`{}` is not written `keep`: `{}` keeps it because of the line marked `-`.", parameter, key)); } else { notes.push(format!("`{}` is not written `keep`: `{}` keeps it because of what its body, in another file of the program, does with it.", parameter, key)); }
+                    if at_unit == here { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = key] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not written `keep`: `{}` keeps it because of the line marked `-`.", __nikaia_f0, __nikaia_f1)); } else { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = key] 109 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not written `keep`: `{}` keeps it because of what its body, in another file of the program, does with it.", __nikaia_f0, __nikaia_f1)); }
                 }
             }
             (*finding).notes = notes;
             if at_unit == here {
                 if (*finding).labels.is_empty() { (*finding).labels.push(CheckLabel { span: (*finding).span.clone(), word: String::from(""), text: String::from(""), main: true }); }
-                (*finding).labels.push(CheckLabel { span: site, word: String::from(""), text: format!("`{}` keeps `{}` here", key, parameter), main: false });
+                (*finding).labels.push(CheckLabel { span: site, word: String::from(""), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps `{}` here", __nikaia_f0, __nikaia_f1), main: false });
             }
             break;
         }

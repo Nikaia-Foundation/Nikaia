@@ -111,7 +111,7 @@ pub(crate) fn copy_run_in(words: &winnow_grammar::InternerContext, body: &Block,
 // this was written - see `contracts::sync`.
 pub(crate) fn copy_run_said(t: &str, a: &str, b: &str, inclusive: bool) -> String {
     let kind = if inclusive { "incl" } else { "" };
-    format!("{},{},{},{}", t, a, b, kind)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t, __nikaia_f1 = a, __nikaia_f2 = b, __nikaia_f3 = kind] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{},{},{},{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -236,13 +236,13 @@ pub(crate) fn copy_run_bound(words: &winnow_grammar::InternerContext, end: &Expr
         Expr::Variable(name, _) => {
             let name = *name;
             let p = nikaia_std::block::Text::from(words.resolve(name).to_string());
-            if params.contains(nikaia_std::index::as_text(&p)) && p != t { return Some(format!("@{}", p)); }
+            if params.contains(nikaia_std::index::as_text(&p)) && p != t { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p] 1 + nikaia_std::block::room(__nikaia_f0), "@{}", __nikaia_f0)); }
             return None;
         },
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
             if negative { return None; }
-            return Some(format!("#{}", value));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "#{}", __nikaia_f0));
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -309,7 +309,7 @@ pub(crate) fn copy_run_site(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '
             let a = copy_run_end_at(signature, unsafe { nikaia_std::proven::read(&parts, (1) as usize) });
             let b = copy_run_end_at(signature, unsafe { nikaia_std::proven::read(&parts, (2) as usize) });
             if a == "" || b == "" { return String::from(""); }
-            return format!("{},{},{},{}", t, a, b, *unsafe { nikaia_std::proven::read(&parts, (3) as usize) });
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t, __nikaia_f1 = a, __nikaia_f2 = b, __nikaia_f3 = *unsafe { nikaia_std::proven::read(&parts, (3) as usize) }] 23 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{},{},{},{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -346,11 +346,11 @@ pub(crate) fn copy_run_param_at(signature: &Signature, name: &str) -> i64 {
 // this was written - see `contracts::sync`.
 pub(crate) fn copy_run_end_at(signature: &Signature, end: &str) -> String {
     if end == "len" { return String::from("len"); }
-    if end.starts_with('#') { return format!("n{}", nikaia_std::index::or(end.strip_prefix('#'), || "")); }
+    if end.starts_with('#') { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(end.strip_prefix('#'), || "")] 1 + nikaia_std::block::room(__nikaia_f0), "n{}", __nikaia_f0); }
     if end.starts_with('@') {
         let at = copy_run_param_at(signature, nikaia_std::index::or(end.strip_prefix('@'), || ""));
         if at < 0 { return String::from(""); }
-        return format!("a{}", at);
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "a{}", __nikaia_f0);
     }
     String::from("")
 }
@@ -719,7 +719,7 @@ impl CheckState {
         if site == "clone" { return; }
         for said in self.findings.iter() { if said.code == "NK2310" && said.span.start == at.start { return; } }
         let shown = copy_run_view_written(world, value, site, x);
-        let mut warned = check_refusal("NK2310", &at, format!("This copies a run of `{}` that no program could tell from `{}` itself: the compiler leaves the copy out and reads `{}` in place.", x, x, x), vec![format!("Neither the copy nor `{}` changes while both live, and the copy does not outlive `{}` (ADR-views-v5 D35).", x, x)], Some(format!("Write the view, `{}`, which copies nothing; a parameter that takes it is declared `Array[T]`, which takes a part or a whole list alike, where a `Vec[T]` would refuse it.", shown)));
+        let mut warned = check_refusal("NK2310", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x, __nikaia_f1 = x, __nikaia_f2 = x] 122 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This copies a run of `{}` that no program could tell from `{}` itself: the compiler leaves the copy out and reads `{}` in place.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x, __nikaia_f1 = x] 101 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Neither the copy nor `{}` changes while both live, and the copy does not outlive `{}` (ADR-views-v5 D35).", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 167 + nikaia_std::block::room(__nikaia_f0), "Write the view, `{}`, which copies nothing; a parameter that takes it is declared `Array[T]`, which takes a part or a whole list alike, where a `Vec[T]` would refuse it.", __nikaia_f0)));
         warned.severity = CheckSeverity::Warning;
         self.findings.push(warned);
     }
@@ -735,7 +735,7 @@ pub(crate) fn copy_run_view_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
             let a = copy_run_end_written(world, args, (&parts[1]), x);
             let b = copy_run_end_written(world, args, (&parts[2]), x);
             let range = if *(&parts[3]) == "incl" { "..=" } else { "..<" };
-            return format!("{}[{}{}{}]", x, a, range, b);
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x, __nikaia_f1 = a, __nikaia_f2 = range, __nikaia_f3 = b] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}[{}{}{}]", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
         },
         _ => return nikaia_std::block::Text::from(x.to_string()),
     }
@@ -744,7 +744,7 @@ pub(crate) fn copy_run_view_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn copy_run_end_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], end: &str, x: &str) -> String {
-    if end == "len" { return format!("{}.len()", x); }
+    if end == "len" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0); }
     if end.starts_with('n') { return nikaia_std::block::Text::from(nikaia_std::index::or(end.strip_prefix('n'), || "").to_string()); }
     let at = match text::parse_i64(nikaia_std::index::or(end.strip_prefix('a'), || "")) { Some(__nikaia_value) => __nikaia_value, None => return String::from("…") };
     if at < 0 || at >= args.len() as i64 { return String::from("…"); }

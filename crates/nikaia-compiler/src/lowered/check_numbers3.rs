@@ -122,7 +122,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_comptime_list_typed(&mut self, at: i64, spelled: String, suffix: Option<&str>) {
         if suffix.is_some() {
-            let key = format!("{}:{}", at, nikaia_std::index::or(suffix, || ""));
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = nikaia_std::index::or(suffix, || "")] 21 + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1);
             let value = match match (*nikaia_std::index::get(&self.facts.turn_comptime_values, &key)).as_ref().map(|__nikaia_it| __nikaia_it.1.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
@@ -227,8 +227,8 @@ impl CheckState {
                     let of_options = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.open_option_lists.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |at| { at == head_at }) { __nikaia_found = true; break; } } __nikaia_found } } });
                     let word = if self.flow.open_comptime_lists.contains_key(&head_at) { "comptime" } else { "let" };
                     if of_options || word == "comptime" {
-                        let one = if of_options { format!("{}?", unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0) } else { nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0.to_string()) };
-                        said.help = Some(format!("Declare its type, `{} {}: Vec[{}] = …`, and convert with `as` where the other one is needed.", word, head.name, one));
+                        let one = if of_options { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0] 1 + nikaia_std::block::room(__nikaia_f0), "{}?", __nikaia_f0) } else { nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&types, (0) as usize) }.0.to_string()) };
+                        said.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = head.name, __nikaia_f2 = one] 88 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Declare its type, `{} {}: Vec[{}] = …`, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                     }
                     self.findings.push(said);
                 }
@@ -253,7 +253,7 @@ impl CheckState {
             let mut why: Option<String> = None;
             if decided.is_some() {
                 let ty = nikaia_std::block::Text::from(nikaia_std::index::or(decided.as_deref(), || "").to_string());
-                if head.element { why = Some(format!("the elements of `{}` are `{}`s because of how they are used", head.name, ty)); } else { why = Some(format!("`{}` is {} `{}` because of how it is used", head.name, an_or_a(&ty), ty)); }
+                if head.element { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head.name, __nikaia_f1 = ty] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the elements of `{}` are `{}`s because of how they are used", __nikaia_f0, __nikaia_f1)); } else { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head.name, __nikaia_f1 = an_or_a(&ty), __nikaia_f2 = ty] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {} `{}` because of how it is used", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
             }
             let before = self.findings.len() as i64;
             for member in members.iter() {
@@ -314,7 +314,7 @@ impl CheckState {
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if decided.is_some() || typed || self.flow.looked_up.contains(&member.0) {
-                    self.facts.number_lets.insert(member.0, format!("{}{}{}", around.0, held, around.1));
+                    self.facts.number_lets.insert(member.0, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = around.0, __nikaia_f1 = held, __nikaia_f2 = around.1] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                     self.flow.empty_lists.remove(&member.0);
                 }
             }
@@ -323,7 +323,7 @@ impl CheckState {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
-                self.a_comptime_list_typed(member.0, format!("[{}; {}]", held, count), (suffix).as_deref());
+                self.a_comptime_list_typed(member.0, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = count] 24 + nikaia_std::block::room(__nikaia_f0), "[{}; {}]", __nikaia_f0, __nikaia_f1), (suffix).as_deref());
             }
             if held != "i32" && of_a_map {
                 for member in members.iter() {
@@ -381,7 +381,7 @@ impl CheckState {
                     let mut written: String = nikaia_std::block::Text::from(ty.to_string());
                     let mut level: i64 = 0;
                     while level < member.1.levels {
-                        written = format!("Vec<{}>", written);
+                        written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 5 + nikaia_std::block::room(__nikaia_f0), "Vec<{}>", __nikaia_f0);
                         level = unsafe { nikaia_std::proven::add::<i64>(level, 1) };
                     }
                     let in_place = self.flow.open_literal_lists.contains(&member.0) || typed && self.flow.open_map_parts.contains_key(&member.0);

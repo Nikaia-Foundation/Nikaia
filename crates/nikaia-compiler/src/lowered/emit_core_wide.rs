@@ -41,29 +41,29 @@ impl EmitState {
             if ::core::convert::AsRef::<str>::as_ref(&(entry)) == ::core::convert::AsRef::<str>::as_ref(&("of")) && args.len() == 1 {
                 out.push("(");
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {}", wide));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide] 5 + nikaia_std::block::room(__nikaia_f0), ") as {}", __nikaia_f0));
                 return Ok(true);
             }
             if ::core::convert::AsRef::<str>::as_ref(&(entry)) == ::core::convert::AsRef::<str>::as_ref(&("product")) && args.len() == 2 {
                 out.push("(");
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {} * (", wide));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide] 9 + nikaia_std::block::room(__nikaia_f0), ") as {} * (", __nikaia_f0));
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {}", wide));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide] 5 + nikaia_std::block::room(__nikaia_f0), ") as {}", __nikaia_f0));
                 return Ok(true);
             }
             if ::core::convert::AsRef::<str>::as_ref(&(entry)) == ::core::convert::AsRef::<str>::as_ref(&("from_halves")) && args.len() == 2 {
                 out.push("(((");
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {}) << {}) | (", wide, bits));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide, __nikaia_f1 = bits] 35 + nikaia_std::block::room(__nikaia_f0), ") as {}) << {}) | (", __nikaia_f0, __nikaia_f1));
                 self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
-                out.push(&format!(") as {} as {}", low, wide));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low, __nikaia_f1 = wide] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ") as {} as {}", __nikaia_f0, __nikaia_f1));
                 return Ok(true);
             }
             return Ok(false);
         }
         let value: Expr = match on { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        out.push(&format!("{{ let __wide: {} = ", wide));
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide] 17 + nikaia_std::block::room(__nikaia_f0), "{{ let __wide: {} = ", __nikaia_f0));
         self.emit_core_nested(world, walk, out, host, &value, 0, depth, flow, scope)?;
         out.push("; ");
         self.emit_wide_operation(world, walk, out, host, entry, element, args, depth, flow, scope)?;
@@ -80,7 +80,7 @@ impl EmitState {
         let (entry, element) = match recorded.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let (wide, _, bits) = emit_wide_native(element);
         if bits == 0 { return Ok(false); }
-        out.push(&format!("{{ let __wide: {} = *::core::borrow::Borrow::<{}>::borrow(&__nikaia_it); ", wide, wide));
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide, __nikaia_f1 = wide] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{{ let __wide: {} = *::core::borrow::Borrow::<{}>::borrow(&__nikaia_it); ", __nikaia_f0, __nikaia_f1));
         self.emit_wide_operation(world, walk, out, host, entry, element, args, depth, flow, scope)?;
         Ok(true)
     }
@@ -91,7 +91,7 @@ impl EmitState {
         let (wide, low, bits) = emit_wide_native(element);
         let signed = element.starts_with('i');
         if args.len() == 1 && (entry == "add" || entry == "sub") {
-            out.push(&format!("__wide.checked_{}(", entry));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 16 + nikaia_std::block::room(__nikaia_f0), "__wide.checked_{}(", __nikaia_f0));
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
             out.push(") }");
             return Ok(());
@@ -99,14 +99,14 @@ impl EmitState {
         if args.len() == 1 && entry == "mul" {
             out.push("__wide.checked_mul((");
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
-            out.push(&format!(") as {}) }}", wide));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide] 8 + nikaia_std::block::room(__nikaia_f0), ") as {}) }}", __nikaia_f0));
             return Ok(());
         }
         if args.len() == 1 && (entry == "div_rem" || entry == "rem") {
             out.push("let __by = (");
             self.emit_core_nested(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, depth, flow, scope)?;
-            out.push(&format!(") as {}; ", wide));
-            if entry == "rem" { out.push(&format!("if __by == 0 {{ None }} else {{ Some(__wide.wrapping_rem(__by) as {}) }} }}", element)); } else { out.push(&format!("match (__wide.checked_div(__by), __wide.checked_rem(__by)) {{ (Some(__q), Some(__r)) => Some((__q, __r as {})), _ => None }} }}", element)); }
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wide] 7 + nikaia_std::block::room(__nikaia_f0), ") as {}; ", __nikaia_f0));
+            if entry == "rem" { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 68 + nikaia_std::block::room(__nikaia_f0), "if __by == 0 {{ None }} else {{ Some(__wide.wrapping_rem(__by) as {}) }} }}", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 122 + nikaia_std::block::room(__nikaia_f0), "match (__wide.checked_div(__by), __wide.checked_rem(__by)) {{ (Some(__q), Some(__r)) => Some((__q, __r as {})), _ => None }} }}", __nikaia_f0)); }
             return Ok(());
         }
         if !args.is_empty() {
@@ -114,8 +114,8 @@ impl EmitState {
             return Ok(());
         }
         let done = match entry {
-            "halves" => format!("(__wide as {}, (__wide >> {}) as {}) }}", low, bits, element),
-            "narrow" => format!("{}::try_from(__wide).ok() }}", element),
+            "halves" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low, __nikaia_f1 = bits, __nikaia_f2 = element] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "(__wide as {}, (__wide >> {}) as {}) }}", __nikaia_f0, __nikaia_f1, __nikaia_f2),
+            "narrow" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 25 + nikaia_std::block::room(__nikaia_f0), "{}::try_from(__wide).ok() }}", __nikaia_f0),
             "sign" => if signed { String::from("__wide.signum() as i64 }") } else { String::from("(__wide != 0) as i64 }") },
             "neg" => String::from("__wide.checked_neg() }"),
             "abs" => String::from("__wide.unsigned_abs() }"),

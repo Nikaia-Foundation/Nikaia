@@ -633,7 +633,7 @@ pub(crate) fn check_tree_stmt<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         },
         Stmt::Assign { target, op, value } => {
             let mut sign = String::from("=");
-            if op.is_some() { sign = format!("{}=", binary_word(match op { Some(__nikaia_value) => __nikaia_value, None => return })); }
+            if op.is_some() { sign = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = binary_word(match op { Some(__nikaia_value) => __nikaia_value, None => return })] 1 + nikaia_std::block::room(__nikaia_f0), "{}=", __nikaia_f0); }
             let here = check_tree_named_stmt(walk, up, role, "Assign", Some(&sign), None, (span).as_ref());
             check_tree_expr(walk, &here, "target", target);
             check_tree_expr(walk, &here, "value", value);
@@ -692,7 +692,7 @@ pub(crate) fn check_tree_expr<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
     match expr {
         Expr::LitInt { value, negative, .. } => {
             let negative = *negative; let value = *value;
-            let digits = if negative { format!("-{}", value) } else { format!("{}", value) };
+            let digits = if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0) };
             walk.expr(up, role, expr, "LitInt", None, Some(&digits), None);
         },
         Expr::Match { value, arms, .. } => {
@@ -743,7 +743,7 @@ pub(crate) fn check_tree_expr<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         Expr::LitChar(text, _) => { walk.expr(up, role, expr, "LitChar", None, Some(text), None); },
         Expr::LitBool(value, _) => {
             let value = *value;
-            walk.expr(up, role, expr, "LitBool", None, Some(&format!("{}", value)), None);
+            walk.expr(up, role, expr, "LitBool", None, Some(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 5, "{}", __nikaia_f0)), None);
         },
         Expr::LitNull(_) => { walk.expr(up, role, expr, "LitNull", None, Some("null"), None); },
         Expr::Variable(name, _) => {
@@ -810,7 +810,7 @@ pub(crate) fn check_tree_expr<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         Expr::Dsl { target, package, context, content, .. } => {
             let context = *context; let package = *package; let target = *target;
             let mut name = walk.text(target);
-            if package.is_some() { name = format!("{}::{}", walk.text(match package { Some(__nikaia_value) => __nikaia_value, None => return }), name); }
+            if package.is_some() { name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.text(match package { Some(__nikaia_value) => __nikaia_value, None => return }), __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
             walk.expr(up, role, expr, "Dsl", Some(&name), Some(content), (check_tree_more(vec![check_tree_word(&walk, "context", context)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]));
         },
         Expr::Path(path, _) => { walk.expr(up, role, expr, "Path", Some(&walk.texts(path, "::")), None, None); },
@@ -993,7 +993,7 @@ pub(crate) fn check_tree_alts<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         let here = walk.grammar_part(up, "alts", "GrammarAlt", None, None, None, None);
         check_tree_grammar(walk, &here, "pattern", book, rule, &alt.pattern);
         if alt.action.is_some() {
-            let func = walk.functions.place(&format!("{}::{}", book, rule), Some(rule));
+            let func = walk.functions.place(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = book, __nikaia_f1 = rule] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), Some(rule));
             let action = CheckTreeParent { depth: here.depth, func, own: here.own, line: here.line };
             check_tree_block(walk, &action, "action", match alt.action.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return });
         }

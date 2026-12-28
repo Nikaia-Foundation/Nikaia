@@ -823,11 +823,11 @@ impl CheckFacts {
         let mut out: String = String::from("");
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         for race in self.races.iter() {
-            let resource = if race.opened >= 0 { format!("{} (opened on line {})", race.resource, check_facts_line_of(source, race.opened)) } else { nikaia_std::block::Text::from(race.resource.to_string()) };
+            let resource = if race.opened >= 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = race.resource, __nikaia_f1 = check_facts_line_of(source, race.opened)] 38 + nikaia_std::block::room(__nikaia_f0), "{} (opened on line {})", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(race.resource.to_string()) };
             let first = check_facts_line_of(source, race.first as i64);
             let second = check_facts_line_of(source, race.second as i64);
-            let row = format!("{}\t{}\t{}:{}\t{}:{}\t{}\t{}\t{}\n", race.kind, resource, path, first, path, second, race.task, race.status, module);
-            let place = format!("{}\t{}\t{}\t{}\t{}", race.kind, resource, first, second, race.status);
+            let row = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = race.kind, __nikaia_f1 = resource, __nikaia_f2 = path, __nikaia_f3 = first, __nikaia_f4 = path, __nikaia_f5 = second, __nikaia_f6 = race.task, __nikaia_f7 = race.status, __nikaia_f8 = module] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8), "{}\t{}\t{}:{}\t{}:{}\t{}\t{}\t{}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8);
+            let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = race.kind, __nikaia_f1 = resource, __nikaia_f2 = first, __nikaia_f3 = second, __nikaia_f4 = race.status] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f4), "{}\t{}\t{}\t{}\t{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
             if !seen.contains(nikaia_std::index::as_text(&place)) {
                 seen.insert(place);
                 out.push_str(&row);
@@ -837,12 +837,12 @@ impl CheckFacts {
     }
     pub fn pointer_operations_found(&self) -> Vec<CheckFinding> {
         let mut out: Vec<CheckFinding> = vec![];
-        out.reserve(self.pointer_operations.iter().size_hint().0); for (_, operation) in self.pointer_operations.iter() { out.push(check_refusal("NK1309", &operation.span, format!("`{}` is an operation on a raw pointer.", operation.what), vec![String::from("Nothing checks where a raw pointer points, so a dependency's pointer code builds only where the application admits it.")], None)); }
+        out.reserve(self.pointer_operations.iter().size_hint().0); for (_, operation) in self.pointer_operations.iter() { out.push(check_refusal("NK1309", &operation.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operation.what] 36 + nikaia_std::block::room(__nikaia_f0), "`{}` is an operation on a raw pointer.", __nikaia_f0), vec![String::from("Nothing checks where a raw pointer points, so a dependency's pointer code builds only where the application admits it.")], None)); }
         out
     }
     pub fn pointer_operations_report(&self, source: &str, path: &str, package: &str, admitted: bool) -> String {
-        let whose = if package.is_empty() { String::from("the application's own") } else if admitted { format!("package `{}`, admitted", package) } else { format!("package `{}`, not admitted", package) };
-        let mut out = format!("pointer operations ({}): {}\n", whose, self.pointer_operations.len() as i64);
+        let whose = if package.is_empty() { String::from("the application's own") } else if admitted { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 20 + nikaia_std::block::room(__nikaia_f0), "package `{}`, admitted", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 24 + nikaia_std::block::room(__nikaia_f0), "package `{}`, not admitted", __nikaia_f0) };
+        let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whose, __nikaia_f1 = self.pointer_operations.len() as i64] 45 + nikaia_std::block::room(__nikaia_f0), "pointer operations ({}): {}\n", __nikaia_f0, __nikaia_f1);
         let lines: Vec<&str> = source.split("\n").collect::<Vec<_>>();
         for (_, found) in self.pointer_operations.iter() {
             let (line, column) = line_column(&lines, found.span.start);
@@ -896,9 +896,9 @@ pub(crate) fn check_claim_held(held: Option<&ClaimHeld>) -> String {
         ClaimHeld::ProvedThrough(how) => nikaia_std::block::Text::from(how.to_string()),
         ClaimHeld::Precondition(f, n) => {
             let n = *n;
-            if f == "main" { String::from("precondition of `main`, checked where the words arrive") } else if n == 0 { format!("precondition of `{}`: proved at every call the compiler sees; any other reaches the entry that checks it", f) } else if n == 1 { format!("precondition of `{}`: one call checks it when it runs; any other call proves it or reaches the entry that checks it", f) } else { format!("precondition of `{}`: {} calls check it when they run; any other call proves it or reaches the entry that checks it", f, n) }
+            if f == "main" { String::from("precondition of `main`, checked where the words arrive") } else if n == 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f] 102 + nikaia_std::block::room(__nikaia_f0), "precondition of `{}`: proved at every call the compiler sees; any other reaches the entry that checks it", __nikaia_f0) } else if n == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f] 113 + nikaia_std::block::room(__nikaia_f0), "precondition of `{}`: one call checks it when it runs; any other call proves it or reaches the entry that checks it", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f, __nikaia_f1 = n] 131 + nikaia_std::block::room(__nikaia_f0), "precondition of `{}`: {} calls check it when they run; any other call proves it or reaches the entry that checks it", __nikaia_f0, __nikaia_f1) }
         },
-        ClaimHeld::AtRunTime(why) => format!("checked at run time: {}", why),
+        ClaimHeld::AtRunTime(why) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 21 + nikaia_std::block::room(__nikaia_f0), "checked at run time: {}", __nikaia_f0),
         ClaimHeld::ByTheTest => String::from("checked when the test runs"),
         ClaimHeld::Refused => String::from("refused: a claim about data from outside the program"),
     }
@@ -907,12 +907,12 @@ pub(crate) fn check_claim_held(held: Option<&ClaimHeld>) -> String {
 pub(crate) fn check_claim_refused(held: Option<&ClaimHeld>) -> Option<String> {
     let given = match held { Some(__nikaia_value) => __nikaia_value, None => return None };
     match given {
-        ClaimHeld::AtRunTime(why) => return Some(format!("refused, not proved: {}", why)),
+        ClaimHeld::AtRunTime(why) => return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 21 + nikaia_std::block::room(__nikaia_f0), "refused, not proved: {}", __nikaia_f0)),
         ClaimHeld::Precondition(f, n) => {
             let n = *n;
             if f == "main" || n == 0 { return None; }
-            if n == 1 { return Some(format!("refused, precondition of `{}`: one call does not prove it", f)); }
-            return Some(format!("refused, precondition of `{}`: {} calls do not prove it", f, n));
+            if n == 1 { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f] 55 + nikaia_std::block::room(__nikaia_f0), "refused, precondition of `{}`: one call does not prove it", __nikaia_f0)); }
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f, __nikaia_f1 = n] 71 + nikaia_std::block::room(__nikaia_f0), "refused, precondition of `{}`: {} calls do not prove it", __nikaia_f0, __nikaia_f1));
         },
         _ => return None,
     }
@@ -946,21 +946,21 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
             at = start;
         }
         if claim.assumed {
-            assumed.push(format!("  {}:{}  {}  assumed: a fact the program vouches for in `unsafe`, checked only where the build removes no checks", path, line, claim.written));
+            assumed.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = claim.written] 126 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "  {}:{}  {}  assumed: a fact the program vouches for in `unsafe`, checked only where the build removes no checks", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             continue;
         }
         let how = match refuses {
             true => nikaia_std::index::or(check_claim_refused((claim.held).as_ref()), || check_claim_held((claim.held).as_ref()).into()),
             false => check_claim_held((claim.held).as_ref()),
         };
-        let row = format!("  {}:{}  {}  {}", path, line, claim.written, how);
+        let row = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = claim.written, __nikaia_f3 = how] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "  {}:{}  {}  {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
         let rule = check_claim_rule(&claim.written);
         if rule.is_some() {
             let label = nikaia_std::index::or(rule, || "".into());
             let point = check_claim_point(source, start, line, &label, claim.before_call);
             let paint = check_claim_paint(&how, claim.held.is_some());
             ruled.insert(nikaia_std::block::Text::from(row.to_string()));
-            let shown = format!("    {}:{}  {}  {}", path, line, point, how);
+            let shown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = point, __nikaia_f3 = how] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "    {}:{}  {}  {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
             match written.iter().position(|w| { ::core::convert::AsRef::<str>::as_ref(&(w)) == ::core::convert::AsRef::<str>::as_ref(&(label)) }).map(|at| at as i64) {
                 Some(k) => { points[nikaia_std::index::at(k)].push((shown, paint)); },
                 None => {
@@ -987,19 +987,19 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
             if k >= entry.from.len() as i64 { continue; }
             let from = unsafe { nikaia_std::proven::read(&entry.from, (k) as usize) };
             if mains.contains(nikaia_std::index::as_text(&from)) { continue; }
-            arrives.push_in(format!("  {}  {}  precondition of `main` carried back from `{}`, checked where the words arrive", path, *unsafe { nikaia_std::proven::read(&entry.requires, (k) as usize) }, from), nikaia_std::block::place::Block);
+            arrives.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&entry.requires, (k) as usize) }, __nikaia_f2 = from] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "  {}  {}  precondition of `main` carried back from `{}`, checked where the words arrive", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
         }
     }
     let unproved = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(refused.len() as i64, at_run_time.len() as i64), by_the_test.len() as i64) };
     let done = unsafe { nikaia_std::proven::add::<i64>(proved.len() as i64, preconditions.len() as i64) };
     let mut looped: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut refused = refused; #[allow(unused_mut, clippy::redundant_locals)] let mut at_run_time = at_run_time; #[allow(unused_mut, clippy::redundant_locals)] let mut arrives = arrives; #[allow(unused_mut, clippy::redundant_locals)] let mut by_the_test = by_the_test; #[allow(unused_mut, clippy::redundant_locals)] let mut proved = proved; #[allow(unused_mut, clippy::redundant_locals)] let mut preconditions = preconditions;
-    if through_loops > 0 { looped = format!(", through a loop {}", through_loops); }
+    if through_loops > 0 { looped = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = through_loops] 37, ", through a loop {}", __nikaia_f0); }
     let mut vouched: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written; #[allow(unused_mut, clippy::redundant_locals)] let mut refused = refused; #[allow(unused_mut, clippy::redundant_locals)] let mut at_run_time = at_run_time; #[allow(unused_mut, clippy::redundant_locals)] let mut arrives = arrives; #[allow(unused_mut, clippy::redundant_locals)] let mut by_the_test = by_the_test; #[allow(unused_mut, clippy::redundant_locals)] let mut proved = proved; #[allow(unused_mut, clippy::redundant_locals)] let mut preconditions = preconditions; #[allow(unused_mut, clippy::redundant_locals)] let mut assumed = assumed;
-    if !assumed.is_empty() { vouched = format!("; assumed {}", assumed.len() as i64); }
-    if !derived.is_empty() { vouched = format!("{}; derived from the callers {}", vouched, derived.len() as i64); }
+    if !assumed.is_empty() { vouched = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = assumed.len() as i64] 30, "; assumed {}", __nikaia_f0); }
+    if !derived.is_empty() { vouched = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = vouched, __nikaia_f1 = derived.len() as i64] 47 + nikaia_std::block::room(__nikaia_f0), "{}; derived from the callers {}", __nikaia_f0, __nikaia_f1); }
     let found = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rules.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&r| { r.starts_with("found\t") }) as i64; } __nikaia_count } } });
-    if (unsafe { nikaia_std::proven::add::<i64>(written.len() as i64, rules.len() as i64) }) > 0 { vouched = format!("{}; type rules {} (written {}, found {}, not found {})", vouched, unsafe { nikaia_std::proven::add::<i64>(written.len() as i64, rules.len() as i64) }, written.len() as i64, found, rules.len() as i64 - found); }
-    let mut out: String = format!("asserts in {}: {} - not proved {} (refused {}, checked at run time {}, checked by a test {}); checked where the words arrive {}; proved {} (proved {}{}, preconditions proved at every call {}){}\n", path, unsafe { nikaia_std::proven::add::<i64>(unproved, arrives.len() as i64) } + done, unproved, refused.len() as i64, at_run_time.len() as i64, by_the_test.len() as i64, arrives.len() as i64, done, proved.len() as i64, looped, preconditions.len() as i64, vouched); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+    if (unsafe { nikaia_std::proven::add::<i64>(written.len() as i64, rules.len() as i64) }) > 0 { vouched = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = vouched, __nikaia_f1 = unsafe { nikaia_std::proven::add::<i64>(written.len() as i64, rules.len() as i64) }, __nikaia_f2 = written.len() as i64, __nikaia_f3 = found, __nikaia_f4 = rules.len() as i64 - found] 124 + nikaia_std::block::room(__nikaia_f0), "{}; type rules {} (written {}, found {}, not found {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4); }
+    let mut out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = unsafe { nikaia_std::proven::add::<i64>(unproved, arrives.len() as i64) } + done, __nikaia_f2 = unproved, __nikaia_f3 = refused.len() as i64, __nikaia_f4 = at_run_time.len() as i64, __nikaia_f5 = by_the_test.len() as i64, __nikaia_f6 = arrives.len() as i64, __nikaia_f7 = done, __nikaia_f8 = proved.len() as i64, __nikaia_f9 = looped, __nikaia_f10 = preconditions.len() as i64, __nikaia_f11 = vouched] 351 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f9) + nikaia_std::block::room(__nikaia_f11), "asserts in {}: {} - not proved {} (refused {}, checked at run time {}, checked by a test {}); checked where the words arrive {}; proved {} (proved {}{}, preconditions proved at every call {}){}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
     let mut red: Vec<String> = vec![];
     red.extend(refused.iter().filter(|&r| { !ruled.contains(nikaia_std::index::as_text(&r)) }).cloned());
     red.extend(at_run_time.iter().filter(|&r| { !ruled.contains(nikaia_std::index::as_text(&r)) }).cloned());
@@ -1007,7 +1007,7 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
     let mut green: Vec<String> = vec![];
     green.extend(proved.iter().filter(|&r| { !ruled.contains(nikaia_std::index::as_text(&r)) }).cloned());
     green.extend(preconditions.iter().filter(|&r| { !ruled.contains(nikaia_std::index::as_text(&r)) }).cloned());
-    green.reserve(derived.iter().size_hint().0); for row in derived.iter() { green.push(format!("  {}  derived  {}", path, row)); }
+    green.reserve(derived.iter().size_hint().0); for row in derived.iter() { green.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = row] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "  {}  derived  {}", __nikaia_f0, __nikaia_f1)); }
     out.push_str(&check_report_rows(&red, "\x1b[31m", colour));
     out.push_str(&check_report_rows(&arrives.iter().filter(|&r| { !ruled.contains(nikaia_std::index::as_text(&r)) }).cloned().collect::<Vec<_>>(), "\x1b[94m", colour));
     out.push_str(&check_report_rows(&assumed, "\x1b[33m", colour));
@@ -1021,7 +1021,7 @@ pub fn check_claims_report(claims: &collections::BTreeMap<(i64, i64), FactClaim>
         let parts: Vec<&str> = row.split("\t").collect::<Vec<_>>();
         if parts.len() != 4 { continue; }
         let paint: String = if *unsafe { nikaia_std::proven::read(&parts, (0) as usize) } == "found" { String::from("\x1b[32m") } else { String::from("\x1b[33m") };
-        out.push_str(&check_report_rows(&vec![format!("  {}  {}  `{}`: {} - {}", path, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (2) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (3) as usize) })], &paint, colour));
+        out.push_str(&check_report_rows(&vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, __nikaia_f2 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, __nikaia_f3 = *unsafe { nikaia_std::proven::read(&parts, (2) as usize) }, __nikaia_f4 = *unsafe { nikaia_std::proven::read(&parts, (3) as usize) }] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "  {}  {}  `{}`: {} - {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)], &paint, colour));
     }
     out
 }
@@ -1030,7 +1030,7 @@ pub(crate) fn check_claim_rule(written: &str) -> Option<String> {
     let at = match nikaia_std::text::find_first(&written, &"message: \"the rule of `") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let said = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&written, __nikaia_at) } };
     let message = match said.strip_suffix("\")") { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(format!("the rule of `{}", message))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = message] 13 + nikaia_std::block::room(__nikaia_f0), "the rule of `{}", __nikaia_f0))
 }
 
 pub(crate) fn check_claim_point(source: &str, start: i64, line: i64, rule: &str, before_call: bool) -> &'static str {

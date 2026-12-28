@@ -406,22 +406,22 @@ pub fn lg_certificate_text(certificate: &LgCertificate) -> String {
                 let step = *step;
                 steps.push_in(lg_step_text(&step), nikaia_std::block::place::Block);
             }
-            format!("R({})", nikaia_std::block::Text::from(steps.join(",")))
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(steps.join(","))] 3 + nikaia_std::block::room(__nikaia_f0), "R({})", __nikaia_f0)
         },
         LgCertificate::Split { disjunction, cases } => {
             let disjunction = *disjunction;
             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve_in(cases.iter().size_hint().0, nikaia_std::block::place::Block); for one in cases.iter() { parts.push_in(lg_certificate_text(one), nikaia_std::block::place::Block); }
-            format!("S{}[{}]", disjunction, nikaia_std::block::Text::from(parts.join("|")))
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = disjunction, __nikaia_f1 = nikaia_std::block::Text::from(parts.join("|"))] 23 + nikaia_std::block::room(__nikaia_f1), "S{}[{}]", __nikaia_f0, __nikaia_f1)
         },
     }
 }
 
 pub(crate) fn lg_step_text(step: &LgStep) -> String {
     match step.clone() {
-        LgStep::Hypothesis(n) => format!("h{}", n),
-        LgStep::Tighten(n) => format!("t{}", n),
-        LgStep::Combine { left, by_left, right, by_right } => format!("c{}:{}:{}:{}", left, by_left, right, by_right),
+        LgStep::Hypothesis(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "h{}", __nikaia_f0),
+        LgStep::Tighten(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "t{}", __nikaia_f0),
+        LgStep::Combine { left, by_left, right, by_right } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left, __nikaia_f1 = by_left, __nikaia_f2 = right, __nikaia_f3 = by_right] 84, "c{}:{}:{}:{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3),
     }
 }
 
@@ -500,7 +500,7 @@ pub fn lg_model_text(model: &LgModel) -> String {
     let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     values.reserve_in(model.values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, value) in model.values.iter() {
         let value = *value;
-        values.push_in(format!("{}={}", name, value), nikaia_std::block::place::Block);
+        values.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = value] 21 + nikaia_std::block::room(__nikaia_f0), "{}={}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(values.join(","))
 }

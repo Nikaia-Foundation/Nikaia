@@ -73,7 +73,7 @@ pub(crate) fn sv_lin(row: &SvRow, names: &[String]) -> LgLin {
 pub(crate) fn sv_column_name(c: u32, names: &[String]) -> String {
     let at = c as i64;
     if at < names.len() as i64 { return nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (at) as usize) }).to_string()); }
-    format!("sv#{}", c)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 23, "sv#{}", __nikaia_f0)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -353,7 +353,7 @@ pub(crate) fn sv_theory_test_answer_kind(answer: &LgAnswer) -> String {
 pub(crate) fn sv_theory_test_both(name: &str, source: &str) -> String {
     let script = match lg_smtlib_read(source) {
         LgRead::Script(ref s) => s.clone(),
-        LgRead::Failed(_) => { return format!("{}: unreadable\n", name); },
+        LgRead::Failed(_) => { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 14 + nikaia_std::block::room(__nikaia_f0), "{}: unreadable\n", __nikaia_f0); },
     };
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
@@ -363,12 +363,12 @@ pub(crate) fn sv_theory_test_both(name: &str, source: &str) -> String {
     let new = match run.driven {
         SvDriven::Proved(ref query, ref steps) => {
             let v = sv_check(query, steps);
-            if v.ok { format!("proved, log of {} steps checked", steps.len() as i64) } else { format!("log rejected: {}", v.reason) }
+            if v.ok { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = steps.len() as i64] 49, "proved, log of {} steps checked", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.reason] 14 + nikaia_std::block::room(__nikaia_f0), "log rejected: {}", __nikaia_f0) }
         },
         SvDriven::Answer(ref answer) => sv_theory_test_answer_kind(answer),
         SvDriven::RealModel(_) => String::from("refuted"),
     };
-    format!("{}: lg_check {}; interface {}\n", name, old, new)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = old, __nikaia_f2 = new] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: lg_check {}; interface {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn sv_theory_test_row1(ks: &[i64], c: i64) -> SvRow {
@@ -386,7 +386,7 @@ pub(crate) fn sv_theory_test_lits_text(ls: &[u32]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(ls.iter().size_hint().0, nikaia_std::block::place::Block); for l in ls.iter() {
         let l = *l;
-        parts.push_in(format!("{}", l), nikaia_std::block::place::Block);
+        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("[", nikaia_std::block::Text::from(parts.join(", ")))), "]"))
 }
@@ -394,8 +394,8 @@ pub(crate) fn sv_theory_test_lits_text(ls: &[u32]) -> String {
 pub(crate) fn sv_theory_test_said_by(checked: &SvChecked) -> String {
     match checked {
         SvChecked::Consistent => String::from("consistent"),
-        SvChecked::Conflict(c) => format!("conflict {}", sv_theory_test_lits_text(&c.lits)),
-        SvChecked::Lemmas(ls) => format!("{} lemmas", ls.len() as i64),
+        SvChecked::Conflict(c) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_lits_text(&c.lits)] 9 + nikaia_std::block::room(__nikaia_f0), "conflict {}", __nikaia_f0),
+        SvChecked::Lemmas(ls) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ls.len() as i64] 27, "{} lemmas", __nikaia_f0),
         SvChecked::Unknown(why) => sv_unknown(why),
     }
 }
@@ -410,28 +410,28 @@ pub(crate) fn sv_theory_test_calls() -> String {
     let budget = lg_budget();
     let mut theory = sv_theory(vec![String::from("x")]);
     theory.push_level();
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("assert x <= 2: {}\n", sv_theory_test_said_by(&theory.assert(0u32, &mut book)))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_said_by(&theory.assert(0u32, &mut book))] 17 + nikaia_std::block::room(__nikaia_f0), "assert x <= 2: {}\n", __nikaia_f0)));
     let implied = theory.propagate(&book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("propagate: {}\n", sv_theory_test_lits_text(&implied))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_lits_text(&implied)] 13 + nikaia_std::block::room(__nikaia_f0), "propagate: {}\n", __nikaia_f0)));
     let why = match theory.explain(2u32, &mut book) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "no explanation")) };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("explain x <= 5: {}\n", sv_theory_test_lits_text(&why.lits))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_lits_text(&why.lits)] 18 + nikaia_std::block::room(__nikaia_f0), "explain x <= 5: {}\n", __nikaia_f0)));
     let first = theory.check(true, &budget, &mut book);
     let x: i64 = nikaia_std::index::or(theory.model().get("x"), || -1);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}, model x = {}\n", sv_theory_test_said_by(&first), x)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_said_by(&first), __nikaia_f1 = x] 41 + nikaia_std::block::room(__nikaia_f0), "check: {}, model x = {}\n", __nikaia_f0, __nikaia_f1)));
     theory.push_level();
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("assert x >= 3 at level {}: {}\n", ::std::borrow::ToOwned::to_owned(&(theory.level())), sv_theory_test_said_by(&theory.assert(4u32, &mut book)))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ::std::borrow::ToOwned::to_owned(&(theory.level())), __nikaia_f1 = sv_theory_test_said_by(&theory.assert(4u32, &mut book))] 47 + nikaia_std::block::room(__nikaia_f1), "assert x >= 3 at level {}: {}\n", __nikaia_f0, __nikaia_f1)));
     let conflict = theory.check(true, &budget, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}\n", sv_theory_test_said_by(&conflict))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_said_by(&conflict)] 9 + nikaia_std::block::room(__nikaia_f0), "check: {}\n", __nikaia_f0)));
     theory.backtrack(1);
     let again = theory.check(true, &budget, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("backtrack to 1, check: {}, shared {}\n", sv_theory_test_said_by(&again), sv_theory_test_lits_text(&theory.shared()))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_said_by(&again), __nikaia_f1 = sv_theory_test_lits_text(&theory.shared())] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "backtrack to 1, check: {}, shared {}\n", __nikaia_f0, __nikaia_f1)));
     match conflict {
         SvChecked::Conflict(ref c) => { book.learn(vec![], vec![c0, c1, c.id]); },
         _ => { },
     }
     let v = sv_check(&query, &book.log.steps);
     let said = if v.ok { String::from("checked") } else { nikaia_std::block::Text::from(v.reason.to_string()) };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("log of {} steps: {}\n", book.log.steps.len() as i64, said)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = book.log.steps.len() as i64, __nikaia_f1 = said] 37 + nikaia_std::block::room(__nikaia_f1), "log of {} steps: {}\n", __nikaia_f0, __nikaia_f1)));
     out
 }
 
@@ -459,17 +459,17 @@ pub(crate) fn sv_theory_test_rewound() -> String {
     theory.assert(4u32, &mut book);
     let steps = book.log.steps.len() as i64;
     let first = theory.check(false, &budget, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}, log {} to {} steps, {} bounds\n", sv_theory_test_said_by(&first), steps, book.log.steps.len() as i64, book.bounds.len() as i64)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_said_by(&first), __nikaia_f1 = steps, __nikaia_f2 = book.log.steps.len() as i64, __nikaia_f3 = book.bounds.len() as i64] 94 + nikaia_std::block::room(__nikaia_f0), "check: {}, log {} to {} steps, {} bounds\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
     theory.assert(6u32, &mut book);
     let conflict = theory.check(true, &budget, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}\n", sv_theory_test_said_by(&conflict))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_theory_test_said_by(&conflict)] 9 + nikaia_std::block::room(__nikaia_f0), "check: {}\n", __nikaia_f0)));
     match conflict {
         SvChecked::Conflict(ref c) => { book.learn(vec![], vec![c0, c1, c2, c3, c.id]); ::core::mem::drop(theory); },
         _ => { ::core::mem::drop(theory); },
     }
     let v = sv_check(&query, &book.log.steps);
     let said = if v.ok { String::from("checked") } else { nikaia_std::block::Text::from(v.reason.to_string()) };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("log: {}\n", said)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said] 7 + nikaia_std::block::room(__nikaia_f0), "log: {}\n", __nikaia_f0)));
     out
 }
 

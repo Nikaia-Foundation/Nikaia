@@ -180,7 +180,7 @@ pub(crate) fn emit_tables_method_into(words: &winnow_grammar::InternerContext, o
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,
             }, returns_value: ret_type.is_some(), args: args.copy_owned() };
-            tables.methods.insert(format!("{}::{}", owner, text), info.clone());
+            tables.methods.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), info.clone());
             if twice.contains(nikaia_std::index::as_text(&text)) { return; }
             if tables.by_name.contains_key(nikaia_std::index::as_text(&text)) {
                 tables.by_name.remove(nikaia_std::index::as_text(&text));
@@ -216,7 +216,7 @@ pub(crate) fn emit_tables_phantoms_of(words: &winnow_grammar::InternerContext, i
                             break;
                         }
                     }
-                    if !named { hidden.push((format!("__nikaia_phantom{}", at), nikaia_std::block::Text::from(parameter.to_string()))); }
+                    if !named { hidden.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 36, "__nikaia_phantom{}", __nikaia_f0), nikaia_std::block::Text::from(parameter.to_string()))); }
                     at += 1;
                 }
                 if !hidden.is_empty() { out.insert(nikaia_std::block::Text::from(words.resolve(name).to_string()), hidden); }
@@ -313,7 +313,7 @@ pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_
 
 pub(crate) fn emit_tables_keeping_traits(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, borrowing: &collections::BTreeSet<String>, tethered: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for (name, methods) in own.traits.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| { emit_tables_keeps_a_view(own, &format!("{}::{}", name, method), borrowing, tethered) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { found.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    for (name, methods) in own.traits.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| { emit_tables_keeps_a_view(own, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), borrowing, tethered) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { found.insert(nikaia_std::block::Text::from(name.to_string())); } }
     if found.is_empty() { return found; }
     let mut grew = true;
     while grew {

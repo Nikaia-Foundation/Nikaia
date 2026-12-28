@@ -113,8 +113,8 @@ pub fn rebuilds_parameter(contract: &FnContract) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn rebuilds_no_parameter(contract: &FnContract, key: &str) -> String {
     let rebuilt = nikaia_std::index::or(contract.rebuilds.first(), || "");
-    if rebuilds_a_tree(contract) && nikaia_std::list::contains(&contract.keeps, &rebuilt) { return format!("`{}` puts a part of `{}` into its result as it is", key, rebuilt); }
-    format!("`{}` has no version that works in what it is handed", key)
+    if rebuilds_a_tree(contract) && nikaia_std::list::contains(&contract.keeps, &rebuilt) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = rebuilt] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` puts a part of `{}` into its result as it is", __nikaia_f0, __nikaia_f1); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 49 + nikaia_std::block::room(__nikaia_f0), "`{}` has no version that works in what it is handed", __nikaia_f0)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -381,7 +381,7 @@ impl CheckState {
             },
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                self.a_rebuilding_call_takes(key, node, &format!("what {} made", copy_run_function_key(world.words, func)), tree, span);
+                self.a_rebuilding_call_takes(key, node, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy_run_function_key(world.words, func)] 10 + nikaia_std::block::room(__nikaia_f0), "what {} made", __nikaia_f0), tree, span);
             },
             Expr::ListLit { items, .. } => { if !items.is_empty() { self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span); } },
             Expr::MethodCall { method, .. } => {
@@ -401,14 +401,14 @@ impl CheckState {
         let node = id_of(given) as i64;
         if self.facts.reuse_notes.contains_key(&node) { return; }
         let whose = match given {
-            Expr::Variable(symbol, _) => { let symbol = *symbol; format!("`{}`", world.words.resolve(symbol)) },
-            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); format!("what `{}` made", copy_run_function_key(world.words, func)) },
+            Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) },
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy_run_function_key(world.words, func)] 12 + nikaia_std::block::room(__nikaia_f0), "what `{}` made", __nikaia_f0) },
             _ => String::from("the value made for it"),
         };
-        let why = if !contract.sync_claim.is_sync() { format!("`{}` may pause", key) } else if !rebuilds_a_tree(contract) && (!contract.fails_with.is_empty() || !contract.throws_from.is_empty()) { format!("`{}` may fail", key) } else if rebuilds_parameter(contract) == "" { rebuilds_no_parameter(contract, key) } else {
+        let why = if !contract.sync_claim.is_sync() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 12 + nikaia_std::block::room(__nikaia_f0), "`{}` may pause", __nikaia_f0) } else if !rebuilds_a_tree(contract) && (!contract.fails_with.is_empty() || !contract.throws_from.is_empty()) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 11 + nikaia_std::block::room(__nikaia_f0), "`{}` may fail", __nikaia_f0) } else if rebuilds_parameter(contract) == "" { rebuilds_no_parameter(contract, key) } else {
             match given {
-                Expr::Variable(_, _) => format!("{} is lent", whose),
-                Expr::Call { .. } => format!("{} is lent", whose),
+                Expr::Variable(_, _) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whose] 8 + nikaia_std::block::room(__nikaia_f0), "{} is lent", __nikaia_f0),
+                Expr::Call { .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whose] 8 + nikaia_std::block::room(__nikaia_f0), "{} is lent", __nikaia_f0),
                 _ => String::from("only a name, a call's result or a list made here is handed over"),
             }
         };
@@ -446,12 +446,12 @@ impl CheckState {
     pub(crate) fn a_rebuilding_call_takes(&mut self, key: &str, node: i64, whose: &str, tree: bool, span: &Span) {
         if tree {
             let shown = self.a_rebuilding_call_shown(node, whose);
-            self.a_rebuilding_call_left(node, &format!("{} does not live as long as what `{}` makes in this file", shown, key), -1);
+            self.a_rebuilding_call_left(node, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = key] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} does not live as long as what `{}` makes in this file", __nikaia_f0, __nikaia_f1), -1);
             if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.tree_calls.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |call| { call.node == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { self.facts.tree_calls.push(CheckTreeCall { key: nikaia_std::block::Text::from(key.to_string()), node, whose: nikaia_std::block::Text::from(whose.to_string()), at: span.start as i64 }); }
             return;
         }
         self.facts.owned_calls.insert(nikaia_std::block::Text::from(key.to_string()));
-        if self.facts.owned_args.insert(node) { let said = self.facts.narrated.insert((span.start as i64, format!("{} works in the buffer of {}", key, whose))); }
+        if self.facts.owned_args.insert(node) { let said = self.facts.narrated.insert((span.start as i64, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = whose] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} works in the buffer of {}", __nikaia_f0, __nikaia_f1))); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -464,7 +464,7 @@ impl CheckState {
                     Some(ref kept) => kept.kind == CheckKind::Parameter,
                 },
             };
-            let why = if parameter { format!("`{}` is a parameter, the caller still has its value", name) } else { format!("`{}` is lent, or not a list or tree this function owns alone", name) };
+            let why = if parameter { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 49 + nikaia_std::block::room(__nikaia_f0), "`{}` is a parameter, the caller still has its value", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 58 + nikaia_std::block::room(__nikaia_f0), "`{}` is lent, or not a list or tree this function owns alone", __nikaia_f0) };
             self.a_rebuilding_call_left(node, &why, -1);
             return;
         }
@@ -507,7 +507,7 @@ impl CheckState {
             let one = call.one.clone();
             let mut used = RebuildUse { itself: false, at: -1, why: String::from(""), read: -1 };
             if self.facts.landed_reads.contains_key(&one.node) {
-                self.a_rebuilding_call_left(one.node, &format!("`{}` landed in a list", one.name), -1);
+                self.a_rebuilding_call_left(one.node, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 19 + nikaia_std::block::room(__nikaia_f0), "`{}` landed in a list", __nikaia_f0), -1);
                 continue;
             }
             if !rebuilds_last_use(words, body, one.node, &one.name, &mut used) {
@@ -519,18 +519,18 @@ impl CheckState {
                 continue;
             }
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_drops.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_ends_before.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.facts.view_list_ends_at.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |names| { nikaia_std::list::contains(&names, &one.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-                self.a_rebuilding_call_left(one.node, &format!("a list of views reads `{}`", one.name), -1);
+                self.a_rebuilding_call_left(one.node, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 24 + nikaia_std::block::room(__nikaia_f0), "a list of views reads `{}`", __nikaia_f0), -1);
                 continue;
             }
             if !used.itself && (call.again || self.a_clone_read_after(&one)) {
-                self.a_rebuilding_call_left(one.node, &if call.again { format!("a loop around the call reads `{}` again", one.name) } else { format!("`{}` may be read again after the call", one.name) }, -1);
+                self.a_rebuilding_call_left(one.node, &if call.again { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 37 + nikaia_std::block::room(__nikaia_f0), "a loop around the call reads `{}` again", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 35 + nikaia_std::block::room(__nikaia_f0), "`{}` may be read again after the call", __nikaia_f0) }, -1);
                 continue;
             }
             let mut lent = false;
             for loan in self.flow.clone_loans.iter() { if loan.1 == one.binding && self.a_view_read_after(&loan.0, &one) { lent = true; } }
             for viewer in a_list_viewed_after(words, body, used.at, &one.name) { if viewer != one.name && !call.plain.contains(nikaia_std::index::as_text(&viewer)) { lent = true; } }
             if lent {
-                self.a_rebuilding_call_left(one.node, &format!("a view of `{}` is read after the call", one.name), -1);
+                self.a_rebuilding_call_left(one.node, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 35 + nikaia_std::block::room(__nikaia_f0), "a view of `{}` is read after the call", __nikaia_f0), -1);
                 continue;
             }
             self.a_rebuilding_call_takes(&call.key, one.node, &one.name, call.tree, &one.span);
@@ -584,7 +584,7 @@ pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: 
         }
         if within {
             if rebuilds_around_views(words, stmt, &seen, name) {
-                used.why = format!("a `match`, `for` or lambda around the call views `{}`", name);
+                used.why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 51 + nikaia_std::block::room(__nikaia_f0), "a `match`, `for` or lambda around the call views `{}`", __nikaia_f0);
                 return false;
             }
         } else {
@@ -598,7 +598,7 @@ pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: 
             };
             let wanted: i64 = if used.itself { 2 } else { 1 };
             if rebuilds_mentions_in(words, &seen, name) != wanted {
-                used.why = format!("`{}` is read again", name);
+                used.why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` is read again", __nikaia_f0);
                 used.read = used.at;
                 return false;
             }
@@ -606,7 +606,7 @@ pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: 
         if used.itself { return true; }
         for later in unsafe { nikaia_std::proven::add::<i64>(at, 1) }..count {
             if rebuilds_names(words, &unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.node, name) {
-                used.why = format!("`{}` is read again", name);
+                used.why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 16 + nikaia_std::block::room(__nikaia_f0), "`{}` is read again", __nikaia_f0);
                 used.read = unsafe { nikaia_std::proven::read(&block.stmts, (later) as usize) }.span.start as i64;
                 return false;
             }
@@ -687,10 +687,10 @@ impl EmitState {
             each.push(self.emit_stmt_local(&emit_text(world, one)));
         }
         let copied = self.emit_stmt_loop_copies(world, &walk, &scope.function, iter, bindings, key);
-        out.push(&format!("{} = {}__nikaia_rebuilt({}, |__nikaia_owned| ", self.emit_stmt_local(&named), emit_owned_open(), self.emit_stmt_local(&list)));
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.emit_stmt_local(&named), __nikaia_f1 = emit_owned_open(), __nikaia_f2 = self.emit_stmt_local(&list)] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} = {}__nikaia_rebuilt({}, |__nikaia_owned| ", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         let outer = walk.owned_push;
         walk.owned_push = node_key(&result);
-        self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, flow, scope, &EmitTail::Value, emit_counted_turn(host.counts_steps(), Some(format!("let {} = &__nikaia_owned;{}", emit_stmt_tuple_pattern(&each, &vec![]), copied))))?;
+        self.emit_stmt_block_opening_with(world, walk, out, host, body, depth, flow, scope, &EmitTail::Value, emit_counted_turn(host.counts_steps(), Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_stmt_tuple_pattern(&each, &vec![]), __nikaia_f1 = copied] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "let {} = &__nikaia_owned;{}", __nikaia_f0, __nikaia_f1))))?;
         walk.owned_push = outer;
         out.push(") };");
         Ok(true)
@@ -717,7 +717,7 @@ impl EmitState {
         let mut body = EmitOut::empty();
         let stride = self.emit_list_loop_open(world, walk, &mut head, host, root, steps, steps.len() as i64, false, &mut heads, &mut body, depth, flow, scope)?;
         if stride || heads.buf != "" { return Ok(false); }
-        out.push(&format!("{}fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R {{ f(item) }} __nikaia_rebuilt({}, |__nikaia_owned| {{ let __nikaia_item = &__nikaia_owned; ", emit_owned_open(), self.emit_stmt_local(&list)));
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_owned_open(), __nikaia_f1 = self.emit_stmt_local(&list)] 149 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}fn __nikaia_apply<T, R>(item: T, f: impl FnOnce(T) -> R) -> R {{ f(item) }} __nikaia_rebuilt({}, |__nikaia_owned| {{ let __nikaia_item = &__nikaia_owned; ", __nikaia_f0, __nikaia_f1));
         out.append(&body);
         out.push("__nikaia_item }) }");
         Ok(true)

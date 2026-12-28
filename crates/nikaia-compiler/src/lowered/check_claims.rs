@@ -12,7 +12,7 @@ pub fn check_claims_unproved(findings: &[CheckFinding], claims: &collections::BT
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut message = String::from("");
         match held {
-            ClaimHeld::AtRunTime(ref why) => { message = format!("`{}` is not proved: {}.", claim.written, why); },
+            ClaimHeld::AtRunTime(ref why) => { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim.written, __nikaia_f1 = why] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not proved: {}.", __nikaia_f0, __nikaia_f1); },
             ClaimHeld::Precondition(ref f, n) => {
                 if f == "main" { continue; }
                 let mut broken: i64 = 0;
@@ -20,8 +20,8 @@ pub fn check_claims_unproved(findings: &[CheckFinding], claims: &collections::BT
                 let left = n - broken;
                 if left <= 0 { continue; }
                 let mut calls = String::from("one call does");
-                if left != 1 { calls = format!("{} calls do", left); }
-                message = format!("`{}`, the precondition of `{}`, is not proved: {} not prove it.", claim.written, f, calls);
+                if left != 1 { calls = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left] 29, "{} calls do", __nikaia_f0); }
+                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = claim.written, __nikaia_f1 = f, __nikaia_f2 = calls] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}`, the precondition of `{}`, is not proved: {} not prove it.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
             },
             _ => { continue; },
         }

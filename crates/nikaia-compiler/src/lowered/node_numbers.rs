@@ -109,7 +109,7 @@ pub(crate) fn numbers_guard_written(source: &str, cond: &Expr) -> Option<String>
     let (start, end) = match pg_read_at(cond) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let written = match fix_cut(source, start as i64, end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let lines: Vec<&str> = nikaia_std::text::text_lines(&written).map(|line| { line.trim() }).collect::<Vec<_>>();
-    Some(format!("`{}`", nikaia_std::block::Text::from(lines.join(" "))))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(lines.join(" "))] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0))
 }
 
 pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node_id::NodeId {

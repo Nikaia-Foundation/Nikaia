@@ -1446,11 +1446,11 @@ pub(crate) fn sv_sat_test_answer_text(a: &SvSatAnswer) -> &'static str {
     }
 }
 
-pub(crate) fn sv_sat_test_work(s: &SvSatStats) -> String { format!("  work: decisions {}, propagations {}, conflicts {}, learned {}, deleted {}, restarts {}, reductions {}, compactions {}, mode switches {}, stable restarts {}, rephases {}", s.decisions, s.propagations, s.conflicts, s.learned, s.deleted, s.restarts, s.reductions, s.compactions, s.mode_switches, s.stable_restarts, s.rephases) }
+pub(crate) fn sv_sat_test_work(s: &SvSatStats) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.decisions, __nikaia_f1 = s.propagations, __nikaia_f2 = s.conflicts, __nikaia_f3 = s.learned, __nikaia_f4 = s.deleted, __nikaia_f5 = s.restarts, __nikaia_f6 = s.reductions, __nikaia_f7 = s.compactions, __nikaia_f8 = s.mode_switches, __nikaia_f9 = s.stable_restarts, __nikaia_f10 = s.rephases] 368, "  work: decisions {}, propagations {}, conflicts {}, learned {}, deleted {}, restarts {}, reductions {}, compactions {}, mode switches {}, stable restarts {}, rephases {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10) }
 
 pub(crate) fn sv_sat_test_verdict(q: &SvQuery, steps: &SvSteps) -> String {
     let v = sv_check(q, steps);
-    if v.ok { format!("accepted ({} steps)", v.step) } else { format!("rejected at step {}: {}", v.step, v.reason) }
+    if v.ok { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step] 37, "accepted ({} steps)", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 39 + nikaia_std::block::room(__nikaia_f1), "rejected at step {}: {}", __nikaia_f0, __nikaia_f1) }
 }
 
 pub(crate) fn sv_sat_test_satisfied(q: &SvQuery, s: &SvSat) -> i64 {
@@ -1472,14 +1472,14 @@ pub(crate) fn sv_sat_test_lits_text(lits: &[u32]) -> String {
     parts.reserve_in(lits.iter().size_hint().0, nikaia_std::block::place::Block); for l in lits.iter() {
         let l = *l;
         let v = l / 2u32;
-        parts.push_in(if l % 2u32 == 0u32 { format!("x{}", v) } else { format!("-x{}", v) }, nikaia_std::block::place::Block);
+        parts.push_in(if l % 2u32 == 0u32 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v] 21, "x{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v] 22, "-x{}", __nikaia_f0) }, nikaia_std::block::place::Block);
     }
-    format!("[{}]", nikaia_std::block::Text::from(parts.join(" ")))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join(" "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0)
 }
 
 pub(crate) fn sv_sat_test_run(name: &str, q: &SvQuery, s: &mut SvSat, budget: i64) -> String {
     let answer = s.solve(budget);
-    let mut out: String = format!("{}: {}\n", name, sv_sat_test_answer_text(&answer));
+    let mut out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sv_sat_test_answer_text(&answer)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}\n", __nikaia_f0, __nikaia_f1);
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_sat_test_work(&s.stats))), "\n"));
     let mut longest: i64 = 0;
     for step in s.book.log.steps.list() {
@@ -1490,10 +1490,10 @@ pub(crate) fn sv_sat_test_run(name: &str, q: &SvQuery, s: &mut SvSat, budget: i6
     }
     match answer {
         SvSatAnswer::Unsat => {
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  log: {} steps, longest hint chain {}\n", s.book.log.steps.len() as i64, longest)));
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  sv_check: {}\n", sv_sat_test_verdict(q, &s.book.log.steps))));
+            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.book.log.steps.len() as i64, __nikaia_f1 = longest] 76, "  log: {} steps, longest hint chain {}\n", __nikaia_f0, __nikaia_f1)));
+            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_sat_test_verdict(q, &s.book.log.steps)] 14 + nikaia_std::block::room(__nikaia_f0), "  sv_check: {}\n", __nikaia_f0)));
         },
-        SvSatAnswer::Sat => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  model: {} of {} clauses true\n", sv_sat_test_satisfied(q, &s), q.clauses.len() as i64))); },
+        SvSatAnswer::Sat => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_sat_test_satisfied(q, &s), __nikaia_f1 = q.clauses.len() as i64] 68, "  model: {} of {} clauses true\n", __nikaia_f0, __nikaia_f1))); },
         SvSatAnswer::Unknown => { },
     }
     out
@@ -1526,17 +1526,17 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(made.is_some()) { nikaia_std::abort::assertion_failed("assert(made != null)", None, &[("made", (&&nikaia_std::abort::Operand(&(made))).shown()), ]) };
     let mut s = match made { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     let answer = s.solve(100);
-    let mut out: String = format!("chain: {}\n", sv_sat_test_answer_text(&answer));
+    let mut out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_sat_test_answer_text(&answer)] 9 + nikaia_std::block::room(__nikaia_f0), "chain: {}\n", __nikaia_f0);
     for step in s.book.log.steps.list() {
         match step {
             SvStep::Learn(ref lits, ref hints) => {
                 let text = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match hints.iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &" "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } });
-                out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  learn {} by hints [{}]\n", sv_sat_test_lits_text(lits), text)));
+                out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_sat_test_lits_text(lits), __nikaia_f1 = text] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "  learn {} by hints [{}]\n", __nikaia_f0, __nikaia_f1)));
             },
             _ => { },
         }
     }
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  sv_check: {}\n", sv_sat_test_verdict(&chain, &s.book.log.steps))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_sat_test_verdict(&chain, &s.book.log.steps)] 14 + nikaia_std::block::room(__nikaia_f0), "  sv_check: {}\n", __nikaia_f0)));
     let expected = vec!["chain: unsat", "  learn [x0] by hints [0 1 3 2]", "  learn [x4] by hints [7 4]", "  learn [x5] by hints [8 5]", "  learn [] by hints [8 9 6]", "  sv_check: accepted (11 steps)"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -1587,7 +1587,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
         };
         cut.push(taken);
     }
-    let out = format!("pigeonhole 4-into-3, one learned clause's hints cut to one: {}\n", sv_sat_test_verdict(&hole, &sv_steps_of(&cut)));
+    let out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_sat_test_verdict(&hole, &sv_steps_of(&cut))] 62 + nikaia_std::block::room(__nikaia_f0), "pigeonhole 4-into-3, one learned clause's hints cut to one: {}\n", __nikaia_f0);
     let expected = vec!["pigeonhole 4-into-3, one learned clause's hints cut to one: rejected at step 22: learn: the hints end without a conflict"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())

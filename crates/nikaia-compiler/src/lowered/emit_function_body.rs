@@ -102,7 +102,7 @@ impl EmitState {
         let tail = if returns_value { EmitTail::Return } else { EmitTail::Statement };
         #[allow(unused_mut)] let mut first: Vec<String> = walk.either_prelude.copy_owned();
         walk.either_prelude = vec![];
-        if counts_steps { first.insert(0, format!("let __nikaia_frame = nikaia_std::build_time::enter({});", key.quoted())); }
+        if counts_steps { first.insert(0, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key.quoted()] 53 + nikaia_std::block::room(__nikaia_f0), "let __nikaia_frame = nikaia_std::build_time::enter({});", __nikaia_f0)); }
         let mut leaves = false;
         let count = body.stmts.len() as i64;
         let mut seen: i64 = 0;
@@ -121,14 +121,14 @@ impl EmitState {
             let mut written = EmitOut::empty();
             self.emit_function_block(world, walk, &mut written, host, body, depth, flow, &scope, &tail, settled)?;
             if main_ends { written.insert_before_last_brace(main_call); }
-            if !first.is_empty() { written.insert_after_first_brace(&format!(" {}", nikaia_std::block::Text::from(first.join(" ")))); }
+            if !first.is_empty() { written.insert_after_first_brace(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(first.join(" "))] 1 + nikaia_std::block::room(__nikaia_f0), " {}", __nikaia_f0)); }
             out.append(&written);
             return Ok(());
         }
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
         let inner_pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         out.push("{\n");
-        for line in first.iter() { out.push(&format!("{}{}\n", inner_pad, line)); }
+        for line in first.iter() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad, __nikaia_f1 = line] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}\n", __nikaia_f0, __nikaia_f1)); }
         self.emit_stream_pushed(world, walk, out, body, &inner_pad);
         let last = if count == 0 { 0 } else { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } };
         let keeps = walk.async_keeps;
@@ -163,7 +163,7 @@ impl EmitState {
             self.emit_stmt(world, walk, out, host, &stmt.node, &stmt.span, depth + 1, &here, flow, &scope)?;
             let renamed = host.given_up_renamed(stmt.span.start as i64);
             if renamed.is_some() { self.emit_stmt_lend_rename(walk, out, st, stmt.span.start as i64, nikaia_std::index::or(renamed, || -1)); }
-            if wrap { if binds { out.push(&format!(";\n{}Ok(__nikaia_value)", inner_pad)); } else { out.push(")"); } }
+            if wrap { if binds { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad] 21 + nikaia_std::block::room(__nikaia_f0), ";\n{}Ok(__nikaia_value)", __nikaia_f0)); } else { out.push(")"); } }
             out.record(&stmt.span, st);
             if ending { out.push(" };"); }
             out.push(&self.emit_stmt_late_puts(walk, &scope.function, stmt.span.start as i64));
@@ -174,7 +174,7 @@ impl EmitState {
             out.push("\n");
             if framed && i < last && (walk.async_rests.len() as i64) > base {
                 let line = emit_async_line(&walk.async_gates);
-                out.push(&format!("{}let __nikaia_rested_{} = std::boxed::Box::pin(({}{{ let {} = nikaia_std::task::Waiting::within(&{});\n", inner_pad, frames.len() as i64, self.emit_async_head(&framing), line, line));
+                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad, __nikaia_f1 = frames.len() as i64, __nikaia_f2 = self.emit_async_head(&framing), __nikaia_f3 = line, __nikaia_f4 = line] 113 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}let __nikaia_rested_{} = std::boxed::Box::pin(({}{{ let {} = nikaia_std::task::Waiting::within(&{});\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
                 frames.push_in(base, nikaia_std::block::place::Block);
                 base = walk.async_rests.len() as i64;
             }
@@ -183,14 +183,14 @@ impl EmitState {
         walk.async_keeps = keeps;
         let finished = emit_stmt_finish_rests(walk, base, &inner_pad);
         out.push(&finished);
-        if finished != "" && tail.is_value() { out.push(&format!("{}__nikaia_rested\n", inner_pad)); }
-        if main_ends { out.push(&format!("{}nikaia_std::rt::exit::main_ends();\n", inner_pad)); }
-        if !returns_value && !leaves { out.push(&format!("{}Ok(())\n", inner_pad)); }
+        if finished != "" && tail.is_value() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad] 17 + nikaia_std::block::room(__nikaia_f0), "{}__nikaia_rested\n", __nikaia_f0)); }
+        if main_ends { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad] 36 + nikaia_std::block::room(__nikaia_f0), "{}nikaia_std::rt::exit::main_ends();\n", __nikaia_f0)); }
+        if !returns_value && !leaves { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad] 8 + nikaia_std::block::room(__nikaia_f0), "{}Ok(())\n", __nikaia_f0)); }
         while !frames.is_empty() {
             let below = match frames.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
-            out.push(&format!("{}}}{})()).await;\n", inner_pad, self.emit_async_shut(&framing)));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad, __nikaia_f1 = self.emit_async_shut(&framing)] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}}}{})()).await;\n", __nikaia_f0, __nikaia_f1));
             out.push(&emit_stmt_finish_rests(walk, below, &inner_pad));
-            out.push(&format!("{}__nikaia_rested_{}\n", inner_pad, frames.len() as i64));
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner_pad, __nikaia_f1 = frames.len() as i64] 38 + nikaia_std::block::room(__nikaia_f0), "{}__nikaia_rested_{}\n", __nikaia_f0, __nikaia_f1));
         }
         out.push(&pad);
         out.push("}");

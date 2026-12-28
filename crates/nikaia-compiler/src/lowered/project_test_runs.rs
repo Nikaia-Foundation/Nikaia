@@ -33,13 +33,13 @@ pub(crate) fn project_test_runs_path_outside(path: &[String], packages: &collect
             return second == "task" && project_test_runs_timed(&third);
         }
         let item = if ((unsafe { nikaia_std::proven::add::<i64>(at, 2) }) as usize) < path.len() { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::add::<i64>(at, 2)) as usize) }).to_string()) } else { String::from("") };
-        return !nikaia_std::list::contains(&PROJECT_TEST_RUNS_ITEMS, &format!("{}::{}", second, item));
+        return !nikaia_std::list::contains(&PROJECT_TEST_RUNS_ITEMS, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = second, __nikaia_f1 = item] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
     }
     if first == "std" || first == "core" || first == "alloc" { return second != "sync" && !nikaia_std::list::contains(&PROJECT_TEST_RUNS_RUST, &second); }
     for c in first.chars().take(1) { if c == '_' || c.is_uppercase() { return false; } }
     if nikaia_std::list::contains(&PROJECT_TEST_RUNS_PLAIN, &first) { return false; }
     if nikaia_std::list::contains(&PROJECT_TEST_RUNS_PURE, &first) { return first == "task" && project_test_runs_timed(&second); }
-    if nikaia_std::list::contains(&PROJECT_TEST_RUNS_ITEMS, &format!("{}::{}", first, second)) { return false; }
+    if nikaia_std::list::contains(&PROJECT_TEST_RUNS_ITEMS, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = second] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) { return false; }
     !nikaia_std::list::contains(&modules, &first)
 }
 
@@ -53,7 +53,7 @@ pub(crate) fn project_test_runs_line_outside(line: &str, packages: &collections:
     let mut colon = false;
     let mut of_a_type = false;
     let mut open = false;
-    for c in format!("{} ", line).chars() {
+    for c in nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 1 + nikaia_std::block::room(__nikaia_f0), "{} ", __nikaia_f0).chars() {
         if colon {
             colon = false;
             if c == ':' {
@@ -172,7 +172,7 @@ pub(crate) fn project_test_runs_closed(line: &str) -> bool {
 #[inline(always)]
 pub(crate) fn project_test_runs_names(line: &str, names: &mut collections::BTreeSet<String>) {
     let mut word = String::new();
-    for c in format!("{} ", line).chars() {
+    for c in nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 1 + nikaia_std::block::room(__nikaia_f0), "{} ", __nikaia_f0).chars() {
         if project_test_runs_in_name(c) {
             word.push(c);
             continue;
@@ -247,7 +247,7 @@ pub(crate) async fn project_test_runs_tree(dir: &std::path::Path) -> Option<Stri
                 Ok(value) => value,
                 Err(_error) => { return None; },
             };
-            lines.push_in(format!("{} {}\n", nikaia_std::fs::path::display(&(path)), hash::sha256_hex(&bytes.iter().copied().collect::<Vec<_>>())), nikaia_std::block::place::Block);
+            lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(path)), __nikaia_f1 = hash::sha256_hex(&bytes.iter().copied().collect::<Vec<_>>())] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}\n", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
         }
     }
     lines.sort();
@@ -258,7 +258,7 @@ pub(crate) async fn project_test_runs_std(sources: &std::path::Path) -> Option<S
     let own = match project_test_runs_tree(&nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("nikaia-std")))).await { Some(__nikaia_value) => __nikaia_value, None => return None };
     let under = match project_test_runs_tree(&nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("unsafe")))).await { Some(__nikaia_value) => __nikaia_value, None => return None };
     let parser = nikaia_std::index::or(project_test_runs_tree(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("..")))), std::path::Path::new(&(SYSROOT_PARSER_RUNTIME)))).await, || "".into());
-    Some(hash::sha256_hex(format!("{}\n{}\n{}", own, under, parser).as_bytes()))
+    Some(hash::sha256_hex(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = under, __nikaia_f2 = parser] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2).as_bytes()))
 }
 
 pub fn project_test_runs_packages(crates: &[(String, String)]) -> collections::BTreeMap<String, bool> {
@@ -278,14 +278,14 @@ pub fn project_test_runs_packages(crates: &[(String, String)]) -> collections::B
 }
 
 pub async fn project_test_runs_base(choices: &str, std_sources: &std::path::Path, members: &[ProjectMembersMember], rust: &[String]) -> Option<String> {
-    let mut text = format!("{}\nstd {}\n", choices, match project_test_runs_std(std_sources).await { Some(__nikaia_value) => __nikaia_value, None => return None });
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = choices, __nikaia_f1 = match project_test_runs_std(std_sources).await { Some(__nikaia_value) => __nikaia_value, None => return None }] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\nstd {}\n", __nikaia_f0, __nikaia_f1);
     let mut crates: Vec<(String, String)> = vec![];
     for (member, code) in members.iter().zip(rust.iter()).skip(1) {
         { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("package {} {}\n", member.name, hash::sha256_hex(code.as_bytes()))); };
         crates.push((nikaia_std::block::Text::from(member.name.replace('-', "_")), nikaia_std::block::Text::from(code.to_string())));
     }
     let packages = project_test_runs_packages(&crates);
-    let mut out = format!("{}\n", hash::sha256_hex(text.as_bytes()));
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hash::sha256_hex(text.as_bytes())] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0);
     for (name, reaches) in packages.iter() {
         let reaches = *reaches;
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}\t{}\n", name, if reaches { 1 } else { 0 })); };
@@ -317,21 +317,21 @@ pub(crate) async fn project_test_runs_config(dir: &std::path::Path) -> Option<St
     };
     let here = nikaia_std::fs::path::display(&(at));
     let below = if shown == here || shown == "" { String::from(".") } else {
-        nikaia_std::index::or(match shown.strip_prefix(&*format!("{}/", here)) {
+        nikaia_std::index::or(match shown.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = here] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0)) {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(shown.to_string()).into())
     };
     if path::is_below(&below) {
-        return Some(match fs::read_to_string(std::path::Path::new(&(format!("{}/nikaia-runtime.toml", below))), &fs::Root::Dir(std::path::PathBuf::from("."))).await {
+        return Some(match fs::read_to_string(std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = below] 20 + nikaia_std::block::room(__nikaia_f0), "{}/nikaia-runtime.toml", __nikaia_f0))), &fs::Root::Dir(std::path::PathBuf::from("."))).await {
             Ok(value) => value,
             Err(_error) => { String::from("") },
         });
     }
     for root in [nikaia_std::index::or(env::var("HOME"), || "".into()), nikaia_std::fs::path::display(&(env::temp_dir()))] {
-        let rest = match shown.strip_prefix(&*format!("{}/", root)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let rest = match shown.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if root == "" || !path::is_below(rest) { continue; }
-        return Some(match fs::read_to_string(std::path::Path::new(&(format!("{}/nikaia-runtime.toml", rest))), &fs::Root::Dir(std::path::PathBuf::from(root))).await {
+        return Some(match fs::read_to_string(std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rest] 20 + nikaia_std::block::room(__nikaia_f0), "{}/nikaia-runtime.toml", __nikaia_f0))), &fs::Root::Dir(std::path::PathBuf::from(root))).await {
             Ok(value) => value,
             Err(_error) => { String::from("") },
         });
@@ -347,20 +347,20 @@ pub(crate) fn project_test_runs_user_cache() -> String {
     let named = nikaia_std::index::or(env::var("NIKAIA_CACHE_DIR"), || "".into());
     if named != "" { return nikaia_std::block::Text::from(named.trim_end_matches('/').to_string()); }
     let xdg = nikaia_std::index::or(env::var("XDG_CACHE_HOME"), || "".into());
-    if xdg != "" { return format!("{}/nikaia", xdg.trim_end_matches('/')); }
+    if xdg != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = xdg.trim_end_matches('/')] 7 + nikaia_std::block::room(__nikaia_f0), "{}/nikaia", __nikaia_f0); }
     let home = nikaia_std::index::or(env::var("HOME"), || "".into());
-    if home != "" { return format!("{}/.cache/nikaia", home.trim_end_matches('/')); }
-    format!("{}/nikaia-cache", nikaia_std::fs::path::display(&(env::temp_dir())).trim_end_matches('/'))
+    if home != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = home.trim_end_matches('/')] 14 + nikaia_std::block::room(__nikaia_f0), "{}/.cache/nikaia", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(env::temp_dir())).trim_end_matches('/')] 13 + nikaia_std::block::room(__nikaia_f0), "{}/nikaia-cache", __nikaia_f0)
 }
 
 pub(crate) fn project_test_runs_below(path: &std::path::Path, root: &str) -> String {
     let __nikaia_held_0 = nikaia_std::fs::path::display(&(path));
-    let below = nikaia_std::index::or(match __nikaia_held_0.strip_prefix(&*format!("{}/", root)) {
+    let below = nikaia_std::index::or(match __nikaia_held_0.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0)) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     }, || "".into());
     if below == "" || !path::is_below(&below) { return String::from(""); }
-    format!("{}/{}", root, below)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = below] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn project_test_runs_either(first: &str, second: &str) -> String { if first == "" { nikaia_std::block::Text::from(second.to_string()) } else { nikaia_std::block::Text::from(first.to_string()) } }
@@ -378,7 +378,7 @@ pub(crate) async fn project_test_runs_read(file: &std::path::Path) -> Option<Byt
 
 pub(crate) async fn project_test_runs_write(file: &std::path::Path, bytes: &[u8]) -> Result<(), __NikaiaThrows_ProjectTestsRefusal__io_IoError> {
     let place = project_test_runs_either(&project_test_runs_below(file, &project_test_runs_user_cache()), &project_test_runs_below(file, &project_test_runs_temporary()));
-    if place == "" { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(format!("{} is neither in the user's cache nor below the temporary files", nikaia_std::fs::path::display(&(file)))), &"project_test_runs_write").into()); }
+    if place == "" { return Err(nikaia_std::error::throwing(ProjectTestsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(file))] 61 + nikaia_std::block::room(__nikaia_f0), "{} is neither in the user's cache nor below the temporary files", __nikaia_f0)), &"project_test_runs_write").into()); }
     let at: fs::Path = std::path::PathBuf::from(place);
     match project_test_runs_read(&at).await {
         None => { },
@@ -484,7 +484,7 @@ pub(crate) async fn project_test_runs_keep(file: &std::path::Path, key: &str, ru
         Ok(_) => {},
         Err(_error) => { return; },
     };
-    match fs::write(&at, &fs::Root::Anywhere, format!("{}\n{}\n{}\n{}\n", key, run.code, hash::sha256_hex(&run.stdout.iter().copied().collect::<Vec<_>>()), hash::sha256_hex(&run.stderr.iter().copied().collect::<Vec<_>>())), false, true).await {
+    match fs::write(&at, &fs::Root::Anywhere, nikaia_std::__nikaia_short_format!("{}\n{}\n{}\n{}\n", key, run.code, hash::sha256_hex(&run.stdout.iter().copied().collect::<Vec<_>>()), hash::sha256_hex(&run.stderr.iter().copied().collect::<Vec<_>>())), false, true).await {
         Ok(_) => {},
         Err(_error) => { return; },
     };
@@ -492,6 +492,6 @@ pub(crate) async fn project_test_runs_keep(file: &std::path::Path, key: &str, ru
 
 pub(crate) fn project_test_runs_key(digest: &str, rust: &str, packages: &collections::BTreeMap<String, bool>) -> Option<String> {
     if digest.is_empty() || project_test_runs_outside(rust, packages) { return None; }
-    Some(hash::sha256_hex(format!("{}\n{}", digest, rust).as_bytes()))
+    Some(hash::sha256_hex(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = digest, __nikaia_f1 = rust] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1).as_bytes()))
 }
 

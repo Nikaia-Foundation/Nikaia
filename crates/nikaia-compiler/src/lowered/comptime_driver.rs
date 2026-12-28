@@ -75,13 +75,13 @@ pub(crate) const CR_STD_TREE_FILE: &str = "std-tree";
 
 pub fn cr_std_tree_profile(names: &[String]) -> String {
     if names.is_empty() { return String::from(""); }
-    let mut out: String = format!("\n{}\n", CR_STD_TREE_MARK);
+    let mut out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = CR_STD_TREE_MARK] 4 + nikaia_std::block::room(__nikaia_f0), "\n{}\n", __nikaia_f0);
     for name in names.iter() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n[profile.dev.package.{}]\nopt-level = 3\n", name)); }; }
     out
 }
 
 pub fn cr_std_tree_base(text: &str) -> String {
-    let at = match nikaia_std::text::find_first(&text, &format!("\n{}", CR_STD_TREE_MARK)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(text.to_string()) };
+    let at = match nikaia_std::text::find_first(&text, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = CR_STD_TREE_MARK] 2 + nikaia_std::block::room(__nikaia_f0), "\n{}", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(text.to_string()) };
     nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } }.to_string())
 }
 
@@ -116,7 +116,7 @@ pub(crate) async fn cr_std_manifests(dir: &std::path::Path, text: &str) -> Strin
 }
 
 pub(crate) async fn cr_std_tree_key(dir: &std::path::Path, base: &str, triple: &str, locked: bool) -> String {
-    let mut text = format!("{} {}\n{}\n", triple, locked, base);
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = triple, __nikaia_f1 = locked, __nikaia_f2 = base] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} {}\n{}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     text.push_str(&match fs::read_to_string(&nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("Cargo.lock"))), &fs::Root::Anywhere).await {
         Ok(value) => value,
         Err(_error) => { String::from("") },
@@ -157,18 +157,18 @@ pub async fn cr_std_tree(manifest: &std::path::Path, base: &str, triple: &str, c
         Err(_error) => { String::from("") },
     };
     if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(held)), ::core::convert::AsRef::<str>::as_ref(&(key)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\n")).is_some() }) { return cr_std_tree_held(&dir).await; }
-    let mut args: Vec<String> = vec![String::from("tree"), format!("--manifest-path={}", nikaia_std::fs::path::display(&(manifest)))];
-    args.reserve(config.iter().size_hint().0); for value in config.iter() { args.push(format!("--config={}", value)); }
+    let mut args: Vec<String> = vec![String::from("tree"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(manifest))] 16 + nikaia_std::block::room(__nikaia_f0), "--manifest-path={}", __nikaia_f0)];
+    args.reserve(config.iter().size_hint().0); for value in config.iter() { args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 9 + nikaia_std::block::room(__nikaia_f0), "--config={}", __nikaia_f0)); }
     if locked { args.push(String::from("--locked")); }
     for arg in ["-p", "nikaia-std", "-e", "normal,no-proc-macro", "--prefix", "none"] { args.push(nikaia_std::block::Text::from(arg.to_string())); }
-    args.push(format!("--target={}", triple));
+    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = triple] 9 + nikaia_std::block::room(__nikaia_f0), "--target={}", __nikaia_f0));
     let ran = match process::command(cargo, args).dir(start).envs(env.copy_owned()).env_removes(env_remove.copy_owned()).run().await {
         Ok(value) => value,
         Err(_error) => { return vec![]; },
     };
     let names: Vec<String> = if ran.ok { cr_std_tree_of(&ran.stdout) } else { vec![] };
     let after = cr_std_tree_key(&dir, base, triple, locked).await; #[allow(clippy::redundant_locals)] let names = names;
-    match fs::write(&record, &fs::Root::Anywhere, format!("{}\n{}\n", after, nikaia_std::block::Text::from(names.join("\n"))), false, true).await {
+    match fs::write(&record, &fs::Root::Anywhere, nikaia_std::__nikaia_short_format!("{}\n{}\n", after, nikaia_std::block::Text::from(names.join("\n"))), false, true).await {
         Ok(_) => {},
         Err(_error) => { },
     };
@@ -176,16 +176,16 @@ pub async fn cr_std_tree(manifest: &std::path::Path, base: &str, triple: &str, c
 }
 
 pub(crate) fn cr_own_profile(name: &str) -> String {
-    format!("
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 81 + nikaia_std::block::room(__nikaia_f0), "
 [profile.dev.package.{}]
 overflow-checks = true
 debug-assertions = true
 debug = 2
-", name)
+", __nikaia_f0)
 }
 
 pub(crate) fn cr_main(value_fn: &str, dump: &str, budget: u64, memory: u64) -> String {
-    format!("
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = memory, __nikaia_f1 = budget, __nikaia_f2 = value_fn, __nikaia_f3 = dump] 628 + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "
 fn main() {{
 \x20   nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);
 \x20   nikaia_bundle::LIVE.bound({});
@@ -204,7 +204,7 @@ fn main() {{
 \x20       Err(_) => std::process::exit(101),
 \x20   }}
 }}
-", memory, budget, value_fn, dump)
+", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -268,7 +268,7 @@ pub(crate) fn cr_with_driver(rust: &str, rows: &[(i64, i64, i64)], value_fn: &st
     let front = nikaia_std::block::Text::from({ let __nikaia_at = (opened.start).byte(); unsafe { nikaia_std::proven::text_cut(&rust, 0, __nikaia_at) } }.to_string());
     let middle = nikaia_std::block::Text::from({ let __nikaia_at = (empty.start).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } }.to_string());
     let back = nikaia_std::block::Text::from({ let __nikaia_at = (shut.end).byte(); unsafe { nikaia_std::proven::text_from(&rest, __nikaia_at) } }.to_string());
-    Some(format!("{}{}{}{}{}{}\nextern crate nikaia_bundle;\n", front, main, middle, table, back, helpers))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = front, __nikaia_f1 = main, __nikaia_f2 = middle, __nikaia_f3 = table, __nikaia_f4 = back, __nikaia_f5 = helpers] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "{}{}{}{}{}{}\nextern crate nikaia_bundle;\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5))
 }
 
 pub(crate) fn cr_lines(text: &str) -> i64 {

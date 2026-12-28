@@ -10,7 +10,7 @@ pub fn lookup<T>(table: &[T], generated: i64, line: &mut impl ::core::ops::FnMut
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn shown_value(canonical: &str, written: &str) -> String { format!("{}\u{1f}{}", canonical, written) }
+pub fn shown_value(canonical: &str, written: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = canonical, __nikaia_f1 = written] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\u{1f}{}", __nikaia_f0, __nikaia_f1) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -34,7 +34,7 @@ pub fn proof_failed(what: &str, said: &str) -> Option<String> {
         if kind == "copy" { starts.push("source slice length"); }
     }
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match starts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |start| { said.starts_with(::core::convert::AsRef::<str>::as_ref(start)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return None; }
-    Some(format!("the compiler proved this {} and it does not hold: {} (a defect of the compiler, not of the program)", what, said))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = said] 95 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the compiler proved this {} and it does not hold: {} (a defect of the compiler, not of the program)", __nikaia_f0, __nikaia_f1))
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

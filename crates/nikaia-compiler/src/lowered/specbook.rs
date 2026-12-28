@@ -230,7 +230,7 @@ pub fn specbook_report(lines: &[SpecLine]) -> String {
         if v.sketch { notes.push_in(String::from("sketch"), nikaia_std::block::place::Turn); }
         if !v.codes.is_empty() { notes.push_in(nikaia_std::block::Text::from(v.codes.join(",")), nikaia_std::block::place::Turn); }
         let mut noted: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-        if !notes.is_empty() { noted = format!(" [{}]", nikaia_std::block::Text::from(notes.join(" "))); }
+        if !notes.is_empty() { noted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(notes.join(" "))] 3 + nikaia_std::block::room(__nikaia_f0), " [{}]", __nikaia_f0); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} #{} {} ({}){}  {}\n", v.file, ordinal, v.stage, v.reading, noted, opening(&v.code))); };
     }
     out

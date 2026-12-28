@@ -5,7 +5,7 @@
 // this was written - see `contracts::sync`.
 pub(crate) fn members_named(members: &[Ty]) -> String {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    names.reserve_in(members.iter().size_hint().0, nikaia_std::block::place::Block); for member in members.iter() { names.push_in(format!("`{}`", member.shown()), nikaia_std::block::place::Block); }
+    names.reserve_in(members.iter().size_hint().0, nikaia_std::block::place::Block); for member in members.iter() { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member.shown()] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(names.join(", "))
 }
 
@@ -38,7 +38,7 @@ pub(crate) fn stamped_type(ty: &Ty) -> Ty {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn no_door(&mut self, written: &str, shape: &str, wanted: &str, span: &Span) { self.findings.push(check_refusal("NK1124", span, format!("Write `{}` like this: `{}`.", written, shape), vec![nikaia_std::block::Text::from(wanted.to_string())], None)); }
+    pub(crate) fn no_door(&mut self, written: &str, shape: &str, wanted: &str, span: &Span) { self.findings.push(check_refusal("NK1124", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = shape] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}` like this: `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::block::Text::from(wanted.to_string())], None)); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn stamped_through(&self, contract: &FnContract, given: &[Ty], receiver_seen: bool, result: Ty) -> Ty {
@@ -57,10 +57,10 @@ impl CheckState {
         if word == "break" { does = "leaves the innermost loop around it"; }
         if self.flow.barrier.is_some() {
             let what = nikaia_std::block::Text::from(nikaia_std::index::or(self.flow.barrier.as_deref(), || "").to_string());
-            self.findings.push(check_refusal("NK1132", span, format!("`{}` {}, but the nearest loop is outside this {}.", word, does, what), vec![format!("{} runs as a function of its own, and `{}` can't jump out of a function.", with_article(&what), word)], Some(format!("Decide inside the {} and act on the answer outside it: return a `bool` and test it in the loop.", what))));
+            self.findings.push(check_refusal("NK1132", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = does, __nikaia_f2 = what] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` {}, but the nearest loop is outside this {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = with_article(&what), __nikaia_f1 = word] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} runs as a function of its own, and `{}` can't jump out of a function.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 93 + nikaia_std::block::room(__nikaia_f0), "Decide inside the {} and act on the answer outside it: return a `bool` and test it in the loop.", __nikaia_f0))));
             return;
         }
-        self.findings.push(check_refusal("NK1132", span, format!("`{}` {}, but this isn't inside a loop.", word, does), vec![String::from("It only works inside a `while` or a `for`.")], Some(String::from("To leave the function instead, write `return`."))));
+        self.findings.push(check_refusal("NK1132", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = does] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` {}, but this isn't inside a loop.", __nikaia_f0, __nikaia_f1), vec![String::from("It only works inside a `while` or a `for`.")], Some(String::from("To leave the function instead, write `return`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -70,7 +70,7 @@ impl CheckState {
     pub(crate) fn a_select_replaced(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, whole: &Expr, arms: &[SelectArm], span: &Span) {
         let edit = select_rewritten(world, whole, arms);
         let mut help: String = String::from("Write `async(race) { … }` with each arm's call as a statement of its own line: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win.");
-        if edit.is_some() { help = format!("{} `nikaia fix --only NK2126` makes the edit.", help); } else { help = format!("{} An arm whose body uses its value becomes a statement of the block on its own line: `x = a()`.", help); }
+        if edit.is_some() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = help] 43 + nikaia_std::block::room(__nikaia_f0), "{} `nikaia fix --only NK2126` makes the edit.", __nikaia_f0); } else { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = help] 94 + nikaia_std::block::room(__nikaia_f0), "{} An arm whose body uses its value becomes a statement of the block on its own line: `x = a()`.", __nikaia_f0); }
         let mut warned = check_refusal("NK2126", span, String::from("`select` is replaced by `async(race)`, which races each statement as a task."), vec![String::from("A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten.")], Some(help));
         warned.severity = CheckSeverity::Warning;
         warned.edit = edit;
@@ -78,13 +78,13 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_task_with_nothing_beside_it(&mut self, span: &Span, why: &str) { self.findings.push(check_refusal("NK2110", span, format!("This `async` starts a task with nothing beside it: {}.", why), vec![String::from("A task runs beside the code between its start and its wait point; here that is nothing, so it would only be waited for.")], Some(String::from("Remove the word `async`: the expression runs on the main line with the same value.")))); }
+    pub(crate) fn a_task_with_nothing_beside_it(&mut self, span: &Span, why: &str) { self.findings.push(check_refusal("NK2110", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 52 + nikaia_std::block::room(__nikaia_f0), "This `async` starts a task with nothing beside it: {}.", __nikaia_f0), vec![String::from("A task runs beside the code between its start and its wait point; here that is nothing, so it would only be waited for.")], Some(String::from("Remove the word `async`: the expression runs on the main line with the same value.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_group_with_no_task(&mut self, span: &Span) { self.findings.push(check_refusal("NK2111", span, String::from("This `async { … }` starts no task, so it waits for nothing."), vec![String::from("Its statements run in order, as any block's; only an `async` inside it starts a task its end waits for.")], Some(String::from("Remove the word `async`. For one task of several steps, write `async fn { … }`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_child_handle_leaving_its_group(&mut self, span: &Span, why: &str) { self.findings.push(check_refusal("NK2122", span, format!("A child handle (`async(handle)`) leaves its group here: {}.", why), vec![String::from("A child task is bound to the group it starts in: it may borrow from it, and the group waits for it at its end, so its handle cannot outlive the group.")], Some(String::from("Write `async(detached) fn { … }` for a task whose handle outlives its group.")))); }
+    pub(crate) fn a_child_handle_leaving_its_group(&mut self, span: &Span, why: &str) { self.findings.push(check_refusal("NK2122", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 57 + nikaia_std::block::room(__nikaia_f0), "A child handle (`async(handle)`) leaves its group here: {}.", __nikaia_f0), vec![String::from("A child task is bound to the group it starts in: it may borrow from it, and the group waits for it at its end, so its handle cannot outlive the group.")], Some(String::from("Write `async(detached) fn { … }` for a task whose handle outlives its group.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_return_out_of_an_async_form(&mut self, span: &Span) { self.findings.push(check_refusal("NK1132", span, String::from("`return` leaves the function, but it stands inside an `async` form."), vec![String::from("A task is a boundary no jump leaves, and an `async { … }` waits for its tasks at its end.")], Some(String::from("For a task of several steps that can end early, write `async fn { … }`: `return` in it ends the task with its value.")))); }
@@ -156,7 +156,7 @@ impl CheckState {
             _ => return false,
         };
         if signature.takes_a_receiver() { return false; }
-        let mark = format!("${}", name);
+        let mark = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "${}", __nikaia_f0);
         let mut other: i64 = 0;
         while other < wanted.len() as i64 {
             if other != at && unsafe { nikaia_std::proven::read(&wanted, (other) as usize) }.1.text().contains(::core::convert::AsRef::<str>::as_ref(&mark)) { return false; }

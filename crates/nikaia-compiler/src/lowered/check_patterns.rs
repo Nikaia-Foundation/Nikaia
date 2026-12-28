@@ -49,7 +49,7 @@ impl CheckState {
                     let word = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&one, (0) as usize) }).to_string());
                     let mut a_variant = false;
                     match on {
-                        Ty::Named { name, .. } => { a_variant = self.is_variant(name, &word) || self.variant_parts.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, word)))); },
+                        Ty::Named { name, .. } => { a_variant = self.is_variant(name, &word) || self.variant_parts.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = word] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))); },
                         _ => { },
                     }
                     if !a_variant && word != "_" {
@@ -176,7 +176,7 @@ impl CheckState {
             let part = *part;
             written.push_in(nikaia_std::block::Text::from(world.words.resolve(part).to_string()), nikaia_std::block::place::Block);
         }
-        if written.len() == 1 { return format!("{}::{}", owner, *unsafe { nikaia_std::proven::read(&written, (0) as usize) }); }
+        if written.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&written, (0) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
         nikaia_std::block::Text::from(written.join("::"))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -297,7 +297,7 @@ impl CheckState {
     pub(crate) fn fields_declared(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Option<PatternTarget> {
         if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) { return None; }
         let last = type_last_segment(key);
-        let variant = self.is_variant(nikaia_std::index::or(key.strip_suffix(&*format!("::{}", last)), || ""), &last);
+        let variant = self.is_variant(nikaia_std::index::or(key.strip_suffix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0)), || ""), &last);
         if self.structs.contains_key(nikaia_std::index::as_text(&key)) || variant {
             let fields = nikaia_std::index::or(match *nikaia_std::index::get(&self.structs, key) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -382,7 +382,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn no_field_at_all(&mut self, shown: &str, name: &str, help: String, span: &Span) { self.findings.push(check_refusal("NK1107", span, format!("`{}` has no field called `{}`.", shown, name), vec![format!("`{}` declares no field a program could name.", shown)], Some(help))); }
+    pub(crate) fn no_field_at_all(&mut self, shown: &str, name: &str, help: String, span: &Span) { self.findings.push(check_refusal("NK1107", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no field called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 42 + nikaia_std::block::room(__nikaia_f0), "`{}` declares no field a program could name.", __nikaia_f0)], Some(help))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
@@ -393,7 +393,7 @@ impl CheckState {
         for each in fields.iter() {
             let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
             if named.contains(nikaia_std::index::as_text(&name)) {
-                self.findings.push(check_refusal("NK1172", span, format!("This `{}` pattern names `{}` twice.", shown, name), vec![String::from("A pattern names each field once.")], Some(format!("Remove one of the two `{}`.", name))));
+                self.findings.push(check_refusal("NK1172", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `{}` pattern names `{}` twice.", __nikaia_f0, __nikaia_f1), vec![String::from("A pattern names each field once.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 25 + nikaia_std::block::room(__nikaia_f0), "Remove one of the two `{}`.", __nikaia_f0))));
                 continue;
             }
             named.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -410,7 +410,7 @@ impl CheckState {
                 self.no_such_field(&shown, &name, &target.fields, span);
                 continue;
             }
-            let help = if target.variant { format!("Write `{}`.", shown) } else { format!("Write `{} {{ .. }}`, and read the value through its methods.", shown) };
+            let help = if target.variant { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 9 + nikaia_std::block::room(__nikaia_f0), "Write `{}`.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 56 + nikaia_std::block::room(__nikaia_f0), "Write `{} {{ .. }}`, and read the value through its methods.", __nikaia_f0) };
             self.no_field_at_all(&shown, &name, help, span);
         }
         if rest || unknown { return; }
@@ -418,12 +418,12 @@ impl CheckState {
         let mut hidden = false;
         for field in target.fields.iter() {
             if named.contains(nikaia_std::index::as_text(&field.name)) { continue; }
-            if self.package_hiding(&shown, field).is_none() { missing.push_in(format!("`{}`", field.name), nikaia_std::block::place::Block); } else { hidden = true; }
+            if self.package_hiding(&shown, field).is_none() { missing.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); } else { hidden = true; }
         }
         if missing.is_empty() && !hidden { return; }
-        let left_out = if missing.is_empty() { String::from("fields that are private") } else if missing.len() == 1 { format!("the field {}", *unsafe { nikaia_std::proven::read(&missing, (0) as usize) }) } else { format!("the fields {}", nikaia_std::block::Text::from(missing.join(", "))) };
-        let help = if hidden { format!("End the pattern with `..`: `{} {{ …, .. }}`.", shown) } else { format!("Name them, or end the pattern with `..`: `{} {{ …, .. }}`.", shown) };
-        self.findings.push(check_refusal("NK1234", span, format!("This `{}` pattern leaves out {}.", shown, left_out), vec![String::from("A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4).")], Some(help)));
+        let left_out = if missing.is_empty() { String::from("fields that are private") } else if missing.len() == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&missing, (0) as usize) }] 10 + nikaia_std::block::room(__nikaia_f0), "the field {}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(missing.join(", "))] 11 + nikaia_std::block::room(__nikaia_f0), "the fields {}", __nikaia_f0) };
+        let help = if hidden { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 42 + nikaia_std::block::room(__nikaia_f0), "End the pattern with `..`: `{} {{ …, .. }}`.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 56 + nikaia_std::block::room(__nikaia_f0), "Name them, or end the pattern with `..`: `{} {{ …, .. }}`.", __nikaia_f0) };
+        self.findings.push(check_refusal("NK1234", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = left_out] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `{}` pattern leaves out {}.", __nikaia_f0, __nikaia_f1), vec![String::from("A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4).")], Some(help)));
     }
 }
 
@@ -438,10 +438,10 @@ pub(crate) fn a_pattern_range_without_a_value<H: CheckHost>(state: &mut CheckSta
             let dots = if inclusive { "..=" } else { "..<" };
             let ordered = pattern_range_order(host, start, end);
             if ordered.is_none() {
-                state.findings.push(check_refusal("NK1433", span, format!("The pattern `{}{}{}` is no range: its ends aren't two numbers or two characters.", low_text, dots, high_text), vec![String::from("A range in a pattern goes from one number to another, or from one character to another.")], Some(String::from("Write two numbers or two characters, or name the values one by one: `a | b`."))));
+                state.findings.push(check_refusal("NK1433", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low_text, __nikaia_f1 = dots, __nikaia_f2 = high_text] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The pattern `{}{}{}` is no range: its ends aren't two numbers or two characters.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A range in a pattern goes from one number to another, or from one character to another.")], Some(String::from("Write two numbers or two characters, or name the values one by one: `a | b`."))));
                 return;
             }
-            if nikaia_std::index::or(ordered, || 0) > 0 { state.findings.push(check_refusal("NK1433", span, format!("The range `{}{}{}` holds no value, so this arm can never match.", low_text, dots, high_text), vec![format!("A range goes up from its first end, and `{}` comes after `{}`.", low_text, high_text)], Some(format!("Write the smaller end first: `{}{}{}`.", high_text, dots, low_text)))); } else if ordered.unwrap() == 0 && !inclusive { state.findings.push(check_refusal("NK1433", span, format!("The range `{}{}{}` holds no value, so this arm can never match.", low_text, dots, high_text), vec![format!("`..<` stops before its end, and there is no value between `{}` and `{}`.", low_text, high_text)], Some(format!("Write the value alone, `{}`, or include the end: `{}..={}`.", low_text, low_text, high_text)))); }
+            if nikaia_std::index::or(ordered, || 0) > 0 { state.findings.push(check_refusal("NK1433", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low_text, __nikaia_f1 = dots, __nikaia_f2 = high_text] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The range `{}{}{}` holds no value, so this arm can never match.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low_text, __nikaia_f1 = high_text] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A range goes up from its first end, and `{}` comes after `{}`.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = high_text, __nikaia_f1 = dots, __nikaia_f2 = low_text] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write the smaller end first: `{}{}{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)))); } else if ordered.unwrap() == 0 && !inclusive { state.findings.push(check_refusal("NK1433", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low_text, __nikaia_f1 = dots, __nikaia_f2 = high_text] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The range `{}{}{}` holds no value, so this arm can never match.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low_text, __nikaia_f1 = high_text] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`..<` stops before its end, and there is no value between `{}` and `{}`.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = low_text, __nikaia_f1 = low_text, __nikaia_f2 = high_text] 53 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write the value alone, `{}`, or include the end: `{}..={}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)))); }
         },
         MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { a_pattern_range_without_a_value(state, world, host, alternative, span); } },
         MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { a_pattern_range_without_a_value(state, world, host, part, span); } },
