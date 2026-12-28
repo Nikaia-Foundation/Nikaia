@@ -2534,7 +2534,6 @@ trace /rss0qDY4n[_?mM[1V@gOWhM#m/GgkVsn#XUgB7C
 /uM*2No2ATMQDmx1ASP0~RZ#?5g:3.S{jK2w@r{B proved R(h24,h38,c1:1:0:1)
 trace /uS)THm[rz./lQo]tMNoW_(5AD3`5aJo?Exnrz-9
 trace /vF:@dyJyAyH[.8Gv[nTVvD-lj2X%X:FE$_l}jUy
-trace /vb%4Rfpc-yWg5-+gMZrQ^y#0[5B9LUnUe^xaZ5+
 /vh!XECBK#W2dx~UhX3kU93%i{jCyBsWQ$~?pu9{ proved R(h11,h23,c1:1:0:1)
 /wHcre0Ib8FQIEJ[r=`p0le)]4vyMc.nPK++g+an proved R(h5,h30,c1:1:0:1)
 /x$y=3zia@KP9xD!IuF_L{MrZ_RsZ.n1`Jank$^2 proved S0[R(h26)|R(h25,h27,c1:1:0:1)]
@@ -14967,6 +14966,7 @@ YwsA4K+t2%~eFAjZMQi5_lZ?ze@{sEjx@r6JNM$T proved S0[R(h13)|R(h14)|R(h9,h12,h15,c1
 Yx2OynY}IT(+N4u{CfFfQ}~-cqOXi~yRKnMjMNOP proved S0[R(h0,h6,c1:1:0:1)|R(h1,h4,h7,c0:1:2:1,c1:1:3:1)]
 YxJ]WB$Av}*#Q+sfRr@F~^uZ1rPlb50+dgi@?Is/ proved S0[R(h9,h11,h23,c2:1:1:1,c3:1:0:1)|R(h1,h12,h13,h24,c1:1:3:1,c2:1:0:1,c5:1:4:1)]
 YxNml0qJbZ5B(}h/!_TyS3KrZoKLbcfW/6es5DFK proved R(h5,h21,h23,c2:1:0:1,c1:1:3:1)
+trace Yxb@aRhnA6~J8ga{Yp-HWPHo7``=H2uO_jIc9?g/
 trace YxctTdW2)}.vq.mTm`e$6MC8A=-k(.vXEEusq%pD
 trace YxlFG]jD!6h6l(07*b6vR-Px)H!vRrmBCBsVH3=%
 Yy/gew]?4D]]F5~Q=V)jPk!yyWAkqS+aLU@YJZ+# proved S0[R(h4)|R(h3,h5,c1:1:0:1)]
@@ -21310,7 +21310,6 @@ nZ!onhN_RHy=L]Wy*E/I(3w}19[E(w10QhlCO?_/ proved R(h20,h26,c0:1:1:1)
 nZFw_uxl7BS-qz1cPn/j]sn4[N)y`(H7iP?wn1S[ refuted d-1,0,0,-1,-2
 nZLb(g6H.4}`[z43+*MU3*%-yVz4ZI@)?P{W*S1M proved S3[R(h30,h24,c1:1:0:1)|R(h8,h25,c1:1:0:1)]
 nZgMg?WZ3N.RstMY59@piNz^DK-!Q81$*Gqiz(Kr proved S0[R(h3,h6,h7,h16,h21,c0:1:2:1,c5:1:3:1,c6:1:1:1,c4:1:7:1)|R(h1,h19,h22,c1:1:0:1,c3:1:2:1)]
-n[DLn{ro}tX)?ty28cR@*W#3{9l*9RS+m+CY%I?t refuted ndef#0=0,def#1=0,def#2=0,def#3=0,def#4=0,def#5=0,def#6=0,def#7=0,v0=1,v1=0,v10=0,v11=0,v12=0,v13=0,v14=0,v15=0,v16=0,v17=0,v18=0,v19=0,v2=2,v20=1,v21=0,v22=0,v23=1,v24=1,v25=1,v26=1,v27=0,v28=1,v29=1,v3=0,v30=1,v31=0,v32=0,v33=1,v34=1,v35=1,v36=0,v37=1,v4=0,v5=0,v6=0,v7=0,v8=0,v9=0
 n[q8KBbS2T^l1R4x)1IA5KK-y0=tk9B8-Bm3[(%n proved R(h32,h58,c0:1:1:1)
 n]3`H*+t8FYI5o:Vzma0MMTRID(l*7fNuci(wc5o proved R(h8,h9,c1:1:0:1)
 n]EbmU1t^7u^U6:8ngzqe@2$a)0$Uf-?8ukF[=p( proved S0[S24[R(h201,h85,c1:1:0:1)|S25[S28[R(h201,h100,c1:1:0:1)|S29[S63[R(h2,h202,c1:1:0:1)|R(h101,h203,c0:1:1:1)]|S30[R(h18,h103,c1:1:0:1)|S35[R(h201,h117,c1:1:0:1)|S36[S49[R(h105,h159,c1:1:0:1)|S50[R(h18,h161,c1:1:0:1)|R(h118,h163,c0:1:1:1)]]|S37[R(h86,h121,c0:1:1:1)|S38[R(h18,h122,c1:1:0:1)|R(h86,h125,c0:1:1:1)]]]]]]]|S26[S28[R(h201,h100,c1:1:0:1)|S29[S51[R(h89,h164,c1:1:0:1)|S52[R(h89,h166,c1:1:0:1)|R(h101,h168,c0:1:1:1)]]|S30[R(h89,h103,c1:1:0:1)|S64[R(h105,h204,c1:1:0:1)|R(h0,h205,c0:1:1:1)]]]]|S27[R(h18,h90,c1:1:0:1)|S28[R(h201,h100,c1:1:0:1)|S29[S51[R(h93,h164,c1:1:0:1)|S52[R(h93,h166,c1:1:0:1)|R(h101,h168,c0:1:1:1)]]|S30[R(h93,h103,c1:1:0:1)|S64[R(h105,h204,c1:1:0:1)|R(h0,h205,c0:1:1:1)]]]]]]]]|S63[R(h2,h202,c1:1:0:1)|R(h19,h203,c0:1:1:1)]]

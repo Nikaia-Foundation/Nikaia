@@ -731,6 +731,7 @@ pub(crate) fn ledger_code_at_once(ledger: &mut Ledger, derives: &LedgerDerives) 
 pub trait LedgerInferHost {
     fn check_units(&self, ledger: &Ledger);
     fn check_units_again(&self, ledger: &Ledger, ats: &[i64]);
+    fn units_with_paused_walks(&self) -> Vec<i64>;
     fn outside_results(&self) -> collections::BTreeSet<String>;
     fn derives(&self) -> LedgerDerives;
     fn infer_sync(&self, ledger: &mut Ledger);
@@ -802,6 +803,8 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_derives(ledger, &derives);
     ledger_code_at_once(ledger, &derives);
     host.infer_sync(ledger);
+    let walking = host.units_with_paused_walks();
+    if !walking.is_empty() { host.check_units_again(&ledger, &walking); }
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
     let known = ledger_evaluate_defaults(ledger, units, &defaults, host);

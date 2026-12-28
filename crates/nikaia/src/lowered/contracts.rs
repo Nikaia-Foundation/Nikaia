@@ -407,6 +407,18 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    fn units_with_paused_walks(&self) -> Vec<i64> {
+        let mut walking: Vec<i64> = vec![];
+        self.found.access(|found| {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.checked.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
+                if one.facts.paused_walks { walking.push(at); }
+            } } } }
+        });
+        walking
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     fn derives(&self) -> compiler::LedgerDerives {
         let mut derives = compiler::LedgerDerives { compares: collections::BTreeSet::new(), equates: collections::BTreeSet::new(), hashes: collections::BTreeSet::new(), copies: collections::BTreeSet::new(), code_at_once: collections::BTreeSet::new(), code_hands: collections::BTreeSet::new() };
         self.found.access(|found| {

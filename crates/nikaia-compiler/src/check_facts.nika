@@ -1365,6 +1365,11 @@ pub struct CheckFacts {
 	/// the ledger says which functions place (`throws_infer`), with the
 	/// question `blocked_lambdas` was answered by.
 	pub budgeted_lambdas: collections::BTreeSet[i64],
+	/// **A `par_iter` lambda looked as if it paused** (#4639): where a check
+	/// ran before the `sync` of this package's functions was worked out, a
+	/// call of one that never says so counts as a pause, so the lambda is not
+	/// among `budgeted_lambdas` and the unit is checked again.
+	pub paused_walks: bool,
 	/// A lambda where the function type hands back nothing (#1321): its
 	/// body's last value is dropped, as a named function's is that declares
 	/// no result.
@@ -2500,6 +2505,7 @@ impl CheckFacts {
 			kept_failure_ends: collections::BTreeSet(),
 			blocked_lambdas: collections::BTreeSet(),
 			budgeted_lambdas: collections::BTreeSet(),
+			paused_walks: false,
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),

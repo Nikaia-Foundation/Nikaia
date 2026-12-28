@@ -3265,11 +3265,16 @@ fn check_core_call_on_described[H: CheckHost](
 		// in a block runs each element as a task for its memory**
 		// (ADR-async-v7 D28, ADR-327 D13): a full block ends that element
 		// alone, with `task::OverBudget`, kept among the call's failures.
-		if parallel
+		let runs_each = parallel
 			&& (key == "Seq::map" || key == "Seq::filter" || key == "Seq::for_each")
 			&& args.len() == 1
-			&& !a_paused_chain(key, on)
-			&& !state.flow.paused_args.contains(id_of(args[0]) as i64) {
+		let pauses = runs_each
+			&& (a_paused_chain(key, on)
+					|| state.flow.paused_args.contains(id_of(args[0]) as i64))
+		if pauses {
+			state.facts.paused_walks = true
+		}
+		if runs_each && !pauses {
 			// Under `FirstOk` the race takes an element's failure (D48).
 			if !race_first_ok_end {
 				state.facts.budgeted_lambdas.insert(id_of(args[0]) as i64)
