@@ -49,6 +49,7 @@ fn depends_on(root: &Path) -> Vec<Dependency> {
         lowered: None,
         beneath: false,
         inside: false,
+        for_tests: false,
         cycle: Default::default(),
     }]
 }

@@ -45,6 +45,50 @@ pub fn a_use_refused(names: &winnow_grammar::InternerContext, items: &[Spanned<I
     None
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ModulesUses {
+    pub refused: Option<Finding>,
+    pub left: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ModulesUses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.left)
+    }
+}
+
+pub fn modules_uses(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], reachable: &collections::BTreeSet<String>, alone: bool, source: &str, beside: &mut impl ::core::ops::FnMut(&str) -> bool, around: &mut impl ::core::ops::FnMut() -> Option<DirectoriesAround>) -> ModulesUses {
+    let packages: Vec<(String, String, Span)> = items.iter().filter_map(move |item| {
+        let segments = use_segments(names, &item.node);
+        if segments.is_empty() || nikaia_std::index::or(segments.first(), || "") == "std" { return None; }
+        let written = nikaia_std::block::Text::from(segments.join("::"));
+        let called = alias_of(names, &item.node);
+        let prefix = if called.is_empty() { project_members_prefix(&written) } else { called };
+        Some((written, prefix, item.span.clone()))
+    }).collect::<Vec<_>>();
+    let mut known = reachable.copy_owned(); #[allow(clippy::redundant_locals)] let packages = packages;
+    let mut left: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let packages = packages;
+    let table = if alone || packages.is_empty() { None } else { around() };
+    match table {
+        None => { ::core::mem::drop(table); },
+        Some(ref table) => {
+            let tests: Vec<Span> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&item| { matches!(item.node, Item::Test { .. }) }) { continue; } 
+let __nikaia_item = __nikaia_apply(__nikaia_item, |item| { item.span.clone() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            for (written, prefix, span) in packages {
+                if directories_for_tests(table, &written) {
+                    let refused = directories_tests_refused(table, &written, &prefix, source, &tests);
+                    if refused.is_some() { return ModulesUses { refused: std::convert::identity(refused), left: vec![] }; } ::core::mem::drop(refused);
+                    if known.insert(nikaia_std::block::Text::from(written.to_string())) { left.push(written); }
+                } else if !known.contains(nikaia_std::index::as_text(&written)) {
+                    let refused = directories_use_refused(table, &written, span);
+                    if refused.is_some() { return ModulesUses { refused: std::convert::identity(refused), left: vec![] }; }
+                }
+            } ::core::mem::drop(table);
+        },
+    }
+    ModulesUses { refused: a_use_refused(names, items, &known, alone, &mut *beside), left }
+}
+
 pub(crate) fn use_segments(names: &winnow_grammar::InternerContext, item: &Item) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     match item {
@@ -549,6 +593,7 @@ pub fn modules_paths_as_words(items: &mut Vec<Spanned<Item>>, names: &winnow_gra
             kept.push(item);
             continue;
         } };
+        if word.is_empty() { continue; }
         let called = alias_of(names, &item.node);
         let prefix = __keep_frame.put(if called.is_empty() { project_members_prefix(&written) } else { called });
         let alias: Option<winnow_grammar::Symbol> = if ::core::convert::AsRef::<str>::as_ref(&(prefix)) == ::core::convert::AsRef::<str>::as_ref(&(word)) { None } else { Some(intern(prefix)) };
@@ -771,7 +816,7 @@ pub(crate) fn modules_note(names: &winnow_grammar::InternerContext, e: &Expr, ou
 pub trait ModulesHost {
     fn parse_unit(&self, path: &std::path::Path, source: &str, package: Option<&str>) -> Option<i64>;
     fn declared(&self, unit: i64) -> Vec<(String, Span)>;
-    fn use_refused(&self, unit: i64, at: &std::path::Path, reachable: &collections::BTreeSet<String>, alone: bool) -> Option<Finding>;
+    fn uses(&self, unit: i64, at: &std::path::Path, source: &str, reachable: &collections::BTreeSet<String>, alone: bool) -> ModulesUses;
     fn foreign_crates(&self, path: &std::path::Path) -> Vec<String>;
 }
 
@@ -875,7 +920,7 @@ pub(crate) fn modules_written_in(dependency: &ProjectMembersDependency, dependen
 
 pub(crate) fn modules_paths_given(units: &mut Vec<ModulesUnit>, dependencies: &[ProjectMembersDependency]) {
     let paths: collections::BTreeMap<String, String> = dependencies.iter().filter(|&one| { one.inside && one.written.contains("::") }).map(|one| { (nikaia_std::block::Text::from(one.written.to_string()), nikaia_std::block::Text::from(one.name.to_string())) }).collect();
-    for unit in units.iter_mut() { if (*unit).package.is_none() || (*unit).inside { (*unit).paths = paths.copy_owned(); } }
+    for unit in units.iter_mut() { if (*unit).package.is_none() || (*unit).inside { (*unit).paths.extend(paths.iter().map(|(key, value)| (key.clone(), value.clone()))); } }
 }
 
 pub(crate) async fn modules_dependency_units<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
@@ -967,8 +1012,8 @@ pub(crate) async fn modules_read_unit<H: ModulesHost>(path: &std::path::Path, pa
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ModulesRefusal::Parse, &"modules_read_unit")) };
-    modules_check_imports(parsed, path, &source, reachable, &standing, host)?;
-    Ok(ModulesUnit { path: nikaia_std::fs::path::clone(&(path)), source, parsed, package, renames: renames.copy_owned(), inside: false, module: String::from(""), paths: collections::BTreeMap::new() })
+    let left = modules_check_imports(parsed, path, &source, reachable, &standing, host)?;
+    Ok(ModulesUnit { path: nikaia_std::fs::path::clone(&(path)), source, parsed, package, renames: renames.copy_owned(), inside: false, module: String::from(""), paths: left.iter().map(|written| { (nikaia_std::block::Text::from(written.to_string()), String::new()) }).collect() })
 }
 
 pub(crate) fn modules_one_namespace<H: ModulesHost>(units: &[ModulesUnit], host: &H) -> Result<(), nikaia_std::error::Thrown<ModulesRefusal>> {
@@ -978,13 +1023,14 @@ pub(crate) fn modules_one_namespace<H: ModulesHost>(units: &[ModulesUnit], host:
     return Err(nikaia_std::error::throwing(ModulesRefusal::Found { path: nikaia_std::block::Text::from((*(&paths[nikaia_std::index::at(at)])).to_string()), source: nikaia_std::block::Text::from((&units[nikaia_std::index::at(at)]).source.to_string()), finding }, &"modules_one_namespace"));
 }
 
-pub(crate) fn modules_check_imports<H: ModulesHost>(unit: i64, at: &std::path::Path, source: &str, reachable: &collections::BTreeSet<String>, standing: &ModulesStanding, host: &H) -> Result<(), nikaia_std::error::Thrown<ModulesRefusal>> {
+pub(crate) fn modules_check_imports<H: ModulesHost>(unit: i64, at: &std::path::Path, source: &str, reachable: &collections::BTreeSet<String>, standing: &ModulesStanding, host: &H) -> Result<Vec<String>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let alone = match standing {
         ModulesStanding::Alone => true,
         ModulesStanding::InProject => false,
     };
-    let finding = match host.use_refused(unit, at, reachable, alone) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-    return Err(nikaia_std::error::throwing(ModulesRefusal::Found { path: nikaia_std::fs::path::display(&(at)), source: nikaia_std::block::Text::from(source.to_string()), finding }, &"modules_check_imports"));
+    let uses = host.uses(unit, at, source, reachable, alone);
+    let finding = match uses.refused { Some(__nikaia_value) => __nikaia_value, None => return Ok(uses.left) };
+    return Err(nikaia_std::error::throwing(ModulesRefusal::Found { path: nikaia_std::fs::path::display(&(at)), source: nikaia_std::block::Text::from(source.to_string()), finding }, &"modules_check_imports"))
 }
 
 pub fn modules_project_root(entry: &std::path::Path) -> Option<fs::Path> {

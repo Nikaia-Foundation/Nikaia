@@ -144,6 +144,71 @@ pub fn a_use_refused(
 	return null
 }
 
+/// What the `use` lines of a file say about it.
+pub struct ModulesUses {
+	/// The refusal of the first that is wrong, or nothing.
+	pub refused: Finding?,
+	/// The directories called `tests` that this build does not read: their
+	/// `use` lines go, for only `test` blocks name them (ADR-286 D40).
+	pub left: Vec[String],
+}
+
+/// **`a_use_refused`, and what `[directories]` says of a directory named**
+/// (ADR-286 D40): one that holds no code is no package, and one for tests is
+/// used by tests alone. `around` reads the table, asked only of a file that
+/// uses a package; `source` is the file's text.
+pub fn modules_uses(
+	names: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	reachable: ref collections::BTreeSet[String],
+	alone: bool,
+	source: String,
+	beside: fn(ref String) -> bool sync,
+	around: fn() -> DirectoriesAround? sync,
+) -> ModulesUses {
+	let packages: Vec[(String, String, Span)] = items.iter().filter_map(fn(item) {
+		let segments = use_segments(names, item.node)
+		if segments.is_empty() || (segments.first() ?? "") == "std" {
+			return null
+		}
+		let written = segments.join("::")
+		let called = alias_of(names, item.node)
+		let prefix = if called.is_empty() { project_members_prefix(written) } else { called }
+		(written, prefix, item.span.clone())
+	}).collect()
+	let mut known = reachable.clone()
+	let mut left: Vec[String] = []
+	let table = if alone || packages.is_empty() { null } else { around() }
+	match table {
+		null => {},
+		table => {
+			let tests: Vec[Span] = items.iter().filter(fn(item) {
+				match item.node {
+					Item::Test { .. } => true,
+					else => false,
+				}
+			}).map(fn(item) { item.span.clone() }).collect()
+			for (written, prefix, span) in packages {
+				if directories_for_tests(table, written) {
+					let refused = directories_tests_refused(table, written, prefix, source, tests)
+					if refused != null {
+						return ModulesUses { refused: refused, left: [] }
+					}
+					if known.insert(written.clone()) {
+						left.push(written)
+					}
+				} else if !known.contains(written) {
+					let refused = directories_use_refused(table, written, span)
+					if refused != null {
+						return ModulesUses { refused: refused, left: [] }
+					}
+				}
+			}
+		},
+	}
+	return ModulesUses { refused: a_use_refused(names, items, known, alone, beside), left: left }
+}
+
 // The segments a `use` names, or none for any other item.
 fn use_segments(names: ref winnow_grammar::InternerContext, item: ref Item) -> Vec[String] {
 	let mut out: Vec[String] = []
@@ -988,7 +1053,8 @@ fn modules_word_for(
 /// **Each `use` of a directory by its path, under the word the build has for
 /// it** (ADR-286 D37): `use model::rows` becomes `use rows`, and where the word
 /// is not the prefix the file writes, `use a::rows` becomes `use a_rows as
-/// rows`. `paths` maps the path to the word; what reads a file after this
+/// rows`; one with an empty word is not in this build, and its line goes.
+/// `paths` maps the path to the word; what reads a file after this
 /// meets one-word packages and aliases alone.
 pub fn modules_paths_as_words(
 	mut items: Vec[Spanned[Item]],
@@ -1001,6 +1067,9 @@ pub fn modules_paths_as_words(
 		let written = use_segments(names, item.node).join("::")
 		let word = paths.get(written)?.clone() ?? {
 			kept.push(item)
+			continue
+		}
+		if word.is_empty() {
 			continue
 		}
 		let called = alias_of(names, item.node)
@@ -1394,15 +1463,17 @@ pub trait ModulesHost {
 	fn parse_unit(ref self, path: ref fs::Path, source: String, package: String?) -> i64? sync
 	/// The names file `unit` declares, each with its item (`declared_at`).
 	fn declared(ref self, unit: i64) -> Vec[(String, Span)] sync
-	/// The refusal of file `unit`'s first `use` that names what it may not
-	/// reach (`a_use_refused`), or nothing; `at` is where the file was read.
-	fn use_refused(
+	/// What the `use` lines of file `unit` say (`modules_uses`): the refusal
+	/// of the first that names what it may not reach, or nothing; `at` is
+	/// where the file was read, and `source` its text.
+	fn uses(
 		ref self,
 		unit: i64,
 		at: ref fs::Path,
+		source: String,
 		reachable: ref collections::BTreeSet[String],
 		alone: bool,
-	) -> Finding? sync
+	) -> ModulesUses sync
 	/// The Rust crates the manifest at `path` declares, under the name a
 	/// program writes them by; none where it does not read.
 	fn foreign_crates(ref self, path: ref fs::Path) -> Vec[String] sync
@@ -1584,7 +1655,7 @@ fn modules_paths_given(
 	}).map(fn(one) { (one.written.clone(), one.name.clone()) }).collect()
 	for mut unit in units {
 		if unit.package == null || unit.inside {
-			unit.paths = paths.clone()
+			unit.paths.extend(paths.clone())
 		}
 	}
 }
@@ -1762,7 +1833,7 @@ fn modules_read_unit[H: ModulesHost](
 	// known; it is a refusal of the program rather than a failure of this
 	// compiler (`diagnostics::Refused`).
 	let parsed = host.parse_unit(path, source, package?.clone()) ?? throw ModulesRefusal::Parse
-	modules_check_imports(parsed, path, source, reachable, standing, host)
+	let left = modules_check_imports(parsed, path, source, reachable, standing, host)
 	return ModulesUnit {
 		path: path.clone(),
 		source: source,
@@ -1771,7 +1842,7 @@ fn modules_read_unit[H: ModulesHost](
 		renames: renames.clone(),
 		inside: false,
 		module: "",
-		paths: collections::BTreeMap(),
+		paths: left.iter().map(fn(written) { (written.clone(), String()) }).collect(),
 	}
 }
 
@@ -1797,7 +1868,8 @@ fn modules_one_namespace[H: ModulesHost](units: ref Vec[ModulesUnit], host: ref 
 
 /// **Every `use` in a file, against the packages it may name**
 /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D11, D13, D14):
-/// `a_use_refused` over file `unit`, asked through the host.
+/// `modules_uses` over file `unit`, asked through the host; the packages
+/// whose `use` lines go are the answer.
 fn modules_check_imports[H: ModulesHost](
 	unit: i64,
 	at: ref fs::Path,
@@ -1805,12 +1877,13 @@ fn modules_check_imports[H: ModulesHost](
 	reachable: ref collections::BTreeSet[String],
 	standing: ModulesStanding,
 	host: ref H,
-) throws {
+) -> Vec[String] throws {
 	let alone = match standing {
 		ModulesStanding::Alone => true,
 		ModulesStanding::InProject => false,
 	}
-	let finding = host.use_refused(unit, at, reachable, alone) ?? return
+	let uses = host.uses(unit, at, source, reachable, alone)
+	let finding = uses.refused ?? return uses.left
 	throw ModulesRefusal::Found { path: at.display(), source: source.clone(), finding: finding }
 }
 

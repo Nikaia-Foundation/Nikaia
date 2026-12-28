@@ -1959,7 +1959,12 @@ fn project_drive_publish_stub(file: ref ManifestFile) -> String {
 			out = f"{out}{key} = {text}\n"
 		}
 	}
-	out = f"{out}include = [\"Cargo.toml\", \"lib.rs\", \"nikaia.toml\", \"nikaia.contracts\", \"src/**/*.nika\"]\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n"
+	let mut included = ["Cargo.toml", "lib.rs", "nikaia.toml", "nikaia.contracts", "src/**/*.nika"]
+	for key in project_drive_resources(file) {
+		included.push(f"{key}/**")
+	}
+	let include = included.iter().map(fn(name) { f"{name:?}" }).collect().join(", ")
+	out = f"{out}include = [{include}]\n\n[lib]\npath = \"lib.rs\"\n\n[workspace]\n\n[dependencies]\n"
 	for (key, declared) in file.dependencies.iter() {
 		match declared.cargo {
 			null => {},
@@ -1969,47 +1974,78 @@ fn project_drive_publish_stub(file: ref ManifestFile) -> String {
 	return out
 }
 
+/// The directories of the package whose files `asset(…)` reads (ADR-286 D40).
+fn project_drive_resources(file: ref ManifestFile) -> Vec[String] {
+	return file.directories.iter().filter(fn((_, kind)) { kind == "resources" }).map(fn((key, _)) {
+		directories_key(key)
+	}).collect()
+}
+
 /// **The package as `cargo publish` takes it**, in `target/nikaia/publish/`
 /// under `root`: the stub, its empty `lib.rs`, and copies of `nikaia.toml`,
-/// `nikaia.contracts` and every `.nika` file under `src/`. A copy, so the
+/// `nikaia.contracts`, every `.nika` file under `src/` and every file of a
+/// directory called `resources` (ADR-286 D40); one called `ignore` stays out,
+/// and the copy of the manifest does not name it. A copy, so the
 /// package's own directory gains no `Cargo.toml`; each file is written only
 /// where it changed, and a source no longer there is dropped.
 pub fn project_drive_publishable(root: ref fs::Path, file: ref ManifestFile) throws {
 	let dir = root.join("target").join("nikaia").join("publish")
-	let src = root.join("src")
 	let mut wanted: Vec[(String, String)] = [
 		("Cargo.toml", project_drive_publish_stub(file)),
 		("lib.rs", ""),
 	]
 	for name in ["nikaia.toml", "nikaia.contracts"] {
 		let text = fs::read_to_string(root.join(name), fs::Root::Anywhere) catch { continue }
-		wanted.push((name.clone(), text))
+		let published = if name == "nikaia.toml" { directories_published(text) } else { text }
+		wanted.push((name.clone(), published))
 	}
 	// Each name is opened under the directory it was walked from, and
 	// written under the copy's (ADR-raw-sinks-1 D13).
-	let sources_at = fs::Root::Dir(src.clone())
-	let sources = fs::walk(".", sources_at) catch {
-		throw ProjectDriveRefusal::Failed(f"reading {src.display()}: {error}")
-	}
-	for name in sources.iter() {
-		if (name.extension()?.text_of() ?? "") != "nika" {
-			continue
+	let from = fs::Root::Dir(root.clone())
+	let resources = project_drive_resources(file)
+	let mut walked: Vec[String] = ["src"]
+	walked.extend(resources.clone())
+	let mut copied: Vec[String] = []
+	for key in walked {
+		let files = fs::walk(key, from) catch {
+			throw ProjectDriveRefusal::Failed(f"reading {root.join(key).display()}: {error}")
 		}
-		let text = fs::read_to_string(name, sources_at) catch { continue }
-		wanted.push((f"src/{name.to_text()}", text))
+		for name in files.iter() {
+			let at = f"{key}/{name.to_text()}"
+			if !copied.contains(at) && (resources.contains(key) || project_drive_published_code(file, at)) {
+				copied.push(at)
+			}
+		}
 	}
 	project_drive_make_dir(dir)
 	let out = fs::Root::Dir(dir)
 	let old = fs::walk("src", out) catch { [] }
 	for name in old.iter() {
 		let at = f"src/{name.to_text()}"
-		if !wanted.iter().any(fn(pair) { pair.0 == at }) {
+		if !copied.contains(at) {
 			fs::remove(at, out) catch {}
 		}
 	}
-	for (name, text) in wanted.iter() {
-		project_drive_written_under(out, name, text)
+	let mut files: Vec[(String, Bytes)] = wanted.iter().map(fn((name, text)) {
+		(name.clone(), text.bytes)
+	}).collect()
+	for name in copied {
+		let bytes = fs::read(name, from) catch {
+			throw ProjectDriveRefusal::Failed(f"reading {root.join(name).display()}: {error}")
+		}
+		files.push((name.clone(), bytes))
 	}
+	for (name, bytes) in files.iter() {
+		project_drive_written_under(out, name, bytes)
+	}
+}
+
+/// Whether the file `at` (`src/model/rows.nika`) is code a published package
+/// carries: a `.nika` file in no directory that holds no code (ADR-286 D40).
+/// One of a directory called `tests` is: a file with `test` blocks names it.
+fn project_drive_published_code(file: ref ManifestFile, at: ref fs::Path) -> bool {
+	return (at.extension()?.text_of() ?? "") == "nika"
+		&& !directories_left_out(file.directories, at.parent()?.display() ?? "", true)
 }
 
 /// **The library and its header, together where a C build looks**
@@ -2372,7 +2408,7 @@ pub fn project_drive_spliced(
 			}
 			continue
 		}
-		project_drive_written_under(to_at, name, text)
+		project_drive_written_under(to_at, name, text.bytes)
 	}
 	let hand = fs::read_to_string(hand_path, fs::Root::Anywhere) catch {
 		throw ProjectDriveRefusal::Failed(f"reading {hand_path.display()}: {error}")
@@ -2414,14 +2450,14 @@ pub fn project_drive_hand_modules(root: ref fs::Path, file: ref ManifestFile) ->
 /// something else.
 /// `project_drive_written` for a `name` under `at`, which exists: the
 /// name stays below the directory it was walked from (ADR-raw-sinks-1 D13).
-fn project_drive_written_under(at: ref fs::Root, name: ref fs::Path, text: String) throws {
+fn project_drive_written_under(at: ref fs::Root, name: ref fs::Path, bytes: Bytes) throws {
 	let parent = name.parent() ?? "."
 	fs::create_dir(parent, at; recursive: true) catch {
 		throw ProjectDriveRefusal::Failed(f"making {at.path().join(parent).display()}: {error}")
 	}
-	let was = fs::read_to_string(name, at) catch { "\u{0}" }
-	if was != text {
-		fs::write(name, at, text) catch {
+	let same = (fs::read(name, at) == bytes) catch { false }
+	if !same {
+		fs::write(name, at, bytes) catch {
 			throw ProjectDriveRefusal::Failed(f"writing {at.path().join(name).display()}: {error}")
 		}
 	}

@@ -1718,6 +1718,17 @@ mod diffs_lowered {
 pub use diffs_lowered::*;
 
 #[allow(unsafe_code)]
+mod directories_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/directories.rs");
+}
+#[allow(unused_imports)]
+pub use directories_lowered::*;
+
+#[allow(unsafe_code)]
 mod dsl_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4148,6 +4159,10 @@ pub mod diffs {
     #[allow(unused_imports)]
     pub use super::{changed_lines, differing_lines};
 }
+pub mod directories {
+    #[allow(unused_imports)]
+    pub use super::{directories_kinds, directories_key, directories_kind_of, directories_covering, directories_left_out, DirectoriesAround, directories_around, directories_use_refused, directories_for_tests, directories_are_for_tests, directories_tests_refused, directories_published, directories_without_code, directories_refused};
+}
 pub mod dsl {
     #[allow(unused_imports)]
     pub use super::{parameters, is_deferred, dsl_is_a_value, type_name, check};
@@ -4419,7 +4434,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
+    pub use super::{declared_at, a_use_refused, ModulesUses, modules_uses, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_without, contracts_as_promised, dependency_ledgers, ModulesTheirLedgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_paths_as_words, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_views_beneath, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading, modules_directory_root};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -4820,6 +4835,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(directories_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(keeps_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4885,4 +4901,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "fbdfaf8e2c328fb48fa2c52c3e11c6d1323ef626b9e822a3165e7332ade89840";
+pub const LOWERED_DIGEST: &str = "5f422f03803d2e0c637f80ea438456dbbf3c15e46d6c7afabebbcef4c80214d0";

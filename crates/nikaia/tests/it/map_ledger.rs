@@ -27,7 +27,8 @@ fn ledger_of(
         Some(&common::build_time_dir()),
         || {
             let manifest = nikaia::testing::manifest::Manifest::read(&dir.join("nikaia.toml"))?;
-            let dependencies = nikaia::testing::project::packages_of(&manifest, &dir, false)?;
+            let dependencies =
+                nikaia::testing::project::packages_of(&manifest, &dir, false, false)?;
             nikaia::testing::modules::Program::read_with(&dir.join("src/main.nika"), &dependencies)
         },
     )

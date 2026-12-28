@@ -1222,6 +1222,9 @@ pub trait FmtHost {
 	/// The root of the package whose `nikaia.toml` is found walking up from
 	/// `start`, or none outside a package.
 	fn package_root(ref self, start: ref fs::Path) -> fs::Path? sync
+	/// The directories the `[directories]` of the `nikaia.toml` in `dir` says
+	/// are no code (`directories_without_code`); none without one.
+	fn left_out(ref self, dir: ref fs::Path) -> Vec[String] sync
 }
 
 /// `nikaia fmt [FILE...] [--check]` (D5): the exit code.
@@ -1244,11 +1247,11 @@ pub fn fmt_run[H: FmtHost](
 	if named.is_empty() {
 		let root = host.package_root(start)
 			?? throw FmtRefusal::Refused(f"There's no `nikaia.toml` in {start.display()} or any folder above it.\n`nikaia fmt` alone formats a package. To format single files, name them: `nikaia fmt main.nika`.")
-		fmt_sources_into(root, files)
+		fmt_sources_into(root, host.left_out(root), files)
 	} else {
 		for path in named.iter() {
 			if fmt_is_dir(path) {
-				fmt_sources_into(path, files)
+				fmt_sources_into(path, host.left_out(path), files)
 			} else {
 				files.push(path.clone())
 			}
@@ -1281,14 +1284,20 @@ pub fn fmt_run[H: FmtHost](
 }
 
 /// Every `.nika` file under `dir`, in name order: not in `target/`, a hidden
-/// directory, or a directory with a `nikaia.toml` of its own (another package).
-pub fn fmt_sources_under(dir: ref fs::Path) -> Vec[fs::Path] throws {
+/// directory, a directory with a `nikaia.toml` of its own (another package), or
+/// one of `left`, which the package's `[directories]` says are no code
+/// (ADR-286 D40).
+pub fn fmt_sources_under(dir: ref fs::Path, left: ref Vec[String]) -> Vec[fs::Path] throws {
 	let mut files: Vec[fs::Path] = []
-	fmt_sources_into(dir, files)
+	fmt_sources_into(dir, left, files)
 	return files
 }
 
-fn fmt_sources_into(dir: ref fs::Path, mut files: Vec[fs::Path]) throws {
+fn fmt_sources_into(
+	dir: ref fs::Path,
+	left: ref Vec[String],
+	mut files: Vec[fs::Path],
+) throws {
 	let names = fs::read_dir(dir, fs::Root::Anywhere) catch {
 		throw FmtRefusal::Failed(f"cannot read {dir.display()}", f"{error}")
 	}
@@ -1296,10 +1305,13 @@ fn fmt_sources_into(dir: ref fs::Path, mut files: Vec[fs::Path]) throws {
 		let path = dir.join(name)
 		if fmt_is_dir(path) {
 			let text = name.to_text() catch { "" }
-			if text == "target" || text.starts_with(".") || fmt_is_file(path.join("nikaia.toml")) {
+			if text == "target"
+				|| text.starts_with(".")
+				|| left.contains(path.display())
+				|| fmt_is_file(path.join("nikaia.toml")) {
 				continue
 			}
-			fmt_sources_into(path, files)
+			fmt_sources_into(path, left, files)
 		} else if (path.extension()?.text_of() ?? "") == "nika" {
 			files.push(path)
 		}

@@ -142,6 +142,11 @@ impl nikaia_compiler::fmt::FmtHost for Host {
         let layout = Layout::resolve(&start.join("nikaia.toml"));
         layout.in_project.then_some(layout.root)
     }
+
+    fn left_out(&self, dir: &Path) -> Vec<String> {
+        let rows = crate::manifest::directories_of(dir);
+        nikaia_compiler::directories::directories_without_code(&rows, dir)
+    }
 }
 
 /// What `fmt_run` threw, as the error it was before the move; a failed

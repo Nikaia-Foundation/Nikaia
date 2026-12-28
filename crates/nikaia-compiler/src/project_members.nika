@@ -53,6 +53,11 @@ pub struct ProjectMembersManifest {
 	/// D1): a package already lowered into a Cargo crate, its files beside its
 	/// manifest as a toolchain package's are.
 	pub lowered: Vec[(String, String)],
+	/// The rows of its `[directories]` (ADR-286 D40, `directories.nika`).
+	pub directories: Vec[(String, String)],
+	/// Whether its directories called `tests` are read: only for the package
+	/// `nikaia test` was asked for.
+	pub tests: bool,
 }
 
 /// What the walk asks of the compiler.
@@ -110,12 +115,23 @@ fn project_members_taken_in[H: ProjectMembersHost](
 		if !used.contains(name)
 			|| manifest.keys.contains(name)
 			|| manifest.foreign.contains(name)
-			|| project_members_holds_sources(src.join(name)) {
+			|| project_members_a_directory(manifest, src, name) {
 			continue
 		}
 		out.push((name.clone(), host.shipped().join(name)))
 	}
 	return out
+}
+
+/// Whether the directory `name` of `src` takes the name of an official package
+/// (ADR-286 D37): one with `.nika` files that is read as code (D40).
+fn project_members_a_directory(
+	manifest: ref ProjectMembersManifest,
+	src: ref fs::Path,
+	name: String,
+) -> bool {
+	return project_members_holds_sources(src.join(name))
+		&& !directories_left_out(manifest.directories, f"src/{name}", true)
 }
 
 /// The package each `use` line of the `.nika` files in `dir` names, as it is
@@ -159,14 +175,16 @@ fn project_members_holds_sources(dir: ref fs::Path) -> bool {
 /// `.nika` files, with or without a `Cargo.toml`. One that holds only
 /// directories is a step in the path and no package. None for a program whose
 /// files are not the project's `src/` (a test program, `uses_in`) and none
-/// for `std`, whose `src/runtime` is its toolchain's.
+/// for `std`, whose `src/runtime` is its toolchain's. A directory the
+/// manifest's `[directories]` says is no code, or for tests where none are
+/// built, is left out with all below it (D40).
 fn project_members_directories(
 	manifest: ref ProjectMembersManifest,
 	root: ref fs::Path,
 ) -> Vec[(String, fs::Path)] {
 	let mut out: Vec[(String, fs::Path)] = []
 	if manifest.uses_in == null && !manifest.within_std {
-		project_members_directories_in(root.join("src"), "", [], out)
+		project_members_directories_in(manifest, root.join("src"), "", [], out)
 	}
 	return out
 }
@@ -176,11 +194,16 @@ fn project_members_directories(
 /// (`test-data`) is no package and no step to one, and neither is a link back
 /// to one it is in: `within` holds where those really are.
 fn project_members_directories_in(
+	manifest: ref ProjectMembersManifest,
 	dir: ref fs::Path,
 	path: String,
 	within: ref Vec[String],
 	mut out: Vec[(String, fs::Path)],
 ) {
+	if !path.is_empty()
+		&& directories_left_out(manifest.directories, directories_of_a_use(path), manifest.tests) {
+		return
+	}
 	let here = f"{project_members_canonical(dir).display()}/"
 	if within.iter().any(fn(above) { above.starts_with(here) }) {
 		return
@@ -197,7 +220,7 @@ fn project_members_directories_in(
 			continue
 		}
 		let below = if path.is_empty() { word } else { f"{path}::{word}" }
-		project_members_directories_in(dir.join(name), below, inner, out)
+		project_members_directories_in(manifest, dir.join(name), below, inner, out)
 	}
 }
 
@@ -341,6 +364,7 @@ fn project_members_inside[H: ProjectMembersHost](
 			reachable.remove(name)
 			let mut partners = named.clone()
 			partners.remove(name)
+			let for_tests = directories_are_for_tests(manifest.directories, path)
 			out.push(ProjectMembersDependency {
 				name: name,
 				written: path,
@@ -351,6 +375,7 @@ fn project_members_inside[H: ProjectMembersHost](
 				lowered: null,
 				beneath: false,
 				inside: true,
+				for_tests: for_tests,
 				cycle: partners,
 			})
 		}
@@ -515,6 +540,9 @@ pub struct ProjectMembersDependency {
 	/// itself holds its files, and it is no member of the build but a `mod`
 	/// of the project's own crate (D38).
 	pub inside: bool,
+	/// Whether it is one only `nikaia test` reads (`[directories]`, ADR-286
+	/// D40).
+	pub for_tests: bool,
 	/// The words of the directories it uses in a cycle (ADR-286 D39), whose
 	/// ledgers are inferred together with its own; empty for every other
 	/// package.
@@ -631,6 +659,7 @@ fn project_members_packages_in[H: ProjectMembersHost](
 			lowered: project_members_lowered_crate(manifest, name),
 			beneath: false,
 			inside: false,
+			for_tests: false,
 			cycle: collections::BTreeSet(),
 		})
 	}
@@ -706,6 +735,7 @@ fn project_members_beneath[H: ProjectMembersHost](
 			lowered: crates.get(word)?.clone(),
 			beneath: true,
 			inside: false,
+			for_tests: false,
 			cycle: collections::BTreeSet(),
 		})
 	}

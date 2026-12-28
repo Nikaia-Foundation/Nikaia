@@ -33,7 +33,7 @@ use crate::refused;
 // here, behind the adapter (ADR-294): this module reads the file, hands the
 // document over as `ManifestItem`s of plain text, and keeps the readers'
 // signatures for the callers.
-use nikaia_compiler::manifest as decide;
+use nikaia_compiler::{directories, manifest as decide};
 
 /// Where a `nikaia.toml` was found, and what it said: `tools/manifest.nika`'s
 /// `ManifestFile`, and the `Dependency` map derived from it once.
@@ -123,7 +123,16 @@ impl Manifest {
             .map_err(refusal)
             .with_context(|| format!("in {}", path.display()))
             .map_err(|e| refused!("{e:#}"))?;
-        Ok(manifest)
+        // `[directories]` names directories and kinds there are (NK1443).
+        match directories::directories_refused(
+            &manifest.file,
+            &path.to_string_lossy(),
+            &text,
+            &mut |dir: &Path| dir.is_dir(),
+        ) {
+            Some(said) => Err(refused!("{said}")),
+            None => Ok(manifest),
+        }
     }
 
     /// **The packages by `git`, fetched** (ADR-registry-1 D10, #2958):
@@ -287,6 +296,14 @@ impl Manifest {
     }
 }
 
+/// The rows of `[directories]` in the `nikaia.toml` of `root`, or none.
+pub fn directories_of(root: &Path) -> Vec<(String, String)> {
+    let text = std::fs::read_to_string(root.join("nikaia.toml")).unwrap_or_default();
+    Manifest::parse(&text)
+        .map(|manifest| manifest.file.directories)
+        .unwrap_or_default()
+}
+
 /// The sections `compiler/manifest.nika` reads (`[allow.packages]` as its
 /// own), their entries, and the keys
 /// of an entry that is a table, in the file's order: the document in plain
@@ -305,6 +322,7 @@ fn items_of(document: &toml::Value) -> Vec<decide::ManifestItem> {
         "allow.packages",
         "trust",
         "races",
+        "directories",
     ] {
         // `[allow.packages.NAME]` is one level deeper than the reader looks:
         // its tables are handed over as the section `allow.packages`

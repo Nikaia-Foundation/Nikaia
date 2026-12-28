@@ -331,7 +331,7 @@ pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFil
     }
     keys.sort();
     paths.sort();
-    ProjectMembersManifest { name: Some(nikaia_std::block::Text::from(MODULES_PROGRAM_TEST.to_string())), keys, paths, versions, foreign: manifest_foreign_crates(file).iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>(), has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None, lowered }
+    ProjectMembersManifest { name: Some(nikaia_std::block::Text::from(MODULES_PROGRAM_TEST.to_string())), keys, paths, versions, foreign: manifest_foreign_crates(file).iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>(), has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None, lowered, directories: vec![], tests: false }
 }
 
 pub(crate) fn project_tests_program_reaches(file: &ManifestFile, text: &str) -> bool {

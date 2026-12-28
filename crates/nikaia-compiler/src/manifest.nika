@@ -409,6 +409,9 @@ pub struct ManifestFile {
 	/// each key written, `stdout`, `stderr`, `files` or `shared` with `allow`,
 	/// `warn` or `deny`. Only the program's own manifest's is read.
 	pub races: Vec[String],
+	/// **What `[directories]` treats otherwise** (ADR-286 D40): each path and
+	/// its kind, as written. `directories.nika` checks and answers them.
+	pub directories: Vec[(String, String)],
 	/// The directory the manifest was found in, and therefore the project root.
 	/// `None` when there was no manifest at all.
 	pub root: fs::Path?,
@@ -432,6 +435,7 @@ pub fn manifest_empty() -> ManifestFile {
 		allow: [],
 		trust: [],
 		races: [],
+		directories: [],
 		root: null,
 	}
 }
@@ -529,6 +533,7 @@ pub fn manifest_parse(items: ref Vec[ManifestItem]) -> ManifestFile throws {
 	manifest.allow = manifest_allow(items)
 	manifest.trust = manifest_trust(items)
 	manifest.races = manifest_races(items)
+	manifest.directories = manifest_directories(items)
 
 	for value in items {
 		if value.section != "build" || value.name.is_empty() || !value.key.is_empty() {
@@ -720,6 +725,20 @@ fn manifest_races(items: ref Vec[ManifestItem]) -> Vec[String] throws {
 /// The keys `[races]` takes (ADR-races-v1 D7).
 fn races_keys() -> Vec[String] {
 	return ["stdout", "stderr", "files", "shared"]
+}
+
+/// **`[directories]`** (ADR-286 D40): each row as it is written, its kind the
+/// word of the value, or the value's text where it is none. Whether the kind
+/// and the directory exist is `directories_refused`'s, which can show the line.
+fn manifest_directories(items: ref Vec[ManifestItem]) -> Vec[(String, String)] {
+	let mut rows: Vec[(String, String)] = []
+	for item in items {
+		if item.section != "directories" || item.name.is_empty() || !item.key.is_empty() {
+			continue
+		}
+		rows.push((item.name.clone(), item.word?.clone() ?? item.text.trim().clone()))
+	}
+	return rows
 }
 
 /// Whether this manifest says anything about how to build.

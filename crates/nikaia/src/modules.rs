@@ -288,24 +288,31 @@ impl ModulesHost for Parsing {
         declared_at(self.kept(unit).as_ref().expect(KEPT))
     }
 
-    fn use_refused(
+    fn uses(
         &self,
         unit: i64,
         at: &Path,
+        source: &str,
         reachable: &BTreeSet<String>,
         alone: bool,
-    ) -> Option<nikaia_compiler::findings::Finding> {
+    ) -> nikaia_compiler::modules::ModulesUses {
         let parsed = self.kept(unit);
         let parsed = parsed.as_ref().expect(KEPT);
-        nikaia_compiler::modules::a_use_refused(
+        nikaia_compiler::modules::modules_uses(
             &parsed.interner,
             &parsed.program.items,
             reachable,
             alone,
+            source,
             &mut |package: &str| {
                 at.parent()
                     .map(|dir| dir.join(format!("{package}.nika")))
                     .is_some_and(|path| path.is_file())
+            },
+            &mut || {
+                nikaia_compiler::directories::directories_around(at, &mut |root: &Path| {
+                    crate::manifest::directories_of(root)
+                })
             },
         )
     }
@@ -946,6 +953,23 @@ impl Gathered {
     /// [`Program::sources`], of the files as read.
     pub fn sources(&self) -> Vec<&str> {
         self.units.iter().map(|u| u.source.as_str()).collect()
+    }
+
+    /// The files in two: what every build reads, and the ones only `nikaia
+    /// test` does (`[directories]`, ADR-286 D40).
+    pub fn sources_by_tests(&self, dependencies: &[Dependency]) -> (Vec<&str>, Vec<&str>) {
+        let tests = |unit: &Unit| {
+            unit.package.as_ref().is_some_and(|package| {
+                let mut theirs = dependencies.iter().filter(|one| one.for_tests);
+                theirs.any(|one| one.name == *package)
+            })
+        };
+        let (theirs, every): (Vec<&Unit>, Vec<&Unit>) =
+            self.units.iter().partition(|unit| tests(unit));
+        (
+            every.into_iter().map(|u| u.source.as_str()).collect(),
+            theirs.into_iter().map(|u| u.source.as_str()).collect(),
+        )
     }
 
     /// The package and the version each file is a part of, a line each, as
