@@ -1,0 +1,28 @@
+bounds in tests/a_loop_over_one_parameters_length_bounds_an_index_into_another.nika: 9 indexes, 7 proved; 12 operations, 11 proved
+    31  flags[k]         proved
+    32  sum += 1         proved
+    41  flags[k]         proved
+    42  sum += 1         proved
+    52  flags[k]         proved
+    53  sum += 1         proved
+    61  items.len() - 1  proved
+    62  flags[k + 1]     proved
+    62  k + 1            proved
+    63  sum += 1         proved
+    72  flags[k]         proved
+    73  sum += 1         checked: a counter the loop on line 71 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    85  flags[k]         checked: the length of another list, which bounds the loop and not this index (#388)
+    86  sum += 1         proved
+    95  flags[k]         proved
+    96  sum += 1         proved
+   101  k + 1            proved
+   104  flags[k]         checked: the length of another list, which bounds the loop and not this index (#388)
+   105  sum += 1         proved
+   115  self.flags[k]    proved
+   116  sum += 1         proved
+  derived  among: items.len() <= self.flags.len(), proved at the calls on lines 132
+  derived  both: items.len() <= flags.len(), proved at the calls on lines 125
+  derived  named_end: items.len() <= flags.len(), proved at the calls on lines 127
+  derived  next_one: items.len() <= flags.len(), proved at the calls on lines 127
+  derived  of_a_field: row.cols.len() <= flags.len(), proved at the calls on lines 129
+  derived  shrunk: items.len() <= flags.len(), proved at the calls on lines 134

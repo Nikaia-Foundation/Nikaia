@@ -397,7 +397,7 @@ pub(crate) fn sv_smt_congruences(cnf: &SvCnf, ids: &[u32], book: &mut SvBook, un
                 let a = (d / 2u32) as i64;
                 if d % 2u32 == 0u32 && *(&cnf.definition[nikaia_std::index::at(a)]) {
                     short_lit[nikaia_std::index::at(a)].push(*(&clause[nikaia_std::index::at(1 - k)]));
-                    (*unsafe { nikaia_std::proven::slot(&mut short_id, (a) as usize) }).push(*(&ids[(c) as usize]));
+                    (*unsafe { nikaia_std::proven::slot(&mut short_id, (a) as usize) }).push(*unsafe { nikaia_std::proven::read(&ids, (c) as usize) });
                 }
             }
         }
@@ -411,7 +411,7 @@ pub(crate) fn sv_smt_congruences(cnf: &SvCnf, ids: &[u32], book: &mut SvBook, un
             let l = *l;
             if l % 2u32 == 0u32 || !*(&cnf.definition[nikaia_std::index::at((l / 2u32) as i64)]) { defined = false; }
         }
-        if defined && !sv_smt_congruence(clause, *(&ids[(c) as usize]), &short_lit, &short_id, book, units, unit_ids, facts) { return false; }
+        if defined && !sv_smt_congruence(clause, *unsafe { nikaia_std::proven::read(&ids, (c) as usize) }, &short_lit, &short_id, book, units, unit_ids, facts) { return false; }
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }
     true

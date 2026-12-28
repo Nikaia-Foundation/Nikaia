@@ -98,7 +98,7 @@ pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {
                 None => { },
                 Some(ref b) => {
                     unit_lits.push(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) });
-                    unit_ids.push(*(&ids[(c) as usize]));
+                    unit_ids.push(*unsafe { nikaia_std::proven::read(&ids, (c) as usize) });
                     held.push(SvHeld { row: b.row.clone(), src: SvSrc::Lit(*unsafe { nikaia_std::proven::read(&clause, (0) as usize) }) });
                 },
             }

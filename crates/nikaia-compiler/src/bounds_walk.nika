@@ -9268,14 +9268,46 @@ fn bounding_derived_side(
 		}
 		// **A cut is as long as its ends are apart** (ADR-prover-walk-v1 D1,
 		// #5521), and the call is reached only where it lies inside.
-		let path = path_of(args[k], words)
-			?? return bounding_extend_count(walk, args[k], facts, context, program, words)
+		let path = path_of(args[k], words) ?? {
+			let count = bounding_extend_count(walk, args[k], facts, context, program, words)
+			if count != null {
+				return count
+			}
+			return bounding_handed_length(walk, args[k], k, facts, given, context, program, words)
+		}
 		if walk.pinned.contains(path_root(path)) {
 			return null
 		}
 		return bounding_length_named(walk, path, true)
 	}
 	return null
+}
+
+/// **The length of a list a call hands back straight into another**
+/// (ADR-prover-found-facts-v1 D4, D11, #5221): in `both(items,
+/// marks(items))` the list handed at `place` has no name of the caller's, so
+/// it is given one for the question, and what `marks` is found to return of
+/// it goes into `given`, as a `let` bound to the call would hold it; none
+/// where nothing is found of it.
+fn bounding_handed_length(
+	mut walk: BoundsWalk,
+	arg: ref Expr,
+	place: i64,
+	facts: ref BoundsFacts,
+	mut given: Vec[i64],
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> i64? {
+	let name = f"handed#{place}"
+	let found = bounding_measured(walk, facts, name, name, arg, context, program, words)
+	if found.is_empty() {
+		return null
+	}
+	for fact in found {
+		given.push(fact)
+	}
+	return bounding_length_stated(walk, name, false)
 }
 
 /// **The read of an element a claim names, at a call**

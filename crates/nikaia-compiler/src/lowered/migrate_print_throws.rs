@@ -151,7 +151,7 @@ pub(crate) fn print_throws_names(fns: &[PrintThrowsFn], failing: &[bool], outsid
         let bare = name.strip_prefix('.');
         if bare.is_some() { methods.insert(nikaia_std::block::Text::from(nikaia_std::index::or(bare, || "").to_string())); } else { free.insert(nikaia_std::block::Text::from(name.to_string())); }
     }
-    for i in 0..fns.len() as i64 { if *(&failing[(i) as usize]) { if unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.method { methods.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } else { free.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } } }
+    for i in 0..fns.len() as i64 { if *unsafe { nikaia_std::proven::read(&failing, (i) as usize) } { if unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.method { methods.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } else { free.insert(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&fns, (i) as usize) }.name.to_string())); } } }
     (free, methods)
 }
 

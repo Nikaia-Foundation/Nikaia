@@ -4149,7 +4149,7 @@ pub(crate) fn given_up_inside(bound_at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_,
 
 #[inline(always)]
 pub(crate) fn a_prefix(short: &[(i64, bool)], long: &[(i64, bool)]) -> bool {
-    for k in 0..short.len() as i64 { if unsafe { nikaia_std::proven::read(&short, (k) as usize) }.0 != (&long[(k) as usize]).0 || unsafe { nikaia_std::proven::read(&short, (k) as usize) }.1 != unsafe { nikaia_std::proven::read(&long, (k) as usize) }.1 { return false; } }
+    for k in 0..short.len() as i64 { if unsafe { nikaia_std::proven::read(&short, (k) as usize) }.0 != unsafe { nikaia_std::proven::read(&long, (k) as usize) }.0 || unsafe { nikaia_std::proven::read(&short, (k) as usize) }.1 != unsafe { nikaia_std::proven::read(&long, (k) as usize) }.1 { return false; } }
     true
 }
 
