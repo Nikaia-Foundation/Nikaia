@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | `error.message()` in a `catch` makes a function lose its inferred `sync` (seen 2026-12-27 at af69abb4), so declare `sync` on it, which the checker accepts, or write `{error}`
+Fact: Tests and the gate | `nikaia test --known --filter NAME` moves a passing known defect into `tests/` at once, so to commit the known defect alone first, commit it before the fix or move the files back to `tests/known/`
