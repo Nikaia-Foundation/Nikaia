@@ -1020,7 +1020,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_stmt_append_formatted<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, target: &Expr, value: &Expr, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        if !self.facts.appended_texts.contains(&at) || !self.emit_formatted_into(world, target, value) || self.emit_stmt_reput(&walk, &scope.function, at).is_some() || host.given_up_rebound(at).is_some() { return Ok(false); }
+        if !self.facts.appended_texts.contains(&at) || !self.emit_formatted_into(world, &walk, target, value) || self.emit_stmt_reput(&walk, &scope.function, at).is_some() || host.given_up_rebound(at).is_some() { return Ok(false); }
         let through = self.changes_in_place(world, &scope.function, target) && !self.facts.narrowed_reads.contains_key(&node_key(target));
         let place = if through { "(*" } else { "(" };
         let grown = self.on_block_types() && self.facts.grown_in_block.contains(&node_key(target));
@@ -2286,7 +2286,7 @@ impl EmitState {
             let matched = !received && pool.is_none();
             out.push(&if received { String::from("let __nikaia_sequence = &") } else if matched { String::from("match ") } else { String::from("let mut __nikaia_sequence = ") });
             self.emit_expr(world, walk, out, host, &walked, deeper, flow, scope)?;
-            out.push(&if matched { String::from(" { mut __nikaia_sequence => {\n") } else { format!("{};\n", opened) });
+            out.push(&if matched { String::from(" { mut __nikaia_sequence => {\n") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = opened] 3 + nikaia_std::block::room(__nikaia_f0), "{};\n", __nikaia_f0) });
             out.push(&inner);
             if !steps.is_empty() {
                 let mut lets = EmitOut::empty();

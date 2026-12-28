@@ -193,14 +193,14 @@ pub(crate) fn check_core_grammar_call<H: CheckHost>(state: &mut CheckState, worl
                 if !found && option == "depth" {
                     found = true;
                     let given = check_core_expr(state, world, host, &c.value, span);
-                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("i64"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { format!("The option `depth` is `{}`, but `{}` takes `{}`.", was, key, wanted) });
+                    state.expect_type(world, &given.owned(), &Ty::Named { name: String::from("i64"), args: vec![], view: false }, span, "argument", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = key, __nikaia_f2 = wanted] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "The option `depth` is `{}`, but `{}` takes `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
                     let levels = nikaia_std::index::or(check_core_folded_count(&state, world, &c.value), || 1);
                     if levels < 1 {
                         let written = written_expression(world.words, &c.value);
-                        state.findings.push(check_refusal("NK1400", span, format!("`depth: {}` lets the input nest {} levels deep, and a depth is at least 1.", written, levels), vec![String::from("Text nested deeper than its `depth:` is a parse error, so below 1 every input that nests at all would be one.")], Some(format!("Give a depth of at least 1, `{}(input; depth: 500)`, or leave the option out.", key))));
-                    } else { state.findings.push(check_refusal("NK1411", span, format!("The compiler can't limit how deep the input of `{}` nests yet.", key), vec![String::from("`depth:` makes text nested deeper than it a parse error (ADR-recursion-depth-v1 D7), and the grammar's parser does not count its levels yet.")], Some(String::from("Leave `depth:` out here, and check how deep the text nests before the parse.")))); }
+                        state.findings.push(check_refusal("NK1400", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = levels] 90 + nikaia_std::block::room(__nikaia_f0), "`depth: {}` lets the input nest {} levels deep, and a depth is at least 1.", __nikaia_f0, __nikaia_f1), vec![String::from("Text nested deeper than its `depth:` is a parse error, so below 1 every input that nests at all would be one.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 75 + nikaia_std::block::room(__nikaia_f0), "Give a depth of at least 1, `{}(input; depth: 500)`, or leave the option out.", __nikaia_f0))));
+                    } else { state.findings.push(check_refusal("NK1411", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 60 + nikaia_std::block::room(__nikaia_f0), "The compiler can't limit how deep the input of `{}` nests yet.", __nikaia_f0), vec![String::from("`depth:` makes text nested deeper than it a parse error (ADR-recursion-depth-v1 D7), and the grammar's parser does not count its levels yet.")], Some(String::from("Leave `depth:` out here, and check how deep the text nests before the parse.")))); }
                 }
-                if !found { state.findings.push(check_refusal("NK1109", span, format!("`{}` has no option called `{}`.", key, option), vec![String::from("An entry's options are what its rule declares after its `;`.")], Some(String::from("Name an option the rule declares.")))); }
+                if !found { state.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = option] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no option called `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("An entry's options are what its rule declares after its `;`.")], Some(String::from("Name an option the rule declares.")))); }
             }
             let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |c| { world.words.resolve(c.name) == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
             let declares_words = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.config.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.name == "words" }) { __nikaia_found = true; break; } } __nikaia_found } } });
@@ -664,8 +664,8 @@ pub(crate) fn check_walk_parts(state: &mut CheckState, world: &CheckWorld<'_, '_
                 Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
                 None => None,
             }, || 0);
-            let __keep_38243 = nikaia_std::tether::Keep::new();
-            let options = ledger_function(world, (&__keep_38243).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
+            let __keep_38235 = nikaia_std::tether::Keep::new();
+            let options = ledger_function(world, (&__keep_38235).put(nikaia_std::index::or(match read.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into()))).as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.config);
@@ -750,7 +750,7 @@ pub(crate) fn check_core_turn_here(state: &CheckState) -> Option<CheckUnrolling>
 
 pub(crate) fn check_core_turn_key(state: &CheckState, node: i64) -> Option<String> {
     match check_core_turn_here(state) {
-        Some(ref turn) => Some(format!("{} {}", node, check_turn_named(turn))),
+        Some(ref turn) => Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node, __nikaia_f1 = check_turn_named(turn)] 21 + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1)),
         None => None,
     }
 }

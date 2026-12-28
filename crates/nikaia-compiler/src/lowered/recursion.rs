@@ -290,7 +290,7 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || collections::BTreeSet::new().into()) {
-                        let answer = format!("{}::{}", target, method);
+                        let answer = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                         if around.bodies.contains(nikaia_std::index::as_text(&answer)) && !met.contains(nikaia_std::index::as_text(&answer)) { rec_edge(&mut walk, answer); }
                     }
                 }
@@ -642,7 +642,7 @@ pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receive
 }
 
 pub(crate) fn rec_named_beside(walk: &RecWalk, func: &Expr, named: &str, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, around: &RecAround) -> bool {
-    if !around.bodies.contains(nikaia_std::index::as_text(&named)) || stored.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", walk.key, named)))) { return false; }
+    if !around.bodies.contains(nikaia_std::index::as_text(&named)) || stored.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; }
     let calls = match methods.get(nikaia_std::index::as_text(&walk.key)) { Some(__nikaia_value) => __nikaia_value, None => return true };
     !calls.code_called.contains_key(&node_key(func))
 }
@@ -655,7 +655,7 @@ pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Exp
             let symbol = *symbol;
             let named = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
             if walk.locals.contains(nikaia_std::index::as_text(&named)) && !rec_named_beside(&walk, func, &named, methods, stored, around) {
-                let place = format!("{}::{}", walk.key, named);
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 rec_site(walk, expr, place, (none).as_ref(), args, false, words);
                 rec_handed(walk, args, words, stored, around);
                 return;
@@ -923,7 +923,7 @@ pub(crate) fn rec_place(place: &str, index: &collections::BTreeMap<String, i64>,
     if !owner.is_empty() {
         let param: String = nikaia_std::block::Text::from(nikaia_std::index::or(place.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)), || "").to_string());
         let at = match index.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return why };
-        if at >= 0 && at < functions.len() as i64 && nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.params, &param) { if unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.public && around.outside { why = String::from("a caller outside the package hands it"); } else if valued.contains(nikaia_std::index::as_text(&owner)) { why = format!("`{}` is used as a value, so its callers are not all seen", owner); } else if owner.contains("::") { why = nikaia_std::block::Text::from(REC_NOT_FOLLOWED.to_string()); } }
+        if at >= 0 && at < functions.len() as i64 && nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.params, &param) { if unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.public && around.outside { why = String::from("a caller outside the package hands it"); } else if valued.contains(nikaia_std::index::as_text(&owner)) { why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 54 + nikaia_std::block::room(__nikaia_f0), "`{}` is used as a value, so its callers are not all seen", __nikaia_f0); } else if owner.contains("::") { why = nikaia_std::block::Text::from(REC_NOT_FOLLOWED.to_string()); } }
         return why;
     }
     let dot = match nikaia_std::text::rfind(&place, &".") { Some(__nikaia_value) => __nikaia_value, None => return why };

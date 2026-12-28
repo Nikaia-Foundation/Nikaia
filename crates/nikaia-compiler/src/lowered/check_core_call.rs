@@ -1230,7 +1230,7 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     let __keep_68555 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_68555).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let contract = match ledger_function(world, (&__keep_68555).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
@@ -1548,11 +1548,11 @@ pub(crate) fn check_core_call_of_a_bound(state: &CheckState, world: &CheckWorld<
         _ => return None,
     };
     if segments.len() != 2 { return None; }
-    let parameter: String = format!("{}", world.words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return None }));
-    let member: String = format!("{}", world.words.resolve(match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return None }));
+    let parameter: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return None })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+    let member: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return None })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     let bound = match state.bound_that_answers(world, &parameter, &member) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let declaring = check_core_call_on_type_name(&bound);
-    let found: CheckResolved<'_> = match resolve_method(world, &format!("{}::{}", declaring, member)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let found: CheckResolved<'_> = match resolve_method(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaring, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let contract = check_core_call_on_through_a_bound(state, world, &parameter, &declaring, found.contract);
     Some((nikaia_std::block::Text::from(found.key.to_string()), contract))
 }

@@ -183,7 +183,7 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], types: &collections::BTreeSet<Stri
             let mut conditions: Vec<Vec<logic::SolverTerm>> = vec![];
             for text in contract.ensures.iter() {
                 let said = nikaia_std::index::or(text.strip_prefix("result == null || "), || std::convert::AsRef::<str>::as_ref(text));
-                let same = format!("{}|{}", over, said);
+                let same = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = over, __nikaia_f1 = said] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1);
                 let nodes = nikaia_std::index::or(match before.get(nikaia_std::index::as_text(&same)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,

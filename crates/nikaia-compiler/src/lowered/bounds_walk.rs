@@ -4230,7 +4230,7 @@ pub(crate) fn bounding_each_holds<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
     for v in read.iter() {
         if bounding_of_each(v, list) {
             let part = nikaia_std::index::or(v.strip_prefix(&*each), || "");
-            let said = if part.is_empty() { match bounding_lin(walk, value, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return false } } else { walk.arena.var(&format!("{}{}", match path_of(value, words) { Some(__nikaia_value) => __nikaia_value, None => return false }, part)) };
+            let said = if part.is_empty() { match bounding_lin(walk, value, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return false } } else { walk.arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = match path_of(value, words) { Some(__nikaia_value) => __nikaia_value, None => return false }, __nikaia_f1 = part] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)) };
             given.insert(nikaia_std::block::Text::from(v.to_string()), said);
         } else if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(v)), ::core::convert::AsRef::<str>::as_ref(&(list)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).is_some() }) { return false; }
     }
@@ -4412,7 +4412,7 @@ pub(crate) fn bounding_element_hit(v: &str, place: &str, keep_own: bool) -> bool
         if !inner.is_empty() && !inner.contains('[') && !inner.contains(']') { return false; }
         return bounding_element_hit(v, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = rest] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}||{}", __nikaia_f0, __nikaia_f1), keep_own);
     }
-    if at == "+" { return bounding_element_hit(v, &format!("{}||{}", list, rest), false); }
+    if at == "+" { return bounding_element_hit(v, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = rest] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}||{}", __nikaia_f0, __nikaia_f1), false); }
     if at == "=" { return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(v)), ::core::convert::AsRef::<str>::as_ref(&(list)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).is_some() }) || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(v)), ::core::convert::AsRef::<str>::as_ref(&(list)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && v.contains('[') && !bounding_of_each(v, list); }
     if at == "*" { return ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(v)), ::core::convert::AsRef::<str>::as_ref(&(list)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("[")).is_some() }) || bounding_of_each(v, list); }
     if bounding_of_each(v, list) { return true; }
@@ -12675,7 +12675,7 @@ pub(crate) fn changed_reads(names: &[winnow_grammar::Symbol], value: &Expr, word
 
 #[inline(always)]
 pub(crate) fn changed_moves(name: &str, own: bool, out: &mut BoundsChanged) {
-    let within = format!("{}|", name);
+    let within = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}|", __nikaia_f0);
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
     for entry in out.moves.copy_owned() {
         if !entry.starts_with(&*within) {
@@ -12686,7 +12686,7 @@ pub(crate) fn changed_moves(name: &str, own: bool, out: &mut BoundsChanged) {
             Some(__nikaia_it) => __nikaia_it.split_once("|"),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
-        out.elements.insert(if own { format!("{}|=|", list) } else { format!("{}|{}|", list, at) });
+        out.elements.insert(if own { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 3 + nikaia_std::block::room(__nikaia_f0), "{}|=|", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}|", __nikaia_f0, __nikaia_f1) });
     }
     out.moves = kept;
 }
@@ -12704,14 +12704,14 @@ pub(crate) fn changed_by_write(target: &Expr, op: Option<&BinaryOp>, value: &Exp
     let from = rules_read_base(value, words);
     if from.is_some() {
         if nikaia_std::index::or(path_of(match from { Some(__nikaia_value) => __nikaia_value, None => return }, words), || "".into()) == into {
-            out.elements.insert(format!("{}|=|", into));
+            out.elements.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = into] 3 + nikaia_std::block::room(__nikaia_f0), "{}|=|", __nikaia_f0));
             return;
         }
     }
     let name = nikaia_std::index::or(bounding_variable(value, words), || "".into());
     if !name.is_empty() && nikaia_std::index::or(out.reads.get(nikaia_std::index::as_text(&name)), || "") == into {
         let (_, at, _) = match bounding_element_written(target, words) { Some(__nikaia_value) => __nikaia_value, None => return };
-        out.moves.insert(format!("{}|{}|{}", name, into, at));
+        out.moves.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = into, __nikaia_f2 = at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}|{}|{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         return;
     }
     bounding_element_changed(target, words, out);
@@ -12725,8 +12725,8 @@ pub(crate) fn changed_each(iter: &Expr, words: &winnow_grammar::InternerContext,
 pub(crate) fn changed_elements_handed(frame: Option<&BoundsChanged>, args: &[Expr], hands: &[i64], words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
-        let written = if frame.is_none() { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match hands.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |k| { k == at }) { __nikaia_found = true; break; } } __nikaia_found } } }) } else { frame_writes(match frame { Some(__nikaia_value) => __nikaia_value, None => continue }, &format!("#{}", at)) };
-        if written && path_of(arg, words).is_none() { if frame.is_none() { bounding_element_changed(arg, words, out); } else { out.elements.insert(match frame_place_of(match frame { Some(__nikaia_value) => __nikaia_value, None => continue }, &format!("#{}", at), arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
+        let written = if frame.is_none() { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match hands.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |k| { k == at }) { __nikaia_found = true; break; } } __nikaia_found } } }) } else { frame_writes(match frame { Some(__nikaia_value) => __nikaia_value, None => continue }, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "#{}", __nikaia_f0)) };
+        if written && path_of(arg, words).is_none() { if frame.is_none() { bounding_element_changed(arg, words, out); } else { out.elements.insert(match frame_place_of(match frame { Some(__nikaia_value) => __nikaia_value, None => continue }, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "#{}", __nikaia_f0), arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
     } } } }
 }
 
@@ -13010,7 +13010,7 @@ pub(crate) fn bounding_by_frame<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
         if path_of(arg, words).is_none() {
-            let place = match frame_place_of(frame, &format!("#{}", at), arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let place = match frame_place_of(frame, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "#{}", __nikaia_f0), arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             bounding_forget_element(walk, facts, &place, true);
         }
     } } } }
@@ -13064,7 +13064,7 @@ pub(crate) fn changed_by_frame(frame: &BoundsChanged, on: &Expr, args: &[Expr], 
     if frame_writes(frame, "#self") { bounding_element_changed(on, words, out); }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
-        if path_of(arg, words).is_none() { out.elements.insert(match frame_place_of(frame, &format!("#{}", at), arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+        if path_of(arg, words).is_none() { out.elements.insert(match frame_place_of(frame, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "#{}", __nikaia_f0), arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue }); }
     } } } }
     bounding_extend(out, &frame_at_call(frame, (path_of(on, words)).as_deref(), &frame_handed(args, words)));
 }

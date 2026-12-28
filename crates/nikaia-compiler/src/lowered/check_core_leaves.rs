@@ -1390,6 +1390,14 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
         }
     }
     if all_text { state.facts.text_formats.insert(at); }
+    if !rooms.is_empty() {
+        let key = id_of(literal) as i64;
+        let before = nikaia_std::index::or(match state.facts.format_rooms.get(&key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || rooms.copy_owned().into());
+        state.facts.format_rooms.insert(key, check_core_rooms_met(&before, &rooms));
+    }
     if interpolated && state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Text(parts_seen)); }
     if interpolated && names.contains(&true) { state.facts.path_holes.insert(at, names); }
 }

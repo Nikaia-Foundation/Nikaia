@@ -3560,7 +3560,7 @@ pub(crate) fn struct_made(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, 
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let of = match struct_called_on(receiver, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            struct_answered_by(&format!("{}::{}", of, ask.names.resolve(method)), ask)
+            struct_answered_by(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = ask.names.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), ask)
         },
         _ => None,
     }
@@ -3598,11 +3598,11 @@ pub(crate) fn chain_called_on(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, 
             let mut made: Option<String> = None;
             let std_type = &before.0;
             if std_type.is_some() {
-                of_std = std_type_answered(&format!("{}::{}", std_type.as_ref().unwrap(), called), ask);
-                made = struct_answered_by(&format!("{}::{}", std_type.as_ref().unwrap(), called), ask);
+                of_std = std_type_answered(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = std_type.as_ref().unwrap(), __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), ask);
+                made = struct_answered_by(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = std_type.as_ref().unwrap(), __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), ask);
             }
             let of = &before.1;
-            if made.is_none() && of.is_some() { made = nikaia_std::index::or_maybe(struct_answered_by(&format!("{}::{}", of.as_ref().unwrap(), called), ask), || struct_answered(&format!("{}::{}", of.as_ref().unwrap(), called), true, ask)); }
+            if made.is_none() && of.is_some() { made = nikaia_std::index::or_maybe(struct_answered_by(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of.as_ref().unwrap(), __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), ask), || struct_answered(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of.as_ref().unwrap(), __nikaia_f1 = called] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), true, ask)); }
             (of_std, made)
         },
         _ => (std_chain_type(value, ask, &mut &mut *unaliased), struct_called_on(value, ask, &mut &mut *unaliased, walk)),
@@ -3615,7 +3615,7 @@ pub(crate) fn struct_lent(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, 
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let of = match struct_called_on(receiver, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            format!("{}::{}", of, ask.names.resolve(method))
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = ask.names.resolve(method)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
         },
         _ => return None,
     };
@@ -4915,7 +4915,7 @@ pub(crate) fn origins_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_
         walk.held_bases.remove(&node);
         let mut out = origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
         walk.held_bases.insert(node);
-        let id: (i64, String) = (walk.statement, format!("held@{}", node));
+        let id: (i64, String) = (walk.statement, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 25, "held@{}", __nikaia_f0));
         if !out.is_empty() { walk.held_views.insert(id.clone()); }
         if !walk.sources.contains_key(&id) {
             let source = Source::Copy { at: walk.statement, node, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
@@ -6330,7 +6330,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
         },
         Source::Receiver { at, node, .. } => {
             let at = *at; let node = *node;
-            if !plan.calls.contains_key(&(at, format!("held@{}", node))) { plan.calls.insert((at, format!("self@{}", node)), keep); }
+            if !plan.calls.contains_key(&(at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 25, "held@{}", __nikaia_f0))) { plan.calls.insert((at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node] 25, "self@{}", __nikaia_f0)), keep); }
         },
         Source::Copy { at, .. } => {
             let at = *at;

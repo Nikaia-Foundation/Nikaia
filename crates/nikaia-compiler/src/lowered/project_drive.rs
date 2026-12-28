@@ -731,7 +731,7 @@ pub(crate) fn project_drive_rooted(path: &std::path::Path, roots: &[fs::Path]) -
             None => None,
         }, || shown.into());
         let __keep_51546 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below(&named, (&__keep_51546).put(format!("{}/", bare))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let below = match project_drive_rustc_below(&named, (&__keep_51546).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some(ProjectDriveRooted { at: fs::Root::Dir(nikaia_std::fs::path::clone(&(root))), below: std::path::PathBuf::from(below) });
     }
     None

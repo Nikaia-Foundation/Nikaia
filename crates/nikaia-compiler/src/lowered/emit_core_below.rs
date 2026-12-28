@@ -414,7 +414,7 @@ impl EmitWalk {
 impl EmitState {
     pub(crate) fn options_of(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Vec<ConfigContract> {
         let mut __nikaia_slot_0 = None; let name = match *nikaia_std::index::get(&self.facts.bound_calls, &(node_key(func))) { Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => match call_written_name(world.words, func) { Some(__nikaia_value) => __nikaia_slot_0.insert(__nikaia_value).as_str(), None => return vec![] } };
-        let constructor = format!("{}::new", name);
+        let constructor = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
         if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&name)) {
             let found = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             return emit_config_of(found);

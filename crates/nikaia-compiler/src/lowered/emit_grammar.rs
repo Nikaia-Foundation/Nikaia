@@ -436,9 +436,9 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_grammar_over<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, def: &GrammarDef, name: &str, bytes: bool, at: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-        if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push(&format!("#[doc(hidden)]\n#[allow(non_snake_case)]\nmod {} {{ use super::*;\n", emit_stream_grammar_module(name))); }
+        if !bytes && !emit_stream_readers(def, self.offered_to_rust).is_empty() { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_stream_grammar_module(name)] 64 + nikaia_std::block::room(__nikaia_f0), "#[doc(hidden)]\n#[allow(non_snake_case)]\nmod {} {{ use super::*;\n", __nikaia_f0)); }
         let opened = out.mark();
-        out.push(&format!("    grammar {} {{\n", name));
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 16 + nikaia_std::block::room(__nikaia_f0), "    grammar {} {{\n", __nikaia_f0));
         if bytes { out.push("        input bytes;\n"); }
         if self.on_block_types() {
             out.push("        collect nikaia_std::block::List;\n");

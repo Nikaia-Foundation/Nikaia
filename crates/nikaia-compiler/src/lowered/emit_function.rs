@@ -977,8 +977,8 @@ impl EmitState {
                         params.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local, __nikaia_f1 = by] 82 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: impl nikaia_std::either_text::{}<Either = nikaia_std::either_text::EitherText<'e>>", __nikaia_f0, __nikaia_f1));
                     } else {
                         if reference == "&mut " && !has_declared_by { spelled = emit_changed_param(&spelled, &mut changed_over); }
-                        params.push(format!("{}: {}{}", local, reference, spelled));
-                        if reference == "&" && self.emit_fn_lent_copy(&key, &pname) { read_first.push(format!("let {} = *{};", local, local)); }
+                        params.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local, __nikaia_f1 = reference, __nikaia_f2 = spelled] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+                        if reference == "&" && self.emit_fn_lent_copy(&key, &pname) { read_first.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local, __nikaia_f1 = local] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "let {} = *{};", __nikaia_f0, __nikaia_f1)); }
                     }
                     k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
                 }
@@ -1060,7 +1060,7 @@ impl EmitState {
                             for each in args.iter() { if self.carries_a_view(world, &each.ty) && !(each.ty.either && each.ty.generics.is_empty()) { lifetimes_of_args = true; } }
                             let mut result: EmitLifetimes = lifetimes;
                             if has_kept && self.tethered_position(&key, "<result>") { result = kept_lt; } else if lifted_whole { result = EmitLifetimes::SharedIn; } else if shared { result = EmitLifetimes::Shared; } else if widens { result = EmitLifetimes::Static; } else if !inner_views.is_empty() || self_views { result = EmitLifetimes::Named; } else if emit_is_elided(&lifetimes) && receiver.is_none() && publishes_either && !lifetimes_of_args { result = EmitLifetimes::Each; }
-                            let fast = standalone && self.fast_slots.contains(nikaia_std::index::as_text(&(format!("r:{}", own_name))));
+                            let fast = standalone && self.fast_slots.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own_name] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0))));
                             let outer = walk.trusting;
                             walk.trusting = fast;
                             returned = self.emit_fn_ty(world, walk, host, ty, &result, &key, "<result>");

@@ -78,11 +78,11 @@ pub(crate) fn rec_row(graph: &RecGraph, answers: &collections::BTreeMap<i64, Rec
         let found = match answer { Some(__nikaia_value) => __nikaia_value, None => return out };
         out.class = nikaia_std::block::Text::from(found.class.to_string());
         out.without = nikaia_std::block::Text::from(found.class.to_string());
-        out.reason = format!("{}{}", found.reason, rec_with(graph, &found.members, k));
+        out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.reason, __nikaia_f1 = rec_with(graph, &found.members, k)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     }
     if rec_through_unknown(graph, k) {
         let (said, value) = rec_unknown(graph, k);
-        out.reason = format!("unknown call: {}; without it {}, {}", said, out.class, out.reason);
+        out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = out.class, __nikaia_f2 = out.reason] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "unknown call: {}; without it {}, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         out.class = String::from("E");
         out.unknown = true;
         out.value = value;
@@ -103,7 +103,7 @@ pub(crate) fn rec_row_run(graph: &RecGraph, rows: &[RecRow], k: i64) -> RecRow {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                 None => None,
             }, || "".into());
-            let reason = format!("it runs the code of `{}`: {}", named, row.reason);
+            let reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = row.reason] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "it runs the code of `{}`: {}", __nikaia_f0, __nikaia_f1);
             out = RecRow { reason, ..row };
         }
     }

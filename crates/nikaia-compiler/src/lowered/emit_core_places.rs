@@ -872,8 +872,8 @@ impl EmitState {
             if !self.facts.stored_handle_fields.contains(&(node_key(node), nikaia_std::block::Text::from(held.to_string()))) { continue; }
             let mut operand = EmitOut::empty();
             self.emit_expr(world, walk, &mut operand, host, base, depth, flow, scope)?;
-            let read = if operand.buf.starts_with('*') { format!("({})", operand.buf) } else { operand.buf };
-            out.push(&format!("{}: {}.{}.clone(), ", escaped_name(&held), read, escaped_name(&held)));
+            let read = if operand.buf.starts_with('*') { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = operand.buf] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0) } else { operand.buf };
+            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&held), __nikaia_f1 = read, __nikaia_f2 = escaped_name(&held)] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}.{}.clone(), ", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         }
         out.push("..");
         self.emit_expr(world, walk, out, host, base, depth, flow, scope)?;

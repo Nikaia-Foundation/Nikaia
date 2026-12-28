@@ -37,7 +37,7 @@ pub fn validate<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2
         builtin_names.remove(nikaia_std::index::as_text(&(byte_builtin())));
     }
     let mut defined_rules: collections::TrustedSet<String> = collections::TrustedSet::default();
-    for rule in g.rules.iter() { if !defined_rules.insert(nikaia_std::block::Text::from(rule.name.to_string())) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Duplicate rule definition: '{}'", rule.name) }, &"validate")); } }
+    for rule in g.rules.iter() { if !defined_rules.insert(nikaia_std::block::Text::from(rule.name.to_string())) { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 29 + nikaia_std::block::room(__nikaia_f0), "Duplicate rule definition: '{}'", __nikaia_f0) }, &"validate")); } }
     let mut all_defs: collections::TrustedSet<String> = collections::TrustedSet::default();
     for r in g.rules.iter() { all_defs.insert(nikaia_std::block::Text::from(r.name.to_string())); }
     for er in g.extern_rules.iter() { all_defs.insert(nikaia_std::block::Text::from(er.name.to_string())); }
@@ -71,11 +71,11 @@ pub fn validate<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2
             match culprit {
                 Some(ref name) => { if through_ws {
                     let upper = nikaia_std::block::Text::from(name.to_uppercase());
-                    return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` is used by `WS` but is syntactic (lowercase): a syntactic rule skips whitespace at its start by calling `WS`, so `{}` recurses without consuming input. Rules used for whitespace must be lexical - name it `{}`.", name, cycle_str, upper) }, &"validate"));
+                    return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = cycle_str, __nikaia_f2 = upper] 213 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "rule `{}` is used by `WS` but is syntactic (lowercase): a syntactic rule skips whitespace at its start by calling `WS`, so `{}` recurses without consuming input. Rules used for whitespace must be lexical - name it `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"validate"));
                 } },
                 None => { },
             }
-            return Err(nikaia_std::error::throwing(GrammarError { message: format!("Indirect left recursion detected (unsupported): {}", cycle_str) }, &"validate"));
+            return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cycle_str] 48 + nikaia_std::block::room(__nikaia_f0), "Indirect left recursion detected (unsupported): {}", __nikaia_f0) }, &"validate"));
         }
     }
     let mut warnings: Vec<String> = vec![];
@@ -83,7 +83,7 @@ pub fn validate<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2
         let mut unused: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         unused.reserve_in(analysis.unused_rules.iter().size_hint().0, nikaia_std::block::place::Block); for n in analysis.unused_rules.iter() { unused.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Block); }
         unused.sort();
-        for rule_name in unused.iter() { if !rule_name.starts_with('_') && rule_name != "ws" { warnings.push(format!("Unused rule: '{}'", rule_name)); } }
+        for rule_name in unused.iter() { if !rule_name.starts_with('_') && rule_name != "ws" { warnings.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name] 15 + nikaia_std::block::room(__nikaia_f0), "Unused rule: '{}'", __nikaia_f0)); } }
         if !analysis.errors.is_empty() { return Err(nikaia_std::error::throwing((*unsafe { nikaia_std::proven::read(&analysis.errors, (0) as usize) }).clone(), &"validate")); }
     }
     Ok(Validated { frames, analysis, streams, warnings })
@@ -94,11 +94,11 @@ pub(crate) fn rule_attrs() -> Vec<String> { vec![String::from("frame"), String::
 pub(crate) fn validate_attributes(g: &GrammarDefinition) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
     for rule in g.rules.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        check_attrs(&rule.attrs, &format!("rule `{}`", rule.name))?;
+        check_attrs(&rule.attrs, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 7 + nikaia_std::block::room(__nikaia_f0), "rule `{}`", __nikaia_f0))?;
     }
     for er in g.extern_rules.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        check_attrs(&er.attrs, &format!("extern rule `{}`", er.name))?;
+        check_attrs(&er.attrs, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = er.name] 14 + nikaia_std::block::room(__nikaia_f0), "extern rule `{}`", __nikaia_f0))?;
     }
     Ok(())
 }
@@ -109,7 +109,7 @@ pub(crate) fn check_attrs(attrs: &[Vec<Tok>], what: &str) -> Result<(), nikaia_s
         for k in rule_attrs() { if attr_is(attr, &k) { known = true; } }
         if known { continue; }
         let name = nikaia_std::block::Text::from(attr_path(attr).join("::"));
-        return Err(nikaia_std::error::throwing(GrammarError { message: format!("unknown attribute `{}` on {}; a rule takes `#[frame(…)]`, `#[stream]` and doc comments, and nothing else here reads an attribute", name, what) }, &"check_attrs"));
+        return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = what] 126 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "unknown attribute `{}` on {}; a rule takes `#[frame(…)]`, `#[stream]` and doc comments, and nothing else here reads an attribute", __nikaia_f0, __nikaia_f1) }, &"check_attrs"));
     }
     Ok(())
 }
@@ -199,7 +199,7 @@ pub(crate) fn validate_rule_call<__S0: nikaia_std::hash::Seed>(path: &[Tok], arg
             if !all_defs.contains(nikaia_std::index::as_text(&rule_name)) && !is_param && !is_portable_builtin {
                 if rule_name == bytes_builtin() { return Err(nikaia_std::error::throwing(GrammarError { message: String::from("`bytes(p)` exists only in a grammar that declares `input bytes;`; a text grammar's input is already text, so `text(p)` is what captures it") }, &"validate_rule_call")); }
                 if rule_name == byte_builtin() { return Err(nikaia_std::error::throwing(GrammarError { message: String::from("`byte` exists only in a grammar that declares `input bytes;`; a text grammar's input is characters, so `any` is what reads one") }, &"validate_rule_call")); }
-                return Err(nikaia_std::error::throwing(GrammarError { message: format!("Undefined rule: '{}'", rule_name) }, &"validate_rule_call"));
+                return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name] 18 + nikaia_std::block::room(__nikaia_f0), "Undefined rule: '{}'", __nikaia_f0) }, &"validate_rule_call"));
             }
         },
         None => { },
@@ -310,8 +310,8 @@ pub(crate) fn validate_argument_counts(g: &GrammarDefinition) -> Result<(), nika
 pub(crate) fn check_call_args(args: &[Argument], rule_name_str: &str, target_rule: &Rule) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
     let n = target_rule.params.len() as i64;
     if n != args.len() as i64 {
-        if args.is_empty() && n > 0 { return Err(nikaia_std::error::throwing(GrammarError { message: format!("Rule '{}' expects {} argument(s). To pass arguments, use named arguments like '{}(arg=value)'.", rule_name_str, n, rule_name_str) }, &"check_call_args")); }
-        return Err(nikaia_std::error::throwing(GrammarError { message: format!("Rule '{}' expects {} argument(s), but got {}.", rule_name_str, n, args.len() as i64) }, &"check_call_args"));
+        if args.is_empty() && n > 0 { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str, __nikaia_f1 = n, __nikaia_f2 = rule_name_str] 108 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "Rule '{}' expects {} argument(s). To pass arguments, use named arguments like '{}(arg=value)'.", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"check_call_args")); }
+        return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str, __nikaia_f1 = n, __nikaia_f2 = args.len() as i64] 79 + nikaia_std::block::room(__nikaia_f0), "Rule '{}' expects {} argument(s), but got {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"check_call_args"));
     }
     let mut i: i64 = 0;
     while i < n {
@@ -322,7 +322,7 @@ pub(crate) fn check_call_args(args: &[Argument], rule_name_str: &str, target_rul
                     Some(t) => is_rule_type(t),
                     None => true,
                 };
-                if takes_parser { return Err(nikaia_std::error::throwing(GrammarError { message: format!("`{}` of rule '{}' takes a parser, not a value", param.name, rule_name_str) }, &"check_call_args")); }
+                if takes_parser { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param.name, __nikaia_f1 = rule_name_str] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` of rule '{}' takes a parser, not a value", __nikaia_f0, __nikaia_f1) }, &"check_call_args")); }
             },
             _ => { },
         }

@@ -626,7 +626,7 @@ pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::Interner
         for field in nikaia_std::index::or(match fields.get(nikaia_std::index::as_text(&b)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || collections::BTreeSet::new().into()) { next.push_in(format!("{}|{}", a, field), nikaia_std::block::place::Block); }
+        }, || collections::BTreeSet::new().into()) { next.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
     }
     while !next.is_empty() {
         let pair = match next.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
@@ -639,7 +639,7 @@ pub(crate) fn rules_demanded(program: &Program, words: &winnow_grammar::Interner
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeSet::new().into()) {
-            let more = format!("{}|{}", from, b);
+            let more = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = b] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1);
             if !out.contains(nikaia_std::index::as_text(&more)) { next.push_in(more, nikaia_std::block::place::Block); }
         }
     }
@@ -667,8 +667,8 @@ pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words:
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, arg) = __nikaia_item; 
         let mut from: collections::BTreeSet<String> = collections::BTreeSet::new();
-        from.insert(format!("{}#{}", name, k));
-        params.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), format!("{}#{}", name, k));
+        from.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
+        params.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
         locals.insert(nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), from);
     } } } }
     rules_demanded_locals(body, words, &mut locals);
@@ -678,7 +678,7 @@ pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words:
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 let into = match rules_demanded_list(base, words, &params) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                for from in rules_demanded_names(index, words, &locals) { reads.insert(format!("{}|{}", from, into)); }
+                for from in rules_demanded_names(index, words, &locals) { reads.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = into] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}|{}", __nikaia_f0, __nikaia_f1)); }
             },
             Expr::MethodCall { receiver, method, args: given, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -712,7 +712,7 @@ pub(crate) fn rules_demanded_fn(name: &str, args: &[FnArg], body: &Block, words:
 pub(crate) fn rules_demanded_handed(called: &str, given: &[Expr], words: &winnow_grammar::InternerContext, locals: &collections::BTreeMap<String, collections::BTreeSet<String>>, params: &collections::BTreeMap<String, String>, flows: &mut collections::BTreeMap<String, collections::BTreeSet<String>>, lent: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match given.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, arg) = __nikaia_item; 
-        let param = format!("{}#{}", called, k);
+        let param = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1);
         rules_demanded_flow(flows, &param, &rules_demanded_names(arg, words, locals));
         let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
         lists.insert(match rules_demanded_list(arg, words, params) { Some(__nikaia_value) => __nikaia_value, None => continue });

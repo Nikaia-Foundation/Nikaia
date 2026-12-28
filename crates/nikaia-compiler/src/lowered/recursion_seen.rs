@@ -200,7 +200,7 @@ pub(crate) fn seen_path(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeM
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let on = match seen_path(walk, base, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(PartsAbsent { slot: on.slot, path: format!("{}.{}", on.path, words.resolve(name)), given: false })
+            Some(PartsAbsent { slot: on.slot, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.path, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), given: false })
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -513,7 +513,7 @@ pub(crate) fn seen_told(walk: &mut PartsWalk, call: &Expr, told: &PartsFacts, en
             continue;
         }
         let name = match seen_path(&walk, match seen_argument(call, fact.name) { Some(__nikaia_value) => __nikaia_value, None => continue }, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        seen_missing(walk, i, PartsAbsent { slot: name.slot, path: format!("{}{}", name.path, fact.path), given: false });
+        seen_missing(walk, i, PartsAbsent { slot: name.slot, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.path, __nikaia_f1 = fact.path] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), given: false });
     }
     out
 }

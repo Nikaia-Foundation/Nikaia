@@ -1257,7 +1257,7 @@ pub(crate) fn check_core_stmt_has_no_arithmetic(world: &CheckWorld<'_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_bound_to(names: &[String]) -> String {
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { is_a_tuple_part(n) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return String::from("taken apart by an assignment"); }
-    format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(names.join("`, `")))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join("`, `"))] 22 + nikaia_std::block::room(__nikaia_f0), "bound to `{}` by a `let`", __nikaia_f0)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1270,10 +1270,10 @@ pub(crate) fn check_core_stmt_no_place(state: &mut CheckState, world: &CheckWorl
     };
     let of_a_tuple = matches!(target, Expr::Tuple(_, _));
     if of_a_tuple && sign != "" {
-        state.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on a tuple.", sign), vec![String::from("Only `=` takes a tuple on its left, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).")], Some(format!("Write one `{}=` for each part, each on its own line.", sign))));
+        state.findings.push(check_refusal("NK1191", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign] 28 + nikaia_std::block::room(__nikaia_f0), "You can't use `{}` on a tuple.", __nikaia_f0), vec![String::from("Only `=` takes a tuple on its left, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign] 50 + nikaia_std::block::room(__nikaia_f0), "Write one `{}=` for each part, each on its own line.", __nikaia_f0))));
         return true;
     }
-    state.findings.push(check_refusal("NK1432", &check_span_at(world, target, span), format!("What stands on the left of `{}=` is no place, so nothing can be assigned to it.", sign), vec![String::from("An assignment changes what a place holds, and a call or a literal gives a value that no place holds.")], Some(String::from("Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part."))));
+    state.findings.push(check_refusal("NK1432", &check_span_at(world, target, span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign] 77 + nikaia_std::block::room(__nikaia_f0), "What stands on the left of `{}=` is no place, so nothing can be assigned to it.", __nikaia_f0), vec![String::from("An assignment changes what a place holds, and a call or a literal gives a value that no place holds.")], Some(String::from("Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part."))));
     true
 }
 
@@ -2716,9 +2716,9 @@ pub(crate) fn check_core_stmt_a_read_only_place(state: &mut CheckState, world: &
         }, || root.into());
     }
     state.flow.read_only_views.insert(id, CheckReadOnlyView { root: from, fixed: match fixed { Some(__nikaia_value) => __nikaia_value, None => return }, name, place: nikaia_std::block::Text::from(place.to_string()), copy: match chosen {
-        "if" => format!("if … {{ {}.clone() }} else {{ … }}", place),
-        "match" => format!("match … {{ … => {}.clone(), … }}", place),
-        _ => format!("{}.clone()", place),
+        "if" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 32 + nikaia_std::block::room(__nikaia_f0), "if … {{ {}.clone() }} else {{ … }}", __nikaia_f0),
+        "match" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 34 + nikaia_std::block::room(__nikaia_f0), "match … {{ … => {}.clone(), … }}", __nikaia_f0),
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 8 + nikaia_std::block::room(__nikaia_f0), "{}.clone()", __nikaia_f0),
     }, whole, part: false });
 }
 
@@ -3450,7 +3450,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
             for arm in asked.iter() {
                 let from = state.findings.len() as i64;
                 let held = state.slots_waiting(span);
-                state.expect_type(world, &arm.ty, &into, span, "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) });
+                state.expect_type(world, &arm.ty, &into, span, "assign", &mut |was, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = was, __nikaia_f1 = wanted] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're assigning `{}` to something that holds `{}`.", __nikaia_f0, __nikaia_f1) });
                 let here = check_span_at(world, nikaia_std::index::or(arm.tail, || value), span);
                 state.findings_moved(span, &here, from, &held);
             }

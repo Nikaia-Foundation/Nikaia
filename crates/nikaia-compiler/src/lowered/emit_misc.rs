@@ -333,7 +333,7 @@ impl EmitState {
     }
     pub(crate) fn turn_key(&self, walk: &EmitWalk, node: i64) -> String {
         let turn = self.turn_named(walk);
-        if turn == "" { String::from("") } else { format!("{} {}", node, turn) }
+        if turn == "" { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node, __nikaia_f1 = turn] 21 + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1) }
     }
     pub(crate) fn path_names(&self, walk: &EmitWalk, node: i64) -> Vec<bool> {
         let names = match self.facts.turn_path_holes.get(nikaia_std::index::as_text(&(self.turn_key(walk, node)))) { Some(__nikaia_value) => __nikaia_value, None => match self.facts.path_holes.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return vec![] } };

@@ -3102,9 +3102,9 @@ impl EmitState {
             return Ok(true);
         }
         if self.declares_a_struct(text) {
-            out.push(&self.seeded_maker(&walk, text, "new", format!("{}::new", text)));
+            out.push(&self.seeded_maker(&walk, text, "new", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)));
             out.push("(");
-            let takes = self.takes_a_handle(world, &format!("{}::new", text));
+            let takes = self.takes_a_handle(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0));
             self.emit_core_args(world, walk, out, host, text, args, &takes, depth, flow, scope)?;
             self.emit_arg_options(world, walk, out, host, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0), !args.is_empty(), config, depth, flow, scope)?;
             out.push(")");
@@ -3236,7 +3236,7 @@ impl EmitState {
         let qualified = unaliased_in(world.aliases, &emit_arg_joined(world, segments));
         let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = qualified] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
         if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) {
-            out.push(&self.seeded_maker(&walk, &qualified, "new", format!("{}::new", qualified)));
+            out.push(&self.seeded_maker(&walk, &qualified, "new", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = qualified] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)));
             out.push("(");
             let takes = self.takes_a_handle(world, &key);
             self.emit_core_args(world, walk, out, host, &key, args, &takes, depth, flow, scope)?;

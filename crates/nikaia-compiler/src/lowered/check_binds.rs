@@ -121,16 +121,16 @@ impl CheckState {
     pub(crate) fn a_tuple_pattern_that_does_not_fit(&mut self, found: &Ty, width: i64, site: &str, span: &Span) -> bool {
         let what: String = match self.binds_no_tuple_of(found, width) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let help: String = if site == TUPLE_ASSIGNED { String::from("Write as many positions as the tuple has parts; `_` drops one.") } else { String::from("Bind one name and read the value from it, or write as many names as the tuple has parts.") };
-        self.findings.push(check_refusal("NK1283", span, format!("{} takes {} parts apart, but the value is {}.", site, width, what), vec![String::from("A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.")], Some(help)));
+        self.findings.push(check_refusal("NK1283", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site, __nikaia_f1 = width, __nikaia_f2 = what] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} takes {} parts apart, but the value is {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.")], Some(help)));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn binds_no_tuple_of(&self, found: &Ty, width: i64) -> Option<String> {
         match found {
-            Ty::Tuple(parts) => { if !parts.is_empty() && (parts.len() as i64) != width { return Some(format!("a tuple of {}", parts.len() as i64)); } },
+            Ty::Tuple(parts) => { if !parts.is_empty() && (parts.len() as i64) != width { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parts.len() as i64] 31, "a tuple of {}", __nikaia_f0)); } },
             Ty::OpenInteger => { return Some(String::from("a number")); },
-            Ty::Named { name, .. } => { if self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || binds_a_scalar(name) { return Some(format!("a `{}`", name)); } },
+            Ty::Named { name, .. } => { if self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || binds_a_scalar(name) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0)); } },
             _ => { },
         }
         None
