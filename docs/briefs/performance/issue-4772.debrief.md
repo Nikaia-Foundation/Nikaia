@@ -1,0 +1,3 @@
+Fact: Core | A brief's first `git status` may show an earlier run's uncommitted work on the same issue; `drive.log` (`MERGE autostash conflicted in generated ...`) shows that the driver kept the sources and dropped the lowered files, so run `lower-std` and build before testing (2026-12-28, 12d12db124)
+Fact: Tests and the gate | The `sysroot::` drift tests read the working tree for about 10 minutes, so a driver merge that stashes it meanwhile turns them red: compare the times of the run and the stash before looking for a cause (2026-12-28, ffafad46c4)
+Fact: Measuring | `benches/memory/tasks` under callgrind varies by about 0.3 % between runs of one binary (641,512,644, 641,517,061 and 643,224,532 Ir, 2026-12-28, 6acd81d2)
