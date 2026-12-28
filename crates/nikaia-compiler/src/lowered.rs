@@ -4666,7 +4666,7 @@ pub mod sync {
 }
 pub mod sysroot_cache {
     #[allow(unused_imports)]
-    pub use super::{SysrootHost, sysroot_std_dir, sysroot_tools_dir, sysroot_runtime_dir, sysroot_nikaia_dir, sysroot_parser_runtime_dir, sysroot_toolchain_packages, sysroot_std_modules, sysroot_tool_modules, sysroot_nika_in, sysroot_cpu_levels, sysroot_native_cpu, SysrootDeclared, SysrootNames, sysroot_declared, sysroot_names, sysroot_named_key, sysroot_committed, sysroot_inlined, sysroot_contains, sysroot_drift, sysroot_proofs_drift, sysroot_stale, sysroot_pack, sysroot_unpack, sysroot_lowered_key, sysroot_lowered_get, sysroot_lowered_put, sysroot_seed_var, sysroot_seed_handed, sysroot_rlib_seeded, SysrootKeptLedger, sysroot_ledger_text, sysroot_ledger_read, SysrootPhases, sysroot_phases_from_env};
+    pub use super::{SysrootHost, sysroot_std_dir, sysroot_tools_dir, sysroot_runtime_dir, sysroot_nikaia_dir, sysroot_parser_runtime_dir, sysroot_parser_runtime_included, sysroot_toolchain_packages, sysroot_std_modules, sysroot_tool_modules, sysroot_nika_in, sysroot_cpu_levels, sysroot_native_cpu, SysrootDeclared, SysrootNames, sysroot_declared, sysroot_names, sysroot_named_key, sysroot_committed, sysroot_inlined, sysroot_contains, sysroot_drift, sysroot_proofs_drift, sysroot_stale, sysroot_pack, sysroot_unpack, sysroot_lowered_key, sysroot_lowered_get, sysroot_lowered_put, sysroot_seed_var, sysroot_seed_handed, sysroot_rlib_seeded, SysrootKeptLedger, sysroot_ledger_text, sysroot_ledger_read, SysrootPhases, sysroot_phases_from_env};
 }
 pub mod sysroot_package {
     #[allow(unused_imports)]
@@ -4873,4 +4873,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ab4766c62684870f709c98555cedfc2dd0bb0d279b8231297435431eec8ce64a";
+pub const LOWERED_DIGEST: &str = "5132dd5b1ff4d7861c67c48dce59c9d77b11854440b5d6a08fdaafe833060618";
