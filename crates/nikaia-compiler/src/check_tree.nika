@@ -1781,6 +1781,7 @@ fn check_tree_grammar(
 				check_tree_more([check_tree_mark("parallel", fold.parallel)]),
 				span,
 			)
+			check_tree_types(walk, here, "generics", fold.generics)
 			check_tree_exprs(walk, here, "args", fold.args)
 			check_tree_config(walk, here, "options", fold.options)
 			check_tree_expr(walk, here, "init", fold.init)

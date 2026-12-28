@@ -32,6 +32,9 @@
 // `spread.nika`), where the checker has said how wide it is: before anything
 // is numbered, so the values it passes are nodes like any other.
 //
+// **So is a tuple on the left of `=`** (ADR-tuple-assignment-v1 D5,
+// `tuple_assign.nika`): one statement becomes the `let` and the assignments.
+//
 // **A guard without a text gets its condition as written** (#4897,
 // ADR-grammar-syntax-v1 D14): here the condition is still what the source
 // says, before a copy puts a type or a package's path into it, and its span
@@ -650,6 +653,7 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 			return Pattern::Fold(FoldSpec {
 				parallel: spec.parallel,
 				rule: spec.rule,
+				generics: spec.generics.clone(),
 				args: args,
 				options: options,
 				init: init,
@@ -667,11 +671,21 @@ fn numbers_pattern(pattern: Pattern, mut st: NodeNumbersState) -> Pattern {
 fn numbers_block(block: Block, mut st: NodeNumbersState) -> Block {
 	let mut out: Vec[Spanned[Stmt]] = []
 	for s in block.stmts.drain() {
-		let attributes = numbers_attributes(s.attributes, st)
-		let node = numbers_stmt(s.node, st)
-		out.push(Spanned { node: node, span: s.span, doc: s.doc, attributes: attributes })
+		if assigns_a_tuple(s.node) {
+			for part in tuple_assignment(s).drain() {
+				out.push(numbers_spanned(part, st))
+			}
+		} else {
+			out.push(numbers_spanned(s, st))
+		}
 	}
 	return Block { stmts: out }
+}
+
+fn numbers_spanned(s: Spanned[Stmt], mut st: NodeNumbersState) -> Spanned[Stmt] {
+	let attributes = numbers_attributes(s.attributes, st)
+	let node = numbers_stmt(s.node, st)
+	return Spanned { node: node, span: s.span, doc: s.doc, attributes: attributes }
 }
 
 fn numbers_maybe_block(block: Block?, mut st: NodeNumbersState) -> Block? {

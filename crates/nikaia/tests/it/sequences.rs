@@ -330,6 +330,21 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
         }
     }
     logic.sort_by(|a, b| a.0.cmp(&b.0));
+    let mut generator_files: Vec<PathBuf> =
+        std::fs::read_dir(root.join("packages/parser-generator/src"))
+            .expect("the parser generator package")
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.extension().is_some_and(|e| e == "nika"))
+            .collect();
+    generator_files.sort();
+    let generator: Vec<nikaia::testing::parser::Parsed> = generator_files
+        .iter()
+        .map(|path| {
+            let source = std::fs::read_to_string(path).expect("read the generator's file");
+            parse_to_ast(&source).expect("the generator's file parses")
+        })
+        .collect();
     let compiler = root.join("crates/nikaia-compiler/src");
     let mut pending = vec![
         root.join("examples"),
@@ -439,7 +454,27 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
             &Default::default(),
             &logic_own,
         );
-        let packages: BTreeSet<String> = BTreeSet::from(["json".to_text(), "logic".to_text()]);
+        // **The package `parser_generator`** (#3925), which the emitter expands
+        // a grammar with: only its ledger, for the values it hands the tools.
+        let generator_units: Vec<&nikaia::testing::parser::Parsed> = generator.iter().collect();
+        let generator_own = nikaia::contracts::infer_package(&generator_units, &library);
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut read,
+            Some("parser_generator"),
+            &Default::default(),
+            &generator_own,
+        );
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut own,
+            Some("parser_generator"),
+            &Default::default(),
+            &generator_own,
+        );
+        let packages: BTreeSet<String> = BTreeSet::from([
+            "json".to_text(),
+            "logic".to_text(),
+            "parser_generator".to_text(),
+        ]);
         unanswered += unanswered_of_a_package(&logic_units, &logic_own, &library, &BTreeSet::new());
         files += logic.len();
         unanswered += unanswered_of_a_package(&units, &own, &read, &packages);

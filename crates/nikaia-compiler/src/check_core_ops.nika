@@ -284,9 +284,10 @@ fn check_core_ops_index(value: ref Expr) -> bool sync {
 	}
 }
 
-/// A list, a map, a set, a `text::Pos`, or a `struct` or an `enum` this unit declares.
+/// A list, a map, a set, a tuple, a `text::Pos`, or a `struct` or an `enum` this unit declares.
 fn check_core_ops_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	return is_a_collection_type(ty)
+		|| is_a_tuple_type(ty)
 		|| declared_with_no_arithmetic(world.here, ty) != null
 		|| is_a_text_position(ty)
 }
@@ -1094,7 +1095,11 @@ fn check_core_ops_binary[H: CheckHost](
 	// **`a == null` says nothing of what `a` holds** (#5237): the mark of a
 	// `null` nothing has typed yet is put back after the read.
 	let untyped_null = check_core_ops_untyped_null_beside_null(state, world, op, lhs, rhs)
-	let walked_left = check_core_expr(state, world, host, lhs, span)
+	let mut walked_left = check_core_expr(state, world, host, lhs, span)
+	// **A choice an operator reads is lent** (ADR-views-v5 D5, #5761).
+	if is_a_choice(lhs) {
+		walked_left = state.lent_choice_read(world, lhs, !arithmetic) ?? walked_left
+	}
 	state.flow.reaching = reach?.clone()
 	let mut walked_right: Ty = Ty::Unknown
 	if check_core_ops_logical(op) {
@@ -1125,6 +1130,9 @@ fn check_core_ops_binary[H: CheckHost](
 		walked_right = check_core_expr(state, world, host, rhs, span)
 		if made_right {
 			state.flow.lambda_expected = null
+		}
+		if is_a_choice(rhs) {
+			walked_right = state.lent_choice_read(world, rhs, !arithmetic) ?? walked_right
 		}
 	}
 	if untyped_null.0 >= 0 {
@@ -1861,10 +1869,16 @@ fn check_core_ops_coalesce[H: CheckHost](
 	state.flow.lending_let = lending
 	// **A vector made for the fallback is of the type the left side holds**
 	// (ADR-377 D3): `m[k] ?? simd::splat(0.0)`.
-	state.flow.lambda_expected = check_simd_wanted(world, fallback, check_core_ops_inside(left))
+	state.flow.lambda_expected = check_core_call_wanted(
+		world,
+		fallback,
+		check_core_ops_inside(left),
+	)
 	// **What stands in for a function value is of its type** (#4910).
 	check_core_code_wanted(state, world, fallback, check_core_ops_inside(left))
+	state.may_be_passed_by()
 	let mut other = check_core_expr(state, world, host, fallback, span)
+	state.flow.passed_by.pop()
 	state.flow.lambda_expected = null
 	other = check_core_code_kept(
 		state,
@@ -2015,6 +2029,20 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// parameter is the `&mut` of the option, so its name is dereferenced.
 	if nullable && a_copy_by_value(inner) && check_core_stmt_a_mut_parameter(state, world, value) {
 		state.facts.view_derefs.insert(node_key(value))
+	}
+	// **So is a choice of such places** (ADR-views-v5 D5, #5761): `(if c { t.a }
+	// else { t.b }) ?? return` looks at the option it comes to, and beside a
+	// text literal it is a view of text.
+	if nullable && is_a_choice(value) && state.takes_away(world, inner.unseen()) {
+		let jump = state.jumps(world, fallback) || jumps_at_the_end(fallback)
+		let said = check_core_ops_plain_text(inner) && check_core_ops_lit_str(fallback)
+		if (jump || said) && state.lent_choice_opened(world, value) {
+			state.facts.lent_coalesces.insert(id_of(expr) as i64, check_core_ops_opening(inner))
+			if said {
+				state.facts.view_fallbacks.insert(id_of(fallback) as i64)
+			}
+			return a_view_of_type(inner) ?? inner
+		}
 	}
 	// **A loan on the left and a jump on the right is a view** (ADR-279 D10),
 	// a block that ends in the jump as well (#3017).

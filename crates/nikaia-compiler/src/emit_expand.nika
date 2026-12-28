@@ -1,0 +1,412 @@
+// crates/nikaia-compiler/src/emit_expand.nika
+//
+// **A grammar block becomes Rust here** (#3925): the emitter writes a grammar
+// in the parser backend's notation, the package `parser_generator` expands it,
+// and the expansion takes the block's place in the text. rustc expands no
+// macro for it.
+//
+// The generator's tokens carry no places, and the source map of the block's
+// text is moved over by what they do keep: a rule's functions are named after
+// it, and an action stands in them as it was written, but for its blanks. So
+// rustc's words about an action and a panic in it are still placed on the
+// action's own line, and everything else of a rule on the rule's.
+//
+// A place is a byte of a text held in memory, far inside an `i64`: the sums
+// of two saturate only to need no check.
+
+use std::collections
+
+/// The lints a macro's expansion is not asked about and written Rust is: the
+/// generator writes for every shape of a rule alike, so a brace or a `mut`
+/// may be one too many. A name of the program nothing reads is still said.
+pub comptime EMIT_EXPANDED_ALLOWED: ref String = "#[allow(unused_braces, unused_mut, unused_parens, private_interfaces, private_bounds, clippy::all)]\n"
+
+/// Where one rule of a grammar stands in the text the emitter wrote.
+pub struct EmitRuleText {
+	/// The rule's name as the backend is given it.
+	pub name: String,
+	pub start: i64,
+	pub end: i64,
+	/// Its place in the program.
+	pub span: Span,
+	/// Its actions, `{ … }`, first to last.
+	pub actions: Vec[(i64, i64)],
+}
+
+/// The bytes `from` to `to` of `text`, or nothing where they are not text.
+fn emit_text_between(text: String, from: i64, to: i64) -> String {
+	if from < 0 || to < from || to > text.bytes.len() {
+		return ""
+	}
+	let cut: String = text.bytes[from..<to].text() catch { return "" }
+	return cut
+}
+
+/// The byte `needle` first stands at in `text`, between `from` and `to`.
+fn emit_found_between(text: String, from: i64, to: i64, needle: String) -> i64? {
+	if from < 0 || to < from || to > text.bytes.len() {
+		return null
+	}
+	let rest = text.bytes[from..<to].text() catch { return null }
+	let at = rest.find(needle) ?? return null
+	return from + rest.before(at.start).bytes.len()
+}
+
+/// **Where each byte of `written` stands in `rust` from `at` on**, the blanks
+/// of both aside, or `null` where something else stands there.
+fn emit_places(rust: String, at: i64, written: String) -> Vec[i64]? {
+	let mut places: Vec[i64] = []
+	let mut i = at
+	for b in written.bytes() {
+		if b != ' ' && b != '\n' && b != '\t' {
+			while i >= 0 && i < rust.bytes.len() && rust.bytes[i] == ' ' {
+				i += 1
+			}
+			if i < 0 || i >= rust.bytes.len() || rust.bytes[i] != b {
+				return null
+			}
+			places.push(i)
+			i += 1
+		} else {
+			places.push(i)
+		}
+	}
+	return places
+}
+
+/// The functions of one rule in the expansion: every copy the generator makes
+/// of a rule begins with its inner parser.
+struct EmitRuleRust {
+	name: String,
+	start: i64,
+	end: i64,
+}
+
+fn emit_rules_in(rust: String) -> Vec[EmitRuleRust] {
+	let mut found: Vec[EmitRuleRust] = []
+	let mut at = 0
+	for piece in rust.split("fn ") {
+		let named = (piece.split(" ").next() ?? "").clone()
+		let bare = named.trim_start_matches("__edge_")
+		match bare.strip_prefix("parse_") {
+			rest => match rest.strip_suffix("_inner") {
+				rule => {
+					let start = at.saturating_sub(3)
+					match found.pop() {
+						last => found.push(EmitRuleRust {
+							name: last.name,
+							start: last.start,
+							end: start,
+						}),
+						null => {},
+					}
+					found.push(EmitRuleRust {
+						name: rule.clone(),
+						start: start,
+						end: rust.bytes.len(),
+					})
+				},
+				null => {},
+			},
+			null => {},
+		}
+		at = at.saturating_add(piece.bytes.len()).saturating_add(3)
+	}
+	return found
+}
+
+/// A range of the text as written, and where each of its bytes stands in the
+/// expansion.
+struct EmitMoved {
+	start: i64,
+	end: i64,
+	places: Vec[i64],
+}
+
+impl EmitMoved {
+	/// Where the byte `at` of the text as written stands in the expansion.
+	fn place(ref self, at: i64) -> i64? {
+		return self.places.get(at.saturating_sub(self.start))?.clone()
+	}
+}
+
+/// **The actions of `rule` in `copy`**, each found whole after the one before
+/// it. One the generator wrote otherwise (a template's, with its parameters
+/// replaced) is not found, and its lines are the rule's.
+fn emit_actions_moved(
+	text: String,
+	rule: ref EmitRuleText,
+	rust: String,
+	copy: ref EmitRuleRust,
+) -> Vec[EmitMoved] {
+	// An action is what a rule's body ends in: `Ok ({ … })`.
+	let opens = "Ok ({"
+	let mut moved: Vec[EmitMoved] = []
+	let mut from = copy.start
+	for (start, end) in rule.actions {
+		let written = emit_text_between(text, start, end)
+		// After the last one found, and where it is not, from the start: the
+		// left-recursive alternatives come last.
+		for first in [from, copy.start] {
+			let mut looked = first
+			let mut found = false
+			while !found {
+				let at = emit_found_between(rust, looked, copy.end, opens) ?? break
+				looked = at + opens.bytes.len()
+				let places = emit_places(rust, looked - 1, written) ?? continue
+				found = true
+				moved.push(EmitMoved { start: start, end: end, places: places })
+			}
+			if found {
+				from = looked
+				break
+			}
+		}
+	}
+	return moved
+}
+
+/// **The place of what the generator says**: it has no places and names the
+/// rule, `` `until(…)` in rule `NAME` can run … `` or `Unused rule: 'Lost'`.
+/// So it is the first rule named, and in it the first pattern written as the
+/// built-in the message begins with; `block`, the grammar's own, where no rule
+/// is named.
+fn emit_said_place(
+	text: String,
+	rules: ref Vec[EmitRuleText],
+	entries: ref Vec[EmitMapEntry],
+	said: String,
+	block: i64,
+) -> i64 {
+	let mut first = said.bytes.len()
+	let mut place = block
+	let built_in = (said.trim_start_matches("`").split("(").next() ?? "").clone()
+	for rule in rules {
+		for named in [f"`{rule.name}`", f"'{rule.name}'", f": {rule.name} ->"] {
+			let at = emit_found_between(said, 0, said.bytes.len(), named) ?? continue
+			if at >= first {
+				continue
+			}
+			first = at
+			place = rule.span.start as i64
+			if !said.starts_with(f"`{built_in}(") {
+				continue
+			}
+			let written = entries.iter().find(fn(entry) {
+				entry.start >= rule.start
+					&& entry.end <= rule.end
+					&& emit_text_between(text, entry.start, entry.end).starts_with(f"{built_in}(")
+			}) ?? continue
+			place = written.source.start as i64
+		}
+	}
+	return place
+}
+
+/// Whether the text before byte `at` of `text` ends its line there: nothing
+/// but blanks since the last line break.
+fn emit_opens_a_line(text: String, at: i64) -> bool {
+	let mut i = at.saturating_sub(1)
+	while i >= 0 && i < text.bytes.len() {
+		let b = text.bytes[i]
+		if b == '\n' {
+			return true
+		}
+		if b != ' ' && b != '\t' {
+			return false
+		}
+		i -= 1
+	}
+	return true
+}
+
+/// **What a pattern's part becomes in `copy`**: the binding of its label
+/// (`b:Num` is `let b = …`), which rustc names where nothing reads it, or its
+/// own code (a fold's step, a guard). Found where the rule holds it once: a
+/// short code may stand there by chance, so it stays the rule's.
+fn emit_step_moved(
+	text: String,
+	entry: ref EmitMapEntry,
+	rust: String,
+	copy: ref EmitRuleRust,
+) -> (i64, i64)? {
+	let written = emit_text_between(text, entry.start, entry.end)
+	let label = (written.split(":").next() ?? "").clone()
+	let named = label != "" && label != written && label.scalars.all(fn(c) {
+		c.is_alphanumeric() || c == '_' || c == '#'
+	})
+	if named {
+		let needle = f"let {label} ="
+		let at = emit_found_between(rust, copy.start, copy.end, needle) ?? return null
+		if emit_found_between(rust, at + 1, copy.end, needle) != null {
+			return null
+		}
+		return (at, at + needle.bytes.len())
+	}
+	if written.bytes.len() < 12 {
+		return null
+	}
+	// Found by its first word, which the expansion writes as it is.
+	let word = (written.split_whitespace().next() ?? "").clone()
+	let lead = (word.split("(").next() ?? "").clone()
+	if lead == "" {
+		return null
+	}
+	let mut held: (i64, i64)? = null
+	let mut from = copy.start
+	while true {
+		let at = emit_found_between(rust, from, copy.end, lead) ?? return held
+		from = at + 1
+		let places = emit_places(rust, at, written) ?? continue
+		if held != null {
+			return null
+		}
+		held = (at, (places.last()?.clone() ?? at).saturating_add(1))
+	}
+	return held
+}
+
+impl EmitOut {
+	/// **The grammar written since `start`, as its expansion `rust`**, with
+	/// the map of `rules` moved to it. An action's statement and a rule's
+	/// first function open a line where the statement did, since a panic is
+	/// placed by its line (ADR-300 D9).
+	/// The copy over `bytes` places no rule: the copy over text names it.
+	fn expanded_from(
+		ref mut self,
+		start: i64,
+		rust: String,
+		rules: ref Vec[EmitRuleText],
+		bytes: bool,
+	) sync {
+		let text: String = self.buf.clone()
+		let head = emit_text_between(text, 0, start)
+		let mut entries: Vec[EmitMapEntry] = []
+		let mut inside: Vec[EmitMapEntry] = []
+		for entry in self.entries.drain() {
+			if entry.start < start {
+				entries.push(entry)
+			} else {
+				inside.push(entry)
+			}
+		}
+		let mut checks: Vec[EmitCheck] = []
+		let mut checked: Vec[EmitCheck] = []
+		for check in self.checks.drain() {
+			if check.at < start {
+				checks.push(check)
+			} else {
+				checked.push(check)
+			}
+		}
+		let mut breaks: collections::BTreeSet[i64] = collections::BTreeSet()
+		for copy in emit_rules_in(rust) {
+			let rule = rules.iter().find(fn(rule) { rule.name == copy.name }) ?? continue
+			breaks.insert(copy.start)
+			for entry in inside {
+				if entry.start < rule.start || entry.end > rule.end
+					|| rule.actions.iter().any(fn(action) {
+						action.0 <= entry.start && entry.end <= action.1
+					}) {
+						continue
+					}
+				let (from, to) = emit_step_moved(text, entry, rust, copy) ?? continue
+				if emit_opens_a_line(text, entry.start) {
+					breaks.insert(from)
+				}
+				entries.push(EmitMapEntry {
+					start: start.saturating_add(from),
+					end: start.saturating_add(to),
+					source: Span { start: entry.source.start, end: entry.source.end },
+					unit: entry.unit,
+				})
+			}
+			for moved in emit_actions_moved(text, rule, rust, copy) {
+				for entry in inside {
+					if entry.start < moved.start || entry.end > moved.end {
+						continue
+					}
+					let from = moved.place(entry.start) ?? continue
+					let to = moved.place(entry.end.saturating_sub(1)) ?? continue
+					if emit_opens_a_line(text, entry.start) {
+						breaks.insert(from)
+					}
+					entries.push(EmitMapEntry {
+						start: start.saturating_add(from),
+						end: start.saturating_add(to).saturating_add(1),
+						source: Span { start: entry.source.start, end: entry.source.end },
+						unit: entry.unit,
+					})
+				}
+				for check in checked {
+					if check.at < moved.start || check.at >= moved.end {
+						continue
+					}
+					let at = moved.place(check.at) ?? continue
+					checks.push(EmitCheck {
+						at: start.saturating_add(at),
+						what: check.what.clone(),
+						proved: check.proved,
+					})
+				}
+			}
+			if !bytes {
+				entries.push(EmitMapEntry {
+					start: start.saturating_add(copy.start),
+					end: start.saturating_add(copy.end),
+					source: Span { start: rule.span.start, end: rule.span.end },
+					unit: 0,
+				})
+			}
+		}
+		// A line break for the blank before each place: no byte moves.
+		let mut broken = String()
+		let mut last = 0
+		for at in breaks {
+			let before = emit_text_between(rust, last, at)
+			match before.strip_suffix(" ") {
+				kept => {
+					broken.push_str(kept)
+					broken.push_str("\n")
+				},
+				null => broken.push_str(before),
+			}
+			last = at
+		}
+		broken.push_str(emit_text_between(rust, last, rust.bytes.len()))
+		self.buf = f"{head}{broken}"
+		self.entries = entries
+		self.checks = checks
+	}
+
+	/// **The grammar written since `start`, expanded** (#3925). What the
+	/// generator refuses is refused in its words, at the rule they name
+	/// (`emit_said_place`) or at the block, `at`; what it warns of is kept for
+	/// the build to say. The copy over bytes is the same grammar, warned of
+	/// once.
+	fn expand_grammar(
+		ref mut self,
+		start: i64,
+		rules: ref Vec[EmitRuleText],
+		bytes: bool,
+		at: i64,
+	) sync throws {
+		let text = emit_text_between(self.buf, start, self.buf.bytes.len())
+		let made = parser_generator::expand(parser_generator::tokens(text)) catch {
+			let said = f"{error}"
+			throw EmitRefused {
+				message: in_this_language(said),
+				at: emit_said_place(self.buf, rules, self.entries, said, at),
+			}
+		}
+		if !bytes {
+			for warning in made.warnings {
+				self.warned.push(EmitWarned {
+					message: in_this_language(warning),
+					at: emit_said_place(self.buf, rules, self.entries, warning, at),
+				})
+			}
+		}
+		self.expanded_from(start, f"{EMIT_EXPANDED_ALLOWED}{made.rust}", rules, bytes)
+	}
+}

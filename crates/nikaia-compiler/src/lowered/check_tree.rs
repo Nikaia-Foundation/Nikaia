@@ -1039,6 +1039,7 @@ pub(crate) fn check_tree_grammar<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &C
         Pattern::Cut => { walk.grammar_part(up, role, "Cut", None, None, None, (span).as_ref()); },
         Pattern::Fold(fold) => {
             let here = walk.grammar_part(up, role, "Fold", Some(&walk.text(fold.rule)), None, (check_tree_more(vec![check_tree_mark("parallel", fold.parallel)])).as_ref().map(|__nikaia_run| &__nikaia_run[..]), (span).as_ref());
+            check_tree_types(walk, &here, "generics", &fold.generics);
             check_tree_exprs(walk, &here, "args", &fold.args);
             check_tree_config(walk, &here, "options", &fold.options);
             check_tree_expr(walk, &here, "init", &fold.init);

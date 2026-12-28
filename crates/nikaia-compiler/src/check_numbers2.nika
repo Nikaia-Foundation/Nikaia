@@ -456,6 +456,58 @@ impl CheckState {
 		self.facts.collected_into.insert(number_key(receiver[0]))
 		return into
 	}
+
+	/// **A choice or a block hands its place on to the last value of each arm**
+	/// (ADR-collections-v4 D35, #4830): what the place declares is noted for
+	/// each `collect()` there. Asked before the walk, so the arms meet as what
+	/// they build.
+	fn collects_in_arms_wanted(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		want: ref Ty,
+	) sync {
+		if want.is_unknown() || !(is_a_choice(value) || check_arm_leaves_a_block(value)) {
+			return
+		}
+		for leaf in self.value_leaves(world, value) {
+			if a_collect_call(world, leaf) {
+				self.flow.collect_places.insert(number_key(leaf), want.clone())
+			}
+		}
+	}
+
+	/// What a `collect()` at the end of an arm builds for the choice's place;
+	/// `found` where it stands at no such end, or its items do not fit.
+	fn collect_of_an_arm(
+		ref mut self,
+		world: ref CheckWorld,
+		found: Ty,
+		value: ref Expr,
+	) -> Ty sync {
+		let key = number_key(value)
+		let want = self.flow.collect_places.get(key)?.clone() ?? return found
+		let built = self.collect_by_use(world, found, want, value)
+		if built != null {
+			return built ?? found
+		}
+		let into = match want {
+			Ty::Nullable(whole) => whole.clone(),
+			else => want.clone(),
+		}
+		if !check_steps_fits(self, found, into) {
+			self.flow.collect_misfits.insert(key)
+		}
+		return found
+	}
+
+	/// Whether an arm of `value` ends in a `collect()` its place does not take.
+	fn an_arm_collects_a_misfit(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return is_a_choice(value)
+			&& self.value_leaves(world, value).iter().any(fn(leaf) {
+				self.flow.collect_misfits.contains(number_key(leaf))
+			})
+	}
 }
 
 /// **A `collect` of `T?` items into a declared `C[T]?`** (ADR-collections-v4 D35,

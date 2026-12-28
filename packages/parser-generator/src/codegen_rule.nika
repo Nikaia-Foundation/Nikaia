@@ -167,7 +167,7 @@ impl Codegen {
 				[],
 			)
 		}
-		let lhs_ident = ident("lhs")
+		let lhs_ident = ident("__wgl_lhs")
 
 		let base_parser = self.generate_variants_body(
 			base_refs,
@@ -246,33 +246,33 @@ impl Codegen {
 
 				#ws_shadow
 
-				let mut body = |input: &mut #input_ty| -> ::winnow::Result<#ret_type, #inner_err_type> {
+				let mut __wgl_body = |input: &mut #input_ty| -> ::winnow::Result<#ret_type, #inner_err_type> {
 					use ::winnow::prelude::*;
 					#body
 				};
 				#[cfg(not(feature = \"trace\"))]
 				if !<__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
-					return body(input);
+					return __wgl_body(input);
 				}
-				let mut parser = ::winnow::Parser::context(body, ::winnow::error::StrContext::Label(#name));
+				let mut __wgl_parser = ::winnow::Parser::context(__wgl_body, ::winnow::error::StrContext::Label(#name));
 
 				if <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
 					::winnow_grammar::Ctx::cx_mut(&mut input.state).rules.push(#name);
 				}
-				let result = {
+				let __wgl_result = {
 					#[cfg(feature = \"trace\")]
 					{
-						::winnow::combinator::trace(#name, parser).parse_next(input)
+						::winnow::combinator::trace(#name, __wgl_parser).parse_next(input)
 					}
 					#[cfg(not(feature = \"trace\"))]
 					{
-						parser.parse_next(input)
+						__wgl_parser.parse_next(input)
 					}
 				};
 				if <__WgEr as ::winnow_grammar::Diagnostics>::RECORDING {
 					::winnow_grammar::Ctx::cx_mut(&mut input.state).rules.pop();
 				}
-				result
+				__wgl_result
 			}
 		", [("inner_fn_name", inner_fn_name), ("all_generics", all_generics), ("input_ty", input_ty), ("inner_params", joined(inner_params_tokens, ",")), ("ret_type", ret_type), ("inner_err_type", inner_err_type), ("where_preds", where_preds.clone()), ("ws_shadow", ws_shadow), ("body", body.clone()), ("name", name_lit)])
 	}
@@ -314,10 +314,10 @@ impl Codegen {
 		let pass_template = "
 			|input: &mut #input_ty| -> ::winnow::Result<#ret_type, #err> {
 				#ws_before
-				let result: ::winnow::Result<#ret_type, #err> = #inner_fn_name(input, #args);
-				let result = result?;
+				let __wgl_result: ::winnow::Result<#ret_type, #err> = #inner_fn_name(input, #args);
+				let __wgl_result = __wgl_result?;
 				#ws_after
-				::core::result::Result::Ok(result)
+				::core::result::Result::Ok(__wgl_result)
 			}
 		"
 		let fast = q(
@@ -436,9 +436,9 @@ impl Codegen {
 					#[doc = r\" The merge given to `par_fold`: combines the results of\"]
 					#[doc = r\" two pieces.\"]
 					#[allow(dead_code)]
-					#vis fn #merge_fn<'a>(a: #ret_type, b: #ret_type) -> #ret_type {
-						let mut merge = #m;
-						merge(a, b)
+					#vis fn #merge_fn<'a>(__wgl_a: #ret_type, __wgl_b: #ret_type) -> #ret_type {
+						let mut __wgl_merge = #m;
+						__wgl_merge(__wgl_a, __wgl_b)
 					}
 
 					#[doc = r\" Parses `input` in pieces and merges: the cut is\"]
@@ -456,14 +456,14 @@ impl Codegen {
 					#[allow(dead_code)]
 					#vis fn #pieces_fn<'a, __WgS: ::std::fmt::Debug + Clone #state_bound>(
 						input: &'a #slice,
-						context: &::winnow_grammar::ParseContext<__WgS>,
-						how: ::winnow_grammar::rt::Parallelism,
+						__wgl_context: &::winnow_grammar::ParseContext<__WgS>,
+						__wgl_how: ::winnow_grammar::rt::Parallelism,
 					) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
 					where
 						__WgS: ::std::fmt::Debug + Clone + Sync,
 						#ret_type: Send,
 					{
-						#pieces_with_fn(input, || context.clone(), how)
+						#pieces_with_fn(input, || __wgl_context.clone(), __wgl_how)
 					}
 
 					#[doc = r\" [`#pieces_fn`] with a context *built* per piece rather\"]
@@ -478,8 +478,8 @@ impl Codegen {
 					#[allow(dead_code)]
 					#vis fn #pieces_with_fn<'a, __WgS: ::std::fmt::Debug + Clone #state_bound>(
 						input: &'a #slice,
-						new_context: impl Fn() -> ::winnow_grammar::ParseContext<__WgS> + Sync,
-						how: ::winnow_grammar::rt::Parallelism,
+						__wgl_new_context: impl Fn() -> ::winnow_grammar::ParseContext<__WgS> + Sync,
+						__wgl_how: ::winnow_grammar::rt::Parallelism,
 					) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
 					where
 						__WgS: ::std::fmt::Debug + Clone,
@@ -488,13 +488,13 @@ impl Codegen {
 						::winnow_grammar::rt::fold_pieces(
 							input,
 							#boundary,
-							how,
-							new_context,
-							|piece: &mut #input_ty| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow::error::EmptyError>> {
-								#inner_fn(piece)
+							__wgl_how,
+							__wgl_new_context,
+							|__wgl_piece: &mut #input_ty| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow::error::EmptyError>> {
+								#inner_fn(__wgl_piece)
 							},
-							|piece: &mut #input_ty| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> {
-								#inner_fn(piece)
+							|__wgl_piece: &mut #input_ty| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> {
+								#inner_fn(__wgl_piece)
 							},
 							#merge_fn,
 						)
@@ -534,7 +534,7 @@ impl Codegen {
 		let reader_with_fn = ident(f"parse_{rule.name}_reader_with")
 		let mut view: Vec[Tok] = []
 		if !self.is_bytes() {
-			view = q("let block = ::winnow_grammar::rt::text_block(block)?;", [])
+			view = q("let __wgl_block = ::winnow_grammar::rt::text_block(__wgl_block)?;", [])
 		}
 		return q("
 			#[doc = r\" Parses what `reader` yields, in blocks of `reading.block`\"]
@@ -546,54 +546,54 @@ impl Codegen {
 			#[doc = r\" block. An error is at its offset in the stream - ADR 27.\"]
 			#[allow(dead_code)]
 			#vis fn #reader_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				reader: impl ::std::io::Read,
-				context: &::winnow_grammar::ParseContext<__WgS>,
-				how: ::winnow_grammar::rt::Parallelism,
-				reading: ::winnow_grammar::rt::Reading,
+				__wgl_reader: impl ::std::io::Read,
+				__wgl_context: &::winnow_grammar::ParseContext<__WgS>,
+				__wgl_how: ::winnow_grammar::rt::Parallelism,
+				__wgl_reading: ::winnow_grammar::rt::Reading,
 			) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
 			where
 				__WgS: ::std::fmt::Debug + Clone + Sync,
 				#ret_type: Send,
 			{
-				#reader_with_fn(reader, || context.clone(), how, reading)
+				#reader_with_fn(__wgl_reader, || __wgl_context.clone(), __wgl_how, __wgl_reading)
 			}
 
 			#[doc = r\" [`#reader_fn`] with a context *built* per piece rather than\"]
 			#[doc = r\" cloned - see `parse_…_pieces_with`.\"]
 			#[allow(dead_code)]
 			#vis fn #reader_with_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				reader: impl ::std::io::Read,
-				new_context: impl Fn() -> ::winnow_grammar::ParseContext<__WgS> + Sync,
-				how: ::winnow_grammar::rt::Parallelism,
-				reading: ::winnow_grammar::rt::Reading,
+				__wgl_reader: impl ::std::io::Read,
+				__wgl_new_context: impl Fn() -> ::winnow_grammar::ParseContext<__WgS> + Sync,
+				__wgl_how: ::winnow_grammar::rt::Parallelism,
+				__wgl_reading: ::winnow_grammar::rt::Reading,
 			) -> ::core::result::Result<#ret_type, ::winnow_grammar::ParseError>
 			where
 				__WgS: ::std::fmt::Debug + Clone,
 				#ret_type: Send,
 			{
-				let positions = new_context().positions;
+				let __wgl_positions = __wgl_new_context().positions;
 				::winnow_grammar::rt::fold_reader_as(
-					reader,
+					__wgl_reader,
 					#boundary,
-					reading,
-					positions,
-					|block: &[u8]| {
+					__wgl_reading,
+					__wgl_positions,
+					|__wgl_block: &[u8]| {
 						#view
 						::winnow_grammar::rt::fold_pieces_counted(
-							block,
+							__wgl_block,
 							#boundary,
-							how,
-							&new_context,
-							|piece: &mut #input_ty_elided| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow::error::EmptyError>> {
-								#inner_fn(piece)
+							__wgl_how,
+							&__wgl_new_context,
+							|__wgl_piece: &mut #input_ty_elided| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow::error::EmptyError>> {
+								#inner_fn(__wgl_piece)
 							},
-							|piece: &mut #input_ty_elided| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> {
-								#inner_fn(piece)
+							|__wgl_piece: &mut #input_ty_elided| -> ::winnow::Result<#ret_type, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> {
+								#inner_fn(__wgl_piece)
 							},
 							#merge_fn,
 						)
 					},
-					|a, b| #merge_fn(a, b),
+					|__wgl_a, __wgl_b| #merge_fn(__wgl_a, __wgl_b),
 				)
 			}
 		", [("vis", vis), ("reader_fn", reader_fn), ("state_bound", state_bound), ("ret_type", ret_type), ("reader_with_fn", reader_with_fn), ("boundary", str_lit(boundary)), ("view", view), ("input_ty_elided", input_ty_elided), ("inner_fn", inner_fn.clone()), ("merge_fn", merge_fn.clone())])

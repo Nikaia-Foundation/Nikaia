@@ -31,6 +31,15 @@ fn emit(source: &str, build: Build) -> String {
         .to_text()
 }
 
+/// The head of the parser a rule expands to, up to its result.
+fn parser_of<'e>(emitted: &'e str, rule: &str) -> &'e str {
+    let from = emitted
+        .find(&*format!("fn parse_{rule}_inner <"))
+        .unwrap_or_else(|| panic!("no parser of `{rule}` in:\n{emitted}"));
+    let head = &emitted[from..];
+    &head[..head.find("where").expect("a parser's head ends in `where`")]
+}
+
 // --- What the emitter produced, compiled ---
 
 // The emitted `DeepSize` impl sums from `0 +` (ADR-327 D9).
@@ -126,13 +135,13 @@ fn the_emitted_rust_is_the_file_this_test_compiles() {
 }
 
 #[test]
-fn a_frame_becomes_the_backend_attribute() {
+fn a_frame_reaches_the_backend() {
     let emitted = emit(FIXTURE, Build::default());
-    // ADR-grammar-parallel-v1 D1: keyed, and the boundary keeps its escape - the backend is
-    // handed the same "\n" the source wrote.
+    // ADR-grammar-parallel-v1 D1: keyed, and the boundary keeps its escape - the
+    // expansion cuts frames at the same "\n" the source wrote.
     assert!(
-        emitted.contains(r#"#[frame(boundary = "\n")]"#),
-        "no frame attribute in:\n{emitted}"
+        emitted.contains(r#":: winnow_grammar :: rt :: frames (input , "\n" , n)"#),
+        "no frames cut in:\n{emitted}"
     );
 }
 
@@ -141,9 +150,12 @@ fn a_view_takes_the_input_lifetime_and_the_struct_with_it() {
     let emitted = emit(FIXTURE, Build::default());
     // ADR-tether-v1: `&str` is a view marker. The lifetime is the emitter's, never
     // the source's - and a struct that holds one is tied to the input too.
-    assert!(emitted.contains("rule NAME -> &'a str ="), "{emitted}");
     assert!(
-        emitted.contains("rule MEASUREMENT -> Reading<'a> ="),
+        parser_of(&emitted, "NAME").contains("Result < & 'a str ,"),
+        "{emitted}"
+    );
+    assert!(
+        parser_of(&emitted, "MEASUREMENT").contains("Result < Reading < 'a > ,"),
         "{emitted}"
     );
     assert!(emitted.contains("pub struct Reading<'a> {"), "{emitted}");
@@ -163,12 +175,12 @@ fn a_bare_par_fold_gets_the_binding_its_rule_needs() {
     // nothing for an action to add - and the emitter supplies the one the
     // backend wants rather than making the user write it.
     assert!(
-        emitted.contains(
-            "folded:par_fold(MEASUREMENT, Summary::new, |acc, m| { acc.record(m) }, Summary::merge)"
-        ),
+        emitted.contains("| acc , m | { acc . record (m) }")
+            && emitted.contains("let mut __wgl_merge = Summary :: merge ;"),
         "{emitted}"
     );
-    assert!(emitted.contains("-> { folded }"), "{emitted}");
+    assert!(emitted.contains("let folded = "), "{emitted}");
+    assert!(emitted.contains("Ok ({ folded })"), "{emitted}");
 }
 
 #[test]
@@ -313,9 +325,8 @@ fn a_rejected_parse_is_rendered_against_the_input_it_parsed() {
 }
 
 /// `# "…"` between a rule's return type and its `=`: what the rule is called
-/// when it fails where it began. The backend's own spelling, because the
-/// lowering is name for name (ADR-grammar-lowering-v1 D2) and a second spelling for the same
-/// thing would be one more thing to know.
+/// when it fails where it began, and the backend labels the rule's parser with
+/// it.
 #[test]
 fn a_rule_label_is_lowered_where_the_backend_expects_it() {
     let source = concat!(
@@ -327,7 +338,7 @@ fn a_rule_label_is_lowered_where_the_backend_expects_it() {
     );
     let emitted = emit(source, Build::default());
     assert!(
-        emitted.contains("rule atom -> i32 # \"expression\" ="),
+        emitted.contains(":: winnow_grammar :: rt :: labelled (\"expression\" ,"),
         "{emitted}"
     );
 }
@@ -337,14 +348,7 @@ fn a_rule_label_is_lowered_where_the_backend_expects_it() {
 fn a_rule_without_a_label_gains_nothing() {
     let source = "grammar G {\n    rule atom -> i32 = n:digit+ -> { 1 }\n}\n";
     let emitted = emit(source, Build::default());
-    assert!(emitted.contains("rule atom -> i32 ="), "{emitted}");
-    // The preamble's `#[allow(unused_imports)]` is not part of the grammar, and
-    // it is there in every file now - so the claim is about the rule's own line.
-    let rule = emitted
-        .lines()
-        .find(|line| line.contains("rule atom"))
-        .expect("the rule is emitted");
-    assert!(!rule.contains('#'), "{emitted}");
+    assert!(!emitted.contains(":: rt :: labelled ("), "{emitted}");
 }
 
 /// `(A, B)` as a type, `(a, b)` as a value, `t.0` to read a part - Part I 4.5.
@@ -589,11 +593,11 @@ fn the_grammar_half_of_the_1brc_example_lowers() {
     let emitted = emit(&one_brc_grammar_half(), Build::default());
 
     assert!(
-        emitted.contains(r#"#[frame(boundary = "\n")]"#),
+        emitted.contains(r#":: winnow_grammar :: rt :: frames (input , "\n" , n)"#),
         "{emitted}"
     );
     assert!(
-        emitted.contains("rule MEASUREMENT -> Reading<'a> ="),
+        parser_of(&emitted, "MEASUREMENT").contains("Result < Reading < 'a > ,"),
         "{emitted}"
     );
     // **`Summary` and not `Summary::new`**, and the difference is the slice
@@ -605,8 +609,7 @@ fn the_grammar_half_of_the_1brc_example_lowers() {
     // [Part III C.4](../../../docs/specification/30-nikaia-tooling.md)'s rule
     // and is what lets a `.nika` file name a Rust-side item at all.
     assert!(
-        emitted
-            .contains("par_fold(MEASUREMENT, Summary, |acc, m| { acc.record(m) }, Summary::merge)"),
+        emitted.contains("Summary , | acc , m | { acc . record (m) }"),
         "{emitted}"
     );
     // And the **whole** file, where the `struct` is in the unit, writes the key.
@@ -617,17 +620,19 @@ fn the_grammar_half_of_the_1brc_example_lowers() {
         .expect("1brc lowers")
         .rust;
     assert!(
-        whole.contains("par_fold(MEASUREMENT, Summary::new,"),
+        whole.contains("Summary :: new , | acc"),
         "the constructor is the key where the type is declared"
     );
     // `bytes(...)` is the cut as a slice of the input's bytes, unchecked:
     // winnow-grammar's `text` over a byte grammar, typed `&[u8]`.
-    assert!(emitted.contains("rule NAME -> &'a [u8] ="), "{emitted}");
     assert!(
-        emitted.contains("s:text(until(\";\" | frame_end))"),
+        parser_of(&emitted, "NAME").contains("Result < & 'a [u8] ,"),
         "{emitted}"
     );
-    assert!(emitted.contains("whole:dec<i32>(digit{1,2})"), "{emitted}");
+    assert!(
+        emitted.contains("let whole = :: winnow_grammar :: rt :: dec :: < _ , i32 , _ , _ >"),
+        "{emitted}"
+    );
 }
 
 // --- Type arguments to a built-in ---
@@ -647,10 +652,16 @@ grammar Ids {
 "#;
     let emitted = emit(source, Build::default());
 
-    assert!(emitted.contains("n:dec<i32>(digit{1,2})"), "{emitted}");
+    assert!(
+        emitted.contains("let n = :: winnow_grammar :: rt :: dec :: < _ , i32 , _ , _ >"),
+        "{emitted}"
+    );
     // A built-in without type arguments keeps its call; a lone sequence is
-    // written as the group it means (#1049).
-    assert!(emitted.contains("t:text((alpha1 digit*))"), "{emitted}");
+    // the group it means (#1049), taken as one text.
+    assert!(
+        emitted.contains("let t = :: winnow :: Parser :: take (("),
+        "{emitted}"
+    );
 }
 
 /// **A grammar with two `pub` rules is entered by either**

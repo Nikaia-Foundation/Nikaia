@@ -252,8 +252,8 @@ impl CheckState {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = format!("{}::new", name); }
         let direct = ledger_function(world, name).is_some();
-        let __keep_22684 = nikaia_std::tether::Keep::new();
-        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22684).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
+        let __keep_22709 = nikaia_std::tether::Keep::new();
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22709).put(format!("{}::new", name))).is_some()) { key = format!("{}::new", name); }
         key
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -318,7 +318,7 @@ pub(crate) fn check_decls_bits_as(name: &str, method: &str) -> Option<String> {
 }
 
 pub(crate) fn check_decls_bound_help(parameter: &str, kind: &str, name: &str) -> String {
-    if kind != "method" { return format!("Use the concrete type the value has instead of `{}`: a bound gives methods, never fields.", parameter); }
+    if kind == "field" { return format!("Use the concrete type the value has instead of `{}`: a bound gives methods, never fields.", parameter); }
     if name == "clone" { return format!("Write the bound `[{}: Clone]`, which gives `.clone()` on a `{}`, or use the concrete type the value has.", parameter, parameter); }
     format!("Bound `{}` by a trait that declares `{}` (`[{}: Named]` with `trait Named {{ fn {}(…) }}`), or use the concrete type the value has instead of `{}`.", parameter, name, parameter, name, parameter)
 }

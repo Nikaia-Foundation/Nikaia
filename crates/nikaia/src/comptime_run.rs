@@ -253,6 +253,8 @@ pub(crate) fn lowered_units(
         rust,
         map: host.map.into_inner(),
         published: Default::default(),
+        warned: Default::default(),
+        warnings: String::new(),
     })
 }
 

@@ -1313,6 +1313,8 @@ impl Program {
             rust: emitted.rust,
             map: crate::emit::SourceMap::from_parts(emitted.entries, emitted.checks),
             published: emitted.published,
+            warned: Default::default(),
+            warnings: emitted.warnings,
         })
     }
 }
@@ -1677,6 +1679,7 @@ impl EmitHost<'_> {
             published: BTreeMap::new(),
             refused_at: None,
             error: None,
+            warned: Default::default(),
         };
         match body {
             Ok(body) => {
@@ -1685,6 +1688,7 @@ impl EmitHost<'_> {
                 emitted.entries = entries;
                 emitted.checks = checks;
                 emitted.published = body.published;
+                emitted.warned = body.warned;
             }
             Err(error) => {
                 let said = format!("{error:#}");
@@ -1857,6 +1861,10 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
 
     fn render_refusal(&self, message: &str, at: i64, path: &str, source: &str) -> String {
         crate::diagnostics::render_refusal(message, at as usize, path, source)
+    }
+
+    fn render_warning(&self, message: &str, at: i64, path: &str, source: &str) -> String {
+        crate::diagnostics::render_warning(message, at as usize, path, source)
     }
 
     fn fail(&self, at: i64, rendered: Option<&str>) {

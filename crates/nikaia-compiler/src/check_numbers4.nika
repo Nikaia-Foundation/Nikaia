@@ -104,7 +104,7 @@ fn number_branches(expr: ref Expr) -> Vec[ref Expr]? sync {
 }
 
 /// Every integer literal in a value, by its node, for the suffix the emitter may
-/// owe it.
+/// owe it. A shift's count is its own type, not the shifted one's.
 fn literals_in(expr: ref Expr) -> Vec[(i64, Integer)] sync {
 	let mut out: Vec[(i64, Integer)] = []
 	match expr {
@@ -112,9 +112,11 @@ fn literals_in(expr: ref Expr) -> Vec[(i64, Integer)] sync {
 			id_of(expr) as i64,
 			integer(value, negative),
 		)),
-		Expr::Binary { lhs, rhs, .. } => {
+		Expr::Binary { op, lhs, rhs, .. } => {
 			out.extend(literals_in(lhs))
-			out.extend(literals_in(rhs))
+			if op != BinaryOp::Shl && op != BinaryOp::Shr {
+				out.extend(literals_in(rhs))
+			}
 		},
 		Expr::Unary { expr, .. } => out.extend(literals_in(expr)),
 		Expr::If { .. } => {

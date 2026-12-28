@@ -1,0 +1,12 @@
+error[NK2305]: `e` is changed here, but `out` may point into its data and is used later.
+   --> tests/a_field_a_call_keeps_and_then_is_handed_again_is_refused.nika:33:10
+    |
+ 32 | 				walk(e.key, out)
+    |                 --- `walk` keeps a view of `e` in `out` here
+    |                 --- `out` is used here, after the change
+ 33 | 				walk(e.key, out)
+    |          ^ `e` changes here
+    |
+    = note: `walk` keeps views of what it was given as `n` in `out`.
+    = help: Use `out` before this change, or hand `walk` a copy: `e.clone()`.
+1 change to data a view still to be used may point into

@@ -173,7 +173,7 @@ fi
 # Rust its code generation writes can differ on ARM (atomics, layout,
 # `unsafe`), and there the tests hold up nobody. Elsewhere it does not start
 # the job.
-arm_paths='^crates/nikaia-std/\|^crates/unsafe/\|Cargo\.toml$\|^Cargo\.lock$\|^rust-toolchain\.toml$'
+arm_paths='^crates/nikaia-std/\|^crates/unsafe/\|^packages/parser-generator/runtime/\|Cargo\.toml$\|^Cargo\.lock$\|^rust-toolchain\.toml$'
 if [ "$REF" = "refs/heads/stage" ]; then
     arm_paths="$arm_paths"'\|^crates/nikaia/\|^crates/nikaia-compiler/'
 fi

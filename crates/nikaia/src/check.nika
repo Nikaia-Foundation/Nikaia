@@ -443,6 +443,7 @@ fn hollow(computes: bool, harvesting: bool) -> compiler::CheckState sync {
 		inside_an_action: null,
 		emitting: null,
 		inside_a_drop: false,
+		inside_a_trait_s_impl: false,
 		inside_a_sync_function: null,
 		moved_into_a_task: [],
 		call_keepers: collections::BTreeMap(),
