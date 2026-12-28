@@ -38,11 +38,11 @@ const ABOUT = {
 /** The footpath goes in through each garden gate beside the track. */
 export const BESIDE = 0.95;
 
-export function checking({ THREE, works, entry, FLOOR, SCALE, claim, south, walk: taken = [] }) {
+export function checking({ THREE, works, entry, FLOOR, lift = () => 0, SCALE, claim, south, walk: taken = [] }) {
   // At which step of its walk the checker first comes to a node, and so to a machine.
   const first = new Map(); taken.forEach((id, k) => { if (id && !first.has(id)) first.set(id, k + 1); });
   const stepAt = (slot) => first.get(slot.id) ?? Math.min(...slot.nodes.map((id) => first.get(+id) ?? Infinity));
-  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), spot = (s, dx, dz) => { const [x, z] = s.net.at(s.x + dx, s.z + dz); return V(x, FLOOR, z); };
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), high = (x, z) => FLOOR + lift(x, z), on = (x, z) => V(x, high(x, z), z), eyes = () => eye.setY(high(eye.x, eye.z) + 0.5), spot = (s, dx, dz) => { const [x, z] = s.net.at(s.x + dx, s.z + dz); return on(x, z); };
   const stops = [], alone = works.slots.every((s) => s.net === entry);
   const front = (p) => { if (alone) p.z = entry.at(0, entry.gate[1] + 3.9)[1]; return p; };
   // All are looked at in the order in which the checker comes to them.
@@ -50,16 +50,16 @@ export function checking({ THREE, works, entry, FLOOR, SCALE, claim, south, walk
   const mine = all.flatMap(inside);
   for (const slot of mine) {
     const lit = slot.is === "crab" && slot.node.kids.find((k) => k.kind === "LitStr");
-    if (lit) stops.push({ slot, line: "A text lies here. It is written in the program.", at: front(spot(slot, -slot.w / 2 - 2.7, 1.9)), looks: spot(slot, -slot.w / 2 - 1.2, 0).setY(FLOOR + 0.3), stay: 5, lit });
+    if (lit) stops.push({ slot, line: "A text lies here. It is written in the program.", at: front(spot(slot, -slot.w / 2 - 2.7, 1.9)), looks: spot(slot, -slot.w / 2 - 1.2, 0).add(V(0, 0.3, 0)), stay: 5, lit });
     const line = LOOKS[slot.is]?.(slot);
     if (!line) continue;
     const anything = slot.contract?.known && slot.contract.lines[0][1].includes("anything");
-    stops.push({ slot, line: anything ? `${slot.contract.name} takes anything. So the text fits.` : line, at: front(spot(slot, -Math.min(1.7, slot.w / 2 + 0.5), (lit ? 2.1 : 1.75) + (slot.yard ? slot.yard.lists.length * slot.yard.step : 0))), looks: spot(slot, 0, 0).setY(FLOOR + 0.6), stay: 6, happy: anything });
+    stops.push({ slot, line: anything ? `${slot.contract.name} takes anything. So the text fits.` : line, at: front(spot(slot, -Math.min(1.7, slot.w / 2 + 0.5), (lit ? 2.1 : 1.75) + (slot.yard ? slot.yard.lists.length * slot.yard.step : 0))), looks: spot(slot, 0, 0).add(V(0, 0.6, 0)), stay: 6, happy: anything });
   }
   // Along the footpath: out through one garden gate, down the path, in through the next.
-  const door = (net) => V(net.at(-1.6, 0)[0], FLOOR, net.at(0, net.gate[1] + BESIDE)[1]), out = (net) => door(net).setX(net.ox - 3.1);
-  const road = (a, b) => { const p = out(a), q = out(b), way = [door(a), p]; if (Math.abs(p.x - q.x) > 1) way.push(p.clone().setZ(south), q.clone().setZ(south)); return [...way, q, door(b)]; };
-  const start = () => alone ? front(V(entry.at(-3.2, 0)[0], FLOOR, 0)) : out(all[0]).add(V(0, 0, -1.8));
+  const door = (net) => on(net.at(-1.6, 0)[0], net.at(0, net.gate[1] + BESIDE)[1]), out = (net) => on(net.ox - 3.1, door(net).z);
+  const road = (a, b) => { const p = out(a), q = out(b), way = [door(a), p]; if (Math.abs(p.x - q.x) > 1) way.push(on(p.x, south), on(q.x, south)); return [...way, q, door(b)]; };
+  const start = () => alone ? front(V(entry.at(-3.2, 0)[0], FLOOR, 0)) : on(out(all[0]).x, out(all[0]).z - 1.8);
   const net_ = (k) => stops[k]?.slot.net, leads = (k) => alone ? [stops[k].at] : k < 0 ? [] : [...(net_(k) !== net_((k || stops.length) - 1) ? road(net_((k || stops.length) - 1), net_(k)) : []), stops[k].at];
   const nik = { p: start(), looks: null }, eye = V(), d = V(), WALKS = alone ? "I look at the program before it runs." : "I walk along the track. No program runs, so it is empty.";
   let i = 0, t = 0, walk = true, way = [], line = WALKS;
@@ -71,22 +71,22 @@ export function checking({ THREE, works, entry, FLOOR, SCALE, claim, south, walk
     get slot() { return walk ? null : stops[i]?.slot; }, get t() { return t; }, get stop() { return walk ? null : stops[i]; }, get done() { return i; },
     /** What he has looked at in one function; nothing means: all of it. */
     seen(net) { if (self.round || !stops.length) return null; const now = all.indexOf(net_(i)), k = all.indexOf(net); return k < now || (net !== net_(i) && !stops.some((s) => s.slot.net === net)) ? null : looked; },
-    begin() { i = 0; self.halt = false; self.gate = entry; looked.clear(); way = alone ? [stops[0]?.at] : [out(net_(0) ?? entry), door(net_(0) ?? entry), stops[0]?.at]; nik.air = 0; t = 0; walk = true; self.round = 0; line = WALKS; nik.p.copy(start()); nik.looks = null; eye.copy(nik.p).setY(FLOOR + 0.5); eye.x += 1; },
+    begin() { i = 0; self.halt = false; self.gate = entry; looked.clear(); way = alone ? [stops[0]?.at] : [out(net_(0) ?? entry), door(net_(0) ?? entry), stops[0]?.at]; nik.air = 0; t = 0; walk = true; self.round = 0; line = WALKS; nik.p.copy(start()); nik.looks = null; eye.copy(nik.p); eye.x += 1; eyes(); },
     /** He stands at one machine, and `halt` keeps him there. */
-    stand(k, halt = false) { self.halt = halt; i = Math.min(k, stops.length - 1); t = 1; walk = false; for (let j = 0; j <= i; j++) for (const id of stops[j].slot.nodes) looked.add(id); nik.p.copy(stops[i].at); nik.looks = stops[i].looks; line = stops[i].line; eye.copy(stops[i].looks).setY(FLOOR + 0.5); },
+    stand(k, halt = false) { self.halt = halt; i = Math.min(k, stops.length - 1); t = 1; walk = false; for (let j = 0; j <= i; j++) for (const id of stops[j].slot.nodes) looked.add(id); nik.p.copy(stops[i].at); nik.looks = stops[i].looks; line = stops[i].line; eye.copy(stops[i].looks); eyes(); },
     step(dt, still) {
       // What must hold, with the list and the places that are really handed over.
-      if (still && claim) { const { net, yard, slot } = claim, [x, z] = net.at((yard.x + claim.size * 0.62 + slot.x) / 2 - 0.2, yard.z + 0.75), [X, Z] = net.at(yard.x + claim.size * 0.62, yard.z); line = claim.k > 0.98 ? claim.good : claim.line; nik.p.set(x, FLOOR, z); nik.looks = d.set(X, FLOOR + 0.5, Z); nik.startled = !claim.holds && claim.k < 0.5; return; }
+      if (still && claim) { const { net, yard, slot } = claim, [x, z] = net.at((yard.x + claim.size * 0.62 + slot.x) / 2 - 0.2, yard.z + 0.75), [X, Z] = net.at(yard.x + claim.size * 0.62, yard.z); line = claim.k > 0.98 ? claim.good : claim.line; nik.p.set(x, high(x, z), z); nik.looks = d.set(X, high(X, Z) + 0.5, Z); nik.startled = !claim.holds && claim.k < 0.5; return; }
       nik.startled = false;
       if (!stops.length) return;
-      if (still) { line = `This is the gate of ${self.gate.name}. What comes in must have the shapes behind it.`; const at = self.gate, [x, z] = at.at(-1.2, at.gate[1] + 1.8); nik.p.set(x, FLOOR, z); const [X, Z] = at.at(0, at.gate[1]); nik.looks = d.set(X, FLOOR + 0.6, Z); return; }
+      if (still) { line = `This is the gate of ${self.gate.name}. What comes in must have the shapes behind it.`; const at = self.gate, [x, z] = at.at(-1.2, at.gate[1] + 1.8); nik.p.set(x, high(x, z), z); const [X, Z] = at.at(0, at.gate[1]); nik.looks = d.set(X, high(X, Z) + 0.6, Z); return; }
       const s = stops[i];
       if (walk) {
         d.subVectors(way[0], nik.p); const far = d.length(), last = way.length < 2, pace = (last ? Math.min(1.9, 0.5 + far * 2) : 2.6) * dt;
         if (!last && far <= pace) { nik.p.copy(way.shift()); nik.looks = null; }
-        else if (far < 0.05) { walk = false; for (const id of s.slot.nodes) looked.add(id); t = 0; nik.looks = s.looks; line = s.line; } else { nik.p.addScaledVector(d, Math.min(1, pace / far)); nik.looks = null; }
-        eye.copy(nik.p).lerp(s.looks, way.length > 1 ? 0 : 0.65 * Math.max(0, 1 - nik.p.distanceTo(s.at) / 6)).setY(FLOOR + 0.5);
-      } else { eye.copy(s.looks).setY(FLOOR + 0.5); if ((t += dt) > s.stay && !self.halt) { t = 0; walk = true; if (++i >= stops.length) { self.round++; i = 0; } way = leads(i); } }
+        else if (far < 0.05) { walk = false; for (const id of s.slot.nodes) looked.add(id); t = 0; nik.looks = s.looks; line = s.line; } else { nik.p.addScaledVector(d, Math.min(1, pace / far)); nik.p.y = high(nik.p.x, nik.p.z); nik.looks = null; }
+        eye.copy(nik.p).lerp(s.looks, way.length > 1 ? 0 : 0.65 * Math.max(0, 1 - nik.p.distanceTo(s.at) / 6)); eyes();
+      } else { eye.copy(s.looks); eyes(); if ((t += dt) > s.stay && !self.halt) { t = 0; walk = true; if (++i >= stops.length) { self.round++; i = 0; } way = leads(i); } }
     },
     about(slot) {
       const of = slot.contract, code = slot.node;

@@ -27,7 +27,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), group = new THREE.Group(), T = tree.functions;
   const { live, moving, movers, lamp } = works, M4 = THREE.Matrix4;
   const way = Object.fromEntries(Object.keys(nets).map((k) => [k, ways(nets[k])]));
-  const spot = (net, x, y, z) => { const [X, Z] = net.at(x, z); return V(X, LEVEL + y * S, Z); };
+  const spot = (net, x, y, z) => { const [X, Z] = net.at(x, z); return V(X, LEVEL + net.y(z) + y * S, Z); };
   const by = (s, x, y, z) => spot(s.net, s.x + x, y, s.z + z);
 
   // ---- drawing: every frame anew into three meshes
@@ -64,7 +64,9 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   // ---- what rides: caterpillars and wagons, each at a place `s` of a line
   let frames = [], left = [], one = null, shut = new Set();
   const ride = V(), head = V(), hide = (it, s) => clamp((s - (it.from ?? -1e9)) / 0.25) * clamp(((it.till ?? 1e9) - s) / 0.25);
-  const turnAt = (line, s) => { line.at(s - 0.05, t2); line.at(s + 0.05, t3); return Math.atan2(-(t3.z - t2.z), t3.x - t2.x); };
+  // Which way it goes at a place of a line, and how steep it is there.
+  let lean = 0;
+  const turnAt = (line, s) => { line.at(s - 0.05, t2); line.at(s + 0.05, t3); lean = Math.atan2(t3.y - t2.y, Math.hypot(t3.x - t2.x, t3.z - t2.z)); return Math.atan2(-(t3.z - t2.z), t3.x - t2.x); };
   // A list that overtakes the small train climbs over it: nothing goes through anything.
   let train_ = [];
   const climb = (p) => { let most = 0; for (const q of train_) most = Math.max(most, clamp((0.75 - Math.abs(p.x - q.x)) / 0.45) * clamp((0.5 - Math.abs(p.z - q.z)) / 0.25)); return most * most * (3 - 2 * most) * 0.62; };
@@ -104,19 +106,19 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
       const at = id == null ? F.tail.find((q) => q.name === name && !q.empty)?.value ?? F.rolls?.get(w.name + name)?.aim : F.round?.get(id); const own = lane++;
       if (at == null || (id == null && !F.tail.some((q) => q.name === name)) || at < 0 || at > w.items.length) { F.rolls?.delete(w.name + name); continue; }
       const rolls = (F.rolls ||= new Map()), r = rolls.get(w.name + name) || { pos: Number(at) }; rolls.set(w.name + name, r); r.aim = Number(at); r.pos += clamp(r.aim - r.pos, -2.2 * dt, 2.2 * dt);
-      const a = tag(w, 0), z = a.z - SIDE / 2 - 0.09 - own * 0.15, y = LEVEL + 0.05, R = ROLL * S, n = Math.max(1, w.items.length);
+      const a = tag(w, 0), z = a.z - SIDE / 2 - 0.09 - own * 0.15, y = a.y - SIDE * 0.62, R = ROLL * S, n = Math.max(1, w.items.length);
       boxes.put(t3.set(a.x + (n - 1) * P / 2, y, z), n * P, 0.06, 0.09, "#59636b"); for (let j = 0; j <= n; j++) boxes.put(t3.set(a.x + (j - 0.5) * P, y + 0.045, z), 0.04, 0.05, 0.09, "#59636b");
       spinAt.makeRotationZ(-r.pos * Math.PI * 2 / 5).premultiply(spinIn.makeScale(S, S, S)).setPosition(a.x + r.pos * P, y + 0.03 + R, z); if (spun < 16) works.rollers.setMatrixAt(spun++, spinAt);
       label(t1.set(a.x + r.pos * P, y + 2 * R + 0.13, z), 0.36, name, "name");
     }
   }
   /** The locomotive pushes the car with the values at hand and pulls the wagons. */
-  function engine(F) { const s = F.s - PUSH, k = hide(F, s); if (s < 0 || k <= 0) return; F.trail.at(s, ride); works.cars.put("loco", ride, turnAt(F.trail, s), s, k); }
+  function engine(F) { const s = F.s - PUSH, k = hide(F, s); if (s < 0 || k <= 0) return; F.trail.at(s, ride); works.cars.put("loco", ride, turnAt(F.trail, s), s, k, lean); }
   /** Where a small cart stands: on the line, or beside it as long as it is on its way to its place in the train. */
   const stands = (w, out) => { const a = (w.aside || 0) * 0.42, turn = a ? turnAt(w.line, w.s) : 0; w.line.at(w.s, out); out.x += Math.sin(turn) * a; out.z += Math.cos(turn) * a; return out; };
   function drawWagon(w) {
     const k = hide(w, w.s); if (k <= 0) return; stands(w, ride);
-    const turn = turnAt(w.line, w.s); works.cars.put("wagon", ride, turn, w.s, k); head.set(ride.x, ride.y + FLOOR + SIDE * 0.5 + (w.lift || 0), ride.z);
+    const turn = turnAt(w.line, w.s); works.cars.put("wagon", ride, turn, w.s, k, lean); head.set(ride.x, ride.y + FLOOR + SIDE * 0.5 + (w.lift || 0), ride.z);
     if (!w.empty && w.value !== null) plate(head, w.value, 0.92 * k * (1 + (w.lift || 0) * 0.6), w.c); label(t1.set(ride.x, ride.y + 0.15, ride.z + 0.03 + reach(0.4, 0.34, turn)), 0.42, w.name, "name");
   }
 
@@ -213,9 +215,9 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   const LESS = { "<": "less than", "<=": "at most", ">": "more than", ">=": "at least" };
   // A crane hangs in the frame of its machine; `up` is how far the hook is above the middle of what it holds.
   const lifts = works.cranes, { between } = lifts;
-  const hook = (s, p, up = 0.14) => { const o = by(s, 0, 0, 0); return { x: (p.x - o.x) / S, y: (p.y + up - LEVEL) / S, z: (p.z - o.z) / S }; };
+  const hook = (s, p, up = 0.14) => { const o = by(s, 0, 0, 0); return { x: (p.x - o.x) / S, y: (p.y + up - o.y) / S, z: (p.z - o.z) / S }; };
   const crane = (s, p, open) => { lifts.set(s, p.x, p.y, p.z, open); };
-  const poseOf = (s) => ({ ...lifts.pose(s) }), loadOf = (s, p) => { const o = by(s, 0, 0, 0); return V(o.x + p.x * S, LEVEL + p.y * S - 0.14, o.z + p.z * S); };
+  const poseOf = (s) => ({ ...lifts.pose(s) }), loadOf = (s, p) => { const o = by(s, 0, 0, 0); return V(o.x + p.x * S, o.y + p.y * S - 0.14, o.z + p.z * S); };
   const ACT = {
     /** Nothing is counted here: the list carries its count, and the machine takes it over. */
     *gauge(F, s, n, e) {
@@ -464,8 +466,8 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
     const put = [];
     for (const [name, i] of points) {
       const p = tag(w, i), off = bad === name, wide = bad === undefined ? 0.4 : 0.44; let row = 0; while (put.some(([x, r]) => r === row && Math.abs(x - p.x) < wide + 0.02)) row++;
-      put.push([p.x, row]); const z = p.z + front + row * 0.24; boxes.put(t3.set(p.x, LEVEL + 0.06, (p.z + SIDE / 2 + z) / 2), 0.03, 0.03, z - p.z - SIDE / 2, off ? NO : "#1d5a63");
-      label(t1.set(p.x, LEVEL + 0.15, z), wide, name, off ? "no" : "yes");
+      put.push([p.x, row]); const z = p.z + front + row * 0.24; boxes.put(t3.set(p.x, p.y - SIDE * 0.62 + 0.01, (p.z + SIDE / 2 + z) / 2), 0.03, 0.03, z - p.z - SIDE / 2, off ? NO : "#1d5a63");
+      label(t1.set(p.x, p.y - SIDE * 0.62 + 0.1, z), wide, name, off ? "no" : "yes");
     }
   }
   // ---- the first thing that must hold: does it, with what this program really hands over?
@@ -670,7 +672,7 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   function draw() {
     gates(false); standing(); begin(); drawScreen(); lying();
     const L = now_(); for (const F of frames) {
-      if (F.till == null || F.s < F.till) { F.trail.at(F.s, ride); const p = ride.clone(), a = turnAt(F.trail, F.s); works.cars.put("flat", p, a, F.s, hide(F, F.s)); engine(F); let i = 0; const n = F.deck.size; for (const [id, v] of F.deck) { if (!(act && F === L && ACTIVE.has(id))) plate(deckAt(F, i, n), v, 1, F.tone.get(id)); i++; } }
+      if (F.till == null || F.s < F.till) { F.trail.at(F.s, ride); const p = ride.clone(), a = turnAt(F.trail, F.s); works.cars.put("flat", p, a, F.s, hide(F, F.s), lean); engine(F); let i = 0; const n = F.deck.size; for (const [id, v] of F.deck) { if (!(act && F === L && ACTIVE.has(id))) plate(deckAt(F, i, n), v, 1, F.tone.get(id)); i++; } }
       for (const it of F.tail) it.items ? drawWorm(it) : drawWagon(it); for (const w of F.worms) { drawWorm(w, F); if (w.row && w.goal == null) { const at = pointers(F.net, w.name).map((k) => [k, F.tail.find((q) => q.name === k)?.value]).filter(([, i]) => i != null && i >= -1 && i <= w.items.length); flags(w, at); drawGears(F, w, lately); } } for (const w of F.lits.values()) drawWorm(w);
     }
     for (const w of left) w.items ? drawWorm(w) : drawWagon(w);
@@ -684,9 +686,9 @@ export function play({ THREE, make, works, nets, tree, given, bows, high }) {
   claim = claimed();
   let alarm = 0;
   /** From far away the shut door shows by its big red ball. */
-  function alarmed() { if (!claim || claim.holds || claim.k > 0) return; const p = by(claim.slot, 0, 3.6, -0.7), r = (0.75 + 0.2 * Math.sin(performance.now() / 260)) * alarm; balls.put(p, r, r, r, "#ff2a12"); rod(V(p.x, LEVEL + 1.0, p.z), p, 0.07 * alarm, "#2b3036"); }
+  function alarmed() { if (!claim || claim.holds || claim.k > 0) return; const p = by(claim.slot, 0, 3.6, -0.7), r = (0.75 + 0.2 * Math.sin(performance.now() / 260)) * alarm; balls.put(p, r, r, r, "#ff2a12"); rod(V(p.x, p.y - 2.6 * S, p.z), p, 0.07 * alarm, "#2b3036"); }
   /** Where the flag of the pointer lies that is wrong: the place to push it. */
-  function wrongAt(p) { const i = claim.points.find(([n]) => n === claim.bad)[1], q = tag(claim.worm, i - claim.step * claim.k); return p.set(q.x, LEVEL + 0.15, q.z + 0.68); }
+  function wrongAt(p) { const i = claim.points.find(([n]) => n === claim.bad)[1], q = tag(claim.worm, i - claim.step * claim.k); return p.set(q.x, q.y - SIDE * 0.62 + 0.1, q.z + 0.68); }
   function shot(f) {
     const F = now_(); if (!F) { f.copy(door); return { dist: 9, yaw: 0.12, pitch: 0.62 }; }
     F.trail.at(F.s, f); const p = one_?.(); if (p) f.lerp(p, 0.5); f.y += 0.35; f.x -= 0.2; f.z += 0.2;
