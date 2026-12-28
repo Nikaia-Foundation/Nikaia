@@ -1,0 +1,2 @@
+lowered.rs: pub use super::{ours, file};
+lowered/dep/lowered.rs: pub use super::{theirs};

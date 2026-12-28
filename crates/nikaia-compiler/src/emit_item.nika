@@ -489,7 +489,7 @@ impl EmitState {
 		let test_gate = if only_in_tests { "#[cfg(test)]\n" } else { "" }
 		match written.node {
 			Item::Grammar(def) => {
-				self.emit_grammar(world, walk, out, host, def)
+				self.emit_grammar(world, walk, out, host, def, at as i64)
 			},
 			Item::Enum { name, variants, is_public, is_extern } => {
 				out.push(test_gate)

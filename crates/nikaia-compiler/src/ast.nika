@@ -1761,6 +1761,10 @@ pub enum Repeat {
 pub struct FoldSpec {
 	pub parallel: bool,
 	pub rule: winnow_grammar::Symbol,
+	/// The types the rule is given, `fold(Item[T], ..)` (Part II 10.7,
+	/// ADR-grammar-typed-read-v2 D1); empty once its copy is made
+	/// (`grammar_types.nika`).
+	pub generics: Vec[Type],
 	/// The values the rule is called with, `fold(Item(2), ..)` (Part II
 	/// 10.7, #3282); empty for a bare name.
 	pub args: Vec[Expr],

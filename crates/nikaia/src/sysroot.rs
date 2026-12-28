@@ -1620,7 +1620,12 @@ fn lower_package_in_book(
         })
         .collect();
     let views: Vec<_> = parsed.iter().map(|unit| unit.view()).collect();
-    let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(&names, &texts, &views);
+    let files = nikaia_compiler::sysroot_package::sysroot_package_assemble(
+        &names,
+        &texts,
+        &views,
+        manifest.within_std,
+    );
     let files = nikaia_compiler::sysroot_package::sysroot_package_with_dependencies(
         &files, &theirs, &elsewhere,
     )

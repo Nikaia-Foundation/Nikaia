@@ -1627,17 +1627,18 @@ grammar ParserGrammar {
 	rule g_choice_tail -> Spanned[Pattern] = "|" p:g_seq -> { p }
 
 	// Committed at the parenthesis, so a wrong argument count is said at the
-	// call. The rule is a name or a call with its values (#3282).
+	// call. The rule is a name or a call with its types and values (#3282, #5940).
 	rule g_fold -> Spanned[Pattern] =
 		range:span(KW_PAR_FOLD "(" => spec:par_fold_args) -> { Spanned(spec, pg_span(range)) }
 		| range:span(KW_FOLD "(" => spec:fold_args) -> { Spanned(spec, pg_span(range)) }
 
 	rule par_fold_args -> Pattern =
-		r:NAME values:called? "," init:expr "," step:expr "," merge:expr config:config_args? ")" -> {
+		r:NAME generics:generic_type_args? values:called? "," init:expr "," step:expr "," merge:expr config:config_args? ")" -> {
 			let (args, options) = values ?? ([], [])
 			Pattern::Fold(FoldSpec {
 				parallel: true,
 				rule: r,
+				generics: generics ?? [],
 				args: args,
 				options: options,
 				init: init,
@@ -1651,11 +1652,12 @@ grammar ParserGrammar {
 		}
 
 	rule fold_args -> Pattern =
-		r:NAME values:called? "," init:expr "," step:expr ")" -> {
+		r:NAME generics:generic_type_args? values:called? "," init:expr "," step:expr ")" -> {
 			let (args, options) = values ?? ([], [])
 			Pattern::Fold(FoldSpec {
 				parallel: false,
 				rule: r,
+				generics: generics ?? [],
 				args: args,
 				options: options,
 				init: init,

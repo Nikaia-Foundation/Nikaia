@@ -1562,7 +1562,7 @@ impl EmitState {
                 let called = self.emit_expr_read_name(world, name, func);
                 let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&key), || -1);
                 if how >= 0 {
-                    self.emit_expr_narrowed(out, &EmitOut { buf: called, entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1 }, how, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: called, entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1, warned: vec![] }, how, false);
                     out.push("(");
                 } else { out.push(&format!("{}(", called)); }
                 self.emit_code_args(world, walk, out, host, args, depth, flow, scope)?;

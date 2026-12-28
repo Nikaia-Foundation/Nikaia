@@ -122,13 +122,13 @@ impl Codegen {
 			#[doc = r\" and its recoveries are there when the call returns.\"]
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
 			#vis fn #reader_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
-				reader: impl ::std::io::Read,
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				reading: ::winnow_grammar::rt::Reading,
+				__wgl_reader: impl ::std::io::Read,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_reading: ::winnow_grammar::rt::Reading,
 				#params
 			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
 				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach #plain_buf>::new(
-					reader, context, reading, #k,
+					__wgl_reader, __wgl_context, __wgl_reading, #k,
 				);
 				let __value = #body;
 				__stream.finish(#finish)?;
@@ -193,16 +193,16 @@ impl Codegen {
 				#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
 				#vis async fn #each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
 					mut source: impl ::winnow_grammar::rt::AsyncRefill,
-					context: &mut ::winnow_grammar::ParseContext<__WgS>,
-					reading: ::winnow_grammar::rt::Reading,
+					__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+					__wgl_reading: ::winnow_grammar::rt::Reading,
 					#params
-					mut each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
+					mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
 				) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
 					let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
 					let __again = false;
 					let mut __wg_spare = #spare_async;
 					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, ::winnow_grammar::rt::stream::Deferred, __WgS, #reach #buf_ty>::new(
-						::core::default::Default::default(), context, reading, #k,
+						::core::default::Default::default(), __wgl_context, __wgl_reading, #k,
 					);
 					__stream.context().emitting = true;
 					let __value = #body;
@@ -217,12 +217,12 @@ impl Codegen {
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
 			#vis async fn #async_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
 				mut source: impl ::winnow_grammar::rt::AsyncRefill,
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				reading: ::winnow_grammar::rt::Reading,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_reading: ::winnow_grammar::rt::Reading,
 				#params
 			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
 				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, ::winnow_grammar::rt::stream::Deferred, __WgS, #reach #plain_buf>::new(
-					::core::default::Default::default(), context, reading, #k,
+					::core::default::Default::default(), __wgl_context, __wgl_reading, #k,
 				);
 				let __value = #body;
 				#end?;
@@ -272,22 +272,22 @@ impl Codegen {
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
 			fn #whole_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
 				input: &[u8],
-				checked: bool,
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_checked: bool,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
 				#params
 			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				let mut __run = |context: &mut ::winnow_grammar::ParseContext<__WgS>, #params|
+				let mut __run = |__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>, #params|
 					-> ::core::result::Result<#ret, ::winnow_grammar::ParseError>
 				{
 					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, true #plain_whole>::whole(
-						input, checked, context, #k,
+						input, __wgl_checked, __wgl_context, #k,
 					);
 					let __value = #slice_body;
 					__stream.finish(#slice_finish)?;
 					::core::result::Result::Ok(__value)
 				};
-				::winnow_grammar::rt::stream::slice_passes(context, |context, _| {
-					__run(context, #cloned)
+				::winnow_grammar::rt::stream::slice_passes(__wgl_context, |__wgl_context, _| {
+					__run(__wgl_context, #cloned)
 				})
 			}
 
@@ -295,10 +295,10 @@ impl Codegen {
 			#[allow(dead_code, non_snake_case, clippy::let_unit_value)]
 			#vis fn #slice_fn<__WgS: ::std::fmt::Debug + Clone #state_bound>(
 				input: &[u8],
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
 				#params
 			) -> ::core::result::Result<#ret, ::winnow_grammar::ParseError> {
-				#whole_fn(input, false, context, #names)
+				#whole_fn(input, false, __wgl_context, #names)
 			}
 
 			#str_entry
@@ -331,17 +331,17 @@ impl Codegen {
 			generics = q(", __WgB", [])
 		}
 		let doc = f" [`{slice_fn}`] over a `&str`: the same parse, without checking the input as\n UTF-8 again."
-		let each_arg: Vec[Tok] = if each.len() == 0 { [] } else { q("each", []) }
+		let each_arg: Vec[Tok] = if each.len() == 0 { [] } else { q("__wgl_each", []) }
 		return q("
 			#[doc = #doc]
 			#[allow(dead_code, non_snake_case, clippy::let_unit_value)]
 			#vis fn #str_fn<__WgS: ::std::fmt::Debug + Clone #state_bound #generics>(
 				input: &str,
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
 				#params
 				#each
 			) -> #ret {
-				#whole_fn(input.as_bytes(), true, context, #names #each_arg)
+				#whole_fn(input.as_bytes(), true, __wgl_context, #names #each_arg)
 			}
 		", [("doc", str_lit(doc)), ("vis", vis), ("str_fn", str_fn), ("state_bound", state_bound), ("generics", generics), ("params", each_followed(params, ",")), ("each", joined(each, "")), ("ret", ret.clone()), ("whole_fn", whole_fn.clone()), ("names", each_followed(names, ",")), ("each_arg", each_arg)])
 	}
@@ -398,7 +398,7 @@ impl Codegen {
 			params,
 			names,
 			[q(
-				"mut each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,",
+				"mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,",
 				[("item", item.clone())],
 			)],
 		)
@@ -421,17 +421,17 @@ impl Codegen {
 			#[doc = r\" does (ADR 27 §3).\"]
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
 			#vis fn #each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
-				reader: impl ::std::io::Read,
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				reading: ::winnow_grammar::rt::Reading,
+				__wgl_reader: impl ::std::io::Read,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_reading: ::winnow_grammar::rt::Reading,
 				#params_t
-				mut each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
+				mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
 			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
 				let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
 				let __again = false;
 				let mut __wg_spare = #spare;
 				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach #buf_ty>::new(
-					reader, context, reading, #k,
+					__wgl_reader, __wgl_context, __wgl_reading, #k,
 				);
 				__stream.context().emitting = true;
 				let __value = #body;
@@ -442,26 +442,26 @@ impl Codegen {
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
 			fn #whole_each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
 				input: &[u8],
-				checked: bool,
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_checked: bool,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
 				#params_t
-				mut each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
+				mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
 			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
-				let mut __run = |context: &mut ::winnow_grammar::ParseContext<__WgS>, __again: bool, #params_j|
+				let mut __run = |__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>, __again: bool, #params_j|
 					-> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError>
 				{
 					let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
 					let mut __wg_spare = #spare_slice;
 					let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, true #whole_ty>::whole(
-						input, checked, context, #k,
+						input, __wgl_checked, __wgl_context, #k,
 					);
 					__stream.context().emitting = true;
 					let __value = #slice_body;
 					__stream.finish(#slice_finish)?;
 					::core::result::Result::Ok(::core::ops::ControlFlow::Continue(__value))
 				};
-				::winnow_grammar::rt::stream::slice_passes(context, |context, __again| {
-					__run(context, __again, #cloned)
+				::winnow_grammar::rt::stream::slice_passes(__wgl_context, |__wgl_context, __again| {
+					__run(__wgl_context, __again, #cloned)
 				})
 			}
 
@@ -471,11 +471,11 @@ impl Codegen {
 			#[allow(dead_code, non_snake_case, clippy::let_unit_value)]
 			#vis fn #slice_each_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
 				input: &[u8],
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
 				#params_t
-				mut each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
+				mut __wgl_each: impl for<'a> FnMut(&#item) -> ::core::ops::ControlFlow<__WgB>,
 			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
-				#whole_each_fn(input, false, context, #names_t each)
+				#whole_each_fn(input, false, __wgl_context, #names_t __wgl_each)
 			}
 
 			#str_each
@@ -586,16 +586,16 @@ impl Codegen {
 			#[doc = #held_doc]
 			#[allow(dead_code, non_snake_case, unused_mut, unused_variables, clippy::let_unit_value)]
 			#vis fn #held_fn<__WgS: ::std::fmt::Debug + Clone #state_bound, __WgB>(
-				reader: impl ::std::io::Read,
-				context: &mut ::winnow_grammar::ParseContext<__WgS>,
-				reading: ::winnow_grammar::rt::Reading,
+				__wgl_reader: impl ::std::io::Read,
+				__wgl_context: &mut ::winnow_grammar::ParseContext<__WgS>,
+				__wgl_reading: ::winnow_grammar::rt::Reading,
 				#params
-				mut each: impl for<'a> FnMut(&#item, ::winnow_grammar::rt::Hold<'a, #family>) -> ::core::ops::ControlFlow<__WgB>,
+				mut __wgl_each: impl for<'a> FnMut(&#item, ::winnow_grammar::rt::Hold<'a, #family>) -> ::core::ops::ControlFlow<__WgB>,
 			) -> ::core::result::Result<::core::ops::ControlFlow<__WgB, #ret>, ::winnow_grammar::ParseError> {
 				let mut __broken: ::core::option::Option<__WgB> = ::core::option::Option::None;
 				let mut __wg_spare = #spare_held;
 				let mut __stream = ::winnow_grammar::rt::stream::Stream::<#kind, _, __WgS, #reach, false, ::winnow_grammar::rt::Pool #places>::new(
-					reader, context, reading, #k,
+					__wgl_reader, __wgl_context, __wgl_reading, #k,
 				);
 				__stream.context().emitting = true;
 				let __value = #body;
@@ -674,9 +674,9 @@ impl Codegen {
 		// `_each`: the action emits into a sink of its own, typed by the
 		// items, handed to `each` once it returned (ADR 28).
 		let see_owned = if self.held_body {
-			q("each(&__e, ::winnow_grammar::rt::Hold::owned())", [])
+			q("__wgl_each(&__e, ::winnow_grammar::rt::Hold::owned())", [])
 		} else {
-			q("::winnow_grammar::rt::stream::see(__again, &mut each, &__e)", [])
+			q("::winnow_grammar::rt::stream::see(__again, &mut __wgl_each, &__e)", [])
 		}
 		let mut bind_state: Vec[Tok] = []
 		let mut deliver: Vec[Tok] = []
@@ -716,9 +716,9 @@ impl Codegen {
 				let __r: ::winnow::Result<#ret, ::winnow::error::ErrMode<::winnow_grammar::ParseError>> =
 					(|| ::core::result::Result::Ok(#action))();
 				let __level = match __r {
-					::core::result::Result::Ok(v) => v,
-					::core::result::Result::Err(e) => {
-						return ::core::result::Result::Err(::winnow_grammar::rt::stream::action_error(e))
+					::core::result::Result::Ok(__wgl_v) => __wgl_v,
+					::core::result::Result::Err(__wgl_e) => {
+						return ::core::result::Result::Err(::winnow_grammar::rt::stream::action_error(__wgl_e))
 					}
 				};
 				#deliver
@@ -1005,7 +1005,7 @@ impl Codegen {
 		}
 		let item_parser = self.edge(
 			q(
-				"(|i: &mut #input_ty| #item_inner(i, #args))",
+				"(|__wgl_i: &mut #input_ty| #item_inner(__wgl_i, #args))",
 				[
 					("input_ty", input_ty.clone()),
 					("item_inner", item_inner),
@@ -1866,9 +1866,9 @@ fn shelf_arg(shelving: bool) -> Vec[Tok] {
 // pass has shown it (`rt::stream::see`).
 fn see_call(held: bool, v: Vec[Tok]) -> Vec[Tok] {
 	if held {
-		return q("each(&#v, ::winnow_grammar::rt::Hold::new(__wg_shelf))", [("v", v)])
+		return q("__wgl_each(&#v, ::winnow_grammar::rt::Hold::new(__wg_shelf))", [("v", v)])
 	}
-	return q("::winnow_grammar::rt::stream::see(__again, &mut each, &#v)", [("v", v)])
+	return q("::winnow_grammar::rt::stream::see(__again, &mut __wgl_each, &#v)", [("v", v)])
 }
 
 // The type of the items with every lifetime named `'a`, an elided one too:

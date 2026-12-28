@@ -1,0 +1,7 @@
+error: Indirect left recursion detected (unsupported): a -> b -> a.
+   --> tests/grammar_with_left_recursion_through_a_rule_is_refused_on_that_rule.nika:10:2
+    |
+ 10 | 	rule a -> i64 = d:b "x" -> { d }
+    |  ^
+    |
+
