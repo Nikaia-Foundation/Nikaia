@@ -1,0 +1,2 @@
+Fact: Core | A name filter on the Rust `it` tests can also match `nikaia_test::the_compiler_test_package_passes_at_both_settings`, which runs the whole compiler test package, so list the matches before running it (seen 2026-12-28, 1e1ff27c).
+Fact: Core | Keep the full output of a long test run in a scratch file, because the outer Rust test's failure alone does not tell you which inner `.nika` programs failed (seen 2026-12-28, 1e1ff27c).
