@@ -1402,6 +1402,12 @@ pub struct CheckFacts {
 	/// no result.
 	pub valueless_lambdas: collections::BTreeSet[i64],
 	pub run_code_fails: collections::BTreeSet[i64],
+	/// **A call of code whose type says `throws`, where no failure can leave**
+	/// (ADR-351 D3, #5712), by its callee's node, a field's by its receiver's:
+	/// no function around it says `throws` and no `catch` guards it. Where the
+	/// set of the code holds an error, `NK2605` refuses the call; so here it
+	/// cannot fail, and the emitter opens the `Result` its type hands back.
+	pub sure_code_calls: collections::BTreeSet[i64],
 	/// **A call by name of code run in place that may pause**, by its callee's
 	/// node: a parameter of code whose type does not say `sync` (ADR-277 D11),
 	/// a lambda an untyped `let` bound, run as an `async` closure
@@ -2562,6 +2568,7 @@ impl CheckFacts {
 			budgeted_lambdas: collections::BTreeSet(),
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
+			sure_code_calls: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),
 			run_typed_lets: collections::BTreeSet(),
 			run_let_types: collections::BTreeMap(),

@@ -2725,6 +2725,9 @@ impl EmitState {
 				out.push(emit_async_settle(walk))
 				self.emit_call_leaves(walk, out, host, scope, opened, 1)
 			}
+		if !self.a_copys_function_is_sure(world, walk, func) {
+			self.emit_call_sure_code(out, node_key(func), opened)
+		}
 		out.push(result_close)
 	}
 
@@ -2850,6 +2853,18 @@ impl EmitState {
 		}
 	}
 
+	/// **Code whose type says `throws` and that no failing value reaches is
+	/// opened where it is called** (ADR-351 D3, #5712): its type hands back a
+	/// `Result`, and around the call nothing takes one. `opened` is where the
+	/// call was begun.
+	fn emit_call_sure_code(ref self, mut out: EmitOut, node: i64, opened: i64) {
+		if !self.facts.sure_code_calls.contains(node) {
+			return
+		}
+		out.insert_at(opened, "(match ")
+		out.push(" { Ok(value) => value, Err(_) => unreachable!(\"the set a function value carries is empty (ADR-351)\") })")
+	}
+
 	/// **Whether what the call `node` fails with is a box a later pause of
 	/// its statement must not hold** (#5286): code handed in, a function whose
 	/// own channel is the box, in a function whose future goes to the pool.
@@ -2939,6 +2954,7 @@ impl EmitState {
 					out.push(emit_async_settle(walk))
 					self.emit_call_leaves(walk, out, host, scope, opened, 1)
 				}
+				self.emit_call_sure_code(out, key, opened)
 				return true
 			},
 			else => return false,

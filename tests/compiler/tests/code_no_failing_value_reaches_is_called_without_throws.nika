@@ -1,4 +1,4 @@
-// Known defect: a call of a `throws` function value in a function without `throws` is NK1343 (#5712)
+// Code no failing value reaches is called without `throws` (#5712)
 //
 // A place of code no failing value reaches cannot fail (Part I 7.1, ADR-351
 // D3), also where its type says `throws`: a call through it needs no `throws`

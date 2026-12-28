@@ -1,0 +1,33 @@
+// A call of code a failing value reaches is `NK2605` in a function without
+// `throws`, through a parameter, a `let` and a field (Part I 7.1, ADR-351 D3,
+// #5712); where none reaches it, the call needs no `throws`
+// (`code_no_failing_value_reaches_is_called_without_throws`).
+enum Bad { Oops }
+
+impl Error for Bad {
+	fn message(self) -> String { return "oops" }
+}
+
+struct Holder {
+	run: fn(i64) -> i64 throws,
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 3 { throw Bad::Oops }
+	return n
+}
+
+fn a_parameter(g: fn(i64) -> i64 throws) -> i64 { return g(4) }
+
+fn a_let() -> i64 {
+	let g: fn(i64) -> i64 throws = fn(x) { small(x) }
+	return g(4)
+}
+
+fn a_field(h: Holder) -> i64 { return h.run(4) }
+
+fn main() throws {
+	println(a_parameter(small))
+	println(a_let())
+	println(a_field(Holder { run: small }))
+}

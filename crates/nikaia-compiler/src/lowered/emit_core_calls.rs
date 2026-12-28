@@ -1493,6 +1493,7 @@ impl EmitState {
             out.push(&emit_async_settle(&walk));
             self.emit_call_leaves(&walk, out, host, scope, opened, 1);
         }
+        if !self.a_copys_function_is_sure(world, &walk, func) { self.emit_call_sure_code(out, node_key(func), opened); }
         out.push(&result_close);
         Ok(())
     }
@@ -1540,6 +1541,11 @@ impl EmitState {
             out.push(&format!(" {{ __nikaia_result => __nikaia_result{} }})", leaves));
         } else { out.push(&leaves); }
     }
+    pub(crate) fn emit_call_sure_code(&self, out: &mut EmitOut, node: i64, opened: i64) {
+        if !self.facts.sure_code_calls.contains(&node) { return; }
+        out.insert_at(opened, "(match ");
+        out.push(" { Ok(value) => value, Err(_) => unreachable!(\"the set a function value carries is empty (ADR-351)\") })");
+    }
     pub(crate) fn emit_call_holds_a_box<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, host: &H, node: &Expr) -> bool {
         if !walk.async_pausing || !host.overlaps_user_code() { return false; }
         if self.emit_catch_is_a_field_call(node) || self.emit_catch_calls_given_code(world, node) { return true; }
@@ -1578,6 +1584,7 @@ impl EmitState {
                     out.push(&emit_async_settle(&walk));
                     self.emit_call_leaves(&walk, out, host, scope, opened, 1);
                 }
+                self.emit_call_sure_code(out, key, opened);
                 return Ok(true);
             },
             _ => return Ok(false),
@@ -4729,8 +4736,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple343033| {
-        let (i, word) = __nikaia_tuple343033;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple343746| {
+        let (i, word) = __nikaia_tuple343746;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

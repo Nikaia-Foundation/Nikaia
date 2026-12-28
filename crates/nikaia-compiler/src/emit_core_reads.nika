@@ -1244,6 +1244,7 @@ impl EmitState {
 			inner.push(emit_async_settle(walk))
 			self.emit_call_leaves(walk, inner, host, scope, opened, 1)
 		}
+		self.emit_call_sure_code(inner, node_key(receiver), opened)
 		let lets: EmitOut = (walk.hoisted_lets?.clone() ?? EmitOut::empty())
 		walk.hoisted_lets = null
 		if lets.buf == "" {
