@@ -1,0 +1,3 @@
+Fact: Core | `nikaia test` in a package and `cargo test --test it` rewrite the `toolchain` line of `nikaia.lock` files (toml, http, http1, hello-http) where the machine's rustc differs from the recorded one, so look at `git status` before staging (2026-12-28, c08dd4e1).
+Fact: Core | Run `scripts/pre-push.nika` in the background when checker files are staged: with the commit dry run it passed the 600 s foreground limit (2026-12-28, c08dd4e1).
+Fact: self-hosting rules | `state.flow.walked_types` says which type each walked parameter, and the `s` of a `Struct(s)` arm on it, stands for in the copy under way; in a copy made for a `meta::Field` parameter it does not say what the function's own type parameters are (2026-12-28, c08dd4e1).
