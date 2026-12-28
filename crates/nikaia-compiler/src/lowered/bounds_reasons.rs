@@ -390,7 +390,7 @@ pub(crate) fn scope_of(block: &Block, name: &str, site: u32, at: i64, words: &wi
             scope.at = i;
             if walks_as(&each.node, name, words) && !in_statement_expr(&each.node, site) {
                 scope.from = i;
-                scope.to = i + 1;
+                scope.to = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                 scope.bound = true;
                 return scope;
             }

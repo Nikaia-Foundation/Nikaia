@@ -10691,6 +10691,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             }, || false) { inner.ints.insert(nikaia_std::block::Text::from(words.resolve(*binding).to_string())); }
         } } } }
     }
+    if bindings.len() > 1 { bounding_enumerated_item(walk, &mut inner, bindings, iter, &changed, context, words); }
     if counted { bounding_range_item(walk, &mut inner, &name, low, high, closed, &changed); } else if bindings.len() == 1 { bounding_list_item(walk, &mut inner, &nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string()), iter, &facts, &changed, context, program, words); }
     if handler.is_some() { bounding_after_change(walk, &mut inner, moved); }
     let through = bounding_pairs_frame(walk, body, &pair_facts, words);
@@ -10938,6 +10939,19 @@ pub(crate) fn bounding_range_item<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
             bounding_push(&walk, inner, fact);
         }
     }
+}
+
+pub(crate) fn bounding_enumerated_item<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, inner: &mut BoundsFacts, bindings: &[winnow_grammar::Symbol], iter: &Expr, changed: &BoundsChanged, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
+    let list = match enumerated_list(iter, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let first = match bindings.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
+    let at = nikaia_std::block::Text::from(words.resolve(first).to_string());
+    if at == "_" { return; }
+    let path = match path_of(list, words) { Some(__nikaia_value) => __nikaia_value, None => match element_name(list, words) { Some(__nikaia_value) => __nikaia_value, None => return } };
+    let length = match bounding_length(walk, list, &path, context) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let hidden = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bindings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { bounding_reads(&walk, length, length, words.resolve(*name)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let zero = walk.arena.int(0);
+    let high = if hidden { None } else { Some(length) };
+    bounding_range_item(walk, inner, &at, Some(zero), high, false, changed);
 }
 
 pub(crate) fn bounding_items_of<'r>(walked: &'r Expr, words: &winnow_grammar::InternerContext) -> Option<&'r Expr> {

@@ -3267,7 +3267,7 @@ pub(crate) fn check_last_walks_block(words: &winnow_grammar::InternerContext, bl
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, stmt) = __nikaia_item; 
         let inner = check_last_walks_stmt(words, stmt, out);
         for one in inner {
-            let read = check_last_walks_read_after(words, block, at as i64 + 1, &one.name);
+            let read = check_last_walks_read_after(words, block, unsafe { nikaia_std::proven::add::<i64>(at as i64, 1) }, &one.name);
             if read.is_some() { out.insert(one.at, nikaia_std::index::or(read, || check_last_walk_unread("").into())); } else if check_last_walks_bound_before(words, block, at as i64, &one.name) {
                 let mut bound = check_last_walk_unread("let");
                 bound.made = check_last_walks_made_before(words, block, at as i64, &one.name);
