@@ -741,6 +741,13 @@ impl EmitState {
             before = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = boxed_built, __nikaia_f1 = end, __nikaia_f2 = around_before] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "nikaia_std::block::Boxed::{}{}({}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
             after = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = around_after] 1 + nikaia_std::block::room(__nikaia_f0), "{})", __nikaia_f0);
         }
+        if boxed && walk.owned_tree {
+            let reused = nikaia_std::index::or(self.facts.tree_boxes.get(&field_key(node, fields, field)), || "");
+            if reused != "" {
+                before = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = around_before] 23 + nikaia_std::block::room(__nikaia_f0), "{{ let __nikaia_fresh = {}", __nikaia_f0);
+                after = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = around_after, __nikaia_f1 = reused, __nikaia_f2 = reused] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}; *{} = __nikaia_fresh; {} }}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            }
+        }
         let either = self.either_field(world, owner, field.name) && !emit_place_null((field.value).as_ref()) && !emit_place_mixed(&self.facts.mixed_choices, (field.value).as_ref());
         if either {
             out.push(": ");

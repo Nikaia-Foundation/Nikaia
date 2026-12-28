@@ -1,0 +1,53 @@
+// ADR-views-v5 D36 (#5019): a struct tree with a cleanup of its own, or of a
+// part, is rebuilt in new boxes, and each node ends where its block does.
+use std::mem
+
+struct Node { value: i64, left: Node?, right: Node? }
+
+impl Drop for Node {
+	fn drop(mut self) { println(f"end {self.value}") catch {} }
+}
+
+fn build(d: i64) -> Node? {
+	if d == 0 { return null }
+	return Node { value: d, left: build(d - 1), right: null }
+}
+
+fn inc(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.value + 10, left: inc(n.left), right: inc(n.right) },
+	}
+}
+
+struct Held { n: i64 }
+
+impl Cleanup for Held {
+	fn cleanup(mut self) sync { println(f"held {self.n}") catch {} }
+}
+
+struct Chain { held: Held, next: Chain? }
+
+fn chain(d: i64) -> Chain? {
+	if d == 0 { return null }
+	return Chain { held: Held { n: d }, next: chain(d - 1) }
+}
+
+fn longer(c: Chain?) -> Chain? {
+	return match c {
+		null => null,
+		n => Chain { held: Held { n: n.held.n * 10 }, next: longer(n.next) },
+	}
+}
+
+fn main() throws {
+	let t = build(2)
+	let start = mem::allocations()
+	let u = inc(t)
+	println(f"new boxes: {mem::allocations() - start > 0}")
+	println(u?.value ?? 0)
+	let c = chain(2)
+	let d = longer(c)
+	println("longer")
+	println(d?.held?.n ?? 0)
+}

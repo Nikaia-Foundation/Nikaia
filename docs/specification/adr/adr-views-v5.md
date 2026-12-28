@@ -784,7 +784,23 @@ parameter's memory, the compiler writes a second version of the function that
 owns the parameter and does so. Two shapes rebuild: a list walked once whose
 result is a list with one element for each of its own, by a `for` that pushes
 or by `iter().map(…).collect()`; and a tree matched once whose arm builds a
-node of the same type (#577).
+node of the same type (#577). A tree is an `enum` that holds itself, taken
+apart by the arm's pattern, or a `struct` whose children are options of itself,
+`left: Node?`, whose arm reads them as fields (#5019):
+
+```nika
+fn inc(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.value + 1, left: inc(n.left), right: inc(n.right) },
+	}
+}
+```
+
+The box of a field is used again where the arm hands the field to calls only,
+each of which lends it, and the last use of it is over when the box is filled;
+a field looked into any other way (`n.left?.value`) gets a new box, and where
+the arm uses `n` whole, every box is new.
 
 ```nika
 fn bumped(xs: Vec[i64]) -> Vec[i64] {

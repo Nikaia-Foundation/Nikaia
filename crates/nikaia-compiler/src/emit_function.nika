@@ -1775,6 +1775,7 @@ impl EmitState {
 					// (#1256): `Option<&T>`, `Option<&str>`, as `ref T?` is
 					// written, so a caller hands `Some("lit")` or `s.as_deref()`.
 					let lent_option = !changes
+						&& !handed
 						&& each.ty.is_nullable
 						&& (!each.ty.is_view || each.ty.either)
 						&& !each.ty.is_slice

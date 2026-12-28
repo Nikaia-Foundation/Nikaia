@@ -99,12 +99,14 @@ fn rebuilds_a_list(ty: ref Ty) -> bool sync {
 	}
 }
 
-/// A type of the program's own by its name alone, as a tree's is.
+/// A type of the program's own by its name alone, as a tree's is, or an
+/// option of one, as a tree of structs is (#5019).
 fn rebuilds_a_bare_name(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Named { name, args, .. } => name != "Vec"
 			&& args.is_empty()
 			&& rebuilds_plain_type(ty),
+		Ty::Nullable(inner) => rebuilds_a_bare_name(inner),
 		else => false,
 	}
 }
