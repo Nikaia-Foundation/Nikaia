@@ -11,7 +11,7 @@ use std::collections
 /// and `nikaia fix` writes the `=`.
 pub fn check_patterns_bare_ranges(mut state: CheckState, world: ref CheckWorld) sync {
 	for at in world.here.bare_ranges {
-		let span = Span { start: at, end: at + 2 }
+		let span = Span { start: at, end: at.saturating_add(2) }
 		let mut warned = check_refusal(
 			"NK1434",
 			span,

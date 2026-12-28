@@ -6,7 +6,7 @@
 pub fn check_patterns_bare_ranges(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     for at in world.here.bare_ranges.iter() {
         let at = *at;
-        let span = Span { start: at, end: at + 2u32 };
+        let span = Span { start: at, end: at.saturating_add(2u32) };
         let mut warned = check_refusal("NK1434", &span, String::from("This range doesn't say whether it includes its end."), vec![], Some(String::from("It includes it. Write `..=` to say so, or `..<` to stop before it; `nikaia fix --only NK1434` writes `..=`.")));
         warned.severity = CheckSeverity::Warning;
         warned.edit = Some(CheckEdit { span, text: String::from("..="), also: vec![] });
