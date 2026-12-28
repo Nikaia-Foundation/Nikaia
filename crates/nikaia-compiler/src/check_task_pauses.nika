@@ -123,6 +123,12 @@ impl CheckState {
 			Callee::Method => match expr {
 				Expr::MethodCall { receiver, .. } => self.flow.pausing_methods.contains(node_key(receiver)),
 				Expr::SafeMethod { receiver, .. } => self.flow.pausing_methods.contains(node_key(receiver)),
+				// `C::f()` of a type parameter's bound (#5871).
+				Expr::Call { func, .. } => {
+					let key = self.facts.bound_calls.get(node_key(func)) ?? return false
+					let contract = ledger_function(world, key) ?? return false
+					!contract.sync_claim.is_sync()
+				},
 				else => false,
 			},
 			Callee::Own(name) => {

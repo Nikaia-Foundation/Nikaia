@@ -562,6 +562,7 @@ fn check_core_flow_else[H: CheckHost](
 	let other = check_core_flow_proved_block(state, world, host, cond, false, otherwise)
 	let leaves = check_core_flow_leaves(state, world, otherwise)
 	state.a_branch_that_leaves(from, leaves, span)
+	state.a_dead_end(leaves || other.is_never())
 	state.branch.pop()
 	// **An arm that leaves gives no value** (#375).
 	// So does one whose value is never there (Part I 7.1, ADR-276 D20).
@@ -713,6 +714,7 @@ fn check_core_flow_if[H: CheckHost](
 	// function**.
 	let leaves = check_core_flow_leaves(state, world, then_branch)
 	state.a_branch_that_leaves(from, leaves, span)
+	state.a_dead_end(leaves || then.is_never())
 	state.branch.pop()
 	// **An `if` without `else` has no value** (Part I 3.2): it is `()`, so
 	// `let x: i64 = if c { 1 }` is refused here, not by the language below.
@@ -2606,6 +2608,7 @@ fn check_core_flow_arm[H: CheckHost](
 	let gives_from = state.gives.len() as i64
 	state.scope.push(frame)
 	state.branch.push((choice, taken))
+	state.an_arm_opens(id_of(arm.body) as i64)
 	let from = state.taken_so_far()
 	let handed_from = from.handed
 	let changed_from = state.changed.len() as i64
@@ -2728,6 +2731,7 @@ fn check_core_flow_arm[H: CheckHost](
 	if mut_subject == null && !by_reference && !typed.is_a_view() && !lent_parts {
 		state.boxes_passed_through(world, host, arm.pattern, arm.guard, arm.body)
 	}
+	state.a_dead_end(leaves || state.leaves(world, arm.body) || ty.is_never())
 	state.branch.pop()
 	state.scope.pop()
 	// An arm whose value is never there (Part I 7.1, ADR-276 D20) is not
@@ -2778,6 +2782,7 @@ fn check_core_flow_subject_taken(
 	if boxed && !retaken {
 		state.facts.opened_arms.insert(key, moved)
 	}
+	state.flow.taking_in = check_core_flow_taking_arms(state, key)
 	if subject.contains(".") {
 		let seq = state.read_seq
 		state.hands_over_path(
@@ -2791,6 +2796,27 @@ fn check_core_flow_subject_taken(
 	} else {
 		state.hands_over_name(world, subject, "taken apart by `match`", span)
 	}
+	state.flow.taking_in = []
+}
+
+/// The arms that take the subject apart where the arm `key` does: itself, or
+/// those of the `match` in there that take the part it lends them (#4875).
+fn check_core_flow_taking_arms(state: CheckState, key: i64) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let mut pending: Vec[i64] = [key]
+	while pending.len() > 0 {
+		let arm = pending.pop() ?? break
+		if !state.facts.retaken_names.contains_key(arm) {
+			out.push(arm)
+			continue
+		}
+		for (inner, around) in state.facts.retaken_arms {
+			if around == arm && inner != arm {
+				pending.push(inner)
+			}
+		}
+	}
+	return out
 }
 
 /// **A part matched again, and taken by some of the arms in there only**
@@ -3014,7 +3040,11 @@ fn check_core_flow_match[H: CheckHost](
 	} else {
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
-	let on = check_core_expr(state, world, host, value, span)
+	let mut on = check_core_expr(state, world, host, value, span)
+	// **A choice a `match` is over is lent** (ADR-views-v5 D5, #5761).
+	if is_a_choice(value) {
+		on = state.lent_choice_read(world, value, false) ?? on
+	}
 	if untyped_null.0 >= 0 {
 		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
 	}
@@ -3802,7 +3832,9 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// A `join` in it is under this `catch` (ADR-async-v7 D40).
 	let task_held = state.flow.task_held
 	state.flow.task_held = false
+	state.may_be_passed_by()
 	let answers = check_core_expr(state, world, host, guarded_expr, span)
+	state.flow.passed_by.pop()
 	state.flow.task_held = task_held
 	state.flow.task_probe = probing
 	for task in past {
@@ -3961,7 +3993,9 @@ fn check_core_flow_try_catch[H: CheckHost](
 	} else {
 		null
 	}
+	state.may_be_passed_by()
 	let handled = check_core_block(state, world, host, handler)
+	state.flow.passed_by.pop()
 	let mut fallback_set: collections::BTreeSet[String] = collections::BTreeSet()
 	match fallback_held {
 		saved => {

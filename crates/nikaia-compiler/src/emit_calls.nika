@@ -33,6 +33,22 @@ fn call_written_name(words: ref winnow_grammar::InternerContext, func: ref Expr)
 	return null
 }
 
+/// The key a call's callee is asked for in the ledgers: the trait's function
+/// a call on a type parameter goes to (`through`, `bound_calls`, #5871), else
+/// the name written, with this file's aliases resolved.
+fn call_asked_name(
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	through: ref collections::BTreeMap[i64, String],
+	func: ref Expr,
+) -> String? {
+	let of_a_bound = through.get(node_key(func))
+	if of_a_bound != null {
+		return of_a_bound?.clone()
+	}
+	return unaliased_in(aliases, call_written_name(words, func) ?? return null)
+}
+
 /// The key of the pausing function this callee is, if it is one: **this unit's
 /// own, then its constructors, then `std`'s - and the first ledger that has the
 /// name is the one that answers.** A program with its own `fn read` has a name
@@ -41,12 +57,12 @@ fn call_written_name(words: ref winnow_grammar::InternerContext, func: ref Expr)
 fn call_pausing_key(
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
+	through: ref collections::BTreeMap[i64, String],
 	own: ref Ledger,
 	library: ref Ledger,
 	func: ref Expr,
 ) -> String? {
-	let written = call_written_name(words, func) ?? return null
-	let name = unaliased_in(aliases, written)
+	let name = call_asked_name(words, aliases, through, func) ?? return null
 	let constructor = f"{name}::new"
 	if own.functions.contains_key(name) {
 		return call_pausing_when(own, name)
@@ -94,12 +110,13 @@ fn call_fails_state(ledger: ref Ledger, name: String) -> i64 {
 fn call_can_fail(
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
+	through: ref collections::BTreeMap[i64, String],
 	own: ref Ledger,
 	library: ref Ledger,
 	described: ref Ledger,
 	func: ref Expr,
 ) -> bool {
-	let name = unaliased_in(aliases, call_written_name(words, func) ?? return false)
+	let name = call_asked_name(words, aliases, through, func) ?? return false
 	let constructor = f"{name}::new"
 	let mut state = call_fails_state(own, name)
 	if state == 0 {
@@ -119,18 +136,18 @@ fn call_can_fail(
 fn call_callee_name(
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
+	through: ref collections::BTreeMap[i64, String],
 	expr: ref Expr,
 ) -> String? {
 	match expr {
 		Expr::Call { func, .. } => {
-			let written = call_written_name(words, func) ?? return null
-			return unaliased_in(aliases, written)
+			return call_asked_name(words, aliases, through, func)
 		},
 		Expr::Try(inner, _) => {
-			return call_callee_name(words, aliases, inner)
+			return call_callee_name(words, aliases, through, inner)
 		},
 		Expr::Async(inner, _, _, _, _) => {
-			return call_callee_name(words, aliases, inner)
+			return call_callee_name(words, aliases, through, inner)
 		},
 		else => {},
 	}
@@ -143,13 +160,14 @@ fn call_callee_name(
 fn call_joined_throws(
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
+	through: ref collections::BTreeMap[i64, String],
 	own: ref Ledger,
 	library: ref Ledger,
 	branches: ref Vec[ref Expr],
 ) -> Vec[String] {
 	let mut set: collections::BTreeSet[String] = collections::BTreeSet()
 	for value in branches {
-		let name = call_callee_name(words, aliases, value)
+		let name = call_callee_name(words, aliases, through, value)
 		if name == null {
 			set.insert("?")
 			continue

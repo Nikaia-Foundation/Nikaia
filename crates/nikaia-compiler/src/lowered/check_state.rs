@@ -395,40 +395,81 @@ pub struct CheckRepeats {
     pub revived_parts: collections::BTreeSet<String>,
     pub leaves: bool,
     pub opened: i64,
+    pub begins: i64,
     pub held: Vec<CheckHeldTaking>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckRepeats {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.revived) + nikaia_std::__nikaia_deep_size!(self.revived_parts) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.held)
+        nikaia_std::__nikaia_deep_size!(self.frame) + nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.revived) + nikaia_std::__nikaia_deep_size!(self.revived_parts) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.begins) + nikaia_std::__nikaia_deep_size!(self.held)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckHeldTaking {
-    pub path: String,
-    pub ty: Ty,
-    pub to: String,
-    pub span: Span,
-    pub choices: Vec<(i64, i64)>,
-    pub from: i64,
+    pub taken: CheckTaken,
+    pub again: CheckAgain,
+    pub under: Vec<(i64, i64)>,
+    pub at: i64,
+    pub out: i64,
     pub bound: i64,
-    pub loops: Vec<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckHeldTaking {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.loops)
+        nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.under) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.out) + nikaia_std::__nikaia_deep_size!(self.bound)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CheckAgain {
+    HandedOver,
+    UsedUp,
+    Beside(i64),
+    Handle(i64, String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckAgain {
+    fn heap(&self) -> usize {
+        match self { Self::HandedOver => 0, Self::UsedUp => 0, Self::Beside(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckTurnEvent {
+    pub how: CheckTurn,
+    pub under: Vec<(i64, i64)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTurnEvent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.under)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum CheckTurn {
+    Given(String, Option<i64>, Option<i64>),
+    Changed(Option<i64>),
+    Break(i64),
+    Continue(i64),
+    Left,
+    Endless(i64, i64),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTurn {
+    fn heap(&self) -> usize {
+        match self { Self::Given(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Changed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Break(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Continue(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Left => 0, Self::Endless(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
     }
 }
 
 impl CheckRepeats {
-    pub(crate) fn a_loop(words: &winnow_grammar::InternerContext, frame: i64, opened: i64, body: &Block) -> CheckRepeats {
-        let mut found = CheckRepeats { frame, what: String::from("loop"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened, held: vec![] };
+    pub(crate) fn a_loop(words: &winnow_grammar::InternerContext, frame: i64, opened: i64, begins: i64, body: &Block) -> CheckRepeats {
+        let mut found = CheckRepeats { frame, what: String::from("loop"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened, begins, held: vec![] };
         what_a_loop_does(words, body, &mut found, &vec![]);
         found
     }
-    pub(crate) fn a_lambda(frame: i64) -> CheckRepeats { CheckRepeats { frame, what: String::from("lambda"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened: -1, held: vec![] } }
+    pub(crate) fn a_lambda(frame: i64) -> CheckRepeats { CheckRepeats { frame, what: String::from("lambda"), revived: collections::BTreeSet::new(), revived_parts: collections::BTreeSet::new(), leaves: false, opened: -1, begins: -1, held: vec![] } }
     pub(crate) fn takes_again(&self, path: &str) -> bool { !(self.leaves || self.revives(path)) }
     pub fn revives(&self, path: &str) -> bool { self.revived.contains(nikaia_std::index::as_text(&(a_root_segment(path)))) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.revived_parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { a_path_revives(part, path) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 }
@@ -893,6 +934,7 @@ pub struct CheckState {
     pub inside_an_action: Option<String>,
     pub emitting: Option<Ty>,
     pub inside_a_drop: bool,
+    pub inside_a_trait_s_impl: bool,
     pub inside_a_sync_function: Option<String>,
     pub moved_into_a_task: Vec<(String, Ty, i64, String, i64)>,
     pub call_keepers: collections::BTreeMap<String, Vec<String>>,
@@ -942,7 +984,7 @@ pub struct CheckState {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckState {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.copies_in_the_package) + nikaia_std::__nikaia_deep_size!(self.parts_beside) + nikaia_std::__nikaia_deep_size!(self.enums) + nikaia_std::__nikaia_deep_size!(self.enum_payloads) + nikaia_std::__nikaia_deep_size!(self.variant_parts) + nikaia_std::__nikaia_deep_size!(self.variant_owner) + nikaia_std::__nikaia_deep_size!(self.walks_fields) + nikaia_std::__nikaia_deep_size!(self.grammars) + nikaia_std::__nikaia_deep_size!(self.comptime_params) + nikaia_std::__nikaia_deep_size!(self.scope) + nikaia_std::__nikaia_deep_size!(self.std_in_scope) + nikaia_std::__nikaia_deep_size!(self.std_modules) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.type_parameters) + nikaia_std::__nikaia_deep_size!(self.bound_arguments) + nikaia_std::__nikaia_deep_size!(self.projection_fixes) + nikaia_std::__nikaia_deep_size!(self.struct_parameters) + nikaia_std::__nikaia_deep_size!(self.borrowing_self) + nikaia_std::__nikaia_deep_size!(self.changing_self) + nikaia_std::__nikaia_deep_size!(self.enclosing) + nikaia_std::__nikaia_deep_size!(self.subject_arguments) + nikaia_std::__nikaia_deep_size!(self.declared_bounds) + nikaia_std::__nikaia_deep_size!(self.modules) + nikaia_std::__nikaia_deep_size!(self.foreign_names) + nikaia_std::__nikaia_deep_size!(self.opaque_handles) + nikaia_std::__nikaia_deep_size!(self.run_code) + nikaia_std::__nikaia_deep_size!(self.dsl_drivers) + nikaia_std::__nikaia_deep_size!(self.said_rings) + nikaia_std::__nikaia_deep_size!(self.member_batch) + nikaia_std::__nikaia_deep_size!(self.computing_default) + nikaia_std::__nikaia_deep_size!(self.handed_over) + nikaia_std::__nikaia_deep_size!(self.in_parallel) + nikaia_std::__nikaia_deep_size!(self.pausing_walk) + nikaia_std::__nikaia_deep_size!(self.inside_unsafe) + nikaia_std::__nikaia_deep_size!(self.repeats) + nikaia_std::__nikaia_deep_size!(self.set_receiver) + nikaia_std::__nikaia_deep_size!(self.stamped_condition) + nikaia_std::__nikaia_deep_size!(self.inside_a_door) + nikaia_std::__nikaia_deep_size!(self.inside_an_action) + nikaia_std::__nikaia_deep_size!(self.emitting) + nikaia_std::__nikaia_deep_size!(self.inside_a_drop) + nikaia_std::__nikaia_deep_size!(self.inside_a_sync_function) + nikaia_std::__nikaia_deep_size!(self.moved_into_a_task) + nikaia_std::__nikaia_deep_size!(self.call_keepers) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.branch) + nikaia_std::__nikaia_deep_size!(self.reads_on_paths) + nikaia_std::__nikaia_deep_size!(self.lent_lets) + nikaia_std::__nikaia_deep_size!(self.text_bytes_lets) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.read_at) + nikaia_std::__nikaia_deep_size!(self.written_at) + nikaia_std::__nikaia_deep_size!(self.parts_out) + nikaia_std::__nikaia_deep_size!(self.view_places) + nikaia_std::__nikaia_deep_size!(self.gives) + nikaia_std::__nikaia_deep_size!(self.ways_out) + nikaia_std::__nikaia_deep_size!(self.cleanups_pending) + nikaia_std::__nikaia_deep_size!(self.reading_only) + nikaia_std::__nikaia_deep_size!(self.read_seq) + nikaia_std::__nikaia_deep_size!(self.task_bindings) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.run_calls) + nikaia_std::__nikaia_deep_size!(self.code_args) + nikaia_std::__nikaia_deep_size!(self.code_at_once) + nikaia_std::__nikaia_deep_size!(self.drained) + nikaia_std::__nikaia_deep_size!(self.said_mut) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.handed_follow) + nikaia_std::__nikaia_deep_size!(self.rule_results) + nikaia_std::__nikaia_deep_size!(self.next_binding) + nikaia_std::__nikaia_deep_size!(self.current) + nikaia_std::__nikaia_deep_size!(self.open_comptimes) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.stored_code) + nikaia_std::__nikaia_deep_size!(self.stored_frames) + nikaia_std::__nikaia_deep_size!(self.flow) + nikaia_std::__nikaia_deep_size!(self.keeps_written) + nikaia_std::__nikaia_deep_size!(self.params_kept) + nikaia_std::__nikaia_deep_size!(self.keeps_made) + nikaia_std::__nikaia_deep_size!(self.narrowing) + nikaia_std::__nikaia_deep_size!(self.arm_types) + nikaia_std::__nikaia_deep_size!(self.arm_disagreements) + nikaia_std::__nikaia_deep_size!(self.got_past_a_jump) + nikaia_std::__nikaia_deep_size!(self.arm_bound) + nikaia_std::__nikaia_deep_size!(self.arm_compared) + nikaia_std::__nikaia_deep_size!(self.discarded)
+        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.copies_in_the_package) + nikaia_std::__nikaia_deep_size!(self.parts_beside) + nikaia_std::__nikaia_deep_size!(self.enums) + nikaia_std::__nikaia_deep_size!(self.enum_payloads) + nikaia_std::__nikaia_deep_size!(self.variant_parts) + nikaia_std::__nikaia_deep_size!(self.variant_owner) + nikaia_std::__nikaia_deep_size!(self.walks_fields) + nikaia_std::__nikaia_deep_size!(self.grammars) + nikaia_std::__nikaia_deep_size!(self.comptime_params) + nikaia_std::__nikaia_deep_size!(self.scope) + nikaia_std::__nikaia_deep_size!(self.std_in_scope) + nikaia_std::__nikaia_deep_size!(self.std_modules) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.type_parameters) + nikaia_std::__nikaia_deep_size!(self.bound_arguments) + nikaia_std::__nikaia_deep_size!(self.projection_fixes) + nikaia_std::__nikaia_deep_size!(self.struct_parameters) + nikaia_std::__nikaia_deep_size!(self.borrowing_self) + nikaia_std::__nikaia_deep_size!(self.changing_self) + nikaia_std::__nikaia_deep_size!(self.enclosing) + nikaia_std::__nikaia_deep_size!(self.subject_arguments) + nikaia_std::__nikaia_deep_size!(self.declared_bounds) + nikaia_std::__nikaia_deep_size!(self.modules) + nikaia_std::__nikaia_deep_size!(self.foreign_names) + nikaia_std::__nikaia_deep_size!(self.opaque_handles) + nikaia_std::__nikaia_deep_size!(self.run_code) + nikaia_std::__nikaia_deep_size!(self.dsl_drivers) + nikaia_std::__nikaia_deep_size!(self.said_rings) + nikaia_std::__nikaia_deep_size!(self.member_batch) + nikaia_std::__nikaia_deep_size!(self.computing_default) + nikaia_std::__nikaia_deep_size!(self.handed_over) + nikaia_std::__nikaia_deep_size!(self.in_parallel) + nikaia_std::__nikaia_deep_size!(self.pausing_walk) + nikaia_std::__nikaia_deep_size!(self.inside_unsafe) + nikaia_std::__nikaia_deep_size!(self.repeats) + nikaia_std::__nikaia_deep_size!(self.set_receiver) + nikaia_std::__nikaia_deep_size!(self.stamped_condition) + nikaia_std::__nikaia_deep_size!(self.inside_a_door) + nikaia_std::__nikaia_deep_size!(self.inside_an_action) + nikaia_std::__nikaia_deep_size!(self.emitting) + nikaia_std::__nikaia_deep_size!(self.inside_a_drop) + nikaia_std::__nikaia_deep_size!(self.inside_a_trait_s_impl) + nikaia_std::__nikaia_deep_size!(self.inside_a_sync_function) + nikaia_std::__nikaia_deep_size!(self.moved_into_a_task) + nikaia_std::__nikaia_deep_size!(self.call_keepers) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.branch) + nikaia_std::__nikaia_deep_size!(self.reads_on_paths) + nikaia_std::__nikaia_deep_size!(self.lent_lets) + nikaia_std::__nikaia_deep_size!(self.text_bytes_lets) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.read_at) + nikaia_std::__nikaia_deep_size!(self.written_at) + nikaia_std::__nikaia_deep_size!(self.parts_out) + nikaia_std::__nikaia_deep_size!(self.view_places) + nikaia_std::__nikaia_deep_size!(self.gives) + nikaia_std::__nikaia_deep_size!(self.ways_out) + nikaia_std::__nikaia_deep_size!(self.cleanups_pending) + nikaia_std::__nikaia_deep_size!(self.reading_only) + nikaia_std::__nikaia_deep_size!(self.read_seq) + nikaia_std::__nikaia_deep_size!(self.task_bindings) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.run_calls) + nikaia_std::__nikaia_deep_size!(self.code_args) + nikaia_std::__nikaia_deep_size!(self.code_at_once) + nikaia_std::__nikaia_deep_size!(self.drained) + nikaia_std::__nikaia_deep_size!(self.said_mut) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.handed_follow) + nikaia_std::__nikaia_deep_size!(self.rule_results) + nikaia_std::__nikaia_deep_size!(self.next_binding) + nikaia_std::__nikaia_deep_size!(self.current) + nikaia_std::__nikaia_deep_size!(self.open_comptimes) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.stored_code) + nikaia_std::__nikaia_deep_size!(self.stored_frames) + nikaia_std::__nikaia_deep_size!(self.flow) + nikaia_std::__nikaia_deep_size!(self.keeps_written) + nikaia_std::__nikaia_deep_size!(self.params_kept) + nikaia_std::__nikaia_deep_size!(self.keeps_made) + nikaia_std::__nikaia_deep_size!(self.narrowing) + nikaia_std::__nikaia_deep_size!(self.arm_types) + nikaia_std::__nikaia_deep_size!(self.arm_disagreements) + nikaia_std::__nikaia_deep_size!(self.got_past_a_jump) + nikaia_std::__nikaia_deep_size!(self.arm_bound) + nikaia_std::__nikaia_deep_size!(self.arm_compared) + nikaia_std::__nikaia_deep_size!(self.discarded)
     }
 }
 

@@ -2111,7 +2111,11 @@ fn check_core_holes[H: CheckHost](
 		}
 		state.scope.push(frame)
 		let printed_element = check_core_holes_an_empty_element(state, world, hole)
-		let held = check_core_expr(state, world, host, hole, span)
+		let mut held = check_core_expr(state, world, host, hole, span)
+		// **A choice a hole formats is lent** (ADR-views-v5 D5, #5761).
+		if is_a_choice(hole) {
+			held = state.lent_choice_read(world, hole, true) ?? held
+		}
 		if printed_element.0 >= 0 {
 			state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone())
 		}
@@ -2140,8 +2144,25 @@ fn check_core_holes[H: CheckHost](
 		}
 		index += 1
 	}
+	let at = id_of(literal) as i64
+	// **What the last turn of a walk over the fields said of this literal ends
+	// with it** (#5884): the plain facts hold for the turn under way, and the
+	// emitter reads each turn's own.
+	if interpolated {
+		match check_core_turn_key(state, at) {
+			key => {
+				state.facts.path_holes.remove(at)
+				state.facts.text_formats.remove(at)
+				state.facts.turn_path_holes.insert(key.clone(), names.clone())
+				if all_text {
+					state.facts.turn_text_formats.insert(key)
+				}
+			},
+			null => {},
+		}
+	}
 	if all_text {
-		state.facts.text_formats.insert(id_of(literal) as i64)
+		state.facts.text_formats.insert(at)
 	}
 	if interpolated && state.facts.walk.on {
 		check_steps_worked_out(state, CheckCalc::Text(parts_seen))
@@ -2149,7 +2170,7 @@ fn check_core_holes[H: CheckHost](
 	// An `f"…"` with a file's name in it is joined in the platform's encoding
 	// (ADR-319 D4).
 	if interpolated && names.contains(true) {
-		state.facts.path_holes.insert(id_of(literal) as i64, names)
+		state.facts.path_holes.insert(at, names)
 	}
 }
 
@@ -2800,7 +2821,7 @@ fn check_core_returns[H: CheckHost](
 		}
 		// **A vector made for the result is of the result's type** (ADR-377
 		// D3), as a lambda handed back is.
-		if check_simd_wanted(world, given, state.expected) != null {
+		if check_core_call_wanted(world, given, state.expected) != null {
 			closure = true
 		}
 		// **A lambda's `return` of the view asked** (#4365) is lent.
@@ -2821,7 +2842,9 @@ fn check_core_returns[H: CheckHost](
 		state.flow.lambda_expected = state.expected?.clone()
 	} else if value != null && state.expected != null {
 		let given = value ?? return
-		check_core_code_wanted(state, world, given, state.expected?.clone() ?? Ty::Tuple([]))
+		let declared: Ty = state.expected?.clone() ?? Ty::Tuple([])
+		check_core_code_wanted(state, world, given, declared)
+		state.collects_in_arms_wanted(world, given, declared)
 	}
 	// **A part of a place handed back is taken out of it** (#4969): the
 	// function's result owns what it hands back, unless it is a view.

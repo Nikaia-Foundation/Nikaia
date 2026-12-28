@@ -37,12 +37,13 @@ signature = "()"
 [fn."show"]
 sync = "inferred"
 throws = ["io::IoError"]
+keeps = ["value"]
 locks = true
 panics = true
 reaches = ["stack"]
 touches = ["stdout write"]
 views = ["value: borrowed"]
-signature = "(value: Json, indent: i64)"
+signature = "(keep value: Json, indent: i64)"
 
 [fn."unescape"]
 sync = "inferred"

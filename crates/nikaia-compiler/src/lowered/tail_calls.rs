@@ -123,6 +123,33 @@ impl<'a> nikaia_std::block::DeepSize for TailFunction<'a> {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tail_has_its_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str) -> bool {
+    let (owner, _) = match key.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let base = check_base(owner);
+    if !world.own.types.contains_key(nikaia_std::index::as_text(&base)) { return world.library.functions.contains_key(nikaia_std::index::as_text(&key)); }
+    tail_own_method_in(&world.here, &base, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |view| { tail_own_method_in(view, &base, name) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tail_own_method_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &str, name: &str) -> bool {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| {
+        match &item.node {
+            Item::Impl { trait_name: None, target, methods, .. } => {
+                view.text(target.name) == base && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| {
+                    match &method.node {
+                        Item::Fn { name: called, .. } => { let called = *called; called.is_some() && view.text(called.unwrap()) == name },
+                        _ => false,
+                    }
+                }) { __nikaia_found = true; break; } } __nikaia_found } } })
+            },
+            _ => false,
+        }
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn tail_a_self_call(own: &TailFunction<'_>, expr: &Expr) -> bool {
     match expr {
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
@@ -985,6 +1012,7 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>, Option<TailAdds>) {
         if !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return (vec![], None, None); }
+        if self.inside_a_trait_s_impl && tail_has_its_own(world, key, name) { return (vec![], None, None); }
         let mut fixed: Vec<bool> = vec![];
         fixed.reserve(args.iter().size_hint().0); for arg in args.iter() { fixed.push(arg.is_comptime || arg.maybe_comptime); }
         let mut mutable: Vec<bool> = vec![];
@@ -1043,7 +1071,7 @@ impl CheckState {
         match on {
             Some(subject) => {
                 let own = self.tail_param(&scope, "self");
-                receives = self.tail_answer(world, words, subject, names, 0, lent, (own).as_ref());
+                receives = self.tail_answer(world, words, subject, names, 0, lent, own);
                 let stays = match lent.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if receives == TAIL_SAME && !stays { moved.insert(0); }
                 if receives != TAIL_SAME {
@@ -1056,10 +1084,10 @@ impl CheckState {
                             },
                             _ => { },
                         }
-                        if receives == TAIL_MADE && tail_views_type(world, &wanted) { return None; }
+                        if receives == TAIL_MADE && tail_views_type(world, wanted) { return None; }
                     }
                     if !self.type_parameters.is_empty() {
-                        let own_type = tail_value_type(&wanted);
+                        let own_type = tail_value_type(wanted);
                         let path = nikaia_std::index::or(dotted_path(world, subject), || "".into());
                         let known = match self.flow.tails.types.get(&node_key(subject)) {
                             Some(found) => tail_value_type(found),
@@ -1073,14 +1101,15 @@ impl CheckState {
         }
         for i in 0..handed.len() as i64 {
             let at = i.saturating_add(recv);
+            let __keep_48477 = nikaia_std::tether::Keep::new();
             let into = self.tail_param(&scope, match params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None });
-            let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, at, lent, (into).as_ref());
+            let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, at, lent, into);
             answers.push(one);
             if nikaia_std::index::or(judge.fixed.get::<usize>(nikaia_std::count::of(i)).copied(), || false) && one != TAIL_SAME { return None; }
             let stays = match lent.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !stays && one == TAIL_MADE {
                 match into {
-                    Some(ref wanted) => { if tail_views_type(world, wanted) { return None; } },
+                    Some(wanted) => { if tail_views_type(world, wanted) { return None; } },
                     None => { },
                 }
             }
@@ -1095,7 +1124,7 @@ impl CheckState {
             }
             if one != TAIL_SAME && !self.type_parameters.is_empty() {
                 let found = self.flow.tails.types.get(&node_key(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }));
-                let wanted = nikaia_std::index::or(match (match into.as_ref() {
+                let wanted = nikaia_std::index::or(match (match into {
                     Some(__nikaia_it) => Some(__nikaia_it.unseen()),
                     None => None,
                 }).as_ref() {
@@ -1194,8 +1223,8 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn tail_param(&self, scope: &[CheckLocal], name: &str) -> Option<Ty> {
-        for local in scope.iter() { if local.name == name { return Some(local.ty.clone()); } }
+    pub(crate) fn tail_param<'r>(&self, scope: &'r [CheckLocal], name: &str) -> Option<&'r Ty> {
+        for local in scope.iter() { if local.name == name { return Some(&local.ty); } }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

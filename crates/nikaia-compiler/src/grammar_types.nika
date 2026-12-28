@@ -1999,6 +1999,23 @@ fn grammar_types_put_exprs(
 	return out
 }
 
+/// A call's options with the types put into their values.
+fn grammar_types_put_options(
+	options: ref Vec[ConfigArg],
+	bound: ref collections::BTreeMap[String, Type],
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+) -> Vec[ConfigArg] {
+	let mut out: Vec[ConfigArg] = []
+	for one in options {
+		out.push(ConfigArg {
+			name: one.name,
+			value: grammar_types_put_expr(one.value, bound, words, intern),
+		})
+	}
+	return out
+}
+
 /// The rule a `members[S]` names by `Value[_]`, `null:` or `unknown:`: the
 /// name of the reference or the call the parser made of it.
 pub fn members_rule_name(pattern: ref Pattern) -> winnow_grammar::Symbol? {
@@ -2127,6 +2144,38 @@ fn grammar_types_patterns(
 	return out
 }
 
+/// **The rule a pattern calls and the types it hands on**, with the types put
+/// in: a rule that takes types is its copy's name, which is queued, and no
+/// types; any other is as written.
+fn grammar_types_handed(
+	name: winnow_grammar::Symbol,
+	generics: ref Vec[Type],
+	bound: ref collections::BTreeMap[String, Type],
+	generic: ref collections::BTreeMap[String, GrammarRule],
+	owner: winnow_grammar::Symbol,
+	words: ref winnow_grammar::InternerContext,
+	intern: fn(ref String) -> winnow_grammar::Symbol sync,
+	mut work: GrammarTypesWork,
+) -> (winnow_grammar::Symbol, Vec[Type]) {
+	let mut types: Vec[Type] = []
+	for ty in generics {
+		types.push(grammar_types_put(ty, bound, words))
+	}
+	let called = words.resolve(name)
+	if !generic.contains_key(called) || types.len() == 0 {
+		return (name, types)
+	}
+	let copied = intern(grammar_types_copy_name(words, called, types))
+	let mut path = work.path.clone()
+	path.push(grammar_types_called(words, called, types))
+	work.queue.push(GrammarTypesWanted {
+		call: GrammarTypesCall { owner: owner, rule: name, types: types },
+		from: work.from,
+		path: path,
+	})
+	return (copied, [])
+}
+
 /// A pattern with the types put in, and each rule it hands types to,
 /// `Value[A]`, called by its copy's name, which is queued.
 fn grammar_types_pattern(
@@ -2205,44 +2254,54 @@ fn grammar_types_pattern(
 			}
 		},
 		Pattern::Call { name, generics, args, config } => {
-			let mut config2: Vec[ConfigArg] = []
-			for one in config {
-				config2.push(ConfigArg {
-					name: one.name,
-					value: grammar_types_put_expr(one.value, bound, words, intern),
-				})
-			}
-			let values = grammar_types_put_exprs(args, bound, words, intern)
-			let mut types: Vec[Type] = []
-			for ty in generics {
-				types.push(grammar_types_put(ty, bound, words))
-			}
 			// A rule that takes types and values, `SubKey[V](open)`, is
 			// copied per type as a `Ref` is (ADR-grammar-typed-read-v2 D1).
-			let called = words.resolve(name)
-			if generic.contains_key(called) && types.len() > 0 {
-				let copied = grammar_types_copy_name(words, called, types)
-				let mut path = work.path.clone()
-				path.push(grammar_types_called(words, called, types))
-				work.queue.push(GrammarTypesWanted {
-					call: GrammarTypesCall { owner: owner, rule: name, types: types },
-					from: work.from,
-					path: path,
-				})
-				copy.node = Pattern::Call {
-					name: intern(copied),
-					generics: [],
-					args: values,
-					config: config2,
-				}
-			} else {
-				copy.node = Pattern::Call {
-					name: name,
-					generics: types,
-					args: values,
-					config: config2,
-				}
+			let (rule, types) = grammar_types_handed(
+				name,
+				generics,
+				bound,
+				generic,
+				owner,
+				words,
+				intern,
+				work,
+			)
+			copy.node = Pattern::Call {
+				name: rule,
+				generics: types,
+				args: grammar_types_put_exprs(args, bound, words, intern),
+				config: grammar_types_put_options(config, bound, words, intern),
 			}
+		},
+		// The folded rule is called as any rule is, and the start, the step
+		// and the merge may name a type as an action does (#5940).
+		Pattern::Fold(spec) => {
+			let (rule, types) = grammar_types_handed(
+				spec.rule,
+				spec.generics,
+				bound,
+				generic,
+				owner,
+				words,
+				intern,
+				work,
+			)
+			let mut merge: Expr? = null
+			match spec.merge {
+				one => merge = grammar_types_put_expr(one, bound, words, intern),
+				null => {},
+			}
+			copy.node = Pattern::Fold(FoldSpec {
+				parallel: spec.parallel,
+				rule: rule,
+				generics: types,
+				args: grammar_types_put_exprs(spec.args, bound, words, intern),
+				options: grammar_types_put_options(spec.options, bound, words, intern),
+				init: grammar_types_put_expr(spec.init, bound, words, intern),
+				step: grammar_types_put_expr(spec.step, bound, words, intern),
+				merge: merge,
+				config: grammar_types_put_options(spec.config, bound, words, intern),
+			})
 		},
 		Pattern::Choose { .. } => {
 			grammar_types_refuse(
@@ -2307,34 +2366,21 @@ fn grammar_types_pattern(
 			}
 		},
 		Pattern::Ref { name, generics, args, config } => {
-			let mut types: Vec[Type] = []
-			for ty in generics {
-				types.push(grammar_types_put(ty, bound, words))
-			}
-			let parts = grammar_types_patterns(args, bound, generic, owner, words, intern, work)
-			let called = words.resolve(name)
-			if generic.contains_key(called) && types.len() > 0 {
-				let copied = grammar_types_copy_name(words, called, types)
-				let mut path = work.path.clone()
-				path.push(grammar_types_called(words, called, types))
-				work.queue.push(GrammarTypesWanted {
-					call: GrammarTypesCall { owner: owner, rule: name, types: types },
-					from: work.from,
-					path: path,
-				})
-				copy.node = Pattern::Ref {
-					name: intern(copied),
-					generics: [],
-					args: parts,
-					config: config.clone(),
-				}
-			} else {
-				copy.node = Pattern::Ref {
-					name: name,
-					generics: types,
-					args: parts,
-					config: config.clone(),
-				}
+			let (rule, types) = grammar_types_handed(
+				name,
+				generics,
+				bound,
+				generic,
+				owner,
+				words,
+				intern,
+				work,
+			)
+			copy.node = Pattern::Ref {
+				name: rule,
+				generics: types,
+				args: grammar_types_patterns(args, bound, generic, owner, words, intern, work),
+				config: config.clone(),
 			}
 		},
 		else => {},

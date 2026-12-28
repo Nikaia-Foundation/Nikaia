@@ -1,0 +1,41 @@
+// Items the place does not take are refused at the arm that collects them, and
+// an argument is no such place (ADR-collections-v4 D35, #4830).
+use std::collections
+
+struct Bag { seen: collections::HashSet[String] }
+
+fn returned(xs: ref Vec[i64], ask: bool) -> collections::HashSet[String] {
+	return if ask { xs.iter().map(fn(x) { x + 1 }).collect() } else { collections::HashSet() }
+}
+
+fn last(xs: ref Vec[i64], ask: bool) -> collections::HashSet[String]? {
+	if ask { xs.iter().map(fn(x) { x + 1 }).collect() } else { null }
+}
+
+fn both(xs: ref Vec[i64], ask: bool) -> collections::HashSet[String] {
+	return if ask {
+		xs.iter().map(fn(x) { x + 1 }).collect()
+	} else {
+		xs.iter().map(fn(x) { x + 2 }).collect()
+	}
+}
+
+fn taken(seen: collections::HashSet[i64]) -> i64 { seen.len() }
+
+fn main() throws {
+	let xs = [1, 2]
+	let bound: collections::HashSet[String] = match xs.len() {
+		0 => collections::HashSet(),
+		else => xs.iter().map(fn(x) { x + 1 }).collect(),
+	}
+	let mut bag = Bag {
+		seen: if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else {
+			collections::HashSet()
+		}
+	}
+	bag.seen = if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else {
+		collections::HashSet()
+	}
+	println(f"{bound.len()} {bag.seen.len()} {returned(xs, true).len()} {both(xs, true).len()} {last(xs, true) == null}")
+	println(f"{taken(if xs.len() > 1 { xs.iter().map(fn(x) { x + 1 }).collect() } else { collections::HashSet() })}")
+}

@@ -3594,7 +3594,7 @@ impl EmitState {
 				}
 				key
 			},
-			else => (call_callee_name(world.words, world.aliases, guarded) ?? return false).clone(),
+			else => (call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded) ?? return false).clone(),
 		}
 		let mut set: Vec[String] = []
 		let own = self.own_contracts.functions.get(name)
@@ -3634,7 +3634,7 @@ impl EmitState {
 		let key: String = match guarded {
 			Expr::MethodCall { receiver, .. } => self.facts.method_callees[node_key(receiver)]?.clone()
 				?? "",
-			else => call_callee_name(world.words, world.aliases, guarded) ?? "",
+			else => call_callee_name(world.words, world.aliases, self.facts.bound_calls, guarded) ?? "",
 		}
 		if self.own_contracts.functions.contains_key(key) {
 			return []

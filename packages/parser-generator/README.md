@@ -4,10 +4,14 @@ The package `parser_generator` is the generator half of winnow-grammar, the
 parser engine every grammar of Nikaia is lowered to: its reader, its checks
 and its code generator. It reads a `grammar! { }` block of winnow-grammar's
 notation and writes the Rust that winnow-grammar's `grammar!` macro writes
-for it, token for token, or refuses the grammar with the macro's message.
-The runtime that the generated parsers call is not here: it goes into
-`nikaia-std` (#3931). The compiler and the tools take this package by path;
-std does not need it.
+for it, token for token but for the names of its own locals (*Hygiene*
+below), or refuses the grammar with the macro's message. **The Nikaia compiler
+expands every `grammar` of a program with it** (#3925): it links the package,
+and no `grammar!` is left in the Rust it writes. The runtime that the
+generated parsers call is in `runtime/`: a package of its own, which
+`lower-std` lowers and `nikaia-std` compiles as its module `parser_runtime`
+(#3931). The compiler and the tools take the generator by path; std does not
+need it.
 
 It was written as a port of the macro (keywan-ghadami/winnow-grammar#85, at
 831e1c2), moved here by #4133 and brought up to winnow-grammar 6dfda8e by
@@ -20,6 +24,10 @@ a `peek` gives an alternative its first byte), and to 7529c64 by #5746
 (`recover(rule, sync, |error, range| value)` makes a value of what failed).
 For every grammar of the crate (346 of 346) it writes the same Rust as the
 macro.
+
+`src/` is the library: `expand(tokens(text))` is a grammar's Rust and its
+warnings, for the caller to say, or the refusal thrown. `cli/` is a program
+over it, a package of its own, so that the compiler links no command line.
 
 ## How a grammar is written
 
@@ -75,21 +83,21 @@ Rust in the files it replaces.
 
 ## Running it
 
-In this directory, with WG a checkout of keywan-ghadami/winnow-grammar (the
+In `cli/`, with WG a checkout of keywan-ghadami/winnow-grammar (the
 macro the package is compared with, and the files that hold its grammars):
 
 ```sh
 nikaia run -- expand WG/tests/values_test.rs     # each grammar! of the file as the Rust it expands to
-nikaia run -- check  examples/recursion.grammar  # each grammar! read and checked: the macro's error, or nothing
-nikaia run -- show   examples/calc.grammar       # each grammar! as the reader read it, written back
+nikaia run -- check  ../examples/recursion.grammar  # each grammar! read and checked: the macro's error, or nothing
+nikaia run -- show   ../examples/calc.grammar       # each grammar! as the reader read it, written back
 nikaia run -- transplant WG/tests/args.rs        # the file with each grammar! replaced by its expansion
 nikaia test                                      # tests/: show, check and expand on the examples, a field run, an empty `WS`, `recover` with and without a value, and `keep:`
-./compare.sh WG                                  # every grammar! of the crate, this package against the macro
-./transplant.sh WG                               # the crate's tests on this package's Rust
+../compare.sh WG                                 # every grammar! of the crate, this package against the macro
+../transplant.sh WG                              # the crate's tests on this package's Rust
 ```
 
 ```text
-$ nikaia run -- check examples/recursion.grammar
+$ nikaia run -- check ../examples/recursion.grammar
 === 0
 error: Indirect left recursion detected (unsupported): a -> b -> a
 ```
@@ -137,8 +145,13 @@ Result: **651 passed, 0 failed, 38 ignored** (winnow-grammar 7529c64).
   reports an error at a place in the grammar, the package reports the same
   message without the place. `transplant` writes a refused grammar as a
   `compile_error!` without the macro's span.
-* **Hygiene.** The macro's `Span::mixed_site()` identifiers are plain names
-  once written into a file. No test of the crate tells the two apart.
+* **Hygiene.** The macro's `Span::mixed_site()` identifiers cannot be told
+  apart from a grammar's own once written into a text: a label `i` handed to
+  a rule was the input of the step around it (#3925). So every local the
+  generator binds is written `__wgl_…` (`__wgl_i`, `__wgl_result`) or begins
+  with `__` as in the macro, and `compare.sh` reads `__wgl_i` as the macro's
+  `i`. `input`, `_state` and `_span` are the macro's own words for an action
+  and keep their names.
 * **Unusual characters in literals.** `escape_debug` covers the controls, the
   C1 block and the soft hyphen. Other characters Rust counts as not printable
   (`char::escape_debug` uses a full table) are written as they are. None

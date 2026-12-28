@@ -261,9 +261,6 @@ struct VcWalk {
 	/// self`, and a `mut` parameter that is not a view itself, whose data
 	/// lies elsewhere (ADR-views-v5 D3, #5078).
 	places: collections::BTreeSet[String],
-	/// The `return`s of the function walked, by their first byte: not one in
-	/// a lambda or a task, which leaves only that (`vc_leaving`).
-	leaving: collections::BTreeSet[i64],
 	/// The unit's `extern` declarations, by name: C may keep a pointer it
 	/// is handed (ADR-c-boundary-v2 D9).
 	externs: collections::BTreeSet[String],
@@ -280,6 +277,27 @@ struct VcWalk {
 	/// The refusals of handing on a variable, each with its name: they stand
 	/// where the name is not only a lent value's (`vc_lent_names`).
 	lent_handed: Vec[(String, Finding)],
+	/// Where the names given a value in the block walked are read once it is
+	/// left (#5446).
+	later: VcLater,
+}
+
+/// **What reads a variable after a block it was given a view in** (#5446): the
+/// statement that next reads it, by its name, for each way out of the block:
+/// past its end, by `continue` and by `break`. A name that is not read there
+/// before it is given another value has no entry.
+struct VcLater {
+	fall: collections::BTreeMap[String, Span],
+	turn: collections::BTreeMap[String, Span],
+	left: collections::BTreeMap[String, Span],
+}
+
+/// The statement that next reads a name, where one does, and whether what the
+/// name held before is `over` without: it is given another value, or the
+/// function is left.
+struct VcFollow {
+	used: Span?,
+	over: bool,
 }
 
 // A pointer `name` into `root`, taken at `made`, whose place ends at `ends`
@@ -398,12 +416,12 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 		lets: collections::BTreeMap(),
 		params: collections::BTreeSet(),
 		places: collections::BTreeSet(),
-		leaving: collections::BTreeSet(),
 		externs: collections::BTreeSet(),
 		tails: collections::BTreeSet(),
 		ended: [],
 		lent_params: collections::BTreeSet(),
 		lent_handed: [],
+		later: vc_none_later(),
 	}
 	for item in ask.items {
 		match item.node {
@@ -537,13 +555,12 @@ fn vc_function(
 		Item::Fn { body, receiver, args, ret_type, .. } => {
 			walk.params.clear()
 			walk.places.clear()
-			walk.leaving.clear()
-			vc_leaving(body, walk.leaving)
 			walk.lets.clear()
 			walk.tails.clear()
 			walk.ended.clear()
 			walk.lent_params.clear()
 			walk.lent_handed.clear()
+			walk.later = vc_none_later()
 			if receiver != null {
 				walk.params.insert("self")
 				if (receiver?.is_mut ?? false) && !(receiver?.is_keep ?? false) {
@@ -632,42 +649,6 @@ fn vc_lent_names(
 		}
 	}
 	return lent
-}
-
-/// The `return`s in `block` and in the branches, arms and loops that are
-/// statements of it. One anywhere else is not listed, so what follows it
-/// counts as reached.
-fn vc_leaving(block: ref Block, mut out: collections::BTreeSet[i64]) {
-	for stmt in block.stmts {
-		match stmt.node {
-			Stmt::Return(_) => {
-				out.insert(stmt.span.start as i64)
-			}
-			Stmt::For { body, .. } => vc_leaving(body, out),
-			Stmt::While { body, .. } => vc_leaving(body, out),
-			Stmt::Expr(expr) => vc_leaving_expr(expr, out),
-			else => {},
-		}
-	}
-}
-
-fn vc_leaving_expr(expr: ref Expr, mut out: collections::BTreeSet[i64]) {
-	match expr {
-		Expr::If { then_branch, else_branch, .. } => {
-			vc_leaving(then_branch, out)
-			match else_branch {
-				null => {}
-				otherwise => vc_leaving(otherwise, out),
-			}
-		}
-		Expr::Match { arms, .. } => {
-			for arm in arms {
-				vc_leaving_expr(arm.body, out)
-			}
-		}
-		Expr::Block(block, _) => vc_leaving(block, out),
-		else => {},
-	}
 }
 
 /// The statements that are the value of `block`: its last expression, and
@@ -3547,6 +3528,7 @@ fn vc_block_view(
 	block: ref Block,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
+	lent: bool,
 ) -> VcView? {
 	if block.stmts.len() == 0 {
 		return null
@@ -3564,7 +3546,7 @@ fn vc_block_view(
 				}
 				if names.len() == 1 {
 					let local = ask.names.resolve(names[0]).clone()
-					views.push(vc_view_of(each.span, local, value, views, ask) ?? continue)
+					views.push(vc_way_view(each.span, local, value, views, ask, lent) ?? continue)
 				}
 			}
 			else => {}
@@ -3575,9 +3557,9 @@ fn vc_block_view(
 		else => return null,
 	}
 	if bound.len() == 0 {
-		return vc_view_of(at, name, last, outer, ask)
+		return vc_way_view(at, name, last, outer, ask, lent)
 	}
-	return vc_without(vc_view_of(at, name, last, views, ask), bound)
+	return vc_without(vc_way_view(at, name, last, views, ask, lent), bound)
 }
 
 /// A view that does not point into the names `bound`; none where it points
@@ -4173,33 +4155,14 @@ fn vc_view_of(
 			}
 			return view
 		}
-		// **A value of a branch is what the branch's last value is** (#4921):
-		// `if c { s.trim() } else { "" }` points into `s`.
-		Expr::If { then_branch, else_branch, .. } => {
-			let otherwise = else_branch ?? return null
-			return vc_either_view(
-				vc_sure(vc_block_view(at, name, then_branch, outer, ask)),
-				vc_sure(vc_block_view(at, name, otherwise, outer, ask)),
-			)
-		}
-		Expr::Block(block, _) => return vc_sure(vc_block_view(at, name, block, outer, ask)),
-		Expr::Match { value: over, arms, .. } => {
-			let mut found: VcView? = null
-			for arm in arms {
-				let mut bound: Vec[String] = []
-				frame_pattern_names(arm.pattern, ask.names, bound)
-				let one = match vc_arm_view(at, arm.pattern, over, outer, ask) {
-					null => vc_view_of(at, name, arm.body, outer, ask),
-					taken => {
-						let mut views = outer.clone()
-						views.push(taken)
-						vc_view_of(at, name, arm.body, views, ask)
-					},
-				}
-				found = vc_either_view(found, vc_sure(vc_without(one, bound)))
-			}
-			return found
-		}
+		Expr::If { .. } | Expr::Block(_, _) | Expr::Match { .. } => return vc_choice_view(
+			at,
+			name,
+			value,
+			outer,
+			ask,
+			false,
+		),
 		// **A struct literal holds the views its fields are given** (#1478):
 		// `Line { text: s.trim(), at: n }` points into `s`. A field that
 		// keeps its text refuses a view (NK1106), so a view here stays one.
@@ -4227,6 +4190,134 @@ fn vc_copy_asked(value: ref Expr, ask: ref VcAsk) -> bool {
 		else => return false,
 	}
 	return ask.receiver_views.contains(id_of(value) as i64) && ask.names.resolve(method) == "clone"
+}
+
+/// **A value of a branch is what the branch's last value is** (#4921):
+/// `if c { s.trim() } else { "" }` points into `s`. `lent` where the arms are
+/// lent on their own (`vc_way_view`).
+fn vc_choice_view(
+	at: ref Span,
+	name: String,
+	value: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+	lent: bool,
+) -> VcView? {
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return null
+			return vc_ways_view(
+				vc_sure(vc_block_view(at, name, then_branch, outer, ask, lent)),
+				vc_sure(vc_block_view(at, name, otherwise, outer, ask, lent)),
+			)
+		}
+		Expr::Block(block, _) => return vc_sure(vc_block_view(at, name, block, outer, ask, lent)),
+		Expr::Match { value: over, arms, .. } => {
+			let mut found: VcView? = null
+			for arm in arms {
+				let mut bound: Vec[String] = []
+				frame_pattern_names(arm.pattern, ask.names, bound)
+				let one = match vc_arm_view(at, arm.pattern, over, outer, ask) {
+					null => vc_way_view(at, name, arm.body, outer, ask, lent),
+					taken => {
+						let mut views = outer.clone()
+						views.push(taken)
+						vc_way_view(at, name, arm.body, views, ask, lent)
+					},
+				}
+				found = vc_ways_view(found, vc_sure(vc_without(one, bound)))
+			}
+			return found
+		}
+		else => return null,
+	}
+}
+
+/// **One way a choice comes out** (ADR-views-v5 D5, #5761): where its arms are
+/// `lent` on their own (`lent_reads`), `let x = if c { v[1] } else { w[0] }`
+/// points into `v` and `w`; else what `vc_view_of` says. What a declared view
+/// is lent (`lent_fields`) is watched by `vc_stored_views`.
+fn vc_way_view(
+	at: ref Span,
+	name: String,
+	value: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+	lent: bool,
+) -> VcView? {
+	if !lent {
+		return vc_view_of(at, name, value, outer, ask)
+	}
+	return match value {
+		Expr::If { .. } | Expr::Block(_, _) | Expr::Match { .. } => vc_choice_view(
+			at,
+			name,
+			value,
+			outer,
+			ask,
+			true,
+		),
+		else => if ask.lent_args.contains(node_key(value))
+			&& !ask.lent_fields.contains(node_key(value))
+			&& vc_is_a_place(value) {
+			vc_place_view(at, name, value, outer, ask)
+		} else {
+			vc_view_of(at, name, value, outer, ask)
+		},
+	}
+}
+
+/// The view of either of two ways, which names what both point into.
+fn vc_ways_view(first: VcView?, second: VcView?) -> VcView? {
+	let one = first ?? return second
+	let other = second ?? return one
+	let opened = f"`{one.name}` is a view into "
+	let mut from: String = one.from.clone()
+	let into = (other.from.strip_prefix(opened) ?? "").clone()
+	if from.starts_with(opened) && into != "" && !from.contains(into) {
+		from = f"{from} or {into}"
+	}
+	let mut both = vc_either_view(one, other) ?? return null
+	both.from = from
+	return both
+}
+
+/// The choice a place is read off, `(if c { v[1] } else { v[0] }).s`, where a
+/// place names no root of its own.
+fn vc_chosen_base(place: ref Expr) -> ref Expr? {
+	return match place {
+		Expr::Field { base, .. } => vc_chosen_base(base),
+		Expr::Index { base, .. } => vc_chosen_base(base),
+		Expr::If { .. } | Expr::Match { .. } => place,
+		else => null,
+	}
+}
+
+/// The first place an arm of a choice is lent.
+fn vc_first_lent(value: ref Expr, ask: ref VcAsk) -> Expr? {
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			for block in [then_branch, else_branch ?? return null] {
+				let tail = tail_value_of(block) ?? continue
+				let found = vc_first_lent(tail, ask)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let found = vc_first_lent(arm.body, ask)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		}
+		Expr::Block(block, _) => return vc_first_lent(tail_value_of(block) ?? return null, ask),
+		else => return if ask.lent_args.contains(node_key(value)) { value.clone() } else { null },
+	}
 }
 
 /// The view read off the text `text`: of what another call or `.bytes` views
@@ -4906,6 +4997,12 @@ fn vc_loop_view(
 			roots.extend(lent.roots)
 			parts.extend(lent.parts)
 		}
+		// Each place an arm of the head is lent (#5761).
+		Expr::If { .. } | Expr::Match { .. } => {
+			let lent = vc_choice_view(at, "", iter, outer, ask, true) ?? return null
+			roots.extend(lent.roots)
+			parts.extend(lent.parts)
+		}
 		else => return null,
 	}
 	if roots.is_empty() {
@@ -4968,7 +5065,8 @@ fn vc_place_view(
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
 ) -> VcView? {
-	let root = root_of(ask.names, place) ?? return null
+	let root = root_of(ask.names, place)
+		?? return vc_choice_view(at, name, vc_chosen_base(place) ?? return null, outer, ask, true)
 	let held = vc_last_named(outer, root)
 	let (roots, parts) = vc_through(root, vc_lent_path_of(place, ask), outer)
 	// A part of what an entry holds, `e.name`, holds the map as `e` does.
@@ -5337,6 +5435,12 @@ fn vc_kept_by(
 		} else if !through {
 			roots.insert(root.clone())
 		}
+		// **A field handed over is kept, not the fields beside it**:
+		// `walk(e.key, out)`, then `walk(e.value, out)`.
+		let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
+		if !through && roots.contains(root) && vc_is_a_place(args[source_at]) {
+			parts.insert(vc_lent_path_of(args[source_at], ask))
+		}
 		if roots.is_empty() {
 			continue
 		}
@@ -5354,7 +5458,7 @@ fn vc_kept_by(
 		out.push(VcView {
 			name: holder.clone(),
 			roots: roots,
-			parts: collections::BTreeSet(),
+			parts: parts,
 			made: at.clone(),
 			from: f"`{callee}` keeps a view of `{root}` in `{holder}` here",
 			way_out: way_out,
@@ -5902,6 +6006,17 @@ fn vc_lent_let(
 			if names.len() == 1 && root != "" && ask.lent.contains(stmt.span.start as i64) {
 				place = vc_walked(root, vc_lent_path_of(value, ask), loops)
 			}
+			// One over a choice stands for the first place it is lent (#5761).
+			let way: Expr? = if names.len() == 1 && is_a_choice(value) {
+				vc_first_lent(value, ask)
+			} else {
+				null
+			}
+			if way != null {
+				let lent: Expr = way ?? return
+				let of = (root_of(ask.names, lent) ?? "").clone()
+				place = vc_walked(of, vc_lent_path_of(lent, ask), loops)
+			}
 			for name in names {
 				loops.remove(ask.names.resolve(name))
 				if place != null {
@@ -6135,11 +6250,15 @@ fn vc_block_from(
 	let mut renames: Vec[VcRename] = []
 	let leaves = vc_leaves(block)
 	let jumping = vc_jumps(block)
-	// **A block that ends in the function's `return`** (#5078): what follows
-	// it is not reached from here, so a view from outside is used by the
-	// rest of the block or not at all.
-	let returning = block.stmts.len() > 0
-		&& walk.leaving.contains(block.stmts[block.stmts.len() - 1].span.start as i64)
+	// **A view this block gives a variable of a block around it is read after
+	// this one too** (#5446): `v = View { t: t }` in a loop, `v` read behind it.
+	// Not one of a name the block binds itself (`bound`).
+	let first = block.stmts.first()?.span?.start ?? 0
+	let nested_alone = outer.iter().any(fn(view) { view.made.start == first })
+	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
+	for seed in seeds {
+		bound.insert(seed.name.clone())
+	}
 	for j in 0..<block.stmts.len() {
 		let stmt = block.stmts[j]
 		// A view of a block around this one is used later here, or where that
@@ -6147,23 +6266,33 @@ fn vc_block_from(
 		// follows the loop.
 		let mut only_here: collections::BTreeSet[String] = collections::BTreeSet()
 		for v in 0..<views.len() {
+			if views[v].lent_only {
+				continue
+			}
 			let name = views[v].name
-			if !views[v].lent_only {
-				let around = if v < own_from && !leaves { outer.get(v)?.used?.clone() } else { null }
-				let whole = !views[v].exclusive && !views[v].pointer
-				let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
-				let mut used = if replaced { null } else { read ?? around }
-				if jumping && used == null && (views[v].next != null || views[v].past != null) {
-					used = vc_jump_read(block, j + 1, views[v], whole, ask, holes_of)
-					if used == null {
-						used = vc_jump_in(stmt.node, views[v], whole, ask, holes_of)
-						if used != null {
-							only_here.insert(name.clone())
-						}
+			let made = views[v].made.start
+			let here = made > first || (made == first && !nested_alone)
+			let around = if v < own_from && !leaves && !here {
+				outer.get(v)?.used?.clone()
+			} else {
+				null
+			}
+			let whole = !views[v].exclusive && !views[v].pointer
+			let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
+			let mut used = if replaced { null } else { read ?? around }
+			if used == null && !replaced && here && !bound.contains(name) {
+				used = vc_read_beyond(block, name, walk.later)
+			}
+			if jumping && used == null && (views[v].next != null || views[v].past != null) {
+				used = vc_jump_read(block, j + 1, views[v], whole, ask, holes_of)
+				if used == null {
+					used = vc_jump_in(stmt.node, views[v], whole, ask, holes_of)
+					if used != null {
+						only_here.insert(name.clone())
 					}
 				}
-				views[v].used = used
 			}
+			views[v].used = used
 		}
 		let looping = match stmt.node {
 			Stmt::For { .. } => true,
@@ -6255,6 +6384,9 @@ fn vc_block_from(
 				}
 			}
 			Stmt::Let { names, value, mutable, .. } => {
+				for each in names {
+					bound.insert(ask.names.resolve(each).clone())
+				}
 				if names.len() == 1 {
 					let name = ask.names.resolve(names[0]).clone()
 					vc_let(name, value, at, views, ask, holes_of, walk)
@@ -6316,7 +6448,15 @@ fn vc_block_from(
 			else => {}
 		}
 		let ended_before = walk.ended.len()
-		vc_descend(stmt.node, at, inner_views, ask, holes_of, walk)
+		let given = vc_given_inside(stmt.node, ask)
+		if given.is_empty() {
+			vc_descend(stmt.node, at, inner_views, ask, holes_of, walk)
+		} else {
+			let around = walk.later.clone()
+			walk.later = vc_later_of(block, j, given, bound, around, ask, holes_of)
+			vc_descend(stmt.node, at, inner_views, ask, holes_of, walk)
+			walk.later = around
+		}
 		vc_ended_after(block, j, ended_before, declared, ask, holes_of, walk)
 		vc_renames_held(stmt, renames, declared, ask, walk)
 		let from = if leaves && !jumping { own_from } else { 0 }
@@ -6490,6 +6630,269 @@ fn vc_next_turn(
 		}
 	}
 	return view.used?.clone()
+}
+
+fn vc_none_later() -> VcLater {
+	return VcLater {
+		fall: collections::BTreeMap(),
+		turn: collections::BTreeMap(),
+		left: collections::BTreeMap(),
+	}
+}
+
+/// The variables that the blocks `stmt` holds may give a view (#5446): by an
+/// assignment, by a method that keeps what it is lent, and by a call that
+/// keeps one argument in another.
+fn vc_given_inside(stmt: ref Stmt, ask: ref VcAsk) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for inner in check_visit_stmt_blocks(stmt) {
+		for each in check_visit_blocks_within(inner) {
+			for one in each.stmts {
+				vc_given_by(one.node, ask, out)
+			}
+		}
+	}
+	return out
+}
+
+fn vc_given_by(stmt: ref Stmt, ask: ref VcAsk, mut out: collections::BTreeSet[String]) {
+	match stmt {
+		Stmt::Assign { target, op, value } => {
+			let plain = match value {
+				Expr::Binary { .. } => true,
+				Expr::LitInt { .. } => true,
+				Expr::LitBool(_, _) => true,
+				Expr::LitNull(_) => true,
+				else => false,
+			}
+			if op == null && !plain {
+				out.insert((root_of(ask.names, target) ?? return).clone())
+			}
+		}
+		Stmt::Expr(expr) => {
+			match expr {
+				Expr::Call { func, args, .. } => {
+					let key = vc_key(vc_callee(func, ask) ?? return, ask)
+					let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return
+					if !contract.stores.is_empty() {
+						vc_roots_onto(args, ask, out)
+					}
+				}
+				Expr::MethodCall { receiver, method, args, .. }
+					| Expr::SafeMethod { receiver, method, args, .. } => {
+						if ask.lent_fields.len() > 0 {
+							let mut parts: Vec[(String, Expr)] = []
+							for arg in args {
+								vc_lent_in_part("", arg, ask, parts)
+							}
+							let holder = root_of(ask.names, receiver) ?? ""
+							if !parts.is_empty() && holder != "" {
+								out.insert(holder.clone())
+							}
+						}
+						let name = ask.names.resolve(method)
+						if args.len() > 1 {
+							let methods = vc_methods_in(ask.own, ask.own_methods, name, id_of(receiver) as i64, ask)
+							if methods.iter().any(fn(contract) { !contract.stores.is_empty() }) {
+								vc_roots_onto(args, ask, out)
+							}
+						}
+					}
+				else => {}
+			}
+		}
+		else => {}
+	}
+}
+
+fn vc_roots_onto(args: ref Vec[Expr], ask: ref VcAsk, mut out: collections::BTreeSet[String]) {
+	for arg in args {
+		out.insert((root_of(ask.names, arg) ?? continue).clone())
+	}
+}
+
+/// Where the variables `given` are read after a block that statement `j` of
+/// `block` holds. `around` says it for `block` itself, but for the names it
+/// has `bound`, which end with it. **A loop's next turn comes first**: it
+/// reads what the turn before left.
+fn vc_later_of(
+	block: ref Block,
+	j: i64,
+	given: ref collections::BTreeSet[String],
+	bound: ref collections::BTreeSet[String],
+	around: ref VcLater,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> VcLater {
+	let mut out = vc_none_later()
+	let stmt = block.stmts[j]
+	for name in given {
+		let own = bound.contains(name)
+		let next = vc_next_read(block, j + 1, name, ask, holes_of)
+		let mut exit = next.used
+		if exit == null && !next.over && !own {
+			exit = vc_read_beyond(block, name, around)
+		}
+		let turned = match stmt.node {
+			Stmt::For { bindings, body, .. } => {
+				if bindings.iter().any(fn(each) { ask.names.resolve(each) == name }) {
+					continue
+				}
+				vc_next_read(body, 0, name, ask, holes_of).used ?? exit
+			}
+			Stmt::While { cond, body, .. } => {
+				let again = if vc_names_in(cond, name, ask, holes_of) {
+					VcFollow { used: stmt.span.clone(), over: false }
+				} else {
+					vc_next_read(body, 0, name, ask, holes_of)
+				}
+				// `while true` is left by a `break` alone.
+				let endless = match cond {
+					Expr::LitBool(held, _) => held,
+					else => false,
+				}
+				again.used ?? (if endless && again.over { null } else { exit })
+			}
+			else => {
+				vc_later_onto(name, exit, out.fall)
+				if !own {
+					vc_later_onto(name, around.turn[name], out.turn)
+					vc_later_onto(name, around.left[name], out.left)
+				}
+				continue
+			}
+		}
+		vc_later_onto(name, turned, out.fall)
+		vc_later_onto(name, turned, out.turn)
+		vc_later_onto(name, exit, out.left)
+	}
+	return out
+}
+
+fn vc_later_onto(name: String, read: ref Span?, mut out: collections::BTreeMap[String, Span]) {
+	match read {
+		null => {}
+		at => {
+			out.insert(name.clone(), at.clone())
+		}
+	}
+}
+
+/// Where `name` is read once `block` ran to its end, as `later` says for the
+/// way its last statement leaves it.
+fn vc_read_beyond(block: ref Block, name: String, later: ref VcLater) -> Span? {
+	let last = block.stmts.last() ?? return later.fall[name]?.clone()
+	return match last.node {
+		Stmt::Return(_) => null,
+		Stmt::Break => later.left[name]?.clone(),
+		Stmt::Continue => later.turn[name]?.clone(),
+		Stmt::Expr(value) => vc_read_beyond_value(value, name, later),
+		else => later.fall[name]?.clone(),
+	}
+}
+
+fn vc_read_beyond_value(value: ref Expr, name: String, later: ref VcLater) -> Span? {
+	match value {
+		Expr::Throw(_, _) => return null,
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return later.fall[name]?.clone()
+			return vc_read_beyond(then_branch, name, later)
+				?? vc_read_beyond(otherwise, name, later)
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let read = vc_read_beyond_value(arm.body, name, later) ?? continue
+				return read
+			}
+			return null
+		}
+		Expr::Block(block, _) => return vc_read_beyond(block, name, later),
+		else => return later.fall[name]?.clone(),
+	}
+}
+
+/// What the statements of `block` from `from` on do first with what `name`
+/// holds.
+fn vc_next_read(
+	block: ref Block,
+	from: i64,
+	name: String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> VcFollow {
+	for k in from..<block.stmts.len() {
+		let next = vc_follow_in(block.stmts[k], name, ask, holes_of)
+		if next.used != null || next.over {
+			return next
+		}
+	}
+	let last = block.stmts.last() ?? return VcFollow { used: null, over: false }
+	let over = match last.node {
+		Stmt::Return(_) => true,
+		Stmt::Expr(value) => match value {
+			Expr::Throw(_, _) => true,
+			else => false,
+		},
+		else => false,
+	}
+	return VcFollow { used: null, over: over }
+}
+
+/// `vc_next_read` of one statement.
+fn vc_follow_in(
+	stmt: ref Spanned[Stmt],
+	name: String,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> VcFollow {
+	// Whether it gives the name another value, and reads it before it does;
+	// how many blocks it holds where it always runs one of them.
+	let mut anew = false
+	let mut read = false
+	let mut ways = -1
+	match stmt.node {
+		Stmt::Let { names, value, .. } => {
+			anew = names.iter().any(fn(each) { ask.names.resolve(each) == name })
+			read = vc_names_in(value, name, ask, holes_of)
+		}
+		Stmt::Assign { op, value, .. } if op == null && vc_assigns_to(stmt.node, name, ask) => {
+			anew = true
+			read = vc_names_in(value, name, ask, holes_of)
+		}
+		Stmt::For { bindings, iter, .. } => {
+			read = vc_names_in(iter, name, ask, holes_of)
+			if !read && bindings.iter().any(fn(each) { ask.names.resolve(each) == name }) {
+				return VcFollow { used: null, over: false }
+			}
+		}
+		else => {
+			read = stmt_names_name(stmt.node, name, ask.names, holes_of)
+			match stmt.node {
+				Stmt::Expr(value) => {
+					ways = match value {
+						Expr::If { else_branch, .. } => if else_branch != null { 2 } else { -1 },
+						Expr::Match { arms, .. } => arms.len(),
+						Expr::Block(_, _) => 1,
+						else => -1,
+					}
+				}
+				else => {}
+			}
+		}
+	}
+	if read {
+		return VcFollow { used: stmt.span.clone(), over: false }
+	}
+	let inside = check_visit_stmt_blocks(stmt.node)
+	let mut over = inside.len() == ways
+	for inner in inside {
+		let next = vc_next_read(inner, 0, name, ask, holes_of)
+		if next.used != null {
+			return next
+		}
+		over = over && next.over
+	}
+	return VcFollow { used: null, over: anew || over }
 }
 
 /// Whether a block's last statement leaves it for good, so that what is read
@@ -7064,7 +7467,7 @@ fn vc_let(
 	if ask.copied.contains(node_key(value)) {
 		return
 	}
-	let seen = vc_view_of(at, name, value, views, ask)
+	let seen = vc_way_view(at, name, value, views, ask, true)
 	match vc_keeping(at, name, value, seen, captures, ask) {
 		null => {}
 		view => {

@@ -5,6 +5,7 @@
 pub struct EmitSeedsTables {
     pub types: collections::BTreeMap<String, i64>,
     pub calls: collections::BTreeMap<String, (i64, i64)>,
+    pub makers: collections::BTreeMap<String, i64>,
     pub functions: bool,
     pub barriers: collections::BTreeSet<String>,
     pub fixed: collections::BTreeSet<String>,
@@ -19,11 +20,11 @@ pub struct EmitSeedsTables {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitSeedsTables {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.barriers) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.trait_maps) + nikaia_std::__nikaia_deep_size!(self.private) + nikaia_std::__nikaia_deep_size!(self.excluded) + nikaia_std::__nikaia_deep_size!(self.method_fields) + nikaia_std::__nikaia_deep_size!(self.field_starts) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.joins)
+        nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.makers) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.barriers) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.trait_maps) + nikaia_std::__nikaia_deep_size!(self.private) + nikaia_std::__nikaia_deep_size!(self.excluded) + nikaia_std::__nikaia_deep_size!(self.method_fields) + nikaia_std::__nikaia_deep_size!(self.field_starts) + nikaia_std::__nikaia_deep_size!(self.reached) + nikaia_std::__nikaia_deep_size!(self.joins)
     }
 }
 
-pub fn emit_seeds_tables() -> EmitSeedsTables { EmitSeedsTables { types: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), functions: false, barriers: collections::BTreeSet::new(), fixed: collections::BTreeSet::new(), trait_maps: false, private: collections::BTreeSet::new(), excluded: collections::BTreeSet::new(), reached: collections::BTreeSet::new(), method_fields: collections::BTreeMap::new(), field_starts: collections::BTreeMap::new(), joins: collections::BTreeMap::new() } }
+pub fn emit_seeds_tables() -> EmitSeedsTables { EmitSeedsTables { types: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), makers: collections::BTreeMap::new(), functions: false, barriers: collections::BTreeSet::new(), fixed: collections::BTreeSet::new(), trait_maps: false, private: collections::BTreeSet::new(), excluded: collections::BTreeSet::new(), reached: collections::BTreeSet::new(), method_fields: collections::BTreeMap::new(), field_starts: collections::BTreeMap::new(), joins: collections::BTreeMap::new() } }
 
 impl EmitSeedsTables {
     pub fn arity(&self, name: &str) -> i64 {
@@ -295,8 +296,28 @@ pub fn emit_seeds_fill_calls(tables: &mut EmitSeedsTables, units: &[ParsedView<'
                         tables.calls.insert(called, (total + own, fixed + own));
                     }
                 },
+                Item::Impl { trait_name, target, methods, .. } if { let trait_name = *trait_name; trait_name.is_none() } => { emit_seeds_fill_makers(tables, unit, target, methods); },
                 _ => { },
             }
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn emit_seeds_fill_makers(tables: &mut EmitSeedsTables, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Type, methods: &[Spanned<Item>]) {
+    let owner = emit_seeds_last(&unit.text(target.name));
+    if tables.arity(&owner) == 0 { return; }
+    for m in methods.iter() {
+        match &m.node {
+            Item::Fn { name, args, receiver, .. } if receiver.is_none() => {
+                let name = *name;
+                let handed = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { tables.count(unit.words, &a.ty) > 0 }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                if !handed {
+                    let called = unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
+                    tables.makers.insert(format!("{}::{}", owner, called), target.generics.len() as i64);
+                }
+            },
+            _ => { },
         }
     }
 }
@@ -1296,7 +1317,7 @@ pub(crate) fn emit_seeds_between(c: &[scalar], from: i64, to: i64) -> String {
     out
 }
 
-pub(crate) fn emit_seeds_last(name: &str) -> String {
+pub fn emit_seeds_last(name: &str) -> String {
     let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     emit_seeds_between(&c, emit_seeds_last_start(&c), c.len() as i64)
 }

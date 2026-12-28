@@ -326,11 +326,7 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
         let found: Option<CheckResolved<'_>> = resolve_method(world, &format!("{}::{}", check_core_call_on_type_name(&answered), entry));
         if found.is_some() {
             let resolved: CheckResolved<'_> = match found { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-            let mut contract: FnContract = resolved.contract.clone();
-            contract.signature = check_core_call_on_self_signature((contract.signature).as_ref(), type_name);
-            if !state.projection_fixes.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &state.projection_fixes); }
-            let replaced = state.bound_replacements(world, type_name, &check_core_call_on_type_name(&answered));
-            if !replaced.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &replaced); }
+            let contract = check_core_call_on_through_a_bound(&state, world, type_name, &check_core_call_on_type_name(&answered), resolved.contract);
             return check_core_call_on_described(state, world, host, &answered, receiver, method, args, entry, &resolved.key, &contract, span);
         }
         return check_core_call_on(state, world, host, &answered, receiver, method, args, entry, span);
@@ -377,6 +373,17 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
     check_core_call_on_reached(state, None);
     check_core_call_on_quiet(state, receiver);
     Ty::Unknown
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_through_a_bound(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, parameter: &str, bound: &str, declared: &FnContract) -> FnContract {
+    let mut contract = declared.clone();
+    contract.signature = check_core_call_on_self_signature((contract.signature).as_ref(), parameter);
+    if !state.projection_fixes.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &state.projection_fixes); }
+    let replaced = state.bound_replacements(world, parameter, bound);
+    if !replaced.is_empty() { contract.signature = check_core_call_on_replaced_signature((contract.signature).as_ref(), &replaced); }
+    contract
 }
 
 pub(crate) fn check_core_call_on_self_signature(signature: Option<&Signature>, parameter: &str) -> Option<Signature> {
@@ -2368,8 +2375,8 @@ pub(crate) fn check_core_call_on_open_answer__fill(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, entry)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple133447| {
-        let (_, contract) = __nikaia_tuple133447;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple133785| {
+        let (_, contract) = __nikaia_tuple133785;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

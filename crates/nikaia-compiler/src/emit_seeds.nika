@@ -16,6 +16,10 @@ pub struct EmitSeedsTables {
 	/// parameter of its own whose hidden parameters are not all fixed by an
 	/// argument, with their number.
 	pub calls: collections::BTreeMap[String, (i64, i64)],
+	/// **The functions of a type with hidden parameters that no argument
+	/// fixes** (`Table::new`), by `Type::name`, with the count of the type's
+	/// own parameters: a call names the hashers on the type.
+	pub makers: collections::BTreeMap[String, i64],
 	/// Some `pub` function holds a map position.
 	pub functions: bool,
 	/// The names of the methods of a trait that hold a map position in their
@@ -51,6 +55,7 @@ pub fn emit_seeds_tables() -> EmitSeedsTables {
 	return EmitSeedsTables {
 		types: collections::BTreeMap(),
 		calls: collections::BTreeMap(),
+		makers: collections::BTreeMap(),
 		functions: false,
 		barriers: collections::BTreeSet(),
 		fixed: collections::BTreeSet(),
@@ -471,8 +476,36 @@ pub fn emit_seeds_fill_calls(
 						tables.calls.insert(called, (total + own, fixed + own))
 					}
 				},
+				Item::Impl { trait_name, target, methods, .. } if trait_name == null => {
+					emit_seeds_fill_makers(tables, unit, target, methods)
+				},
 				else => {},
 			}
+		}
+	}
+}
+
+/// The functions of one `impl` that make their type with no map handed in.
+fn emit_seeds_fill_makers(
+	mut tables: EmitSeedsTables,
+	unit: ref ParsedView,
+	target: ref Type,
+	methods: ref Vec[Spanned[Item]],
+) {
+	let owner = emit_seeds_last(unit.text(target.name))
+	if tables.arity(owner) == 0 {
+		return
+	}
+	for m in methods {
+		match m.node {
+			Item::Fn { name, args, receiver, .. } if receiver == null => {
+				let handed = args.iter().any fn(a) { tables.count(unit.words, a.ty) > 0 }
+				if !handed {
+					let called = unit.text(name ?? continue)
+					tables.makers.insert(f"{owner}::{called}", target.generics.len() as i64)
+				}
+			},
+			else => {},
 		}
 	}
 }
@@ -1925,7 +1958,7 @@ fn emit_seeds_between(c: ref Vec[scalar], from: i64, to: i64) -> String {
 	return out
 }
 
-fn emit_seeds_last(name: String) -> String {
+pub fn emit_seeds_last(name: String) -> String {
 	let c: Vec[scalar] = name.scalars.collect()
 	return emit_seeds_between(c, emit_seeds_last_start(c), c.len())
 }

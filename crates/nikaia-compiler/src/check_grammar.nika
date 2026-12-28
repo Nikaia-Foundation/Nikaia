@@ -1437,6 +1437,7 @@ impl CheckState {
 			revived_parts: collections::BTreeSet(),
 			leaves: false,
 			opened: -1,
+			begins: -1,
 			held: [],
 		})
 		let found = check_core_expr(self, world, host, value, span)

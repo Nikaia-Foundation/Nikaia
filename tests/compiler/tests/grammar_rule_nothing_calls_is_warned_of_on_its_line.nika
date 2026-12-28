@@ -1,0 +1,17 @@
+// The generator hands its warnings back and the compiler says them (#3925):
+// a rule no entry reaches, on the rule. A label nothing reads is rustc's
+// warning, on the label's own line, and a name of an action on its.
+grammar Words {
+	entry rule top -> i64 =
+		a:Num
+		b:Num eof -> {
+			let twice = a * 2
+			a
+		}
+	rule Num -> i64 = " "? d:dec[i64](digit+) -> { d }
+	rule Lost -> i64 = d:Num -> { d }
+}
+
+fn main() throws {
+	println(Words::top("6 7"))
+}

@@ -191,6 +191,38 @@ struct TailFunction {
 	words: ref winnow_grammar::InternerContext,
 }
 
+/// **Whether the type of a trait's method has one of that name of its own**,
+/// which a call by the name then means: a trait's `len` for `Vec` that hands
+/// back `self.len()` asks the list, though both are `Vec::len`. A type of the
+/// library's says so in its contracts, one of this package's in an `impl`.
+fn tail_has_its_own(world: ref CheckWorld, key: String, name: String) -> bool sync {
+	let (owner, _) = key.rsplit_once("::") ?? return false
+	let base = check_base(owner)
+	if !world.own.types.contains_key(base) {
+		return world.library.functions.contains_key(key)
+	}
+	return tail_own_method_in(world.here, base, name)
+		|| world.beside.iter().any fn(view) { tail_own_method_in(view, base, name) }
+}
+
+/// The same, in one file's `impl`s.
+fn tail_own_method_in(view: ref ParsedView, base: String, name: String) -> bool sync {
+	return view.items.iter().any fn(item) {
+		match item.node {
+			Item::Impl { trait_name: null, target, methods, .. } => {
+				view.text(target.name) == base && methods.iter().any fn(method) {
+					match method.node {
+						Item::Fn { name: called, .. } => called != null
+							&& view.text(called) == name,
+						else => false,
+					}
+				}
+			},
+			else => false,
+		}
+	}
+}
+
 /// Whether `expr` is written as a call of the function itself. A method's
 /// receiver is asked once the walk has resolved it.
 fn tail_a_self_call(own: ref TailFunction, expr: ref Expr) -> bool {
@@ -1557,6 +1589,9 @@ impl CheckState {
 		if !world.own.functions.contains_key(key) {
 			return ([], null, null)
 		}
+		if self.inside_a_trait_s_impl && tail_has_its_own(world, key, name) {
+			return ([], null, null)
+		}
 		let mut fixed: Vec[bool] = []
 		for arg in args {
 			fixed.push(arg.is_comptime || arg.maybe_comptime)
@@ -1899,10 +1934,10 @@ impl CheckState {
 	}
 
 	/// The type of the parameter `name` as its body reads it.
-	fn tail_param(ref self, scope: ref Vec[CheckLocal], name: String) -> Ty? sync {
+	fn tail_param(ref self, scope: Vec[CheckLocal], name: String) -> Ty? sync {
 		for local in scope {
 			if local.name == name {
-				return local.ty.clone()
+				return local.ty
 			}
 		}
 		return null

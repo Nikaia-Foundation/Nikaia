@@ -1773,7 +1773,7 @@ impl EmitState {
                 if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return false; }
                 key
             },
-            _ => nikaia_std::block::Text::from(match call_callee_name(world.words, world.aliases, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false }.to_string()),
+            _ => nikaia_std::block::Text::from(match call_callee_name(world.words, world.aliases, &self.facts.bound_calls, guarded) { Some(__nikaia_value) => __nikaia_value, None => return false }.to_string()),
         };
         let mut set: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let own = self.own_contracts.functions.get(nikaia_std::index::as_text(&name));
@@ -1804,7 +1804,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "".into()) },
-            _ => nikaia_std::index::or(call_callee_name(world.words, world.aliases, guarded), || "".into()),
+            _ => nikaia_std::index::or(call_callee_name(world.words, world.aliases, &self.facts.bound_calls, guarded), || "".into()),
         };
         if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { return vec![]; }
         let contract = match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
@@ -1841,8 +1841,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple131708| {
-        let (name, spelled) = __nikaia_tuple131708;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple131756| {
+        let (name, spelled) = __nikaia_tuple131756;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

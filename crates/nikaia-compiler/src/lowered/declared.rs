@@ -337,7 +337,12 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     let mut result: Option<Ty> = None;
     if ret_type.is_some() {
         let written = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return None };
-        result = Some(written_ty(names, aliases, written).parameterise(&parameters));
+        let mut given = written_ty(names, aliases, written).parameterise(&parameters);
+        match itself {
+            None => { },
+            Some(owner) => { given = self_named(&given, owner); },
+        }
+        result = Some(given);
     }
     for generic in generics.iter() {
         if !generic.bounds.is_empty() { continue; }

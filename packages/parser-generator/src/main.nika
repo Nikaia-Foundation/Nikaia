@@ -1,89 +1,36 @@
 // winnow-grammar in Nikaia: the reader, the checks and the generator of the
 // Rust crate, written in Nikaia.
 //
-//     nikaia run -- expand FILE.rs      each `grammar! { }` of FILE as the
-//                                       Rust the `grammar!` macro writes for
-//                                       it, or the error it reports; headed
-//                                       `=== N` (the oracle compares it)
-//     nikaia run -- show FILE.rs        each grammar as it was read
-//     nikaia run -- check FILE.rs       each grammar's verdict: `=== N`, then
-//                                       `error: MESSAGE` where reading or
-//                                       checking it fails (`oracle check`)
-//     nikaia run -- transplant FILE.rs  FILE with each `grammar! { }` replaced
-//                                       by its expansion
+// `expand` is a grammar's Rust and what its checks warn of; `tokens` reads
+// its text. The compiler lowers every `grammar` through them, and `cli/` is
+// the program over them.
 
-use std::cli
-use std::fs
+// What a grammar expands to: its Rust, and the warnings about it, for the
+// caller to say in its own form.
+pub struct Expanded {
+	pub rust: String,
+	pub warnings: Vec[String],
+}
 
-fn main() throws {
-	let command = cli::args().nth(1) ?? ""
-	let file = cli::args().nth(2) ?? ""
-	if command == "" || file == "" {
-		eprintln("usage: winnow_grammar expand FILE.rs | show FILE.rs | check FILE.rs | transplant FILE.rs")
-		return
+// The grammar read, checked and generated (`lib.rs`'s `grammar_impl`); what
+// is refused is the error.
+pub fn expand(ts: Vec[Tok]) -> Expanded sync throws {
+	// 1. Parse & Validate using syn-grammar-model with specific built-ins
+	let g = parse_grammar(ts)
+	let v = validate(g)
+	let warnings = v.warnings.clone()
+	// 2. Generate Code using local winnow codegen, from the validated
+	//    grammar and what validation found out about it
+	return Expanded { rust: generate_rust(g, v), warnings: warnings }
+}
+
+// `expand` as the macro runs: its warnings go to standard error.
+pub fn grammar_impl(ts: Vec[Tok]) -> String sync throws {
+	let made = expand(ts)
+	for warning in made.warnings {
+		eprintln(f"warning: {warning}")
 	}
-	let text = fs::read_to_string(file, fs::Root::Anywhere)
-	if command == "expand" {
-		let mut i = 0
-		for block in macro_blocks(tokens(text)) {
-			let rust = grammar_impl(block) catch {
-				println(f"=== {i} error: {error}")
-				i += 1
-				continue
-			}
-			println(f"=== {i}")
-			println(rust)
-			i += 1
-		}
-		return
-	}
-	if command == "show" {
-		let mut i = 0
-		for block in macro_blocks(tokens(text)) {
-			let g = parse_grammar(block) catch {
-				println(f"=== {i} error: {error}")
-				i += 1
-				continue
-			}
-			println(f"=== {i}")
-			println(show(grammar_tokens(g)))
-			i += 1
-		}
-		return
-	}
-	if command == "check" {
-		let mut i = 0
-		for block in macro_blocks(tokens(text)) {
-			println(f"=== {i}")
-			i += 1
-			let g = parse_grammar(block) catch {
-				println(f"error: {error}")
-				continue
-			}
-			validate(g) catch {
-				println(f"error: {error}")
-				continue
-			}
-		}
-		return
-	}
-	if command == "transplant" {
-		// Each `grammar! { … }` of the text, by position, replaced by its
-		// expansion; one the macro refuses becomes the `compile_error!` the
-		// macro writes, so a refusal stays one.
-		let spans = macro_spans(text)
-		let mut texts: Vec[String] = []
-		// The blocks are found the way the spans are: same count, same order.
-		for block in macro_blocks(tokens(text)) {
-			let rust: String = grammar_impl(block.clone()) catch {
-				f"::core::compile_error! {{ {display(str_lit(error.message()))} }}"
-			}
-			texts.push(rust)
-		}
-		print(replace_spans(text, spans, texts))
-		return
-	}
-	eprintln(f"unknown command `{command}`")
+	return made.rust
 }
 
 // The tokens inside each `grammar! { … }` of a file, at any depth, in order.

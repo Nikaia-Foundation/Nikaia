@@ -766,7 +766,7 @@ impl Codegen {
 	// the input itself.
 	pub fn here(ref self) -> Vec[Tok] {
 		let at = q(
-			"::winnow::combinator::empty.with_span().parse_next(input).map(|(_, s)| s.start)?",
+			"::winnow::combinator::empty.with_span().parse_next(input).map(|(_, __wgl_s)| __wgl_s.start)?",
 			[],
 		)
 		if !self.moves_spans() {
@@ -776,6 +776,9 @@ impl Codegen {
 			return q("#at + ::winnow_grammar::Ctx::cx(&input.state).origin", [("at", at)])
 		}
 		// The parse borrows the input mutably: take its position first.
-		return q("{ let at = #at; ::winnow_grammar::Ctx::cx(&input.state).pos(at) }", [("at", at)])
+		return q(
+			"{ let __wgl_at = #at; ::winnow_grammar::Ctx::cx(&input.state).pos(__wgl_at) }",
+			[("at", at)],
+		)
 	}
 }

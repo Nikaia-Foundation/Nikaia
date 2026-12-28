@@ -1,0 +1,10 @@
+t7
+t2
+t8
+t2
+loop 2
+after
+t9
+t7
+t2 t7
+t7,t1,t2

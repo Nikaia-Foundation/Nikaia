@@ -640,51 +640,6 @@ impl CheckState {
 		}
 	}
 
-	/// **A `let` over a choice whose arms are places, one of them read
-	/// through something lent** (ADR-views-v5 D5, #4322): `let c = if k {
-	/// all[i].names } else { empty.names }` over `all: ref Vec[F]` is a view
-	/// of the place it comes to, as `let c = all[i].names` is, so each arm is
-	/// lent where it stands (`lent_reads`); one read through a `ref` cannot be
-	/// moved out. An arm that is a view already goes in as it is. False where
-	/// an arm is no place, ends in `null`, reads a name the arm itself
-	/// binds, or no arm is read through something lent.
-	fn lent_choice_of_places(
-		ref mut self,
-		world: ref CheckWorld,
-		value: ref Expr,
-		found: ref Ty,
-	) -> bool sync {
-		if !is_a_choice(value) || !self.takes_away(world, found) {
-			return false
-		}
-		let mut lent: Vec[i64] = []
-		let mut through_a_lent = 0
-		for leaf in self.value_leaves(world, value) {
-			if ends_in_null(check_peeled(leaf)) || !check_arm_is_a_place(leaf) {
-				return false
-			}
-			let ty = self.arm_type_of(leaf) ?? return false
-			if ty.is_a_view() {
-				continue
-			}
-			// The arm's own names are gone when the choice ends.
-			let root = self.rooted_at(world, leaf) ?? return false
-			if root != "self" && self.binding(root) == null {
-				return false
-			}
-			if self.a_place_of_a_lent_parameter(world, leaf)
-				|| self.a_place_of_a_lent_let(world, leaf) {
-				through_a_lent += 1
-			}
-			lent.push(node_key(leaf))
-		}
-		if through_a_lent == 0 {
-			return false
-		}
-		self.facts.lent_reads.extend(lent)
-		return true
-	}
-
 	/// **An `if` or a `match` whose arms are views and text of their own, going
 	/// into a position both kinds flow into** (#562): the lowering wraps each
 	/// leaf on its own (`either(…)`, `either_maybe(…)` in a `T?`, `null`
@@ -1088,9 +1043,14 @@ impl CheckState {
 				continue
 			}
 			let ty = self.arm_type_of(leaf) ?? return null
-			if ty == text && self.a_place_of_a_lent_parameter(world, leaf) {
+			let stays = ty == text && match self.place_of_an_arm(world, leaf, ty) {
+				CheckArmPlace::Stays => true,
+				else => false,
+			}
+			if ty == text && (stays || self.a_place_of_a_lent_parameter(world, leaf)) {
 				// **A field read through a `ref` parameter is a view of it**
 				// in a `let`, as it is handed back (ADR-text-representation-v2 D13, #744).
+				// So is any text that cannot leave its place (#5761).
 				lent.push(node_key(leaf))
 			} else if arm_leaves_a_text_literal(leaf) {
 				literals.push(node_key(check_peeled(leaf)))
@@ -1115,8 +1075,11 @@ impl CheckState {
 		for node in self.choice_nodes(world, value) {
 			self.arm_disagreements.remove(node)
 		}
-		self.facts.lent_reads.extend(lent)
+		self.facts.lent_reads.extend(lent.clone())
 		if owned == 0 {
+			if absent {
+				self.facts.lent_texts.extend(lent)
+			}
 			// Views only: the literals stay static text, the whole is a view.
 			for at in literals {
 				let built = self.facts.owned_texts.remove(at)
@@ -1129,6 +1092,445 @@ impl CheckState {
 			return Ty::Nullable(view)
 		}
 		return view
+	}
+}
+
+/// **What an arm of a choice comes to, asked for a view of it** (ADR-views-v5
+/// D5, #5761).
+pub enum CheckArmPlace {
+	/// A view already, or a name that is a reference below: goes in as it is.
+	View,
+	/// A place that stands where the choice does, and could be moved out of.
+	Stands,
+	/// A place that stands there and cannot be moved out: an element of a
+	/// list, or a part of what somebody else owns.
+	Stays,
+	/// A value of the arm's own: made there, or a local the arm bound.
+	Own,
+	/// What a list of the arm's own keeps, gone when the arm ends.
+	Gone,
+	/// Nothing these rules know.
+	Other,
+}
+
+/// The arms of a choice, sorted by what each comes to (#5761).
+struct CheckChosen {
+	/// The places, to be lent where they stand.
+	places: Vec[ref Expr],
+	/// The values of the arms' own.
+	made: Vec[ref Expr],
+	/// Whether an arm is a view already.
+	a_view: bool,
+	/// Whether one of the places cannot be moved out.
+	a_stay: bool,
+	nulls: Vec[ref Expr],
+	/// Whether an arm is a `T?`, beside those that are `null`.
+	an_option: bool,
+	/// Whether one is a `T`.
+	a_plain: bool,
+	/// The type every arm is a value or a view of, a `T?` opened.
+	held: Ty,
+	text: bool,
+}
+
+impl CheckState {
+	/// What `leaf`, an arm of a choice of type `ty`, comes to.
+	fn place_of_an_arm(
+		ref self,
+		world: ref CheckWorld,
+		leaf: ref Expr,
+		ty: ref Ty,
+	) -> CheckArmPlace sync {
+		let key = node_key(leaf)
+		let viewed = match ty {
+			Ty::Fn { .. } => return CheckArmPlace::Other,
+			Ty::Nullable(inner) => inner.is_a_view(),
+			else => ty.is_a_view(),
+		}
+		if viewed {
+			return CheckArmPlace::View
+		}
+		if !check_arm_is_a_place(leaf) {
+			return CheckArmPlace::Own
+		}
+		if self.a_text_bytes_view(world, leaf) || self.facts.bytes_cuts.contains(key) {
+			return CheckArmPlace::Other
+		}
+		// **What a test proved not `null` is read as a view** (ADR-382), while
+		// nothing gives it up.
+		match self.facts.narrowed_reads.get(key) {
+			null => {},
+			narrowed => return if narrowed % 8 >= 4 && narrowed < 8 { CheckArmPlace::View } else {
+				CheckArmPlace::Other
+			},
+		}
+		if self.flow.lent_part_leaves.contains(key) {
+			return CheckArmPlace::View
+		}
+		let mut read = leaf
+		let mut inside = false
+		let mut stepping = true
+		while stepping {
+			match read {
+				Expr::Field { base, .. } => {
+					read = base
+				},
+				Expr::Index { base, .. } => {
+					if !self.facts.list_indices.contains(node_key(base)) {
+						return CheckArmPlace::Other
+					}
+					inside = true
+					read = base
+				},
+				else => {
+					stepping = false
+				},
+			}
+		}
+		let name = match read {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			// A part of what a call made is the arm's own, an element of it
+			// is gone with it (#5563).
+			else => return if !self.flow.owned_call_bases.contains(node_key(read)) {
+				if takes_a_made_list(leaf) { CheckArmPlace::Gone } else { CheckArmPlace::Other }
+			} else if inside {
+				CheckArmPlace::Gone
+			} else {
+				CheckArmPlace::Own
+			},
+		}
+		let whole = node_key(read) == key
+		if !self.names_what_stands_here(world, leaf) {
+			if self.flow.lent_root_reads.contains(node_key(read)) {
+				return if whole { CheckArmPlace::View } else { CheckArmPlace::Stays }
+			}
+			return if inside { CheckArmPlace::Gone } else { CheckArmPlace::Own }
+		}
+		if whole {
+			if self.changes_what_it_names(name) {
+				return CheckArmPlace::Other
+			}
+			return if self.a_reference_below(world, read, name) { CheckArmPlace::View } else {
+				CheckArmPlace::Stands
+			}
+		}
+		if inside || self.changes_what_it_names(name) || self.a_reference_below(world, read, name) {
+			return CheckArmPlace::Stays
+		}
+		return CheckArmPlace::Stands
+	}
+
+	/// Whether a name is a `mut` parameter, `mut self` or a changing view: the
+	/// `&mut` of a place somebody else owns.
+	fn changes_what_it_names(ref self, name: String) -> bool sync {
+		if name == "self" {
+			return self.changing_self
+		}
+		let found = self.binding(name) ?? return false
+		return found.changing || self.flow.mut_view_bindings.contains(found.id)
+	}
+
+	/// Whether a name is a reference below: `ref self`, a view, a `let` over a
+	/// place, or a parameter the function lends.
+	fn a_reference_below(
+		ref self,
+		world: ref CheckWorld,
+		read: ref Expr,
+		name: String,
+	) -> bool sync {
+		if name == "self" {
+			return self.borrowing_self
+		}
+		let found = self.binding(name) ?? return false
+		return self.lent_here(name)
+			|| self.a_lent_parameter(world, read)
+			|| self.got_past_a_jump.contains(name)
+			|| self.flow.lent_elements.contains(found.id)
+	}
+
+	/// The arms of a choice, sorted; null where one is of no known type, does
+	/// not fit the others, is read out by a copy, or is nothing these rules
+	/// know. One that leaves an element gone with its arm is refused by
+	/// `arms_left_in_place`.
+	fn chosen_arms(ref self, world: ref CheckWorld, value: ref Expr) -> CheckChosen? sync {
+		if !is_a_choice(value) {
+			return null
+		}
+		let mut chosen = CheckChosen {
+			places: [],
+			made: [],
+			a_view: false,
+			a_stay: false,
+			nulls: [],
+			an_option: false,
+			a_plain: false,
+			held: Ty::Unknown,
+			text: false,
+		}
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) {
+				chosen.nulls.push(check_peeled(leaf))
+				continue
+			}
+			let ty = (self.arm_type_of(leaf) ?? return null).unseen()
+			let of: Ty = match ty {
+				Ty::Nullable(inner) => {
+					chosen.an_option = true
+					unviewed_type(inner)
+				},
+				else => {
+					chosen.a_plain = true
+					unviewed_type(ty)
+				},
+			}
+			if of.is_open() || !self.takes_away(world, of) || self.a_word_by_its_kind(world, of) {
+				return null
+			}
+			if is_text_type(of) {
+				chosen.text = true
+			}
+			chosen.held = the_types_meet_with_holes(chosen.held, of) ?? return null
+			match self.place_of_an_arm(world, leaf, ty) {
+				CheckArmPlace::View => {
+					chosen.a_view = true
+				},
+				CheckArmPlace::Stands => chosen.places.push(leaf),
+				CheckArmPlace::Stays => {
+					chosen.a_stay = true
+					chosen.places.push(leaf)
+				},
+				CheckArmPlace::Own => chosen.made.push(leaf),
+				else => return null,
+			}
+		}
+		return chosen
+	}
+
+	/// The arms meet as the view, so they do not disagree.
+	fn arms_agree(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+	}
+
+	/// **A `let` over a choice, one arm of which cannot be moved out of its
+	/// place, is a view of what the choice comes to** (ADR-views-v5 D5, #4322,
+	/// #5761): `let c = if k { all[i].names } else { empty.names }` looks at the
+	/// place, as `let c = all[i].names` does. Each place is lent where it
+	/// stands (`lent_reads`), a value of the arm's own beside it as long as the
+	/// name lives (`moved_reads`), and a view goes in as it is. Between places
+	/// that are a `T?` each arm is lent whole, `null` too, as `let n = v[j]`
+	/// lends one. The type the name is bound to, or null where every arm can be
+	/// moved, or the rule has nothing to say. Plain text is the tiers'
+	/// (`lent_arms_bound`, ADR-text-representation-v2 D13); a name the body
+	/// `keeps` takes what a `mut` place holds (D23).
+	fn lent_choice_bound(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		keeps: bool,
+	) -> Ty? sync {
+		let chosen = self.chosen_arms(world, value) ?? return null
+		if chosen.places.is_empty() && (chosen.nulls.is_empty() || chosen.made.is_empty()) {
+			return null
+		}
+		if !chosen.a_stay && !chosen.a_view {
+			return null
+		}
+		let whole = chosen.an_option && !chosen.a_plain && !chosen.a_view
+		if (chosen.an_option && !whole) || (chosen.text && !whole) {
+			return null
+		}
+		for place in chosen.places {
+			if keeps && self.changes_what_it_names(self.rooted_at(world, place) ?? "") {
+				return null
+			}
+		}
+		for place in chosen.places {
+			self.facts.lent_reads.insert(node_key(place))
+		}
+		for made in chosen.made {
+			self.facts.moved_reads.insert(node_key(made))
+		}
+		if whole {
+			for none in chosen.nulls {
+				self.facts.lent_reads.insert(node_key(none))
+			}
+		}
+		self.arms_agree(world, value)
+		if whole {
+			return Ty::Nullable(chosen.held)
+		}
+		let view = a_view_of_type(chosen.held) ?? chosen.held.clone()
+		return if chosen.nulls.is_empty() { view } else { Ty::Nullable(view) }
+	}
+
+	/// **A choice that is only read where it stands is lent** (ADR-views-v5 D5,
+	/// #5761): the receiver of a method, what a field or an index is read off,
+	/// the head of a `for`. Its places are lent arm by arm, and beside a value
+	/// an arm makes every arm is put into one value (`Arm`, or `EitherText` for
+	/// text), as an argument's are (#894). The view it is, or null where every
+	/// arm can be moved out and the caller does not say `reads`.
+	fn lent_choice_read(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		reads: bool,
+	) -> Ty? sync {
+		let chosen = self.chosen_arms(world, value) ?? return null
+		if chosen.an_option || !chosen.nulls.is_empty() || chosen.places.is_empty() {
+			return null
+		}
+		if !chosen.a_stay && !chosen.a_view && !reads {
+			return null
+		}
+		let view = a_view_of_type(chosen.held) ?? return null
+		for place in chosen.places {
+			self.facts.lent_reads.insert(node_key(place))
+		}
+		self.arms_agree(world, value)
+		if chosen.made.is_empty() {
+			if chosen.text && chosen.a_view {
+				self.literals_stay_views(world, value)
+			}
+			return view
+		}
+		if chosen.text {
+			self.note_mixed(world, value, false)
+			return view
+		}
+		for leaf in self.value_leaves(world, value) {
+			self.facts.lent_arm_leaves.insert(node_key(leaf), false)
+		}
+		for made in chosen.made {
+			self.facts.lent_arm_leaves.insert(node_key(made), true)
+		}
+		return view
+	}
+
+	/// The one value a `for`'s arms are put in is walked as what it holds.
+	fn a_head_of_arms(ref mut self, world: ref CheckWorld, iter: ref Expr) sync {
+		let leaves = self.value_leaves(world, iter)
+		if leaves.iter().any(fn(leaf) { self.facts.lent_arm_leaves.contains_key(node_key(leaf)) }) {
+			self.facts.lent_heads.insert(node_key(iter))
+		}
+	}
+
+	/// The literals among a choice's arms stay static text, beside views only.
+	fn literals_stay_views(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		for leaf in self.value_leaves(world, value) {
+			if arm_leaves_a_text_literal(leaf) {
+				let built = self.facts.owned_texts.remove(node_key(check_peeled(leaf)))
+			}
+		}
+	}
+
+	/// **A choice of `T?` places on the left of `??` is lent** (ADR-279 D10,
+	/// #5761), where one of them cannot be moved out: each arm is the option
+	/// where it stands, and the `??` opens the one the choice comes to.
+	fn lent_choice_opened(ref mut self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let chosen = self.chosen_arms(world, value) ?? return false
+		if !chosen.a_stay || chosen.a_plain || chosen.a_view || !chosen.made.is_empty() {
+			return false
+		}
+		for place in chosen.places {
+			self.facts.lent_reads.insert(node_key(place))
+		}
+		for none in chosen.nulls {
+			self.facts.lent_reads.insert(node_key(none))
+		}
+		return true
+	}
+
+	/// **A `let mut` over a choice of places is a changing view of the one it
+	/// comes to** (ADR-views-v5 D18, #5761), as `let mut v = r[0]` is, where
+	/// every arm is a place the function may change and one cannot be moved out.
+	/// Whether it is one; where a place may not be changed the name is a view
+	/// that only reads (`lent_choice_bound`).
+	fn changing_choice_bound(ref mut self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let chosen = self.chosen_arms(world, value) ?? return false
+		if !chosen.a_stay
+			|| chosen.text
+			|| chosen.a_view
+			|| !chosen.nulls.is_empty()
+			|| !chosen.made.is_empty() {
+			return false
+		}
+		for place in chosen.places {
+			let root = self.rooted_at(world, place) ?? return false
+			let found = self.binding(root) ?? return false
+			if found.without_mut != null || self.flow.read_only_views.contains_key(found.id) {
+				return false
+			}
+		}
+		for place in chosen.places {
+			self.facts.mut_view_reads.insert(node_key(place), "")
+			self.facts.mut_arm_reads.insert(node_key(place))
+			check_narrow_written_through(self, place)
+			let root = self.rooted_at(world, place) ?? continue
+			let id = self.binding_id(root) ?? continue
+			check_core_stmt_an_arm_part_viewed(self, id, root)
+		}
+		// The choice is the `&mut` itself, so the name that holds it takes no
+		// `mut` below.
+		self.facts.mut_view_reads.insert(node_key(value), "")
+		return true
+	}
+
+	/// **An arm a `let` cannot take and no rule lent is refused** (#5761,
+	/// ADR-text-representation-v2 D7): what a list or a lent value keeps is not
+	/// moved out of it, and a copy is written, never inserted. `NK1131`, at the
+	/// arm.
+	fn arms_left_in_place(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		span: ref Span,
+	) sync {
+		if !is_a_choice(value) || self.task_bindings.len() > 0 {
+			return
+		}
+		let leaves = self.value_leaves(world, value)
+		// A place is only left unlent beside an element gone with its arm: that
+		// one is what is wrong.
+		let gone = leaves.iter().any(fn(leaf) {
+			match self.place_of_an_arm(world, leaf, self.arm_type_of(leaf) ?? Ty::Unknown) {
+				CheckArmPlace::Gone => true,
+				else => false,
+			}
+		})
+		for leaf in leaves {
+			let key = node_key(leaf)
+			if ends_in_null(check_peeled(leaf))
+				|| self.facts.lent_reads.contains(key)
+				|| self.facts.mut_arm_reads.contains(key)
+				|| self.facts.lent_option_results.contains(key) {
+				continue
+			}
+			let ty = (self.arm_type_of(leaf) ?? continue).unseen()
+			if !self.takes_away(world, ty) || self.copied(world, ty) {
+				continue
+			}
+			let kept = match self.place_of_an_arm(world, leaf, ty) {
+				CheckArmPlace::Stays => !gone,
+				CheckArmPlace::Gone => true,
+				else => false,
+			}
+			let at = check_span_at(world, leaf, span)
+			if !kept || self.an_element_given_away(world, leaf, ty, "handed on by an arm", at) {
+				continue
+			}
+			let read = written_expression(world.words, leaf)
+			let root = self.rooted_at(world, leaf) ?? continue
+			let copy = check_core_clone_word(ty)
+			self.findings.push(check_refusal(
+				"NK1131",
+				at,
+				f"You can't give away `{read}` here: `{root}` is only borrowed.",
+				[f"`{root}` belongs to whoever lent it, and `{read}` is a `{ty.shown()}`. Giving it away would take a piece out of something this function doesn't own."],
+				f"Write `{read}{copy}` for a copy.",
+			))
+		}
 	}
 }
 
@@ -2260,7 +2662,9 @@ impl CheckState {
 			if what == "returns" && !want.is_a_view() {
 				self.elements_handed_back(world, found, want, whole, keeper, span, message)
 			}
-			if found.is_open() {
+			// **An arm whose `collect()` does not fit is refused there**
+			// (ADR-collections-v4 D35, #4830), also where the arms agree.
+			if found.is_open() || self.an_arm_collects_a_misfit(world, whole) {
 				arms = self.arms_to_ask(world, whole)
 			}
 		}

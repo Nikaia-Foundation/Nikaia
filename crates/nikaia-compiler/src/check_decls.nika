@@ -106,7 +106,7 @@ impl CheckState {
 	}
 
 	/// **`NK1126`: a member reached on a type parameter, which has no bound.**
-	/// `kind` is `"field"` or `"method"`.
+	/// `kind` is `"field"`, `"method"` or `"function"` (`C::f()`).
 	///
 	/// This is the refusal that makes writing the `<T>` worth anything
 	/// (ADR-295 D5): a body can only move and pass on a value of a parameter
@@ -724,7 +724,7 @@ fn check_decls_bits_as(name: String, method: String) -> String? {
 /// method - `Clone` for `.clone()`, a trait declaring it otherwise - or, for a
 /// field, which no bound gives, the concrete type.
 fn check_decls_bound_help(parameter: String, kind: String, name: String) -> String {
-	if kind != "method" {
+	if kind == "field" {
 		return f"Use the concrete type the value has instead of `{parameter}`: a bound gives methods, never fields."
 	}
 	if name == "clone" {

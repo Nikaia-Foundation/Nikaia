@@ -449,6 +449,9 @@ fn grammar_packages_pattern(
 		Pattern::Repeat { pat, .. } => grammar_packages_pattern(pat.node, words, intern, walk),
 		Pattern::Group(inner) => grammar_packages_pattern(inner.node, words, intern, walk),
 		Pattern::Fold(spec) => {
+			for mut ty in spec.generics {
+				grammar_packages_type(ty, words, intern, walk)
+			}
 			grammar_packages_all(spec.args, words, intern, walk)
 			grammar_packages_config(spec.options, words, intern, walk)
 			grammar_packages_expr(spec.init, words, intern, walk)

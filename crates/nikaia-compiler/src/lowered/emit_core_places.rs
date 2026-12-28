@@ -858,6 +858,16 @@ impl EmitState {
             out.push("} }");
             return Ok(());
         }
+        for held in nikaia_std::index::or(match self.facts.with_handles.get(&node_key(node)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) {
+            if !self.facts.stored_handle_fields.contains(&(node_key(node), nikaia_std::block::Text::from(held.to_string()))) { continue; }
+            let mut operand = EmitOut::empty();
+            self.emit_expr(world, walk, &mut operand, host, base, depth, flow, scope)?;
+            let read = if operand.buf.starts_with('*') { format!("({})", operand.buf) } else { operand.buf };
+            out.push(&format!("{}: {}.{}.clone(), ", escaped_name(&held), read, escaped_name(&held)));
+        }
         out.push("..");
         self.emit_expr(world, walk, out, host, base, depth, flow, scope)?;
         out.push(" }");
