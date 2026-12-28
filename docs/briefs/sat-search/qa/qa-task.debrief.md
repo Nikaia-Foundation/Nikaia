@@ -1,0 +1,2 @@
+Fact: Core | `drive_check_mark` took 174 s per setting on an idle 4-core builder against 86 s in the message of 7a33897c22, with a 300 s limit per run (2026-12-28, 01178a074f).
+Fact: Core | A change to a bounds walk file needs a `WALK_VERSION` raise in `bounds_proven.nika` even when it computes the same values, or pre-push's `walk-version` is red and costs another build cycle (2026-12-28, 00808e1873).
