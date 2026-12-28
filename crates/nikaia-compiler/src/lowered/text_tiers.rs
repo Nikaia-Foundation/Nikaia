@@ -591,13 +591,29 @@ pub(crate) struct FnDecl {
     pub(crate) beside: bool,
     pub(crate) of_a_trait: bool,
     pub(crate) fed: Vec<i64>,
+    pub(crate) sources: Vec<i64>,
     pub(crate) changes_self: bool,
     pub(crate) makes_its_text: bool,
+    pub(crate) target: Option<Type>,
+    pub(crate) bounds: Vec<(String, String, Vec<Type>)>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for FnDecl {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.text_options) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.of_a_trait) + nikaia_std::__nikaia_deep_size!(self.fed) + nikaia_std::__nikaia_deep_size!(self.changes_self) + nikaia_std::__nikaia_deep_size!(self.makes_its_text)
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.changes) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.text_options) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.of_a_trait) + nikaia_std::__nikaia_deep_size!(self.fed) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.changes_self) + nikaia_std::__nikaia_deep_size!(self.makes_its_text) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.bounds)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct TierImpl {
+    pub(crate) of: String,
+    pub(crate) target: Type,
+    pub(crate) args: Vec<Type>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierImpl {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.args)
     }
 }
 
@@ -617,16 +633,17 @@ pub(crate) struct TextDeclared {
     pub(crate) outlived: collections::BTreeSet<String>,
     pub(crate) thrown_structs: collections::BTreeSet<String>,
     pub(crate) open_types: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub(crate) impls: Vec<TierImpl>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TextDeclared {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.variant_fields) + nikaia_std::__nikaia_deep_size!(self.public_enums) + nikaia_std::__nikaia_deep_size!(self.fns) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.comptime_texts) + nikaia_std::__nikaia_deep_size!(self.private_structs) + nikaia_std::__nikaia_deep_size!(self.private_fields) + nikaia_std::__nikaia_deep_size!(self.outlived) + nikaia_std::__nikaia_deep_size!(self.thrown_structs) + nikaia_std::__nikaia_deep_size!(self.open_types)
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.variants) + nikaia_std::__nikaia_deep_size!(self.variant_fields) + nikaia_std::__nikaia_deep_size!(self.public_enums) + nikaia_std::__nikaia_deep_size!(self.fns) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.comptime_texts) + nikaia_std::__nikaia_deep_size!(self.private_structs) + nikaia_std::__nikaia_deep_size!(self.private_fields) + nikaia_std::__nikaia_deep_size!(self.outlived) + nikaia_std::__nikaia_deep_size!(self.thrown_structs) + nikaia_std::__nikaia_deep_size!(self.open_types) + nikaia_std::__nikaia_deep_size!(self.impls)
     }
 }
 
 pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerContext, beside_calls: &collections::BTreeSet<String>) -> TextDeclared {
-    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names), outlived: hb_outlived(&program.items, names, &hb_private_structs(&program.items, names), &hb_private_fields(&program.items, names)), thrown_structs: collections::BTreeSet::new(), open_types: collections::BTreeMap::new() };
+    let mut declared = TextDeclared { fields: collections::BTreeMap::new(), variants: collections::BTreeMap::new(), variant_fields: collections::BTreeMap::new(), public_enums: collections::BTreeSet::new(), fns: collections::BTreeMap::new(), types: collections::BTreeSet::new(), methods: collections::BTreeMap::new(), rules: collections::BTreeSet::new(), comptime_texts: collections::BTreeSet::new(), private_structs: collections::BTreeSet::new(), private_fields: hb_private_fields(&program.items, names), outlived: hb_outlived(&program.items, names, &hb_private_structs(&program.items, names), &hb_private_fields(&program.items, names)), thrown_structs: collections::BTreeSet::new(), open_types: collections::BTreeMap::new(), impls: vec![] };
     let traits_fed = hb_traits_fed(&program.items, names);
     for item in program.items.iter() {
         match &item.node {
@@ -662,14 +679,15 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                     }
                 }
             },
-            Item::Fn { .. } => { declare_function(&item.node, None, names, &mut declared, false, beside_calls, &vec![]); },
-            Item::Impl { trait_name, target, methods, generics, .. } => {
+            Item::Fn { .. } => { declare_function(&item.node, None, names, &mut declared, false, beside_calls, &vec![], None); },
+            Item::Impl { trait_name, target, methods, generics, trait_args, .. } => {
                 let trait_name = *trait_name;
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
                 let of = match trait_name {
                     None => "",
                     Some(t) => names.resolve(t),
                 };
+                if !trait_args.is_empty() { declared.impls.push(TierImpl { of: nikaia_std::block::Text::from(of.to_string()), target: target.clone(), args: trait_args.copy_owned() }); }
                 if last_segment(of) == "Error" { declared.thrown_structs.insert(nikaia_std::block::Text::from(owner.to_string())); }
                 for method in methods.iter() {
                     let called = match &method.node {
@@ -681,7 +699,7 @@ pub(crate) fn declared_of(program: &Program, names: &winnow_grammar::InternerCon
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into());
-                    declare_function(&method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), names, &mut declared, trait_name.is_some(), beside_calls, &sources);
+                    declare_function(&method.node, Some(&nikaia_std::block::Text::from(owner.to_string())), names, &mut declared, trait_name.is_some(), beside_calls, &sources, Some(target));
                 }
             },
             Item::Grammar(def) => { declare_rules(def, names, &mut declared); },
@@ -709,14 +727,14 @@ pub(crate) fn declare_rules(def: &GrammarDef, names: &winnow_grammar::InternerCo
         declared.fns.insert(key, FnDecl { params: vec![], changes: vec![], keeps: vec![], options: vec![], text_options: collections::BTreeSet::new(), result: match rule.ret_type.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, published: def.public && rule.is_entry, beside: true, of_a_trait: false, fed: vec![], changes_self: false, makes_its_text: false });
+        }, published: def.public && rule.is_entry, beside: true, of_a_trait: false, fed: vec![], changes_self: false, makes_its_text: false, sources: vec![], target: None, bounds: vec![] });
     }
 }
 
-#[inline(always)]
-pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, declared: &mut TextDeclared, of_a_trait: bool, beside_calls: &collections::BTreeSet<String>, trait_fed: &[i64]) {
-    let (name, generics, receiver, args, config, ret_type, is_public) = match item {
-        Item::Fn { name, generics, receiver, args, config, ret_type, is_public, .. } => { let is_public = *is_public; let name = *name; (name, &(generics)[..], receiver, &(args)[..], &(config)[..], ret_type, is_public) },
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, declared: &mut TextDeclared, of_a_trait: bool, beside_calls: &collections::BTreeSet<String>, trait_fed: &[i64], written_target: Option<&Type>) {
+    let (name, generics, receiver, args, config, ret_type, is_public, ret_from) = match item {
+        Item::Fn { name, generics, receiver, args, config, ret_type, is_public, ret_from, .. } => { let is_public = *is_public; let name = *name; (name, &(generics)[..], receiver, &(args)[..], &(config)[..], ret_type, is_public, &(ret_from)[..]) },
         _ => return,
     };
     let changes_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
@@ -741,14 +759,24 @@ pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow
         changes.push(arg.mutable);
         keeps.push(arg.keep);
     } } } }
+    let mut sources: Vec<i64> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, arg) = __nikaia_item; 
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ret_from.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |source| { names.resolve(*source) == names.resolve(arg.name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { sources.push(at as i64); }
+    } } } }
     #[allow(unused_mut)] let mut options: Vec<(String, Type)> = vec![];
     options.reserve(config.iter().size_hint().0); for option in config.iter() { options.push((nikaia_std::block::Text::from(names.resolve(option.name).to_string()), option.ty.clone())); }
     let mut text_options: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
     for option in config.iter() { if plain_string(names, &option.ty) { text_options.insert(nikaia_std::block::Text::from(names.resolve(option.name).to_string())); } }
+    let mut bounds: Vec<(String, String, Vec<Type>)> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
+    for generic in generics.iter() { for (bound, bound_args) in generic.bounds.iter().zip(generic.bound_args.iter()) { if !bound_args.is_empty() { bounds.push((nikaia_std::block::Text::from(names.resolve(generic.name).to_string()), nikaia_std::block::Text::from(names.resolve(*bound).to_string()), bound_args.copy_owned())); } } }
     declared.fns.insert(key, FnDecl { params, changes, keeps, options, text_options, result: match ret_type {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
-    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), beside: of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, fed, changes_self, makes_its_text: late_makes_its_text(item, names) });
+    }, published: is_public || of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), beside: of_a_trait || beside_calls.contains(nikaia_std::index::as_text(&own)), of_a_trait, fed, changes_self, makes_its_text: late_makes_its_text(item, names), sources, target: match written_target {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, bounds });
 }
 
 pub(crate) fn declare_open_types(key: &str, generics: &[GenericParam], names: &winnow_grammar::InternerContext, declared: &mut TextDeclared) { for generic in generics.iter() { declared.open_types.entry(nikaia_std::block::Text::from(key.to_string())).or_insert(collections::BTreeSet::new()).insert(nikaia_std::block::Text::from(names.resolve(generic.name).to_string())); } }
@@ -874,6 +902,7 @@ pub(crate) struct TierLocal {
     pub(crate) element_of: Option<String>,
     pub(crate) text_items: bool,
     pub(crate) called: bool,
+    pub(crate) whole: Option<Type>,
     pub(crate) inner: Option<InnerList>,
     pub(crate) lent_walk: Option<Type>,
     pub(crate) lent_read: bool,
@@ -884,7 +913,7 @@ pub(crate) struct TierLocal {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TierLocal {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.literal) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.empty) + nikaia_std::__nikaia_deep_size!(self.listed) + nikaia_std::__nikaia_deep_size!(self.parted) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.unkept) + nikaia_std::__nikaia_deep_size!(self.items_of) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.cut) + nikaia_std::__nikaia_deep_size!(self.element_of) + nikaia_std::__nikaia_deep_size!(self.text_items) + nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.lent_walk) + nikaia_std::__nikaia_deep_size!(self.lent_read) + nikaia_std::__nikaia_deep_size!(self.walked_list) + nikaia_std::__nikaia_deep_size!(self.empty_run) + nikaia_std::__nikaia_deep_size!(self.of_empty_run)
+        nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.literal) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.empty) + nikaia_std::__nikaia_deep_size!(self.listed) + nikaia_std::__nikaia_deep_size!(self.parted) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.unkept) + nikaia_std::__nikaia_deep_size!(self.items_of) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.cut) + nikaia_std::__nikaia_deep_size!(self.element_of) + nikaia_std::__nikaia_deep_size!(self.text_items) + nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.lent_walk) + nikaia_std::__nikaia_deep_size!(self.lent_read) + nikaia_std::__nikaia_deep_size!(self.walked_list) + nikaia_std::__nikaia_deep_size!(self.empty_run) + nikaia_std::__nikaia_deep_size!(self.of_empty_run)
     }
 }
 
@@ -1100,7 +1129,7 @@ pub(crate) fn tier_part_taken(node: i64, walk: &mut TierWalk) -> bool {
     walk.taken_parts.contains(&node)
 }
 
-pub(crate) fn plain_local(kinds: Kinds) -> TierLocal { TierLocal { kinds, of: None, literal: -1, declared: None, from: None, empty: -1, listed: -1, parted: -1, parts: 0, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, inner: None, lent_walk: None, lent_read: false, walked_list: None, empty_run: None, of_empty_run: None } }
+pub(crate) fn plain_local(kinds: Kinds) -> TierLocal { TierLocal { kinds, of: None, literal: -1, declared: None, from: None, empty: -1, listed: -1, parted: -1, parts: 0, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, whole: None, inner: None, lent_walk: None, lent_read: false, walked_list: None, empty_run: None, of_empty_run: None } }
 
 pub(crate) fn tier_at(word: &str, walk: &mut TierWalk) -> Tier {
     if !walk.reads.tiers.contains(nikaia_std::index::as_text(&word)) { walk.reads.tiers.insert(nikaia_std::block::Text::from(word.to_string())); }
@@ -2554,6 +2583,37 @@ pub(crate) fn bind_lent_payloads(pattern: &MatchPattern, scrutinee: &Expr, ask: 
     }
 }
 
+pub(crate) fn gives_the_place_a_value(body: &Expr, scrutinee: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let read = match field_path_words(scrutinee, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let mut blocks: Vec<&Block> = vec![];
+    for each in check_visit_expr_blocks(body) { blocks.extend(check_visit_blocks_within(each)); }
+    for block in blocks.iter() {
+        let block = *block;
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target, op, .. } => {
+                    let written = match field_path_words(target, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if op.is_none() && a_path_revives(&written, &read) { return true; }
+                },
+                _ => { },
+            }
+        }
+    }
+    false
+}
+
+pub(crate) fn field_path_words(place: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    match place {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(ask.names.resolve(name).to_string())) },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let held = match field_path_words(base, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}.{}", held, ask.names.resolve(name)))
+        },
+        _ => None,
+    }
+}
+
 #[inline(always)]
 pub(crate) fn payload_text(variant: &str, field: &str, at: i64, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<bool> {
     if at >= 0 {
@@ -2802,7 +2862,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_145914 = nikaia_std::tether::Keep::new();
+                let __keep_148993 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -3777,8 +3837,15 @@ pub(crate) fn tier_let(names: &[winnow_grammar::Symbol], value: &Expr, ty: Optio
                 lent_walk = Some(element);
             }
         }
+        let mut whole: Option<Type> = None;
+        if !written && declared.is_none() {
+            whole = match source_of(value, ask, walk).map(|__nikaia_it| __nikaia_it.ty).as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+        }
         let lent_read = !written && declared.is_none() && bound.owned && lent_or_static(value, ask, walk);
-        let local = TierLocal { kinds: bound, of, literal, declared, from, empty, listed, parted, parts, through, lent: false, made: !a_read(value), unkept, items_of, walked: false, cut: a_cut(value, ask), element_of, text_items, called: !written && a_function_call(value), inner, lent_walk, lent_read, walked_list: None, empty_run, of_empty_run: None };
+        let local = TierLocal { kinds: bound, of, literal, declared, from, empty, listed, parted, parts, through, lent: false, made: !a_read(value), unkept, items_of, walked: false, cut: a_cut(value, ask), element_of, text_items, called: !written && a_function_call(value), whole, inner, lent_walk, lent_read, walked_list: None, empty_run, of_empty_run: None };
         bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), local, walk);
         return;
     }
@@ -5102,11 +5169,139 @@ pub(crate) fn a_text_parameter(names: &winnow_grammar::InternerContext, ty: &Typ
 pub(crate) fn a_text_or_maybe(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
 
 #[inline(always)]
-pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+pub(crate) fn lists_beside_text(key: &str, receiver: Option<&Expr>, args: &[Expr], function: &FnDecl, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let open = open_types_of(key, &walk);
+    if open.is_empty() { return; }
+    let mut owned: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut handed: Vec<Option<Type>> = vec![];
+    for (param, arg) in function.params.iter().zip(args.iter()) {
+        let place = source_of(arg, ask, walk);
+        if place.is_none() {
+            handed.push(type_bound_whole(arg, ask, &walk));
+            continue;
+        }
+        let found = match place { Some(__nikaia_value) => __nikaia_value, None => return };
+        text_inside(param, &found.ty, &found.owner, &mut vec![], true, &open, ask, walk, &mut owned);
+        handed.push(Some(found.ty.clone()));
+    }
+    for (param, ty) in function.params.iter().zip(handed.iter()) {
+        let held = match ty { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for (var, trait_name, wanted) in function.bounds.iter() { if ask.names.resolve(param.name) == var && param.generics.is_empty() { bound_text_inside(trait_name, wanted, held, &open, ask, &walk, &mut owned); } }
+    }
+    if receiver.is_some() && function.target.is_some() {
+        let subject = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
+        let place = source_of(subject, ask, walk);
+        let held: Option<Type> = if place.is_none() { type_bound_whole(subject, ask, &walk) } else {
+            match place.as_ref().map(|__nikaia_it| &__nikaia_it.ty) {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            }
+        };
+        if held.is_some() {
+            let target = match match function.target.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return };
+            text_inside(&target, &match held { Some(__nikaia_value) => __nikaia_value, None => return }, &TextOwner::Let(-1), &mut vec![], false, &open, ask, walk, &mut owned);
+        }
+    }
+    if owned.is_empty() { return; }
+    for (param, arg) in function.params.iter().zip(args.iter()) {
+        if param.generics.is_empty() { continue; }
+        list_of_its_own(param, arg, &owned, &open, ask, walk);
+    }
+}
+
+pub(crate) fn type_bound_whole(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<Type> {
+    let name = match value {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
+        _ => return None,
+    };
+    let local = match tier_local(&name, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    match local.whole.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn text_inside(pattern: &Type, actual: &Type, owner: &TextOwner, path: &mut Vec<i64>, placed: bool, open: &collections::BTreeSet<String>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk, out: &mut collections::BTreeSet<String>) {
+    let name = ask.names.resolve(pattern.name);
+    if pattern.generics.is_empty() && open.contains(nikaia_std::index::as_text(&name)) {
+        if !path.is_empty() && plain_string(ask.names, actual) && !actual.is_nullable && (!placed || owned_tier(&tier_at(&position_word(owner, &path), walk))) { out.insert(nikaia_std::block::Text::from(name.to_string())); }
+        return;
+    }
+    if (pattern.generics.len() as i64) != actual.generics.len() as i64 || pattern.is_tuple != actual.is_tuple || !pattern.is_tuple && name != ask.names.resolve(actual.name) { return; }
+    let followed = placed && a_followed(ask.names, actual);
+    for (at, (part, held)) in pattern.generics.iter().zip(actual.generics.iter()).enumerate().map(|(at, item)| (at as i64, item)) {
+        path.push(at as i64);
+        text_inside(part, held, owner, &mut path.copy_owned(), followed, open, ask, walk, out);
+        path.pop();
+    }
+}
+
+pub(crate) fn bound_text_inside(trait_name: &str, wanted: &[Type], held: &Type, open: &collections::BTreeSet<String>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk, out: &mut collections::BTreeSet<String>) {
+    for one in walk.declared.impls.iter() {
+        if last_segment(&one.of) != last_segment(trait_name) || ask.names.resolve(one.target.name) != ask.names.resolve(held.name) || (one.target.generics.len() as i64) != held.generics.len() as i64 { continue; }
+        for (want, given) in wanted.iter().zip(one.args.iter()) {
+            let var = ask.names.resolve(want.name);
+            if !want.generics.is_empty() || !open.contains(nikaia_std::index::as_text(&var)) { continue; }
+            let mut says = plain_string(ask.names, given) && !given.is_nullable;
+            for (slot, part) in one.target.generics.iter().zip(held.generics.iter()) { if given.generics.is_empty() && !given.is_nullable && ask.names.resolve(slot.name) == ask.names.resolve(given.name) { says = plain_string(ask.names, part) && !part.is_nullable; } }
+            if says { out.insert(nikaia_std::block::Text::from(var.to_string())); }
+        }
+    }
+}
+
+pub(crate) fn list_of_its_own(param: &Type, arg: &Expr, owned: &collections::BTreeSet<String>, open: &collections::BTreeSet<String>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let name = match arg {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(ask.names.resolve(name).to_string()) },
+        _ => String::from(""),
+    };
+    let listed = nikaia_std::index::or(tier_local(&name, &walk).as_ref().map(|__nikaia_it| __nikaia_it.listed), || -1);
+    if listed >= 0 {
+        let ty = with_text_at(param, owned, ask);
+        let kind = match container_of(ask.names, &ty) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if walk.flows.adopted.contains_key(&listed) || !holds_text(ask.names, &ty) || kind == "HashSet" || is_a_map_name(&kind) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match open.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |var| { names_the_type(ask.names, &ty, var) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+        let own = TextOwner::Let(listed);
+        demote_inside(&own, &ty, &mut vec![], ask, walk);
+        walk.flows.adopted.insert(listed, Declaring { owner: own, ty });
+        return;
+    }
+    let place = match source_of(arg, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
+    static_text_built(param, &place.ty, &place.owner, &mut vec![], owned, ask, walk);
+}
+
+pub(crate) fn static_text_built(pattern: &Type, actual: &Type, owner: &TextOwner, path: &mut Vec<i64>, owned: &collections::BTreeSet<String>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    if pattern.generics.is_empty() && owned.contains(nikaia_std::index::as_text(&(ask.names.resolve(pattern.name)))) {
+        if plain_string(ask.names, actual) && lasting_tier(&tier_at(&position_word(owner, &path), walk)) { demote_inside(owner, actual, path, ask, walk); }
+        return;
+    }
+    if !a_followed(ask.names, actual) || (pattern.generics.len() as i64) != actual.generics.len() as i64 { return; }
+    for (at, (part, held)) in pattern.generics.iter().zip(actual.generics.iter()).enumerate().map(|(at, item)| (at as i64, item)) {
+        path.push(at as i64);
+        static_text_built(part, held, owner, &mut path.copy_owned(), owned, ask, walk);
+        path.pop();
+    }
+}
+
+pub(crate) fn with_text_at(ty: &Type, owned: &collections::BTreeSet<String>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Type {
+    let mut out = through_ref(ty);
+    if ty.generics.is_empty() {
+        if owned.contains(nikaia_std::index::as_text(&(ask.names.resolve(ty.name)))) { out.name = ask.names.intern_string("String"); }
+        return out;
+    }
+    out.generics = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { with_text_at(part, owned, ask) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    out
+}
+
+#[inline(always)]
+pub(crate) fn flow_args(key: &str, receiver: Option<&Expr>, args: &[Expr], given: &[Kinds], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let function = match match *nikaia_std::index::get(&walk.declared.fns, key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
+    lists_beside_text(key, receiver, args, &function, ask, walk);
     let mut at: i64 = 0;
     while ((at) as usize) < args.len() && ((at) as usize) < given.len() {
         if ((at) as usize) < function.params.len() {
@@ -6531,9 +6726,10 @@ pub(crate) fn tier_expr(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
                 let mut bound = bind_static_payloads(&arm.pattern, ask, walk);
                 bind_tuple_parts(&arm.pattern, &scrutinee, ask, walk);
                 bind_whole_name(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk);
-                let some_from = bind_some_payload(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk);
+                let taken = gives_the_place_a_value(&arm.body, value, ask);
+                let some_from = if taken && !scrutinee.still { None } else { bind_some_payload(&arm.pattern, value, shapes_has_a_null_arm(arms), &scrutinee, ask, walk) };
                 if some_from.is_some() { bound = true; }
-                bind_lent_payloads(&arm.pattern, value, ask, walk);
+                if !taken { bind_lent_payloads(&arm.pattern, value, ask, walk); }
                 if arm.guard.is_some() {
                     let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                     tier_expr(guard, ask, walk);
@@ -6886,7 +7082,7 @@ pub(crate) fn call_kinds(func: &Expr, args: &[Expr], back: bool, ask: &TierAsk<'
     }
     let callee = match tier_callee(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return owned_kinds() };
     if walk.declared.fns.contains_key(nikaia_std::index::as_text(&callee)) {
-        flow_args(&callee, args, &given, ask, walk);
+        flow_args(&callee, None, args, &given, ask, walk);
         if walk.declared.rules.contains(nikaia_std::index::as_text(&callee)) && !args.is_empty() { parsed_parameter(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, ask, walk); }
         return result_kinds(&callee, ask, walk);
     }
@@ -7197,7 +7393,7 @@ pub(crate) fn parsed_parameter(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '
 }
 
 pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
-    for arg in args.iter() { tie_stored(receiver, arg, ask, walk); }
+    if !changes_only_text(method) || walk.declared.methods.contains_key(nikaia_std::index::as_text(&method)) { for arg in args.iter() { tie_stored(receiver, arg, ask, walk); } }
     walk.read_here = true;
     let mut received = tier_expr(receiver, ask, walk);
     if a_stream_walk(receiver, ask) { received = if check_core_a_view_step(method) { view_kinds() } else { owned_kinds() }; }
@@ -7221,7 +7417,7 @@ pub(crate) fn method_kinds(receiver: &Expr, method: &str, args: &[Expr], ask: &T
     let of = tier_struct_of(receiver, ask, walk);
     let keys = program_method_keys(receiver, method, ask, walk);
     if !keys.is_empty() {
-        for key in keys.iter() { flow_args(key, args, &given, ask, walk); }
+        for key in keys.iter() { flow_args(key, Some(receiver), args, &given, ask, walk); }
         let mut out = no_kinds();
         for key in keys.iter() { out = kinds_joined(&out, &result_kinds(key, ask, walk)); }
         return out;
@@ -8218,7 +8414,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
         let mut ty = arg.ty.clone();
         if lent_fields.contains(nikaia_std::index::as_text(&(ask.names.resolve(arg.name)))) { ty.is_view = true; }
         let kinds = kinds_of(&owner, if of_a_trait { &ty } else { &arg.ty }, &mut vec![], ask, walk);
-        let local = TierLocal { kinds, of: Some(of), literal: -1, declared: Some(Declaring { owner, ty }), from: None, empty: -1, listed: -1, parted: -1, parts: 0, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, inner: None, lent_walk: None, lent_read: false, walked_list: None, empty_run: None, of_empty_run: None };
+        let local = TierLocal { kinds, of: Some(of), literal: -1, declared: Some(Declaring { owner, ty }), from: None, empty: -1, listed: -1, parted: -1, parts: 0, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, whole: None, inner: None, lent_walk: None, lent_read: false, walked_list: None, empty_run: None, of_empty_run: None };
         bind_tier_local(nikaia_std::block::Text::from(ask.names.resolve(arg.name).to_string()), local, walk);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -8230,7 +8426,7 @@ pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_,
         let local = TierLocal { kinds: owned_kinds(), of: match target {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
-        }, literal: -1, declared: None, from: None, empty: -1, listed: -1, parted: -1, parts: 0, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, inner: None, lent_walk: None, lent_read: false, walked_list: None, empty_run: None, of_empty_run: None };
+        }, literal: -1, declared: None, from: None, empty: -1, listed: -1, parted: -1, parts: 0, through: vec![], lent: false, made: false, unkept: false, items_of: None, walked: false, cut: false, element_of: None, text_items: false, called: false, whole: None, inner: None, lent_walk: None, lent_read: false, walked_list: None, empty_run: None, of_empty_run: None };
         bind_tier_local(String::from("self"), local, walk);
     }
     walk.handed_back = -1;
@@ -8436,10 +8632,12 @@ pub(crate) fn decide_tiers(flows: &Flows, declared: &TextDeclared, demoted: &mut
         }
     }
     for (from, to) in flows.lent_into.iter() {
-        if lent.contains(nikaia_std::index::as_text(&from)) && !same_tier(&nikaia_std::index::or(match *nikaia_std::index::get(&out, to) {
+        let tier = nikaia_std::index::or(match *nikaia_std::index::get(&out, to) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || Tier::Owned), &Tier::View) {
+        }, || Tier::Owned);
+        if mixed(&tier) && a_written_source(from, to, flows, declared) { continue; }
+        if lent.contains(nikaia_std::index::as_text(&from)) && !same_tier(&tier, &Tier::View) {
             unlent.insert(nikaia_std::block::Text::from(from.to_string()));
             lent.remove(nikaia_std::index::as_text(&from));
         }
@@ -8505,7 +8703,7 @@ pub(crate) fn lent_parameters(flows: &Flows, declared: &TextDeclared, unlent: &c
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || no_kinds());
-            let beside_own = (into.owned || into.either) && !a_free_published_result(to, flows, declared);
+            let beside_own = (into.owned || into.either) && !a_free_published_result(to, flows, declared) && !a_written_source(from, to, flows, declared);
             let mut kept = beside_own || into.still || flows.in_maps.contains(nikaia_std::index::as_text(&to)) || flows.unwrappable.contains(nikaia_std::index::as_text(&to)) || fixed_by_publishing_field(to, flows, declared);
             for (other, target) in flows.lent_into.iter() { if target == to && !lent.contains(nikaia_std::index::as_text(&other)) && !statics.contains(nikaia_std::index::as_text(&other)) { kept = true; } }
             if kept {
@@ -8785,6 +8983,23 @@ pub(crate) fn a_free_published_result(word: &str, flows: &Flows, declared: &Text
         _ => false,
     };
     published && !fixed_by_publishing(word, flows, declared)
+}
+
+pub(crate) fn a_written_source(from: &str, to: &str, flows: &Flows, declared: &TextDeclared) -> bool {
+    let source = match *nikaia_std::index::get(&flows.known, from) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let target = match *nikaia_std::index::get(&flows.known, to) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if !source.path.is_empty() || !target.path.is_empty() { return false; }
+    let (key, at) = match &source.owner {
+        TextOwner::Param(key, at) => { let at = *at; (nikaia_std::block::Text::from(key.to_string()), at) },
+        _ => return false,
+    };
+    let its_own = match &target.owner {
+        TextOwner::Returned(back) => *back == key,
+        _ => false,
+    };
+    if !its_own { return false; }
+    let function = match *nikaia_std::index::get(&declared.fns, &key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    function.sources.contains(&at)
 }
 
 pub(crate) fn a_published_position(word: &str, flows: &Flows, declared: &TextDeclared) -> bool {
@@ -10725,7 +10940,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_544053 = nikaia_std::tether::Keep::new();
+    let __keep_556577 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

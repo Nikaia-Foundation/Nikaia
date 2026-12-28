@@ -111,8 +111,8 @@ pub fn foreign_traits_refused(program: &Program, names: &winnow_grammar::Interne
             if !declared.contains(nikaia_std::index::as_text(&head)) || !described.contains(nikaia_std::index::as_text(&head)) || met.contains(nikaia_std::index::as_text(&name)) { continue; }
             met.insert(nikaia_std::block::Text::from(name.to_string()));
             if descriptions.traits.contains_key(nikaia_std::index::as_text(&name)) { continue; }
-            let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = head, __nikaia_f2 = name] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`contracts/{}.contracts` describes `{}`, but holds no `[trait.\"{}\"]` entry.", __nikaia_f0, __nikaia_f1, __nikaia_f2), String::from("Nikaia needs a Rust trait's parameters, supertraits and methods, each method with its signature, before an `impl` or a bound can name it.")];
-            out.push(check_refusal("NK2504", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = head] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a trait of `{}` that its description does not hold.", __nikaia_f0, __nikaia_f1), notes, Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = head] 101 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Run `nikaia describe {}`, and add the trait's entry to `contracts/{}.contracts` where the draft lacks it.", __nikaia_f0, __nikaia_f1))));
+            let notes: Vec<String> = vec![format!("`contracts/{}.contracts` describes `{}`, but holds no `[trait.\"{}\"]` entry.", head, head, name), String::from("Nikaia needs a Rust trait's parameters, supertraits and methods, each method with its signature, before an `impl` or a bound can name it.")];
+            out.push(check_refusal("NK2504", &span, format!("`{}` is a trait of `{}` that its description does not hold.", name, head), notes, Some(format!("Run `nikaia describe {}`, and add the trait's entry to `contracts/{}.contracts` where the draft lacks it.", head, head))));
         }
     }
     out
@@ -405,7 +405,7 @@ pub(crate) fn path_name(segments: &[winnow_grammar::Symbol], names: &winnow_gram
     let mut name = unaliased(names.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
     for k in 1..segments.len() as i64 {
         let segment = names.resolve(*unsafe { nikaia_std::proven::read(&segments, (k) as usize) });
-        name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = segment] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        name = format!("{}::{}", name, segment);
     }
     name
 }
@@ -468,7 +468,7 @@ pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {
         } } } }
         let span = Span { start: u32::try_from(start).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(end).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let notes: Vec<String> = vec![String::from("What a package publishes is its Nikaia API and what its `[rust-library] root` re-exports; the entries for its own Rust are for its own code, and no dependent sees them.")];
-        out.push(check_refusal("NK2508", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 82 + nikaia_std::block::room(__nikaia_f0), "`{}` is described with `pub = true`, and the package's own Rust stays the package's.", __nikaia_f0), notes, Some(String::from("Write `pub = false` in this entry."))));
+        out.push(check_refusal("NK2508", &span, format!("`{}` is described with `pub = true`, and the package's own Rust stays the package's.", name), notes, Some(String::from("Write `pub = false` in this entry."))));
     }
     out
 }
@@ -493,8 +493,8 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
                     Some(a) => nikaia_std::block::Text::from(names.resolve(a).to_string()),
                 };
                 let file = match own.files.get(nikaia_std::index::as_text(&prefix)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = file, __nikaia_f2 = nikaia_std::block::Text::from(parts.join("::")), __nikaia_f3 = prefix, __nikaia_f4 = prefix] 106 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "The package's Rust declares `mod {}` in `{}`, and this file names `{}` `{}`: a path such as `{}::f` would mean both.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)];
-                out.push(check_refusal("NK2507", &item.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix] 58 + nikaia_std::block::room(__nikaia_f0), "`{}` is both a Rust module of this package and a Nikaia one.", __nikaia_f0), notes, Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file] 67 + nikaia_std::block::room(__nikaia_f0), "Rename one of them: the Rust module in `{}`, or this `use` with `as`.", __nikaia_f0))));
+                let notes: Vec<String> = vec![format!("The package's Rust declares `mod {}` in `{}`, and this file names `{}` `{}`: a path such as `{}::f` would mean both.", prefix, file, nikaia_std::block::Text::from(parts.join("::")), prefix, prefix)];
+                out.push(check_refusal("NK2507", &item.span, format!("`{}` is both a Rust module of this package and a Nikaia one.", prefix), notes, Some(format!("Rename one of them: the Rust module in `{}`, or this `use` with `as`.", file))));
             },
             _ => { },
         }
@@ -510,19 +510,19 @@ pub fn foreign_own_refused(written: &[(String, Span)], program: &Program, names:
             let head = nikaia_std::index::or(name.split("::").next(), || "");
             let file = nikaia_std::block::Text::from(nikaia_std::index::or(own.files.get(nikaia_std::index::as_text(&head)), || "its file").to_string());
             let notes: Vec<String> = vec![String::from("The package's Nikaia code reaches its Rust from the crate root, so an item it calls must be visible there: `pub(crate)` or wider. A private or `pub(super)` item is not widened for the call.")];
-            out.push(check_refusal("NK2504", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 69 + nikaia_std::block::room(__nikaia_f0), "`{}` is the package's own Rust, and it isn't visible at the crate root.", __nikaia_f0), notes, Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file] 64 + nikaia_std::block::room(__nikaia_f0), "Declare it `pub(crate)` in `{}`, then run `nikaia describe crate`.", __nikaia_f0))));
+            out.push(check_refusal("NK2504", &span, format!("`{}` is the package's own Rust, and it isn't visible at the crate root.", name), notes, Some(format!("Declare it `pub(crate)` in `{}`, then run `nikaia describe crate`.", file))));
             continue;
         }
         if !own.described.contains(nikaia_std::index::as_text(&name)) {
             let notes: Vec<String> = vec![String::from("Nikaia needs to know what a Rust function does: whether it pauses, can fail, reaches locks, or moves values between threads."), String::from("`nikaia describe crate` drafts entries for the package's own Rust that its Nikaia code calls, for you to review and commit as `contracts/crate.contracts`.")];
-            out.push(check_refusal("NK2504", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 56 + nikaia_std::block::room(__nikaia_f0), "`{}` is the package's own Rust and has no description yet.", __nikaia_f0), notes, Some(String::from("Run `nikaia describe crate`."))));
+            out.push(check_refusal("NK2504", &span, format!("`{}` is the package's own Rust and has no description yet.", name), notes, Some(String::from("Run `nikaia describe crate`."))));
             continue;
         }
         if !stale {
             stale = true;
-            let mut which = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own.moved.len() as i64] 26, "{} files", __nikaia_f0);
-            if own.moved.len() == 1 { which = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0); } else if own.moved.len() > 1 { which = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own.moved.len() as i64, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }] 41 + nikaia_std::block::room(__nikaia_f1), "{} files, among them `{}`", __nikaia_f0, __nikaia_f1); }
-            let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = which] 93 + nikaia_std::block::room(__nikaia_f0), "`contracts/crate.contracts` describes an older version of the package's Rust: {} changed since.", __nikaia_f0), String::from("A description is written by a person, so it has to be reviewed again, not just regenerated.")];
+            let mut which = format!("{} files", own.moved.len() as i64);
+            if own.moved.len() == 1 { which = format!("`{}`", *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }); } else if own.moved.len() > 1 { which = format!("{} files, among them `{}`", own.moved.len() as i64, *unsafe { nikaia_std::proven::read(&own.moved, (0) as usize) }); }
+            let notes: Vec<String> = vec![format!("`contracts/crate.contracts` describes an older version of the package's Rust: {} changed since.", which), String::from("A description is written by a person, so it has to be reviewed again, not just regenerated.")];
             out.push(check_refusal("NK2505", &span, String::from("The package's own Rust has changed since its description was reviewed."), notes, Some(String::from("Run `nikaia describe crate` and review the diff before committing it."))));
         }
     }

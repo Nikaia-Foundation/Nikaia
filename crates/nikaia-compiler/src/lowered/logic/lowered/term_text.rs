@@ -32,11 +32,11 @@ pub(crate) fn term_rank(term: &SolverTerm, arrow: bool) -> i64 {
 
 pub(crate) fn term_inner(id: i64, at_least: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String {
     let text = term_whole(id, arrow, &mut &mut *term_of);
-    if term_rank(&term_of(id), arrow) < at_least { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0); }
+    if term_rank(&term_of(id), arrow) < at_least { return format!("({})", text); }
     text
 }
 
-pub(crate) fn term_binary(op: &str, a: i64, b: i64, r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term_inner(a, r, arrow, &mut &mut *term_of), __nikaia_f1 = op, __nikaia_f2 = term_inner(b, unsafe { nikaia_std::proven::add::<i64>(r, 1) }, arrow, &mut &mut *term_of)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+pub(crate) fn term_binary(op: &str, a: i64, b: i64, r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String { format!("{} {} {}", term_inner(a, r, arrow, &mut &mut *term_of), op, term_inner(b, unsafe { nikaia_std::proven::add::<i64>(r, 1) }, arrow, &mut &mut *term_of)) }
 
 pub(crate) fn term_joined(op: &str, parts: &[i64], r: i64, arrow: bool, term_of: &mut dyn ::core::ops::FnMut(i64) -> SolverTerm) -> String {
     let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -52,18 +52,18 @@ pub(crate) fn term_whole(id: i64, arrow: bool, term_of: &mut dyn ::core::ops::Fn
     let r = term_rank(&term, arrow);
     match term {
         SolverTerm::Bool(b) => if b { String::from("true") } else { String::from("false") },
-        SolverTerm::Int(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0),
+        SolverTerm::Int(n) => format!("{}", n),
         SolverTerm::Var(ref name) => nikaia_std::block::Text::from(name.to_string()),
-        SolverTerm::Neg(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term_inner(a, r, arrow, &mut &mut *term_of)] 1 + nikaia_std::block::room(__nikaia_f0), "-{}", __nikaia_f0),
-        SolverTerm::Not(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term_inner(a, r, arrow, &mut &mut *term_of)] 1 + nikaia_std::block::room(__nikaia_f0), "!{}", __nikaia_f0),
+        SolverTerm::Neg(a) => format!("-{}", term_inner(a, r, arrow, &mut &mut *term_of)),
+        SolverTerm::Not(a) => format!("!{}", term_inner(a, r, arrow, &mut &mut *term_of)),
         SolverTerm::Add(a, b) => term_binary("+", a, b, r, arrow, &mut &mut *term_of),
         SolverTerm::Sub(a, b) => term_binary("-", a, b, r, arrow, &mut &mut *term_of),
         SolverTerm::Mul(a, b) => term_binary("*", a, b, r, arrow, &mut &mut *term_of),
-        SolverTerm::Quot(a, k) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term_inner(a, r, arrow, &mut &mut *term_of), __nikaia_f1 = k] 23 + nikaia_std::block::room(__nikaia_f0), "{} / {}", __nikaia_f0, __nikaia_f1),
+        SolverTerm::Quot(a, k) => format!("{} / {}", term_inner(a, r, arrow, &mut &mut *term_of), k),
         SolverTerm::Read(a, b) => {
             let list = term_whole(a, arrow, &mut &mut *term_of);
             let index = term_whole(b, arrow, &mut &mut *term_of);
-            if list.ends_with("[]") { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(list.strip_suffix("[]"), || ""), __nikaia_f1 = index] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = index] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) }
+            if list.ends_with("[]") { format!("{}[{}]", nikaia_std::index::or(list.strip_suffix("[]"), || ""), index) } else { format!("{}[{}]", list, index) }
         },
         SolverTerm::Le(a, b) => term_binary("<=", a, b, r, arrow, &mut &mut *term_of),
         SolverTerm::Lt(a, b) => term_binary("<", a, b, r, arrow, &mut &mut *term_of),
@@ -74,7 +74,7 @@ pub(crate) fn term_whole(id: i64, arrow: bool, term_of: &mut dyn ::core::ops::Fn
         SolverTerm::Or(ref parts) => {
             if arrow && parts.len() == 2 {
                 match term_of(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) {
-                    SolverTerm::Not(taken) => { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term_inner(taken, 1, arrow, &mut &mut *term_of), __nikaia_f1 = term_inner(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, 1, arrow, &mut &mut *term_of)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} → {}", __nikaia_f0, __nikaia_f1); },
+                    SolverTerm::Not(taken) => { return format!("{} → {}", term_inner(taken, 1, arrow, &mut &mut *term_of), term_inner(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, 1, arrow, &mut &mut *term_of)); },
                     _ => { },
                 }
             }

@@ -13,7 +13,7 @@ pub fn launcher_var(name: &str) -> bool { name == EXE_VAR || name == MAIN_VAR ||
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn privileged_start_line(program: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = program] 318 + nikaia_std::block::room(__nikaia_f0), "error: `{}` was started with more rights than its caller (setuid, setgid or file capabilities), and its manifest does not declare the environment untrusted, so the caller chose every variable it would read. A program meant to start so declares `[build] environment = \"untrusted\"` in its `nikaia.toml` (ADR-397 D3, D4).", __nikaia_f0) }
+pub fn privileged_start_line(program: &str) -> String { format!("error: `{}` was started with more rights than its caller (setuid, setgid or file capabilities), and its manifest does not declare the environment untrusted, so the caller chose every variable it would read. A program meant to start so declares `[build] environment = \"untrusted\"` in its `nikaia.toml` (ADR-397 D3, D4).", program) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -41,12 +41,12 @@ pub fn invalid_entries(env: &[(String, String)], env_remove: &[String]) -> Vec<S
     let mut found: Vec<String> = vec![];
     for (name, value) in env.iter() {
         let fault = name_fault(name);
-        if fault.is_some() { found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.quoted(), __nikaia_f1 = fault.as_ref().unwrap()] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the name {} in `env` {}", __nikaia_f0, __nikaia_f1)); }
-        if value.contains("\0") { found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.quoted()] 34 + nikaia_std::block::room(__nikaia_f0), "the value of {} in `env` holds a NUL", __nikaia_f0)); }
+        if fault.is_some() { found.push(format!("the name {} in `env` {}", name.quoted(), fault.as_ref().unwrap())); }
+        if value.contains("\0") { found.push(format!("the value of {} in `env` holds a NUL", name.quoted())); }
     }
     for name in env_remove.iter() {
         let fault = name_fault(name);
-        if fault.is_some() { found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name.quoted(), __nikaia_f1 = fault.as_ref().unwrap()] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the name {} in `env_remove` {}", __nikaia_f0, __nikaia_f1)); }
+        if fault.is_some() { found.push(format!("the name {} in `env_remove` {}", name.quoted(), fault.as_ref().unwrap())); }
     }
     found
 }

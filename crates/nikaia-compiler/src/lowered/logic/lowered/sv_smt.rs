@@ -66,15 +66,15 @@ impl nikaia_std::block::DeepSize for SvSmtStats {
 pub(crate) fn sv_smt_stats_none() -> SvSmtStats { SvSmtStats { conflicts: 0, theory_conflicts: 0, lemmas: 0, repeated: 0, decisions: 0, restarts: 0, overflows: 0, resumed: 0, xors: 0, xor_propagations: 0, xor_conflicts: 0, pb: 0, pb_conflicts: 0, cuts: 0, cuts_deleted: 0, pb_visits: 0, fallbacks: 0, clause_reasons: 0, too_large: 0, pb_reasons: 0, hints: 0, eliminations: 0, pivots: 0 } }
 
 pub(crate) fn sv_smt_stats_text(st: &SvSmtStats) -> String {
-    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = st.conflicts, __nikaia_f1 = st.theory_conflicts, __nikaia_f2 = st.lemmas, __nikaia_f3 = st.repeated, __nikaia_f4 = st.decisions, __nikaia_f5 = st.restarts] 193, "conflicts {}, theory conflicts {}, lemmas {} (repeated {}), decisions {}, restarts {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5);
+    let mut text = format!("conflicts {}, theory conflicts {}, lemmas {} (repeated {}), decisions {}, restarts {}", st.conflicts, st.theory_conflicts, st.lemmas, st.repeated, st.decisions, st.restarts);
     if st.overflows > 0 {
-        text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = st.overflows] 32 + nikaia_std::block::room(__nikaia_f0), "{}, {} overflows", __nikaia_f0, __nikaia_f1);
-        if st.resumed > 0 { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 19 + nikaia_std::block::room(__nikaia_f0), "{}, resumed in BigInt", __nikaia_f0); }
+        text = format!("{}, {} overflows", text, st.overflows);
+        if st.resumed > 0 { text = format!("{}, resumed in BigInt", text); }
     }
-    if st.xors > 0 { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = st.xors, __nikaia_f2 = st.xor_propagations, __nikaia_f3 = st.xor_conflicts] 95 + nikaia_std::block::room(__nikaia_f0), "{}, xors {} (propagations {}, conflicts {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); }
-    if st.pb > 0 { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = st.pb, __nikaia_f2 = st.pb_conflicts, __nikaia_f3 = st.pb_visits, __nikaia_f4 = st.cuts, __nikaia_f5 = st.cuts_deleted, __nikaia_f6 = st.fallbacks, __nikaia_f7 = st.clause_reasons, __nikaia_f8 = st.too_large, __nikaia_f9 = st.pb_reasons] 302 + nikaia_std::block::room(__nikaia_f0), "{}, pseudo-Boolean {} (conflicts {}, visits {}, cuts {} ({} deleted), fallbacks {}: {} at a clause's literal, {} too large, reason clauses {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9); }
-    if st.eliminations > 0 { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = st.eliminations] 35 + nikaia_std::block::room(__nikaia_f0), "{}, eliminations {}", __nikaia_f0, __nikaia_f1); }
-    if st.pivots > 0 { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = st.pivots] 29 + nikaia_std::block::room(__nikaia_f0), "{}, pivots {}", __nikaia_f0, __nikaia_f1); }
+    if st.xors > 0 { text = format!("{}, xors {} (propagations {}, conflicts {})", text, st.xors, st.xor_propagations, st.xor_conflicts); }
+    if st.pb > 0 { text = format!("{}, pseudo-Boolean {} (conflicts {}, visits {}, cuts {} ({} deleted), fallbacks {}: {} at a clause's literal, {} too large, reason clauses {})", text, st.pb, st.pb_conflicts, st.pb_visits, st.cuts, st.cuts_deleted, st.fallbacks, st.clause_reasons, st.too_large, st.pb_reasons); }
+    if st.eliminations > 0 { text = format!("{}, eliminations {}", text, st.eliminations); }
+    if st.pivots > 0 { text = format!("{}, pivots {}", text, st.pivots); }
     text
 }
 
@@ -434,7 +434,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
         for k in 0..n {
             let r = match book.lit_bound(*unsafe { nikaia_std::proven::read(nikaia_std::proven::read(&short_lit, (a) as usize), (k) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return true };
             if r.row.ks == vec![-1] {
-                let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&r.row.cols[0]), __nikaia_f1 = r.row.constant] 41, "{} {}", __nikaia_f0, __nikaia_f1);
+                let key = format!("{} {}", *(&r.row.cols[0]), r.row.constant);
                 if !second.contains_key(nikaia_std::index::as_text(&key)) { second.insert(key, k); }
             }
             rows.push_in(r, nikaia_std::block::place::Block);
@@ -447,7 +447,7 @@ pub(crate) fn sv_smt_congruence(clause: &[u32], id: u32, short_lit: &[Vec<u32>],
             if pr.row.ks != vec![1] { continue; }
             let x = *(&pr.row.cols[0]) as i64;
             let v = match pr.row.constant.checked_neg() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let j: i64 = nikaia_std::index::or(second.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x, __nikaia_f1 = v] 41, "{} {}", __nikaia_f0, __nikaia_f1)))), || -1);
+            let j: i64 = nikaia_std::index::or(second.get(nikaia_std::index::as_text(&(format!("{} {}", x, v)))), || -1);
             if j >= 0 && (column < 0 || x == column) {
                 column = x;
                 values.push_in(v, nikaia_std::block::place::Block);
@@ -690,7 +690,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
     };
     memo.eliminations += run.stats.eliminations;
     run.path = sv_strategy_path(&shown, &sv_encoded_shown(&encoded));
-    if !lattice.columns.is_empty() { run.path = sv_strategy_path(&run.path, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lattice.columns.len() as i64] 28, "lattice:{}", __nikaia_f0)); }
+    if !lattice.columns.is_empty() { run.path = sv_strategy_path(&run.path, &format!("lattice:{}", lattice.columns.len() as i64)); }
     live.path = nikaia_std::block::Text::from(run.path.to_string());
     run
 }
@@ -701,7 +701,7 @@ pub(crate) fn sv_smt_xor_rows() -> i64 { 4096 }
 
 pub(crate) fn sv_smt_pre_shown(pre: &SvPre) -> String {
     if pre.lemmas.is_empty() && pre.fixed == 0 { return String::from(""); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pre.lemmas.len() as i64, __nikaia_f1 = pre.fixed] 46, "pre:l{}f{}", __nikaia_f0, __nikaia_f1)
+    format!("pre:l{}f{}", pre.lemmas.len() as i64, pre.fixed)
 }
 
 pub(crate) fn sv_smt_bits(cnf: &SvCnf, sat: &SvSat) -> collections::BTreeMap<String, i64> {
@@ -891,14 +891,14 @@ pub(crate) fn sv_real_model_holds(arena: &TermArena, facts: &[i64], goal: i64, v
 }
 
 pub(crate) fn sv_smt_test_family(n: i64, k: i64, total: i64, status: &str, extra: &str) -> String {
-    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = status] 41 + nikaia_std::block::room(__nikaia_f0), "(set-logic QF_LIA)\n(set-info :status {})\n", __nikaia_f0);
+    let mut text = format!("(set-logic QF_LIA)\n(set-info :status {})\n", status);
     let mut terms: String = String::from("");
     for i in 1..n + 1 {
-        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 43, "(declare-const x{} Int)\n", __nikaia_f0)));
-        terms = nikaia_std::block::Text::from(nikaia_std::concat::plus(terms, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 22, " x{}", __nikaia_f0)));
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const x{} Int)\n", i)));
+        terms = nikaia_std::block::Text::from(nikaia_std::concat::plus(terms, format!(" x{}", i)));
     }
-    for i in 1..n + 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = i, __nikaia_f2 = k] 90, "(assert (or (= x{} 0) (= x{} {})))\n", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
-    nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(text, extra)), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = terms, __nikaia_f1 = total] 52 + nikaia_std::block::room(__nikaia_f0), "(assert (= (+{}) {}))\n(check-sat)\n", __nikaia_f0, __nikaia_f1)))
+    for i in 1..n + 1 { text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (or (= x{} 0) (= x{} {})))\n", i, i, k))); }
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(text, extra)), format!("(assert (= (+{}) {}))\n(check-sat)\n", terms, total)))
 }
 
 pub(crate) fn sv_smt_test_lines(files: &[(String, String)]) -> String {
@@ -907,8 +907,8 @@ pub(crate) fn sv_smt_test_lines(files: &[(String, String)]) -> String {
         let simplex = sv_line(source, "new-simplex:table=false");
         let fm = sv_line(source, "new-fm:table=false");
         let both = sv_line(source, "new:table=false");
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = simplex, __nikaia_f2 = fm, __nikaia_f3 = both] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}.smt2: simplex {}; fm {}; both {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
-        for line in nikaia_std::text::text_lines(&sv_line_stats(source, "new:table=false", true)) { if line.starts_with("stats:") { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 4 + nikaia_std::block::room(__nikaia_f0), "  {}\n", __nikaia_f0))); } }
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}.smt2: simplex {}; fm {}; both {}\n", name, simplex, fm, both)));
+        for line in nikaia_std::text::text_lines(&sv_line_stats(source, "new:table=false", true)) { if line.starts_with("stats:") { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}\n", line))); } }
     }
     out
 }
@@ -931,16 +931,16 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn sv_smt_test_chains(n: i64, same: bool) -> String {
     let status = if same { "sat" } else { "unsat" };
-    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = status] 64 + nikaia_std::block::room(__nikaia_f0), "(set-logic QF_LIA)\n(set-info :status {})\n(declare-const x Int)\n", __nikaia_f0);
+    let mut text = format!("(set-logic QF_LIA)\n(set-info :status {})\n(declare-const x Int)\n", status);
     let mut first: String = String::from("");
     let mut second: String = String::from("");
     for i in 0..n {
-        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 44, "(declare-const a{} Bool)\n", __nikaia_f0)));
-        first = nikaia_std::block::Text::from(nikaia_std::concat::plus(first, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 22, " a{}", __nikaia_f0)));
-        second = nikaia_std::block::Text::from(nikaia_std::concat::plus(second, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i * 17 % n] 22, " a{}", __nikaia_f0)));
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const a{} Bool)\n", i)));
+        first = nikaia_std::block::Text::from(nikaia_std::concat::plus(first, format!(" a{}", i)));
+        second = nikaia_std::block::Text::from(nikaia_std::concat::plus(second, format!(" a{}", i * 17 % n)));
     }
-    let other = if same { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = second] 5 + nikaia_std::block::room(__nikaia_f0), "(xor{})", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = second] 11 + nikaia_std::block::room(__nikaia_f0), "(not (xor{}))", __nikaia_f0) };
-    text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = other] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(assert (xor{}))\n(assert {})\n", __nikaia_f0, __nikaia_f1)));
+    let other = if same { format!("(xor{})", second) } else { format!("(not (xor{}))", second) };
+    text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(assert (xor{}))\n(assert {})\n", first, other)));
     nikaia_std::block::Text::from(nikaia_std::concat::plus(text, "(assert (=> a0 (> x 3)))\n(assert (=> a1 (< x 2)))\n(check-sat)\n"))
 }
 

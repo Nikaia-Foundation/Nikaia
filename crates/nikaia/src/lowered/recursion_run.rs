@@ -104,7 +104,7 @@ pub(crate) fn recursion_placed(texts: &[String], own: &[i64], units: i64) -> Vec
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn recursion_section(named: &str, paths: &[String], checked: &[Checked], reports: &RecursionReports) -> String {
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 5 + nikaia_std::block::room(__nikaia_f0), "== {}\n", __nikaia_f0);
+    let mut out = format!("== {}\n", named);
     for (path, found) in paths.iter().zip(checked.iter()) { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.findings.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |finding| { finding.severity == compiler::CheckSeverity::Error }) { __nikaia_found = true; break; } } __nikaia_found } } }) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("refused: {}\n", path)); }; } }
     for text in reports.terminates.iter().chain(reports.stack.iter()) { out.push_str(text); }
     out

@@ -92,11 +92,11 @@ impl nikaia_std::block::DeepSize for LoopEnd {
 
 pub(crate) fn loop_paths_most() -> i64 { 32 }
 
-pub(crate) fn loop_before_name(name: &str, start: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = start] 21 + nikaia_std::block::room(__nikaia_f0), "{}@{}", __nikaia_f0, __nikaia_f1) }
+pub(crate) fn loop_before_name(name: &str, start: i64) -> String { format!("{}@{}", name, start) }
 
-pub(crate) fn loop_head_name(name: &str, start: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = start] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1) }
+pub(crate) fn loop_head_name(name: &str, start: i64) -> String { format!("{}#{}", name, start) }
 
-pub(crate) fn loop_after_name(name: &str, start: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = start] 21 + nikaia_std::block::room(__nikaia_f0), "{}${}", __nikaia_f0, __nikaia_f1) }
+pub(crate) fn loop_after_name(name: &str, start: i64) -> String { format!("{}${}", name, start) }
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn loop_record(arena: &mut logic::TermArena, start: i64, state: &[String], facts: &[i64], ints: &collections::BTreeSet<String>, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, cond: &Expr, body: &Block, words: &winnow_grammar::InternerContext, claims: &collections::BTreeSet<(i64, i64)>, throwing: &mut impl ::core::ops::FnMut(&Expr) -> bool, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, gone: &mut impl ::core::ops::FnMut(&Expr) -> bool, appended: &mut impl ::core::ops::FnMut(&Expr) -> Option<i64>) -> Option<LoopRecord> { loop_record_typed(arena, start, state, facts, ints, &mut *pinned, cond, body, words, claims, &mut *throwing, &mut *holes_of, &mut *gone, &mut *appended, &mut |at| { loop_untyped(at) }) }
@@ -378,7 +378,7 @@ pub(crate) fn loop_value(arena: &mut logic::TermArena, expr: &Expr, path: &mut L
             let a = match loop_read(arena, receiver, &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let b = match loop_read(arena, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, &path, ints, &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let picked = words.resolve(method);
-            let result = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = picked, __nikaia_f1 = arena.nodes.len() as i64] 21 + nikaia_std::block::room(__nikaia_f0), "{}~{}", __nikaia_f0, __nikaia_f1));
+            let result = arena.var(&format!("{}~{}", picked, arena.nodes.len() as i64));
             for fact in min_max_facts(arena, picked, result, a, b) { path.constraints.push(fact); }
             Some(result)
         },
@@ -411,25 +411,25 @@ pub(crate) fn loop_bits(arena: &mut logic::TermArena, expr: &Expr, path: &mut Lo
                 let mut mask = nikaia_std::index::or(loop_constant(arena, rhs, &mut &mut *pinned, words), || -1);
                 if mask < 0 { mask = nikaia_std::index::or(loop_constant(arena, lhs, &mut &mut *pinned, words), || -1); }
                 if mask >= 0 {
-                    result = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arena.nodes.len() as i64] 25, "bits~{}", __nikaia_f0));
+                    result = arena.var(&format!("bits~{}", arena.nodes.len() as i64));
                     held = mask_facts(arena, result, mask);
                 } else {
                     let a = match loop_read(arena, lhs, &path, ints, &mut &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return };
                     let b = match loop_read(arena, rhs, &path, ints, &mut &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return };
-                    result = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arena.nodes.len() as i64] 25, "bits~{}", __nikaia_f0));
+                    result = arena.var(&format!("bits~{}", arena.nodes.len() as i64));
                     held = and_facts(arena, result, a, b);
                 }
             } else if *op == BinaryOp::Rem {
                 if loop_read(arena, expr, &path, ints, &mut &mut *pinned, words, false).is_some() { return; }
                 let a = match loop_read(arena, lhs, &path, ints, &mut &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return };
                 let m = match loop_read(arena, rhs, &path, ints, &mut &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return };
-                result = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arena.nodes.len() as i64] 25, "bits~{}", __nikaia_f0));
+                result = arena.var(&format!("bits~{}", arena.nodes.len() as i64));
                 held = rem_facts(arena, result, a, m);
             } else if *op == BinaryOp::Shr {
                 let k = match loop_constant(arena, rhs, &mut &mut *pinned, words) { Some(__nikaia_value) => __nikaia_value, None => return };
                 if k < 1 || k > 62 { return; }
                 let x = match loop_read(arena, lhs, &path, ints, &mut &mut *pinned, words, false) { Some(__nikaia_value) => __nikaia_value, None => return };
-                result = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arena.nodes.len() as i64] 25, "bits~{}", __nikaia_f0));
+                result = arena.var(&format!("bits~{}", arena.nodes.len() as i64));
                 held = shift_facts(arena, result, x, k);
             } else { return; }
             for fact in held.iter() {
@@ -533,7 +533,7 @@ pub(crate) fn loop_grown(stmt: &Stmt, words: &winnow_grammar::InternerContext, a
 pub(crate) fn loop_no_array(added: &Expr) -> Option<i64> { None }
 
 pub(crate) fn loop_forget(arena: &mut logic::TermArena, path: &mut LoopPath, name: &str) {
-    let fresh = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = arena.nodes.len() as i64] 21 + nikaia_std::block::room(__nikaia_f0), "{}~{}", __nikaia_f0, __nikaia_f1));
+    let fresh = arena.var(&format!("{}~{}", name, arena.nodes.len() as i64));
     path.values.insert(nikaia_std::block::Text::from(name.to_string()), fresh);
     path.caps.remove(nikaia_std::index::as_text(&name));
 }
@@ -599,14 +599,14 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
                     for name in names.iter() {
                         let name = *name;
                         let n = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                        if nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0)) { return None; }
+                        if nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &format!("{}.len()", n)) { return None; }
                         p.values.remove(nikaia_std::index::as_text(&n));
                         p.unread.insert(n);
                     }
                     let inferred = typed(stmt.span.start as i64);
                     if term.is_none() && names.len() == 1 && loop_whole_let((ty).as_ref(), value, (inferred).as_deref(), words) {
                         let n = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-                        let fresh = arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = arena.nodes.len() as i64] 21 + nikaia_std::block::room(__nikaia_f0), "{}~{}", __nikaia_f0, __nikaia_f1));
+                        let fresh = arena.var(&format!("{}~{}", n, arena.nodes.len() as i64));
                         if loop_unsigned_let((ty).as_ref(), value, (inferred).as_deref(), words) {
                             let zero = arena.int(0);
                             p.constraints.push(arena.ge(fresh, zero));
@@ -674,7 +674,7 @@ pub(crate) fn loop_block(arena: &mut logic::TermArena, block: &Block, first: &[L
             for k in from..next.len() as i64 {
                 for name in moved.iter() { loop_forget(arena, &mut next[nikaia_std::index::at(k)], name); }
                 if grown != "" {
-                    let length = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grown] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0);
+                    let length = format!("{}.len()", grown);
                     let old = match *nikaia_std::index::get(&(&next[nikaia_std::index::at(k)]).values, &length) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
                     let more = arena.int(by);
                     (*unsafe { nikaia_std::proven::slot(&mut next, (k) as usize) }).values.insert(length, arena.add(old, more));
@@ -694,7 +694,7 @@ pub(crate) fn loop_inner_while(arena: &mut logic::TermArena, stmt: &Stmt, cond: 
     for b in bindings.iter() {
         let b = *b;
         let n = words.resolve(b);
-        if path.values.contains_key(nikaia_std::index::as_text(&n)) || nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0)) { return false; }
+        if path.values.contains_key(nikaia_std::index::as_text(&n)) || nikaia_std::list::contains(&state, &n) || nikaia_std::list::contains(&state, &format!("{}.len()", n)) { return false; }
     }
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
     if walk {
@@ -1254,9 +1254,9 @@ pub(crate) fn loop_form_key(f: &Form) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, cx) in f.vars.iter() {
         let cx = *cx;
-        if cx != 0 { parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cx, __nikaia_f1 = name] 21 + nikaia_std::block::room(__nikaia_f1), "{}*{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
+        if cx != 0 { parts.push_in(format!("{}*{}", cx, name), nikaia_std::block::place::Block); }
     }
-    parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.k] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
+    parts.push_in(format!("{}", f.k), nikaia_std::block::place::Block);
     nikaia_std::block::Text::from(parts.join(" + "))
 }
 
@@ -1934,7 +1934,7 @@ pub(crate) fn loop_facts(arena: &mut logic::TermArena, record: &LoopRecord, foun
     facts
 }
 
-pub(crate) fn loop_turn_name(name: &str, start: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = start] 21 + nikaia_std::block::room(__nikaia_f0), "{}^{}", __nikaia_f0, __nikaia_f1) }
+pub(crate) fn loop_turn_name(name: &str, start: i64) -> String { format!("{}^{}", name, start) }
 
 pub(crate) fn loop_turn_facts(arena: &mut logic::TermArena, record: &LoopRecord, found: &LoopFound) -> Vec<i64> {
     let start = record.start;
@@ -1976,7 +1976,7 @@ pub(crate) fn loop_said(arena: &mut logic::TermArena, record: &LoopRecord, found
         let term = *term;
         let shown = arena.substitute(term, &known);
         let mut text = arena.text(shown);
-        if text.contains(" || ") { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0); }
+        if text.contains(" || ") { text = format!("({})", text); }
         let mut said = nikaia_std::list::contains(&parts, &text);
         for other in parts.iter() { if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(text)), ::core::convert::AsRef::<str>::as_ref(&(other)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_prefix("(").and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_prefix(" || ")).is_some() }) { said = true; } }
         if said { continue; }
@@ -1984,13 +1984,13 @@ pub(crate) fn loop_said(arena: &mut logic::TermArena, record: &LoopRecord, found
         if !nikaia_std::list::contains(&origins, &origin) { origins.push_in(nikaia_std::block::Text::from(origin.to_string()), nikaia_std::block::place::Block); }
     }
     let changes = nikaia_std::block::Text::from(record.problem.state.join("`, `")); #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts; #[allow(unused_mut, clippy::redundant_locals)] let mut origins = origins;
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place, __nikaia_f1 = changes, __nikaia_f2 = nikaia_std::block::Text::from(parts.join(" && ")), __nikaia_f3 = nikaia_std::block::Text::from(origins.join(" and "))] 95 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "proved {} the loop that changes `{}`, with the invariant `{}`, found by {} and checked by three queries", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
+    format!("proved {} the loop that changes `{}`, with the invariant `{}`, found by {} and checked by three queries", place, changes, nikaia_std::block::Text::from(parts.join(" && ")), nikaia_std::block::Text::from(origins.join(" and ")))
 }
 
 pub(crate) fn loop_open_text(records: &[LoopRecord]) -> String {
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for record in records.iter() { for n in record.problem.state.iter() { if !nikaia_std::list::contains(&names, &n) { names.push_in(nikaia_std::block::Text::from(n.to_string()), nikaia_std::block::place::Block); } } }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join("`, `"))] 86 + nikaia_std::block::room(__nikaia_f0), "nothing before it shows it; no invariant found for the loop that changes `{}` carries it", __nikaia_f0)
+    format!("nothing before it shows it; no invariant found for the loop that changes `{}` carries it", nikaia_std::block::Text::from(names.join("`, `")))
 }
 
 pub(crate) fn loop_raise(arena: &logic::TermArena, value: i64, flag: &str) -> i64 {
@@ -2058,7 +2058,7 @@ pub(crate) fn loop_reads(arena: &logic::TermArena, facts: &[i64], claim: i64, re
 }
 
 pub(crate) fn loop_key(arena: &logic::TermArena, record: &LoopRecord) -> String {
-    let mut parts: Vec<String> = nikaia_std::block::List::from_array_in([nikaia_std::__nikaia_sized_format!([__nikaia_f0 = record.start] 20, "{}", __nikaia_f0)], nikaia_std::block::place::Block);
+    let mut parts: Vec<String> = nikaia_std::block::List::from_array_in([format!("{}", record.start)], nikaia_std::block::place::Block);
     parts.reserve_in(record.problem.fixed.iter().size_hint().0, nikaia_std::block::place::Block); for fact in record.problem.fixed.iter() {
         let fact = *fact;
         parts.push_in(arena.text(fact), nikaia_std::block::place::Block);
@@ -2077,36 +2077,36 @@ pub(crate) fn loop_parts_text(arena: &logic::TermArena, found: &LoopFound) -> St
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(found.parts.iter().size_hint().0, nikaia_std::block::place::Block); for (term, origin) in found.parts.iter() {
         let term = *term;
-        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(origin.replace(' ', "-")), __nikaia_f1 = loop_term_word(arena, term)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}={}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+        parts.push_in(format!("{}={}", nikaia_std::block::Text::from(origin.replace(' ', "-")), loop_term_word(arena, term)), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join(";"))
 }
 
 pub(crate) fn loop_term_word(arena: &logic::TermArena, id: i64) -> String {
     match arena.at(id) {
-        logic::SolverTerm::Bool(b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b] 5, "{}", __nikaia_f0),
-        logic::SolverTerm::Int(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0),
+        logic::SolverTerm::Bool(b) => format!("{}", b),
+        logic::SolverTerm::Int(n) => format!("{}", n),
         logic::SolverTerm::Var(ref name) => loop_name_word(name),
         logic::SolverTerm::Add(a, b) => loop_pair_word(arena, "add", a, b),
         logic::SolverTerm::Sub(a, b) => loop_pair_word(arena, "sub", a, b),
-        logic::SolverTerm::Neg(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = loop_term_word(arena, a)] 5 + nikaia_std::block::room(__nikaia_f0), "neg({})", __nikaia_f0),
+        logic::SolverTerm::Neg(a) => format!("neg({})", loop_term_word(arena, a)),
         logic::SolverTerm::Mul(a, b) => loop_pair_word(arena, "mul", a, b),
-        logic::SolverTerm::Quot(a, k) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = loop_term_word(arena, a), __nikaia_f1 = k] 27 + nikaia_std::block::room(__nikaia_f0), "quot({},{})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Quot(a, k) => format!("quot({},{})", loop_term_word(arena, a), k),
         logic::SolverTerm::Le(a, b) => loop_pair_word(arena, "le", a, b),
         logic::SolverTerm::Lt(a, b) => loop_pair_word(arena, "lt", a, b),
         logic::SolverTerm::Ge(a, b) => loop_pair_word(arena, "ge", a, b),
         logic::SolverTerm::Gt(a, b) => loop_pair_word(arena, "gt", a, b),
         logic::SolverTerm::Eq(a, b) => loop_pair_word(arena, "eq", a, b),
         logic::SolverTerm::Ne(a, b) => loop_pair_word(arena, "ne", a, b),
-        logic::SolverTerm::And(ref parts) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = loop_list_word(arena, parts)] 5 + nikaia_std::block::room(__nikaia_f0), "and({})", __nikaia_f0),
-        logic::SolverTerm::Or(ref parts) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = loop_list_word(arena, parts)] 4 + nikaia_std::block::room(__nikaia_f0), "or({})", __nikaia_f0),
-        logic::SolverTerm::Not(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = loop_term_word(arena, a)] 5 + nikaia_std::block::room(__nikaia_f0), "not({})", __nikaia_f0),
+        logic::SolverTerm::And(ref parts) => format!("and({})", loop_list_word(arena, parts)),
+        logic::SolverTerm::Or(ref parts) => format!("or({})", loop_list_word(arena, parts)),
+        logic::SolverTerm::Not(a) => format!("not({})", loop_term_word(arena, a)),
         logic::SolverTerm::Read(a, b) => loop_pair_word(arena, "read", a, b),
         _ => nikaia_std::block::Text::from("?"),
     }
 }
 
-pub(crate) fn loop_pair_word(arena: &logic::TermArena, op: &str, a: i64, b: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = op, __nikaia_f1 = loop_term_word(arena, a), __nikaia_f2 = loop_term_word(arena, b)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}({},{})", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+pub(crate) fn loop_pair_word(arena: &logic::TermArena, op: &str, a: i64, b: i64) -> String { format!("{}({},{})", op, loop_term_word(arena, a), loop_term_word(arena, b)) }
 
 pub(crate) fn loop_list_word(arena: &logic::TermArena, parts: &[i64]) -> String {
     let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

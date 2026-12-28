@@ -28,7 +28,7 @@ pub(crate) fn not_a_module(name: &str) -> bool { name == "f64" || name == "i32" 
 // this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn something_public_in(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, module: &str) -> bool {
-    let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
+    let prefix = format!("{}::", module);
     for (key, contract) in world.library.functions.iter() { if contract.public && key.starts_with(::core::convert::AsRef::<str>::as_ref(&prefix)) { return true; } }
     for (key, contract) in world.library.types.iter() { if contract.public && key.starts_with(::core::convert::AsRef::<str>::as_ref(&prefix)) { return true; } }
     false
@@ -48,7 +48,7 @@ impl CheckState {
         let mut a_type = false;
         for (entry_name, _) in world.library.types.iter() { if a_type_base(entry_name) == last { a_type = true; } }
         if !a_type {
-            let prefix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0);
+            let prefix = format!("{}::", last);
             for (entry_name, entry_value) in world.library.functions.iter() {
                 let rest = match entry_name.strip_prefix(::core::convert::AsRef::<str>::as_ref(&prefix)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if rest.contains("::") { continue; }
@@ -59,16 +59,16 @@ impl CheckState {
             self.a_std_module_nobody_declared(world, unsafe { nikaia_std::proven::read(&segments, (1) as usize) }, &segments, span);
             return;
         }
-        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 57 + nikaia_std::block::room(__nikaia_f0), "Remove the line: `{}` is always available, no `use` needed.", __nikaia_f0);
-        let tail = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+        let mut help: String = format!("Remove the line: `{}` is always available, no `use` needed.", last);
+        let tail = format!("::{}", last);
         for (entry_name, _) in world.library.types.iter() {
             if entry_name.ends_with(::core::convert::AsRef::<str>::as_ref(&tail)) {
                 let module = nikaia_std::index::or(entry_name.strip_suffix(::core::convert::AsRef::<str>::as_ref(&tail)), || "");
-                help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = module, __nikaia_f2 = last] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `use std::{}`, and then `{}::{}` where you need it.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+                help = format!("Write `use std::{}`, and then `{}::{}` where you need it.", module, module, last);
                 break;
             }
         }
-        self.findings.push(check_refusal("NK1156", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(segments.join("::")), __nikaia_f1 = last] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`use {}` does nothing: `{}` is a type, and `use` brings in modules.", __nikaia_f0, __nikaia_f1), vec![String::from("A `use` line names a module, never a single type or function inside one.")], Some(help)));
+        self.findings.push(check_refusal("NK1156", span, format!("`use {}` does nothing: `{}` is a type, and `use` brings in modules.", nikaia_std::block::Text::from(segments.join("::")), last), vec![String::from("A `use` line names a module, never a single type or function inside one.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -79,18 +79,18 @@ impl CheckState {
         offered.sort();
         let written = nikaia_std::block::Text::from(segments.join("::"));
         let near = nearest_name(module, &offered);
-        let mut why: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 42 + nikaia_std::block::room(__nikaia_f0), "`{}` is not one of the modules `std` offers.", __nikaia_f0);
+        let mut why: String = format!("`{}` is not one of the modules `std` offers.", module);
         if module == "compiler" { why = String::from("`compiler` is the toolchain's own, not `std`'s: it holds the compiler's Rust-signature grammar, which `nikaia describe` calls and a program cannot reach"); }
         let official = project_members_is_official(module);
-        if official { why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 105 + nikaia_std::block::room(__nikaia_f0), "`{}` is an official package of its own: the toolchain ships it, and a `use` of it takes it in (ADR-338 D3).", __nikaia_f0); }
+        if official { why = format!("`{}` is an official package of its own: the toolchain ships it, and a `use` of it takes it in (ADR-338 D3).", module); }
         if self.offers_as_a_module(module) {
-            why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 107 + nikaia_std::block::room(__nikaia_f0), "`{}` is `std`'s own: everything in it is private to `std`, for its test blocks, and a program cannot reach it", __nikaia_f0);
+            why = format!("`{}` is `std`'s own: everything in it is private to `std`, for its test blocks, and a program cannot reach it", module);
             self.facts.std_helpers_reached.insert(span.start as i64);
         }
-        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(offered.join(", "))] 15 + nikaia_std::block::room(__nikaia_f0), "`std` offers: {}.", __nikaia_f0);
-        if near.is_some() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(near.as_deref(), || "")] 25 + nikaia_std::block::room(__nikaia_f0), "Did you mean `use std::{}`?", __nikaia_f0); }
-        if official { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = module] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use {}`, and `{}::…` where you need it.", __nikaia_f0, __nikaia_f1); }
-        self.findings.push(check_refusal("NK1186", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 30 + nikaia_std::block::room(__nikaia_f0), "`std` has no module called `{}`.", __nikaia_f0), vec![why], Some(help)));
+        let mut help: String = format!("`std` offers: {}.", nikaia_std::block::Text::from(offered.join(", ")));
+        if near.is_some() { help = format!("Did you mean `use std::{}`?", nikaia_std::index::or(near.as_deref(), || "")); }
+        if official { help = format!("Write `use {}`, and `{}::…` where you need it.", module, module); }
+        self.findings.push(check_refusal("NK1186", span, format!("`std` has no module called `{}`.", written), vec![why], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -106,8 +106,8 @@ impl CheckState {
             Pattern::Ref { name, args, .. } => {
                 let name = *name;
                 let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
-                if written == "tag" { self.findings.push(check_refusal("NK1187", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 38 + nikaia_std::block::room(__nikaia_f0), "`{}` is not something a grammar can use.", __nikaia_f0), vec![capitalised("a literal is written as itself")], Some(String::from("Write `\"x\"` instead.")))); }
-                if written == "digit1" { self.findings.push(check_refusal("NK1187", &pattern.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 38 + nikaia_std::block::room(__nikaia_f0), "`{}` is not something a grammar can use.", __nikaia_f0), vec![capitalised("one or more characters of a class are written as the class and a `+`, which gives the text it matched")], Some(String::from("Write `digit+` instead.")))); }
+                if written == "tag" { self.findings.push(check_refusal("NK1187", &pattern.span, format!("`{}` is not something a grammar can use.", written), vec![capitalised("a literal is written as itself")], Some(String::from("Write `\"x\"` instead.")))); }
+                if written == "digit1" { self.findings.push(check_refusal("NK1187", &pattern.span, format!("`{}` is not something a grammar can use.", written), vec![capitalised("one or more characters of a class are written as the class and a `+`, which gives the text it matched")], Some(String::from("Write `digit+` instead.")))); }
                 for arg in args.iter() { self.a_name_the_page_does_not_have(world, arg); }
             },
             Pattern::Seq(parts) => { for part in parts.iter() { self.a_name_the_page_does_not_have(world, part); } },
@@ -139,18 +139,18 @@ impl CheckState {
         for arg in args.iter() {
             if !found && world.words.resolve(arg.name) == named {
                 found = true;
-                if (*arg.ty.code).is_none() { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 63 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a function, so there is no lambda of it to answer for", __nikaia_f0)); } else {
+                if (*arg.ty.code).is_none() { why = Some(format!("`{}` is not a function, so there is no lambda of it to answer for", named)); } else {
                     let contract = nikaia_std::index::or(match *nikaia_std::index::get(&world.own.functions, key) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || FnContract::empty());
-                    if nikaia_std::list::contains(&contract.keeps, &named) { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = named] 80 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps `{}`, so its lambda runs after the call, where no caller is waiting on it", __nikaia_f0, __nikaia_f1)); }
+                    if nikaia_std::list::contains(&contract.keeps, &named) { why = Some(format!("`{}` keeps `{}`, so its lambda runs after the call, where no caller is waiting on it", key, named)); }
                 }
             }
         }
-        if !found { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = named] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no parameter `{}`", __nikaia_f0, __nikaia_f1)); }
+        if !found { why = Some(format!("`{}` has no parameter `{}`", key, named)); }
         let reason = match why { Some(__nikaia_value) => __nikaia_value, None => return };
-        self.findings.push(check_refusal("NK2210", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = named, __nikaia_f2 = key] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`sync({})` names `{}`, but `{}` doesn't run it as code.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![reason, String::from("`sync(f)` promises the function pauses only where the lambda passed as `f` does, so `f` has to be a lambda the function itself calls.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 113 + nikaia_std::block::room(__nikaia_f0), "Name a parameter of `{}` that takes a function and calls it, or write plain `sync` if nothing it's given can pause.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK2210", at, format!("`sync({})` names `{}`, but `{}` doesn't run it as code.", named, named, key), vec![reason, String::from("`sync(f)` promises the function pauses only where the lambda passed as `f` does, so `f` has to be a lambda the function itself calls.")], Some(format!("Name a parameter of `{}` that takes a function and calls it, or write plain `sync` if nothing it's given can pause.", key))));
     }
 }
 

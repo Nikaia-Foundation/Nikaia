@@ -161,7 +161,7 @@ pub(crate) fn lsp_object(members: &[(&str, json::Value)]) -> json::Value { json:
 
 pub(crate) fn lsp_string(text: &str) -> json::Value { json::Value::Str(nikaia_std::block::Text::from(text.to_string())) }
 
-pub(crate) fn lsp_number(n: i64) -> json::Value { json::Value::Number(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0)) }
+pub(crate) fn lsp_number(n: i64) -> json::Value { json::Value::Number(format!("{}", n)) }
 
 pub(crate) fn lsp_respond(id: &json::Value, result: json::Value) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     lsp_write_message(&lsp_object(&vec![("jsonrpc", lsp_string("2.0")), ("id", id.clone()), ("result", result)]))?;
@@ -187,7 +187,7 @@ pub async fn lsp_serve<H: LspHost>(host: &H) -> Result<i64, __NikaiaThrows_LspRe
             Ok(value) => value,
             Err(error) => {
                 let (error, __nikaia_site) = error.split();
-                lsp_refuse(&json::Value::Null, -32700, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error.message] 25 + nikaia_std::block::room(__nikaia_f0), "the message is not JSON: {}", __nikaia_f0))?;
+                lsp_refuse(&json::Value::Null, -32700, &format!("the message is not JSON: {}", error.message))?;
                 continue;
             },
         };
@@ -230,7 +230,7 @@ pub async fn lsp_serve<H: LspHost>(host: &H) -> Result<i64, __NikaiaThrows_LspRe
                 if method == "initialize" { lsp_respond(asked, lsp_capabilities())?; } else if method == "shutdown" {
                     shut_down = true;
                     lsp_respond(asked, json::Value::Null)?;
-                } else if method == "textDocument/definition" { lsp_respond(asked, lsp_definition(host, (cargo_json_member(Some(&message), "params")).as_ref(), &open, &uris).await)?; } else if method == "textDocument/inlayHint" { lsp_respond(asked, lsp_inlay_hints(host, (cargo_json_member(Some(&message), "params")).as_ref(), &open).await)?; } else { lsp_refuse(asked, -32601, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 12 + nikaia_std::block::room(__nikaia_f0), "no method `{}`", __nikaia_f0))?; }
+                } else if method == "textDocument/definition" { lsp_respond(asked, lsp_definition(host, (cargo_json_member(Some(&message), "params")).as_ref(), &open, &uris).await)?; } else if method == "textDocument/inlayHint" { lsp_respond(asked, lsp_inlay_hints(host, (cargo_json_member(Some(&message), "params")).as_ref(), &open).await)?; } else { lsp_refuse(asked, -32601, &format!("no method `{}`", method))?; }
             },
         }
     }
@@ -430,10 +430,10 @@ pub(crate) fn lsp_path_uri(path: &str) -> String {
 #[inline(always)]
 pub(crate) fn lsp_diagnostic(shown: &Shown, source: &str, uri: &str) -> json::Value {
     let mut message = said(&shown.message);
-    for note in shown.notes.iter() { message.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said(note)] 8 + nikaia_std::block::room(__nikaia_f0), "\nnote: {}", __nikaia_f0)); }
+    for note in shown.notes.iter() { message.push_str(&format!("\nnote: {}", said(note))); }
     match &shown.help {
         None => { },
-        Some(help) => { message.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said(help)] 8 + nikaia_std::block::room(__nikaia_f0), "\nhelp: {}", __nikaia_f0)); },
+        Some(help) => { message.push_str(&format!("\nhelp: {}", said(help))); },
     }
     let mut range = lsp_range(source, &shown.span, "");
     let mut related: Vec<json::Value> = vec![];

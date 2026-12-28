@@ -134,13 +134,13 @@ pub(crate) fn a_named_constant_type(library: &Ledger, name: &str, args: &[Ty], v
     if name == "str" && args.is_empty() && view { return Some(String::from("&str")); }
     if name == "Array" && !view && args.len() == 2 {
         return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
-            Ty::Count(n) => { let n = *n; wrapped_constant(library, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "[", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "; {}]", __nikaia_f0)) },
+            Ty::Count(n) => { let n = *n; wrapped_constant(library, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "[", &format!("; {}]", n)) },
             _ => None,
         };
     }
     if name == "simd::Fixed" && !view && args.len() == 2 {
         return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
-            Ty::Count(n) => { let n = *n; wrapped_constant(library, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "simd::Fixed<", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, ", {}>", __nikaia_f0)) },
+            Ty::Count(n) => { let n = *n; wrapped_constant(library, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "simd::Fixed<", &format!(", {}>", n)) },
             _ => None,
         };
     }
@@ -164,7 +164,7 @@ pub(crate) fn tuple_constant_type(library: &Ledger, parts: &[Ty]) -> Option<Stri
 // this was written - see `contracts::sync`.
 pub(crate) fn wrapped_constant(library: &Ledger, inner: &Ty, open: &str, close: &str) -> Option<String> {
     let element = match rust_constant_type(library, inner) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = open, __nikaia_f1 = element, __nikaia_f2 = close] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2))
+    Some(format!("{}{}{}", open, element, close))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

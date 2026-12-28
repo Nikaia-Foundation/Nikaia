@@ -30,7 +30,7 @@ pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: Strin
 pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64) -> SvCnfRun {
     let query = match sv_dimacs_read(source) {
         SvDimacsRead::Query(q) => q,
-        SvDimacsRead::Failed(ref why) => return sv_cnf_unknown(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0)),
+        SvDimacsRead::Failed(ref why) => return sv_cnf_unknown(format!("malformed ({})", why)),
     };
     if !query.xors.is_empty() { return sv_cnf_unknown(String::from("an XOR line is no clause of a CNF")); }
     let rows: i64 = if xor { 300 } else { 0 };
@@ -45,7 +45,7 @@ pub fn sv_cnf_run(source: &str, budget: i64, xor: bool, sym: i64) -> SvCnfRun {
         },
         SvSatAnswer::Unsat => {
             let v = sv_check(&query, &s.book.log.steps);
-            if !v.ok { return sv_cnf_unknown(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 50 + nikaia_std::block::room(__nikaia_f1), "the log is rejected at step {}: {}", __nikaia_f0, __nikaia_f1)); }
+            if !v.ok { return sv_cnf_unknown(format!("the log is rejected at step {}: {}", v.step, v.reason)); }
             SvCnfRun { answer: String::from("unsat"), why: String::from(""), model: vec![], conflicts: s.stats.conflicts, rounds: s.inproc.rounds, eliminated: s.inproc.eliminated, query, steps: s.book.log.steps }
         },
         SvSatAnswer::Unknown => sv_cnf_unknown(String::from("the budget is spent")),
@@ -70,7 +70,7 @@ pub fn sv_value_lines(run: &SvCnfRun) -> Vec<String> {
     for truth in run.model.iter() {
         let truth = *truth;
         v += 1;
-        line.push_str(&if truth { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v] 21, " {}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v] 22, " -{}", __nikaia_f0) });
+        line.push_str(&if truth { format!(" {}", v) } else { format!(" -{}", v) });
         if (line.as_bytes().len() as i64) >= SV_VALUE_LINE {
             lines.push(nikaia_std::block::Text::from(line.to_string()));
             line = String::from("v");
@@ -105,7 +105,7 @@ pub(crate) fn sv_drat_clause(out: &mut String, lits: &[u32]) {
     for l in lits.iter() {
         let l = *l;
         let v = unsafe { nikaia_std::proven::add::<i64>((l / 2u32) as i64, 1) };
-        out.push_str(&if l % 2u32 == 0u32 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v] 21, "{} ", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v] 22, "-{} ", __nikaia_f0) });
+        out.push_str(&if l % 2u32 == 0u32 { format!("{} ", v) } else { format!("-{} ", v) });
     }
     out.push_str("0\n");
 }

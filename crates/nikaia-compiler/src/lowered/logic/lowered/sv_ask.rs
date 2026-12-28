@@ -82,7 +82,7 @@ pub(crate) fn sv_ask_counted(arena: &TermArena, facts: &[i64], goal: i64, budget
                     LgAnswer::Unknown { .. } => "unknown",
                 },
             };
-            sv_count(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = run.path, __nikaia_f1 = kind] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "solver.engine path={} {}", __nikaia_f0, __nikaia_f1));
+            sv_count(&format!("solver.engine path={} {}", run.path, kind));
             return run.driven;
         },
     }
@@ -157,44 +157,44 @@ pub fn sv_log_untrimmed(text: &str) -> bool { text.starts_with(::core::convert::
 pub fn sv_log_text(log: &[SvStep]) -> String {
     let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     steps.reserve_in(log.iter().size_hint().0, nikaia_std::block::place::Block); for step in log.iter() { steps.push_in(sv_step_text(step), nikaia_std::block::place::Block); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SV_LOG_PREFIX, __nikaia_f1 = nikaia_std::block::Text::from(steps.join(","))] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)
+    format!("{}{}", SV_LOG_PREFIX, nikaia_std::block::Text::from(steps.join(",")))
 }
 
 pub(crate) fn sv_step_text(step: &SvStep) -> String {
     match step {
-        SvStep::Input(id) => { let id = *id; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 21, "i{}", __nikaia_f0) },
-        SvStep::Learn(lits, hints) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits), __nikaia_f1 = sv_u32s_text(hints)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "l{}/{}", __nikaia_f0, __nikaia_f1),
-        SvStep::Delete(id) => { let id = *id; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 21, "d{}", __nikaia_f0) },
-        SvStep::Farkas(lits, srcs, ks, k) => { let k = *k; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits), __nikaia_f1 = sv_srcs_text(srcs), __nikaia_f2 = sv_i64s_text(ks), __nikaia_f3 = k] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "f{}/{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) },
+        SvStep::Input(id) => { let id = *id; format!("i{}", id) },
+        SvStep::Learn(lits, hints) => format!("l{}/{}", sv_u32s_text(lits), sv_u32s_text(hints)),
+        SvStep::Delete(id) => { let id = *id; format!("d{}", id) },
+        SvStep::Farkas(lits, srcs, ks, k) => { let k = *k; format!("f{}/{}/{}/{}", sv_u32s_text(lits), sv_srcs_text(srcs), sv_i64s_text(ks), k) },
         SvStep::BigFarkas(lits, srcs, ks, k) => {
             let k = *k;
-            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits), __nikaia_f1 = sv_srcs_text(srcs), __nikaia_f2 = sv_bigs_text(ks), __nikaia_f3 = k] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "F{}/{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
+            format!("F{}/{}/{}/{}", sv_u32s_text(lits), sv_srcs_text(srcs), sv_bigs_text(ks), k)
         },
-        SvStep::Combine(srcs, ks) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_srcs_text(srcs), __nikaia_f1 = sv_i64s_text(ks)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "c{}/{}", __nikaia_f0, __nikaia_f1),
-        SvStep::Round(entry, d) => { let d = *d; let entry = *entry; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = d] 42, "r{}/{}", __nikaia_f0, __nikaia_f1) },
+        SvStep::Combine(srcs, ks) => format!("c{}/{}", sv_srcs_text(srcs), sv_i64s_text(ks)),
+        SvStep::Round(entry, d) => { let d = *d; let entry = *entry; format!("r{}/{}", entry, d) },
         SvStep::ClauseBound(entry, lits, srcs, ks) => {
             let entry = *entry;
-            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = sv_u32s_text(lits), __nikaia_f2 = sv_srcs_text(srcs), __nikaia_f3 = sv_i64s_text(ks)] 24 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "b{}/{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
+            format!("b{}/{}/{}/{}", entry, sv_u32s_text(lits), sv_srcs_text(srcs), sv_i64s_text(ks))
         },
-        SvStep::Split(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_row_word(a), __nikaia_f1 = sv_row_word(b)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "s{}/{}", __nikaia_f0, __nikaia_f1),
-        SvStep::Extend(row, m, entry) => { let entry = *entry; let m = *m; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_row_word(row), __nikaia_f1 = m, __nikaia_f2 = entry] 43 + nikaia_std::block::room(__nikaia_f0), "x{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
-        SvStep::XorInput(k) => { let k = *k; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 21, "X{}", __nikaia_f0) },
-        SvStep::XorSum(ids) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(ids)] 1 + nikaia_std::block::room(__nikaia_f0), "S{}", __nikaia_f0),
-        SvStep::XorClause(lits, ids) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits), __nikaia_f1 = sv_u32s_text(ids)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "C{}/{}", __nikaia_f0, __nikaia_f1),
+        SvStep::Split(a, b) => format!("s{}/{}", sv_row_word(a), sv_row_word(b)),
+        SvStep::Extend(row, m, entry) => { let entry = *entry; let m = *m; format!("x{}/{}/{}", sv_row_word(row), m, entry) },
+        SvStep::XorInput(k) => { let k = *k; format!("X{}", k) },
+        SvStep::XorSum(ids) => format!("S{}", sv_u32s_text(ids)),
+        SvStep::XorClause(lits, ids) => format!("C{}/{}", sv_u32s_text(lits), sv_u32s_text(ids)),
         SvStep::XorGather(vars, odd, ids) => {
             let odd = *odd;
             let parity = if odd { 1 } else { 0 };
-            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(vars), __nikaia_f1 = parity, __nikaia_f2 = sv_u32s_text(ids)] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "G{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+            format!("G{}/{}/{}", sv_u32s_text(vars), parity, sv_u32s_text(ids))
         },
-        SvStep::Substitute(lits, witness) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits), __nikaia_f1 = sv_u32s_text(witness)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "u{}/{}", __nikaia_f0, __nikaia_f1),
-        SvStep::EufClause(lits) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits)] 1 + nikaia_std::block::room(__nikaia_f0), "E{}", __nikaia_f0),
-        SvStep::Define(atom, flat, hints) => { let atom = *atom; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = atom, __nikaia_f1 = sv_u32s_text(flat), __nikaia_f2 = sv_u32s_text(hints)] 23 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "D{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) },
-        SvStep::PolyClause(id) => { let id = *id; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 21, "p{}", __nikaia_f0) },
-        SvStep::PolySum(ids, ks) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(ids), __nikaia_f1 = sv_bigs_text(ks)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "a{}/{}", __nikaia_f0, __nikaia_f1),
-        SvStep::PolyMul(id, q) => { let id = *id; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id, __nikaia_f1 = sv_poly_text(q)] 22 + nikaia_std::block::room(__nikaia_f1), "m{}/{}", __nikaia_f0, __nikaia_f1) },
-        SvStep::PolyMod(id, m) => { let id = *id; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id, __nikaia_f1 = m.to_text()] 22 + nikaia_std::block::room(__nikaia_f1), "q{}/{}", __nikaia_f0, __nikaia_f1) },
-        SvStep::PolyExtend(v, q) => { let v = *v; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v, __nikaia_f1 = sv_poly_text(q)] 22 + nikaia_std::block::room(__nikaia_f1), "e{}/{}", __nikaia_f0, __nikaia_f1) },
-        SvStep::PolyLemma(lits, id) => { let id = *id; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(lits), __nikaia_f1 = id] 22 + nikaia_std::block::room(__nikaia_f0), "L{}/{}", __nikaia_f0, __nikaia_f1) },
+        SvStep::Substitute(lits, witness) => format!("u{}/{}", sv_u32s_text(lits), sv_u32s_text(witness)),
+        SvStep::EufClause(lits) => format!("E{}", sv_u32s_text(lits)),
+        SvStep::Define(atom, flat, hints) => { let atom = *atom; format!("D{}/{}/{}", atom, sv_u32s_text(flat), sv_u32s_text(hints)) },
+        SvStep::PolyClause(id) => { let id = *id; format!("p{}", id) },
+        SvStep::PolySum(ids, ks) => format!("a{}/{}", sv_u32s_text(ids), sv_bigs_text(ks)),
+        SvStep::PolyMul(id, q) => { let id = *id; format!("m{}/{}", id, sv_poly_text(q)) },
+        SvStep::PolyMod(id, m) => { let id = *id; format!("q{}/{}", id, m.to_text()) },
+        SvStep::PolyExtend(v, q) => { let v = *v; format!("e{}/{}", v, sv_poly_text(q)) },
+        SvStep::PolyLemma(lits, id) => { let id = *id; format!("L{}/{}", sv_u32s_text(lits), id) },
     }
 }
 
@@ -202,7 +202,7 @@ pub(crate) fn sv_u32s_text(items: &[u32]) -> String {
     let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
         let item = *item;
-        words.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
+        words.push_in(format!("{}", item), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(words.join("."))
 }
@@ -211,7 +211,7 @@ pub(crate) fn sv_i64s_text(items: &[i64]) -> String {
     let mut words: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     words.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
         let item = *item;
-        words.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
+        words.push_in(format!("{}", item), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(words.join("."))
 }
@@ -227,14 +227,14 @@ pub(crate) fn sv_srcs_text(srcs: &[SvSrc]) -> String {
     words.reserve_in(srcs.iter().size_hint().0, nikaia_std::block::place::Block); for src in srcs.iter() {
         let src = *src;
         words.push_in(match src {
-            SvSrc::Lit(l) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l] 21, "l{}", __nikaia_f0),
-            SvSrc::Fact(e) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e] 21, "e{}", __nikaia_f0),
+            SvSrc::Lit(l) => format!("l{}", l),
+            SvSrc::Fact(e) => format!("e{}", e),
         }, nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(words.join("."))
 }
 
-pub(crate) fn sv_row_word(row: &SvRow) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_u32s_text(&row.cols), __nikaia_f1 = sv_i64s_text(&row.ks), __nikaia_f2 = row.constant] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}:{}:{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+pub(crate) fn sv_row_word(row: &SvRow) -> String { format!("{}:{}:{}", sv_u32s_text(&row.cols), sv_i64s_text(&row.ks), row.constant) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -360,7 +360,7 @@ pub fn sv_trimmed_verified(arena: &TermArena, facts: &[i64], goal: i64, log: &[S
 pub fn sv_trimmed_text(log: &[SvStep]) -> String {
     let mut steps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     steps.reserve_in(log.iter().size_hint().0, nikaia_std::block::place::Block); for step in log.iter() { steps.push_in(sv_step_text(step), nikaia_std::block::place::Block); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SV_TRIMMED_PREFIX, __nikaia_f1 = nikaia_std::block::Text::from(steps.join(","))] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)
+    format!("{}{}", SV_TRIMMED_PREFIX, nikaia_std::block::Text::from(steps.join(",")))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

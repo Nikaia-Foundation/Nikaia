@@ -53,7 +53,7 @@ pub(crate) fn lin_term_in(expr: &Expr, words: &winnow_grammar::InternerContext, 
             if ran.is_some() { return Some(built(logic::SolverTerm::Int(nikaia_std::index::or(ran, || 0)), out)); }
             if var(&named) { return Some(built(logic::SolverTerm::Var(named), out)); }
             if !fresh { return None; }
-            let result = built(logic::SolverTerm::Var(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node_key(expr)] 25, "call@{}", __nikaia_f0)), out);
+            let result = built(logic::SolverTerm::Var(format!("call@{}", node_key(expr))), out);
             calls.push(result);
             Some(result)
         },
@@ -154,7 +154,7 @@ pub(crate) fn min_max_facts(arena: &mut logic::TermArena, picked: &str, result: 
     held
 }
 
-pub(crate) fn bits_result_name(op: &Expr) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node_key(op)] 25, "bits@{}", __nikaia_f0) }
+pub(crate) fn bits_result_name(op: &Expr) -> String { format!("bits@{}", node_key(op)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -230,14 +230,14 @@ pub(crate) fn text_literal_length(expr: &Expr) -> Option<i64> {
 
 pub(crate) fn length_path(list: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool) -> Option<String> {
     let path = match path_of(list, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let length = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0);
+    let length = format!("{}.len()", path);
     if var(&length) { return Some(length); }
     match list {
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             if words.resolve(name) != "bytes" { return None; }
             let text = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            let counted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0);
+            let counted = format!("{}.len()", text);
             if var(&counted) { return Some(counted); }
             return None;
         },
@@ -251,7 +251,7 @@ pub(crate) fn element_name(expr: &Expr, words: &winnow_grammar::InternerContext)
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let at = match element_index(index, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = at] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1))
+            Some(format!("{}[{}]", list, at))
         },
         _ => None,
     }
@@ -273,7 +273,7 @@ pub(crate) fn element_index(index: &Expr, words: &winnow_grammar::InternerContex
             let negative = *negative; let value = *value;
             if negative { return None; }
             let n = match literal_value(value, negative) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0))
+            Some(format!("{}", n))
         },
         _ => None,
     }
@@ -285,9 +285,9 @@ pub(crate) fn element_index(index: &Expr, words: &winnow_grammar::InternerContex
     }
 }
 
-pub(crate) fn divisor_name(divisor: &Expr) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node_key(divisor)] 28, "divisor@{}", __nikaia_f0) }
+pub(crate) fn divisor_name(divisor: &Expr) -> String { format!("divisor@{}", node_key(divisor)) }
 
-pub(crate) fn call_result_name(call: &Expr) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node_key(call)] 27, "result@{}", __nikaia_f0) }
+pub(crate) fn call_result_name(call: &Expr) -> String { format!("result@{}", node_key(call)) }
 
 pub(crate) fn property_name(expr: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
     match expr {
@@ -301,14 +301,14 @@ pub(crate) fn property_name(expr: &Expr, words: &winnow_grammar::InternerContext
             };
             let on = match path_through_clone(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let rest = match property_paths(args, 1, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = property_mark(), __nikaia_f2 = callee, __nikaia_f3 = rest] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}.{}{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))
+            Some(format!("{}.{}{}({})", on, property_mark(), callee, rest))
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !config.is_empty() { return None; }
             let on = match path_of(receiver, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let rest = match property_paths(args, 0, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = property_mark(), __nikaia_f2 = words.resolve(method), __nikaia_f3 = rest] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}.{}.{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))
+            Some(format!("{}.{}.{}({})", on, property_mark(), words.resolve(method), rest))
         },
         _ => None,
     }
@@ -348,7 +348,7 @@ pub(crate) fn property_base(name: &str) -> Option<String> {
 
 pub(crate) fn property_called(name: &str) -> Option<String> {
     let on = match property_base(name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(nikaia_std::block::Text::from(match name.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = property_mark()] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()))
+    Some(nikaia_std::block::Text::from(match name.strip_prefix(&*format!("{}.{}", on, property_mark())) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()))
 }
 
 pub(crate) fn property_args(name: &str) -> Vec<String> {
@@ -385,12 +385,12 @@ pub(crate) fn property_inner(called: &str) -> Option<String> {
 pub(crate) fn property_shown(name: &str) -> String {
     let on = match property_base(name) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
     let called = match property_called(name) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
-    if called.starts_with('.') { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = called] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1); }
+    if called.starts_with('.') { return format!("{}{}", on, called); }
     let open = match nikaia_std::text::find_first(&called, &"(") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
     let callee = nikaia_std::block::Text::from({ let __nikaia_at = (open.start).byte(); unsafe { nikaia_std::proven::text_cut(&called, 0, __nikaia_at) } }.to_string());
     let inner = nikaia_std::index::or(property_inner(&called), || "".into());
-    if inner.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = on] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = on, __nikaia_f2 = inner] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}({}, {})", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    if inner.is_empty() { return format!("{}({})", callee, on); }
+    format!("{}({}, {})", callee, on, inner)
 }
 
 pub fn claim_term(expr: &Expr, words: &winnow_grammar::InternerContext, var: &mut dyn ::core::ops::FnMut(&str) -> bool, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
@@ -509,9 +509,9 @@ pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar:
     }
 }
 
-pub(crate) fn value_key(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "{} =", __nikaia_f0) }
+pub(crate) fn value_key(name: &str) -> String { format!("{} =", name) }
 
-pub(crate) fn case_key(path: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 6 + nikaia_std::block::room(__nikaia_f0), "=case {}", __nikaia_f0) }
+pub(crate) fn case_key(path: &str) -> String { format!("=case {}", path) }
 
 pub(crate) fn value_compared(equal: bool, lhs: &Expr, rhs: &Expr, words: &winnow_grammar::InternerContext, var: &mut impl ::core::ops::FnMut(&str) -> bool, pinned: &mut impl ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>) -> Option<i64> {
     let a = match value_operand(lhs, words, &mut *var, &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -536,7 +536,7 @@ pub(crate) fn value_operand(expr: &Expr, words: &winnow_grammar::InternerContext
         Expr::Path(segments, _) => {
             if segments.len() < 2 { return None; }
             let at = unsafe { nikaia_std::proven::sub::<i64>(segments.len() as i64, 2) };
-            let case = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }), __nikaia_f1 = words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::add::<i64>(at, 1)) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let case = format!("{}::{}", words.resolve(*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }), words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }));
             let number = match pinned(&case_key(&case)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             (built(logic::SolverTerm::Int(number), out), false)
         },

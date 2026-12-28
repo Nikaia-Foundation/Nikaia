@@ -39,25 +39,25 @@ impl Accounted {
         match self {
             Accounted::Operation(_) => String::from("it is an operation"),
             Accounted::NotAnOperation => String::from("one of them performs no operation at all"),
-            Accounted::Opaque(what) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 18 + nikaia_std::block::room(__nikaia_f0), "one of them holds {}", __nikaia_f0),
+            Accounted::Opaque(what) => format!("one of them holds {}", what),
             Accounted::DivertingHandler => String::from("its `catch` can leave the function, so the next statement might never run. Make the handler return a value instead, and check it afterwards"),
-            Accounted::UncaughtFailure(name) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 123 + nikaia_std::block::room(__nikaia_f0), "`{}` can fail and nothing catches it, so the next statement might never run. `catch` it into a value, and check it afterwards", __nikaia_f0),
-            Accounted::NoTouches(name) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 56 + nikaia_std::block::room(__nikaia_f0), "nothing says what `{}` touches, so it might touch anything", __nikaia_f0),
+            Accounted::UncaughtFailure(name) => format!("`{}` can fail and nothing catches it, so the next statement might never run. `catch` it into a value, and check it afterwards", name),
+            Accounted::NoTouches(name) => format!("nothing says what `{}` touches, so it might touch anything", name),
             Accounted::UnknownResource { callee, kind } => unknown_resource(callee, kind),
             Accounted::MayNotCross { callee, crossing } => may_not_cross(callee, crossing),
-            Accounted::NonLiteralArgument(name) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 67 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't a literal, and only literals can be sent to another thread", __nikaia_f0),
+            Accounted::NonLiteralArgument(name) => format!("`{}` isn't a literal, and only literals can be sent to another thread", name),
         }
     }
 }
 
 pub(crate) fn unknown_resource(callee: &str, kind: &str) -> String {
     let article = an_or_a(kind);
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = article, __nikaia_f2 = kind] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` says it touches {} `{}`, which this version of Nikaia doesn't know, so it might touch anything", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    format!("`{}` says it touches {} `{}`, which this version of Nikaia doesn't know, so it might touch anything", callee, article, kind)
 }
 
 pub(crate) fn may_not_cross(callee: &str, crossing: &Crossing) -> String {
     let note = nikaia_std::index::or(crossing.note(), || "It can't.".into());
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = note] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "what `{}` returns would have to move to another thread. {}", __nikaia_f0, __nikaia_f1)
+    format!("what `{}` returns would have to move to another thread. {}", callee, note)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -81,10 +81,10 @@ impl Verdict {
     pub fn why(&self) -> String {
         match self {
             Verdict::Overlap => String::from("they meet on nothing"),
-            Verdict::DataDependency(name) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 18 + nikaia_std::block::room(__nikaia_f0), "the second uses `{}`", __nikaia_f0),
-            Verdict::Shadowed(name) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 12 + nikaia_std::block::room(__nikaia_f0), "both bind `{}`", __nikaia_f0),
+            Verdict::DataDependency(name) => format!("the second uses `{}`", name),
+            Verdict::Shadowed(name) => format!("both bind `{}`", name),
             Verdict::SameResource { kind, named, unnameable } => { let unnameable = *unnameable; same_resource(kind, (named).as_deref(), unnameable) },
-            Verdict::SameDestination { one, other } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = other] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "one touches {} and the other {}, which might be the same place", __nikaia_f0, __nikaia_f1),
+            Verdict::SameDestination { one, other } => format!("one touches {} and the other {}, which might be the same place", one, other),
             Verdict::NotAccountedFor => String::from("the compiler can't tell what one of them does"),
         }
     }
@@ -93,14 +93,14 @@ impl Verdict {
 pub(crate) fn same_resource(kind: &str, named: Option<&str>, unnameable: bool) -> String {
     if named.is_some() {
         let name = nikaia_std::index::or(named, || "");
-        if kind == "lock" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 41 + nikaia_std::block::room(__nikaia_f0), "both reach the lock `{}`, and one writes it", __nikaia_f0); }
-        if kind == "channel" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 43 + nikaia_std::block::room(__nikaia_f0), "both use the channel `{}`, and one changes it", __nikaia_f0); }
-        if kind == "handle" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 47 + nikaia_std::block::room(__nikaia_f0), "both use the task handle `{}`, and one changes it", __nikaia_f0); }
-        if kind == "process" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 49 + nikaia_std::block::room(__nikaia_f0), "both use the child process `{}`, and one changes it", __nikaia_f0); }
-        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = name] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "both reach {} `{}`, and one writes it", __nikaia_f0, __nikaia_f1);
+        if kind == "lock" { return format!("both reach the lock `{}`, and one writes it", name); }
+        if kind == "channel" { return format!("both use the channel `{}`, and one changes it", name); }
+        if kind == "handle" { return format!("both use the task handle `{}`, and one changes it", name); }
+        if kind == "process" { return format!("both use the child process `{}`, and one changes it", name); }
+        return format!("both reach {} `{}`, and one writes it", kind, name);
     }
-    if unnameable { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind] 59 + nikaia_std::block::room(__nikaia_f0), "both touch a {} the compiler can't name, and one writes to it", __nikaia_f0); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind] 33 + nikaia_std::block::room(__nikaia_f0), "both touch {}, and one writes to it", __nikaia_f0)
+    if unnameable { return format!("both touch a {} the compiler can't name, and one writes to it", kind); }
+    format!("both touch {}, and one writes to it", kind)
 }
 
 pub fn verdict(earlier: &Operation, later: &Operation) -> Verdict {
@@ -133,7 +133,7 @@ pub fn race_level(a: &Reached, levels: &[String]) -> String {
     if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
     for level in levels.iter() {
         let (named, word) = match level.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ::core::convert::AsRef::<str>::as_ref(&(named)) == ::core::convert::AsRef::<str>::as_ref(&(key)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0); }
+        if ::core::convert::AsRef::<str>::as_ref(&(named)) == ::core::convert::AsRef::<str>::as_ref(&(key)) { return format!("{}", word); }
     }
     String::from("allow")
 }
@@ -353,7 +353,7 @@ pub(crate) fn literal_text(expr: &Expr) -> Option<String> {
 #[inline(always)]
 pub(crate) fn reaches_nothing(method: &str, owner: Option<&str>, walking: &Walking<'_, '_>) -> bool {
     if owner.is_some() {
-        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(owner, || ""), __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        let key = format!("{}::{}", nikaia_std::index::or(owner, || ""), method);
         let entry: Option<FnContract> = match *nikaia_std::index::get(&walking.library.functions, &key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -371,7 +371,7 @@ pub(crate) fn reaches_nothing(method: &str, owner: Option<&str>, walking: &Walki
 }
 
 pub(crate) fn method_entries(method: &str, ledger: &Ledger) -> Vec<FnContract> {
-    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+    let suffix = format!("::{}", method);
     let mut out: Vec<FnContract> = vec![];
     for (key, contract) in ledger.functions.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) && takes_a_subject((contract.signature).as_ref()) { out.push(contract.clone()); } }
     out
@@ -605,7 +605,7 @@ pub(crate) fn an_arm_throws(arms: &[MatchArm], bound: bool) -> bool {
 
 pub(crate) fn keyed(target: Option<&str>, own_name: &str) -> String {
     let owner = match target { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(own_name.to_string()) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
+    format!("{}::{}", owner, own_name)
 }
 
 pub(crate) fn padded_right(text: &str, width: i64) -> String {
@@ -674,7 +674,7 @@ pub(crate) fn tasks_of_function(key: &str, body: &Block, lines: &[&str], waits: 
     let first = walk.sites.values().filter(|&site| { site.pauses }).count() as i64;
     let count = walk.sites.len() as i64;
     let noun = if count == 1 { "task" } else { "tasks" };
-    out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = count, __nikaia_f2 = noun, __nikaia_f3 = first] 92 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}: {} {} an `async` form starts, {} of them started first\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    out.push_str(&format!("{}: {} {} an `async` form starts, {} of them started first\n", key, count, noun, first));
     let mut number = 0;
     for (id, site) in walk.sites.iter() {
         let id = *id;let site = *site;
@@ -683,34 +683,34 @@ pub(crate) fn tasks_of_function(key: &str, body: &Block, lines: &[&str], waits: 
         if row < 0 { continue; }
         let line = unsafe { nikaia_std::proven::add::<i64>(row, 1) };
         let written = (*unsafe { nikaia_std::proven::read(&lines, (row) as usize) }).trim();
-        out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number, __nikaia_f1 = line, __nikaia_f2 = written] 62 + nikaia_std::block::room(__nikaia_f2), "    task {}, line {}: `{}`\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+        out.push_str(&format!("    task {}, line {}: `{}`\n", number, line, written));
         let (window, waited, ends) = task_fields(id, &site, line, lines, &walk, waits);
         let starts = if site.pauses { "first: it pauses (ADR-292 D6)" } else { "after the tasks before it that pause: it never pauses (ADR-292 D6)" };
-        out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = window] 22 + nikaia_std::block::room(__nikaia_f0), "        window      {}\n", __nikaia_f0));
-        out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = waited] 22 + nikaia_std::block::room(__nikaia_f0), "        waited for  {}\n", __nikaia_f0));
-        out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ends] 22 + nikaia_std::block::room(__nikaia_f0), "        group ends  {}\n", __nikaia_f0));
-        out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = starts] 22 + nikaia_std::block::room(__nikaia_f0), "        starts      {}\n", __nikaia_f0));
+        out.push_str(&format!("        window      {}\n", window));
+        out.push_str(&format!("        waited for  {}\n", waited));
+        out.push_str(&format!("        group ends  {}\n", ends));
+        out.push_str(&format!("        starts      {}\n", starts));
     }
 }
 
 #[inline(always)]
 pub(crate) fn task_fields(id: i64, site: &TaskSite, line: i64, lines: &[&str], walk: &TaskWalk, waits: &collections::BTreeMap<i64, CheckAsyncWait>) -> (String, String, String) {
-    if site.detached { return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 46, "from line {}, past its group", __nikaia_f0), String::from("where its handle is joined, if it is"), String::from("none: it may outlive its group (ADR-async-v7 D13)")); }
-    let wait = match waits.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 30, "from line {}", __nikaia_f0), String::from("not recorded by the checker"), String::from("not recorded by the checker")) };
+    if site.detached { return (format!("from line {}, past its group", line), String::from("where its handle is joined, if it is"), String::from("none: it may outlive its group (ADR-async-v7 D13)")); }
+    let wait = match waits.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return (format!("from line {}", line), String::from("not recorded by the checker"), String::from("not recorded by the checker")) };
     let group_end = task_last_line(lines, nikaia_std::index::or(walk.groups.get(&wait.group), || site.end.into()));
-    let ends = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = group_end] 31, "after line {}", __nikaia_f0);
+    let ends = format!("after line {}", group_end);
     match wait.at {
-        CheckAsyncWaitAt::Before(_) => (task_lines(line, task_last_line(lines, site.end)), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 69, "before the call or operation it is part of, line {}", __nikaia_f0), ends),
+        CheckAsyncWaitAt::Before(_) => (task_lines(line, task_last_line(lines, site.end)), format!("before the call or operation it is part of, line {}", line), ends),
         CheckAsyncWaitAt::BeforeStatement(at) => {
             let mut last = site.end;
             for end in walk.ends.iter() {
                 let end = *end;
                 if end <= at && end > last { last = end; }
             }
-            (task_lines(line, task_last_line(lines, last)), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = task_line_of(lines, at)] 32, "before line {}", __nikaia_f0), ends)
+            (task_lines(line, task_last_line(lines, last)), format!("before line {}", task_line_of(lines, at)), ends)
         },
         CheckAsyncWaitAt::GroupEnd => (task_lines(line, group_end), String::from("at its group's end"), ends),
-        CheckAsyncWaitAt::Handle => (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = task_lines(line, group_end)] 8 + nikaia_std::block::room(__nikaia_f0), "{} at most", __nikaia_f0), String::from("where its handle is joined, else at its group's end"), ends),
+        CheckAsyncWaitAt::Handle => (format!("{} at most", task_lines(line, group_end)), String::from("where its handle is joined, else at its group's end"), ends),
     }
 }
 
@@ -735,8 +735,8 @@ pub(crate) fn task_last_line(lines: &[&str], end: i64) -> i64 {
 }
 
 pub(crate) fn task_lines(first: i64, last: i64) -> String {
-    if last <= first { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first] 25, "line {}", __nikaia_f0); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = last] 47, "lines {}-{}", __nikaia_f0, __nikaia_f1)
+    if last <= first { return format!("line {}", first); }
+    format!("lines {}-{}", first, last)
 }
 
 pub(crate) fn tasks_in_block(block: &Block, walk: &mut TaskWalk, pauses: &mut dyn ::core::ops::FnMut(&Expr) -> bool) {
@@ -796,17 +796,17 @@ pub fn par_report(items: &[Spanned<Item>], names: &winnow_grammar::InternerConte
         let mut count: i64 = 0;
         while unsafe { nikaia_std::proven::add::<i64>(at, count) } < sites.len() as i64 && unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, count)) as usize) }.function == key { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
         let noun = if count == 1 { "call" } else { "calls" };
-        out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = count, __nikaia_f2 = noun] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}: {} `par_iter` {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+        out.push_str(&format!("{}: {} `par_iter` {}\n", key, count, noun));
         for k in 0..count {
             let site: &ParSite = unsafe { nikaia_std::proven::read(&sites, (nikaia_std::proven::add::<i64>(at, k)) as usize) };
             let line = line_at(&lines, site.start).0 + 1;
             let written = (*(&lines[nikaia_std::index::at(line - 1)])).trim();
-            out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site.number, __nikaia_f1 = line, __nikaia_f2 = written] 66 + nikaia_std::block::room(__nikaia_f2), "    par_iter {}, line {}: `{}`\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            out.push_str(&format!("    par_iter {}, line {}: `{}`\n", site.number, line, written));
             let runs = match &site.pausing {
                 None => String::from("in pieces on the cores: no lambda of it pauses (ADR-async-v7 D25)"),
-                Some(pause) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pause.callee] 80 + nikaia_std::block::room(__nikaia_f0), "one task per element: a lambda of it pauses at its call of `{}` (ADR-async-v7 D25)", __nikaia_f0),
+                Some(pause) => format!("one task per element: a lambda of it pauses at its call of `{}` (ADR-async-v7 D25)", pause.callee),
             };
-            out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = runs] 22 + nikaia_std::block::room(__nikaia_f0), "        runs        {}\n", __nikaia_f0));
+            out.push_str(&format!("        runs        {}\n", runs));
         }
         at = unsafe { nikaia_std::proven::add::<i64>(at, count) };
     }

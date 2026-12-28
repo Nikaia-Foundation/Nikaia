@@ -67,12 +67,12 @@ pub fn translate(written: &str, crate_word: &str, parameters: &[String], types: 
     }
     for parameter in parameters.iter() { if text == parameter { return Translated { ty: Ty::Var { name: nikaia_std::block::Text::from(text.to_string()), view: false }, kept: true }; } }
     let (head, member) = nikaia_std::index::or(text.split_once("::"), || ("", ""));
-    if ::core::convert::AsRef::<str>::as_ref(&(head)) == ::core::convert::AsRef::<str>::as_ref(&("Self")) && nikaia_std::list::contains(&parameters, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 5 + nikaia_std::block::room(__nikaia_f0), "Self.{}", __nikaia_f0)) { return Translated { ty: Ty::Var { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 5 + nikaia_std::block::room(__nikaia_f0), "Self.{}", __nikaia_f0), view: false }, kept: true }; }
+    if ::core::convert::AsRef::<str>::as_ref(&(head)) == ::core::convert::AsRef::<str>::as_ref(&("Self")) && nikaia_std::list::contains(&parameters, &format!("Self.{}", member)) { return Translated { ty: Ty::Var { name: format!("Self.{}", member), view: false }, kept: true }; }
     if is_plain(text) { return Translated { ty: Ty::Named { name: nikaia_std::block::Text::from(text.to_string()), args: vec![], view: false }, kept: false }; }
     if text == "String" { return Translated { ty: Ty::Named { name: String::from("String"), args: vec![], view: false }, kept: true }; }
     if types.contains(nikaia_std::index::as_text(&text)) {
         mentioned.insert(nikaia_std::block::Text::from(text.to_string()));
-        return Translated { ty: Ty::Named { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), args: vec![], view: false }, kept: true };
+        return Translated { ty: Ty::Named { name: format!("{}::{}", crate_word, text), args: vec![], view: false }, kept: true };
     }
     Translated { ty: Ty::Unknown, kept: true }
 }
@@ -90,7 +90,7 @@ pub(crate) fn result_of(written: &str, crate_word: &str, parameters: &[String], 
     let mut fails: String = String::from("?"); #[allow(clippy::redundant_locals)] let parts = parts;
     if parts.len() > 1 {
         let error = (*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).trim();
-        if types.contains(nikaia_std::index::as_text(&error)) { fails = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_word, __nikaia_f1 = error] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
+        if types.contains(nikaia_std::index::as_text(&error)) { fails = format!("{}::{}", crate_word, error); }
     }
     Resulted { ty: fine.ty, fails: Some(fails) }
 }

@@ -305,7 +305,7 @@ pub(crate) fn check_walks_typed(state: &CheckState, value: &Expr, words: &winnow
 pub(crate) fn check_walks_untouched_warning(span: &Span, call: &str, inside: bool) -> CheckFinding {
     let r#where = if inside { "in this task" } else { "in this statement, which runs beside a task" };
     let what = if inside { "This task isn't checked against what runs beside it" } else { "This statement isn't checked against the task it runs beside" };
-    let mut warned = check_refusal("NK2127", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = call] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: what `{}` touches isn't known.", __nikaia_f0, __nikaia_f1), vec![String::from("A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing."), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call, __nikaia_f1 = r#where] 112 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "What `{}`, called {}, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).", __nikaia_f0, __nikaia_f1)], Some(String::from("If the order matters, move the statement after the task's wait point, or write the task without `async`.")));
+    let mut warned = check_refusal("NK2127", span, format!("{}: what `{}` touches isn't known.", what, call), vec![String::from("A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing."), format!("What `{}`, called {}, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).", call, r#where)], Some(String::from("If the order matters, move the statement after the task's wait point, or write the task without `async`.")));
     warned.severity = CheckSeverity::Warning;
     warned
 }
@@ -439,7 +439,7 @@ pub(crate) fn check_walks_note_handle(stmt: &Stmt, handles: &mut collections::BT
     let shown = nikaia_std::index::or(match named.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = id_of(&value)] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1).into());
+    }, || format!("{}#{}", name, id_of(&value)).into());
     let file = Reached { kind: String::from("file"), named: Some(nikaia_std::block::Text::from(shown.to_string())), unknown: named.is_none(), write: false, how: String::from("") };
     let append = check_walks_appends(&value, words);
     let reach = if append { Reached { kind: String::from("file"), named: Some(nikaia_std::block::Text::from(shown.to_string())), unknown: named.is_none(), write: true, how: String::from("line") } } else { file.clone() };
@@ -495,7 +495,7 @@ pub(crate) fn check_walks_handle_door(state: &CheckState, value: &Expr, handles:
         _ => return CheckWalksDoor::NotADoor,
     };
     let handle = match *nikaia_std::index::get(&handles, &name) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
-    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 10 + nikaia_std::block::room(__nikaia_f0), "fs::File::{}", __nikaia_f0);
+    let key = format!("fs::File::{}", words.resolve(method));
     let contract = match *nikaia_std::index::get(&walking.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     if !contract.touches_known { return CheckWalksDoor::NotADoor; }
     let mut reaches: Vec<Reached> = vec![];
@@ -611,7 +611,7 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
     let owner = match bound_owner(&ty) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     let mut options: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     options.reserve_in(config.iter().size_hint().0, nikaia_std::block::place::Block); for option in config.iter() { options.push_in(nikaia_std::block::Text::from(words.resolve(option.name).to_string()), nikaia_std::block::place::Block); }
-    let key = if options.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = door] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = door, __nikaia_f2 = nikaia_std::block::Text::from(options.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
+    let key = if options.is_empty() { format!("{}::{}", owner, door) } else { format!("{}::{}({})", owner, door, nikaia_std::block::Text::from(options.join(", "))) };
     let contract = match *nikaia_std::index::get(&walking.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::NotADoor };
     if !contract.touches_known { return CheckWalksDoor::NotADoor; }
     let mut reaches: Vec<Reached> = vec![];
@@ -687,7 +687,7 @@ pub(crate) fn check_walks_door_on(state: &CheckState, value: &Expr, receiver: &E
         let inside = match check_walks_task_operations(state, arg, words, walking) { Some(__nikaia_value) => __nikaia_value, None => return CheckWalksDoor::Unaccounted };
         for operation in inside.iter() { reaches.extend(operation.reaches.iter().cloned()); }
     }
-    CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lock, __nikaia_f1 = door] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) })
+    CheckWalksDoor::Door(Operation { binds: None, mentions, reaches, callee: format!("{}::{}", lock, door) })
 }
 
 pub(crate) fn check_walks_update_family(lambda: &Expr, held: &str, words: &winnow_grammar::InternerContext) -> String {
@@ -788,7 +788,7 @@ pub(crate) fn check_walks_a_lambda_against_itself(state: &mut CheckState, world:
     let found = verdict_beside(&own, &own, &world.races);
     if found.is_overlap() { return; }
     let why = capitalised(&found.why());
-    state.findings.push(check_refusal("NK2104", &at, String::from("This lambda can't run beside its own other runs."), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0), String::from("`par_iter()` runs the lambda once for every element, and those runs happen at the same time.")], Some(String::from("To run it one element at a time, write `par_iter(limit: 1)`, or walk with `iter()`."))));
+    state.findings.push(check_refusal("NK2104", &at, String::from("This lambda can't run beside its own other runs."), vec![format!("{}.", why), String::from("`par_iter()` runs the lambda once for every element, and those runs happen at the same time.")], Some(String::from("To run it one element at a time, write `par_iter(limit: 1)`, or walk with `iter()`."))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -873,7 +873,7 @@ pub(crate) fn check_walks_note_races(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
                 let split = named.rsplit_once('#');
                 if split.is_some() {
                     let (binding, node) = nikaia_std::index::or(split, || ("", ""));
-                    resource = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = binding] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    resource = format!("{}", binding);
                     let id = nikaia_std::index::or(text::parse_i64(node), || -1);
                     if id >= 0 {
                         let start = nikaia_std::index::or(world.here.spans.get(&(u32::try_from(id).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))).map(|__nikaia_it| __nikaia_it.start), || 0u32);
@@ -895,13 +895,13 @@ pub(crate) fn check_walks_race_warnings(world: &CheckWorld<'_, '_, '_, '_, '_, '
         if !row.status.starts_with("allowed") { continue; }
         let mut key = nikaia_std::block::Text::from(row.kind.to_string());
         if key == "file" { key = String::from("files"); } else if key == "lock" { key = String::from("shared"); }
-        if !nikaia_std::list::contains(&world.races, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 5 + nikaia_std::block::room(__nikaia_f0), "{}:warn", __nikaia_f0)) { continue; }
-        let mut what = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row.resource] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
-        if key == "stdout" { what = String::from("standard output"); } else if key == "stderr" { what = String::from("standard error"); } else if key == "files" { what = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = row.resource] 11 + nikaia_std::block::room(__nikaia_f0), "the file `{}`", __nikaia_f0); }
-        let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 65 + nikaia_std::block::room(__nikaia_f0), "These two tasks meet on {}, and the order between them isn't fixed.", __nikaia_f0);
+        if !nikaia_std::list::contains(&world.races, &format!("{}:warn", key)) { continue; }
+        let mut what = format!("`{}`", row.resource);
+        if key == "stdout" { what = String::from("standard output"); } else if key == "stderr" { what = String::from("standard error"); } else if key == "files" { what = format!("the file `{}`", row.resource); }
+        let message = format!("These two tasks meet on {}, and the order between them isn't fixed.", what);
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK2128" && found.span.start == task.start && found.message == message }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let why = capitalised(&nikaia_std::block::Text::from(row.status.replace("allowed: ", "")));
-        out.push(CheckFinding { severity: CheckSeverity::Warning, span: task.clone(), code: String::from("NK2128"), message, notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why, __nikaia_f1 = key] 131 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{}` to `warn`.", __nikaia_f0, __nikaia_f1)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = key] 126 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "If the order matters, write it with a wait between the two and set `{} = \"deny\"`; to accept it without a word, `{} = \"allow\"`.", __nikaia_f0, __nikaia_f1)), labels: vec![CheckLabel { span: task.clone(), word: String::from(""), text: String::from("this task"), main: true }, CheckLabel { span: beside.clone(), word: String::from(""), text: String::from("runs beside it"), main: false }], edit: None });
+        out.push(CheckFinding { severity: CheckSeverity::Warning, span: task.clone(), code: String::from("NK2128"), message, notes: vec![format!("{}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{}` to `warn`.", why, key)], help: Some(format!("If the order matters, write it with a wait between the two and set `{} = \"deny\"`; to accept it without a word, `{} = \"allow\"`.", key, key)), labels: vec![CheckLabel { span: task.clone(), word: String::from(""), text: String::from("this task"), main: true }, CheckLabel { span: beside.clone(), word: String::from(""), text: String::from("runs beside it"), main: false }], edit: None });
     }
 }
 
@@ -1009,7 +1009,7 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
                 let what = if moved { "moves" } else { "changes" };
                 let here = CheckLabel { span: stmt.span.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: if moved { String::from("moved here") } else { String::from("changed here") }, main: true };
                 let there = CheckLabel { span: task.span.clone(), word: nikaia_std::block::Text::from(name.to_string()), text: String::from("the task reads it"), main: false };
-                out.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = name] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This statement {} `{}`, which a task before it reads.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 149 + nikaia_std::block::room(__nikaia_f0), "The task reads `{}` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.", __nikaia_f0)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 112 + nikaia_std::block::room(__nikaia_f0), "Change `{}` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.", __nikaia_f0)), labels: vec![there, here], edit: None });
+                out.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: format!("This statement {} `{}`, which a task before it reads.", what, name), notes: vec![format!("The task reads `{}` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.", name)], help: Some(format!("Change `{}` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.", name)), labels: vec![there, here], edit: None });
                 break;
             }
             if task.operations.is_none() {
@@ -1037,7 +1037,7 @@ pub(crate) fn check_walks_window(state: &CheckState, world: &CheckWorld<'_, '_, 
             if clash.is_some() {
                 let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                 let why = capitalised(&verdict.why());
-                out.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: String::from("This statement can't run at the same time as a task before it."), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0), String::from("A task runs beside the statements after it until it is waited for: the end of its group, or where its value is read.")], help: Some(String::from("If it should run after the task, move it after the group's end or after the read of the task's value, or write the task without `async`.")), labels: vec![], edit: None });
+                out.push(CheckFinding { severity: CheckSeverity::Error, span: stmt.span.clone(), code: String::from("NK2104"), message: String::from("This statement can't run at the same time as a task before it."), notes: vec![format!("{}.", why), String::from("A task runs beside the statements after it until it is waited for: the end of its group, or where its value is read.")], help: Some(String::from("If it should run after the task, move it after the group's end or after the read of the task's value, or write the task without `async`.")), labels: vec![], edit: None });
                 break;
             }
         }
@@ -1161,7 +1161,7 @@ impl CheckState {
                 if clash.is_some() {
                     let verdict = nikaia_std::index::or(clash, || Verdict::NotAccountedFor);
                     let why = capitalised(&verdict.why());
-                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: later.span.clone(), code: String::from("NK2104"), message: String::from("These two tasks can't run at the same time."), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0), String::from("The tasks of a group run at the same time, so they can't depend on each other.")], help: Some(String::from("If they should run in order, wait for the first before the second starts, or write them without `async`.")), labels: vec![], edit: None });
+                    self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: later.span.clone(), code: String::from("NK2104"), message: String::from("These two tasks can't run at the same time."), notes: vec![format!("{}.", why), String::from("The tasks of a group run at the same time, so they can't depend on each other.")], help: Some(String::from("If they should run in order, wait for the first before the second starts, or write them without `async`.")), labels: vec![], edit: None });
                     break;
                 }
             }
@@ -1201,7 +1201,7 @@ impl CheckState {
             let why = check_not_pure_because(method.contract);
             if why.is_some() {
                 let because = nikaia_std::index::or(why, || "".into());
-                not_pure.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = because] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` {}", __nikaia_f0, __nikaia_f1));
+                not_pure.push(format!("`{}` {}", key, because));
             }
         }
         self.a_claim_reaches(world, host, condition, &mut not_pure);
@@ -1254,7 +1254,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_claim_reads(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, found: &mut Vec<String>) {
         let form = check_walks_form(expr);
-        if !form.is_empty() { found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = form] 14 + nikaia_std::block::room(__nikaia_f0), "the condition {}", __nikaia_f0)); }
+        if !form.is_empty() { found.push(format!("the condition {}", form)); }
         match expr {
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.a_claim_names(world, func, found); },
             _ => { },
@@ -1297,14 +1297,14 @@ impl CheckState {
         if constructs { return; }
         let resolved = resolve_call(world, &name);
         if resolved.is_none() {
-            found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 66 + nikaia_std::block::room(__nikaia_f0), "The compiler knows nothing about `{}`, so it might change something.", __nikaia_f0));
+            found.push(format!("The compiler knows nothing about `{}`, so it might change something.", name));
             return;
         }
         let call = match resolved { Some(__nikaia_value) => __nikaia_value, None => return };
         let why = check_not_pure_because(call.contract);
         if why.is_some() {
             let because = nikaia_std::index::or(why, || "".into());
-            found.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = because] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` {}", __nikaia_f0, __nikaia_f1));
+            found.push(format!("`{}` {}", name, because));
         }
     }
 }
@@ -1457,7 +1457,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn code_alias_kind(&self, at_once: &collections::BTreeSet<String>, id: i64) -> i64 {
         let alias = match self.facts.code_aliases.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
-        if alias.parameter { return if at_once.contains(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = alias.caller, __nikaia_f1 = alias.origin] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { 3 } else { 2 }; }
+        if alias.parameter { return if at_once.contains(nikaia_std::index::as_text(&(format!("{}::{}", alias.caller, alias.origin)))) { 3 } else { 2 }; }
         let closure = match self.facts.let_lambdas.get(&id) { Some(__nikaia_value) => __nikaia_value, None => return 5 };
         if self.facts.let_kept_lambdas.contains(&node_key(&closure)) { 6 } else { 5 }
     }
@@ -1509,7 +1509,7 @@ impl CheckState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return };
-            self.code_at_once.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = current, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
+            self.code_at_once.insert(format!("{}::{}", current, name));
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1518,10 +1518,10 @@ impl CheckState {
         let mut at_once: collections::BTreeSet<String> = self.code_at_once.copy_owned();
         let mut hands: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
         for arg in self.code_args.iter() {
-            let target = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg.callee, __nikaia_f1 = arg.param] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let target = format!("{}::{}", arg.callee, arg.param);
             if arg.at_once { at_once.insert(nikaia_std::block::Text::from(target.to_string())); }
-            if arg.handed != "" { hands.insert((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg.caller, __nikaia_f1 = arg.handed] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(target.to_string()))); }
-            for ran in arg.runs.iter() { hands.insert((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg.caller, __nikaia_f1 = ran] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(target.to_string()))); }
+            if arg.handed != "" { hands.insert((format!("{}::{}", arg.caller, arg.handed), nikaia_std::block::Text::from(target.to_string()))); }
+            for ran in arg.runs.iter() { hands.insert((format!("{}::{}", arg.caller, ran), nikaia_std::block::Text::from(target.to_string()))); }
         }
         let mut grew = true;
         while grew {
@@ -1536,17 +1536,17 @@ impl CheckState {
         }
         let args: Vec<CheckCodeArg> = self.code_args.copy_owned();
         for arg in args {
-            let target = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg.callee, __nikaia_f1 = arg.param] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let target = format!("{}::{}", arg.callee, arg.param);
             if at_once.contains(nikaia_std::index::as_text(&target)) {
                 if arg.changes != "" {
                     let name = &arg.changes;
                     let callee = &arg.callee;
                     let param = &arg.param;
-                    self.findings.push(check_refusal("NK2104", &arg.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = callee, __nikaia_f2 = param] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This lambda changes `{}`, but `{}` runs `{}` from tasks that run at once.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 53 + nikaia_std::block::room(__nikaia_f0), "Each of those tasks would change `{}` at the same time.", __nikaia_f0), String::from("Code a body runs one call at a time may change what it captures; code it runs from tasks at once may not (Part I 8.1.2).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 126 + nikaia_std::block::room(__nikaia_f0), "Return a value from the lambda and combine the results afterwards, or keep `{}` in a `SharedMut` and change it through `update`.", __nikaia_f0))));
+                    self.findings.push(check_refusal("NK2104", &arg.span, format!("This lambda changes `{}`, but `{}` runs `{}` from tasks that run at once.", name, callee, param), vec![format!("Each of those tasks would change `{}` at the same time.", name), String::from("Code a body runs one call at a time may change what it captures; code it runs from tasks at once may not (Part I 8.1.2).")], Some(format!("Return a value from the lambda and combine the results afterwards, or keep `{}` in a `SharedMut` and change it through `update`.", name))));
                 }
                 continue;
             }
-            let from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = arg.caller, __nikaia_f1 = arg.handed] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let from = format!("{}::{}", arg.caller, arg.handed);
             let kind: i64 = if arg.lambda { 1 } else if arg.handed != "" && !at_once.contains(nikaia_std::index::as_text(&from)) { 2 } else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else { 4 };
             self.facts.changing_code_args.insert(arg.node, kind);
         }
@@ -1562,10 +1562,10 @@ pub(crate) fn check_walks_share_in_traits(groups: &collections::BTreeMap<String,
     let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for one in marked.iter() {
         for (member, owner) in groups.iter() {
-            let in_member = one.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0));
-            if in_member.is_some() { added.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = nikaia_std::index::or(in_member, || "")] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
-            let in_owner = one.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0));
-            if in_owner.is_some() { added.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member, __nikaia_f1 = nikaia_std::index::or(in_owner, || "")] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
+            let in_member = one.strip_prefix(&*format!("{}::", member));
+            if in_member.is_some() { added.push_in(format!("{}::{}", owner, nikaia_std::index::or(in_member, || "")), nikaia_std::block::place::Block); }
+            let in_owner = one.strip_prefix(&*format!("{}::", owner));
+            if in_owner.is_some() { added.push_in(format!("{}::{}", member, nikaia_std::index::or(in_owner, || "")), nikaia_std::block::place::Block); }
         }
     }
     let mut grew = false;

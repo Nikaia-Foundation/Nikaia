@@ -57,15 +57,15 @@ impl CheckState {
             _ => if at == 0 { "a" } else { "b" },
         };
         if wide_unsigned_of(&element) == "" {
-            if !given.is_unknown() { self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = given.shown()] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` expects `{}` to be an integer of a fixed width, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A `Wide[T]` is the exact value of twice the width of `T`, for `u8`, `u32`, `i32`, `u64` and `i64` (Part I 2.2).")], Some(String::from("Pass one of those five types; an `int` is written `i64` here.")))); }
+            if !given.is_unknown() { self.findings.push(check_refusal("NK1102", span, format!("`{}` expects `{}` to be an integer of a fixed width, but you're passing `{}`.", key, parameter, given.shown()), vec![String::from("A `Wide[T]` is the exact value of twice the width of `T`, for `u8`, `u32`, `i32`, `u64` and `i64` (Part I 2.2).")], Some(String::from("Pass one of those five types; an `int` is written `i64` here.")))); }
             return None;
         }
         if entry == "from_halves" {
             let low = value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen());
             let wanted = wide_unsigned_of(&element);
-            if wide_named(&low) != wanted && !low.is_open() { self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = wanted, __nikaia_f2 = low.shown()] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` expects `low` to be `{}`, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element, __nikaia_f1 = wanted] 119 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The low half of a `Wide[{}]` is held in the unsigned type of its width, `{}`, as `widening_mul` hands it back (Part I 2.2).", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 26 + nikaia_std::block::room(__nikaia_f0), "Pass the low half as a `{}`.", __nikaia_f0)))); }
+            if wide_named(&low) != wanted && !low.is_open() { self.findings.push(check_refusal("NK1102", span, format!("`{}` expects `low` to be `{}`, but you're passing `{}`.", key, wanted, low.shown()), vec![format!("The low half of a `Wide[{}]` is held in the unsigned type of its width, `{}`, as `widening_mul` hands it back (Part I 2.2).", element, wanted)], Some(format!("Pass the low half as a `{}`.", wanted)))); }
         }
-        self.facts.wide_calls.insert(id_of(func) as i64, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = element] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1));
+        self.facts.wide_calls.insert(id_of(func) as i64, format!("{} {}", entry, element));
         Some(Ty::Named { name: String::from("Wide"), args: vec![wide_plain(&element)], view: false })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -74,11 +74,11 @@ impl CheckState {
         let element = self.wide_element(world, on);
         let unsigned = wide_unsigned_of(&element);
         if unsigned == "" { return None; }
-        self.facts.wide_calls.insert(id_of(expr) as i64, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = element] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1));
+        self.facts.wide_calls.insert(id_of(expr) as i64, format!("{} {}", method, element));
         if method == "halves" { return Some(Ty::Tuple(vec![wide_plain(&unsigned), wide_plain(&element)])); }
         if method == "abs" {
             if unsigned == element {
-                self.findings.push(check_refusal("NK1171", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 36 + nikaia_std::block::room(__nikaia_f0), "`Wide[{}]` has no method called `abs`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 117 + nikaia_std::block::room(__nikaia_f0), "`abs` gives the magnitude of a signed value; a `Wide[{}]` is never below zero, so it is its own magnitude (Part I 2.2).", __nikaia_f0)], Some(String::from("Use the value as it is."))));
+                self.findings.push(check_refusal("NK1171", span, format!("`Wide[{}]` has no method called `abs`.", element), vec![format!("`abs` gives the magnitude of a signed value; a `Wide[{}]` is never below zero, so it is its own magnitude (Part I 2.2).", element)], Some(String::from("Use the value as it is."))));
                 return Some(Ty::Unknown);
             }
             return Some(Ty::Named { name: String::from("Wide"), args: vec![wide_plain(&unsigned)], view: false });

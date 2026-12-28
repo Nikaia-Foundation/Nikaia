@@ -27,8 +27,8 @@ pub fn integer_as_count(n: &Integer) -> Option<i64> {
 }
 
 pub(crate) fn integer_text(n: &Integer) -> String {
-    if n.negative { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n.magnitude] 21, "-{}", __nikaia_f0); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n.magnitude] 20, "{}", __nikaia_f0)
+    if n.negative { return format!("-{}", n.magnitude); }
+    format!("{}", n.magnitude)
 }
 
 pub(crate) fn integer_negated(n: &Integer) -> Integer { integer(n.magnitude, !n.negative) }

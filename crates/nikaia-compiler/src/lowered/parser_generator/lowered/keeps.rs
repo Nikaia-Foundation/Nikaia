@@ -94,7 +94,7 @@ pub fn keeps_are_cut(g: &GrammarDefinition) -> Result<bool, nikaia_std::error::T
     }
     for k in walk.keeps.iter() {
         if k.after.back || k.recovers || recovered.contains(nikaia_std::index::as_text(&k.rule)) { return Err(nikaia_std::error::throwing(GrammarError { message: String::from("in a grammar with a `#[stream]` rule, `until(t; keep: n)` needs a cut `=>` before it in its sequence or right after it, outside any `?`, `*`, `+` or alternative it could fail back to, and not in `peek`, `not` or `recover`: the stream drops the rest of a long field as it reads it, and a parse that backtracked to before the `until` would read the field without those bytes (ADR 31)") }, &"keeps_are_cut")); }
-        if k.after.is_back(&k.rule, &after, &fail) { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k.rule] 272 + nikaia_std::block::room(__nikaia_f0), "a failure after this call can backtrack into rule `{}`, whose `until(t; keep: n)` the stream may have dropped bytes of, and parse on: put a cut `=>` before the call in its alternative or right after it, outside any `?`, `*`, `+` or alternative it could fail back to (ADR 31)", __nikaia_f0) }, &"keeps_are_cut")); }
+        if k.after.is_back(&k.rule, &after, &fail) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("a failure after this call can backtrack into rule `{}`, whose `until(t; keep: n)` the stream may have dropped bytes of, and parse on: put a cut `=>` before the call in its alternative or right after it, outside any `?`, `*`, `+` or alternative it could fail back to (ADR 31)", k.rule) }, &"keeps_are_cut")); }
     }
     Ok(!walk.keeps.is_empty())
 }

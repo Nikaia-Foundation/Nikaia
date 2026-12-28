@@ -2,7 +2,7 @@
 // Edit emit_exprs.nika in the directory above, not this file.
 
 pub(crate) fn emit_candidates(ledger: &Ledger, method: &str) -> Vec<FnContract> {
-    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+    let suffix = format!("::{}", method);
     let mut out: Vec<FnContract> = vec![];
     for key in ledger.functions.keys() {
         if !key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { continue; }
@@ -90,7 +90,7 @@ pub(crate) fn emit_around_held(held: &FactWrap) -> Result<(String, String), nika
         FactWrap::MappedBytes => emit_two("(", ").bytes()"),
         FactWrap::Widen(into) => emit_two(&emit_widen(into)?, ")"),
         FactWrap::Unsigned(into) => emit_two(&emit_unsigned(into)?, ")"),
-        FactWrap::WidenSome(into) => emit_two(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_widen(into)?] 5 + nikaia_std::block::room(__nikaia_f0), "Some({}", __nikaia_f0), "))"),
+        FactWrap::WidenSome(into) => emit_two(&format!("Some({}", emit_widen(into)?), "))"),
     })
 }
 
@@ -102,7 +102,7 @@ pub(crate) fn emit_widen(into: &str) -> Result<String, nikaia_std::error::Thrown
         "u64" => String::from("u64::from("),
         "i32" => String::from("i32::from("),
         "i64" => String::from("i64::from("),
-        _ => return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = into] 63 + nikaia_std::block::room(__nikaia_f0), "NK1342: the compiler can't tell how a value is widened into `{}`.", __nikaia_f0), at: None }, &"emit_widen")),
+        _ => return Err(nikaia_std::error::throwing(EmitRefused { message: format!("NK1342: the compiler can't tell how a value is widened into `{}`.", into), at: None }, &"emit_widen")),
     })
 }
 
@@ -112,7 +112,7 @@ pub(crate) fn emit_unsigned(into: &str) -> Result<String, nikaia_std::error::Thr
     Ok(match into {
         "u32" => String::from("nikaia_std::num::u32_of("),
         "u64" => String::from("nikaia_std::num::u64_of("),
-        _ => return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = into] 57 + nikaia_std::block::room(__nikaia_f0), "NK1342: the compiler can't tell how a value goes into `{}`.", __nikaia_f0), at: None }, &"emit_unsigned")),
+        _ => return Err(nikaia_std::error::throwing(EmitRefused { message: format!("NK1342: the compiler can't tell how a value goes into `{}`.", into), at: None }, &"emit_unsigned")),
     })
 }
 
@@ -230,7 +230,7 @@ impl EmitState {
         None
     }
     pub(crate) fn constructs_by_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-        let constructor = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0);
+        let constructor = format!("{}::new", name);
         if self.declares_a_struct(name) { return self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)); }
         world.library.functions.contains_key(nikaia_std::index::as_text(&constructor))
     }
@@ -280,7 +280,7 @@ impl EmitState {
         let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
         let mut module: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for at in 0..unsafe { nikaia_std::proven::sub::<i64>(parts.len() as i64, 1) } { module.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
-        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(module.join("::")), __nikaia_f1 = self.map_name(trusting, &last)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
+        format!("{}::{}", nikaia_std::block::Text::from(module.join("::")), self.map_name(trusting, &last))
     }
 }
 

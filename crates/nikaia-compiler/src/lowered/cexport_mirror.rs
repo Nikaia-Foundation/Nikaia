@@ -8,15 +8,15 @@ pub(crate) fn cx_converted(part: &CxPart, records: &[CxRecord], plains: &[CxPlai
         CxPart::Record(at) => {
             let at = *at;
             let inner = &(&records[nikaia_std::index::at(at)]).name;
-            (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner] 11 + nikaia_std::block::room(__nikaia_f0), "__nikaia_c_{}", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of] 14 + nikaia_std::block::room(__nikaia_f0), "{}.into_nikaia()", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = of] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "__nikaia_c_{}::from_nikaia({})", __nikaia_f0, __nikaia_f1))
+            (format!("__nikaia_c_{}", inner), format!("{}.into_nikaia()", of), format!("__nikaia_c_{}::from_nikaia({})", inner, of))
         },
         CxPart::Array(_, _) => (nikaia_std::block::Text::from(""), nikaia_std::block::Text::from(""), nikaia_std::block::Text::from("")),
     }
 }
 
 pub(crate) fn cx_converted_value(shape: &CxByValue, of: &str) -> (String, String, String) {
-    if shape.scalar { return (nikaia_std::block::Text::from("u32"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of] 16 + nikaia_std::block::room(__nikaia_f0), "char::from_u32({})", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of] 7 + nikaia_std::block::room(__nikaia_f0), "{} as u32", __nikaia_f0)); }
-    (nikaia_std::block::Text::from(shape.rust.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of] 6 + nikaia_std::block::room(__nikaia_f0), "Some({})", __nikaia_f0), nikaia_std::block::Text::from(of.to_string()))
+    if shape.scalar { return (nikaia_std::block::Text::from("u32"), format!("char::from_u32({})", of), format!("{} as u32", of)); }
+    (nikaia_std::block::Text::from(shape.rust.to_string()), format!("Some({})", of), nikaia_std::block::Text::from(of.to_string()))
 }
 
 pub(crate) fn cx_converted_choice(plain: &CxPlain, of: &str) -> (String, String, String) {
@@ -24,11 +24,11 @@ pub(crate) fn cx_converted_choice(plain: &CxPlain, of: &str) -> (String, String,
     let mut outward: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut inward = inward;
     let mut number = 0;
     for variant in plain.variants.iter() {
-        inward.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number, __nikaia_f1 = plain.name, __nikaia_f2 = variant] 33 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} => Some({}::{}),", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
-        outward.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plain.name, __nikaia_f1 = variant, __nikaia_f2 = number] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{} => {},", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
+        inward.push_in(format!("{} => Some({}::{}),", number, plain.name, variant), nikaia_std::block::place::Block);
+        outward.push_in(format!("{}::{} => {},", plain.name, variant, number), nikaia_std::block::place::Block);
         number += 1;
     }
-    (nikaia_std::block::Text::from("std::ffi::c_int"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = nikaia_std::block::Text::from(inward.join(" "))] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "match {} {{ {} _ => None }}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = nikaia_std::block::Text::from(outward.join(" "))] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "match {} {{ {} }}", __nikaia_f0, __nikaia_f1))
+    (nikaia_std::block::Text::from("std::ffi::c_int"), format!("match {} {{ {} _ => None }}", of, nikaia_std::block::Text::from(inward.join(" "))), format!("match {} {{ {} }}", of, nikaia_std::block::Text::from(outward.join(" "))))
 }
 
 pub(crate) fn cx_field_mirror(part: &CxPart, records: &[CxRecord], plains: &[CxPlain], read: &str, made_from: &str) -> (String, String, String) {
@@ -36,12 +36,12 @@ pub(crate) fn cx_field_mirror(part: &CxPart, records: &[CxRecord], plains: &[CxP
         CxPart::Array(element, count) => {
             let element = nikaia_std::boxed::open(element); let count = *count;
             let (lowered, inward, outward) = cx_converted(element, records, plains, "e");
-            (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lowered, __nikaia_f1 = count] 24 + nikaia_std::block::room(__nikaia_f0), "[{}; {}]", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = inward] 80 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.iter().map(|&e| {}).collect::<::core::option::Option<Vec<_>>>()?.try_into().ok()?", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = made_from, __nikaia_f1 = outward] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.map(|e| {})", __nikaia_f0, __nikaia_f1))
+            (format!("[{}; {}]", lowered, count), format!("{}.iter().map(|&e| {}).collect::<::core::option::Option<Vec<_>>>()?.try_into().ok()?", read, inward), format!("{}.map(|e| {})", made_from, outward))
         },
         _ => {
             let (lowered, inward, _) = cx_converted(part, records, plains, read);
             let (_, _, outward) = cx_converted(part, records, plains, made_from);
-            (lowered, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inward] 3 + nikaia_std::block::room(__nikaia_f0), "({})?", __nikaia_f0), outward)
+            (lowered, format!("({})?", inward), outward)
         },
     }
 }
@@ -53,12 +53,12 @@ pub(crate) fn cx_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPla
     let mut from: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut into = into;
     for (field, part) in record.fields.iter() {
         let local = cx_escaped(field);
-        let (lowered, inward, outward) = cx_field_mirror(part, records, plains, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local] 5 + nikaia_std::block::room(__nikaia_f0), "self.{}", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local] 6 + nikaia_std::block::room(__nikaia_f0), "value.{}", __nikaia_f0));
+        let (lowered, inward, outward) = cx_field_mirror(part, records, plains, &format!("self.{}", local), &format!("value.{}", local));
         { use ::core::fmt::Write as _; let _ = fields.write_fmt(format_args!("    {}: {},\n", local, lowered)); };
-        into.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local, __nikaia_f1 = inward] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
-        from.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local, __nikaia_f1 = outward] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+        into.push_in(format!("{}: {}", local, inward), nikaia_std::block::place::Block);
+        from.push_in(format!("{}: {}", local, outward), nikaia_std::block::place::Block);
     }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = ty, __nikaia_f2 = fields, __nikaia_f3 = ty, __nikaia_f4 = ty, __nikaia_f5 = ty, __nikaia_f6 = nikaia_std::block::Text::from(into.join(", ")), __nikaia_f7 = ty, __nikaia_f8 = nikaia_std::block::Text::from(from.join(", "))] 352 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8), "\n/// `{}` as C lays it out and hands it over (ADR-284 D14).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n{}}}\n\n#[allow(dead_code)]\nimpl __nikaia_c_{} {{\n    fn into_nikaia(self) -> ::core::option::Option<{}> {{\n        Some({} {{ {} }})\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        Self {{ {} }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8)
+    format!("\n/// `{}` as C lays it out and hands it over (ADR-284 D14).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n{}}}\n\n#[allow(dead_code)]\nimpl __nikaia_c_{} {{\n    fn into_nikaia(self) -> ::core::option::Option<{}> {{\n        Some({} {{ {} }})\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        Self {{ {} }}\n    }}\n}}\n", ty, ty, fields, ty, ty, ty, nikaia_std::block::Text::from(into.join(", ")), ty, nikaia_std::block::Text::from(from.join(", ")))
 }
 
 pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: &[CxPlain]) -> String {
@@ -70,16 +70,16 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
     let mut tag = 0;
     for variant in record.variants.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        let path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = cx_escaped(&variant.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        let path = format!("{}::{}", ty, cx_escaped(&variant.name));
         if variant.fields.is_empty() {
-            into.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tag, __nikaia_f1 = path] 31 + nikaia_std::block::room(__nikaia_f1), "{} => Some({}),", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
-            from.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = tag] 57 + nikaia_std::block::room(__nikaia_f0), "{} => Self {{ tag: {}, ..Self::zeroed() }},", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+            into.push_in(format!("{} => Some({}),", tag, path), nikaia_std::block::place::Block);
+            from.push_in(format!("{} => Self {{ tag: {}, ..Self::zeroed() }},", path, tag), nikaia_std::block::place::Block);
             tag += 1;
             continue;
         }
-        let shape = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant.name] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "__nikaia_cv_{}_{}", __nikaia_f0, __nikaia_f1);
+        let shape = format!("__nikaia_cv_{}_{}", ty, variant.name);
         let member = cx_escaped(&variant.member);
-        members.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member, __nikaia_f1 = shape] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+        members.push_in(format!("{}: {}", member, shape), nikaia_std::block::place::Block);
         let mut fields: String = String::from("");
         #[allow(unused_mut)] let mut taken: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         #[allow(unused_mut)] let mut made: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(unused_mut, clippy::redundant_locals)] let mut taken = taken;
@@ -87,32 +87,32 @@ pub(crate) fn cx_tagged_mirror(record: &CxRecord, records: &[CxRecord], plains: 
         for (field, part) in variant.fields.iter() {
             let local = cx_escaped(field);
             let mut named = nikaia_std::block::Text::from(local.to_string());
-            if variant.positional { named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local] 8 + nikaia_std::block::room(__nikaia_f0), "__nikaia{}", __nikaia_f0); }
-            let (lowered, inward, outward) = cx_field_mirror(part, records, plains, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local] 2 + nikaia_std::block::room(__nikaia_f0), "v.{}", __nikaia_f0), &named);
+            if variant.positional { named = format!("__nikaia{}", local); }
+            let (lowered, inward, outward) = cx_field_mirror(part, records, plains, &format!("v.{}", local), &named);
             { use ::core::fmt::Write as _; let _ = fields.write_fmt(format_args!("    {}: {},\n", local, lowered)); };
-            if variant.positional { taken.push_in(inward, nikaia_std::block::place::Block); } else { taken.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local, __nikaia_f1 = inward] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
-            made.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = local, __nikaia_f1 = outward] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+            if variant.positional { taken.push_in(inward, nikaia_std::block::place::Block); } else { taken.push_in(format!("{}: {}", local, inward), nikaia_std::block::place::Block); }
+            made.push_in(format!("{}: {}", local, outward), nikaia_std::block::place::Block);
             bound.push_in(named, nikaia_std::block::place::Block);
         }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct {} {{\n{}}}\n", shape, fields)); };
-        let mut built = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::block::Text::from(taken.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
-        let mut pattern = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::block::Text::from(bound.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut made = made;
+        let mut built = format!("{} {{ {} }}", path, nikaia_std::block::Text::from(taken.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+        let mut pattern = format!("{} {{ {} }}", path, nikaia_std::block::Text::from(bound.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut made = made;
         if variant.positional {
-            built = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::block::Text::from(taken.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1);
-            pattern = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = nikaia_std::block::Text::from(bound.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1);
+            built = format!("{}({})", path, nikaia_std::block::Text::from(taken.join(", ")));
+            pattern = format!("{}({})", path, nikaia_std::block::Text::from(bound.join(", ")));
         }
-        into.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tag, __nikaia_f1 = member, __nikaia_f2 = built] 187 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} => {{\n            // SAFETY: the tag names this variant, so C wrote this member (ADR-284 D32).\n            let v = unsafe {{ self.u.{} }};\n            Some({})\n        }}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
-        from.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pattern, __nikaia_f1 = tag, __nikaia_f2 = member, __nikaia_f3 = shape, __nikaia_f4 = nikaia_std::block::Text::from(made.join(", "))] 146 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{} => {{\n            let mut made = Self {{ tag: {}, ..Self::zeroed() }};\n            made.u.{} = {} {{ {} }};\n            made\n        }}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4), nikaia_std::block::place::Block);
+        into.push_in(format!("{} => {{\n            // SAFETY: the tag names this variant, so C wrote this member (ADR-284 D32).\n            let v = unsafe {{ self.u.{} }};\n            Some({})\n        }}", tag, member, built), nikaia_std::block::place::Block);
+        from.push_in(format!("{} => {{\n            let mut made = Self {{ tag: {}, ..Self::zeroed() }};\n            made.u.{} = {} {{ {} }};\n            made\n        }}", pattern, tag, member, shape, nikaia_std::block::Text::from(made.join(", "))), nikaia_std::block::place::Block);
         tag += 1;
     }
     let mut union: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
     let mut held: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
     if !members.is_empty() {
-        union = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = nikaia_std::block::Text::from(members.join(", "))] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub union __nikaia_cu_{} {{ {} }}\n", __nikaia_f0, __nikaia_f1);
-        held = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 22 + nikaia_std::block::room(__nikaia_f0), "    u: __nikaia_cu_{},\n", __nikaia_f0);
+        union = format!("\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub union __nikaia_cu_{} {{ {} }}\n", ty, nikaia_std::block::Text::from(members.join(", ")));
+        held = format!("    u: __nikaia_cu_{},\n", ty);
     }
     let into_text = nikaia_std::block::Text::from(into.join("\n        "));
     let from_text = nikaia_std::block::Text::from(from.join("\n        "));
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = union, __nikaia_f2 = ty, __nikaia_f3 = ty, __nikaia_f4 = held, __nikaia_f5 = ty, __nikaia_f6 = ty, __nikaia_f7 = into_text, __nikaia_f8 = ty, __nikaia_f9 = from_text] 771 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8) + nikaia_std::block::room(__nikaia_f9), "{}{}\n/// `{}` as C lays it out and hands it over: a tag and a union (ADR-284 D32).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n    tag: std::ffi::c_int,\n{}}}\n\n#[allow(dead_code, unreachable_patterns)]\nimpl __nikaia_c_{} {{\n    /// All zero: every member of the union is numbers, for which zero is a value.\n    fn zeroed() -> Self {{\n        // SAFETY: a C int and a union of `#[repr(C)]` structs of numbers and `bool`; all-zero bytes are a value of each.\n        unsafe {{ std::mem::zeroed() }}\n    }}\n    fn into_nikaia(self) -> ::core::option::Option<{}> {{\n        match self.tag {{\n        {}\n        _ => None,\n        }}\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        match value {{\n        {}\n        }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9)
+    format!("{}{}\n/// `{}` as C lays it out and hands it over: a tag and a union (ADR-284 D32).\n#[repr(C)]\n#[derive(Clone, Copy)]\n#[allow(non_camel_case_types)]\npub struct __nikaia_c_{} {{\n    tag: std::ffi::c_int,\n{}}}\n\n#[allow(dead_code, unreachable_patterns)]\nimpl __nikaia_c_{} {{\n    /// All zero: every member of the union is numbers, for which zero is a value.\n    fn zeroed() -> Self {{\n        // SAFETY: a C int and a union of `#[repr(C)]` structs of numbers and `bool`; all-zero bytes are a value of each.\n        unsafe {{ std::mem::zeroed() }}\n    }}\n    fn into_nikaia(self) -> ::core::option::Option<{}> {{\n        match self.tag {{\n        {}\n        _ => None,\n        }}\n    }}\n    fn from_nikaia(value: {}) -> Self {{\n        match value {{\n        {}\n        }}\n    }}\n}}\n", out, union, ty, ty, held, ty, ty, into_text, ty, from_text)
 }
 

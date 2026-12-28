@@ -501,7 +501,7 @@ impl BigInt {
     // this was written - see `contracts::sync`.
     pub fn to_text(&self) -> String {
         if self.sign == 0 { return String::from("0"); }
-        if self.digits.is_empty() { return if self.sign < 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.low] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.low] 20, "{}", __nikaia_f0) }; }
+        if self.digits.is_empty() { return if self.sign < 0 { format!("-{}", self.low) } else { format!("{}", self.low) }; }
         let n = self.digits.len() as i64;
         let mut chunks: Vec<u64> = nikaia_std::block::List::with_capacity_in(nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(n, n / 64), 1) }), nikaia_std::block::place::Block);
         let mut rest = self.digits.copy_owned();
@@ -513,7 +513,7 @@ impl BigInt {
         let mut text = if self.sign < 0 { String::from("-") } else { String::from("") };
         let mut at = chunks.len() as i64;
         at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&chunks[nikaia_std::index::at(at)])] 20, "{}", __nikaia_f0)));
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("{}", *(&chunks[nikaia_std::index::at(at)]))));
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
             text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("{:019}", *unsafe { nikaia_std::proven::read(&chunks, (at) as usize) })));

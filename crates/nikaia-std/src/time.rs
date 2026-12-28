@@ -74,7 +74,7 @@ impl HostInstant {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn minus(&self, span: time::Duration) -> HostInstant {
-        if span > self.at { panic(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = span.in_micros()] 74, "an instant is before the clock's start: {} µs before it", __nikaia_f0)); }
+        if span > self.at { panic(format!("an instant is before the clock's start: {} µs before it", span.in_micros())); }
         HostInstant { at: nikaia_std::time::SpanMinus::minus(self.at, span) }
     }
 }

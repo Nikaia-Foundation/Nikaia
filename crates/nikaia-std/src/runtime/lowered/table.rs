@@ -156,7 +156,7 @@ impl<T> MapTable<T> {
         if raw::size_of::<T>() == 0 {
             unsafe {
                 let below = (u64::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u64`"))).wrapping_add(1u64).wrapping_mul(u64::try_from(raw::align_of::<T>()).unwrap_or_else(|_| panic!("the value does not fit in an `u64`")));
-                return nikaia_std::index::or(raw::from_address::<T>(slots.to_address().wrapping_sub(below)), || slots);
+                return nikaia_std::index::or(raw::from_address::<T>(slots.to_address().wrapping_sub(below)), || slots.into());
             };
         }
         unsafe { return (slots).offset((!i) as isize); }

@@ -23,7 +23,7 @@ impl CheckState {
                     let note = verdict.note(); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
                     if note.is_some() { notes.push(nikaia_std::index::or(note, || "".into())); }
                     notes.push(same_at_both());
-                    self.findings.push(check_refusal("NK2501", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This task keeps `{}` while it pauses, and `{}` can't be passed to a task.", __nikaia_f0, __nikaia_f1), notes, verdict.way_out()));
+                    self.findings.push(check_refusal("NK2501", span, format!("This task keeps `{}` while it pauses, and `{}` can't be passed to a task.", name, name), notes, verdict.way_out()));
                 }
             }
         }

@@ -165,11 +165,11 @@ pub(crate) fn elements_key(shape: &BodyShape, expr: &Expr, words: &winnow_gramma
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             let key = match elements_key(shape, base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 2 + nikaia_std::block::room(__nikaia_f0), "{}[]", __nikaia_f0))
+            Some(format!("{}[]", key))
         },
         Expr::Field { name, .. } => {
             let name = *name;
-            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
+            let key = format!(".{}", words.resolve(name));
             if shape.fields.contains(nikaia_std::index::as_text(&key)) { return Some(key); }
             return None;
         },

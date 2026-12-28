@@ -20,7 +20,7 @@ pub(crate) fn cx_python_name(name: &str) -> String {
     let words: [&str; 36] = ["False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield", "self"];
     for word in words.iter() {
         let word = *word;
-        if word == name { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}_", __nikaia_f0); }
+        if word == name { return format!("{}_", name); }
     }
     nikaia_std::block::Text::from(name.to_string())
 }
@@ -40,7 +40,7 @@ pub(crate) fn cx_indent(lines: &[String], by: &str) -> String {
     out
 }
 
-pub(crate) fn cx_call(symbol: &str, args: &[String]) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = nikaia_std::block::Text::from(args.join(", "))] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "_lib.{}({})", __nikaia_f0, __nikaia_f1) }
+pub(crate) fn cx_call(symbol: &str, args: &[String]) -> String { format!("_lib.{}({})", symbol, nikaia_std::block::Text::from(args.join(", "))) }
 
 impl CxPython {
     pub(crate) fn add_class(&mut self, owner: &str, text: String) {
@@ -72,7 +72,7 @@ impl CxPython {
         }, || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut argtypes = argtypes; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
         if entry.receiver.is_some() {
             if by_value && owner_name.is_some() {
-                argtypes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner_text] 16 + nikaia_std::block::room(__nikaia_f0), "ctypes.POINTER({})", __nikaia_f0));
+                argtypes.push(format!("ctypes.POINTER({})", owner_text));
                 args.push(String::from("ctypes.byref(self)"));
             } else {
                 argtypes.push(String::from("ctypes.c_void_p"));
@@ -92,27 +92,27 @@ impl CxPython {
             match kind_taken {
                 CxIn::Value(ref shape) => {
                     argtypes.push(cx_python_scalar(shape));
-                    if shape.scalar { args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "ord({})", __nikaia_f0)); } else { args.push(name); }
+                    if shape.scalar { args.push(format!("ord({})", name)); } else { args.push(name); }
                 },
                 CxIn::Run { ref rust, as_text, .. } => {
                     let mut element: &'static str = "ctypes.c_bool";
                     if as_text { element = "ctypes.c_uint8"; } else if rust == "i32" { element = "ctypes.c_int32"; } else if rust == "i64" { element = "ctypes.c_int64"; } else if rust == "u8" { element = "ctypes.c_uint8"; } else if rust == "f64" { element = "ctypes.c_double"; }
-                    argtypes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element] 16 + nikaia_std::block::room(__nikaia_f0), "ctypes.POINTER({})", __nikaia_f0));
+                    argtypes.push(format!("ctypes.POINTER({})", element));
                     argtypes.push(String::from("ctypes.c_size_t"));
-                    if as_text { before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}_at, {}_len = _text({})", __nikaia_f0, __nikaia_f1, __nikaia_f2)); } else { before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = element, __nikaia_f3 = name] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}_at, {}_len = _run({}, {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 3 + nikaia_std::block::room(__nikaia_f0), "{}_at", __nikaia_f0));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "{}_len", __nikaia_f0));
+                    if as_text { before.push(format!("{}_at, {}_len = _text({})", name, name, name)); } else { before.push(format!("{}_at, {}_len = _run({}, {})", name, name, element, name)); }
+                    args.push(format!("{}_at", name));
+                    args.push(format!("{}_len", name));
                 },
                 CxIn::Bytes => {
                     argtypes.push(String::from("ctypes.POINTER(ctypes.c_uint8)"));
                     argtypes.push(String::from("ctypes.c_size_t"));
-                    before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}_at, {}_len = _bytes({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 3 + nikaia_std::block::room(__nikaia_f0), "{}_at", __nikaia_f0));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "{}_len", __nikaia_f0));
+                    before.push(format!("{}_at, {}_len = _bytes({})", name, name, name));
+                    args.push(format!("{}_at", name));
+                    args.push(format!("{}_len", name));
                 },
                 CxIn::Choice(at) => {
                     argtypes.push(String::from("ctypes.c_int"));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (&ctx.plains[(at) as usize]).name, __nikaia_f1 = name] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "int({}({}))", __nikaia_f0, __nikaia_f1));
+                    args.push(format!("int({}({}))", (&ctx.plains[(at) as usize]).name, name));
                 },
                 CxIn::Record(at) => {
                     argtypes.push(nikaia_std::block::Text::from((&ctx.records[(at) as usize]).name.to_string()));
@@ -120,26 +120,26 @@ impl CxPython {
                 },
                 CxIn::Records { record, .. } => {
                     let record_name = &(&ctx.records[nikaia_std::index::at(record)]).name;
-                    argtypes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = record_name] 16 + nikaia_std::block::room(__nikaia_f0), "ctypes.POINTER({})", __nikaia_f0));
+                    argtypes.push(format!("ctypes.POINTER({})", record_name));
                     argtypes.push(String::from("ctypes.c_size_t"));
-                    before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = record_name, __nikaia_f3 = name] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}_at, {}_len = _run({}, {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 3 + nikaia_std::block::room(__nikaia_f0), "{}_at", __nikaia_f0));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "{}_len", __nikaia_f0));
+                    before.push(format!("{}_at, {}_len = _run({}, {})", name, name, record_name, name));
+                    args.push(format!("{}_at", name));
+                    args.push(format!("{}_len", name));
                 },
                 CxIn::Handle(_) => {
                     argtypes.push(String::from("ctypes.c_void_p"));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 8 + nikaia_std::block::room(__nikaia_f0), "{}._live()", __nikaia_f0));
+                    args.push(format!("{}._live()", name));
                 },
                 CxIn::AbsentHandle(_) => {
                     argtypes.push(String::from("ctypes.c_void_p"));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "None if {} is None else {}._live()", __nikaia_f0, __nikaia_f1));
+                    args.push(format!("None if {} is None else {}._live()", name, name));
                 },
                 CxIn::AbsentText => {
                     argtypes.push(String::from("ctypes.POINTER(ctypes.c_uint8)"));
                     argtypes.push(String::from("ctypes.c_size_t"));
-                    before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name, __nikaia_f3 = name] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}_at, {}_len = (None, 0) if {} is None else _text({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 3 + nikaia_std::block::room(__nikaia_f0), "{}_at", __nikaia_f0));
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "{}_len", __nikaia_f0));
+                    before.push(format!("{}_at, {}_len = (None, 0) if {} is None else _text({})", name, name, name, name));
+                    args.push(format!("{}_at", name));
+                    args.push(format!("{}_len", name));
                 },
                 CxIn::Callback { ref lent, ref result } => {
                     #[allow(unused_mut)] let mut c_args: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -150,20 +150,20 @@ impl CxPython {
                         match part {
                             CxLent::Value(shape) => {
                                 c_args.push_in(cx_python_scalar(shape), nikaia_std::block::place::Block);
-                                params.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "a{}", __nikaia_f0), nikaia_std::block::place::Block);
-                                if shape.scalar { handed.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 26, "chr(a{})", __nikaia_f0), nikaia_std::block::place::Block); } else { handed.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "a{}", __nikaia_f0), nikaia_std::block::place::Block); }
+                                params.push_in(format!("a{}", at), nikaia_std::block::place::Block);
+                                if shape.scalar { handed.push_in(format!("chr(a{})", at), nikaia_std::block::place::Block); } else { handed.push_in(format!("a{}", at), nikaia_std::block::place::Block); }
                             },
                             CxLent::Choice(which) => {
                                 let which = *which;
                                 c_args.push_in(String::from("ctypes.c_int"), nikaia_std::block::place::Block);
-                                params.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 21, "a{}", __nikaia_f0), nikaia_std::block::place::Block);
-                                handed.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (&ctx.plains[nikaia_std::index::at(which)]).name, __nikaia_f1 = at] 23 + nikaia_std::block::room(__nikaia_f0), "{}(a{})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+                                params.push_in(format!("a{}", at), nikaia_std::block::place::Block);
+                                handed.push_in(format!("{}(a{})", (&ctx.plains[nikaia_std::index::at(which)]).name, at), nikaia_std::block::place::Block);
                             },
                             CxLent::Text => {
                                 c_args.push_in(String::from("ctypes.POINTER(ctypes.c_uint8)"), nikaia_std::block::place::Block);
                                 c_args.push_in(String::from("ctypes.c_size_t"), nikaia_std::block::place::Block);
-                                params.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = at] 48, "a{}, a{}_len", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
-                                handed.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = at] 84, "ctypes.string_at(a{}, a{}_len).decode(\"utf-8\")", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+                                params.push_in(format!("a{}, a{}_len", at, at), nikaia_std::block::place::Block);
+                                handed.push_in(format!("ctypes.string_at(a{}, a{}_len).decode(\"utf-8\")", at, at), nikaia_std::block::place::Block);
                             },
                         }
                         at += 1;
@@ -176,21 +176,21 @@ impl CxPython {
                         restype = cx_python_scalar(match result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue });
                         default = "0";
                     }
-                    let kind = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = restype, __nikaia_f1 = nikaia_std::block::Text::from(c_args.join(", "))] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "ctypes.CFUNCTYPE({}, {})", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
+                    let kind = format!("ctypes.CFUNCTYPE({}, {})", restype, nikaia_std::block::Text::from(c_args.join(", "))); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params; #[allow(unused_mut, clippy::redundant_locals)] let mut handed = handed;
                     argtypes.push(nikaia_std::block::Text::from(kind.to_string()));
                     argtypes.push(String::from("ctypes.c_void_p"));
-                    before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 12 + nikaia_std::block::room(__nikaia_f0), "{}_raised = []", __nikaia_f0));
-                    before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = kind, __nikaia_f2 = nikaia_std::block::Text::from(params.join(", ")), __nikaia_f3 = name, __nikaia_f4 = default, __nikaia_f5 = name, __nikaia_f6 = nikaia_std::block::Text::from(handed.join(", "))] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "{}_c = {}(lambda {}: _calling({}_raised, {}, {}, {}))", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6));
-                    raising.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "{}_raised", __nikaia_f0), nikaia_std::block::place::Block);
-                    keep.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "{}_c", __nikaia_f0), nikaia_std::block::place::Block);
-                    args.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "{}_c", __nikaia_f0));
+                    before.push(format!("{}_raised = []", name));
+                    before.push(format!("{}_c = {}(lambda {}: _calling({}_raised, {}, {}, {}))", name, kind, nikaia_std::block::Text::from(params.join(", ")), name, default, name, nikaia_std::block::Text::from(handed.join(", "))));
+                    raising.push_in(format!("{}_raised", name), nikaia_std::block::place::Block);
+                    keep.push_in(format!("{}_c", name), nikaia_std::block::place::Block);
+                    args.push(format!("{}_c", name));
                     args.push(String::from("None"));
                 },
             }
         }
         #[allow(unused_mut)] let mut after: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut argtypes = argtypes; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before; #[allow(unused_mut, clippy::redundant_locals)] let mut args = args;
         let found = cx_result_of(entry, words, &ctx.plains, &ctx.handles, &ctx.records);
-        let mut body_call: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cx_call(symbol, &args)] 8 + nikaia_std::block::room(__nikaia_f0), "_check({})", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut argtypes = argtypes; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before; #[allow(unused_mut, clippy::redundant_locals)] let mut raising = raising; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
+        let mut body_call: String = format!("_check({})", cx_call(symbol, &args)); #[allow(unused_mut, clippy::redundant_locals)] let mut argtypes = argtypes; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before; #[allow(unused_mut, clippy::redundant_locals)] let mut raising = raising; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
         let mut has_result = false;
         let mut buffered = false;
         let mut flagged = false;
@@ -207,27 +207,27 @@ impl CxPython {
                         asked.push(String::from("out"));
                         asked.push(String::from("cap"));
                         asked.push(String::from("written"));
-                        body_call = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cx_call(symbol, &asked)] 41 + nikaia_std::block::room(__nikaia_f0), "got = _buffer(lambda out, cap, written: {})", __nikaia_f0);
+                        body_call = format!("got = _buffer(lambda out, cap, written: {})", cx_call(symbol, &asked));
                         if text_out { after.push(String::from("return got.decode(\"utf-8\")")); } else { after.push(String::from("return got")); }
                     },
                     CxOut::Records(_) => {
                         buffered = true;
                         let record = &(&ctx.records[nikaia_std::index::at(cx_out_index(out))]).name;
-                        argtypes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = record] 16 + nikaia_std::block::room(__nikaia_f0), "ctypes.POINTER({})", __nikaia_f0));
+                        argtypes.push(format!("ctypes.POINTER({})", record));
                         argtypes.push(String::from("ctypes.c_size_t"));
                         argtypes.push(String::from("ctypes.POINTER(ctypes.c_size_t)"));
                         let mut asked = args.copy_owned();
                         asked.push(String::from("out"));
                         asked.push(String::from("cap"));
                         asked.push(String::from("written"));
-                        body_call = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = record, __nikaia_f1 = cx_call(symbol, &asked)] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "got = _structs({}, lambda out, cap, written: {})", __nikaia_f0, __nikaia_f1);
+                        body_call = format!("got = _structs({}, lambda out, cap, written: {})", record, cx_call(symbol, &asked));
                         after.push(String::from("return got"));
                     },
                     _ => {
                         flagged = out.flagged();
                         let (ctype, back) = cx_python_back(out, ctx);
-                        argtypes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ctype] 16 + nikaia_std::block::room(__nikaia_f0), "ctypes.POINTER({})", __nikaia_f0));
-                        before.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ctype] 8 + nikaia_std::block::room(__nikaia_f0), "out = {}()", __nikaia_f0));
+                        argtypes.push(format!("ctypes.POINTER({})", ctype));
+                        before.push(format!("out = {}()", ctype));
                         let mut asked = args.copy_owned();
                         asked.push(String::from("ctypes.byref(out)"));
                         if flagged {
@@ -235,14 +235,14 @@ impl CxPython {
                             before.push(String::from("present = ctypes.c_bool()"));
                             asked.push(String::from("ctypes.byref(present)"));
                         }
-                        body_call = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cx_call(symbol, &asked)] 8 + nikaia_std::block::room(__nikaia_f0), "_check({})", __nikaia_f0);
-                        after.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = back] 7 + nikaia_std::block::room(__nikaia_f0), "return {}", __nikaia_f0));
+                        body_call = format!("_check({})", cx_call(symbol, &asked));
+                        after.push(format!("return {}", back));
                     },
                 }
             },
             _ => { },
         }
-        self.signatures.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = nikaia_std::block::Text::from(argtypes.join(", ")), __nikaia_f2 = symbol] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "_lib.{}.argtypes = [{}]\n_lib.{}.restype = ctypes.c_int", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+        self.signatures.push(format!("_lib.{}.argtypes = [{}]\n_lib.{}.restype = ctypes.c_int", symbol, nikaia_std::block::Text::from(argtypes.join(", ")), symbol));
         let asyncable = pauses && raising.is_empty() && !buffered;
         let mut async_lines: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut argtypes = argtypes; #[allow(unused_mut, clippy::redundant_locals)] let mut before = before; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
         if asyncable {
@@ -251,7 +251,7 @@ impl CxPython {
             async_types.push(String::from("_DONE"));
             async_types.push(String::from("ctypes.c_void_p"));
             async_types.push(String::from("ctypes.POINTER(ctypes.c_void_p)"));
-            self.signatures.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = nikaia_std::block::Text::from(async_types.join(", ")), __nikaia_f2 = symbol] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "_lib.{}_async.argtypes = [{}]\n_lib.{}_async.restype = ctypes.c_int", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            self.signatures.push(format!("_lib.{}_async.argtypes = [{}]\n_lib.{}_async.restype = ctypes.c_int", symbol, nikaia_std::block::Text::from(async_types.join(", ")), symbol));
             async_lines = before.copy_owned();
             let mut handed_args = args;
             if has_result { handed_args.push(String::from("ctypes.byref(out)")); }
@@ -259,20 +259,20 @@ impl CxPython {
             async_lines.push(String::from("def finish(status):"));
             async_lines.push(String::from("    if status != 0:"));
             async_lines.push(String::from("        return _ERRORS.get(status, Error)(_said())"));
-            if !after.is_empty() { async_lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&after, (0) as usize) }] 4 + nikaia_std::block::room(__nikaia_f0), "    {}", __nikaia_f0)); } else { async_lines.push(String::from("    return None")); }
-            async_lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = nikaia_std::block::Text::from(handed_args.join(", "))] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "return _start(_lib.{}_async, [{}], finish, done)", __nikaia_f0, __nikaia_f1));
+            if !after.is_empty() { async_lines.push(format!("    {}", *unsafe { nikaia_std::proven::read(&after, (0) as usize) })); } else { async_lines.push(String::from("    return None")); }
+            async_lines.push(format!("return _start(_lib.{}_async, [{}], finish, done)", symbol, nikaia_std::block::Text::from(handed_args.join(", "))));
         }
         #[allow(unused_mut)] let mut lines: Vec<String> = before; #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut raising = raising; #[allow(unused_mut, clippy::redundant_locals)] let mut after = after;
         if raising.is_empty() { lines.push(body_call); } else {
             lines.push(String::from("try:"));
-            lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = body_call] 4 + nikaia_std::block::room(__nikaia_f0), "    {}", __nikaia_f0));
+            lines.push(format!("    {}", body_call));
             lines.push(String::from("finally:"));
             for held in raising.iter() {
-                lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 8 + nikaia_std::block::room(__nikaia_f0), "    if {}:", __nikaia_f0));
-                lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 17 + nikaia_std::block::room(__nikaia_f0), "        raise {}[0]", __nikaia_f0));
+                lines.push(format!("    if {}:", held));
+                lines.push(format!("        raise {}[0]", held));
             }
         }
-        lines.reserve(keep.iter().size_hint().0); for kept in keep.iter() { lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kept] 4 + nikaia_std::block::room(__nikaia_f0), "del {}", __nikaia_f0)); }
+        lines.reserve(keep.iter().size_hint().0); for kept in keep.iter() { lines.push(format!("del {}", kept)); }
         lines.extend(after);
         let mut streams: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         position = 0;
@@ -304,23 +304,23 @@ impl CxPython {
                 } else { forwarded.push_in(String::from("each"), nikaia_std::block::place::Block); }
                 place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
             }
-            self.functions.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry.name, __nikaia_f1 = nikaia_std::block::Text::from(others.join(", ")), __nikaia_f2 = cx_python_name(&entry.name), __nikaia_f3 = nikaia_std::block::Text::from(forwarded.join(", "))] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "def {}_iter({}):\n    return _stream(lambda each: {}({}))\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+            self.functions.push(format!("def {}_iter({}):\n    return _stream(lambda each: {}({}))\n", entry.name, nikaia_std::block::Text::from(others.join(", ")), cx_python_name(&entry.name), nikaia_std::block::Text::from(forwarded.join(", "))));
         }
         if !async_lines.is_empty() {
             let mut params = def_params.copy_owned();
             params.push(String::from("done=None"));
-            if owner_name.is_none() { self.functions.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry.name, __nikaia_f1 = nikaia_std::block::Text::from(params.join(", ")), __nikaia_f2 = cx_indent(&async_lines, "    ")] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "def {}_async({}):\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)); } else if entry.receiver.is_some() {
+            if owner_name.is_none() { self.functions.push(format!("def {}_async({}):\n{}", entry.name, nikaia_std::block::Text::from(params.join(", ")), cx_indent(&async_lines, "    "))); } else if entry.receiver.is_some() {
                 params.insert(0, String::from("self"));
-                self.add_class(&owner_text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry.name, __nikaia_f1 = nikaia_std::block::Text::from(params.join(", ")), __nikaia_f2 = cx_indent(&async_lines, "        ")] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "    def {}_async({}):\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+                self.add_class(&owner_text, format!("    def {}_async({}):\n{}", entry.name, nikaia_std::block::Text::from(params.join(", ")), cx_indent(&async_lines, "        ")));
             }
         }
         let python = cx_python_name(&entry.name); #[allow(unused_mut, clippy::redundant_locals)] let mut def_params = def_params; #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
-        if owner_name.is_none() { self.functions.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = python, __nikaia_f1 = nikaia_std::block::Text::from(def_params.join(", ")), __nikaia_f2 = cx_indent(&lines, "    ")] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "def {}({}):\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)); } else {
+        if owner_name.is_none() { self.functions.push(format!("def {}({}):\n{}", python, nikaia_std::block::Text::from(def_params.join(", ")), cx_indent(&lines, "    "))); } else {
             let owner = nikaia_std::block::Text::from(owner_text.to_string());
-            if entry.getter { self.add_class(&owner, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = python, __nikaia_f1 = cx_indent(&lines, "        ")] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    @property\n    def {}(self):\n{}", __nikaia_f0, __nikaia_f1)); } else if entry.receiver.is_some() {
+            if entry.getter { self.add_class(&owner, format!("    @property\n    def {}(self):\n{}", python, cx_indent(&lines, "        "))); } else if entry.receiver.is_some() {
                 let mut params: Vec<String> = nikaia_std::block::List::from_array_in([String::from("self")], nikaia_std::block::place::Block);
                 params.extend_in(def_params, nikaia_std::block::place::Block);
-                self.add_class(&owner, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = python, __nikaia_f1 = nikaia_std::block::Text::from(params.join(", ")), __nikaia_f2 = cx_indent(&lines, "        ")] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "    def {}({}):\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+                self.add_class(&owner, format!("    def {}({}):\n{}", python, nikaia_std::block::Text::from(params.join(", ")), cx_indent(&lines, "        ")));
             } else if entry.name == "new" {
                 #[allow(unused_mut)] let mut params: Vec<String> = nikaia_std::block::List::from_array_in([String::from("self")], nikaia_std::block::place::Block);
                 params.extend_in(def_params, nikaia_std::block::place::Block);
@@ -329,14 +329,14 @@ impl CxPython {
                     let last = unsafe { nikaia_std::proven::sub::<i64>(made.len() as i64, 1) };
                     { let __nikaia_stored = String::from("self._ptr = out.value"); unsafe { nikaia_std::proven::write(&mut made, (last) as usize, __nikaia_stored) }; }
                 }
-                self.add_class(&owner, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(params.join(", ")), __nikaia_f1 = cx_indent(&made, "        ")] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    def __init__({}):\n{}", __nikaia_f0, __nikaia_f1));
-            } else { self.add_class(&owner, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = python, __nikaia_f1 = nikaia_std::block::Text::from(def_params.join(", ")), __nikaia_f2 = cx_indent(&lines, "        ")] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "    @staticmethod\n    def {}({}):\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
+                self.add_class(&owner, format!("    def __init__({}):\n{}", nikaia_std::block::Text::from(params.join(", ")), cx_indent(&made, "        ")));
+            } else { self.add_class(&owner, format!("    @staticmethod\n    def {}({}):\n{}", python, nikaia_std::block::Text::from(def_params.join(", ")), cx_indent(&lines, "        "))); }
         }
     }
     pub fn module(&self, package: &str, prefix: &str, ctx: &CxCtx, held: &[bool], any_pause: bool) -> String {
         let library = nikaia_std::block::Text::from(package.replace('-', "_"));
         let digest = CX_LEDGER_DIGEST;
-        let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = package, __nikaia_f2 = digest, __nikaia_f3 = library, __nikaia_f4 = library, __nikaia_f5 = library, __nikaia_f6 = prefix] 617 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "\"\"\"{} - GENERATED by `nikaia bind python` from {}'s ledger. Do not edit.\n\nledger: {}\n\"\"\"\n\nimport ctypes\nimport enum\nimport os\nimport sys\n\n_here = os.path.dirname(os.path.abspath(__file__))\nif sys.platform == \"darwin\":\n    _file = \"lib{}.dylib\"\nelif sys.platform == \"win32\":\n    _file = \"{}.dll\"\nelse:\n    _file = \"lib{}.so\"\n_lib = ctypes.CDLL(os.path.join(_here, \"..\", _file))\n\n\nclass Error(Exception):\n    \"\"\"A status other than OK, with what `{}_last_error` said.\"\"\"\n    code = None\n\n\nclass BoundaryError(Error):\n    \"\"\"One of the seven statuses the boundary owns.\"\"\"\n\n\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6);
+        let mut out = format!("\"\"\"{} - GENERATED by `nikaia bind python` from {}'s ledger. Do not edit.\n\nledger: {}\n\"\"\"\n\nimport ctypes\nimport enum\nimport os\nimport sys\n\n_here = os.path.dirname(os.path.abspath(__file__))\nif sys.platform == \"darwin\":\n    _file = \"lib{}.dylib\"\nelif sys.platform == \"win32\":\n    _file = \"{}.dll\"\nelse:\n    _file = \"lib{}.so\"\n_lib = ctypes.CDLL(os.path.join(_here, \"..\", _file))\n\n\nclass Error(Exception):\n    \"\"\"A status other than OK, with what `{}_last_error` said.\"\"\"\n    code = None\n\n\nclass BoundaryError(Error):\n    \"\"\"One of the seven statuses the boundary owns.\"\"\"\n\n\n", package, package, digest, library, library, library, prefix);
         let boundary_names: [&str; 7] = ["ArgumentError", "TooSmallError", "NotRunningError", "PanickedError", "ReentrantError", "CleanupError", "CancelledError"];
         #[allow(unused_mut)] let mut errors: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut errors = errors;
@@ -357,16 +357,16 @@ impl CxPython {
                     None => None,
                 }, || "".into());
                 let mut what = nikaia_std::block::Text::from(error.to_string());
-                let mut name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spelled, __nikaia_f1 = word] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+                let mut name: String = format!("{}{}", spelled, word);
                 if code.variant.is_some() {
-                    what = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error, __nikaia_f1 = word] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                    what = format!("{}::{}", error, word);
                     if !taken.contains(nikaia_std::index::as_text(&word)) {
                         taken.insert(nikaia_std::block::Text::from(word.to_string()));
                         name = nikaia_std::block::Text::from(word.to_string());
                     }
                 } else {
                     let mut capital: String = String::from("");
-                    for c in spelled.chars() { if capital == "" { capital = nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 4, "{}", __nikaia_f0).to_uppercase()); } else { capital = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capital, __nikaia_f1 = c] 4 + nikaia_std::block::room(__nikaia_f0), "{}{}", __nikaia_f0, __nikaia_f1); } }
+                    for c in spelled.chars() { if capital == "" { capital = nikaia_std::block::Text::from(format!("{}", c).to_uppercase()); } else { capital = format!("{}{}", capital, c); } }
                     name = capital;
                     taken.insert(nikaia_std::block::Text::from(name.to_string()));
                 }
@@ -387,7 +387,7 @@ impl CxPython {
         let mut table: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         table.reserve_in(errors.iter().size_hint().0, nikaia_std::block::place::Block); for (name, code) in errors.iter() {
             let code = *code;
-            table.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = code, __nikaia_f1 = name] 22 + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+            table.push_in(format!("{}: {}", code, name), nikaia_std::block::place::Block);
         }
         out.push_str(&cx_python_helpers(prefix, &nikaia_std::block::Text::from(table.join(", "))));
         if self.any_stream { out.push_str(cx_python_stream()); }
@@ -410,7 +410,7 @@ impl CxPython {
                 members.reserve_in(record.variants.iter().size_hint().0, nikaia_std::block::place::Block); for variant in record.variants.iter() {
                     if variant.fields.is_empty() { continue; }
                     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("class _{}_{}(ctypes.Structure):\n    _fields_ = [{}]\n\n\n", ty, variant.name, cx_python_laid_out(&variant.fields, ctx))); };
-                    members.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = variant.member, __nikaia_f1 = ty, __nikaia_f2 = variant.name] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(\"{}\", _{}_{})", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
+                    members.push_in(format!("(\"{}\", _{}_{})", variant.member, ty, variant.name), nikaia_std::block::place::Block);
                 }
                 let mut tags: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
                 let mut tag = 0;
@@ -465,26 +465,26 @@ pub(crate) fn cx_python_field_type(part: &CxPart, ctx: &CxCtx) -> String {
         CxPart::Value(shape) => cx_python_scalar(shape),
         CxPart::Choice(_) => String::from("ctypes.c_int"),
         CxPart::Record(at) => { let at = *at; nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()) },
-        CxPart::Array(element, count) => { let element = nikaia_std::boxed::open(element); let count = *count; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cx_python_field_type(element, ctx), __nikaia_f1 = count] 23 + nikaia_std::block::room(__nikaia_f0), "{} * {}", __nikaia_f0, __nikaia_f1) },
+        CxPart::Array(element, count) => { let element = nikaia_std::boxed::open(element); let count = *count; format!("{} * {}", cx_python_field_type(element, ctx), count) },
     }
 }
 
 #[inline(always)]
 pub(crate) fn cx_python_laid_out(fields: &[(String, CxPart)], ctx: &CxCtx) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, part) in fields.iter() { parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = cx_python_field_type(part, ctx)] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(\"{}\", {})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
+    parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, part) in fields.iter() { parts.push_in(format!("(\"{}\", {})", field, cx_python_field_type(part, ctx)), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(parts.join(", "))
 }
 
 pub(crate) fn cx_python_back(out: &CxOut, ctx: &CxCtx) -> (String, String) {
     match out {
         CxOut::Value(shape) => (cx_python_scalar(shape), cx_python_value(shape)),
-        CxOut::AbsentValue(shape) => (cx_python_scalar(shape), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cx_python_value(shape)] 27 + nikaia_std::block::room(__nikaia_f0), "{} if present.value else None", __nikaia_f0)),
+        CxOut::AbsentValue(shape) => (cx_python_scalar(shape), format!("{} if present.value else None", cx_python_value(shape))),
         CxOut::AbsentRecord(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()), nikaia_std::block::Text::from("out if present.value else None")) },
-        CxOut::Choice(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_int"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (&ctx.plains[nikaia_std::index::at(at)]).name] 11 + nikaia_std::block::room(__nikaia_f0), "{}(out.value)", __nikaia_f0)) },
+        CxOut::Choice(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_int"), format!("{}(out.value)", (&ctx.plains[nikaia_std::index::at(at)]).name)) },
         CxOut::Record(at) => { let at = *at; (nikaia_std::block::Text::from((&ctx.records[nikaia_std::index::at(at)]).name.to_string()), nikaia_std::block::Text::from("out")) },
-        CxOut::Handle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (&ctx.handles[nikaia_std::index::at(at)]).name] 17 + nikaia_std::block::room(__nikaia_f0), "{}._from(out.value)", __nikaia_f0)) },
-        CxOut::AbsentHandle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (&ctx.handles[nikaia_std::index::at(at)]).name] 44 + nikaia_std::block::room(__nikaia_f0), "None if not out.value else {}._from(out.value)", __nikaia_f0)) },
+        CxOut::Handle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), format!("{}._from(out.value)", (&ctx.handles[nikaia_std::index::at(at)]).name)) },
+        CxOut::AbsentHandle(at) => { let at = *at; (nikaia_std::block::Text::from("ctypes.c_void_p"), format!("None if not out.value else {}._from(out.value)", (&ctx.handles[nikaia_std::index::at(at)]).name)) },
         _ => (nikaia_std::block::Text::from(""), nikaia_std::block::Text::from("")),
     }
 }
@@ -495,7 +495,7 @@ pub(crate) fn cx_python_value(shape: &CxByValue) -> String {
     String::from("out.value")
 }
 
-pub(crate) fn cx_python_helpers(prefix: &str, table: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = table, __nikaia_f1 = prefix, __nikaia_f2 = prefix, __nikaia_f3 = prefix, __nikaia_f4 = prefix, __nikaia_f5 = prefix, __nikaia_f6 = prefix, __nikaia_f7 = prefix, __nikaia_f8 = prefix] 2091 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8), "_ERRORS = {{{}}}\n\n_lib.{}_last_error.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]\n_lib.{}_last_error.restype = ctypes.c_int\n\n\ndef _buffer(call):\n    \"\"\"Asks the size, then hands a buffer of it (ADR-284 D6).\"\"\"\n    written = ctypes.c_size_t(0)\n    _check(call(None, 0, ctypes.byref(written)))\n    room = (ctypes.c_uint8 * max(written.value, 1))()\n    _check(call(room, written.value, ctypes.byref(written)))\n    return bytes(room[: written.value])\n\n\ndef _structs(kind, call):\n    \"\"\"Asks the count, then hands room for it, counted in structs (ADR-284 D16).\"\"\"\n    written = ctypes.c_size_t(0)\n    _check(call(None, 0, ctypes.byref(written)))\n    room = (kind * max(written.value, 1))()\n    _check(call(room, written.value, ctypes.byref(written)))\n    return list(room[: written.value])\n\n\ndef _said():\n    written = ctypes.c_size_t(0)\n    _lib.{}_last_error(None, 0, ctypes.byref(written))\n    room = (ctypes.c_uint8 * max(written.value, 1))()\n    _lib.{}_last_error(room, written.value, ctypes.byref(written))\n    return bytes(room[: written.value]).decode(\"utf-8\", \"replace\")\n\n\ndef _check(status):\n    if status != 0:\n        raise _ERRORS.get(status, Error)(_said())\n\n\ndef _calling(raised, default, call, *args):\n    try:\n        return call(*args)\n    except BaseException as error:\n        raised.append(error)\n        return default\n\n\ndef _bytes(data):\n    data = bytes(data)\n    return (ctypes.c_uint8 * len(data)).from_buffer_copy(data), len(data)\n\n\ndef _text(text):\n    return _bytes(text.encode(\"utf-8\"))\n\n\ndef _run(kind, values):\n    values = list(values)\n    return (kind * len(values))(*values), len(values)\n\n\n_lib.{}_init.restype = ctypes.c_int\n_lib.{}_shutdown.restype = ctypes.c_int\n\n\ndef init():\n    \"\"\"Starts the library, and starts it again after `shutdown` (ADR-284 D10).\"\"\"\n    _check(_lib.{}_init())\n\n\ndef shutdown():\n    \"\"\"Stops the library; every call after it raises `NotRunningError` until `init`.\"\"\"\n    _check(_lib.{}_shutdown())\n\n\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8) }
+pub(crate) fn cx_python_helpers(prefix: &str, table: &str) -> String { format!("_ERRORS = {{{}}}\n\n_lib.{}_last_error.argtypes = [ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t)]\n_lib.{}_last_error.restype = ctypes.c_int\n\n\ndef _buffer(call):\n    \"\"\"Asks the size, then hands a buffer of it (ADR-284 D6).\"\"\"\n    written = ctypes.c_size_t(0)\n    _check(call(None, 0, ctypes.byref(written)))\n    room = (ctypes.c_uint8 * max(written.value, 1))()\n    _check(call(room, written.value, ctypes.byref(written)))\n    return bytes(room[: written.value])\n\n\ndef _structs(kind, call):\n    \"\"\"Asks the count, then hands room for it, counted in structs (ADR-284 D16).\"\"\"\n    written = ctypes.c_size_t(0)\n    _check(call(None, 0, ctypes.byref(written)))\n    room = (kind * max(written.value, 1))()\n    _check(call(room, written.value, ctypes.byref(written)))\n    return list(room[: written.value])\n\n\ndef _said():\n    written = ctypes.c_size_t(0)\n    _lib.{}_last_error(None, 0, ctypes.byref(written))\n    room = (ctypes.c_uint8 * max(written.value, 1))()\n    _lib.{}_last_error(room, written.value, ctypes.byref(written))\n    return bytes(room[: written.value]).decode(\"utf-8\", \"replace\")\n\n\ndef _check(status):\n    if status != 0:\n        raise _ERRORS.get(status, Error)(_said())\n\n\ndef _calling(raised, default, call, *args):\n    try:\n        return call(*args)\n    except BaseException as error:\n        raised.append(error)\n        return default\n\n\ndef _bytes(data):\n    data = bytes(data)\n    return (ctypes.c_uint8 * len(data)).from_buffer_copy(data), len(data)\n\n\ndef _text(text):\n    return _bytes(text.encode(\"utf-8\"))\n\n\ndef _run(kind, values):\n    values = list(values)\n    return (kind * len(values))(*values), len(values)\n\n\n_lib.{}_init.restype = ctypes.c_int\n_lib.{}_shutdown.restype = ctypes.c_int\n\n\ndef init():\n    \"\"\"Starts the library, and starts it again after `shutdown` (ADR-284 D10).\"\"\"\n    _check(_lib.{}_init())\n\n\ndef shutdown():\n    \"\"\"Stops the library; every call after it raises `NotRunningError` until `init`.\"\"\"\n    _check(_lib.{}_shutdown())\n\n\n", table, prefix, prefix, prefix, prefix, prefix, prefix, prefix, prefix) }
 
 pub(crate) fn cx_python_stream() -> &'static str {
     "def _stream(call):
@@ -542,5 +542,5 @@ pub(crate) fn cx_python_stream() -> &'static str {
 "
 }
 
-pub(crate) fn cx_python_ticket(prefix: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix, __nikaia_f1 = prefix, __nikaia_f2 = prefix, __nikaia_f3 = prefix, __nikaia_f4 = prefix, __nikaia_f5 = prefix] 1824 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "_DONE = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_void_p)\n_lib.{}_cancel.argtypes = [ctypes.c_void_p]\n_lib.{}_cancel.restype = ctypes.c_int\n_lib.{}_op_free.argtypes = [ctypes.c_void_p]\n_lib.{}_op_free.restype = ctypes.c_int\n# Every call in flight, with what it must keep alive until `done`.\n_HELD = {{}}\n\n\nclass Ticket:\n    \"\"\"An `_async` call: `cancel()` cancels it at its next pause point (ADR-284 D19).\"\"\"\n\n    def __init__(self):\n        self._op = ctypes.c_void_p()\n\n    def cancel(self):\n        if self._op:\n            _check(_lib.{}_cancel(self._op))\n\n    def __del__(self):\n        # Only once `done` has run: until then `_HELD` holds this.\n        if self._op:\n            _lib.{}_op_free(self._op)\n\n\ndef _settle(future, value):\n    if future.done():\n        return\n    if isinstance(value, BaseException):\n        future.set_exception(value)\n    else:\n        future.set_result(value)\n\n\ndef _start(function, args, finish, done):\n    loop = None\n    if done is None:\n        import asyncio\n\n        loop = asyncio.get_running_loop()\n        future = loop.create_future()\n    ticket = Ticket()\n    held = []\n\n    def landed(status, ctx):\n        value = finish(status)\n        _HELD.pop(id(held), None)\n        if loop is None:\n            done(value)\n        else:\n            try:\n                loop.call_soon_threadsafe(_settle, future, value)\n            except RuntimeError:\n                pass  # the loop has closed: nobody waits for it\n\n    callback = _DONE(landed)\n    held.extend([callback, args, ticket])\n    _HELD[id(held)] = held\n    _check(function(*args, callback, None, ctypes.byref(ticket._op)))\n    if loop is None:\n        return ticket\n    future.add_done_callback(lambda f: f.cancelled() and ticket.cancel())\n    return future\n\n\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5) }
+pub(crate) fn cx_python_ticket(prefix: &str) -> String { format!("_DONE = ctypes.CFUNCTYPE(None, ctypes.c_int, ctypes.c_void_p)\n_lib.{}_cancel.argtypes = [ctypes.c_void_p]\n_lib.{}_cancel.restype = ctypes.c_int\n_lib.{}_op_free.argtypes = [ctypes.c_void_p]\n_lib.{}_op_free.restype = ctypes.c_int\n# Every call in flight, with what it must keep alive until `done`.\n_HELD = {{}}\n\n\nclass Ticket:\n    \"\"\"An `_async` call: `cancel()` cancels it at its next pause point (ADR-284 D19).\"\"\"\n\n    def __init__(self):\n        self._op = ctypes.c_void_p()\n\n    def cancel(self):\n        if self._op:\n            _check(_lib.{}_cancel(self._op))\n\n    def __del__(self):\n        # Only once `done` has run: until then `_HELD` holds this.\n        if self._op:\n            _lib.{}_op_free(self._op)\n\n\ndef _settle(future, value):\n    if future.done():\n        return\n    if isinstance(value, BaseException):\n        future.set_exception(value)\n    else:\n        future.set_result(value)\n\n\ndef _start(function, args, finish, done):\n    loop = None\n    if done is None:\n        import asyncio\n\n        loop = asyncio.get_running_loop()\n        future = loop.create_future()\n    ticket = Ticket()\n    held = []\n\n    def landed(status, ctx):\n        value = finish(status)\n        _HELD.pop(id(held), None)\n        if loop is None:\n            done(value)\n        else:\n            try:\n                loop.call_soon_threadsafe(_settle, future, value)\n            except RuntimeError:\n                pass  # the loop has closed: nobody waits for it\n\n    callback = _DONE(landed)\n    held.extend([callback, args, ticket])\n    _HELD[id(held)] = held\n    _check(function(*args, callback, None, ctypes.byref(ticket._op)))\n    if loop is None:\n        return ticket\n    future.add_done_callback(lambda f: f.cancelled() and ticket.cancel())\n    return future\n\n\n", prefix, prefix, prefix, prefix, prefix, prefix) }
 

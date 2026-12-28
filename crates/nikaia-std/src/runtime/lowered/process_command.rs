@@ -43,8 +43,8 @@ impl nikaia_std::block::DeepSize for ProcessError {
 
 impl ProcessError {
     pub fn message(&self) -> String {
-        if self.stderr.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.program, __nikaia_f1 = self.code] 42 + nikaia_std::block::room(__nikaia_f0), "{} ended with exit code {}", __nikaia_f0, __nikaia_f1); }
-        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.program, __nikaia_f1 = self.code, __nikaia_f2 = self.stderr.trim_end()] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} ended with exit code {}: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+        if self.stderr.is_empty() { return format!("{} ended with exit code {}", self.program, self.code); }
+        format!("{} ended with exit code {}: {}", self.program, self.code, self.stderr.trim_end())
     }
 }
 impl std::fmt::Display for ProcessError {
@@ -166,7 +166,7 @@ pub async fn command_text(c: &Command) -> Result<String, nikaia_std::error::Thro
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn command_spawned(c: &Command) -> Result<process::Child, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
-    if c.within.is_some() { return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c.program] 55 + nikaia_std::block::room(__nikaia_f0), "{}: a spawned program has no deadline; end it with `kill`", __nikaia_f0))), &"command_spawned")); }
+    if c.within.is_some() { return Err(nikaia_std::error::throwing(io::IoError::Other(::core::convert::Into::into(format!("{}: a spawned program has no deadline; end it with `kill`", c.program))), &"command_spawned")); }
     if c.how != Join::Alone {
         let whole = command_settled(c);
         return Ok(process::command_spawn_join(&whole)?);
@@ -196,7 +196,7 @@ pub(crate) fn command_joined(first: &Command, how: Join, next: &Command) -> Comm
         Join::And => "&&",
         _ => "||",
     };
-    let mut whole = command(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first.program, __nikaia_f1 = sign, __nikaia_f2 = next.program] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![]);
+    let mut whole = command(&format!("{} {} {}", first.program, sign, next.program), vec![]);
     whole.how = how;
     whole.steps = vec![first.clone(), next.clone()];
     whole
@@ -207,7 +207,7 @@ pub(crate) fn command_joined(first: &Command, how: Join, next: &Command) -> Comm
 pub(crate) fn command_inside(outer: &str, inner: &str) -> String {
     if outer == "." || inner.starts_with('/') { return nikaia_std::block::Text::from(inner.to_string()); }
     if inner == "." { return nikaia_std::block::Text::from(outer.to_string()); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = outer, __nikaia_f1 = inner] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}", __nikaia_f0, __nikaia_f1)
+    format!("{}/{}", outer, inner)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -261,8 +261,8 @@ pub fn command_followed(first: &process::Output, next: &process::Output) -> proc
 // this was written - see `contracts::sync`.
 pub(crate) fn command_summed(first: &process::Output, last: &process::Output, after: bool) -> process::Output {
     let mut whole = last.clone();
-    whole.stdout = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first.stdout, __nikaia_f1 = last.stdout] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
-    whole.stderr = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first.stderr, __nikaia_f1 = last.stderr] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+    whole.stdout = format!("{}{}", first.stdout, last.stdout);
+    whole.stderr = format!("{}{}", first.stderr, last.stderr);
     whole.elapsed = if after { nikaia_std::time::SpanPlus::plus(first.elapsed, last.elapsed) } else if first.elapsed > last.elapsed { first.elapsed } else { last.elapsed };
     whole.user_time = nikaia_std::time::SpanPlus::plus(first.user_time, last.user_time);
     whole.system_time = nikaia_std::time::SpanPlus::plus(first.system_time, last.system_time);

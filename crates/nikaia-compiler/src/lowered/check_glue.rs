@@ -2,11 +2,11 @@
 // Edit check_glue.nika in the directory above, not this file.
 
 pub fn check_char_literal(written: &str) -> String {
-    let value = match decoded(written) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "'{}'", __nikaia_f0) };
-    if (value.chars().count() as i64) <= 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "'{}'", __nikaia_f0); }
+    let value = match decoded(written) { Some(__nikaia_value) => __nikaia_value, None => return format!("'{}'", written) };
+    if (value.chars().count() as i64) <= 1 { return format!("'{}'", written); }
     let composed = value.normalized(text::Form::Nfc);
     match composed.chars().next() {
-        None => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "'{}'", __nikaia_f0),
+        None => format!("'{}'", written),
         Some(one) => format!("'\\u{{{:x}}}'", one as u32),
     }
 }

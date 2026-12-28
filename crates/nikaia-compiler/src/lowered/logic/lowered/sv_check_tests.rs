@@ -42,8 +42,8 @@ pub(crate) fn sv_check_test_units(atoms: Vec<SvAtom>, columns: u32) -> SvQuery {
 
 pub(crate) fn sv_check_test_report(name: &str, query: &SvQuery, log: &SvLog) -> String {
     let v = sv_check(query, &log.steps);
-    if v.ok { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = log.steps.len() as i64] 41 + nikaia_std::block::room(__nikaia_f0), "{}: accepted ({} steps)\n", __nikaia_f0, __nikaia_f1); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = v.step, __nikaia_f2 = v.reason] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{}: rejected at step {}: {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    if v.ok { return format!("{}: accepted ({} steps)\n", name, log.steps.len() as i64); }
+    format!("{}: rejected at step {}: {}\n", name, v.step, v.reason)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -225,7 +225,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let text = sv_log_text(&sv_check_test_big_log(0, false).steps.list());
     let read = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
     let v = sv_check(&chain, &sv_steps_of(&read));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = if v.ok { "accepted" } else { &v.reason }] 27 + nikaia_std::block::room(__nikaia_f0), "read back from its text: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("read back from its text: {}\n", if v.ok { "accepted" } else { &v.reason })));
     let expected = vec!["multipliers up to 2^90: accepted (7 steps)", "the last multiplier one too large: rejected at step 5: farkas: x3 is left in the combination", "the last multiplier negative: rejected at step 5: farkas: multiplier -1237940039285380274899124224 of source 4 is negative on an inequality", "read back from its text: accepted"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())

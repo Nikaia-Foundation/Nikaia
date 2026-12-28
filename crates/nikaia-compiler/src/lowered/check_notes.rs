@@ -64,9 +64,9 @@ impl CheckState {
         }
         let item = note_seq_item(actual);
         let mut what: String = String::from("a sequence");
-        if !item.is_unknown() { what = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item.shown()] 16 + nikaia_std::block::room(__nikaia_f0), "a sequence of `{}`", __nikaia_f0); }
-        let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 187 + nikaia_std::block::room(__nikaia_f0), "This is {}. Ranges, a list's `iter()`, `chars()` and `drain()` can be walked from either end; a map's `keys()` and `io::lines()` only from the front, and a `filter` doesn't know its length.", __nikaia_f0)];
-        self.findings.push(check_refusal("NK2703", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = needs, __nikaia_f2 = lacks] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` {}, but {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes, Some(way)));
+        if !item.is_unknown() { what = format!("a sequence of `{}`", item.shown()); }
+        let notes: Vec<String> = vec![format!("This is {}. Ranges, a list's `iter()`, `chars()` and `drain()` can be walked from either end; a map's `keys()` and `io::lines()` only from the front, and a `filter` doesn't know its length.", what)];
+        self.findings.push(check_refusal("NK2703", span, format!("`{}` {}, but {}.", written, needs, lacks), notes, Some(way)));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -74,8 +74,8 @@ impl CheckState {
     pub(crate) fn newly_reaches_a_handler(&mut self, key: &str, gained: &[String], span: &Span) {
         if self.flow.guarded.is_none() || self.flow.task_probe || gained.is_empty() { return; }
         let named = names_listed(gained);
-        let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = named] 149 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` couldn't throw {} when this handler was written. A `catch` takes everything that reaches it, so it handles the new error the same way as the others.", __nikaia_f0, __nikaia_f1), String::from("Nothing is wrong: this is just to let you know. Once the updated `nikaia.contracts` is committed, you won't see this note again.")];
-        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK2402"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = key] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This `catch` now also receives {} from `{}`.", __nikaia_f0, __nikaia_f1), notes, help: Some(String::from("Check that the handler does the right thing for it. Adding an arm and leaving it as it is are both fine; `nikaia build` without `--locked` records the change.")), labels: vec![], edit: None });
+        let notes: Vec<String> = vec![format!("`{}` couldn't throw {} when this handler was written. A `catch` takes everything that reaches it, so it handles the new error the same way as the others.", key, named), String::from("Nothing is wrong: this is just to let you know. Once the updated `nikaia.contracts` is committed, you won't see this note again.")];
+        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK2402"), message: format!("This `catch` now also receives {} from `{}`.", named, key), notes, help: Some(String::from("Check that the handler does the right thing for it. Adding an arm and leaving it as it is are both fine; `nikaia build` without `--locked` records the change.")), labels: vec![], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -91,15 +91,15 @@ impl CheckState {
         let mut before: String = String::from("");
         let mut help: String = String::from("");
         if moved_now {
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = param, __nikaia_f2 = value, __nikaia_f3 = key] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` now keeps `{}`, so `{}` is cleaned up when `{}` is done with it, not at the end of this block.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
-            before = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = param] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` only read its `{}` when this call was written", __nikaia_f0, __nikaia_f1);
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = value, __nikaia_f2 = key] 94 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "If the cleanup belongs here, pass `{}` a copy, `{}.clone()`, or change `{}` back to only reading it.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            message = format!("`{}` now keeps `{}`, so `{}` is cleaned up when `{}` is done with it, not at the end of this block.", key, param, value, key);
+            before = format!("`{}` only read its `{}` when this call was written", key, param);
+            help = format!("If the cleanup belongs here, pass `{}` a copy, `{}.clone()`, or change `{}` back to only reading it.", key, value, key);
         } else {
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = param, __nikaia_f2 = value, __nikaia_f3 = key] 96 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` now only reads `{}`, so `{}` is cleaned up at the end of this block, not when `{}` is done with it.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
-            before = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = param] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` kept its `{}` when this call was written", __nikaia_f0, __nikaia_f1);
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 109 + nikaia_std::block::room(__nikaia_f0), "If the cleanup belongs inside `{}`, change it back to keeping what it's given. Otherwise there's nothing to do.", __nikaia_f0);
+            message = format!("`{}` now only reads `{}`, so `{}` is cleaned up at the end of this block, not when `{}` is done with it.", key, param, value, key);
+            before = format!("`{}` kept its `{}` when this call was written", key, param);
+            help = format!("If the cleanup belongs inside `{}`, change it back to keeping what it's given. Otherwise there's nothing to do.", key);
         }
-        let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(&before), __nikaia_f1 = moved_ty, __nikaia_f2 = how] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}, and a `{}` does something when it's cleaned up ({}).", __nikaia_f0, __nikaia_f1, __nikaia_f2), String::from("Nothing is wrong: this is just to let you know, since the call itself doesn't show it. Once the updated `nikaia.contracts` is committed, you won't see this note again.")];
+        let notes: Vec<String> = vec![format!("{}, and a `{}` does something when it's cleaned up ({}).", capitalised(&before), moved_ty, how), String::from("Nothing is wrong: this is just to let you know, since the call itself doesn't show it. Once the updated `nikaia.contracts` is committed, you won't see this note again.")];
         self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK2403"), message, notes, help: Some(help), labels: vec![], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -111,7 +111,7 @@ impl CheckState {
         self.facts.zero_divisors.insert(id_of(rhs) as i64);
         let mut what: &'static str = "takes the remainder";
         if *op == BinaryOp::Div { what = "divides"; }
-        self.findings.push(check_refusal("NK1118", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 14 + nikaia_std::block::room(__nikaia_f0), "This {} by zero.", __nikaia_f0), vec![String::from("Dividing by zero would stop the program, and here it's certain to happen.")], Some(String::from("If the divisor can really be zero, check it before dividing."))));
+        self.findings.push(check_refusal("NK1118", span, format!("This {} by zero.", what), vec![String::from("Dividing by zero would stop the program, and here it's certain to happen.")], Some(String::from("If the divisor can really be zero, check it before dividing."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -198,11 +198,11 @@ impl CheckState {
     pub(crate) fn a_shift_too_far(&mut self, ty: &str, count: &CheckConstant, span: &Span) {
         let width: u64 = note_width_of(ty);
         if !count.beyond && !count.value.negative && count.value.magnitude < width { return; }
-        let mut written: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count.value.magnitude] 20, "{}", __nikaia_f0);
-        if count.value.negative { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count.value.magnitude] 21, "-{}", __nikaia_f0); }
+        let mut written: String = format!("{}", count.value.magnitude);
+        if count.value.negative { written = format!("-{}", count.value.magnitude); }
         let article = if an_or_a(ty) == "an" { "an" } else { "a" };
         let last = unsafe { nikaia_std::proven::sub::<u64>(width, 1u64) };
-        self.findings.push(check_refusal("NK1116", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = ty, __nikaia_f2 = written, __nikaia_f3 = width] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This shifts {} `{}` by {} places, and it has {} bits.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![String::from("A shift by a negative count, or by as many places as the type has bits or more, would stop the program, and here it's certain to happen.")], Some(nikaia_std::block::Text::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 42, "Shift by 0 to {} places.", __nikaia_f0).to_string()))));
+        self.findings.push(check_refusal("NK1116", span, format!("This shifts {} `{}` by {} places, and it has {} bits.", article, ty, written, width), vec![String::from("A shift by a negative count, or by as many places as the type has bits or more, would stop the program, and here it's certain to happen.")], Some(nikaia_std::block::Text::from(format!("Shift by 0 to {} places.", last).to_string()))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

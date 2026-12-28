@@ -105,7 +105,7 @@ pub(crate) fn config_deadline(value: &str) -> Option<time::Duration> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn config_refused(number: i64, why: &str) -> ConfigRead { ConfigRead { config: config_default(), refused: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number, __nikaia_f1 = why] 27 + nikaia_std::block::room(__nikaia_f1), "line {}: {}", __nikaia_f0, __nikaia_f1) } }
+pub(crate) fn config_refused(number: i64, why: &str) -> ConfigRead { ConfigRead { config: config_default(), refused: format!("line {}: {}", number, why) } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -119,14 +119,14 @@ pub fn config_read(text: &str) -> ConfigRead {
         let (before, _) = nikaia_std::index::or(whole.split_once('#'), || (::core::convert::AsRef::<str>::as_ref(&*whole), ""));
         let line = before.trim();
         if line.is_empty() { continue; }
-        let (named, written) = match line.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line, __nikaia_f1 = listed] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not `key = value` (the file has four keys: {})", __nikaia_f0, __nikaia_f1)) };
+        let (named, written) = match line.split_once('=') { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &format!("`{}` is not `key = value` (the file has four keys: {})", line, listed)) };
         let key = named.trim();
         let value = written.trim().trim_start_matches("\"").trim_end_matches("\"");
         if key == "io-workers" {
-            let n = match config_count(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = value] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `{}`, which is not a count", __nikaia_f0, __nikaia_f1)) };
+            let n = match config_count(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &format!("`{}` is `{}`, which is not a count", key, value)) };
             if n == 0 { return config_refused(number, "`io-workers` is 0, and one I/O thread always runs (ADR-303 D4)"); }
             config.io_workers = n;
-        } else if key == "user-pool" { config.user_pool = match config_count(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = value] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `{}`, which is not a count", __nikaia_f0, __nikaia_f1)) }; } else if key == "io-method" { config.io_method = match method_named(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 78 + nikaia_std::block::room(__nikaia_f0), "`io-method` is `{}`, which names no mechanism (expected auto, uring or blocking)", __nikaia_f0)) }; } else if key == "cleanup-deadline" { config.cleanup_deadline = match config_deadline(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 88 + nikaia_std::block::room(__nikaia_f0), "`cleanup-deadline` is `{}`, which is not a duration (expected `30s`, `500ms`, `2m` or `0`)", __nikaia_f0)) }; } else { return config_refused(number, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = listed] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "unknown key `{}` (expected one of: {})", __nikaia_f0, __nikaia_f1)); }
+        } else if key == "user-pool" { config.user_pool = match config_count(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &format!("`{}` is `{}`, which is not a count", key, value)) }; } else if key == "io-method" { config.io_method = match method_named(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &format!("`io-method` is `{}`, which names no mechanism (expected auto, uring or blocking)", value)) }; } else if key == "cleanup-deadline" { config.cleanup_deadline = match config_deadline(value) { Some(__nikaia_value) => __nikaia_value, None => return config_refused(number, &format!("`cleanup-deadline` is `{}`, which is not a duration (expected `30s`, `500ms`, `2m` or `0`)", value)) }; } else { return config_refused(number, &format!("unknown key `{}` (expected one of: {})", key, listed)); }
     }
     ConfigRead { config, refused: String::from("") }
 }

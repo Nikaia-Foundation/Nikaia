@@ -12,7 +12,7 @@ pub fn std_ledger_key(shipped: &compiler::Ledger) -> String {
     let trust = nikaia_std::block::List::from((build_state::program_trust_table()).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>());
     let target = std_ledger_target(shipped); #[allow(clippy::redundant_locals)] let trust = trust;
     if !untrusted && trust.is_empty() && target.is_empty() { return String::from(""); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = untrusted, __nikaia_f1 = target, __nikaia_f2 = nikaia_std::block::Text::from(trust.join("\n"))] 9 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    format!("{}\n{}\n{}", untrusted, target, nikaia_std::block::Text::from(trust.join("\n")))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -52,7 +52,7 @@ pub fn std_library() -> compiler::Ledger { build_state::std_ledger().clone() }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn toolchain() -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(build_env::package_version())] 7 + nikaia_std::block::room(__nikaia_f0), "nikaia {}", __nikaia_f0) }
+pub fn toolchain() -> String { format!("nikaia {}", nikaia_std::block::Text::from(build_env::package_version())) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

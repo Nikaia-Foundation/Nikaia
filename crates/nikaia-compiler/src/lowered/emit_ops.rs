@@ -51,9 +51,9 @@ pub(crate) fn repeat_suffix(rep: &Repeat) -> String {
         Repeat::Star => String::from("*"),
         Repeat::Plus => String::from("+"),
         Repeat::Optional => String::from("?"),
-        Repeat::Exactly(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 22, "{{{}}}", __nikaia_f0) },
-        Repeat::AtLeast(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "{{{},}}", __nikaia_f0) },
-        Repeat::Between(n, m) => { let m = *m; let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = m] 43, "{{{},{}}}", __nikaia_f0, __nikaia_f1) },
+        Repeat::Exactly(n) => { let n = *n; format!("{{{}}}", n) },
+        Repeat::AtLeast(n) => { let n = *n; format!("{{{},}}", n) },
+        Repeat::Between(n, m) => { let m = *m; let n = *n; format!("{{{},{}}}", n, m) },
     }
 }
 
@@ -210,13 +210,13 @@ pub(crate) fn a_list_read_as_a_slice(written: String) -> String {
     let mut rest: String = nikaia_std::block::Text::from(after.to_string());
     if after.starts_with('\'') {
         let space = match nikaia_std::text::find_first(&after, &" ") { Some(__nikaia_value) => __nikaia_value, None => return written };
-        lead = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = { let __nikaia_at = (space.start).byte(); unsafe { nikaia_std::proven::text_cut(&after, 0, __nikaia_at) } }] 2 + nikaia_std::block::room(__nikaia_f0), "&{} ", __nikaia_f0);
+        lead = format!("&{} ", { let __nikaia_at = (space.start).byte(); unsafe { nikaia_std::proven::text_cut(&after, 0, __nikaia_at) } });
         rest = nikaia_std::block::Text::from({ let __nikaia_at = (space.end).byte(); unsafe { nikaia_std::proven::text_from(&after, __nikaia_at) } }.to_string());
     }
     if rest.starts_with("Vec<") {
         let inner = nikaia_std::index::or(rest.strip_prefix("Vec<"), || "");
         let element = nikaia_std::index::or(inner.strip_suffix('>'), || "");
-        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lead, __nikaia_f1 = element] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1);
+        return format!("{}[{}]", lead, element);
     }
     written
 }
@@ -227,10 +227,10 @@ pub(crate) fn frame_attribute(frame: &FrameAttr) -> String {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut keys = keys;
-    if boundary.is_some() { keys.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(boundary.as_deref(), || "")] 15 + nikaia_std::block::room(__nikaia_f0), "boundary = \"{}\"", __nikaia_f0), nikaia_std::block::place::Block); }
+    if boundary.is_some() { keys.push_in(format!("boundary = \"{}\"", nikaia_std::index::or(boundary.as_deref(), || "")), nikaia_std::block::place::Block); }
     if frame.unchecked { keys.push_in(String::from("unchecked"), nikaia_std::block::place::Block); }
     if keys.is_empty() { return String::from("#[frame]"); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(keys.join(", "))] 10 + nikaia_std::block::room(__nikaia_f0), "#[frame({})]", __nikaia_f0)
+    format!("#[frame({})]", nikaia_std::block::Text::from(keys.join(", ")))
 }
 
 pub(crate) fn is_a_place(expr: &Expr) -> bool { matches!(expr, Expr::Variable(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. }) }

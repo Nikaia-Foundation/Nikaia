@@ -44,7 +44,7 @@ impl nikaia_std::block::DeepSize for Error {
 }
 
 impl Error {
-    pub fn message(&self) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.line, __nikaia_f1 = self.column, __nikaia_f2 = self.message, __nikaia_f3 = self.path] 47 + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}:{}: {} at {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }
+    pub fn message(&self) -> String { format!("{}:{}: {} at {}", self.line, self.column, self.message, self.path) }
 }
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -106,7 +106,7 @@ pub(crate) fn fail(r: &Reader<'_>, message: String) -> Error {
     Error { message, line, column, path: String::new() }
 }
 
-pub(crate) fn within(e: Error, step: &str) -> Error { Error { message: e.message, line: e.line, column: e.column, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = step, __nikaia_f1 = e.path] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) } }
+pub(crate) fn within(e: Error, step: &str) -> Error { Error { message: e.message, line: e.line, column: e.column, path: format!("{}{}", step, e.path) } }
 
 pub(crate) fn at_end(r: &Reader<'_>) -> bool { r.pos >= r.c.text().as_bytes().len() as i64 }
 
@@ -125,9 +125,9 @@ pub(crate) fn blanks(r: &mut Reader<'_>) {
 pub(crate) fn expect_word(r: &mut Reader<'_>, word: &str) -> Result<(), nikaia_std::error::Thrown<Error>> {
     for w in word.as_bytes().iter() {
         let w = *w;
-        if at_end(&r) { return Err(nikaia_std::error::throwing(fail(&r, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 11 + nikaia_std::block::room(__nikaia_f0), "expected `{}`", __nikaia_f0)), &"expect_word")); }
+        if at_end(&r) { return Err(nikaia_std::error::throwing(fail(&r, format!("expected `{}`", word)), &"expect_word")); }
         let c = peek(&r);
-        if c != w { return Err(nikaia_std::error::throwing(fail(&r, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 11 + nikaia_std::block::room(__nikaia_f0), "expected `{}`", __nikaia_f0)), &"expect_word")); }
+        if c != w { return Err(nikaia_std::error::throwing(fail(&r, format!("expected `{}`", word)), &"expect_word")); }
         r.pos += 1;
     }
     Ok(())
@@ -278,7 +278,7 @@ pub(crate) fn value(r: &mut Reader<'_>, depth: i64) -> Result<Value, nikaia_std:
                 Ok(value) => value,
                 Err(error) => {
                     let (error, __nikaia_site) = error.split();
-                    return Err(nikaia_std::error::throwing(within(error, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 22, "[{}]", __nikaia_f0)), &"value"))
+                    return Err(nikaia_std::error::throwing(within(error, &format!("[{}]", at)), &"value"))
                 },
             };
             items.push(item);
@@ -307,13 +307,13 @@ pub(crate) fn value(r: &mut Reader<'_>, depth: i64) -> Result<Value, nikaia_std:
             r.pos += 1;
             let key = string(r)?;
             blanks(r);
-            if peek(&r) != b':' { return Err(nikaia_std::error::throwing(within(fail(&r, String::from("expected `:`")), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)), &"value")); }
+            if peek(&r) != b':' { return Err(nikaia_std::error::throwing(within(fail(&r, String::from("expected `:`")), &format!(".{}", key)), &"value")); }
             r.pos += 1;
             let v = match value(r, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }) {
                 Ok(value) => value,
                 Err(error) => {
                     let (error, __nikaia_site) = error.split();
-                    return Err(nikaia_std::error::throwing(within(error, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)), &"value"))
+                    return Err(nikaia_std::error::throwing(within(error, &format!(".{}", key)), &"value"))
                 },
             };
             members.push(Member { key, value: v });
@@ -362,7 +362,7 @@ pub(crate) fn kind_of(v: &Value) -> &'static str {
 pub(crate) fn number_text(v: &Value, asked: &str) -> Result<String, nikaia_std::error::Thrown<ConvertError>> {
     Ok(match v {
         Value::Number(t) => nikaia_std::block::Text::from(t.to_string()),
-        _ => return Err(nikaia_std::error::throwing(ConvertError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = asked, __nikaia_f1 = kind_of(&v)] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "expected a number to read as {}, found {}", __nikaia_f0, __nikaia_f1) }, &"number_text")),
+        _ => return Err(nikaia_std::error::throwing(ConvertError { message: format!("expected a number to read as {}, found {}", asked, kind_of(&v)) }, &"number_text")),
     })
 }
 
@@ -390,11 +390,11 @@ pub fn as_i64(v: &Value) -> Result<i64, nikaia_std::error::Thrown<ConvertError>>
     if whole.is_some() {
         let n = text::parse_i64(nikaia_std::index::or(whole.as_deref(), || ""));
         if n.is_some() { return Ok(nikaia_std::index::or(n, || 0)); }
-        return Err(nikaia_std::error::throwing(ConvertError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 25 + nikaia_std::block::room(__nikaia_f0), "`{}` does not fit in an i64", __nikaia_f0) }, &"as_i64"));
+        return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` does not fit in an i64", t) }, &"as_i64"));
     }
     let x = nikaia_std::index::or(text::parse_f64(&t), || 0.0);
     if x == x.trunc() && x.abs() < 9007199254740992.0 { return Ok(nikaia_std::num::to_i64(x)); }
-    return Err(nikaia_std::error::throwing(ConvertError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 44 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a whole number that fits in an i64", __nikaia_f0) }, &"as_i64"))
+    return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` is not a whole number that fits in an i64", t) }, &"as_i64"))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -407,11 +407,11 @@ pub fn as_u64(v: &Value) -> Result<u64, nikaia_std::error::Thrown<ConvertError>>
     if whole.is_some() {
         let n = text::parse_u64(nikaia_std::index::or(whole.as_deref(), || ""));
         if n.is_some() { return Ok(nikaia_std::index::or(n, || 0u64)); }
-        return Err(nikaia_std::error::throwing(ConvertError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 24 + nikaia_std::block::room(__nikaia_f0), "`{}` does not fit in a u64", __nikaia_f0) }, &"as_u64"));
+        return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` does not fit in a u64", t) }, &"as_u64"));
     }
     let x = nikaia_std::index::or(text::parse_f64(&t), || 0.0);
     if x == x.trunc() && x >= 0.0 && x < 9007199254740992.0 { return Ok(nikaia_std::num::to_u64(x)); }
-    return Err(nikaia_std::error::throwing(ConvertError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 43 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a whole number that fits in a u64", __nikaia_f0) }, &"as_u64"))
+    return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` is not a whole number that fits in a u64", t) }, &"as_u64"))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -419,7 +419,7 @@ pub fn as_u64(v: &Value) -> Result<u64, nikaia_std::error::Thrown<ConvertError>>
 pub fn as_f64(v: &Value) -> Result<f64, nikaia_std::error::Thrown<ConvertError>> {
     let t = number_text(&v, "an f64")?;
     let x = nikaia_std::index::or(text::parse_f64(&t), || 0.0);
-    if x - x != 0.0 { return Err(nikaia_std::error::throwing(ConvertError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t] 25 + nikaia_std::block::room(__nikaia_f0), "`{}` does not fit in an f64", __nikaia_f0) }, &"as_f64")); }
+    if x - x != 0.0 { return Err(nikaia_std::error::throwing(ConvertError { message: format!("`{}` does not fit in an f64", t) }, &"as_f64")); }
     Ok(x)
 }
 

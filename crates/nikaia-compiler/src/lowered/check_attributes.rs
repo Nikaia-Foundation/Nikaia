@@ -33,8 +33,8 @@ pub(crate) fn check_attributes_places() -> Vec<&'static str> { vec!["field", "st
 pub(crate) fn check_attributes_places_text() -> String {
     let mut text: String = String::from("");
     for place in check_attributes_places() {
-        if text != "" { text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 2 + nikaia_std::block::room(__nikaia_f0), "{}, ", __nikaia_f0); }
-        text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = place] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}`{}`", __nikaia_f0, __nikaia_f1);
+        if text != "" { text = format!("{}, ", text); }
+        text = format!("{}`{}`", text, place);
     }
     text
 }
@@ -69,10 +69,10 @@ pub(crate) fn check_attributes_mark_text(unit: &ParsedView<'_, '_, '_, '_, '_, '
     let read = check_attributes_mark_of(unit, mark);
     let mut places: String = String::from("");
     for place in read.places.iter() {
-        if places != "" { places = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = places] 2 + nikaia_std::block::room(__nikaia_f0), "{}, ", __nikaia_f0); }
-        places = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = places, __nikaia_f1 = place] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+        if places != "" { places = format!("{}, ", places); }
+        places = format!("{}{}", places, place);
     }
-    if read.repeatable { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = places] 12 + nikaia_std::block::room(__nikaia_f0), "{}; repeatable", __nikaia_f0); }
+    if read.repeatable { return format!("{}; repeatable", places); }
     places
 }
 
@@ -256,8 +256,8 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
         }
         if written == check_attributes_twin_name() {
             if place != "fn" {
-                let here = if place == "" { String::from("this declaration") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0) };
-                check_attributes_twin_refused(state, attribute, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = here] 64 + nikaia_std::block::room(__nikaia_f0), "`@twin_of` stands before a method of a `std` type, and this is {}.", __nikaia_f0));
+                let here = if place == "" { String::from("this declaration") } else { format!("a `{}`", place) };
+                check_attributes_twin_refused(state, attribute, format!("`@twin_of` stands before a method of a `std` type, and this is {}.", here));
             }
             continue;
         }
@@ -292,7 +292,7 @@ pub(crate) fn check_attributes_twin_refused(state: &mut CheckState, attribute: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn check_attributes_twins_out_of_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, attributes: &[Attribute], here: &str) { for attribute in attributes.iter() { if world.here.text(attribute.name) == check_attributes_twin_name() { check_attributes_twin_refused(state, attribute, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = here] 64 + nikaia_std::block::room(__nikaia_f0), "`@twin_of` stands before a method of a `std` type, and this is {}.", __nikaia_f0)); } } }
+pub(crate) fn check_attributes_twins_out_of_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, attributes: &[Attribute], here: &str) { for attribute in attributes.iter() { if world.here.text(attribute.name) == check_attributes_twin_name() { check_attributes_twin_refused(state, attribute, format!("`@twin_of` stands before a method of a `std` type, and this is {}.", here)); } } }
 
 pub(crate) fn check_attributes_methods_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, type_name: &str) -> Vec<(String, bool, i64)> {
     let mut found: Vec<(String, bool, i64)> = vec![];
@@ -327,7 +327,7 @@ pub(crate) fn check_attributes_twins(state: &mut CheckState, world: &CheckWorld<
     for attribute in method.attributes.iter() {
         if world.here.text(attribute.name) != check_attributes_twin_name() { continue; }
         count += 1;
-        state.findings.push(check_refusal("NK1235", &attribute.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_attributes_twin_outside_std()] 35 + nikaia_std::block::room(__nikaia_f0), "{}: only `std`'s source may write it.", __nikaia_f0), vec![String::from("It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43).")], Some(String::from("Remove it."))));
+        state.findings.push(check_refusal("NK1235", &attribute.span, format!("{}: only `std`'s source may write it.", check_attributes_twin_outside_std()), vec![String::from("It marks a method of a `std` type as the consuming twin of another, which the emitter writes where the receiver is not read again (ADR-text-representation-v2 D43).")], Some(String::from("Remove it."))));
         if count == 2 {
             check_attributes_twin_refused(state, attribute, String::from("`@twin_of` stands twice before one method, which is the twin of one method at most."));
             continue;
@@ -355,7 +355,7 @@ pub(crate) fn check_attributes_twins(state: &mut CheckState, world: &CheckWorld<
                 fits = count_of == params;
             }
         }
-        if !twinned { check_attributes_twin_refused(state, attribute, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_name, __nikaia_f1 = named] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no method `{}` for this to be the twin of.", __nikaia_f0, __nikaia_f1)); } else if !keeps || !fits { check_attributes_twin_refused(state, attribute, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = named] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A twin of `{}` takes `keep self` and otherwise `{}`'s parameters.", __nikaia_f0, __nikaia_f1)); }
+        if !twinned { check_attributes_twin_refused(state, attribute, format!("`{}` has no method `{}` for this to be the twin of.", type_name, named)); } else if !keeps || !fits { check_attributes_twin_refused(state, attribute, format!("A twin of `{}` takes `keep self` and otherwise `{}`'s parameters.", named, named)); }
     }
 }
 
@@ -363,8 +363,8 @@ pub(crate) fn check_attributes_twins(state: &mut CheckState, world: &CheckWorld<
 // this was written - see `contracts::sync`.
 pub(crate) fn check_attributes_the_text(state: &mut CheckState, attribute: &Attribute, place: &str, count: i64) {
     if place != "grammar" {
-        let what = if place == "" { String::from("this is no grammar") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 12 + nikaia_std::block::room(__nikaia_f0), "this is a `{}`", __nikaia_f0) };
-        state.findings.push(check_refusal("NK1235", &attribute.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 38 + nikaia_std::block::room(__nikaia_f0), "`@text` stands before a grammar, and {}.", __nikaia_f0), vec![String::from("It says that the grammar's format is text throughout, so its `Bytes` input is checked as UTF-8 once and cut as text (ADR-grammar-input-v1 D14).")], Some(String::from("Move it before a `grammar`, or remove it."))));
+        let what = if place == "" { String::from("this is no grammar") } else { format!("this is a `{}`", place) };
+        state.findings.push(check_refusal("NK1235", &attribute.span, format!("`@text` stands before a grammar, and {}.", what), vec![String::from("It says that the grammar's format is text throughout, so its `Bytes` input is checked as UTF-8 once and cut as text (ADR-grammar-input-v1 D14).")], Some(String::from("Move it before a `grammar`, or remove it."))));
         return;
     }
     if count == 2 {
@@ -378,7 +378,7 @@ pub(crate) fn check_attributes_the_text(state: &mut CheckState, attribute: &Attr
 // this was written - see `contracts::sync`.
 pub(crate) fn check_attributes_the_cold(state: &mut CheckState, attribute: &Attribute, place: &str, count: i64) {
     if place != "fn" {
-        let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 63 + nikaia_std::block::room(__nikaia_f0), "`@cold` stands before a function or a method, and this is a `{}`.", __nikaia_f0);
+        let mut message: String = format!("`@cold` stands before a function or a method, and this is a `{}`.", place);
         let mut note: String = String::from("It says that the function is rarely called, so a branch that leads to a call of it is laid out as the unlikely one (ADR-370 D3).");
         let mut help: String = String::from("Move it before a `fn`, or remove it.");
         if place == check_attributes_trait_fn() {
@@ -431,7 +431,7 @@ pub(crate) fn check_attributes_inline_refusal(world: &CheckWorld<'_, '_, '_, '_,
                 let word = *word;
                 let spelled = world.here.text(word);
                 if spelled == "always" || spelled == "never" { return None; }
-                return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spelled] 55 + nikaia_std::block::room(__nikaia_f0), "`@inline` takes `always` or `never`, and `{}` is neither.", __nikaia_f0));
+                return Some(format!("`@inline` takes `always` or `never`, and `{}` is neither.", spelled));
             },
             _ => { return Some(String::from("`@inline` takes `always` or `never`, and this is neither.")); },
         }
@@ -443,7 +443,7 @@ pub(crate) fn check_attributes_inline_refusal(world: &CheckWorld<'_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_attributes_the_inline(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, attribute: &Attribute, place: &str, count: i64) {
     if place != "fn" {
-        let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 65 + nikaia_std::block::room(__nikaia_f0), "`@inline` stands before a function or a method, and this is a `{}`.", __nikaia_f0);
+        let mut message: String = format!("`@inline` stands before a function or a method, and this is a `{}`.", place);
         let mut note: String = String::from("It asks that a function's body be copied to where it is called.");
         let mut help: String = String::from("Move it before a `fn`, or remove it.");
         if place == check_attributes_trait_fn() {
@@ -472,20 +472,20 @@ pub(crate) fn check_attributes_the_mark(state: &mut CheckState, world: &CheckWor
         check_attributes_out_of_place(state, &mark_name, place, None, &attribute.span);
         return;
     }
-    if attribute.args.is_empty() { state.findings.push(check_refusal("NK1101", &attribute.span, String::from("`@meta::Attribute` names where the attribute may stand, and this names no place."), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_attributes_places_text()] 16 + nikaia_std::block::room(__nikaia_f0), "The places are {}.", __nikaia_f0)], Some(String::from("Write `@meta::Attribute(field)`.")))); }
+    if attribute.args.is_empty() { state.findings.push(check_refusal("NK1101", &attribute.span, String::from("`@meta::Attribute` names where the attribute may stand, and this names no place."), vec![format!("The places are {}.", check_attributes_places_text())], Some(String::from("Write `@meta::Attribute(field)`.")))); }
     let known = check_attributes_places();
     for arg in attribute.args.iter() {
         let word = check_attributes_place_word(&world.here, arg);
         if !nikaia_std::list::contains(&known, &word) {
-            let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 51 + nikaia_std::block::room(__nikaia_f0), "`@meta::Attribute` takes places, and `{}` is not one.", __nikaia_f0);
+            let mut message: String = format!("`@meta::Attribute` takes places, and `{}` is not one.", word);
             if word == "" { message = String::from("`@meta::Attribute` takes places, and this is not one."); }
-            state.findings.push(check_refusal("NK1102", &attribute.span, message, vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_attributes_places_text()] 16 + nikaia_std::block::room(__nikaia_f0), "The places are {}.", __nikaia_f0)], Some(String::from("Name a place by its word alone: `field`."))));
+            state.findings.push(check_refusal("NK1102", &attribute.span, message, vec![format!("The places are {}.", check_attributes_places_text())], Some(String::from("Name a place by its word alone: `field`."))));
         }
     } ::core::mem::drop(known);
     for option in attribute.config.iter() {
         let option_name = world.here.text(option.name);
         if option_name != "repeatable" {
-            state.findings.push(check_refusal("NK1109", &attribute.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option_name] 43 + nikaia_std::block::room(__nikaia_f0), "`@meta::Attribute` has no option called `{}`.", __nikaia_f0), vec![String::from("Its one option is `repeatable: bool`.")], Some(String::from("Write `repeatable: true`, or leave it out."))));
+            state.findings.push(check_refusal("NK1109", &attribute.span, format!("`@meta::Attribute` has no option called `{}`.", option_name), vec![String::from("Its one option is `repeatable: bool`.")], Some(String::from("Write `repeatable: true`, or leave it out."))));
             continue;
         }
         let is_bool = matches!(option.value, Expr::LitBool(_, _));
@@ -502,14 +502,14 @@ pub(crate) fn check_attributes_arguments<H: CheckHost>(state: &mut CheckState, w
     if (attribute.args.len() as i64) != required.len() as i64 {
         let mut wanted: String = String::from("");
         for field in required.iter() {
-            if wanted != "" { wanted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 2 + nikaia_std::block::room(__nikaia_f0), "{}, ", __nikaia_f0); }
-            wanted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted, __nikaia_f1 = field.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}`{}`", __nikaia_f0, __nikaia_f1);
+            if wanted != "" { wanted = format!("{}, ", wanted); }
+            wanted = format!("{}`{}`", wanted, field.name);
         }
         let mut plural: &'static str = "s";
         if required.len() == 1 { plural = ""; }
-        let mut note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "They are the fields without a default, in the order `{}` declares them: {}.", __nikaia_f0, __nikaia_f1);
-        if required.is_empty() { note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 64 + nikaia_std::block::room(__nikaia_f0), "Every field of `{}` has a default, so each is named after the `;`.", __nikaia_f0); }
-        state.findings.push(check_refusal("NK1101", &attribute.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = required.len() as i64, __nikaia_f2 = plural, __nikaia_f3 = attribute.args.len() as i64] 92 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "`@{}` takes {} argument{} before the `;`, and this gives {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![note], Some(String::from("Give one value for each, by position."))));
+        let mut note: String = format!("They are the fields without a default, in the order `{}` declares them: {}.", name, wanted);
+        if required.is_empty() { note = format!("Every field of `{}` has a default, so each is named after the `;`.", name); }
+        state.findings.push(check_refusal("NK1101", &attribute.span, format!("`@{}` takes {} argument{} before the `;`, and this gives {}.", name, required.len() as i64, plural, attribute.args.len() as i64), vec![note], Some(String::from("Give one value for each, by position."))));
     }
     let mut at: i64 = 0;
     while at < required.len() as i64 && at < attribute.args.len() as i64 {
@@ -533,18 +533,18 @@ pub(crate) fn check_attributes_arguments<H: CheckHost>(state: &mut CheckState, w
         }
         let mut known: String = String::from("");
         for field in options.iter() {
-            if known != "" { known = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = known] 2 + nikaia_std::block::room(__nikaia_f0), "{}, ", __nikaia_f0); }
-            known = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = known, __nikaia_f1 = field.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}`{}`", __nikaia_f0, __nikaia_f1);
+            if known != "" { known = format!("{}, ", known); }
+            known = format!("{}`{}`", known, field.name);
         }
         let mut positional = false;
         for field in required.iter() { if field.name == option_name { positional = true; } }
-        let mut note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = known] 17 + nikaia_std::block::room(__nikaia_f0), "Its options are {}.", __nikaia_f0);
+        let mut note: String = format!("Its options are {}.", known);
         let mut help: String = String::from("Name one of its options, or leave it out.");
         if positional {
-            note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option_name] 62 + nikaia_std::block::room(__nikaia_f0), "`{}` has no default, so it is given by position, before the `;`.", __nikaia_f0);
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = option_name] 31 + nikaia_std::block::room(__nikaia_f0), "Move `{}`'s value before the `;`.", __nikaia_f0);
-        } else if options.is_empty() { note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 53 + nikaia_std::block::room(__nikaia_f0), "No field of `{}` has a default, so it takes no options.", __nikaia_f0); }
-        state.findings.push(check_refusal("NK1109", &attribute.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = option_name] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`@{}` has no option called `{}`.", __nikaia_f0, __nikaia_f1), vec![note], Some(help)));
+            note = format!("`{}` has no default, so it is given by position, before the `;`.", option_name);
+            help = format!("Move `{}`'s value before the `;`.", option_name);
+        } else if options.is_empty() { note = format!("No field of `{}` has a default, so it takes no options.", name); }
+        state.findings.push(check_refusal("NK1109", &attribute.span, format!("`@{}` has no option called `{}`.", name, option_name), vec![note], Some(help)));
     }
 }
 
@@ -584,7 +584,7 @@ pub(crate) fn check_attributes_argument<H: CheckHost>(state: &mut CheckState, wo
     if check_attributes_is_null(arg) && nullable { return; }
     if check_attributes_is_text(arg) && check_attributes_names_string(&want) { return; }
     if !a_literal(arg) {
-        let label = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+        let label = format!("{}.{}", owner, field.name);
         check_defaults_computed_value(state, world, host, &label, &want, arg, span, &CheckComputing::Attribute);
         return;
     }
@@ -594,10 +594,10 @@ pub(crate) fn check_attributes_argument<H: CheckHost>(state: &mut CheckState, wo
     if kind.is_some() {
         let said = match kind { Some(__nikaia_value) => __nikaia_value, None => return };
         let wanted = want.shown();
-        state.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field_name, __nikaia_f2 = wanted, __nikaia_f3 = said] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`@{}`'s `{}` is `{}`, and this gives {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field_name, __nikaia_f1 = wanted] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Give `{}` a `{}`.", __nikaia_f0, __nikaia_f1))));
+        state.findings.push(check_refusal("NK1102", span, format!("`@{}`'s `{}` is `{}`, and this gives {}.", owner, field_name, wanted, said), vec![], Some(format!("Give `{}` a `{}`.", field_name, wanted))));
         return;
     }
-    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field_name, __nikaia_f2 = wanted_text, __nikaia_f3 = found_text] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`@{}`'s `{}` is `{}`, and this gives `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) });
+    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("`@{}`'s `{}` is `{}`, and this gives `{}`.", owner, field_name, wanted_text, found_text) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -615,8 +615,8 @@ pub(crate) fn check_attributes_an_attribute_read(state: &mut CheckState, world: 
             Expr::Path(segments, _) => {
                 for segment in segments.iter() {
                     let segment = *segment;
-                    if written != "" { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0); }
-                    written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = world.here.text(segment)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+                    if written != "" { written = format!("{}::", written); }
+                    written = format!("{}{}", written, world.here.text(segment));
                 }
                 one = true;
             },
@@ -662,43 +662,43 @@ pub(crate) fn check_attributes_variants_of_type(state: &CheckState, world: &Chec
     }
     let own = world.own.types.get(nikaia_std::index::as_text(&name));
     if own.is_some() { return check_attributes_names_of(match own { Some(__nikaia_value) => __nikaia_value, None => return None }); }
-    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+    let suffix = format!("::{}", name);
     for (key, contract) in world.library.types.iter() { if key == name || key.ends_with(&*suffix) { return check_attributes_names_of(contract); } }
     None
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_attributes_nothing_declares(state: &mut CheckState, name: &str, span: &Span) { state.findings.push(check_refusal("NK1135", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 28 + nikaia_std::block::room(__nikaia_f0), "There's no struct called `{}`.", __nikaia_f0), vec![String::from("An attribute is a value of a struct that `@meta::Attribute` marks, declared here or in a package you use.")], Some(String::from("Declare the struct, or fix the name.")))); }
+pub(crate) fn check_attributes_nothing_declares(state: &mut CheckState, name: &str, span: &Span) { state.findings.push(check_refusal("NK1135", span, format!("There's no struct called `{}`.", name), vec![String::from("An attribute is a value of a struct that `@meta::Attribute` marks, declared here or in a package you use.")], Some(String::from("Declare the struct, or fix the name.")))); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_attributes_out_of_place(state: &mut CheckState, name: &str, place: &str, mark: Option<&CheckAttributesMark>, span: &Span) {
-    let mut here: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0);
+    let mut here: String = format!("a `{}`", place);
     if place == "" { here = String::from("this declaration"); }
     let mark_name = check_attributes_mark_name();
     if name == mark_name {
-        state.findings.push(check_refusal("NK1235", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = mark_name, __nikaia_f1 = here] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`@{}` marks a struct, and this is {}.", __nikaia_f0, __nikaia_f1), vec![String::from("It makes the struct after it an attribute.")], Some(String::from("Move it before a `struct`."))));
+        state.findings.push(check_refusal("NK1235", span, format!("`@{}` marks a struct, and this is {}.", mark_name, here), vec![String::from("It makes the struct after it an attribute.")], Some(String::from("Move it before a `struct`."))));
         return;
     }
     if mark.is_none() {
-        state.findings.push(check_refusal("NK1235", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = mark_name] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not an attribute: `@{}` does not mark it.", __nikaia_f0, __nikaia_f1), vec![String::from("An attribute is a struct marked with `@meta::Attribute(…)`, naming where it may stand.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_attributes_place_or_field(place), __nikaia_f1 = name] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `@meta::Attribute({})` before `struct {}`.", __nikaia_f0, __nikaia_f1))));
+        state.findings.push(check_refusal("NK1235", span, format!("`{}` is not an attribute: `@{}` does not mark it.", name, mark_name), vec![String::from("An attribute is a struct marked with `@meta::Attribute(…)`, naming where it may stand.")], Some(format!("Write `@meta::Attribute({})` before `struct {}`.", check_attributes_place_or_field(place), name))));
         return;
     }
     let known = match mark { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut named: String = String::from("");
     for p in known.places.iter() {
-        if named != "" { named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "{}, ", __nikaia_f0); }
-        named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = p] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}`{}`", __nikaia_f0, __nikaia_f1);
+        if named != "" { named = format!("{}, ", named); }
+        named = format!("{}`{}`", named, p);
     }
-    let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place] 57 + nikaia_std::block::room(__nikaia_f0), "Add `{}` to its `@meta::Attribute(…)`, or remove it here.", __nikaia_f0);
+    let mut help: String = format!("Add `{}` to its `@meta::Attribute(…)`, or remove it here.", place);
     if place == "" { help = String::from("Remove it."); }
-    state.findings.push(check_refusal("NK1235", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = here] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`@{}` may not stand before {}.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 16 + nikaia_std::block::room(__nikaia_f0), "Its mark names {}.", __nikaia_f0)], Some(help)));
+    state.findings.push(check_refusal("NK1235", span, format!("`@{}` may not stand before {}.", name, here), vec![format!("Its mark names {}.", named)], Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_attributes_written_twice(state: &mut CheckState, name: &str, span: &Span) { state.findings.push(check_refusal("NK1236", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 40 + nikaia_std::block::room(__nikaia_f0), "`@{}` stands twice before one declaration.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 84 + nikaia_std::block::room(__nikaia_f0), "An attribute stands once unless its mark says `repeatable: true`, and `{}`'s does not.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 80 + nikaia_std::block::room(__nikaia_f0), "Remove one, or write `@meta::Attribute(…; repeatable: true)` before `struct {}`.", __nikaia_f0)))); }
+pub(crate) fn check_attributes_written_twice(state: &mut CheckState, name: &str, span: &Span) { state.findings.push(check_refusal("NK1236", span, format!("`@{}` stands twice before one declaration.", name), vec![format!("An attribute stands once unless its mark says `repeatable: true`, and `{}`'s does not.", name)], Some(format!("Remove one, or write `@meta::Attribute(…; repeatable: true)` before `struct {}`.", name)))); }
 
 pub(crate) fn check_attributes_whole(name: &str) -> bool { name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "i128" || name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "u128" }
 

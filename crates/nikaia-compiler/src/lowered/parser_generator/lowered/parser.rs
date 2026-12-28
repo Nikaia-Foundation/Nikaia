@@ -108,12 +108,12 @@ impl Stream {
         None
     }
     pub fn punct(&mut self, p: &str) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
-        if !self.peek_punct(p) { return Err(nikaia_std::error::throwing(self.error(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p] 11 + nikaia_std::block::room(__nikaia_f0), "expected `{}`", __nikaia_f0)), &"punct")); }
+        if !self.peek_punct(p) { return Err(nikaia_std::error::throwing(self.error(format!("expected `{}`", p)), &"punct")); }
         self.pos += p.as_bytes().len() as i64;
         Ok(())
     }
     pub fn word(&mut self, w: &str) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
-        if !self.peek_word(0, w) { return Err(nikaia_std::error::throwing(self.error(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w] 11 + nikaia_std::block::room(__nikaia_f0), "expected `{}`", __nikaia_f0)), &"word")); }
+        if !self.peek_word(0, w) { return Err(nikaia_std::error::throwing(self.error(format!("expected `{}`", w)), &"word")); }
         self.pos += 1;
         Ok(())
     }
@@ -135,7 +135,7 @@ impl Stream {
     }
     pub fn ident_error(&self) -> GrammarError {
         match nikaia_std::index::or(self.nth(0), || Tok::Punct(String::from(""), false)) {
-            Tok::Ident(ref k) => self.error(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 37 + nikaia_std::block::room(__nikaia_f0), "expected identifier, found keyword `{}`", __nikaia_f0)),
+            Tok::Ident(ref k) => self.error(format!("expected identifier, found keyword `{}`", k)),
             _ => self.error(String::from("expected identifier")),
         }
     }
@@ -150,7 +150,7 @@ impl Stream {
         })
     }
     pub fn error(&self, message: String) -> GrammarError {
-        if self.is_empty() { return fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = message] 25 + nikaia_std::block::room(__nikaia_f0), "unexpected end of input, {}", __nikaia_f0)); }
+        if self.is_empty() { return fail(format!("unexpected end of input, {}", message)); }
         fail(message)
     }
     pub fn lit(&mut self) -> Result<Tok, nikaia_std::error::Thrown<GrammarError>> {
@@ -522,7 +522,7 @@ pub fn parse_grammar(ts: Vec<Tok>) -> Result<GrammarDefinition, std::boxed::Box<
     resolve_value_arguments(&mut rules, &extern_rules)?;
     match inherits {
         Some(ref parent) => {
-            let mut with_parent: Vec<Vec<Tok>> = vec![tokens(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parent] 15 + nikaia_std::block::room(__nikaia_f0), "use super::{}::*;", __nikaia_f0))];
+            let mut with_parent: Vec<Vec<Tok>> = vec![tokens(&format!("use super::{}::*;", parent))];
             with_parent.reserve(uses.iter().size_hint().0); for u in uses.iter() { with_parent.push(u.copy_owned()); }
             uses = with_parent;
         },
@@ -815,7 +815,7 @@ pub(crate) fn parse_repeat_bounds(s: &mut Stream, pat: ModelPattern) -> Result<M
         if !content.is_empty() {
             let m = int_value(&lit_int(&mut content)?);
             if m == 0 { return Err(nikaia_std::error::throwing(fail(String::from("an upper bound of 0 matches nothing - remove the pattern instead")), &"parse_repeat_bounds")); }
-            if m < min { return Err(nikaia_std::error::throwing(fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = m, __nikaia_f1 = min] 78, "upper bound {} is below the lower bound {}", __nikaia_f0, __nikaia_f1)), &"parse_repeat_bounds")); }
+            if m < min { return Err(nikaia_std::error::throwing(fail(format!("upper bound {} is below the lower bound {}", m, min)), &"parse_repeat_bounds")); }
             max = Some(m);
         }
     } else {
@@ -1019,11 +1019,11 @@ pub(crate) fn parse_fold(s: &mut Stream, binding: Option<String>, cx: &mut Scope
                 if n == 0 { return Err(nikaia_std::error::throwing(fail(String::from("`max = 0` matches nothing; a fold takes at least one item")), &"parse_fold")); }
                 max = Some(n);
             } else { dyn_max = Some(e); }
-        } else if name == "sep" || name == "min" || name == "max" { return Err(nikaia_std::error::throwing(fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 17 + nikaia_std::block::room(__nikaia_f0), "`{}` is given twice", __nikaia_f0)), &"parse_fold")); } else { return Err(nikaia_std::error::throwing(fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 79 + nikaia_std::block::room(__nikaia_f0), "unknown fold argument `{}`: a fold takes `sep = pattern`, `min = n` and `max = n`", __nikaia_f0)), &"parse_fold")); }
+        } else if name == "sep" || name == "min" || name == "max" { return Err(nikaia_std::error::throwing(fail(format!("`{}` is given twice", name)), &"parse_fold")); } else { return Err(nikaia_std::error::throwing(fail(format!("unknown fold argument `{}`: a fold takes `sep = pattern`, `min = n` and `max = n`", name)), &"parse_fold")); }
     }
     let lo = nikaia_std::index::or(min, || 0);
     match max {
-        Some(m) => { if lo > m { return Err(nikaia_std::error::throwing(fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lo, __nikaia_f1 = m] 82, "this fold's `min = {}` is above its `max = {}`", __nikaia_f0, __nikaia_f1)), &"parse_fold")); } },
+        Some(m) => { if lo > m { return Err(nikaia_std::error::throwing(fail(format!("this fold's `min = {}` is above its `max = {}`", lo, m)), &"parse_fold")); } },
         None => { },
     }
     let mut computed: Option<FoldBounds> = None;

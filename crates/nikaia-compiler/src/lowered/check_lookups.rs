@@ -16,7 +16,7 @@ impl CheckState {
             let contract = entry_value;
             if contract.variants.is_empty() || self.enums.contains_key(nikaia_std::index::as_text(&name)) { continue; }
             for variant in contract.variants.iter() {
-                let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                let key = format!("{}::{}", name, variant.name);
                 self.variant_owner.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(name.to_string()));
                 if variant.positional && !variant.holds.is_empty() {
                     let mut parts: Vec<Ty> = vec![];
@@ -49,7 +49,7 @@ impl CheckState {
                 let mut own: String = String::from("new");
                 if name.is_some() { own = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
                 let mut key = nikaia_std::block::Text::from(own.to_string());
-                if target.is_some() { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(target, || ""), __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); }
+                if target.is_some() { key = format!("{}::{}", nikaia_std::index::or(target, || ""), own); }
                 self.declared_bounds.insert(key, bounds);
             },
             _ => { },
@@ -188,7 +188,7 @@ impl CheckState {
             let held = unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) };
             let mut inside: String = String::from("T");
             if !held.generics.is_empty() { inside = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&held.generics, (0) as usize) }.name).to_string()); }
-            self.findings.push(check_refusal("NK1123", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inside] 56 + nikaia_std::block::room(__nikaia_f0), "Write `SharedMut[{}]` instead of a `Shared` around a lock.", __nikaia_f0), vec![String::from("The common case has a short name, and it's the only way to write it: one type, one spelling.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inside] 20 + nikaia_std::block::room(__nikaia_f0), "Write `SharedMut[{}]`.", __nikaia_f0))));
+            self.findings.push(check_refusal("NK1123", span, format!("Write `SharedMut[{}]` instead of a `Shared` around a lock.", inside), vec![String::from("The common case has a short name, and it's the only way to write it: one type, one spelling.")], Some(format!("Write `SharedMut[{}]`.", inside))));
         }
         for inner in ty.generics.iter() { self.spelling(world, inner, span); }
     }
@@ -224,7 +224,7 @@ pub(crate) fn as_this_program_says(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
             prefix.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (at) as usize) }).to_string()), nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
-        let qualified = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(prefix.join("::")), __nikaia_f1 = trait_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        let qualified = format!("{}::{}", nikaia_std::block::Text::from(prefix.join("::")), trait_name);
         if world.own.traits.contains_key(nikaia_std::index::as_text(&qualified)) { return qualified; }
         take = unsafe { nikaia_std::proven::sub::<i64>(take, 1) };
     }
@@ -259,7 +259,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_type_with_a_literal(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || name == "Self" || self.enums.contains_key(nikaia_std::index::as_text(&name)) { return true; }
-        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+        let suffix = format!("::{}", name);
         for (key, contract) in world.library.types.iter() { if (key == name || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix))) && !contract.fields.is_empty() { return true; } }
         false
     }
@@ -268,7 +268,7 @@ impl CheckState {
     pub(crate) fn declares_a_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { return true; }
         if name == "Self" || self.enums.contains_key(nikaia_std::index::as_text(&name)) { return true; }
-        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+        let suffix = format!("::{}", name);
         for (key, _) in world.library.types.iter() { if key == name || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return true; } }
         false
     }

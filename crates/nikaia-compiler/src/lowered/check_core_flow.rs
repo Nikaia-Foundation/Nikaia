@@ -1484,6 +1484,21 @@ pub(crate) fn check_core_flow_bound_out_of_a_lent(state: &CheckState, world: &Ch
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_a_reference_below(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.value_leaves(world, value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| {
+        let way = check_peeled(leaf);
+        match way {
+            Expr::Coalesce { value: read, fallback, .. } => {
+                let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
+                check_core_flow_a_reference_below(state, world, read) || check_core_flow_a_reference_below(state, world, fallback)
+            },
+            _ => check_core_stmt_handed_out(state, world, way) || check_core_stmt_a_read_place(way) && !state.flow.owned_place_reads.contains(&node_key(way)),
+        }
+    }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_error_in_its_arm(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, on: &Ty, member: &Ty, pattern: &MatchPattern) -> bool {
     let whole = match pattern {
         MatchPattern::Path(_) => true,
@@ -1519,6 +1534,7 @@ pub(crate) fn check_core_flow_retype_error(state: &mut CheckState, ty: &Ty) {
 pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, on: &Ty, arm: &MatchArm, typed: &Ty, lendable: bool, through_the_reference: bool, mut_subject: Option<&str>, choice: i64, taken: i64, span: &Span) -> Option<Ty> {
     let over_error = check_core_flow_variable(world, value) == "error";
     state.an_or_pattern_that_binds_unevenly(world, &arm.pattern, over_error, span);
+    a_pattern_range_without_a_value(state, world, host, &arm.pattern, span);
     state.a_pattern_naming_a_member_a_type_does_not_have(world, &arm.pattern, span);
     state.a_pattern_inside_a_box(world, &arm.pattern, span);
     state.a_struct_pattern_against_its_fields(world, &arm.pattern, typed, span);
@@ -1556,8 +1572,10 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
         if local.ty.is_open() { state.open_number_arm(number, id_of(&arm.body) as i64, nikaia_std::block::Text::from(local.name.to_string())); }
     }
     let made = !check_core_stmt_a_read_place(value);
+    let referred = through_the_reference || lent_parts || a_list || listed || got_subject || read_by_reference || check_core_flow_a_reference_below(&state, world, value);
     for local in frame.iter() {
         state.declared_binding(local.id, span, &local.name);
+        if referred { state.flow.reference_names.insert(local.id); }
         if own { state.flow.own_names.insert(local.id); }
         if made { state.a_name_kept_to_its_end(world, id_of(&arm.body) as i64, local); }
     }
@@ -2269,9 +2287,11 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     state.flow.escaped = None;
     let task_held = state.flow.task_held;
     state.flow.task_held = false;
+    let ways_from = state.ways_out.len() as i64;
     state.may_be_passed_by();
     let answers = check_core_expr(state, world, host, guarded_expr, span);
     state.flow.passed_by.pop();
+    state.failures_reach_the_handler(ways_from);
     state.flow.task_held = task_held;
     state.flow.task_probe = probing;
     for task in past.iter() {
@@ -2349,8 +2369,11 @@ pub(crate) fn check_core_flow_try_catch<H: CheckHost>(state: &mut CheckState, wo
     let mut single: String = String::from("");
     if task.is_none() && !guarded.unanswered && guarded.thrown.len() == 1 { for name in guarded.thrown.iter() { if name != "?" && !throws_given(name) { single = nikaia_std::block::Text::from(name.to_string()); } } }
     let guarded_at = id_of(guarded_expr) as i64;
-    match check_core_turn_here(&state) {
-        Some(ref turn) => { state.facts.turn_errors.insert(format!("{} {}", guarded_at, check_turn_named(turn)), single); },
+    match check_core_turn_key(&state, guarded_at) {
+        Some(key) => {
+            let agreed = nikaia_std::index::or(state.facts.turn_errors.get(nikaia_std::index::as_text(&key)), || &single) == single;
+            state.facts.turn_errors.insert(key, if agreed { single } else { String::from("") });
+        },
         None => { if single != "" { state.facts.caught_errors.insert(guarded_at, single); } },
     }
     let per_task = check_core_flow_fallbacks_per_task(&state, world, guarded_expr, &past);

@@ -8,7 +8,7 @@ pub fn walker_facts_key(walker: Option<&str>, pass_name: &str, salt: String, kan
     let holds = match walker { Some(__nikaia_value) => __nikaia_value, None => return None };
     let text = match source { Some(__nikaia_value) => __nikaia_value, None => return None };
     if file.is_empty() || !bounds_walks_own(kani, locked, unproved) { return None; }
-    Some(facts_key(pass_name, holds, &vec![salt, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = book_open] 5, "{}", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = items] 20, "{}", __nikaia_f0), file], text))
+    Some(facts_key(pass_name, holds, &vec![salt, format!("{}", book_open), format!("{}", items), file], text))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -34,7 +34,7 @@ pub fn walker_keeps(before: u32, after: u32) -> bool { before == after }
 pub fn walker_facts_line(pass_name: &str, proved: &collections::BTreeMap<String, String>, taken: &collections::BTreeSet<String>) -> String {
     let mut held = 0;
     for file in taken.iter() { if !proved.contains_key(nikaia_std::index::as_text(&file)) { held += 1; } }
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pass_name, __nikaia_f1 = proved.len() as i64, __nikaia_f2 = held] 70 + nikaia_std::block::room(__nikaia_f0), "facts~ {}: {} files proved, {} taken", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let mut out = format!("facts~ {}: {} files proved, {} taken", pass_name, proved.len() as i64, held);
     let mut before = ":";
     for (file, woken) in proved.iter() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{} {} ({})", before, file, woken)); };
@@ -67,7 +67,7 @@ pub fn walker_ids(at: i64, jobs: i64) -> (u32, u32) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walker_asked(key: &str, strict: bool) -> Option<String> { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = strict] 6 + nikaia_std::block::room(__nikaia_f0), "{} {}", __nikaia_f0, __nikaia_f1)) }
+pub(crate) fn walker_asked(key: &str, strict: bool) -> Option<String> { Some(format!("{} {}", key, strict)) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let own = walker_kept_text(Some(String::from("own")), Some(String::from("plain")), true, false, &mut |key, strict| { walker_asked(key, strict) });

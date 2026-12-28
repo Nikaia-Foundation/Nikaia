@@ -68,18 +68,18 @@ impl CheckState {
                 if shape {
                     let mut article: &'static str = "a";
                     if trait_name == "Enum" { article = "an"; }
-                    message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = article, __nikaia_f2 = trait_name, __nikaia_f3 = actual] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` needs {} `{}` here, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
-                    note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = trait_name, __nikaia_f2 = actual, __nikaia_f3 = self.what_shape_it_is(&actual)] 105 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`[{}: {}]` asks what a type is, not what it does, so it's answered by the declaration, not an `impl`. `{}` is {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
-                    if of_the_caller { way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = actual, __nikaia_f1 = trait_name] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Add it to the bound: `[{}: … + {}]`.", __nikaia_f0, __nikaia_f1); } else if trait_name == "Fn" { way_out = String::from("Pass a lambda, or a function by its name."); } else { way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(trait_name.to_lowercase())] 61 + nikaia_std::block::room(__nikaia_f0), "Pass a value of a type declared with `{}`, or remove the bound.", __nikaia_f0); }
+                    message = format!("`{}` needs {} `{}` here, but `{}` isn't one.", key, article, trait_name, actual);
+                    note = format!("`[{}: {}]` asks what a type is, not what it does, so it's answered by the declaration, not an `impl`. `{}` is {}.", parameter, trait_name, actual, self.what_shape_it_is(&actual));
+                    if of_the_caller { way_out = format!("Add it to the bound: `[{}: … + {}]`.", actual, trait_name); } else if trait_name == "Fn" { way_out = String::from("Pass a lambda, or a function by its name."); } else { way_out = format!("Pass a value of a type declared with `{}`, or remove the bound.", nikaia_std::block::Text::from(trait_name.to_lowercase())); }
                 } else if of_the_caller {
-                    message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = actual] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` needs a `{}` here, but `{}` isn't declared to be one.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-                    note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = actual, __nikaia_f1 = trait_name] 107 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a type this function's caller picks, so it can only do what its bounds say, and `{}` isn't one of them.", __nikaia_f0, __nikaia_f1);
-                    way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = actual, __nikaia_f1 = trait_name] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Add it to the bound: `[{}: … + {}]`.", __nikaia_f0, __nikaia_f1);
+                    message = format!("`{}` needs a `{}` here, but `{}` isn't declared to be one.", key, trait_name, actual);
+                    note = format!("`{}` is a type this function's caller picks, so it can only do what its bounds say, and `{}` isn't one of them.", actual, trait_name);
+                    way_out = format!("Add it to the bound: `[{}: … + {}]`.", actual, trait_name);
                 } else {
-                    message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = actual] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` needs a `{}` here, but `{}` isn't one.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-                    note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = trait_name, __nikaia_f3 = trait_name, __nikaia_f4 = actual] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "`{}` declares `[{}: {}]`, so the type passed has to have `{}`'s methods, and `{}` doesn't implement it.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
-                    way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = actual] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `impl {} for {} {{ … }}`, or pass a type that already has one.", __nikaia_f0, __nikaia_f1);
-                    if actual.contains("::") && described_trait(world.library, trait_name) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = actual] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Record the crate's impl in its description, `[impl.\"{} for {}\"]`, or pass a type that already has one.", __nikaia_f0, __nikaia_f1); }
+                    message = format!("`{}` needs a `{}` here, but `{}` isn't one.", key, trait_name, actual);
+                    note = format!("`{}` declares `[{}: {}]`, so the type passed has to have `{}`'s methods, and `{}` doesn't implement it.", key, parameter, trait_name, trait_name, actual);
+                    way_out = format!("Write `impl {} for {} {{ … }}`, or pass a type that already has one.", trait_name, actual);
+                    if actual.contains("::") && described_trait(world.library, trait_name) && !world.own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) { way_out = format!("Record the crate's impl in its description, `[impl.\"{} for {}\"]`, or pass a type that already has one.", trait_name, actual); }
                 }
                 self.findings.push(check_refusal("NK1164", span, message, vec![note], Some(way_out)));
             }
@@ -91,7 +91,7 @@ impl CheckState {
         for (parameter, trait_name, wanted, given) in unmet.iter() {
             let held = match bound.get(nikaia_std::index::as_text(&parameter)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let actual = held.shown();
-            self.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = trait_name, __nikaia_f2 = wanted, __nikaia_f3 = actual, __nikaia_f4 = trait_name, __nikaia_f5 = given] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "`{}` needs a `{}[{}]` here, but `{}` is a `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = parameter, __nikaia_f2 = trait_name, __nikaia_f3 = wanted, __nikaia_f4 = trait_name, __nikaia_f5 = actual, __nikaia_f6 = given, __nikaia_f7 = wanted] 104 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7), "`{}` declares `[{}: {}[{}]]`, and a type implements a trait once: the `impl` of `{}` for `{}` writes `[{}]`, not `[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = wanted, __nikaia_f2 = trait_name, __nikaia_f3 = given] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Pass a type whose `impl` writes `{}[{}]`, or bound by `{}[{}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))));
+            self.findings.push(check_refusal("NK1164", span, format!("`{}` needs a `{}[{}]` here, but `{}` is a `{}[{}]`.", key, trait_name, wanted, actual, trait_name, given), vec![format!("`{}` declares `[{}: {}[{}]]`, and a type implements a trait once: the `impl` of `{}` for `{}` writes `[{}]`, not `[{}]`.", key, parameter, trait_name, wanted, trait_name, actual, given, wanted)], Some(format!("Pass a type whose `impl` writes `{}[{}]`, or bound by `{}[{}]`.", trait_name, wanted, trait_name, given))));
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -121,39 +121,39 @@ impl CheckState {
         let declared = (receiver, if receiver { id } else { without_mut.at.start as i64 });
         if self.said_mut.contains(&declared) { return; }
         let mut code: String = String::from("NK1139");
-        let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 54 + nikaia_std::block::room(__nikaia_f0), "You're changing `{}`, but it wasn't declared as mutable.", __nikaia_f0);
+        let mut message: String = format!("You're changing `{}`, but it wasn't declared as mutable.", name);
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
-        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 42 + nikaia_std::block::room(__nikaia_f0), "Add `mut` where it's declared: `let mut {}`.", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+        let mut help: String = format!("Add `mut` where it's declared: `let mut {}`.", name); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         let mut declared_text: String = String::from("declared here without `mut`"); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         if without_mut.kind == CheckKind::Loop {
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 77 + nikaia_std::block::room(__nikaia_f0), "You're changing `{}`, which a `for` binds, but the `for` wasn't declared `mut`.", __nikaia_f0);
+            message = format!("You're changing `{}`, which a `for` binds, but the `for` wasn't declared `mut`.", name);
             notes.push(String::from("A `for` binding is the element of this turn, and it changes only if the head says `mut`."));
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 80 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "For a change meant for this turn only, change a copy: `let mut {}_own = {}.clone()`.", __nikaia_f0, __nikaia_f1);
+            help = format!("For a change meant for this turn only, change a copy: `let mut {}_own = {}.clone()`.", name, name);
             if without_mut.over != "" {
                 let list = &without_mut.over;
-                notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = list, __nikaia_f2 = name, __nikaia_f3 = list, __nikaia_f4 = list] 80 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "`for mut {} in {}` makes `{}` the element of `{}` itself, and a change to it reaches `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
-                help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = name, __nikaia_f2 = list, __nikaia_f3 = name, __nikaia_f4 = name] 107 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "To change `{}`, write `for mut {} in {}`. For a change meant for this turn only, write `let mut {}_own = {}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
+                notes.push(format!("`for mut {} in {}` makes `{}` the element of `{}` itself, and a change to it reaches `{}`.", name, list, name, list, list));
+                help = format!("To change `{}`, write `for mut {} in {}`. For a change meant for this turn only, write `let mut {}_own = {}.clone()`.", list, name, list, name, name);
             }
             declared_text = String::from("bound here by the `for`, without `mut`");
         }
         if without_mut.kind == CheckKind::Immutable {
             code = String::from("NK1331");
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 82 + nikaia_std::block::room(__nikaia_f0), "You're changing `{}`, but it is `immutable`: nothing reachable from it ever changes.", __nikaia_f0);
+            message = format!("You're changing `{}`, but it is `immutable`: nothing reachable from it ever changes.", name);
             notes = vec![String::from("An `immutable` binding is read through views only, so neither the name nor any part of its value is changed (ADR-389).")];
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Change a copy: `let mut {}_own = {}.clone()`, or bind it with `let mut` if it is meant to change.", __nikaia_f0, __nikaia_f1);
+            help = format!("Change a copy: `let mut {}_own = {}.clone()`, or bind it with `let mut` if it is meant to change.", name, name);
             declared_text = String::from("declared `immutable` here");
         }
         if without_mut.kind == CheckKind::Comptime {
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 111 + nikaia_std::block::room(__nikaia_f0), "You're changing `{}`, but it is a `comptime`: a value the build worked out, with no place a change could land in.", __nikaia_f0);
+            message = format!("You're changing `{}`, but it is a `comptime`: a value the build worked out, with no place a change could land in.", name);
             notes = vec![String::from("A `comptime` is written into the program as a constant, and every use of it reads a fresh copy, so a change, a `mut` hand-over or `raw::address_mut` would reach that copy only.")];
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Change a copy: `let mut {}_own = {}`.", __nikaia_f0, __nikaia_f1);
+            help = format!("Change a copy: `let mut {}_own = {}`.", name, name);
             declared_text = String::from("declared as a `comptime` here");
         }
         if without_mut.kind == CheckKind::Parameter {
             code = String::from("NK1138");
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 68 + nikaia_std::block::room(__nikaia_f0), "You're changing the parameter `{}`, but it wasn't declared as mutable.", __nikaia_f0);
-            notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 83 + nikaia_std::block::room(__nikaia_f0), "A parameter declared `mut {}` is changed in place, so the caller sees the change too.", __nikaia_f0));
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 122 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `mut {}` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut {}_own = {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            message = format!("You're changing the parameter `{}`, but it wasn't declared as mutable.", name);
+            notes.push(format!("A parameter declared `mut {}` is changed in place, so the caller sees the change too.", name));
+            help = format!("Write `mut {}` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut {}_own = {}`.", name, name, name);
         }
         if receiver {
             code = String::from("NK1138");
@@ -169,15 +169,15 @@ impl CheckState {
         if through.is_some() {
             let view: &CheckReadOnlyView = match through { Some(__nikaia_value) => __nikaia_value, None => return };
             let changed = nikaia_std::block::Text::from(view.name.to_string());
-            let copied = if view.part { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = changed, __nikaia_f1 = changed] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "change a copy instead: `let mut {}_own = {}.clone()`.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = changed, __nikaia_f1 = view.copy] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "change a copy instead: `let mut {} = {}`.", __nikaia_f0, __nikaia_f1) };
-            notes.insert(0, if view.part { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = changed, __nikaia_f1 = view.place, __nikaia_f2 = name] 96 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a part of `{}` that a `match` arm binds, so a change to it would reach `{}` (ADR-views-v5 D3).", __nikaia_f0, __nikaia_f1, __nikaia_f2) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = changed, __nikaia_f1 = view.place, __nikaia_f2 = name] 77 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a view of `{}`, so a change through it would reach `{}` (ADR-views-v5 D18).", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = changed, __nikaia_f2 = name] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You're changing `{}` through `{}`, but `{}` wasn't declared as mutable.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            let copied = if view.part { format!("change a copy instead: `let mut {}_own = {}.clone()`.", changed, changed) } else { format!("change a copy instead: `let mut {} = {}`.", changed, view.copy) };
+            notes.insert(0, if view.part { format!("`{}` is a part of `{}` that a `match` arm binds, so a change to it would reach `{}` (ADR-views-v5 D3).", changed, view.place, name) } else { format!("`{}` is a view of `{}`, so a change through it would reach `{}` (ADR-views-v5 D18).", changed, view.place, name) });
+            message = format!("You're changing `{}` through `{}`, but `{}` wasn't declared as mutable.", name, changed, name);
             help = match without_mut.kind {
-                CheckKind::Parameter => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = copied] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `mut {}` in the parameter list. If the caller's value should stay as it was, {}", __nikaia_f0, __nikaia_f1),
-                CheckKind::Receiver => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copied] 73 + nikaia_std::block::room(__nikaia_f0), "Write `mut self` in the parameter list. If `self` should stay as it was, {}", __nikaia_f0),
-                CheckKind::Let => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = copied] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Add `mut` where it's declared: `let mut {}`. If `{}` should stay as it was, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2),
-                CheckKind::Loop => if without_mut.over != "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = without_mut.over, __nikaia_f1 = name, __nikaia_f2 = without_mut.over, __nikaia_f3 = copied] 75 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "To change `{}`, write `for mut {} in {}`. For a change meant for this turn only, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = copied] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "To keep `{}` as it is, {}", __nikaia_f0, __nikaia_f1) },
-                _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = copied] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "To keep `{}` as it is, {}", __nikaia_f0, __nikaia_f1),
+                CheckKind::Parameter => format!("Write `mut {}` in the parameter list. If the caller's value should stay as it was, {}", name, copied),
+                CheckKind::Receiver => format!("Write `mut self` in the parameter list. If `self` should stay as it was, {}", copied),
+                CheckKind::Let => format!("Add `mut` where it's declared: `let mut {}`. If `{}` should stay as it was, {}", name, name, copied),
+                CheckKind::Loop => if without_mut.over != "" { format!("To change `{}`, write `for mut {} in {}`. For a change meant for this turn only, {}", without_mut.over, name, without_mut.over, copied) } else { format!("To keep `{}` as it is, {}", name, copied) },
+                _ => format!("To keep `{}` as it is, {}", name, copied),
             };
             word = changed;
         }
@@ -211,7 +211,7 @@ impl CheckState {
             let root = check_core_stmt_adapter_root(world, iter);
             message = String::from("`mut` here marks the element of an adapter, and an adapter hands read-only views.");
             note = String::from("`iter()`, `enumerate()`, `zip` and `rev` lend views of the elements of the list, not the elements, so a change through one would reach nothing.");
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write the index loop: `for i in 0..<{}.len()` and change `{}[i]`.", __nikaia_f0, __nikaia_f1);
+            help = format!("Write the index loop: `for i in 0..<{}.len()` and change `{}[i]`.", root, root);
             label = String::from("marks a read-only view");
         }
         let there = CheckLabel { span: span.clone(), word: String::from("mut"), text: label, main: true };
@@ -220,11 +220,11 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_for_mut_over_a_list_not_mut(&mut self, list: &str, head: &str, kind: &CheckKind, span: &Span) {
-        let mut way_out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a_root_segment(list), __nikaia_f1 = head, __nikaia_f2 = list] 97 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Declare it `mut` where it's declared: `let mut {}`, or walk a copy of your own: `for {} in {}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-        if *kind == CheckKind::Parameter || *kind == CheckKind::Receiver { way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a_root_segment(list), __nikaia_f1 = head, __nikaia_f2 = list] 83 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `mut {}` in the parameter list, or walk a copy of your own: `for {} in {}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
-        if *kind == CheckKind::Comptime { way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = head, __nikaia_f2 = list] 85 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a `comptime`, which never changes: walk a copy of your own, `for {} in {}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
+        let mut way_out: String = format!("Declare it `mut` where it's declared: `let mut {}`, or walk a copy of your own: `for {} in {}.clone()`.", a_root_segment(list), head, list);
+        if *kind == CheckKind::Parameter || *kind == CheckKind::Receiver { way_out = format!("Write `mut {}` in the parameter list, or walk a copy of your own: `for {} in {}.clone()`.", a_root_segment(list), head, list); }
+        if *kind == CheckKind::Comptime { way_out = format!("`{}` is a `comptime`, which never changes: walk a copy of your own, `for {} in {}.clone()`.", list, head, list); }
         let label = CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(list.to_string()), text: String::from("can't be changed here"), main: true };
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1139"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = list, __nikaia_f2 = list] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`for {}` changes the elements of `{}`, but `{}` wasn't declared as mutable.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![String::from("A `for mut` binding is the element of the list itself, so a change to it reaches the list.")], help: Some(way_out), labels: vec![label], edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1139"), message: format!("`for {}` changes the elements of `{}`, but `{}` wasn't declared as mutable.", head, list, list), notes: vec![String::from("A `for mut` binding is the element of the list itself, so a change to it reaches the list.")], help: Some(way_out), labels: vec![label], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -232,47 +232,47 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_grammar_that_did_not_run(&mut self, owner: &str, rule: &str, why: &CheckWall, span: &Span) {
-        let entry = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = rule] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+        let entry = format!("{}::{}", owner, rule);
         let mut message: String = String::from("");
         let mut note: String = String::from("");
         let mut way_out: String = String::from("");
         match why {
             CheckWall::Refused { detail } => {
-                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 41 + nikaia_std::block::room(__nikaia_f0), "`{}` couldn't parse the input it was given.", __nikaia_f0);
-                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = report_indented(detail)] 23 + nikaia_std::block::room(__nikaia_f0), "What the parser said:\n{}", __nikaia_f0);
+                message = format!("`{}` couldn't parse the input it was given.", entry);
+                note = format!("What the parser said:\n{}", report_indented(detail));
                 way_out = String::from("Fix the input, or change the grammar to accept it.");
             },
             CheckWall::NoCrossedForm { ty, because } => {
-                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry, __nikaia_f1 = ty] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` returns a `{}`, which can't be computed at build time.", __nikaia_f0, __nikaia_f1);
-                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = because] 94 + nikaia_std::block::room(__nikaia_f0), "The grammar runs while the program is built, and its result has to be built into the program: {}", __nikaia_f0);
+                message = format!("`{}` returns a `{}`, which can't be computed at build time.", entry, ty);
+                note = format!("The grammar runs while the program is built, and its result has to be built into the program: {}", because);
                 way_out = String::from("Use a rule whose result is a whole number, a `bool`, text, a list of those, or a `struct` made of those.");
             },
             CheckWall::InsideAnother { outer, inner } => {
-                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(match inner {
+                message = format!("`{}` would run inside `{}`, which is still running.", nikaia_std::index::or(match inner {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
-                }, || entry.into()), __nikaia_f1 = outer] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` would run inside `{}`, which is still running.", __nikaia_f0, __nikaia_f1);
+                }, || entry.into()), outer);
                 note = String::from("Running a grammar at build time compiles its parser, so one inside another would start the compiler inside itself.");
                 way_out = String::from("Run the inner grammar in a `comptime` of its own, and use its value here.");
             },
             CheckWall::NowhereToBuild => {
-                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 37 + nikaia_std::block::room(__nikaia_f0), "`{}` has nowhere to compile its parser.", __nikaia_f0);
+                message = format!("`{}` has nowhere to compile its parser.", entry);
                 note = String::from("Running a grammar at build time compiles its parser, which needs a directory, and this build has none.");
                 way_out = String::from("Build with `nikaia build` or `nikaia lower`, which both have one.");
             },
             CheckWall::Unwritable { dir } => {
-                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 37 + nikaia_std::block::room(__nikaia_f0), "`{}` has nowhere to compile its parser.", __nikaia_f0);
-                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 118 + nikaia_std::block::room(__nikaia_f0), "Running a grammar at build time compiles its parser in the build-time directory `{}`, which can't be created or written.", __nikaia_f0);
+                message = format!("`{}` has nowhere to compile its parser.", entry);
+                note = format!("Running a grammar at build time compiles its parser in the build-time directory `{}`, which can't be created or written.", dir);
                 way_out = String::from("Make that directory one this build can write.");
             },
             CheckWall::DidNotBuild { detail } => {
-                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 43 + nikaia_std::block::room(__nikaia_f0), "The parser generated for `{}` didn't compile.", __nikaia_f0);
-                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = report_indented(detail)] 53 + nikaia_std::block::room(__nikaia_f0), "This is a bug in the compiler, not in your program.\n{}", __nikaia_f0);
+                message = format!("The parser generated for `{}` didn't compile.", entry);
+                note = format!("This is a bug in the compiler, not in your program.\n{}", report_indented(detail));
                 way_out = String::from("Please report it with your `.nika` file and this message.");
             },
             CheckWall::Unreadable { detail } => {
-                message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 50 + nikaia_std::block::room(__nikaia_f0), "`{}` ran, but the compiler couldn't read its result.", __nikaia_f0);
-                note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = detail] 31 + nikaia_std::block::room(__nikaia_f0), "This is a bug in the compiler: {}", __nikaia_f0);
+                message = format!("`{}` ran, but the compiler couldn't read its result.", entry);
+                note = format!("This is a bug in the compiler: {}", detail);
                 way_out = String::from("Please report it with your `.nika` file and this message.");
             },
         }
@@ -285,24 +285,24 @@ impl CheckState {
         let mut help: String = String::from("");
         if letters.len() > 1 && (*unsafe { nikaia_std::proven::read(&letters, (1) as usize) } == 'x' || *unsafe { nikaia_std::proven::read(&letters, (1) as usize) } == 'u') { help = String::from("Write a character above `\\x7F` as `\\u{…}`, with up to six hexadecimal digits: `\\u{80}`, `\\u{1F600}`."); } else {
             let doubled = nikaia_std::block::Text::from(text.replace("\\", "\\\\"));
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = doubled] 89 + nikaia_std::block::room(__nikaia_f0), "If you meant a backslash, write it twice: `\"{}\"`. Otherwise use one of the escapes above.", __nikaia_f0);
+            help = format!("If you meant a backslash, write it twice: `\"{}\"`. Otherwise use one of the escapes above.", doubled);
         }
-        let sentence = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(why)] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0);
-        let listed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all] 18 + nikaia_std::block::room(__nikaia_f0), "The escapes are: {}.", __nikaia_f0);
-        self.findings.push(check_refusal("NK1184", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 32 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't an escape Nikaia knows.", __nikaia_f0), vec![sentence, listed], Some(help)));
+        let sentence = format!("{}.", capitalised(why));
+        let listed = format!("The escapes are: {}.", all);
+        self.findings.push(check_refusal("NK1184", span, format!("`{}` isn't an escape Nikaia knows.", written), vec![sentence, listed], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn hull(&mut self, handle: &str, count: i64, found: &[Ty], span: &Span) -> Ty {
         if count != 1 {
-            self.findings.push(check_refusal("NK1101", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle, __nikaia_f1 = count] 83 + nikaia_std::block::room(__nikaia_f0), "`{}(…)` takes one value, the one to put in it, but you passed {}.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle, __nikaia_f1 = handle] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A `{}[T]` is made from a `T`: `{}(value)`.", __nikaia_f0, __nikaia_f1)], None));
+            self.findings.push(check_refusal("NK1101", span, format!("`{}(…)` takes one value, the one to put in it, but you passed {}.", handle, count), vec![format!("A `{}[T]` is made from a `T`: `{}(value)`.", handle, handle)], None));
             return Ty::Unknown;
         }
         let mut held = Ty::Unknown;
         if !found.is_empty() { held = (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).clone(); }
         let inner = nikaia_std::index::or(a_named_type(&held), || "".into());
         if !inner.is_empty() && is_hull(&inner) {
-            self.findings.push(check_refusal("NK1123", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = handle] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This is already a `{}`, so wrapping it in `{}` adds nothing.", __nikaia_f0, __nikaia_f1), vec![String::from("A shared handle is copied by passing it on, never by wrapping it again.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner] 24 + nikaia_std::block::room(__nikaia_f0), "Pass the `{}` on as it is.", __nikaia_f0))));
+            self.findings.push(check_refusal("NK1123", span, format!("This is already a `{}`, so wrapping it in `{}` adds nothing.", inner, handle), vec![String::from("A shared handle is copied by passing it on, never by wrapping it again.")], Some(format!("Pass the `{}` on as it is.", inner))));
             return held;
         }
         Ty::Named { name: nikaia_std::block::Text::from(handle.to_string()), args: vec![held], view: false }
@@ -313,7 +313,7 @@ impl CheckState {
         if name.contains("::") { return; }
         let known = self.binding(name).is_some() || resolve_call(world, name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name)) || name == "access_all" || name == "update_all" || is_hull(name);
         if known { return; }
-        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+        let suffix = format!("::{}", name);
         let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for (key, contract) in world.library.functions.iter() { if contract.public && key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { keys.push_in(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::place::Block); } }
         if keys.len() != 1 { return; }
@@ -322,14 +322,14 @@ impl CheckState {
         if parts.len() < 2 { return; }
         let module = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }; ::core::mem::drop(parts);
         if !self.std_modules.contains(nikaia_std::index::as_text(&module)) { return; }
-        self.findings.push(check_refusal("NK1117", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 38 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't available without its module.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 50 + nikaia_std::block::room(__nikaia_f0), "`std` has `{}`, and it's reached through its module.", __nikaia_f0), String::from("Only a few names are always available; the rest live in a module.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = key] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use std::{}` at the top of the file, and `{}(…)` here.", __nikaia_f0, __nikaia_f1))));
+        self.findings.push(check_refusal("NK1117", span, format!("`{}` isn't available without its module.", name), vec![format!("`std` has `{}`, and it's reached through its module.", key), String::from("Only a few names are always available; the rest live in a module.")], Some(format!("Write `use std::{}` at the top of the file, and `{}(…)` here.", module, key))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_known_pattern_that_does_not_compile(&mut self, function: &str, said: &str, span: &Span) {
         let mut engine: String = String::from("The engine says:");
-        for line in nikaia_std::text::text_lines(&said) { engine.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 6 + nikaia_std::block::room(__nikaia_f0), "\n    {}", __nikaia_f0)); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1244"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 68 + nikaia_std::block::room(__nikaia_f0), "The pattern handed to `{}` doesn't compile while the program is built.", __nikaia_f0), notes: vec![engine], help: Some(String::from("Fix the pattern; one known only while the program runs is compiled by `regex::dynamic`, which throws `regex::Error` where it does not compile.")), labels: vec![], edit: None });
+        for line in nikaia_std::text::text_lines(&said) { engine.push_str(&format!("\n    {}", line)); }
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1244"), message: format!("The pattern handed to `{}` doesn't compile while the program is built.", function), notes: vec![engine], help: Some(String::from("Fix the pattern; one known only while the program runs is compiled by `regex::dynamic`, which throws `regex::Error` where it does not compile.")), labels: vec![], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -341,11 +341,11 @@ impl CheckState {
             labels.push(CheckLabel { span: span.clone(), word: nikaia_std::block::Text::from(bound.to_string()), text: String::from("computed while the program is built"), main: false });
         }
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
-        if function.is_some() { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(function, || "")] 49 + nikaia_std::block::room(__nikaia_f0), "It stopped in `{}`, in another file of the program.", __nikaia_f0)); }
+        if function.is_some() { notes.push(format!("It stopped in `{}`, in another file of the program.", nikaia_std::index::or(function, || ""))); }
         notes.push(String::from("The code a `comptime` runs is the program's own, and it stops where the program would stop when it runs."));
         let mut help: String = String::from("Fix it as you would fix the program stopping there, or compute the value while the program runs, with `let` instead of `comptime`."); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
         if self.computing_default { help = String::from("Fix it as you would fix the program stopping there, or make the option a `T?` and compute the value in the body."); }
-        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1244"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = why] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` stopped while the program was built: {}.", __nikaia_f0, __nikaia_f1), notes, help: Some(help), labels, edit: None });
+        self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1244"), message: format!("`{}` stopped while the program was built: {}.", bound, why), notes, help: Some(help), labels, edit: None });
     }
 }
 

@@ -38,7 +38,7 @@ impl SvSmtReader {
         let limit = sv_bv_gate_limit();
         if n < 0 || n > limit - self.bv_gates {
             self.bv_gates = unsafe { nikaia_std::proven::add::<i64>(limit, 1) };
-            return Some(SvReadWhy::Overflow(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = limit] 73, "bit-vector circuits past {} gates (ADR-solver-bv-v1 D7)", __nikaia_f0)));
+            return Some(SvReadWhy::Overflow(format!("bit-vector circuits past {} gates (ADR-solver-bv-v1 D7)", limit)));
         }
         self.bv_gates += n;
         None
@@ -47,10 +47,10 @@ impl SvSmtReader {
         let shown = lg_show(sort);
         let items = match sort {
             LgSexp::List(inside) => inside.copy_owned(),
-            LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the sort {} of {}", __nikaia_f0, __nikaia_f1))); },
+            LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(format!("the sort {} of {}", shown, name))); },
         };
-        if items.len() != 3 || !lg_is_atom(&items, 0) || !lg_is_atom(&items, 1) || !lg_is_atom(&items, 2) || lg_atom_at(&items, 0) != "_" || lg_atom_at(&items, 1) != "BitVec" { return Some(SvReadWhy::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the sort {} of {}", __nikaia_f0, __nikaia_f1))); }
-        let w = match sv_bv_width(&lg_atom_at(&items, 2)) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = name] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the sort {} of {}", __nikaia_f0, __nikaia_f1))) };
+        if items.len() != 3 || !lg_is_atom(&items, 0) || !lg_is_atom(&items, 1) || !lg_is_atom(&items, 2) || lg_atom_at(&items, 0) != "_" || lg_atom_at(&items, 1) != "BitVec" { return Some(SvReadWhy::Unsupported(format!("the sort {} of {}", shown, name))); }
+        let w = match sv_bv_width(&lg_atom_at(&items, 2)) { Some(__nikaia_value) => __nikaia_value, None => return Some(SvReadWhy::Malformed(format!("the sort {} of {}", shown, name))) };
         match self.bv_spend(w) {
             None => { },
             Some(ref why) => { return Some(why.clone()); },
@@ -58,7 +58,7 @@ impl SvSmtReader {
         let one = self.arena.int(1);
         let mut bits: Vec<i64> = vec![];
         for i in 0..w {
-            let v = self.arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = i] 28 + nikaia_std::block::room(__nikaia_f0), "|sv!|p:{}#{}", __nikaia_f0, __nikaia_f1));
+            let v = self.arena.var(&format!("|sv!|p:{}#{}", name, i));
             bits.push(self.arena.ge(v, one));
         }
         self.bvs.insert(nikaia_std::block::Text::from(name.to_string()), bits);
@@ -66,13 +66,13 @@ impl SvSmtReader {
     }
     pub(crate) fn bv_literal(&mut self, a: &str) -> SvGot {
         let mut high_first: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        if a.starts_with("#b") { for c in nikaia_std::index::or(a.strip_prefix("#b"), || "").chars() { if c == '0' || c == '1' { high_first.push_in(c == '1', nikaia_std::block::place::Block); } else { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 12 + nikaia_std::block::room(__nikaia_f0), "the literal {}", __nikaia_f0))); } } } else if a.starts_with("#x") {
+        if a.starts_with("#b") { for c in nikaia_std::index::or(a.strip_prefix("#b"), || "").chars() { if c == '0' || c == '1' { high_first.push_in(c == '1', nikaia_std::block::place::Block); } else { return SvGot::Failed(SvReadWhy::Malformed(format!("the literal {}", a))); } } } else if a.starts_with("#x") {
             for c in nikaia_std::index::or(a.strip_prefix("#x"), || "").chars() {
-                let d: i64 = if c >= '0' && c <= '9' { unsafe { nikaia_std::proven::sub::<i64>(c as i64, 48) } } else if c >= 'a' && c <= 'f' { unsafe { nikaia_std::proven::sub::<i64>(c as i64, 87) } } else if c >= 'A' && c <= 'F' { unsafe { nikaia_std::proven::sub::<i64>(c as i64, 55) } } else { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 12 + nikaia_std::block::room(__nikaia_f0), "the literal {}", __nikaia_f0))); };
+                let d: i64 = if c >= '0' && c <= '9' { unsafe { nikaia_std::proven::sub::<i64>(c as i64, 48) } } else if c >= 'a' && c <= 'f' { unsafe { nikaia_std::proven::sub::<i64>(c as i64, 87) } } else if c >= 'A' && c <= 'F' { unsafe { nikaia_std::proven::sub::<i64>(c as i64, 55) } } else { return SvGot::Failed(SvReadWhy::Malformed(format!("the literal {}", a))); };
                 for shift in [3, 2, 1, 0] { high_first.push_in((d >> shift) % 2 == 1, nikaia_std::block::place::Block); }
             }
-        } else { return SvGot::Failed(SvReadWhy::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 12 + nikaia_std::block::room(__nikaia_f0), "the literal {}", __nikaia_f0))); }
-        if high_first.is_empty() { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 12 + nikaia_std::block::room(__nikaia_f0), "the literal {}", __nikaia_f0))); }
+        } else { return SvGot::Failed(SvReadWhy::Unsupported(format!("the literal {}", a))); }
+        if high_first.is_empty() { return SvGot::Failed(SvReadWhy::Malformed(format!("the literal {}", a))); }
         let mut bits: Vec<i64> = vec![];
         let mut at = unsafe { nikaia_std::proven::sub::<i64>(high_first.len() as i64, 1) };
         while at >= 0 {
@@ -259,14 +259,14 @@ impl SvSmtReader {
         let one = self.arena.int(1);
         let mut bits: Vec<i64> = vec![];
         for i in 0..w {
-            let v = self.arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = base, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1));
+            let v = self.arena.var(&format!("{}#{}", base, i));
             bits.push(self.arena.ge(v, one));
         }
         bits
     }
     pub(crate) fn bv_kept_bits(&self, key: &str, w: i64) -> Option<Vec<i64>> {
         let mut bits: Vec<i64> = vec![];
-        for i in 0..w { bits.push(match self.made.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = i] 21 + nikaia_std::block::room(__nikaia_f0), "{}#{}", __nikaia_f0, __nikaia_f1)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None }); }
+        for i in 0..w { bits.push(match self.made.get(nikaia_std::index::as_text(&(format!("{}#{}", key, i)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None }); }
         Some(bits)
     }
     pub(crate) fn bv_divide(&mut self, a: &[i64], b: &[i64]) -> (Vec<i64>, Vec<i64>) {
@@ -274,27 +274,27 @@ impl SvSmtReader {
         let mut key = String::from("bv/");
         for x in a.iter() {
             let x = *x;
-            key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x] 21, " {}", __nikaia_f0)));
+            key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!(" {}", x)));
         }
         key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, " /"));
         for x in b.iter() {
             let x = *x;
-            key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x] 21, " {}", __nikaia_f0)));
+            key = nikaia_std::block::Text::from(nikaia_std::concat::plus(key, format!(" {}", x)));
         }
         let known: i64 = nikaia_std::index::or(self.made.get(nikaia_std::index::as_text(&key)), || -1);
         if known >= 0 {
-            let q = self.bv_kept_bits(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = known] 24, "bv/{}q", __nikaia_f0), w);
-            let r = self.bv_kept_bits(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = known] 24, "bv/{}r", __nikaia_f0), w);
+            let q = self.bv_kept_bits(&format!("bv/{}q", known), w);
+            let r = self.bv_kept_bits(&format!("bv/{}r", known), w);
             if q.is_some() && r.is_some() { return (nikaia_std::index::or(q, || vec![].into()), nikaia_std::index::or(r, || vec![].into())); }
         }
         self.fresh += 1;
         let k = self.fresh;
-        let q = self.bv_fresh(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 33, "|sv!|p:|div:{}q", __nikaia_f0), w);
-        let r = self.bv_fresh(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 33, "|sv!|p:|div:{}r", __nikaia_f0), w);
+        let q = self.bv_fresh(&format!("|sv!|p:|div:{}q", k), w);
+        let r = self.bv_fresh(&format!("|sv!|p:|div:{}r", k), w);
         self.made.insert(key, k);
         for i in 0..w {
-            self.made.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = i] 45, "bv/{}q#{}", __nikaia_f0, __nikaia_f1), *(&q[(i) as usize]));
-            self.made.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = i] 45, "bv/{}r#{}", __nikaia_f0, __nikaia_f1), *(&r[(i) as usize]));
+            self.made.insert(format!("bv/{}q#{}", k, i), *(&q[(i) as usize]));
+            self.made.insert(format!("bv/{}r#{}", k, i), *(&r[(i) as usize]));
         }
         let high = self.bv_zero(w);
         let mut wide_q = q.copy_owned();
@@ -371,7 +371,7 @@ impl SvSmtReader {
         out
     }
     pub(crate) fn bv_ite(&mut self, sexp: &LgSexp, c: i64, a: &[i64], b: &[i64]) -> SvGot {
-        if (a.len() as i64) != b.len() as i64 { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.len() as i64, __nikaia_f1 = b.len() as i64, __nikaia_f2 = lg_show(sexp)] 69 + nikaia_std::block::room(__nikaia_f2), "bit-vectors of widths {} and {}: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
+        if (a.len() as i64) != b.len() as i64 { return SvGot::Failed(SvReadWhy::Malformed(format!("bit-vectors of widths {} and {}: {}", a.len() as i64, b.len() as i64, lg_show(sexp)))); }
         match self.bv_spend(a.len() as i64) {
             None => { },
             Some(ref why) => { return SvGot::Failed(why.clone()); },
@@ -385,13 +385,13 @@ impl SvSmtReader {
         for a in args.iter() {
             match a {
                 SvVal::Bv(bits) => { words.push(bits.copy_owned()); },
-                _ => { return SvGot::Failed(SvReadWhy::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_show(sexp)] 34 + nikaia_std::block::room(__nikaia_f0), "a bit-vector beside another sort: {}", __nikaia_f0))); },
+                _ => { return SvGot::Failed(SvReadWhy::Unsupported(format!("a bit-vector beside another sort: {}", lg_show(sexp)))); },
             }
         }
         let n = words.len() as i64;
         if op == "concat" && n >= 2 { return self.bv_concat(sexp, &words); }
         let w = (*(&words[0])).len() as i64;
-        for word in words.iter() { if (word.len() as i64) != w { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = w, __nikaia_f1 = word.len() as i64, __nikaia_f2 = lg_show(sexp)] 69 + nikaia_std::block::room(__nikaia_f2), "bit-vectors of widths {} and {}: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); } }
+        for word in words.iter() { if (word.len() as i64) != w { return SvGot::Failed(SvReadWhy::Malformed(format!("bit-vectors of widths {} and {}: {}", w, word.len() as i64, lg_show(sexp)))); } }
         if (op == "=" || op == "distinct") && n >= 2 {
             let pairs = if op == "=" { unsafe { nikaia_std::proven::sub::<i64>(n, 1) } } else { n * (unsafe { nikaia_std::proven::sub::<i64>(n, 1) }) / 2 };
             if pairs > sv_bv_gate_limit() { return SvGot::Failed(nikaia_std::index::or(self.bv_spend(-1), || SvReadWhy::Overflow(lg_show(sexp)))); }
@@ -520,7 +520,7 @@ impl SvSmtReader {
             return SvGot::Val(SvVal::Formula(if negated { self.bv_not(less) } else { less }));
         }
         let known = op == "bvnot" || op == "bvadd" || op == "bvneg" || op == "bvsub" || op == "bvmul" || divided || signed_divided || shifted || unsigned || signed || op == "bvand" || op == "bvor" || op == "bvxor" || op == "bvnand" || op == "bvnor" || op == "bvxnor" || op == "bvcomp";
-        if known { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = op, __nikaia_f1 = n, __nikaia_f2 = lg_show(sexp)] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "{} of {} operands: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
+        if known { return SvGot::Failed(SvReadWhy::Malformed(format!("{} of {} operands: {}", op, n, lg_show(sexp)))); }
         SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp)))
     }
     pub(crate) fn bv_concat(&mut self, sexp: &LgSexp, words: &[Vec<i64>]) -> SvGot {
@@ -557,7 +557,7 @@ impl SvSmtReader {
         if (idx.len() as i64) != if pair { 2 } else { 1 } || args.len() != 1 { return SvGot::Failed(SvReadWhy::Malformed(shown)); }
         let a = match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             SvVal::Bv(bits) => bits.copy_owned(),
-            _ => { return SvGot::Failed(SvReadWhy::Malformed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 40 + nikaia_std::block::room(__nikaia_f0), "a bit-vector operation on another sort: {}", __nikaia_f0))); },
+            _ => { return SvGot::Failed(SvReadWhy::Malformed(format!("a bit-vector operation on another sort: {}", shown))); },
         };
         let w = a.len() as i64;
         let k = *(&idx[0]);

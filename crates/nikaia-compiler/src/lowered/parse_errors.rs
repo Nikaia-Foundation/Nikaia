@@ -37,7 +37,7 @@ pub const RESERVED_WORDS: [&str; 38] = ["as", "async", "break", "catch", "compti
 
 pub(crate) fn missing_value_message(prev: &str) -> String {
     if prev == "=" { return String::from("`=` has nothing after it."); }
-    if prev == "+" || prev == "-" || prev == "*" || prev == "/" || prev == "%" || prev == "==" || prev == "!=" || prev == "<" || prev == ">" || prev == "<=" || prev == ">=" || prev == "&&" || prev == "||" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prev] 28 + nikaia_std::block::room(__nikaia_f0), "`{}` has nothing on its right.", __nikaia_f0); }
+    if prev == "+" || prev == "-" || prev == "*" || prev == "/" || prev == "%" || prev == "==" || prev == "!=" || prev == "<" || prev == ">" || prev == "<=" || prev == ">=" || prev == "&&" || prev == "||" { return format!("`{}` has nothing on its right.", prev); }
     String::from("")
 }
 
@@ -97,11 +97,11 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
     }
     if has_found && found_word == "|" {
         let grouped = alternatives_grouped(c, at);
-        if grouped.is_some() { return Some(reading_at(at, "|", "Each alternative of a rule ends with its own action.", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(grouped.as_deref(), || "")] 40 + nikaia_std::block::room(__nikaia_f0), "To give them one action, group them: `{}`.", __nikaia_f0))); }
+        if grouped.is_some() { return Some(reading_at(at, "|", "Each alternative of a rule ends with its own action.", &format!("To give them one action, group them: `{}`.", nikaia_std::index::or(grouped.as_deref(), || "")))); }
     }
     if has_found && found_word == "let" {
         let constant = a_top_level_let(c, at, &before, &mut *stops_at);
-        if constant.is_some() { return Some(reading_at(at, "let", &what_was_expected(error), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(constant.as_deref(), || "")] 100 + nikaia_std::block::room(__nikaia_f0), "A value at the top level of a file is a constant, written `{}`; `let` is for a name inside a function.", __nikaia_f0))); }
+        if constant.is_some() { return Some(reading_at(at, "let", &what_was_expected(error), &format!("A value at the top level of a file is a constant, written `{}`; `let` is for a name inside a function.", nikaia_std::index::or(constant.as_deref(), || "")))); }
     }
     if !has_found && lists(&error.expected, "`\"`") {
         let open = unclosed_quote(&source);
@@ -110,7 +110,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
     let mut wrong_closer = false;
     if has_found {
         let word = nikaia_std::block::Text::from(found_word.to_string());
-        wrong_closer = (word == "}" || word == ")" || word == "]") && !lists(&error.expected, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0));
+        wrong_closer = (word == "}" || word == ")" || word == "]") && !lists(&error.expected, &format!("`{}`", word));
     }
     if (!has_found || wrong_closer) && (lists(&error.expected, "`}`") || lists(&error.expected, "`)`") || lists(&error.expected, "`]`")) {
         let open = unclosed_bracket(&before);
@@ -119,8 +119,8 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let mut close = ']';
         if bracket == '{' { close = '}'; } else if bracket == '(' { close = ')'; }
         let mut why: String = String::from("the file ended while it was still open");
-        if has_found { why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found_word] 32 + nikaia_std::block::room(__nikaia_f0), "a `{}` closed something else first", __nikaia_f0); }
-        return Some(reading_at(open, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bracket] 4, "{}", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bracket] 28, "This `{}` is never closed.", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = close, __nikaia_f1 = why] 41 + nikaia_std::block::room(__nikaia_f1), "Add the `{}` where it's meant to end; {}.", __nikaia_f0, __nikaia_f1)));
+        if has_found { why = format!("a `{}` closed something else first", found_word); }
+        return Some(reading_at(open, &format!("{}", bracket), &format!("This `{}` is never closed.", bracket), &format!("Add the `{}` where it's meant to end; {}.", close, why)));
     }
     if has_found {
         let word = nikaia_std::block::Text::from(found_word.to_string());
@@ -130,14 +130,14 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
                 let opened = trimmed_len(c, open);
                 let whole = last_line_to(c, opened);
                 let line = whole.trim_start();
-                if line.starts_with("impl") { return Some(reading_at(at, &word, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 63 + nikaia_std::block::room(__nikaia_f0), "An `impl` holds methods, and a `{}` can't be declared inside one.", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 60 + nikaia_std::block::room(__nikaia_f0), "Move the `{}` out of the `impl`, to the top level of the file.", __nikaia_f0))); }
+                if line.starts_with("impl") { return Some(reading_at(at, &word, &format!("An `impl` holds methods, and a `{}` can't be declared inside one.", word), &format!("Move the `{}` out of the `impl`, to the top level of the file.", word))); }
             }
         }
     }
     if has_found && found_word == "/" && last_line_to(c, at).trim().is_empty() && !(unsafe { nikaia_std::proven::add::<i64>(at, 1) } < c.len() as i64 && *(&c[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]) == '/') { return Some(reading_at(at, "/", "A single `/` is division, and nothing stands before it to divide.", "A comment starts with `//`.")); }
     if has_found {
         let quote = nikaia_std::block::Text::from(found_word.to_string());
-        if quote == "“" || quote == "”" || quote == "‘" || quote == "’" || quote == "„" { return Some(reading_at(at, &quote, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = quote] 36 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't a quote the language reads.", __nikaia_f0), "Text is written between straight quotes: `\"hi\"`.")); }
+        if quote == "“" || quote == "”" || quote == "‘" || quote == "’" || quote == "„" { return Some(reading_at(at, &quote, &format!("`{}` isn't a quote the language reads.", quote), "Text is written between straight quotes: `\"hi\"`.")); }
     }
     let mut closes = !has_found;
     if has_found {
@@ -149,14 +149,14 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         if message.is_empty() { return None; }
         return Some(reading_at(prev_end - prev.as_bytes().len() as i64, &prev, &message, "Write the value after it, on the same line."));
     }
-    if has_found && found_word == "{" && (prev == "if" || prev == "while") { return Some(reading_at(prev_end - prev.as_bytes().len() as i64, &prev, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prev] 36 + nikaia_std::block::room(__nikaia_f0), "`{}` needs a condition before its `{{`.", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prev] 22 + nikaia_std::block::room(__nikaia_f0), "Write `{} cond {{ … }}`.", __nikaia_f0))); }
+    if has_found && found_word == "{" && (prev == "if" || prev == "while") { return Some(reading_at(prev_end - prev.as_bytes().len() as i64, &prev, &format!("`{}` needs a condition before its `{{`.", prev), &format!("Write `{} cond {{ … }}`.", prev))); }
     if (prev == "let" || prev == "mut") && has_found {
         let word = nikaia_std::block::Text::from(found_word.to_string());
         if !word.is_empty() {
             let letters: Vec<scalar> = nikaia_std::list::scalars(word.chars());
             if letters.is_empty() { return None; }
             let first = *unsafe { nikaia_std::proven::read(&letters, (0) as usize) };
-            if is_digit(first) || first == '"' || first == '\'' { return Some(reading_at(at, &word, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 45 + nikaia_std::block::room(__nikaia_f0), "`let` names what it binds, but `{}` is a value.", __nikaia_f0), "Write a name: `let x = …`, then use `x`.")); }
+            if is_digit(first) || first == '"' || first == '\'' { return Some(reading_at(at, &word, &format!("`let` names what it binds, but `{}` is a value.", word), "Write a name: `let x = …`, then use `x`.")); }
         }
     }
     if has_found && found_word == "," && prev == "," { return Some(reading_at(at, ",", "There are two commas here.", "Remove one.")); }
@@ -164,7 +164,7 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
         let line = nikaia_std::index::or(last_line_of(c, at), || "".into());
         let l = line.trim_start();
         if l.starts_with("if ") || l.starts_with("while ") || l.contains(" if ") {
-            let compared = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = upto(c, at), __nikaia_f1 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, c.len() as i64)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}=={}", __nikaia_f0, __nikaia_f1);
+            let compared = format!("{}=={}", upto(c, at), slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, c.len() as i64));
             if parses_further(&compared, unsafe { nikaia_std::proven::add::<i64>(at, 2) }, &mut *stops_at) { return Some(reading_at(at, "=", "`=` gives a name a value; a condition compares with `==`.", "Write `==` here.")); }
         }
     }
@@ -176,8 +176,8 @@ pub(crate) fn a_better_reading(error: &Failure, c: &[scalar], at: i64, stops_at:
             if letters.is_empty() { return None; }
             let first = *unsafe { nikaia_std::proven::read(&letters, (0) as usize) };
             if first.is_alphabetic() || first == '_' {
-                let separated = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = upto(c, prev_end), __nikaia_f1 = slice(c, prev_end, c.len() as i64)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{},{}", __nikaia_f0, __nikaia_f1);
-                if parses_further(&separated, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &mut *stops_at) { return Some(reading_at(prev_end, "", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 27 + nikaia_std::block::room(__nikaia_f0), "A `,` is missing before `{}`.", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prev, __nikaia_f1 = word] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Separate `{}` and `{}` with a comma.", __nikaia_f0, __nikaia_f1))); }
+                let separated = format!("{},{}", upto(c, prev_end), slice(c, prev_end, c.len() as i64));
+                if parses_further(&separated, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, &mut *stops_at) { return Some(reading_at(prev_end, "", &format!("A `,` is missing before `{}`.", word), &format!("Separate `{}` and `{}` with a comma.", prev, word))); }
             }
         }
     }
@@ -214,13 +214,13 @@ pub(crate) fn alternatives_grouped(c: &[scalar], at: i64) -> Option<String> {
     if arrow < 0 {
         let __nikaia_held_3 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, end);
         let rest = __nikaia_held_3.trim();
-        return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = rest] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} | {}) -> {{ ... }}", __nikaia_f0, __nikaia_f1));
+        return Some(format!("({} | {}) -> {{ ... }}", first, rest));
     }
     let __nikaia_held_4 = slice(c, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, arrow);
     let rest = __nikaia_held_4.trim();
     let __nikaia_held_5 = slice(c, unsafe { nikaia_std::proven::add::<i64>(arrow, 2) }, end);
     let action = __nikaia_held_5.trim();
-    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = rest, __nikaia_f2 = action] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "({} | {}) -> {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))
+    Some(format!("({} | {}) -> {}", first, rest, action))
 }
 
 pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Option<String> {
@@ -233,8 +233,8 @@ pub(crate) fn a_top_level_let(c: &[scalar], at: i64, before: &str, stops_at: &mu
         rest = nikaia_std::index::or(rest.strip_prefix("mut "), || "");
         rest = rest.trim_start();
     }
-    let constant = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rest] 9 + nikaia_std::block::room(__nikaia_f0), "comptime {}", __nikaia_f0);
-    let changed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = upto(c, at), __nikaia_f1 = constant, __nikaia_f2 = slice(c, end, c.len() as i64)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let constant = format!("comptime {}", rest);
+    let changed = format!("{}{}{}", upto(c, at), constant, slice(c, end, c.len() as i64));
     if !parses_further(&changed, at + constant.as_bytes().len() as i64, &mut *stops_at) { return None; }
     Some(constant)
 }
@@ -259,8 +259,8 @@ pub(crate) fn reserved_word_note(has_found: bool, found: &str, c: &[scalar], at:
         with_a_name.push('z');
         placed = unsafe { nikaia_std::proven::add::<i64>(placed, 1) };
     }
-    with_a_name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = with_a_name, __nikaia_f1 = slice(c, at + width, c.len() as i64)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
-    if parses_further(&with_a_name, at + width, &mut *stops_at) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = token] 58 + nikaia_std::block::room(__nikaia_f0), "`{}` is a reserved word, so it can't be used as a name here.", __nikaia_f0)); }
+    with_a_name = format!("{}{}", with_a_name, slice(c, at + width, c.len() as i64));
+    if parses_further(&with_a_name, at + width, &mut *stops_at) { return Some(format!("`{}` is a reserved word, so it can't be used as a name here.", token)); }
     None
 }
 
@@ -308,16 +308,16 @@ pub(crate) fn what_was_expected(error: &Failure) -> String {
     if expected.len() == 1 { wanted = Some(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }).to_string())); } else if expected.len() >= 2 && expected.len() <= 4 {
         let mut head: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for k in 0..unsafe { nikaia_std::proven::sub::<i64>(expected.len() as i64, 1) } { head.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&expected, (k) as usize) }).to_string()), nikaia_std::block::place::Block); }
-        wanted = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(head.join(", ")), __nikaia_f1 = *unsafe { nikaia_std::proven::read(&expected, (nikaia_std::proven::sub::<i64>(expected.len() as i64, 1)) as usize) }] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} or {}", __nikaia_f0, __nikaia_f1));
+        wanted = Some(format!("{} or {}", nikaia_std::block::Text::from(head.join(", ")), *unsafe { nikaia_std::proven::read(&expected, (nikaia_std::proven::sub::<i64>(expected.len() as i64, 1)) as usize) }));
     }
     let mut found: Option<String> = None;
     if error.has_found {
         let word = &error.found;
-        if word == "newline" { found = Some(String::from("the end of the line")); } else { found = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0)); }
+        if word == "newline" { found = Some(String::from("the end of the line")); } else { found = Some(format!("`{}`", word)); }
     }
-    if wanted.is_some() && found.is_some() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(wanted.as_deref(), || ""), __nikaia_f1 = nikaia_std::index::or(found.as_deref(), || "")] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Expected {} here, but found {}.", __nikaia_f0, __nikaia_f1); }
-    if wanted.is_some() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(wanted.as_deref(), || "")] 30 + nikaia_std::block::room(__nikaia_f0), "Expected {}, but the file ended.", __nikaia_f0); }
-    if found.is_some() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(found.as_deref(), || "")] 20 + nikaia_std::block::room(__nikaia_f0), "Didn't expect {} here.", __nikaia_f0); }
+    if wanted.is_some() && found.is_some() { return format!("Expected {} here, but found {}.", nikaia_std::index::or(wanted.as_deref(), || ""), nikaia_std::index::or(found.as_deref(), || "")); }
+    if wanted.is_some() { return format!("Expected {}, but the file ended.", nikaia_std::index::or(wanted.as_deref(), || "")); }
+    if found.is_some() { return format!("Didn't expect {} here.", nikaia_std::index::or(found.as_deref(), || "")); }
     String::from("The file ended too early.")
 }
 
@@ -350,7 +350,7 @@ pub(crate) fn a_parse_error(error: &Failure, source: &str, stops_at: &mut impl :
         if error.has_message { notes.push(nikaia_std::index::or(reserved, || "".into())); } else {
             notes.push(nikaia_std::block::Text::from(message.to_string()));
             message = nikaia_std::block::Text::from(nikaia_std::index::or(reserved.as_deref(), || "").to_string());
-            help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said_word] 33 + nikaia_std::block::room(__nikaia_f0), "Choose another name, such as `{}_`.", __nikaia_f0));
+            help = Some(format!("Choose another name, such as `{}_`.", said_word));
         }
     }
     let lambda = an_effect_on_a_lambda_note(&said_word, &before); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;

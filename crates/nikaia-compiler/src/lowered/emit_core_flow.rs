@@ -693,7 +693,7 @@ impl EmitState {
             out.push(&format!(")) {{ (__left, __right) => {} }})", compared));
             return Ok(());
         }
-        let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs);
+        let kept_side = self.emit_stmt_a_kept_name(world, &walk, lhs) || self.emit_stmt_a_kept_name(world, &walk, rhs) || self.emit_flow_lends_from_a_map(lhs) || self.emit_flow_lends_from_a_map(rhs);
         if self.facts.ordered_texts.contains(&site) || (op == BinaryOp::Eq || op == BinaryOp::Ne) && kept_side && self.facts.text_equalities.contains(&site) {
             let symbol = binary_op(&op);
             out.push("::core::convert::AsRef::<str>::as_ref(&(");
@@ -852,6 +852,12 @@ impl EmitState {
     pub(crate) fn emit_flow_a_view_below(&self, fallback: &Expr) -> bool {
         let key = node_key(fallback);
         self.facts.lent_reads.contains(&key) || self.facts.view_fallbacks.contains(&key) || self.facts.lent_coalesces.contains_key(&key)
+    }
+    pub(crate) fn emit_flow_lends_from_a_map(&self, node: &Expr) -> bool {
+        match node {
+            Expr::Coalesce { .. } => self.facts.lent_map_fallbacks.contains(&node_key(node)),
+            _ => false,
+        }
     }
     pub(crate) fn emit_flow_opened(&self, node: &Expr) -> String {
         let found = match self.facts.lent_coalesces.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
@@ -1292,7 +1298,8 @@ impl EmitState {
         let mut opened_as: String = String::from("");
         let supervised = nikaia_std::index::or(self.caught_callee(world, guarded_expr), || "".into()) == SUPERVISED && self.fails_in_the_box(world, SUPERVISED);
         if caught && (nested || supervised) && !fallback && !fell_here && hold == "" {
-            let single = nikaia_std::index::or(self.facts.turn_errors.get(nikaia_std::index::as_text(&(format!("{} {}", at, self.turn_named(&walk))))), || nikaia_std::index::or(self.facts.caught_errors.get(&at), || ""));
+            let key = self.turn_key(&walk, at, &mut |key| { self.facts.turn_errors.contains_key(nikaia_std::index::as_text(&key)) });
+            let single = nikaia_std::index::or(self.facts.turn_errors.get(nikaia_std::index::as_text(&key)), || nikaia_std::index::or(self.facts.caught_errors.get(&at), || ""));
             if single != "" && !self.borrows_named(world, single) {
                 let kind = self.name_of_error(world, single);
                 if kind == 1 { opened_as = nikaia_std::block::Text::from(single.to_string()); } else if kind == 2 { opened_as = library_error_path(single, self.is_std); }
@@ -1843,8 +1850,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple132475| {
-        let (name, spelled) = __nikaia_tuple132475;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple133053| {
+        let (name, spelled) = __nikaia_tuple133053;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

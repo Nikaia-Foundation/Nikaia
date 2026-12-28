@@ -4,18 +4,18 @@
 pub fn is_reserved(name: &str) -> bool { matches!(name, "abstract" | "async" | "await" | "become" | "box" | "const" | "do" | "dyn" | "extern" | "final" | "gen" | "loop" | "macro" | "mod" | "move" | "override" | "priv" | "ref" | "static" | "trait" | "try" | "type" | "typeof" | "unsafe" | "unsized" | "virtual" | "where" | "yield") }
 
 pub(crate) fn escaped_name(name: &str) -> String {
-    if is_reserved(name) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "r#{}", __nikaia_f0); }
+    if is_reserved(name) { return format!("r#{}", name); }
     nikaia_std::block::Text::from(name.to_string())
 }
 
 pub(crate) fn names_a_lower_case(name: &str) -> bool { name.chars().any(|c| { c.is_lowercase() }) }
 
 pub(crate) fn emit_local_name(comptimes: &collections::BTreeSet<String>, name: &str) -> String {
-    if comptimes.contains(nikaia_std::index::as_text(&name)) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 14 + nikaia_std::block::room(__nikaia_f0), "{}__nikaia_local", __nikaia_f0); }
+    if comptimes.contains(nikaia_std::index::as_text(&name)) { return format!("{}__nikaia_local", name); }
     escaped_name(name)
 }
 
-pub(crate) fn opaque_type_text(name: &str, release: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name, __nikaia_f3 = name, __nikaia_f4 = name, __nikaia_f5 = name, __nikaia_f6 = name, __nikaia_f7 = name, __nikaia_f8 = name, __nikaia_f9 = name, __nikaia_f10 = name, __nikaia_f11 = name, __nikaia_f12 = release] 1551 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8) + nikaia_std::block::room(__nikaia_f9) + nikaia_std::block::room(__nikaia_f10) + nikaia_std::block::room(__nikaia_f11) + nikaia_std::block::room(__nikaia_f12), "#[repr(transparent)]\n#[derive(Debug)]\n// A C type keeps the name its header gives it, which is not the\n// shape Rust's own lint expects (Part III, C.1: what `rustc` would\n// say here is about a file nobody wrote).\n#[allow(non_camel_case_types)]\npub struct {}(core::ptr::NonNull<core::ffi::c_void>);\n\n#[allow(dead_code)]\nimpl {} {{\n    /// What a declaration that says `-> {}` hands back\n    /// (ADR-c-boundary-v2 D12): the address, or an abort naming the\n    /// declaration that claimed it would be one.\n    #[track_caller]\n    fn from_c(declaration: &str, address: *mut core::ffi::c_void) -> {} {{\n        match core::ptr::NonNull::new(address) {{\n            Some(address) => {}(address),\n            None => nikaia_std::foreign::nothing_came_back(declaration),\n        }}\n    }}\n\n    /// The same, where the declaration **does** say `?` (D1).\n    fn maybe(address: *mut core::ffi::c_void) -> ::core::option::Option<{}> {{\n        core::ptr::NonNull::new(address).map({})\n    }}\n\n    /// The same address, without giving the handle away\n    /// (ADR-c-boundary-v2 D7): what a C function is handed is the\n    /// pointer, and this handle stays the caller's to close.\n    fn lent(&self) -> {} {{\n        {}(self.0)\n    }}\n\n    /// The same, lent to a declaration that says `mut` (D20): the call\n    /// changes what the handle holds, so it takes it `&mut`.\n    fn lent_mut(&mut self) -> {} {{\n        {}(self.0)\n    }}\n}}\n\nimpl ::core::ops::Drop for {} {{\n    fn drop(&mut self) {{\n        let _released = unsafe {{ {}(self.lent()) }};\n    }}\n}}\n\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12) }
+pub(crate) fn opaque_type_text(name: &str, release: &str) -> String { format!("#[repr(transparent)]\n#[derive(Debug)]\n// A C type keeps the name its header gives it, which is not the\n// shape Rust's own lint expects (Part III, C.1: what `rustc` would\n// say here is about a file nobody wrote).\n#[allow(non_camel_case_types)]\npub struct {}(core::ptr::NonNull<core::ffi::c_void>);\n\n#[allow(dead_code)]\nimpl {} {{\n    /// What a declaration that says `-> {}` hands back\n    /// (ADR-c-boundary-v2 D12): the address, or an abort naming the\n    /// declaration that claimed it would be one.\n    #[track_caller]\n    fn from_c(declaration: &str, address: *mut core::ffi::c_void) -> {} {{\n        match core::ptr::NonNull::new(address) {{\n            Some(address) => {}(address),\n            None => nikaia_std::foreign::nothing_came_back(declaration),\n        }}\n    }}\n\n    /// The same, where the declaration **does** say `?` (D1).\n    fn maybe(address: *mut core::ffi::c_void) -> ::core::option::Option<{}> {{\n        core::ptr::NonNull::new(address).map({})\n    }}\n\n    /// The same address, without giving the handle away\n    /// (ADR-c-boundary-v2 D7): what a C function is handed is the\n    /// pointer, and this handle stays the caller's to close.\n    fn lent(&self) -> {} {{\n        {}(self.0)\n    }}\n\n    /// The same, lent to a declaration that says `mut` (D20): the call\n    /// changes what the handle holds, so it takes it `&mut`.\n    fn lent_mut(&mut self) -> {} {{\n        {}(self.0)\n    }}\n}}\n\nimpl ::core::ops::Drop for {} {{\n    fn drop(&mut self) {{\n        let _released = unsafe {{ {}(self.lent()) }};\n    }}\n}}\n\n", name, name, name, name, name, name, name, name, name, name, name, name, release) }
 
 pub(crate) fn emit_slot_in(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> i64 {
     match item {
@@ -108,7 +108,7 @@ pub(crate) fn emit_field_slot_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '
     -1
 }
 
-pub(crate) fn emit_field_copy_name(function: &str, on: &str, field: &str) -> String { check_specialised(function, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = field] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)) }
+pub(crate) fn emit_field_copy_name(function: &str, on: &str, field: &str) -> String { check_specialised(function, &format!("{}::{}", on, field)) }
 
 pub(crate) fn emit_slots_of(contracts: &Ledger, name: &str) -> Vec<i64> {
     let mut out: Vec<i64> = vec![];
@@ -249,7 +249,7 @@ impl EmitState {
         seen.contains(nikaia_std::index::as_text(&caller))
     }
     pub(crate) fn method_closes_a_pausing_cycle(&self, caller: &str, method: &str) -> bool {
-        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+        let suffix = format!("::{}", method);
         for key in self.pausing_reach.keys() {
             if !key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { continue; }
             let seen = match self.pausing_reach.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -273,7 +273,7 @@ impl EmitState {
     pub(crate) fn type_asked(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, segments: &[winnow_grammar::Symbol]) -> String {
         let head = self.type_named(world, walk, &emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (0) as usize) }));
         if segments.len() > 1 && emit_text(world, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && check_fn_is_key(&head) {
-            let result: Vec<String> = nikaia_std::index::or(match self.facts.type_parts.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 8 + nikaia_std::block::room(__nikaia_f0), "{}::result", __nikaia_f0)))) {
+            let result: Vec<String> = nikaia_std::index::or(match self.facts.type_parts.get(nikaia_std::index::as_text(&(format!("{}::result", head)))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
@@ -334,7 +334,7 @@ impl EmitState {
     pub(crate) fn turn_key(&self, walk: &EmitWalk, node: i64, held: &mut impl ::core::ops::FnMut(&str) -> bool) -> String {
         let mut turns = walk.turns.copy_owned();
         while !turns.is_empty() {
-            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = node, __nikaia_f1 = check_turns_named(&turns)] 21 + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1);
+            let key = format!("{} {}", node, check_turns_named(&turns));
             if held(&key) { return key; }
             turns.remove(0);
         }
@@ -371,7 +371,7 @@ impl EmitState {
     pub(crate) fn unrolled_owner(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, on: &str, iter: &Expr) -> String {
         match iter {
             Expr::Field { base, name: member, .. } => { let base = nikaia_std::boxed::open(base); let member = *member; nikaia_std::index::or(self.listed_params(world, walk, base, member), || nikaia_std::index::or(self.reflected_field_type(world, walk, base, member, "ty::fields"), || "".into()).into()) },
-            Expr::Path(segments, _) if segments.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "functions" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(walk.specialised_for(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), || nikaia_std::block::Text::from(on.to_string()).into())] 11 + nikaia_std::block::room(__nikaia_f0), "{}::functions", __nikaia_f0),
+            Expr::Path(segments, _) if segments.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "functions" => format!("{}::functions", nikaia_std::index::or(walk.specialised_for(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), || nikaia_std::block::Text::from(on.to_string()).into())),
             Expr::Path(segments, _) if segments.len() == 3 => self.type_asked(world, walk, segments),
             Expr::Path(segments, _) if !segments.is_empty() => nikaia_std::index::or(match walk.type_names.get(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -539,10 +539,10 @@ impl EmitState {
             for at in 1..halves.len() as i64 { value_parts.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&halves, (at) as usize) }).to_string()), nikaia_std::block::place::Block); }
             let value = nikaia_std::block::Text::from(value_parts.join(": "));
             let ty = emit_field_type((self.field_contract(world, &name, &field)).as_ref());
-            fields.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escaped_name(&field), __nikaia_f1 = held_literal(&value, &ty)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+            fields.push_in(format!("{}: {}", escaped_name(&field), held_literal(&value, &ty)), nikaia_std::block::place::Block);
         }
         fields.extend_in(self.phantom_inits(&name), nikaia_std::block::place::Block);
-        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(fields.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1)
+        format!("{} {{ {} }}", name, nikaia_std::block::Text::from(fields.join(", ")))
     }
 }
 

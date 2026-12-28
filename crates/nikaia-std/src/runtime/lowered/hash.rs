@@ -313,7 +313,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut counts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _ in 0..1024 { counts.push_in(0, nikaia_std::block::place::Block); }
     for i in 0..413 {
-        let key = if i < 10 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 29, "Station00{}", __nikaia_f0) } else if i < 100 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 28, "Station0{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 27, "Station{}", __nikaia_f0) };
+        let key = if i < 10 { format!("Station00{}", i) } else if i < 100 { format!("Station0{}", i) } else { format!("Station{}", i) };
         let at = i64::try_from(hash_of(&key.as_bytes()) % 1024u64).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"));
         counts[nikaia_std::index::at(at)] += 1;
     }

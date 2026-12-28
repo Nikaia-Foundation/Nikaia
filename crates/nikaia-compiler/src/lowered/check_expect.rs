@@ -147,19 +147,19 @@ impl CheckState {
         let want_text = want.text();
         let mut said: String = message(&found_text, &want_text);
         let mut help: String = way_out_of_a_mismatch(found, want);
-        if what == "catch" && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(help)), ::core::convert::AsRef::<str>::as_ref(&(found_text)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("`.").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix(", or change the declaration to `")).is_some() }) { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want_text, __nikaia_f1 = want_text] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Hand back a `{}`, or `null` to make the value a `{}?` (Part I 7.1).", __nikaia_f0, __nikaia_f1); }
+        if what == "catch" && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(help)), ::core::convert::AsRef::<str>::as_ref(&(found_text)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix("`.").and_then(|__nikaia_r| __nikaia_r.strip_suffix(__nikaia_f1)).and_then(|__nikaia_r| __nikaia_r.strip_suffix(", or change the declaration to `")).is_some() }) { help = format!("Hand back a `{}`, or `null` to make the value a `{}?` (Part I 7.1).", want_text, want_text); }
         if !members.is_empty() {
-            nikaia_std::search::replace_in(&mut said, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found_text] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = members_named(&members)] 17 + nikaia_std::block::room(__nikaia_f0), "an error, one of {}", __nikaia_f0));
+            nikaia_std::search::replace_in(&mut said, &format!("`{}`", found_text), &format!("an error, one of {}", members_named(&members)));
             help = String::from("Take it apart first: `match error { … }`, and use what each arm binds.");
         }
         if what == "returns" && want.is_a_view() {
             let sources = written_from_of(world, nikaia_std::index::or(self.current.as_deref(), || ""));
             if !sources.is_empty() {
-                nikaia_std::search::replace_in(&mut said, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want_text] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want.shown(), __nikaia_f1 = nikaia_std::block::Text::from(sources.join(" | "))] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{} from {}`", __nikaia_f0, __nikaia_f1));
+                nikaia_std::search::replace_in(&mut said, &format!("`{}`", want_text), &format!("`{} from {}`", want.shown(), nikaia_std::block::Text::from(sources.join(" | "))));
                 if !found.is_a_view() && found.text() == want.owned().text() {
                     let mut named: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                    named.reserve_in(sources.iter().size_hint().0, nikaia_std::block::place::Block); for source in sources.iter() { named.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = source] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
-                    help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(named.join(" or ")), __nikaia_f1 = nikaia_std::block::Text::from(sources.join(" | ")), __nikaia_f2 = want.shown()] 140 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Hand back a view of {}, or drop `from {}` from the declaration (and from the trait's, where it implements one) so the result is a `{}` of its own.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+                    named.reserve_in(sources.iter().size_hint().0, nikaia_std::block::place::Block); for source in sources.iter() { named.push_in(format!("`{}`", source), nikaia_std::block::place::Block); }
+                    help = format!("Hand back a view of {}, or drop `from {}` from the declaration (and from the trait's, where it implements one) so the result is a `{}` of its own.", nikaia_std::block::Text::from(named.join(" or ")), nikaia_std::block::Text::from(sources.join(" | ")), want.shown());
                 }
             }
         }

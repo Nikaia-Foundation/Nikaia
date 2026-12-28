@@ -137,10 +137,10 @@ impl CheckState {
             return;
         }
         if self.flow.list_gets.contains(&node) {
-            self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want.shown()] 80 + nikaia_std::block::room(__nikaia_f0), "This keeps a `{}` of its own, and a list's `get` is a view of what the list keeps.", __nikaia_f0), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.get(i)?.clone()`."))));
+            self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a list's `get` is a view of what the list keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.get(i)?.clone()`."))));
             return;
         }
-        self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want.shown()] 77 + nikaia_std::block::room(__nikaia_f0), "This keeps a `{}` of its own, and a map's read is a view of what the map keeps.", __nikaia_f0), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `m[k]?.clone()`."))));
+        self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a map's read is a view of what the map keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `m[k]?.clone()`."))));
     } };
             #[allow(unused_assignments)]
             {
@@ -164,7 +164,7 @@ impl CheckState {
             _ => String::from(""),
         };
         let holder = if callee.contains("BTreeSet") { "set" } else { "list" };
-        self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want.shown(), __nikaia_f1 = holder, __nikaia_f2 = holder] 84 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This keeps a `{}` of its own, and a {}'s `first` or `last` is a view of what the {} keeps.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
+        self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a {}'s `first` or `last` is a view of what the {} keeps.", want.shown(), holder, holder), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -243,7 +243,7 @@ impl CheckState {
             of = "a list's `get` is a view of what the list keeps";
             copy = "xs.get(i)";
         }
-        self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = into.shown(), __nikaia_f1 = of] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This keeps a `{}` of its own, and {}.", __nikaia_f0, __nikaia_f1), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy] 46 + nikaia_std::block::room(__nikaia_f0), "Write `?.clone()` after the read: `{}?.clone()`.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and {}.", into.shown(), of), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(format!("Write `?.clone()` after the read: `{}?.clone()`.", copy))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -549,7 +549,7 @@ impl CheckState {
                     let mut read_at = reads_from;
                     while read_at < self.reads_on_paths.len() as i64 {
                         let read = unsafe { nikaia_std::proven::read(&self.reads_on_paths, (read_at) as usize) };
-                        if nikaia_std::index::or(read.binding, || -1) == local.id && read.at > give.at && !choices_apart(&read.choices, &give.choices) { late.push(CheckTaken { path: nikaia_std::block::Text::from(read.path.to_string()), ty: local.ty.clone(), from: read.at, at: read.at, seq: read.seq, choices: read.choices.copy_owned(), until: None, to: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given] 26 + nikaia_std::block::room(__nikaia_f0), "read after `{}` was assigned", __nikaia_f0), binding: Some(local.id), copy_at: -1, node: -1, index: None }); }
+                        if nikaia_std::index::or(read.binding, || -1) == local.id && read.at > give.at && !choices_apart(&read.choices, &give.choices) { late.push(CheckTaken { path: nikaia_std::block::Text::from(read.path.to_string()), ty: local.ty.clone(), from: read.at, at: read.at, seq: read.seq, choices: read.choices.copy_owned(), until: None, to: format!("read after `{}` was assigned", given), binding: Some(local.id), copy_at: -1, node: -1, index: None }); }
                         read_at = unsafe { nikaia_std::proven::add::<i64>(read_at, 1) };
                     }
                 }

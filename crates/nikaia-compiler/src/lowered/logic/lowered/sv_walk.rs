@@ -327,10 +327,10 @@ pub(crate) fn sv_walk_test_problem003() -> String { nikaia_std::block::Text::fro
 
 pub(crate) fn sv_walk_test_smt(status: &str, sort: &str, names: &[&'static str], body: &str) -> String {
     let logic = if sort == "Real" { "QF_LRA" } else { "QF_LIA" };
-    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = logic, __nikaia_f1 = status] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(set-logic {})\n(set-info :status {})\n", __nikaia_f0, __nikaia_f1);
+    let mut text = format!("(set-logic {})\n(set-info :status {})\n", logic, status);
     for n in names.iter() {
         let n = *n;
-        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = sort] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(declare-const {} {})\n", __nikaia_f0, __nikaia_f1)));
+        text = nikaia_std::block::Text::from(nikaia_std::concat::plus(text, format!("(declare-const {} {})\n", n, sort)));
     }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(text, body)), "(check-sat)\n"))
 }
@@ -343,14 +343,14 @@ pub(crate) fn sv_walk_test_each(name: &str, source: &str) -> String {
             reals = sorts.reals.copy_owned();
             s.clone()
         },
-        _ => { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 14 + nikaia_std::block::room(__nikaia_f0), "{}: unreadable\n", __nikaia_f0); },
+        _ => { return format!("{}: unreadable\n", name); },
     };
     let mut arena = script.arena.clone();
     let goal = arena.boolean(false);
     let mut why = lg_why();
     let line = sv_line(source, "new:table=false");
     let read = sv_cnf_sorted(&arena, &script.assertions, goal, &reals, &mut why);
-    if read.is_none() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = line] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: no query; {}\n", __nikaia_f0, __nikaia_f1); }
+    if read.is_none() { return format!("{}: no query; {}\n", name, line); }
     let cnf = match read { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
     let none: Vec<Vec<u32>> = vec![];
     let params = sv_walk_params();
@@ -367,7 +367,7 @@ pub(crate) fn sv_walk_test_each(name: &str, source: &str) -> String {
         LgAnswer::Refuted { .. } => "a model",
         _ => "no model",
     };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = first.found, __nikaia_f2 = first.moves, __nikaia_f3 = same, __nikaia_f4 = verdict, __nikaia_f5 = line] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "{}: walk found {} in {} moves, same again {}, {}; {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)
+    format!("{}: walk found {} in {} moves, same again {}, {}; {}\n", name, first.found, first.moves, same, verdict, line)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -375,7 +375,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut out: String = String::from("");
     for (name, text) in files.iter() {
         let name = *name;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_walk_test_each(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}.smt2", __nikaia_f0), text)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_walk_test_each(&format!("{}.smt2", name), text)));
     }
     let expected = vec!["problem__003.smt2: walk found true in 167 moves, same again true, a model; refuted 2/walk", "equation.smt2: walk found true in 11 moves, same again true, a model; refuted 15", "unsat.smt2: walk found false in 5000 moves, same again true, no model; proved 1/interval", "real.smt2: walk found false in 0 moves, same again true, no model; refuted 2"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };

@@ -82,16 +82,16 @@ pub(crate) fn declared_errors(words: &winnow_grammar::InternerContext, items: &[
 pub(crate) fn sum_name(members: &[String]) -> String {
     let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     spelled.reserve_in(members.iter().size_hint().0, nikaia_std::block::place::Block); for member in members.iter() { spelled.push_in(nikaia_std::block::Text::from(member.replace("::", "_")), nikaia_std::block::place::Block); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(spelled.join("__"))] 15 + nikaia_std::block::room(__nikaia_f0), "__NikaiaThrows_{}", __nikaia_f0)
+    format!("__NikaiaThrows_{}", nikaia_std::block::Text::from(spelled.join("__")))
 }
 
 pub(crate) fn sum_variant(member: &str) -> String { nikaia_std::block::Text::from(member.replace("::", "_")) }
 
-pub(crate) fn variant_slot(owner: &str, variant: &str, at: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = variant, __nikaia_f2 = at] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}#{}", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+pub(crate) fn variant_slot(owner: &str, variant: &str, at: i64) -> String { format!("{}.{}#{}", owner, variant, at) }
 
 pub(crate) fn dsl_name(words: &winnow_grammar::InternerContext, package: Option<winnow_grammar::Symbol>, target: winnow_grammar::Symbol) -> String {
     let held = match package { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(words.resolve(target).to_string()) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(held), __nikaia_f1 = words.resolve(target)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
+    format!("{}::{}", words.resolve(held), words.resolve(target))
 }
 
 pub(crate) fn error_kind(declared: &collections::BTreeSet<String>, library: &Ledger, name: &str) -> i64 {
@@ -110,13 +110,13 @@ pub(crate) fn error_kind_known(declared: &collections::BTreeSet<String>, library
 
 pub(crate) fn sum_member_type(kind: i64, name: &str, params: &str, is_std: bool) -> String {
     if kind == 0 { return nikaia_std::block::Text::from(name.to_string()); }
-    if kind == 2 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = library_error_path(name, is_std), __nikaia_f1 = params] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::error::Thrown<{}{}>", __nikaia_f0, __nikaia_f1); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = params] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "nikaia_std::error::Thrown<{}{}>", __nikaia_f0, __nikaia_f1)
+    if kind == 2 { return format!("nikaia_std::error::Thrown<{}{}>", library_error_path(name, is_std), params); }
+    format!("nikaia_std::error::Thrown<{}{}>", name, params)
 }
 
 pub(crate) fn library_error_path(name: &str, is_std: bool) -> String {
     if name == grammar_error_qualified() { return String::from("nikaia_std::grammar::ParseError"); }
-    if is_std && name.contains("::") && !name.starts_with("nikaia_std::") { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 12 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::{}", __nikaia_f0); }
+    if is_std && name.contains("::") && !name.starts_with("nikaia_std::") { return format!("nikaia_std::{}", name); }
     nikaia_std::block::Text::from(name.to_string())
 }
 

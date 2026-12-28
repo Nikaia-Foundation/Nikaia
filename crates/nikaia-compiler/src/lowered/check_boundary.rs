@@ -17,7 +17,7 @@ impl CheckState {
         if !view && args.is_empty() && (self.fields_of(world, name).is_some() || self.enums.contains_key(nikaia_std::index::as_text(&name))) { return Some(nikaia_std::block::Text::from(name.to_string())); }
         if !view && name == "Array" && args.len() == 2 {
             return match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
-                Ty::Count(n) => { let n = *n; self.a_run_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "[", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "; {}]", __nikaia_f0)) },
+                Ty::Count(n) => { let n = *n; self.a_run_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, "[", &format!("; {}]", n)) },
                 _ => None,
             };
         }
@@ -29,7 +29,7 @@ impl CheckState {
         let mut written = rust_constant_type(world.library, element);
         if written.is_none() { written = self.declared_below(world, element); }
         let held = match written { Some(__nikaia_value) => __nikaia_value, None => return None };
-        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = open, __nikaia_f1 = held, __nikaia_f2 = close] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2))
+        Some(format!("{}{}{}", open, held, close))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -117,7 +117,7 @@ impl CheckState {
     pub(crate) fn a_ledger_enum_holds_nothing(&self, name: &str) -> bool {
         let variants = match *nikaia_std::index::get(&self.enums, name) { Some(__nikaia_value) => __nikaia_value, None => return true };
         for variant in variants.iter() {
-            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+            let key = format!("{}::{}", name, variant);
             if self.variant_parts.contains_key(nikaia_std::index::as_text(&key)) || self.structs.contains_key(nikaia_std::index::as_text(&key)) { return false; }
         }
         true

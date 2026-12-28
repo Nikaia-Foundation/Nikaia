@@ -560,7 +560,7 @@ pub(crate) fn view_holders_end(state: &mut CheckState, world: &CheckWorld<'_, '_
             Stmt::Let { names, value, .. } => {
                 for one in names.iter() {
                     let one = *one;
-                    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(one)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name = format!("{}", world.words.resolve(one));
                     let apart = names.len() > 1 && check_core_a_list_of_views(&state, &name);
                     if name != "_" && !state.facts.lent_lets.contains(&(stmt.span.start as i64)) && (apart || view_ends_a_holder(&state, world, &name, value)) && check_core_view_list_bound_once(world, block, &name) { view_holder_ends(state, world, block, &name, value, at); }
                 }
@@ -755,7 +755,7 @@ pub(crate) fn view_ends_viewed_through(state: &CheckState, world: &CheckWorld<'_
             Stmt::Let { names, value, .. } => {
                 for one in names.iter() {
                     let one = *one;
-                    let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(one)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name = format!("{}", world.words.resolve(one));
                     if sources.contains(nikaia_std::index::as_text(&name)) && view_ends_may_view(state, world, &name) { names_in(value, world.words, sources); }
                 }
             },
@@ -846,7 +846,7 @@ pub(crate) fn view_ends_assigned_out(state: &CheckState, world: &CheckWorld<'_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn view_ends_a_plain_place(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr) -> bool {
     match target {
-        Expr::Variable(symbol, _) => { let symbol = *symbol; check_core_a_plain_binding(state, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(symbol)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)) },
+        Expr::Variable(symbol, _) => { let symbol = *symbol; check_core_a_plain_binding(state, &format!("{}", world.words.resolve(symbol))) },
         _ => false,
     }
 }

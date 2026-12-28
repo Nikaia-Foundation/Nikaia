@@ -44,10 +44,10 @@ pub(crate) fn argument_bindings(contract: &FnContract, found: &[Ty]) -> collecti
 pub(crate) fn bindings_read_off_impls(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &mut collections::BTreeMap<String, Ty>) -> Vec<(String, String, String, String)> {
     #[allow(unused_mut)] let mut unmet: Vec<(String, String, String, String)> = vec![];
     let wanted = type_last_segment(key);
-    let owner: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_suffix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0)), || "").to_string());
+    let owner: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_suffix(&*format!("::{}", wanted)), || "").to_string());
     let declared = match owner == "" {
         true => wanted,
-        false => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = wanted] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1),
+        false => format!("{}::{}", owner, wanted),
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut unmet = unmet;
     match world.callees.get(nikaia_std::index::as_text(&declared)) {
         None => {
@@ -105,7 +105,7 @@ pub(crate) fn index_callees(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
                         Item::Fn { name, generics, .. } => {
                             let name = *name;
                             let own = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = view.text(own)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                            let key = format!("{}::{}", owner, view.text(own));
                             if callees.get(nikaia_std::index::as_text(&key)).is_none() { callees.insert(key, CheckCallee { file, item: at, method: m, bounded: carries_bounds(generics) }); }
                         },
                         _ => { },
@@ -160,7 +160,7 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
             let b = *b;
             let fixed = match impl_fixed_types(world, &view.text(b), &held) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for (name, ty) in fixed.iter() {
-                let projection = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+                let projection = format!("{}.{}", own, name);
                 if bound.get(nikaia_std::index::as_text(&projection)).is_none() { bound.insert(projection, ty.clone()); }
             }
         }
@@ -180,8 +180,8 @@ pub(crate) fn read_off_bounds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_,
                     None => None,
                 }, || Ty::Unknown);
                 if !written.is_unknown() && !one.is_unknown() && ty_shown(&one) != ty_shown(&written) { differs = true; }
-                wanted.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = ty_shown(&one)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} = {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
-                given.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = ty_shown(&written)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} = {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+                wanted.push_in(format!("{} = {}", name, ty_shown(&one)), nikaia_std::block::place::Block);
+                given.push_in(format!("{} = {}", name, ty_shown(&written)), nikaia_std::block::place::Block);
             } ::core::mem::drop(fixed);
             if differs { unmet.push((nikaia_std::block::Text::from(own.to_string()), view.text(*b), nikaia_std::block::Text::from(wanted.join(", ")), nikaia_std::block::Text::from(given.join(", ")))); }
         } } } }
@@ -225,7 +225,7 @@ pub(crate) fn impl_arguments(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         let found = impl_arguments_in(view, trait_name, &base, held);
         if found.is_some() { return std::convert::identity(found); }
     }
-    let short = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_last_segment(trait_name), __nikaia_f1 = type_last_segment(&base)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+    let short = format!("{} for {}", type_last_segment(trait_name), type_last_segment(&base));
     let written = match *nikaia_std::index::get(&world.own.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_keys, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     impl_arguments_written(written, &base, held)
 }
@@ -242,7 +242,7 @@ pub(crate) fn impl_fixed_types(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
         let found = impl_fixed_types_in(view, trait_name, &base, held);
         if found.is_some() { return std::convert::identity(found); }
     }
-    let short = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_last_segment(trait_name), __nikaia_f1 = type_last_segment(&base)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1);
+    let short = format!("{} for {}", type_last_segment(trait_name), type_last_segment(&base));
     let written = match *nikaia_std::index::get(&world.own.impl_types, &short) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&world.library.impl_types, &short) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     let mut out: Vec<(String, Ty)> = vec![];
     out.reserve(written.iter().size_hint().0); for (name, text) in written.iter() {

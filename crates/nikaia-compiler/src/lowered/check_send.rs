@@ -25,7 +25,7 @@ impl CheckState {
         let verdict = crossing(&ty, &Walking { own: world.own, library: world.library, into: Going::Ours });
         if verdict.refused_part().is_none() { return; }
         let notes: Vec<String> = vec![String::from("A task runs on its own thread, so everything it uses has to be able to move between threads."), nikaia_std::index::or(verdict.note(), || "".into()), same_at_both()];
-        self.findings.push(check_refusal("NK2501", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 51 + nikaia_std::block::room(__nikaia_f0), "This task uses `{}`, which can't be passed to a task.", __nikaia_f0), notes, verdict.way_out()));
+        self.findings.push(check_refusal("NK2501", span, format!("This task uses `{}`, which can't be passed to a task.", name), notes, verdict.way_out()));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -41,7 +41,7 @@ impl CheckState {
         let mut named: i64 = 0;
         while named < config.len() as i64 && named < passed.len() as i64 {
             let arg = unsafe { nikaia_std::proven::read(&config, (named) as usize) };
-            let label = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(arg.name)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
+            let label = format!("`{}`", world.words.resolve(arg.name));
             let path = dotted_path(world, &arg.value);
             self.a_value_crosses(world, callee, &label, (path).as_deref(), &unsafe { nikaia_std::proven::read(&passed, (named) as usize) }.1, span, why);
             named = unsafe { nikaia_std::proven::add::<i64>(named, 1) };
@@ -58,28 +58,28 @@ impl CheckState {
             return;
         }
         let notes: Vec<String> = vec![nikaia_std::block::Text::from(why.to_string()), nikaia_std::index::or(verdict.note(), || "".into()), same_at_both()];
-        self.findings.push(check_refusal("NK2502", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(what), __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} can't move to another thread, and `{}` might move it.", __nikaia_f0, __nikaia_f1), notes, verdict.way_out()));
+        self.findings.push(check_refusal("NK2502", span, format!("{} can't move to another thread, and `{}` might move it.", capitalised(what), callee), notes, verdict.way_out()));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn reaches_a_lock(&mut self, callee: &str, what: &str, path: Option<&str>, verdict: &Crossing, span: &Span) {
         let part = match verdict.refused_part() { Some(__nikaia_value) => __nikaia_value, None => return };
         let reached = reached_path(path, (verdict.refused_at()).as_deref());
-        let mut note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 70 + nikaia_std::block::room(__nikaia_f0), "What you pass is a `{}`, and code that might keep a lock could deadlock.", __nikaia_f0);
+        let mut note: String = format!("What you pass is a `{}`, and code that might keep a lock could deadlock.", part);
         let mut help: String = String::from("Open the lock here and pass the value inside it, so the called code gets an ordinary value and no lock.");
         if reached.is_some() {
             let shown = match reached { Some(__nikaia_value) => __nikaia_value, None => return };
-            note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = part] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a `{}`, and code that might keep a lock could deadlock.", __nikaia_f0, __nikaia_f1);
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = shown] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Pass it a copy of what it needs instead of the container:\n           {}({}.get())", __nikaia_f0, __nikaia_f1);
+            note = format!("`{}` is a `{}`, and code that might keep a lock could deadlock.", shown, part);
+            help = format!("Pass it a copy of what it needs instead of the container:\n           {}({}.get())", callee, shown);
         }
-        let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 88 + nikaia_std::block::room(__nikaia_f0), "The compiler knows nothing about `{}`, so it can't see what it does with what you pass it.", __nikaia_f0), note, same_at_both()];
-        self.findings.push(check_refusal("NK2503", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = what] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` could reach a lock through {}.", __nikaia_f0, __nikaia_f1), notes, Some(help)));
+        let notes: Vec<String> = vec![format!("The compiler knows nothing about `{}`, so it can't see what it does with what you pass it.", callee), note, same_at_both()];
+        self.findings.push(check_refusal("NK2503", span, format!("`{}` could reach a lock through {}.", callee, what), notes, Some(help)));
     }
 }
 
 pub(crate) fn reached_path(path: Option<&str>, at: Option<&str>) -> Option<String> {
     let held = match path { Some(__nikaia_value) => __nikaia_value, None => return None };
     let field = match at { Some(__nikaia_value) => __nikaia_value, None => return Some(nikaia_std::block::Text::from(held.to_string())) };
-    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
+    Some(format!("{}.{}", held, field))
 }
 

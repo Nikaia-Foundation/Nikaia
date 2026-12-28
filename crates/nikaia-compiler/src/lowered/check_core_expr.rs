@@ -390,7 +390,8 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 _ => { },
             }
             let lent = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
-            if lent { state.flow.lent_name_reads.insert(node_key(expr)); }
+            let named = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+            if lent { state.flow.lent_name_reads.insert(node_key(expr)); } else if !read.is_a_view() && !state.flow.reference_names.contains(&named) { state.flow.owned_place_reads.insert(node_key(expr)); }
             if lent || read.is_a_view() || !state.lent_lets.is_empty() && state.lent_here(world.words.resolve(name)) { state.flow.lent_root_reads.insert(node_key(expr)); }
             if !state.flow.slot_bindings.is_empty() {
                 let bound = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
@@ -477,6 +478,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let read = check_core_field(state, world, host, expr, false, base, name, span);
             if other_part.0 >= 0 { state.flow.empty_lists.insert(other_part.0, other_part.1.clone()); }
             check_core_expr_kept_copy(state, world, expr, &read);
+            if state.flow.owned_place_reads.contains(&node_key(check_peeled(base))) && !read.is_a_view() { state.flow.owned_place_reads.insert(node_key(expr)); }
             read
         },
         Expr::SafeField { base, name, .. } => {
@@ -1045,8 +1047,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_61126 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_61126);
+        let __keep_61495 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_61495);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
@@ -1054,7 +1056,10 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     }
     check_core_expr_unanswered(state);
     check_core_holes(state, world, host, expr, span);
-    if plain && name == "html" && !is_deferred("html", content) { return check_core_expr_named("String"); }
+    if plain && name == "html" && !deferred {
+        state.a_template_without_its_package(&world.here, span);
+        return check_core_expr_named("String");
+    }
     if plain && deferred { return check_core_expr_view("str"); }
     Ty::Unknown
 }

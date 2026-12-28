@@ -36,12 +36,12 @@ pub(crate) fn a_number_that_does_not_fit(value: &Integer, beyond: bool, bare: bo
     let article = an_or_a(ty);
     let written = integer_text(value);
     let mut comes_to = nikaia_std::block::Text::from(written.to_string());
-    if beyond && value.negative { comes_to = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = U64_HIGHEST] 31, "less than -{}", __nikaia_f0); } else if beyond { comes_to = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = U64_HIGHEST] 30, "more than {}", __nikaia_f0); }
-    let mut message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = comes_to, __nikaia_f1 = article, __nikaia_f2 = ty] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This comes to {}, which doesn't fit in {} `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-    if bare { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = article, __nikaia_f2 = ty] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` doesn't fit in {} `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
+    if beyond && value.negative { comes_to = format!("less than -{}", U64_HIGHEST); } else if beyond { comes_to = format!("more than {}", U64_HIGHEST); }
+    let mut message = format!("This comes to {}, which doesn't fit in {} `{}`.", comes_to, article, ty);
+    if bare { message = format!("`{}` doesn't fit in {} `{}`.", written, article, ty); }
     let low = the_low_end_of(ty);
     let high = the_high_end_of(ty);
-    #[allow(unused_mut)] let mut notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = ty, __nikaia_f2 = low, __nikaia_f3 = high] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{} `{}` holds {} to {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)];
+    #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("{} `{}` holds {} to {}.", article, ty, low, high)];
     if why.is_some() { notes.push(nikaia_std::index::or(why, || "".into())); }
     let help: String = match ty {
         "i32" => String::from("Use `i64` where the number needs more room."),

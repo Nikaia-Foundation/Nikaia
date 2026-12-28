@@ -67,14 +67,14 @@ pub(crate) fn check_defaults_a_literal<H: CheckHost>(state: &mut CheckState, wor
     if want.is_unknown() { return; }
     let wanted = want.shown();
     if nothing {
-        state.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` holds `{}`, but its default is `null`.", __nikaia_f0, __nikaia_f1), vec![], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted, __nikaia_f2 = wanted] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Give `{}` a default that is a `{}`, or declare it `{}?`.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
+        state.findings.push(check_refusal("NK1103", span, format!("`{}` holds `{}`, but its default is `null`.", name, wanted), vec![], Some(format!("Give `{}` a default that is a `{}`, or declare it `{}?`.", name, wanted, wanted))));
         return;
     }
     if check_defaults_a_text_for_string(value, &want) { return; }
     let kind = check_attributes_literal_misfit(value, &want);
     if kind.is_some() {
         let said = match kind { Some(__nikaia_value) => __nikaia_value, None => return };
-        state.findings.push(check_refusal("NK1166", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted, __nikaia_f2 = said] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` holds `{}`, but its default is {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Give `{}` a default that is a `{}`.", __nikaia_f0, __nikaia_f1))));
+        state.findings.push(check_refusal("NK1166", span, format!("`{}` holds `{}`, but its default is {}.", name, wanted, said), vec![], Some(format!("Give `{}` a default that is a `{}`.", name, wanted))));
         return;
     }
     check_defaults_a_value_typed(state, world, name, &found, &want, value, span);
@@ -149,7 +149,7 @@ pub(crate) fn check_defaults_a_value_typed(state: &mut CheckState, world: &Check
     let beside: Option<Ty> = Some(want.clone());
     state.constant_fits(world, value, (beside).as_ref(), span);
     if check_defaults_errors_since(&state, measured_from) { return; }
-    state.expect_type(world, found, want, span, "const", &mut |found_text, wanted_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted_text, __nikaia_f2 = found_text] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` holds `{}`, but its default is `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
+    state.expect_type(world, found, want, span, "const", &mut |found_text, wanted_text| { format!("`{}` holds `{}`, but its default is `{}`.", name, wanted_text, found_text) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -201,7 +201,7 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
             _ => ty.clone(),
         };
-        state.expect_type(world, &found, &want, span, "const", &mut |found_text, wanted_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wanted_text, __nikaia_f2 = found_text] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` holds `{}`, but its default is `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) });
+        state.expect_type(world, &found, &want, span, "const", &mut |found_text, wanted_text| { format!("`{}` holds `{}`, but its default is `{}`.", name, wanted_text, found_text) });
         return;
     }
     if asked {
@@ -233,7 +233,7 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
         }
         check_defaults_a_value_typed(state, world, name, &check_defaults_as_built(given), &check_defaults_as_built(want), default, span);
     }
-    if check_defaults_errors_since(&state, walked_from) || check_core_comptime_can_fail(state, world, default, &met, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 17 + nikaia_std::block::room(__nikaia_f0), "The default of `{}`", __nikaia_f0), String::from("Handle the failure in the default: `… catch { … }`."), span) { return; }
+    if check_defaults_errors_since(&state, walked_from) || check_core_comptime_can_fail(state, world, default, &met, &format!("The default of `{}`", name), String::from("Handle the failure in the default: `… catch { … }`."), span) { return; }
     state.computing_default = true;
     let declared_ty = check_defaults_as_built(ty.clone());
     let compiled = state.compiled_build_time_value(world, host, default, &declared_ty, name, span);
@@ -265,19 +265,19 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
             return;
         }
     }
-    let mut message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 63 + nikaia_std::block::room(__nikaia_f0), "The default of `{}` can't be computed while the program is built.", __nikaia_f0);
+    let mut message = format!("The default of `{}` can't be computed while the program is built.", name);
     if value.is_some() {
         let held: BuildValue = match match value.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         if literal_of(&held, &mut |number| { host.float_text(number) }).is_some() { return; }
-        message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 141 + nikaia_std::block::room(__nikaia_f0), "The default of `{}` is a list of something other than numbers or `bool`s, or a list it would own, and a default of that shape is not built yet.", __nikaia_f0);
+        message = format!("The default of `{}` is a list of something other than numbers or `bool`s, or a list it would own, and a default of that shape is not built yet.", name);
     } ::core::mem::drop(found);
     let (note, help) = match kind {
-        CheckComputing::Field => ("A field's default is computed once, where the struct is declared, as a `comptime` is.", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 101 + nikaia_std::block::room(__nikaia_f0), "Give `{}` a default the build can compute, or leave the default out and give the field in each literal.", __nikaia_f0)),
-        CheckComputing::Option => ("An option's default is computed once, where the function is declared, as a `comptime` is.", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 82 + nikaia_std::block::room(__nikaia_f0), "Give `{}` a default the build can compute, or make it a `T?` and decide in the body.", __nikaia_f0)),
-        CheckComputing::Attribute => ("An attribute's argument is computed once, where it is written, as a `comptime` is.", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 65 + nikaia_std::block::room(__nikaia_f0), "Give `{}` a value the build can compute, or write the value itself.", __nikaia_f0)),
+        CheckComputing::Field => ("A field's default is computed once, where the struct is declared, as a `comptime` is.", format!("Give `{}` a default the build can compute, or leave the default out and give the field in each literal.", name)),
+        CheckComputing::Option => ("An option's default is computed once, where the function is declared, as a `comptime` is.", format!("Give `{}` a default the build can compute, or make it a `T?` and decide in the body.", name)),
+        CheckComputing::Attribute => ("An attribute's argument is computed once, where it is written, as a `comptime` is.", format!("Give `{}` a value the build can compute, or write the value itself.", name)),
     };
     state.findings.push(check_refusal("NK1127", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(help)));
 }
@@ -286,8 +286,8 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
 // this was written - see `contracts::sync`.
 pub(crate) fn check_defaults_a_part_of_here(state: &mut CheckState, name: &str, span: &Span, kind: &CheckComputing) {
     let field = matches!(kind, CheckComputing::Field);
-    let message = if field { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 54 + nikaia_std::block::room(__nikaia_f0), "The default of the field `{}` can't hold `meta::here()`.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 54 + nikaia_std::block::room(__nikaia_f0), "The default of `{}` can't hold `meta::here()` as a part.", __nikaia_f0) };
-    let help = if field { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 128 + nikaia_std::block::room(__nikaia_f0), "Take the place as an option of the function that builds the value, `at: meta::Place = meta::here()`, and give `{}` in the literal.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 109 + nikaia_std::block::room(__nikaia_f0), "Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `{}` from it in the body.", __nikaia_f0) };
+    let message = if field { format!("The default of the field `{}` can't hold `meta::here()`.", name) } else { format!("The default of `{}` can't hold `meta::here()` as a part.", name) };
+    let help = if field { format!("Take the place as an option of the function that builds the value, `at: meta::Place = meta::here()`, and give `{}` in the literal.", name) } else { format!("Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `{}` from it in the body.", name) };
     state.findings.push(check_refusal("NK1127", span, message, vec![String::from("`meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's.")], Some(help)));
 }
 

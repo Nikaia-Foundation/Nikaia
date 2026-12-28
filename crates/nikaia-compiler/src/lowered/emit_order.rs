@@ -143,14 +143,14 @@ pub(crate) fn emit_order_place(expr: &Expr, proofs: &EmitOrderProofs, words: &wi
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let inner = match emit_order_place(base, proofs, words, touch) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
+            Some(format!("{}.{}", inner, words.resolve(name)))
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             if !emit_order_proved(&proofs.indices, &proofs.proved_indices, node_key(base)) { return None; }
             let inner = match emit_order_place(base, proofs, words, touch) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if !emit_order_quiet(index, proofs, words, touch) { return None; }
-            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner] 3 + nikaia_std::block::room(__nikaia_f0), "{}.[]", __nikaia_f0))
+            Some(format!("{}.[]", inner))
         },
         _ => None,
     }

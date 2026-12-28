@@ -74,9 +74,9 @@ impl ProverScope {
     }
     pub(crate) fn rebind(&mut self, arena: &logic::TermArena, name: &str) { self.rebind_keeping(arena, name, false); }
     pub(crate) fn rebind_keeping(&mut self, arena: &logic::TermArena, name: &str, keep_ints: bool) {
-        let under = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0);
-        let element = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}[", __nikaia_f0);
-        let index = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0);
+        let under = format!("{}.", name);
+        let element = format!("{}[", name);
+        let index = format!("[{}]", name);
         let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
         let own = length_of(name);
         let marked = value_key(name);
@@ -311,7 +311,7 @@ impl ProverScope {
         for name in read.iter() {
             if name == returned { values.insert(nikaia_std::block::Text::from(name.to_string()), result); } else if nikaia_std::index::or(property_base(name), || "".into()) == returned {
                 let rest = nikaia_std::index::or(name.strip_prefix(::core::convert::AsRef::<str>::as_ref(returned)), || std::convert::AsRef::<str>::as_ref(name));
-                values.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = result_name(), __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)));
+                values.insert(nikaia_std::block::Text::from(name.to_string()), arena.var(&format!("{}{}", result_name(), rest)));
             } else {
                 let value = match *nikaia_std::index::get(&self.entry, name) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
                 values.insert(nikaia_std::block::Text::from(name.to_string()), value);
@@ -384,9 +384,9 @@ pub(crate) fn mentions_any(arena: &logic::TermArena, facts: &[i64], name: &str, 
     false
 }
 
-pub fn length_of(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0) }
+pub fn length_of(name: &str) -> String { format!("{}.len()", name) }
 
-pub fn null_of(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}.null", __nikaia_f0) }
+pub fn null_of(name: &str) -> String { format!("{}.null", name) }
 
 pub(crate) fn result_name() -> String { String::from("result") }
 

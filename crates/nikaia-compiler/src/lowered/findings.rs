@@ -31,9 +31,9 @@ pub fn findings_report(findings: &[CheckFinding], source: &str, path: &str) -> S
             let c = *c;
             if c == b'\x0a' { line = line + 1; }
         }
-        lines.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = finding.code, __nikaia_f3 = nikaia_std::block::Text::from(finding.message.replace("\n", " "))] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "  {}:{}  {}  {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), nikaia_std::block::place::Block);
+        lines.push_in(format!("  {}:{}  {}  {}\n", path, line, finding.code, nikaia_std::block::Text::from(finding.message.replace("\n", " "))), nikaia_std::block::place::Block);
     }
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = lines.len() as i64] 36 + nikaia_std::block::room(__nikaia_f0), "findings in {}: {}\n", __nikaia_f0, __nikaia_f1);
+    let mut out = format!("findings in {}: {}\n", path, lines.len() as i64);
     for each in lines.iter() { out.push_str(each); }
     out
 }

@@ -116,7 +116,7 @@ pub(crate) fn contribution(parsed: &Parsed, expr: &compiler::Expr, own: &compile
         }; },
         compiler::Callee::Opaque(ref name) => { match *name {
             None => { errors.push(nikaia_std::block::Text::from(UNNAMED_ERROR.to_string())); },
-            Some(ref written) => { call = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 1 + nikaia_std::block::room(__nikaia_f0), "@{}", __nikaia_f0)); },
+            Some(ref written) => { call = Some(format!("@{}", written)); },
         }; },
         _ => { },
     }
@@ -463,7 +463,7 @@ pub fn maps_keyed_functions(units: &[&Parsed], ledger: &compiler::Ledger, packag
     let found = maps_analyse(units);
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |each| { nikaia_std::block::Text::from(each.key.to_string()) }); 
 if !__nikaia_apply(&__nikaia_item, move |key| {
-        let contract = match ledger.functions.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = key] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let contract = match ledger.functions.get(nikaia_std::index::as_text(&(format!("{}::{}", package, key)))) { Some(__nikaia_value) => __nikaia_value, None => return true };
         contract.maps.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.maps.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |line| { line.ends_with(": keyed") }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } })
 }

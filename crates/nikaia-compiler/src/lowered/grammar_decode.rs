@@ -39,12 +39,12 @@ impl GrCursor {
     pub(crate) fn expect(&mut self, want: scalar) {
         if self.failed { return; }
         if self.at >= self.chars.len() as i64 {
-            self.fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want] 34, "expected `{}` and the dump ended", __nikaia_f0));
+            self.fail(format!("expected `{}` and the dump ended", want));
             return;
         }
         let found = *(&self.chars[nikaia_std::index::at(self.at)]);
         self.at = unsafe { nikaia_std::proven::add::<i64>(self.at, 1) };
-        if found != want { self.fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want, __nikaia_f1 = found] 32, "expected `{}` and found `{}`", __nikaia_f0, __nikaia_f1)); }
+        if found != want { self.fail(format!("expected `{}` and found `{}`", want, found)); }
     }
     pub(crate) fn word(&mut self) -> String {
         let mut out: String = String::from("");
@@ -80,7 +80,7 @@ impl GrCursor {
         }
         let decoded = decoded(&written);
         if decoded.is_none() {
-            self.fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 45 + nikaia_std::block::room(__nikaia_f0), "`{}` contains an escape the compiler can't read", __nikaia_f0));
+            self.fail(format!("`{}` contains an escape the compiler can't read", written));
             return written;
         }
         nikaia_std::index::or(decoded, || written.into())
@@ -132,7 +132,7 @@ pub(crate) fn gr_shaped(tag: &str, at: &mut GrCursor) -> Option<BuildValue> {
         }
         let magnitude = text::parse_u64(&body);
         if magnitude.is_none() {
-            at.fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = digits] 24 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a whole number", __nikaia_f0));
+            at.fail(format!("`{}` is not a whole number", digits));
             return None;
         }
         Some(BuildValue::Int(integer(nikaia_std::index::or(magnitude, || 0u64), negative)))
@@ -140,7 +140,7 @@ pub(crate) fn gr_shaped(tag: &str, at: &mut GrCursor) -> Option<BuildValue> {
         let written = at.word();
         let number = text::parse_f64(&written);
         if number.is_none() {
-            at.fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 18 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a number", __nikaia_f0));
+            at.fail(format!("`{}` is not a number", written));
             return None;
         }
         Some(BuildValue::Float(nikaia_std::index::or(number, || 0.0)))
@@ -171,7 +171,7 @@ pub(crate) fn gr_shaped(tag: &str, at: &mut GrCursor) -> Option<BuildValue> {
         }
         Some(BuildValue::Struct { name, fields })
     } else {
-        at.fail(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tag] 28 + nikaia_std::block::room(__nikaia_f0), "`{}` is not a shape this reads", __nikaia_f0));
+        at.fail(format!("`{}` is not a shape this reads", tag));
         None
     }
 }
@@ -190,7 +190,7 @@ pub fn gr_manifest(key: &str, dependencies: &[(String, String)]) -> String {
     if traced { out.push_str("\n[features]\ntrace = [\"winnow-grammar/trace\"]\n"); }
     out.push_str(CR_DEPENDENCY_PROFILE);
     out.push_str(&cr_std_profile(dependencies));
-    out.push_str(&cr_own_profile(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), "p{}", __nikaia_f0)));
+    out.push_str(&cr_own_profile(&format!("p{}", key)));
     out
 }
 
@@ -213,5 +213,5 @@ fn __nikaia_text(out: &mut String, s: &str) {
 ")
 }
 
-pub(crate) fn gr_main(named: &str, entry: &str, dump: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = entry, __nikaia_f2 = dump] 840 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "\nfn main() {{\n    let path = std::env::args().nth(1).expect(\"the input path\");\n    let text = std::fs::read_to_string(&path).expect(\"reading the input\");\n    let outcome = {{\n        use winnow::Parser;\n        let _source = &*text;\n        let mut stream = winnow_grammar::ParseInput {{\n            state: winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()),\n            input: winnow::stream::LocatingSlice::new(_source),\n        }};\n        {}::parse_{}().parse_next(&mut stream).map_err(|e| nikaia_std::grammar::failed(e.render(_source), e))\n    }};\n    match outcome {{\n        Ok(value) => {{\n            let mut out = String::new();\n{}            println!(\"{{out}}\");\n        }}\n        Err(message) => {{\n            eprint!(\"{{message}}\");\n            std::process::exit(2);\n        }}\n    }}\n}}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+pub(crate) fn gr_main(named: &str, entry: &str, dump: &str) -> String { format!("\nfn main() {{\n    let path = std::env::args().nth(1).expect(\"the input path\");\n    let text = std::fs::read_to_string(&path).expect(\"reading the input\");\n    let outcome = {{\n        use winnow::Parser;\n        let _source = &*text;\n        let mut stream = winnow_grammar::ParseInput {{\n            state: winnow_grammar::ParseContext::with_state(nikaia_std::runtime::line_breaks()),\n            input: winnow::stream::LocatingSlice::new(_source),\n        }};\n        {}::parse_{}().parse_next(&mut stream).map_err(|e| nikaia_std::grammar::failed(e.render(_source), e))\n    }};\n    match outcome {{\n        Ok(value) => {{\n            let mut out = String::new();\n{}            println!(\"{{out}}\");\n        }}\n        Err(message) => {{\n            eprint!(\"{{message}}\");\n            std::process::exit(2);\n        }}\n    }}\n}}\n", named, entry, dump) }
 

@@ -9,7 +9,7 @@ pub trait Collect<T> {
 }
 
 impl<T> Collect<T> for Vec<T> {
-    fn empty() -> Vec<T> { vec![] }
+    fn empty() -> Self { vec![] }
     fn push(&mut self, item: T) { self.push(item); }
     fn len(&self) -> i64 { self.len() as i64 }
     fn is_empty(&self) -> bool { self.is_empty() }

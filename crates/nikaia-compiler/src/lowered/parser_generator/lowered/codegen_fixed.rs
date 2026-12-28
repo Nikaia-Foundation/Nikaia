@@ -472,7 +472,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let mut k: i64 = 0;
         while ((k) as usize) < elements.len() {
             let inner = unsafe { nikaia_std::proven::read(&elements, (k) as usize) };
-            let w = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v, __nikaia_f1 = k] 21 + nikaia_std::block::room(__nikaia_f0), "{}_{}", __nikaia_f0, __nikaia_f1);
+            let w = format!("{}_{}", v, k);
             append(&mut matches, &self.fixed_match(inner, &w, fail, yields, after));
             match inner.binding() {
                 Some(ref name) => { append(&mut lets, &q("
@@ -583,7 +583,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let mut k: i64 = 0;
         while ((k) as usize) < run.len() {
             let f = unsafe { nikaia_std::proven::read(&run, (k) as usize) };
-            let v = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 28, "__fixed_{}", __nikaia_f0);
+            let v = format!("__fixed_{}", k);
             append(&mut matches, &self.fixed_match(f, &v, &fail, &mut yields, &mut after));
             match f.binding() {
                 Some(ref name) => {

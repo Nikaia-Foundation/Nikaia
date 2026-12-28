@@ -2705,7 +2705,7 @@ pub(crate) fn sv_simplex_test_lits_text(ls: &[u32]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(ls.iter().size_hint().0, nikaia_std::block::place::Block); for l in ls.iter() {
         let l = *l;
-        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
+        parts.push_in(format!("{}", l), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("[", nikaia_std::block::Text::from(parts.join(", ")))), "]"))
 }
@@ -2713,8 +2713,8 @@ pub(crate) fn sv_simplex_test_lits_text(ls: &[u32]) -> String {
 pub(crate) fn sv_simplex_test_said_by(checked: &SvChecked) -> String {
     match checked {
         SvChecked::Consistent => String::from("consistent"),
-        SvChecked::Conflict(c) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_lits_text(&c.lits)] 9 + nikaia_std::block::room(__nikaia_f0), "conflict {}", __nikaia_f0),
-        SvChecked::Lemmas(ls) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ls.len() as i64] 27, "{} lemmas", __nikaia_f0),
+        SvChecked::Conflict(c) => format!("conflict {}", sv_simplex_test_lits_text(&c.lits)),
+        SvChecked::Lemmas(ls) => format!("{} lemmas", ls.len() as i64),
         SvChecked::Unknown(why) => sv_unknown(why),
     }
 }
@@ -2723,7 +2723,7 @@ pub(crate) fn sv_simplex_test_model_text(m: &collections::BTreeMap<String, i64>)
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(m.iter().size_hint().0, nikaia_std::block::place::Block); for (name, v) in m.iter() {
         let v = *v;
-        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = v] 23 + nikaia_std::block::room(__nikaia_f0), "{} = {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+        parts.push_in(format!("{} = {}", name, v), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join(", "))
 }
@@ -2763,7 +2763,7 @@ pub(crate) fn sv_simplex_test_scenario(title: &str, names: Vec<String>, atoms: V
         SvChecked::Consistent => { got = theory.check(true, &budget, &mut book); },
         _ => { },
     }
-    let work = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theory.pivots, __nikaia_f1 = theory.splits] 56, "{} pivots, {} splits", __nikaia_f0, __nikaia_f1);
+    let work = format!("{} pivots, {} splits", theory.pivots, theory.splits);
     match got {
         SvChecked::Conflict(ref c) => {
             let mut hints: Vec<u32> = vec![];
@@ -2774,11 +2774,11 @@ pub(crate) fn sv_simplex_test_scenario(title: &str, names: Vec<String>, atoms: V
             hints.push(c.id);
             book.learn(vec![], hints);
             let v = sv_check(&query, &book.log.steps);
-            let said = if v.ok { String::from("checked") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 34 + nikaia_std::block::room(__nikaia_f1), "rejected at {}: {}", __nikaia_f0, __nikaia_f1) };
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = title, __nikaia_f1 = sv_simplex_test_lits_text(&c.lits), __nikaia_f2 = work, __nikaia_f3 = book.log.steps.len() as i64, __nikaia_f4 = said] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4), "{}: conflict {}, {}, log of {} steps {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
+            let said = if v.ok { String::from("checked") } else { format!("rejected at {}: {}", v.step, v.reason) };
+            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: conflict {}, {}, log of {} steps {}\n", title, sv_simplex_test_lits_text(&c.lits), work, book.log.steps.len() as i64, said)));
         },
-        SvChecked::Consistent => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = title, __nikaia_f1 = sv_simplex_test_model_text(&theory.model()), __nikaia_f2 = work] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: consistent, {}, {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2))); },
-        _ => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = title, __nikaia_f1 = sv_simplex_test_said_by(&got), __nikaia_f2 = work] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}, {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2))); },
+        SvChecked::Consistent => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: consistent, {}, {}\n", title, sv_simplex_test_model_text(&theory.model()), work))); },
+        _ => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}, {}\n", title, sv_simplex_test_said_by(&got), work))); },
     }
     out
 }
@@ -2793,26 +2793,26 @@ pub(crate) fn sv_simplex_test_calls() -> String {
     let budget = lg_budget();
     let mut theory = sv_simplex(vec![String::from("x")]);
     theory.push_level();
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&theory.assert(0u32, &mut book))] 17 + nikaia_std::block::room(__nikaia_f0), "assert x <= 2: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("assert x <= 2: {}\n", sv_simplex_test_said_by(&theory.assert(0u32, &mut book)))));
     let implied = theory.propagate(&book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_lits_text(&implied)] 13 + nikaia_std::block::room(__nikaia_f0), "propagate: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("propagate: {}\n", sv_simplex_test_lits_text(&implied))));
     let why = match theory.explain(2u32, &mut book) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "no value")) };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_lits_text(&why.lits)] 18 + nikaia_std::block::room(__nikaia_f0), "explain x <= 5: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("explain x <= 5: {}\n", sv_simplex_test_lits_text(&why.lits))));
     let first = theory.check(true, &budget, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&first), __nikaia_f1 = sv_simplex_test_model_text(&theory.model())] 17 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "check: {}, model {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("check: {}, model {}\n", sv_simplex_test_said_by(&first), sv_simplex_test_model_text(&theory.model()))));
     theory.push_level();
     let conflict = theory.assert(4u32, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theory.level(), __nikaia_f1 = sv_simplex_test_said_by(&conflict)] 47 + nikaia_std::block::room(__nikaia_f1), "assert x >= 3 at level {}: {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("assert x >= 3 at level {}: {}\n", theory.level(), sv_simplex_test_said_by(&conflict))));
     theory.backtrack(1);
     let again = theory.check(true, &budget, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&again), __nikaia_f1 = sv_simplex_test_lits_text(&theory.shared())] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "backtrack to 1, check: {}, shared {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("backtrack to 1, check: {}, shared {}\n", sv_simplex_test_said_by(&again), sv_simplex_test_lits_text(&theory.shared()))));
     match conflict {
         SvChecked::Conflict(ref c) => { book.learn(vec![], vec![c0, c1, c.id]); },
         _ => { },
     }
     let v = sv_check(&query, &book.log.steps);
     let said = if v.ok { String::from("checked") } else { nikaia_std::block::Text::from(v.reason.to_string()) };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = book.log.steps.len() as i64, __nikaia_f1 = said] 37 + nikaia_std::block::room(__nikaia_f1), "log of {} steps: {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("log of {} steps: {}\n", book.log.steps.len() as i64, said)));
     out
 }
 
@@ -2829,13 +2829,13 @@ pub(crate) fn sv_simplex_test_through_a_row() -> String {
     theory.assert(0u32, &mut book);
     theory.assert(2u32, &mut book);
     let implied = theory.propagate(&book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_lits_text(&implied)] 29 + nikaia_std::block::room(__nikaia_f0), "x <= 1, y <= 1, propagate: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("x <= 1, y <= 1, propagate: {}\n", sv_simplex_test_lits_text(&implied))));
     let why = match theory.explain(4u32, &mut book) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "no value")) };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_lits_text(&why.lits)] 22 + nikaia_std::block::room(__nikaia_f0), "explain x + y <= 4: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("explain x + y <= 4: {}\n", sv_simplex_test_lits_text(&why.lits))));
     book.learn(vec![], vec![c0, c1, c2, why.id]); ::core::mem::drop(theory);
     let v = sv_check(&query, &book.log.steps);
-    let said = if v.ok { String::from("checked") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 34 + nikaia_std::block::room(__nikaia_f1), "rejected at {}: {}", __nikaia_f0, __nikaia_f1) };
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = book.log.steps.len() as i64, __nikaia_f1 = said] 37 + nikaia_std::block::room(__nikaia_f1), "log of {} steps: {}\n", __nikaia_f0, __nikaia_f1)));
+    let said = if v.ok { String::from("checked") } else { format!("rejected at {}: {}", v.step, v.reason) };
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("log of {} steps: {}\n", book.log.steps.len() as i64, said)));
     out
 }
 
@@ -2898,14 +2898,14 @@ pub(crate) fn sv_simplex_test_back_to_i64() -> String {
         a = unsafe { nikaia_std::proven::add::<u32>(a, 1) };
     }
     got = theory.check(true, &budget, &mut book);
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&got), __nikaia_f1 = theory.big_on, __nikaia_f2 = theory.resumed, __nikaia_f3 = theory.returned] 86 + nikaia_std::block::room(__nikaia_f0), "chain: {}, past i64 {}, resumed {}, returned {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
+    let mut out = format!("chain: {}, past i64 {}, resumed {}, returned {}\n", sv_simplex_test_said_by(&got), theory.big_on, theory.resumed, theory.returned);
     theory.backtrack(0);
     theory.push_level();
     let before = theory.pivots;
     got = theory.assert(sv_lit(5u32, false), &mut book);
     got = theory.assert(sv_lit(6u32, false), &mut book);
     got = theory.check(true, &budget, &mut book);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&got), __nikaia_f1 = sv_simplex_test_model_text(&theory.model()), __nikaia_f2 = theory.pivots - before, __nikaia_f3 = theory.big_on, __nikaia_f4 = theory.resumed, __nikaia_f5 = theory.returned] 130 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "u + v >= 2, u <= 1: {}, {}, {} pivots, past i64 {}, resumed {}, returned {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("u + v >= 2, u <= 1: {}, {}, {} pivots, past i64 {}, resumed {}, returned {}\n", sv_simplex_test_said_by(&got), sv_simplex_test_model_text(&theory.model()), theory.pivots - before, theory.big_on, theory.resumed, theory.returned)));
     out
 }
 
@@ -2935,12 +2935,12 @@ pub(crate) fn sv_simplex_test_two_stages(budget: i64) -> String {
             a = unsafe { nikaia_std::proven::add::<u32>(a, 1) };
         }
         let got = theory.check(true, &limit, &mut book);
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stage, __nikaia_f1 = sv_simplex_test_said_by(&got), __nikaia_f2 = theory.big_work, __nikaia_f3 = theory.resumed] 87 + nikaia_std::block::room(__nikaia_f1), "stage {}: {}, work {}, resumed {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("stage {}: {}, work {}, resumed {}\n", stage, sv_simplex_test_said_by(&got), theory.big_work, theory.resumed)));
         theory.backtrack(0);
         theory.push_level();
         theory.assert(u_le, &mut book);
         let back = theory.check(true, &limit, &mut book);
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&back), __nikaia_f1 = theory.returned] 42 + nikaia_std::block::room(__nikaia_f0), "u <= -1: {}, returned {}\n", __nikaia_f0, __nikaia_f1)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("u <= -1: {}, returned {}\n", sv_simplex_test_said_by(&back), theory.returned)));
         theory.backtrack(0);
         stage += 1;
     }
@@ -2967,7 +2967,7 @@ pub(crate) fn sv_simplex_test_branch_deep(cases: i64) -> String {
     theory.assert(sv_lit(0u32, false), &mut book);
     theory.assert(sv_lit(1u32, false), &mut book);
     let got = theory.check(true, &limit, &mut book);
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&got), __nikaia_f1 = theory.splits, __nikaia_f2 = theory.level()] 57 + nikaia_std::block::room(__nikaia_f0), "{}, {} splits, level {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    format!("{}, {} splits, level {}", sv_simplex_test_said_by(&got), theory.splits, theory.level())
 }
 
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -2989,7 +2989,7 @@ pub(crate) fn sv_cube_test_run(atoms: &[SvAtom], cube: bool) -> String {
     }
     let got = theory.check(true, &lg_budget(), &mut book);
     let model = sv_simplex_test_model_text(&theory.model());
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&got), __nikaia_f1 = model, __nikaia_f2 = theory.splits, __nikaia_f3 = theory.cuts, __nikaia_f4 = theory.cubes, __nikaia_f5 = theory.cube_tries, __nikaia_f6 = book.log.steps.len() as i64] 144 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}, {} splits, {} cuts, cube {} of {}, log of {} steps", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)
+    format!("{}, {}, {} splits, {} cuts, cube {} of {}, log of {} steps", sv_simplex_test_said_by(&got), model, theory.splits, theory.cuts, theory.cubes, theory.cube_tries, book.log.steps.len() as i64)
 }
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -3056,17 +3056,17 @@ pub(crate) fn sv_real_test_answer(source: &str) -> String {
     match run.driven {
         SvDriven::Proved(ref query, ref steps) => {
             let v = sv_check(query, steps);
-            if v.ok { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = steps.len() as i64] 49, "proved, log of {} steps checked", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.reason] 14 + nikaia_std::block::room(__nikaia_f0), "log rejected: {}", __nikaia_f0) }
+            if v.ok { format!("proved, log of {} steps checked", steps.len() as i64) } else { format!("log rejected: {}", v.reason) }
         },
         SvDriven::RealModel(ref values) => {
             #[allow(unused_mut)] let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             parts.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, v) in values.iter() {
                 let v = *v;
-                parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sv_rat_text(&v)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} = {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+                parts.push_in(format!("{} = {}", name, sv_rat_text(&v)), nikaia_std::block::place::Block);
             }
             let held = sv_real_model_holds(&arena, &script.assertions, goal, values);
             let checked = if held { "checked" } else { "rejected" }; #[allow(unused_mut, clippy::redundant_locals)] let mut parts = parts;
-            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join(", ")), __nikaia_f1 = checked] 16 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "refuted, model {} {}", __nikaia_f0, __nikaia_f1)
+            format!("refuted, model {} {}", nikaia_std::block::Text::from(parts.join(", ")), checked)
         },
         SvDriven::Answer(LgAnswer::Refuted { .. }) => String::from("refuted over the integers"),
         SvDriven::Answer(LgAnswer::Unknown { why }) => sv_unknown(&why),
@@ -3075,12 +3075,12 @@ pub(crate) fn sv_real_test_answer(source: &str) -> String {
 }
 
 pub(crate) fn sv_real_test_each(name: &str, source: &str) -> String {
-    let mut out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sv_real_test_answer(source)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}\n", __nikaia_f0, __nikaia_f1);
+    let mut out: String = format!("{}: {}\n", name, sv_real_test_answer(source));
     let simplex = sv_line(source, "new-simplex");
     let fm = sv_line(source, "new-fm");
     let both = sv_line(source, "new");
     let old = sv_line(source, "fm");
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = simplex, __nikaia_f1 = fm, __nikaia_f2 = both, __nikaia_f3 = old] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "  rod: simplex {}; new-fm {}; both {}; fm {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  rod: simplex {}; new-fm {}; both {}; fm {}\n", simplex, fm, both, old)));
     out
 }
 
@@ -3148,11 +3148,11 @@ pub(crate) fn sv_real_test_empty_log(query: &SvQuery) -> SvLog {
 
 pub(crate) fn __nikaia_test_13() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let real = "(set-logic QF_LRA)\n(declare-const x Real)\n";
-    let files = nikaia_std::block::List::from_array_in([("half", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = real] 61 + nikaia_std::block::room(__nikaia_f0), "{}(set-info :status sat)\n(assert (= (* 2 x) 1))\n(check-sat)\n", __nikaia_f0)), ("half-int", String::from("(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(assert (= (* 2 x) 1))\n(check-sat)\n")), ("inside", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = real] 73 + nikaia_std::block::room(__nikaia_f0), "{}(set-info :status sat)\n(assert (< x 1))\n(assert (> x 0))\n(check-sat)\n", __nikaia_f0)), ("empty", nikaia_std::__nikaia_sized_format!([__nikaia_f0 = real] 75 + nikaia_std::block::room(__nikaia_f0), "{}(set-info :status unsat)\n(assert (< x 0))\n(assert (> x 0))\n(check-sat)\n", __nikaia_f0)), ("mixed", String::from("(set-logic QF_LIRA)\n(set-info :status sat)\n(declare-const x Real)\n(declare-const n Int)\n(assert (= (* 3 x) n))\n(assert (< 0 x 1))\n(check-sat)\n"))], nikaia_std::block::place::Block);
+    let files = nikaia_std::block::List::from_array_in([("half", format!("{}(set-info :status sat)\n(assert (= (* 2 x) 1))\n(check-sat)\n", real)), ("half-int", String::from("(set-logic QF_LIA)\n(set-info :status unsat)\n(declare-const x Int)\n(assert (= (* 2 x) 1))\n(check-sat)\n")), ("inside", format!("{}(set-info :status sat)\n(assert (< x 1))\n(assert (> x 0))\n(check-sat)\n", real)), ("empty", format!("{}(set-info :status unsat)\n(assert (< x 0))\n(assert (> x 0))\n(check-sat)\n", real)), ("mixed", String::from("(set-logic QF_LIRA)\n(set-info :status sat)\n(declare-const x Real)\n(declare-const n Int)\n(assert (= (* 3 x) n))\n(assert (< 0 x 1))\n(check-sat)\n"))], nikaia_std::block::place::Block);
     let mut out: String = String::from("");
     for (name, text) in files.iter() {
         let name = *name;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_real_test_each(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}.smt2", __nikaia_f0), text)));
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_real_test_each(&format!("{}.smt2", name), text)));
     }
     let expected = vec!["half.smt2: refuted, model x = 1/2 checked", "  rod: simplex refuted 2; new-fm unknown (theory) 0; both refuted 2; fm unknown (theory) 0", "half-int.smt2: proved, log of 4 steps checked", "  rod: simplex proved 1/interval; new-fm proved 1/interval; both proved 1/interval; fm proved 1", "inside.smt2: refuted, model x = 1/2 checked", "  rod: simplex refuted 2; new-fm unknown (theory) 0; both refuted 2; fm unknown (theory) 0", "empty.smt2: proved, log of 4 steps checked", "  rod: simplex proved 0; new-fm unknown (theory) 0; both proved 0; fm unknown (theory) 0", "mixed.smt2: refuted, model n = 1, x = 1/3 checked", "  rod: simplex refuted 6; new-fm unknown (theory) 0; both refuted 6; fm unknown (theory) 0"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
@@ -3204,7 +3204,7 @@ pub(crate) fn sv_cuts_test_kinds(steps: &[SvStep]) -> String {
             _ => { },
         }
     }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f, __nikaia_f1 = c, __nikaia_f2 = r, __nikaia_f3 = s, __nikaia_f4 = l] 141, "{} farkas, {} combine, {} round, {} split, {} learn", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
+    format!("{} farkas, {} combine, {} round, {} split, {} learn", f, c, r, s, l)
 }
 
 #[inline(always)]
@@ -3271,7 +3271,7 @@ pub(crate) fn sv_cuts_test_run(title: &str, names: Vec<String>, atoms: Vec<SvAto
         SvChecked::Consistent => { got = theory.check(true, &budget, &mut book); },
         _ => { },
     }
-    let work = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theory.splits, __nikaia_f1 = theory.cuts, __nikaia_f2 = theory.gcd_conflicts] 80, "{} splits, {} cuts, {} gcd", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let work = format!("{} splits, {} cuts, {} gcd", theory.splits, theory.cuts, theory.gcd_conflicts);
     match got {
         SvChecked::Conflict(ref c) => {
             let mut hints: Vec<u32> = vec![];
@@ -3283,17 +3283,17 @@ pub(crate) fn sv_cuts_test_run(title: &str, names: Vec<String>, atoms: Vec<SvAto
             book.learn(vec![], hints);
             let steps = if how == "" { book.log.steps.list() } else { sv_cuts_test_broken(&book.log.steps.list(), how) };
             let v = sv_check(&query, &sv_steps_of(&steps));
-            let said = if v.ok { String::from("checked") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 34 + nikaia_std::block::room(__nikaia_f1), "rejected at {}: {}", __nikaia_f0, __nikaia_f1) };
-            let label = if how == "" { nikaia_std::block::Text::from(kind.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = how] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}", __nikaia_f0, __nikaia_f1) };
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label, __nikaia_f1 = work, __nikaia_f2 = sv_cuts_test_kinds(&steps), __nikaia_f3 = said] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "  {}: conflict, {}; {}; {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)));
+            let said = if v.ok { String::from("checked") } else { format!("rejected at {}: {}", v.step, v.reason) };
+            let label = if how == "" { nikaia_std::block::Text::from(kind.to_string()) } else { format!("{}, {}", kind, how) };
+            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: conflict, {}; {}; {}\n", label, work, sv_cuts_test_kinds(&steps), said)));
         },
         SvChecked::Consistent => {
             let mut values: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            for (name, v) in theory.model() { values.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = v] 23 + nikaia_std::block::room(__nikaia_f0), "{} = {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = nikaia_std::block::Text::from(values.join(", ")), __nikaia_f2 = work] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "  {}: consistent, {}, {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
+            for (name, v) in theory.model() { values.push_in(format!("{} = {}", name, v), nikaia_std::block::place::Block); }
+            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: consistent, {}, {}\n", kind, nikaia_std::block::Text::from(values.join(", ")), work)));
         },
-        SvChecked::Unknown(why) => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = sv_unknown(&why), __nikaia_f2 = work] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "  {}: {}, {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2))); },
-        _ => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind, __nikaia_f1 = work] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "  {}: lemmas, {}\n", __nikaia_f0, __nikaia_f1))); },
+        SvChecked::Unknown(why) => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: {}, {}\n", kind, sv_unknown(&why), work))); },
+        _ => { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  {}: lemmas, {}\n", kind, work))); },
     }
     out
 }
@@ -3356,7 +3356,7 @@ pub(crate) fn sv_simplex_test_split_at_min(low_first: bool) -> String {
     let a = theory.assert(0u32, &mut book);
     let b = theory.assert(2u32, &mut book);
     let got = theory.check(true, &lg_budget(), &mut book);
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_simplex_test_said_by(&a), __nikaia_f1 = sv_simplex_test_said_by(&b), __nikaia_f2 = sv_simplex_test_said_by(&got), __nikaia_f3 = theory.splits, __nikaia_f4 = theory.overflows] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}, {}, {}, {} splits, {} overflows\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
+    format!("{}, {}, {}, {} splits, {} overflows\n", sv_simplex_test_said_by(&a), sv_simplex_test_said_by(&b), sv_simplex_test_said_by(&got), theory.splits, theory.overflows)
 }
 
 pub(crate) fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

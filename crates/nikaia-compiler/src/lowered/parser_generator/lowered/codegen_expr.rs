@@ -1518,7 +1518,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let input_ty = self.input_ty();
         let c = expr_toks(cond);
         let what = match message {
-            Some(m) => nikaia_std::either_text::either(&*m),
+            Some(m) => nikaia_std::either_text::either(m),
             None => nikaia_std::either_text::either(format!("`{}`", rustc_display(&c))),
         };
         q("

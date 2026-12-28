@@ -14,7 +14,7 @@ impl nikaia_std::block::DeepSize for ParseFindingsRefusal {
 }
 
 pub fn parse_findings_too_long(length: i64, longest: i64) -> Option<String> {
-    if length > longest { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = length, __nikaia_f1 = longest] 109, "This file is {} bytes, but a source file can be at most {} bytes (4 GiB).", __nikaia_f0, __nikaia_f1)); }
+    if length > longest { return Some(format!("This file is {} bytes, but a source file can be at most {} bytes (4 GiB).", length, longest)); }
     None
 }
 
@@ -70,7 +70,7 @@ pub(crate) fn parse_findings_reported(error: &ParseError, source: &str) -> Failu
 
 pub(crate) fn parse_findings_said(what: &Expected) -> String {
     match what {
-        Expected::Literal(text) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0),
+        Expected::Literal(text) => format!("`{}`", text),
         Expected::Rule(name) => nikaia_std::block::Text::from(name.to_string()),
     }
 }
@@ -114,11 +114,11 @@ pub fn parse_findings_refusal(finding: Finding, source: &str) -> ParseFindingsRe
     let line = nikaia_std::index::get(&source.as_bytes(), nikaia_std::index::part(0..from)).iter().copied().filter(|&b| { b == 10 }).count() as i64 + 1;
     let column = parse_findings_char_of(source, end) - parse_findings_char_of(source, from) + 1;
     let said_message = said(&finding.message);
-    ParseFindingsRefusal { finding, line: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said_message, __nikaia_f1 = line, __nikaia_f2 = column] 57 + nikaia_std::block::room(__nikaia_f0), "{} (line {}, column {})", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+    ParseFindingsRefusal { finding, line: format!("{} (line {}, column {})", said_message, line, column) }
 }
 
 pub fn parse_findings_types_refusal(refusal: GrammarTypesRefusal) -> ParseFindingsRefusal {
-    let line = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = refusal.code, __nikaia_f1 = refusal.message] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1);
+    let line = format!("{}: {}", refusal.code, refusal.message);
     let finding = Finding { code: refusal.code, span: refusal.span, message: refusal.message, notes: vec![refusal.note], help: Some(refusal.help), warning: false, labels: vec![CheckLabel { span: refusal.span, word: String::from(""), text: String::from(""), main: true }] };
     ParseFindingsRefusal { finding, line }
 }

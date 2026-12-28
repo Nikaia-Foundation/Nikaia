@@ -95,14 +95,14 @@ pub(crate) fn lg_symbol(name: &str) -> String {
         if first && c >= '0' && c <= '9' { simple = false; }
         first = false;
         let letter = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9';
-        let one = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 4, "{}", __nikaia_f0);
+        let one = format!("{}", c);
         if !letter && !"~!@$%^&*_-+=<>.?/".contains(::core::convert::AsRef::<str>::as_ref(&one)) { simple = false; }
     }
     if simple { return nikaia_std::block::Text::from(name.to_string()); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "|{}|", __nikaia_f0)
+    format!("|{}|", name)
 }
 
-pub(crate) fn lg_smt_binary(op: &str, arena: &TermArena, a: i64, b: i64) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = op, __nikaia_f1 = lg_term(arena, a), __nikaia_f2 = lg_term(arena, b)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "({} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
+pub(crate) fn lg_smt_binary(op: &str, arena: &TermArena, a: i64, b: i64) -> String { format!("({} {} {})", op, lg_term(arena, a), lg_term(arena, b)) }
 
 pub(crate) fn lg_smt_list(op: &str, arena: &TermArena, parts: &[i64], empty: &str) -> String {
     if parts.is_empty() { return nikaia_std::block::Text::from(empty.to_string()); }
@@ -112,7 +112,7 @@ pub(crate) fn lg_smt_list(op: &str, arena: &TermArena, parts: &[i64], empty: &st
         let part = *part;
         written.push_in(lg_term(arena, part), nikaia_std::block::place::Block);
     }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = op, __nikaia_f1 = nikaia_std::block::Text::from(written.join(" "))] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} {})", __nikaia_f0, __nikaia_f1)
+    format!("({} {})", op, nikaia_std::block::Text::from(written.join(" ")))
 }
 
 pub(crate) fn lg_term(arena: &TermArena, id: i64) -> String {
@@ -123,11 +123,11 @@ pub(crate) fn lg_term(arena: &TermArena, id: i64) -> String {
         SolverTerm::Var(ref name) => lg_symbol(name),
         SolverTerm::Add(a, b) => lg_smt_binary("+", arena, a, b),
         SolverTerm::Sub(a, b) => lg_smt_binary("-", arena, a, b),
-        SolverTerm::Neg(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_term(arena, a)] 4 + nikaia_std::block::room(__nikaia_f0), "(- {})", __nikaia_f0),
+        SolverTerm::Neg(a) => format!("(- {})", lg_term(arena, a)),
         SolverTerm::Mul(a, b) => lg_smt_binary("*", arena, a, b),
         SolverTerm::Quot(a, k) => {
             let e = lg_term(arena, a);
-            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e, __nikaia_f1 = e, __nikaia_f2 = k, __nikaia_f3 = e, __nikaia_f4 = k] 77 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f3), "(ite (>= {} 0) (div {} {}) (- (div (- {}) {})))", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
+            format!("(ite (>= {} 0) (div {} {}) (- (div (- {}) {})))", e, e, k, e, k)
         },
         SolverTerm::Le(a, b) => lg_smt_binary("<=", arena, a, b),
         SolverTerm::Lt(a, b) => lg_smt_binary("<", arena, a, b),
@@ -135,18 +135,18 @@ pub(crate) fn lg_term(arena: &TermArena, id: i64) -> String {
         SolverTerm::Gt(a, b) => lg_smt_binary(">", arena, a, b),
         SolverTerm::Eq(a, b) => lg_smt_binary("=", arena, a, b),
         SolverTerm::Read(a, b) => lg_smt_binary("select", arena, a, b),
-        SolverTerm::Ne(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_smt_binary("=", arena, a, b)] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0),
+        SolverTerm::Ne(a, b) => format!("(not {})", lg_smt_binary("=", arena, a, b)),
         SolverTerm::And(ref parts) => lg_smt_list("and", arena, parts, "true"),
         SolverTerm::Or(ref parts) => lg_smt_list("or", arena, parts, "false"),
-        SolverTerm::Not(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_term(arena, a)] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0),
+        SolverTerm::Not(a) => format!("(not {})", lg_term(arena, a)),
         SolverTerm::Other => String::from("false"),
     }
 }
 
 pub(crate) fn lg_smt_int(n: i64) -> String {
-    if n >= 0 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0); }
+    if n >= 0 { return format!("{}", n); }
     if n == -9223372036854775807i64 - 1i64 { return String::from("(- 9223372036854775808)"); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = -n] 24, "(- {})", __nikaia_f0)
+    format!("(- {})", -n)
 }
 
 #[derive(Debug, Clone)]
@@ -204,7 +204,7 @@ pub(crate) fn lg_show(sexp: &LgSexp) -> String {
         LgSexp::List(items) => {
             let mut shown: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             shown.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() { shown.push_in(lg_show(item), nikaia_std::block::place::Block); }
-            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(shown.join(" "))] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0)
+            format!("({})", nikaia_std::block::Text::from(shown.join(" ")))
         },
     }
 }
@@ -340,7 +340,7 @@ impl LgReader {
         for c in a.chars() { if c < '0' || c > '9' { digits = false; } }
         if digits {
             let n = text::parse_i64(a);
-            if n.is_none() { return LgTermRead::Failed(LgReadError::Unsupported(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 12 + nikaia_std::block::room(__nikaia_f0), "the numeral {}", __nikaia_f0))); }
+            if n.is_none() { return LgTermRead::Failed(LgReadError::Unsupported(format!("the numeral {}", a))); }
             return LgTermRead::Term(self.arena.int(nikaia_std::index::or(n, || 0)));
         }
         let name = lg_unquoted(a);

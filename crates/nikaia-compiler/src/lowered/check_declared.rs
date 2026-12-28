@@ -51,7 +51,7 @@ impl CheckState {
         if (*nikaia_std::index::get(&world.here.spans, &(u32::try_from(node).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))))).is_some() { return; }
         let at = match *nikaia_std::index::get(&world.here.spans, &(u32::try_from(node_key(call)).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) { Some(__nikaia_value) => __nikaia_value, None => return };
         let written: String = match func {
-            Expr::Variable(word, _) => { let word = *word; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(word)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0) },
+            Expr::Variable(word, _) => { let word = *word; format!("{}", world.words.resolve(word)) },
             Expr::Path(segments, _) => check_core_call_joined(world, segments),
             _ => return,
         };

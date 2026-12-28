@@ -61,42 +61,42 @@ impl nikaia_std::block::DeepSize for ProjectWords {
 pub fn refuted_claims(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
         "error" | "warn" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 175 + nikaia_std::block::room(__nikaia_f0), "`refuted-claims` is `error` or `warn`, not `{}`. `error` refuses a program with a claim the compiler shows false with values; `warn` builds it and checks the claim when it runs.", __nikaia_f0)), &"refuted_claims")),
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`refuted-claims` is `error` or `warn`, not `{}`. `error` refuses a program with a claim the compiler shows false with values; `warn` builds it and checks the claim when it runs.", word)), &"refuted_claims")),
     })
 }
 
 pub fn unproved_claims(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
         "error" | "warn" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 166 + nikaia_std::block::room(__nikaia_f0), "`unproved-claims` is `error` or `warn`, not `{}`. `error` refuses a program with a claim the compiler did not prove; `warn` builds it and checks the claim when it runs.", __nikaia_f0)), &"unproved_claims")),
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`unproved-claims` is `error` or `warn`, not `{}`. `error` refuses a program with a claim the compiler did not prove; `warn` builds it and checks the claim when it runs.", word)), &"unproved_claims")),
     })
 }
 
 pub fn unproved_checks(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
         "allow" | "warn" | "error" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 330 + nikaia_std::block::room(__nikaia_f0), "`unproved-checks` is `allow`, `warn` or `error`, not `{}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `warn`, the default, does too, and warns where the proof would rest on a `pub` field another package may write (`NK1316`); `error` refuses the program until each is proved or guarded.", __nikaia_f0)), &"unproved_checks")),
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`unproved-checks` is `allow`, `warn` or `error`, not `{}`. `allow` builds an index, overflow or division the compiler does not prove with its check; `warn`, the default, does too, and warns where the proof would rest on a `pub` field another package may write (`NK1316`); `error` refuses the program until each is proved or guarded.", word)), &"unproved_checks")),
     })
 }
 
 pub fn raw_sinks(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
         "error" | "warn" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 199 + nikaia_std::block::room(__nikaia_f0), "`raw-sinks` is `error` or `warn`, not `{}`. `error` refuses a program that hands data from outside to a raw sink unproved and not allowed; `warn` builds it and checks the data when the call is reached.", __nikaia_f0)), &"raw_sinks")),
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`raw-sinks` is `error` or `warn`, not `{}`. `error` refuses a program that hands data from outside to a raw sink unproved and not allowed; `warn` builds it and checks the data when the call is reached.", word)), &"raw_sinks")),
     })
 }
 
 pub fn environment(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
         "operator" | "untrusted" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 276 + nikaia_std::block::room(__nikaia_f0), "`environment` is `operator` or `untrusted`, not `{}`. `operator` takes the environment as the operator's, but for the names a CGI host fills; `untrusted` takes every variable as data from outside, for a program meant to run setuid or whose environment a less trusted party sets.", __nikaia_f0)), &"environment")),
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`environment` is `operator` or `untrusted`, not `{}`. `operator` takes the environment as the operator's, but for the names a CGI host fills; `untrusted` takes every variable as data from outside, for a program meant to run setuid or whose environment a less trusted party sets.", word)), &"environment")),
     })
 }
 
 pub fn link_word(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
         "static" | "dynamic" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 264 + nikaia_std::block::room(__nikaia_f0), "`link` is `static` or `dynamic`, not `{}`. `static` links the program's C runtime into it, so it starts without the loader; `dynamic` links it against the system's shared libc, for a C library that has no static archive or a name service the static libc cannot load.", __nikaia_f0)), &"link_word")),
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`link` is `static` or `dynamic`, not `{}`. `static` links the program's C runtime into it, so it starts without the loader; `dynamic` links it against the system's shared libc, for a C library that has no static archive or a name service the static libc cannot load.", word)), &"link_word")),
     })
 }
 
@@ -104,12 +104,12 @@ pub fn proven_checks(words: &str) -> Result<(BoundsChecks, OverflowChecks), nika
     let mut bounds = BoundsChecks::Removed;
     let mut overflow = OverflowChecks::Removed;
     for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
-        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 170 + nikaia_std::block::room(__nikaia_f0), "`checks` word `{}` needs `remove` or `keep`: write `proven-bounds-checks:keep` or `proven-overflow-checks:keep` to keep a check the compiler proved; `remove` is the default", __nikaia_f0)), &"proven_checks")) };
+        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`checks` word `{}` needs `remove` or `keep`: write `proven-bounds-checks:keep` or `proven-overflow-checks:keep` to keep a check the compiler proved; `remove` is the default", word)), &"proven_checks")) };
         match ::core::convert::AsRef::<str>::as_ref(&name) {
-            "proven-bounds-checks" => { bounds = match BoundsChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = level, __nikaia_f1 = project_settings_level_renamed(level)] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`proven-bounds-checks` is `remove` or `keep`, not `{}`{}", __nikaia_f0, __nikaia_f1)), &"proven_checks")) }; },
-            "proven-overflow-checks" => { overflow = match OverflowChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = level, __nikaia_f1 = project_settings_level_renamed(level)] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`proven-overflow-checks` is `remove` or `keep`, not `{}`{}", __nikaia_f0, __nikaia_f1)), &"proven_checks")) }; },
+            "proven-bounds-checks" => { bounds = match BoundsChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`proven-bounds-checks` is `remove` or `keep`, not `{}`{}", level, project_settings_level_renamed(level))), &"proven_checks")) }; },
+            "proven-overflow-checks" => { overflow = match OverflowChecks::parse(level) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`proven-overflow-checks` is `remove` or `keep`, not `{}`{}", level, project_settings_level_renamed(level))), &"proven_checks")) }; },
             "remove-bounds-checks" | "remove-overflow-checks" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(name, level)), &"proven_checks")); },
-            _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 116 + nikaia_std::block::room(__nikaia_f0), "there is no check called `{}` in `checks`: the ones there are, are `proven-bounds-checks` and `proven-overflow-checks`", __nikaia_f0)), &"proven_checks")); },
+            _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no check called `{}` in `checks`: the ones there are, are `proven-bounds-checks` and `proven-overflow-checks`", name)), &"proven_checks")); },
         }
     }
     Ok((bounds, overflow))
@@ -117,12 +117,12 @@ pub fn proven_checks(words: &str) -> Result<(BoundsChecks, OverflowChecks), nika
 
 pub fn optimizations(words: &str) -> Result<(), nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     for word in words.split(',').map(|w| { w.trim() }).filter(|&w| { !w.is_empty() }) {
-        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 82 + nikaia_std::block::room(__nikaia_f0), "`--optimization={}` needs `on` or `off`: write `--optimization=skip-free-at-exit:on`", __nikaia_f0)), &"optimizations")) };
+        let (name, level) = match word.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--optimization={}` needs `on` or `off`: write `--optimization=skip-free-at-exit:on`", word)), &"optimizations")) };
         match ::core::convert::AsRef::<str>::as_ref(&name) {
-            "skip-free-at-exit" => { if !matches!(::core::convert::AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = level] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `on` or `off`, not `{}`", __nikaia_f0, __nikaia_f1)), &"optimizations")); } },
+            "skip-free-at-exit" => { if !matches!(::core::convert::AsRef::<str>::as_ref(&level), "on" | "off") { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`{}` is `on` or `off`, not `{}`", name, level)), &"optimizations")); } },
             "remove-bounds-checks" | "remove-overflow-checks" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(project_settings_moved_to_checks(name, level)), &"optimizations")); },
-            "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 154 + nikaia_std::block::room(__nikaia_f0), "there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14). Remove `{}`", __nikaia_f0)), &"optimizations")); },
-            _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 174 + nikaia_std::block::room(__nikaia_f0), "there is no optimization called `{}`: the one there is, is `skip-free-at-exit`; whether a proved check is removed is `checks` (`proven-bounds-checks`, `proven-overflow-checks`)", __nikaia_f0)), &"optimizations")); },
+            "prove-through-loops" => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization `prove-through-loops` any more: every build asks a check a loop leaves open through the loop (ADR-prover-loops-v1 D14). Remove `{}`", word)), &"optimizations")); },
+            _ => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("there is no optimization called `{}`: the one there is, is `skip-free-at-exit`; whether a proved check is removed is `checks` (`proven-bounds-checks`, `proven-overflow-checks`)", name)), &"optimizations")); },
         }
     }
     Ok(())
@@ -141,7 +141,7 @@ pub(crate) fn project_settings_moved_to_checks(name: &str, level: &str) -> Strin
         "off" => "keep",
         _ => "remove",
     };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = checked, __nikaia_f2 = checked, __nikaia_f3 = kept, __nikaia_f4 = checked, __nikaia_f5 = kept] 135 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "`{}` is now `{}` under `checks`, and its levels are `remove` (the default) and `keep`: write `checks = \"{}:{}\"` in `[build]`, or `--checks={}:{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)
+    format!("`{}` is now `{}` under `checks`, and its levels are `remove` (the default) and `keep`: write `checks = \"{}:{}\"` in `[build]`, or `--checks={}:{}`", name, checked, checked, kept, checked, kept)
 }
 
 pub(crate) fn project_settings_level_renamed(level: &str) -> &'static str {
@@ -155,7 +155,7 @@ pub(crate) fn project_settings_level_renamed(level: &str) -> &'static str {
 pub fn artifact(word: String) -> Result<String, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     Ok(match &*word {
         "program" | "c-library" | "rust-library" => word,
-        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 256 + nikaia_std::block::room(__nikaia_f0), "`artifact` is `program`, `c-library` or `rust-library`, not `{}`. `c-library` makes a shared and a static library of the package, and its header, from every `pub extern fn` with a body; `rust-library` writes the package as the Rust lib crate `nikaia_<name>`.", __nikaia_f0)), &"artifact")),
+        _ => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`artifact` is `program`, `c-library` or `rust-library`, not `{}`. `c-library` makes a shared and a static library of the package, and its header, from every `pub extern fn` with a body; `rust-library` writes the package as the Rust lib crate `nikaia_<name>`.", word)), &"artifact")),
     })
 }
 
@@ -163,7 +163,7 @@ pub fn symbol_prefix(word: &str) -> Result<(), nikaia_std::error::Thrown<Project
     let first = nikaia_std::index::or(word.chars().next(), || ' '.into());
     let bad = nikaia_std::index::or(word.chars().find(|&c| { !(c.is_ascii_alphanumeric() || c == '_') }), || first);
     if bad == first && (first.is_ascii_alphabetic() || first == '_') { return Ok(()); }
-    return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = bad] 127 + nikaia_std::block::room(__nikaia_f0), "`symbol-prefix` `{}` is not a C identifier: `{}` cannot stand there. Write letters, digits and `_`, not beginning with a digit.", __nikaia_f0, __nikaia_f1)), &"symbol_prefix"));
+    return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`symbol-prefix` `{}` is not a C identifier: `{}` cannot stand there. Write letters, digits and `_`, not beginning with a digit.", word, bad)), &"symbol_prefix"));
 }
 
 pub fn cpu_config(words: &ProjectWords, target: &Target) -> Vec<String> {
@@ -174,13 +174,13 @@ pub fn cpu_config(words: &ProjectWords, target: &Target) -> Vec<String> {
     } {
         Some(ref level) => {
             flags.push(String::from("-C"));
-            flags.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = level] 11 + nikaia_std::block::room(__nikaia_f0), "target-cpu={}", __nikaia_f0));
+            flags.push(format!("target-cpu={}", level));
         },
         None => { },
     }
     if flags.is_empty() { return vec![]; }
-    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match flags.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |flag| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(flag.replace("\"", "\\\""))] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target.triple(), __nikaia_f1 = nikaia_std::block::Text::from(quoted.join(", "))] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "target.\"{}\".rustflags=[{}]", __nikaia_f0, __nikaia_f1)]
+    let quoted: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match flags.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |flag| { format!("\"{}\"", nikaia_std::block::Text::from(flag.replace("\"", "\\\""))) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    vec![format!("target.\"{}\".rustflags=[{}]", target.triple(), nikaia_std::block::Text::from(quoted.join(", ")))]
 }
 
 pub fn target_rustflags(triple: &str) -> Vec<String> {
@@ -197,27 +197,27 @@ pub fn choices_key(words: &ProjectWords, bounds: &BoundsChecks, overflow: &Overf
     let sinks = if words.raw_sinks == "error" { "/raw-sinks:error" } else { "" };
     let environment = if words.environment == "untrusted" { "/environment:untrusted" } else { "" };
     let trusted = nikaia_std::block::Text::from(words.trust.join(","));
-    let trust = if trusted.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trusted] 7 + nikaia_std::block::room(__nikaia_f0), "/trust:{}", __nikaia_f0) };
+    let trust = if trusted.is_empty() { String::from("") } else { format!("/trust:{}", trusted) };
     let levels = nikaia_std::block::Text::from(words.races.join(","));
-    let races = if levels.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = levels] 7 + nikaia_std::block::room(__nikaia_f0), "/races:{}", __nikaia_f0) };
+    let races = if levels.is_empty() { String::from("") } else { format!("/races:{}", levels) };
     let removed_bounds = match bounds {
         BoundsChecks::Kept => String::from(""),
-        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounds.name()] 22 + nikaia_std::block::room(__nikaia_f0), "/proven-bounds-checks:{}", __nikaia_f0),
+        _ => format!("/proven-bounds-checks:{}", bounds.name()),
     };
     let removed_overflow = match overflow {
         OverflowChecks::Kept => String::from(""),
-        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = overflow.name()] 24 + nikaia_std::block::room(__nikaia_f0), "/proven-overflow-checks:{}", __nikaia_f0),
+        _ => format!("/proven-overflow-checks:{}", overflow.name()),
     };
     let skip_free = if skip_free_on { "/skip-free-at-exit:on" } else { "" };
-    let library = if words.artifact == "c-library" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.symbol_prefix] 11 + nikaia_std::block::room(__nikaia_f0), "/c-library:{}", __nikaia_f0) } else if words.artifact == "rust-library" { String::from("/rust-library") } else { String::from("") };
-    let cpu = if words.cpu.is_some() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cpu_key] 5 + nikaia_std::block::room(__nikaia_f0), "/cpu:{}", __nikaia_f0) } else { String::from("") };
-    let root = if crate_root == "crate" { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = crate_root] 6 + nikaia_std::block::room(__nikaia_f0), "/root:{}", __nikaia_f0) };
+    let library = if words.artifact == "c-library" { format!("/c-library:{}", words.symbol_prefix) } else if words.artifact == "rust-library" { String::from("/rust-library") } else { String::from("") };
+    let cpu = if words.cpu.is_some() { format!("/cpu:{}", cpu_key) } else { String::from("") };
+    let root = if crate_root == "crate" { String::from("") } else { format!("/root:{}", crate_root) };
     let heap = if counts_heap { "" } else { "/dependency" };
     let open = if every_item_public { "/every-item-pub" } else { "" };
     let weakened = nikaia_std::index::or(env::var("NIKAIA_KANI_WEAKEN"), || "".into());
-    let kani = if !words.kani { String::from("") } else if weakened.is_empty() { String::from("/kani") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = weakened] 13 + nikaia_std::block::room(__nikaia_f0), "/kani:weaken={}", __nikaia_f0) };
+    let kani = if !words.kani { String::from("") } else if weakened.is_empty() { String::from("/kani") } else { format!("/kani:weaken={}", weakened) };
     let view = if words.task_view == "yes" { "/task-view" } else { "" };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.target, __nikaia_f1 = words.reentrancy_check, __nikaia_f2 = view, __nikaia_f3 = tests, __nikaia_f4 = refuted, __nikaia_f5 = unproved, __nikaia_f6 = checks, __nikaia_f7 = sinks, __nikaia_f8 = environment, __nikaia_f9 = trust, __nikaia_f10 = races, __nikaia_f11 = removed_bounds, __nikaia_f12 = removed_overflow, __nikaia_f13 = skip_free, __nikaia_f14 = library, __nikaia_f15 = cpu, __nikaia_f16 = root, __nikaia_f17 = heap, __nikaia_f18 = open, __nikaia_f19 = kani] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8) + nikaia_std::block::room(__nikaia_f9) + nikaia_std::block::room(__nikaia_f10) + nikaia_std::block::room(__nikaia_f11) + nikaia_std::block::room(__nikaia_f12) + nikaia_std::block::room(__nikaia_f13) + nikaia_std::block::room(__nikaia_f14) + nikaia_std::block::room(__nikaia_f15) + nikaia_std::block::room(__nikaia_f16) + nikaia_std::block::room(__nikaia_f17) + nikaia_std::block::room(__nikaia_f18) + nikaia_std::block::room(__nikaia_f19), "{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15, __nikaia_f16, __nikaia_f17, __nikaia_f18, __nikaia_f19)
+    format!("{}/{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", words.target, words.reentrancy_check, view, tests, refuted, unproved, checks, sinks, environment, trust, races, removed_bounds, removed_overflow, skip_free, library, cpu, root, heap, open, kani)
 }
 
 pub fn panic_strategy(target: &Target) -> String {
@@ -228,7 +228,7 @@ pub fn panic_strategy(target: &Target) -> String {
     }
 }
 
-pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -> Option<String> { encoded_with(encoded, plain, vec![String::from("-C"), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cpu] 11 + nikaia_std::block::room(__nikaia_f0), "target-cpu={}", __nikaia_f0)]) }
+pub fn encoded_with_cpu(encoded: Option<&str>, plain: Option<&str>, cpu: &str) -> Option<String> { encoded_with(encoded, plain, vec![String::from("-C"), format!("target-cpu={}", cpu)]) }
 
 pub fn encoded_with(encoded: Option<&str>, plain: Option<&str>, extra: Vec<String>) -> Option<String> {
     let mut flags: Vec<String> = match match encoded {
@@ -419,19 +419,19 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
                 key = nikaia_std::block::Text::from(before.to_string());
                 if !key.starts_with("untrusted-paths-") || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_sources().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(source)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                     let sources = nikaia_std::block::Text::from(raw_sinks_allow_sources().join(", "));
-                    return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flag, __nikaia_f1 = sources] 79 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`--allow={}` names no source of a path key. A path key takes one of: {}, after `=`.", __nikaia_f0, __nikaia_f1)), &"project_settings_allowed"));
+                    return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` names no source of a path key. A path key takes one of: {}, after `=`.", flag, sources)), &"project_settings_allowed"));
                 }
             },
             None => { },
         }
         if key == "unsafe-pointers" {
-            if !flag.contains(':') { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flag] 131 + nikaia_std::block::room(__nikaia_f0), "`--allow={}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted as `--allow=NAME:unsafe-pointers`.", __nikaia_f0)), &"project_settings_allowed")); }
+            if !flag.contains(':') { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` admits nothing: a package's own pointer code needs no key. A dependency's is admitted as `--allow=NAME:unsafe-pointers`.", flag)), &"project_settings_allowed")); }
             allowed.push(nikaia_std::block::Text::from(flag.to_string()));
             continue;
         }
         if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match raw_sinks_allow_keys().iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(key)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
             let expected = nikaia_std::block::Text::from(raw_sinks_allow_keys().join(", "));
-            return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flag, __nikaia_f1 = expected] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`--allow={}` names no raw sink. The keys are: {}, each alone or after a package's name and `:`.", __nikaia_f0, __nikaia_f1)), &"project_settings_allowed"));
+            return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--allow={}` names no raw sink. The keys are: {}, each alone or after a package's name and `:`.", flag, expected)), &"project_settings_allowed"));
         }
         allowed.push(nikaia_std::block::Text::from(flag.to_string()));
     }
@@ -440,8 +440,8 @@ pub fn project_settings_allowed(manifest: &[String], flags: &[String]) -> Result
 
 pub fn project_settings_chosen_cpu(level: String, levels: &[String], target_name: &str) -> Result<Option<String>, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(level)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
-        let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |known| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = known] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", "));
-        return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = level, __nikaia_f1 = target_name, __nikaia_f2 = named] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`--cpu={}` is not a CPU level of `{}`. Its levels are: {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), &"project_settings_chosen_cpu"));
+        let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match levels.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |known| { format!("`{}`", known) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(", "));
+        return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("`--cpu={}` is not a CPU level of `{}`. Its levels are: {}.", level, target_name, named)), &"project_settings_chosen_cpu"));
     }
     Ok(if levels.is_empty() || level != *unsafe { nikaia_std::proven::read(&levels, (0) as usize) } { Some(level) } else { None })
 }
@@ -461,7 +461,7 @@ pub fn project_settings_cpu_rustflags<H: ProjectSettingsHost>(words: &ProjectWor
     #[allow(unused_mut)] let mut extra = target_rustflags(triple);
     if words.cpu.is_some() {
         extra.push(String::from("-C"));
-        extra.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = project_settings_cpu_key(words, triple, host)?] 11 + nikaia_std::block::room(__nikaia_f0), "target-cpu={}", __nikaia_f0));
+        extra.push(format!("target-cpu={}", project_settings_cpu_key(words, triple, host)?));
     }
     if extra.is_empty() { return Ok(None); }
     let encoded = host.env_var("CARGO_ENCODED_RUSTFLAGS"); #[allow(unused_mut, clippy::redundant_locals)] let mut extra = extra;
@@ -487,10 +487,10 @@ pub fn project_settings_as_env(words: &ProjectWords) -> Vec<(String, String)> {
 
 pub fn project_settings_no_project(start: &std::path::Path) -> String {
     let main = nikaia_std::fs::path::join(&(start), std::path::Path::new(&("main.nika")));
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(start)), __nikaia_f1 = nikaia_std::fs::path::display(&(main))] 138 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "There's no `nikaia.toml` in {} or any folder above it.\n`nikaia build` needs a project. To lower a single file to Rust, run `nikaia lower {}`.", __nikaia_f0, __nikaia_f1)
+    format!("There's no `nikaia.toml` in {} or any folder above it.\n`nikaia build` needs a project. To lower a single file to Rust, run `nikaia lower {}`.", nikaia_std::fs::path::display(&(start)), nikaia_std::fs::path::display(&(main)))
 }
 
-pub fn project_settings_unbuildable(triple: &str, missing: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = triple, __nikaia_f1 = missing] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Building for `{}` isn't possible yet: {}", __nikaia_f0, __nikaia_f1) }
+pub fn project_settings_unbuildable(triple: &str, missing: &str) -> String { format!("Building for `{}` isn't possible yet: {}", triple, missing) }
 
 pub fn project_settings_own_dir(root: &std::path::Path, variant: Option<&str>) -> fs::Path {
     let dir = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("target")))), std::path::Path::new(&("nikaia")));
@@ -522,7 +522,7 @@ pub(crate) fn project_settings_switches_beside(gen_dir: &std::path::Path) -> Opt
 
 pub fn project_settings_program_name<H: ProjectSettingsHost>(root: &std::path::Path, variant: Option<&str>, package: String, host: &H) -> String {
     match host.env_var("CARGO_TARGET_DIR") {
-        None => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = project_settings_root_tag(root, variant, host)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}-{}", __nikaia_f0, __nikaia_f1),
+        None => format!("{}-{}", package, project_settings_root_tag(root, variant, host)),
         _ => package,
     }
 }
@@ -532,7 +532,7 @@ pub fn project_settings_root_tag<H: ProjectSettingsHost>(root: &std::path::Path,
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     } {
-        Some(ref named) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(root)), __nikaia_f1 = named] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\u{1f}{}", __nikaia_f0, __nikaia_f1),
+        Some(ref named) => format!("{}\u{1f}{}", nikaia_std::fs::path::display(&(root)), named),
         None => nikaia_std::fs::path::display(&(root)),
     };
     let bytes: Vec<u8> = named.bytes().collect::<Vec<_>>();
@@ -547,13 +547,13 @@ pub fn project_settings_own_copy<H: ProjectSettingsHost>(root: &std::path::Path,
         Err(error) => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("{}", error)), &"project_settings_own_copy")); },
     };
     let file = match nikaia_std::fs::path::file_name(&(built)) { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(String::from("a program has a file name")), &"project_settings_own_copy")) };
-    let name = nikaia_std::search::replacen(&nikaia_std::fs::path::display(&(file)), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = project_settings_root_tag(root, variant, host)] 1 + nikaia_std::block::room(__nikaia_f0), "-{}", __nikaia_f0), &"", 1);
+    let name = nikaia_std::search::replacen(&nikaia_std::fs::path::display(&(file)), &format!("-{}", project_settings_root_tag(root, variant, host)), &"", 1);
     let own = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(name)));
     let partial = host.unique_beside(&own);
     if !host.hard_link(built, &partial) {
         match fs::copy(built, &partial, &fs::Root::Anywhere) {
             Ok(_) => {},
-            Err(_error) => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(built)), __nikaia_f1 = nikaia_std::fs::path::display(&(own))] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "copying {} to {}", __nikaia_f0, __nikaia_f1)), &"project_settings_own_copy")); },
+            Err(_error) => { return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("copying {} to {}", nikaia_std::fs::path::display(&(built)), nikaia_std::fs::path::display(&(own)))), &"project_settings_own_copy")); },
         };
     }
     match fs::rename(&partial, &own, &fs::Root::Anywhere) {
@@ -563,7 +563,7 @@ pub fn project_settings_own_copy<H: ProjectSettingsHost>(root: &std::path::Path,
                 Ok(_) => {},
                 Err(_error) => { },
             };
-            return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(partial)), __nikaia_f1 = nikaia_std::fs::path::display(&(own))] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "moving {} to {}", __nikaia_f0, __nikaia_f1)), &"project_settings_own_copy"));
+            return Err(nikaia_std::error::throwing(ProjectSettingsRefusal::Refused(format!("moving {} to {}", nikaia_std::fs::path::display(&(partial)), nikaia_std::fs::path::display(&(own)))), &"project_settings_own_copy"));
         },
     };
     match fs::remove(&partial, &fs::Root::Anywhere, false) {
@@ -577,10 +577,10 @@ pub async fn project_settings_trace<H: ProjectSettingsHost>(trace_var: &str, cra
     let path = match host.env_var(trace_var) { Some(__nikaia_value) => __nikaia_value, None => return };
     let named = nikaia_std::index::or(crate_name, || "-");
     let said = match is_probe {
-        true => nikaia_std::either_text::either(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = verdict] 20 + nikaia_std::block::room(__nikaia_f0), "{} (target-info probe)", __nikaia_f0)),
+        true => nikaia_std::either_text::either(format!("{} (target-info probe)", verdict)),
         false => nikaia_std::either_text::either(verdict),
     };
-    match fs::write(std::path::Path::new(&(path)), &fs::Root::Anywhere, nikaia_std::__nikaia_short_format!("{} {}\n", named, said), true, true).await {
+    match fs::write(std::path::Path::new(&(path)), &fs::Root::Anywhere, format!("{} {}\n", named, said), true, true).await {
         Ok(_) => {},
         Err(_error) => { },
     };

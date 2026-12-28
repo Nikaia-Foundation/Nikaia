@@ -15,12 +15,12 @@ pub fn changed_lines(ledger: &str, committed: &str) -> Vec<String> {
         if line.is_empty() || line.starts_with('#') || nikaia_std::list::contains(&kept, &line) { continue; }
         if !entry.is_empty() && ::core::convert::AsRef::<str>::as_ref(&(entry)) != ::core::convert::AsRef::<str>::as_ref(&(line)) {
             if named != entry {
-                out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 2 + nikaia_std::block::room(__nikaia_f0), "  {}", __nikaia_f0));
+                out.push(format!("  {}", entry));
                 named = nikaia_std::block::Text::from(entry.to_string());
             }
-            out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 6 + nikaia_std::block::room(__nikaia_f0), "      {}", __nikaia_f0));
+            out.push(format!("      {}", line));
         } else {
-            out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 2 + nikaia_std::block::room(__nikaia_f0), "  {}", __nikaia_f0));
+            out.push(format!("  {}", line));
             named = nikaia_std::block::Text::from(entry.to_string());
         }
     }
@@ -33,7 +33,7 @@ pub fn differing_lines(expected: &str, produced: &str) -> String {
     #[allow(unused_mut)] let mut b: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut a = a;
     for line in nikaia_std::text::text_lines(&produced) { b.push(nikaia_std::block::Text::from(line.to_string())); }
     if same_lines(&a, &b) { return String::from("  the same lines; they differ in the line break at the end\n"); }
-    if (unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, 1) }) * (unsafe { nikaia_std::proven::add::<i64>(b.len() as i64, 1) }) > 4000000 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expected, __nikaia_f1 = produced] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "  expected:\n{}\n  produced:\n{}\n", __nikaia_f0, __nikaia_f1); }
+    if (unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, 1) }) * (unsafe { nikaia_std::proven::add::<i64>(b.len() as i64, 1) }) > 4000000 { return format!("  expected:\n{}\n  produced:\n{}\n", expected, produced); }
     let mut common: Vec<Vec<i64>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for _i in 0..unsafe { nikaia_std::proven::add::<i64>(a.len() as i64, 1) } {
         let mut row: Vec<i64> = vec![];

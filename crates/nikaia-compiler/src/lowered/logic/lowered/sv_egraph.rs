@@ -362,9 +362,9 @@ pub(crate) fn sv_eg_text(xs: &[i64]) -> String {
     let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     parts.reserve_in(xs.iter().size_hint().0, nikaia_std::block::place::Block); for x in xs.iter() {
         let x = *x;
-        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
+        parts.push_in(format!("{}", x), nikaia_std::block::place::Block);
     }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0)
+    format!("[{}]", nikaia_std::block::Text::from(parts.join(", ")))
 }
 
 pub fn sv_egraph_demo() -> String {
@@ -383,23 +383,23 @@ pub fn sv_egraph_demo() -> String {
     g.watch_eq(102, gab, gbc);
     let mut out: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let m0 = g.mark();
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.find(fa) == g.find(fb)] 25, "f(a) = f(b) before: {}", __nikaia_f0), nikaia_std::block::place::Block);
+    out.push_in(format!("f(a) = f(b) before: {}", g.find(fa) == g.find(fb)), nikaia_std::block::place::Block);
     let ok = g.assert_eq(a, b, 6);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ok, __nikaia_f1 = g.find(fa) == g.find(fb), __nikaia_f2 = g.find(ffa) == g.find(ffb)] 71, "a = b by literal 6: {}; f(a) = f(b): {}; f(f(a)) = f(f(b)): {}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_eg_text(&g.implied)] 15 + nikaia_std::block::room(__nikaia_f0), "implied atoms: {}", __nikaia_f0), nikaia_std::block::place::Block);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_eg_text(&g.explain(fa, fb))] 21 + nikaia_std::block::room(__nikaia_f0), "explain f(a) = f(b): {}", __nikaia_f0), nikaia_std::block::place::Block);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_eg_text(&g.explain(ffa, ffb))] 27 + nikaia_std::block::room(__nikaia_f0), "explain f(f(a)) = f(f(b)): {}", __nikaia_f0), nikaia_std::block::place::Block);
+    out.push_in(format!("a = b by literal 6: {}; f(a) = f(b): {}; f(f(a)) = f(f(b)): {}", ok, g.find(fa) == g.find(fb), g.find(ffa) == g.find(ffb)), nikaia_std::block::place::Block);
+    out.push_in(format!("implied atoms: {}", sv_eg_text(&g.implied)), nikaia_std::block::place::Block);
+    out.push_in(format!("explain f(a) = f(b): {}", sv_eg_text(&g.explain(fa, fb))), nikaia_std::block::place::Block);
+    out.push_in(format!("explain f(f(a)) = f(f(b)): {}", sv_eg_text(&g.explain(ffa, ffb))), nikaia_std::block::place::Block);
     g.undo_to(m0);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.find(fa) == g.find(fb)] 26, "undone: f(a) = f(b): {}", __nikaia_f0), nikaia_std::block::place::Block);
+    out.push_in(format!("undone: f(a) = f(b): {}", g.find(fa) == g.find(fb)), nikaia_std::block::place::Block);
     let ok2 = g.assert_eq(a, c, 8) && g.assert_eq(c, b, 10);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ::std::borrow::ToOwned::to_owned(&(ok2)), __nikaia_f1 = sv_eg_text(&g.explain(gab, gbc))] 59 + nikaia_std::block::room(__nikaia_f1), "a = c by 8, c = b by 10: {}; explain g(a, c) = g(b, c): {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+    out.push_in(format!("a = c by 8, c = b by 10: {}; explain g(a, c) = g(b, c): {}", ::std::borrow::ToOwned::to_owned(&(ok2)), sv_eg_text(&g.explain(gab, gbc))), nikaia_std::block::place::Block);
     g.undo_to(m0);
     let n1 = g.assert_neq(fa, fb, 13);
     let ok3 = g.assert_eq(a, b, 6);
     let (lit, dx, dy) = g.neq_of(g.conflict);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ::std::borrow::ToOwned::to_owned(&(n1)), __nikaia_f1 = ::std::borrow::ToOwned::to_owned(&(ok3)), __nikaia_f2 = ::std::borrow::ToOwned::to_owned(&(lit)), __nikaia_f3 = sv_eg_text(&g.explain(dx, dy))] 93 + nikaia_std::block::room(__nikaia_f3), "f(a) != f(b) by 13: {}; then a = b: {}; conflict on {}, explained by {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), nikaia_std::block::place::Block);
+    out.push_in(format!("f(a) != f(b) by 13: {}; then a = b: {}; conflict on {}, explained by {}", ::std::borrow::ToOwned::to_owned(&(n1)), ::std::borrow::ToOwned::to_owned(&(ok3)), ::std::borrow::ToOwned::to_owned(&(lit)), sv_eg_text(&g.explain(dx, dy))), nikaia_std::block::place::Block);
     g.undo_to(m0);
-    out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.assert_eq(a, b, 6)] 13, "undone: {}", __nikaia_f0), nikaia_std::block::place::Block);
+    out.push_in(format!("undone: {}", g.assert_eq(a, b, 6)), nikaia_std::block::place::Block);
     nikaia_std::block::Text::from(out.join("\n"))
 }
 

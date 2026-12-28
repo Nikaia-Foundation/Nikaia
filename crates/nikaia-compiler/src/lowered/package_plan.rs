@@ -105,7 +105,7 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
             }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let mut held: Vec<String> = vec![];
             let most = of.range.as_ref().and_then(|__nikaia_it| __nikaia_it.hi);
-            if most.is_some() { held.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(most, || 0)] 20, "{}", __nikaia_f0)); }
+            if most.is_some() { held.push(format!("{}", nikaia_std::index::or(most, || 0))); }
             held.reserve(of.at_most.iter().size_hint().0); for k in of.at_most.iter() {
                 let k = *k;
                 let (param, _) = &match signature.params.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -411,7 +411,7 @@ pub(crate) fn plan_handed(offered: &[Vec<DerivedFunction>], besides: &[BoundsBes
     let offers = bounds_package_offers(offered);
     let views: Vec<&BoundsBeside> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match besides.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for function in bounds_package_foreign(offered, &offers, &views, at) { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function.name, __nikaia_f1 = function.position] 20 + nikaia_std::block::room(__nikaia_f0), "{}{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
+    for function in bounds_package_foreign(offered, &offers, &views, at) { names.push_in(format!("{}{}", function.name, function.position), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(names.join(" "))
 }
 

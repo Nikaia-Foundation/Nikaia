@@ -137,7 +137,7 @@ pub(crate) fn constructs_block(walk: &mut ConstructsWalk, spans: &collections::B
 }
 
 pub(crate) fn constructs_stmt(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, stmt: &Stmt, line: i64) {
-    walk.found(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = constructs_stmt_kind(stmt)] 6 + nikaia_std::block::room(__nikaia_f0), "Stmt::{}", __nikaia_f0), line);
+    walk.found(format!("Stmt::{}", constructs_stmt_kind(stmt)), line);
     match stmt {
         Stmt::Let { value, .. } => { constructs_expr(walk, spans, value, line); },
         Stmt::Comptime { value, bounds, .. } => {
@@ -250,7 +250,7 @@ pub(crate) fn constructs_expr(walk: &mut ConstructsWalk, spans: &collections::BT
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: (&Expr, i64) = '__nikaia_again: { return {
     let line = constructs_line_of(&walk, spans, expr, held);
-    walk.found(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = constructs_kind(expr)] 6 + nikaia_std::block::room(__nikaia_f0), "Expr::{}", __nikaia_f0), line);
+    walk.found(format!("Expr::{}", constructs_kind(expr)), line);
     match expr {
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);

@@ -73,11 +73,11 @@ pub(crate) fn a_list(names: &[String], one: &str, many: &str) -> String {
     if names.is_empty() { return String::from(""); }
     let mut word = nikaia_std::block::Text::from(many.to_string());
     if names.len() == 1 { word = nikaia_std::block::Text::from(one.to_string()); }
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 1 + nikaia_std::block::room(__nikaia_f0), "{} ", __nikaia_f0);
+    let mut out = format!("{} ", word);
     for at in 0..names.len() as i64 {
         if at > 0 && at == unsafe { nikaia_std::proven::sub::<i64>(names.len() as i64, 1) } { out.push_str(" and "); } else if at > 0 { out.push_str(", "); }
         let name = unsafe { nikaia_std::proven::read(&names, (at) as usize) };
-        let quoted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
+        let quoted = format!("`{}`", name);
         out.push_str(&quoted);
     }
     out
@@ -119,7 +119,7 @@ pub(crate) fn reaches_a_thread(from: &str, calls: &collections::BTreeMap<String,
 #[inline(always)]
 pub(crate) fn the_crates_own(call: &str, calls: &collections::BTreeMap<String, Vec<String>>) -> Option<String> {
     if calls.contains_key(nikaia_std::index::as_text(&call)) { return Some(nikaia_std::block::Text::from(call.to_string())); }
-    let ending = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
+    let ending = format!("::{}", call);
     let mut found: Option<String> = None;
     for (path, _) in calls.iter() {
         if path.ends_with(::core::convert::AsRef::<str>::as_ref(&ending)) {
@@ -145,7 +145,7 @@ pub(crate) fn promise_lines(promises: &[String]) -> Vec<String> {
     out.push(String::from("**This crate makes promises the toolchain cannot check** (ADR-rust-boundary-1 D10). A tool"));
     out.push(String::from("can see that the promise was made; it cannot see whether it is true - which is"));
     out.push(String::from("the line between a rule the toolchain enforces and one it inherits:"));
-    out.reserve(promises.iter().size_hint().0); for promise in promises.iter() { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = promise] 2 + nikaia_std::block::room(__nikaia_f0), "  {}", __nikaia_f0)); }
+    out.reserve(promises.iter().size_hint().0); for promise in promises.iter() { out.push(format!("  {}", promise)); }
     out
 }
 
@@ -153,22 +153,22 @@ pub(crate) fn thread_lines(name: &str, bound: &[String], way: Option<&[String]>)
     let mut out: Vec<String> = vec![];
     if !bound.is_empty() {
         let listed = a_list(bound, "the parameter", "the parameters");
-        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = listed] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`: {} is bound `Send`.", __nikaia_f0, __nikaia_f1));
+        out.push(format!("`{}`: {} is bound `Send`.", name, listed));
         out.push(String::from("  Seen and not claimed (ADR-rust-boundary-1 D8): a `Send` bound says the callee **may**"));
         out.push(String::from("  send it, which is usually `spawn` and is sometimes an API keeping a door open."));
     }
     if way.is_some() {
         let steps = nikaia_std::index::or(way, || &[][..]);
         let sink = (&steps[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) })]);
-        if steps.len() == 1 { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sink] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`: calls `{}`.", __nikaia_f0, __nikaia_f1)); } else {
+        if steps.len() == 1 { out.push(format!("`{}`: calls `{}`.", name, sink)); } else {
             let mut through: String = String::from("");
             for at in 0..unsafe { nikaia_std::proven::sub::<i64>(steps.len() as i64, 1) } {
                 if at > 0 { through.push_str(" -> "); }
                 let step = unsafe { nikaia_std::proven::read(&steps, (at) as usize) };
-                let quoted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = step] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0);
+                let quoted = format!("`{}`", step);
                 through.push_str(&quoted);
             }
-            out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = sink, __nikaia_f2 = through] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}`: reaches `{}` through {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            out.push(format!("`{}`: reaches `{}` through {}.", name, sink, through));
         }
         out.push(String::from("  A sink reached through a call says *this function threads something*,"));
         out.push(String::from("  never *this function threads your argument* (ADR-rust-boundary-1 D9) - connecting"));

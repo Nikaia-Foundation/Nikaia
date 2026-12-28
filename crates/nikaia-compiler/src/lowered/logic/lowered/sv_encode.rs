@@ -162,8 +162,8 @@ pub(crate) fn sv_encoded_none() -> SvEncoded { SvEncoded { clauses: vec![], lite
 
 pub(crate) fn sv_encoded_shown(e: &SvEncoded) -> String {
     if e.literals == 0 && e.covers == 0 { return String::from(""); }
-    let pb = if !e.pb_lits.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e.pb_lits.len() as i64] 21, "p{}", __nikaia_f0) } else { String::from("") };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e.literals, __nikaia_f1 = e.axioms, __nikaia_f2 = e.covers, __nikaia_f3 = pb] 67 + nikaia_std::block::room(__nikaia_f3), "enc:o{}a{}c{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
+    let pb = if !e.pb_lits.is_empty() { format!("p{}", e.pb_lits.len() as i64) } else { String::from("") };
+    format!("enc:o{}a{}c{}{}", e.literals, e.axioms, e.covers, pb)
 }
 
 pub(crate) fn sv_encode(book: &mut SvBook, cnf: &SvCnf, width: i64, per_row: i64, total: i64, pb: bool, clausal: bool) -> Option<SvEncoded> {

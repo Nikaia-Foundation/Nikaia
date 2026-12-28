@@ -142,7 +142,7 @@ pub(crate) fn emit_said_place(text: &str, rules: &[EmitRuleText], entries: &[Emi
     let mut place = block;
     let built_in = nikaia_std::block::Text::from(nikaia_std::index::or(said.trim_start_matches('`').split('(').next(), || "").to_string());
     for rule in rules.iter() {
-        for named in [nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 2 + nikaia_std::block::room(__nikaia_f0), "'{}'", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 5 + nikaia_std::block::room(__nikaia_f0), ": {} ->", __nikaia_f0)] {
+        for named in [format!("`{}`", rule.name), format!("'{}'", rule.name), format!(": {} ->", rule.name)] {
             let at = match emit_found_between(said, 0, said.as_bytes().len() as i64, &named) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if at >= first { continue; }
             first = at;
@@ -173,7 +173,7 @@ pub(crate) fn emit_step_moved(text: &str, entry: &EmitMapEntry, rust: &str, copy
     let label = nikaia_std::block::Text::from(nikaia_std::index::or(written.split(':').next(), || "").to_string());
     let named = label != "" && label != written && label.chars().all(|c| { c.is_alphanumeric() || c == '_' || c == '#' });
     if named {
-        let needle = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label] 6 + nikaia_std::block::room(__nikaia_f0), "let {} =", __nikaia_f0);
+        let needle = format!("let {} =", label);
         let at = match emit_found_between(rust, copy.start, copy.end, &needle) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if emit_found_between(rust, unsafe { nikaia_std::proven::add::<i64>(at, 1) }, copy.end, &needle).is_some() { return None; }
         return Some((at, unsafe { nikaia_std::proven::add::<i64>(at, needle.as_bytes().len() as i64) }));
@@ -253,7 +253,7 @@ impl EmitOut {
             last = at;
         }
         broken.push_str_in(emit_text_between(rust, last, rust.as_bytes().len() as i64), nikaia_std::block::place::Block);
-        self.buf = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = broken] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+        self.buf = format!("{}{}", head, broken);
         self.entries = entries;
         self.checks = checks;
     }
@@ -270,7 +270,7 @@ impl EmitOut {
             },
         };
         if !bytes { for warning in made.warnings.iter() { self.warned.push(EmitWarned { message: in_this_language(warning), at: emit_said_place(&self.buf, rules, &self.entries, warning, at) }); } }
-        self.expanded_from(start, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = EMIT_EXPANDED_ALLOWED, __nikaia_f1 = made.rust] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), rules, bytes);
+        self.expanded_from(start, &format!("{}{}", EMIT_EXPANDED_ALLOWED, made.rust), rules, bytes);
         Ok(())
     }
 }

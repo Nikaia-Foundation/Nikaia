@@ -297,8 +297,8 @@ pub(crate) fn sv_rat_floor(a: &SvRat) -> i64 { a.num.div_euclid(a.den) }
 pub(crate) fn sv_rat_ceil(a: &SvRat) -> i64 { nikaia_std::index::or(sv_ceil_div(a.num, a.den), || 0) }
 
 pub(crate) fn sv_rat_text(a: &SvRat) -> String {
-    if a.den == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.num] 20, "{}", __nikaia_f0); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.num, __nikaia_f1 = a.den] 41, "{}/{}", __nikaia_f0, __nikaia_f1)
+    if a.den == 1 { return format!("{}", a.num); }
+    format!("{}/{}", a.num, a.den)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -343,9 +343,9 @@ pub(crate) fn sv_delta_text(a: &SvDelta) -> String {
     if a.k.num == 0 { return sv_rat_text(&a.c); }
     let real = if a.c.num == 0 { String::from("") } else { sv_rat_text(&a.c) };
     let sign = if a.k.num > 0 && a.c.num != 0 { "+" } else { "" };
-    if a.k.num == 1 && a.k.den == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = real, __nikaia_f1 = sign] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}δ", __nikaia_f0, __nikaia_f1); }
-    if a.k.num == -1 && a.k.den == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = real] 3 + nikaia_std::block::room(__nikaia_f0), "{}-δ", __nikaia_f0); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = real, __nikaia_f1 = sign, __nikaia_f2 = sv_rat_text(&a.k)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}δ", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    if a.k.num == 1 && a.k.den == 1 { return format!("{}{}δ", real, sign); }
+    if a.k.num == -1 && a.k.den == 1 { return format!("{}-δ", real); }
+    format!("{}{}{}δ", real, sign, sv_rat_text(&a.k))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -470,17 +470,17 @@ pub(crate) fn sv_num_test_chain(reduce: bool, steps: i64) -> String {
     while n < steps {
         let f = sv_num_test_partner(n);
         let j = sv_pick_column(&c, &f, 3, true);
-        if j < 0 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 36, "step {}: no column", __nikaia_f0); }
+        if j < 0 { return format!("step {}: no column", n); }
         let next = if reduce { sv_dense_eliminate(&c, &f, j) } else { sv_num_test_naive(&c, &f, j) };
-        let made = match next { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(n, 1) }, __nikaia_f1 = left32, __nikaia_f2 = largest] 132, "step {}: refused, would leave i64 (left 32 bits at step {}, largest so far {})", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
+        let made = match next { Some(__nikaia_value) => __nikaia_value, None => return format!("step {}: refused, would leave i64 (left 32 bits at step {}, largest so far {})", unsafe { nikaia_std::proven::add::<i64>(n, 1) }, left32, largest) };
         c = made;
         largest = nikaia_std::index::or(sv_max_abs(&c), || -1);
         if left32 < 0 && !sv_fits32(largest) { left32 = unsafe { nikaia_std::proven::add::<i64>(n, 1) }; }
-        if *(&c[nikaia_std::index::at(j)]) != 0 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = j] 59, "step {}: column {} left", __nikaia_f0, __nikaia_f1); }
+        if *(&c[nikaia_std::index::at(j)]) != 0 { return format!("step {}: column {} left", n, j); }
         { let __nikaia_stored = 2; unsafe { nikaia_std::proven::write(&mut c, (j) as usize, __nikaia_stored) }; }
         n = unsafe { nikaia_std::proven::add::<i64>(n, 1) };
     }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = steps, __nikaia_f1 = largest, __nikaia_f2 = sv_fits32(largest)] 91, "{} steps, largest coefficient {}, within 32 bits: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    format!("{} steps, largest coefficient {}, within 32 bits: {}", steps, largest, sv_fits32(largest))
 }
 
 pub(crate) fn sv_num_test_show(r: Option<&SvRat>) -> String {
@@ -491,37 +491,37 @@ pub(crate) fn sv_num_test_show(r: Option<&SvRat>) -> String {
 pub(crate) fn sv_num_test_order(a: &SvRat, b: &SvRat) -> String {
     let c = sv_rat_cmp(a, b);
     let op = if c < 0 { "<" } else if c > 0 { ">" } else { "=" };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_rat_text(a), __nikaia_f1 = op, __nikaia_f2 = sv_rat_text(b)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    format!("{} {} {}", sv_rat_text(a), op, sv_rat_text(b))
 }
 
 pub(crate) fn sv_num_test_dorder(a: &SvDelta, b: &SvDelta) -> String {
     let c = sv_delta_cmp(a, b);
     let op = if c < 0 { "<" } else if c > 0 { ">" } else { "=" };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_delta_text(a), __nikaia_f1 = op, __nikaia_f2 = sv_delta_text(b)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    format!("{} {} {}", sv_delta_text(a), op, sv_delta_text(b))
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut out: String = String::from("");
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "== item 1: i64 kept small\n"));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_chain(true, 40)] 17 + nikaia_std::block::room(__nikaia_f0), "reduced chain: {}\n", __nikaia_f0)));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_chain(false, 40)] 19 + nikaia_std::block::room(__nikaia_f0), "unreduced chain: {}\n", __nikaia_f0)));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_chain(false, 80)] 27 + nikaia_std::block::room(__nikaia_f0), "unreduced chain, longer: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("reduced chain: {}\n", sv_num_test_chain(true, 40))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("unreduced chain: {}\n", sv_num_test_chain(false, 40))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("unreduced chain, longer: {}\n", sv_num_test_chain(false, 80))));
     let big: i64 = 4611686018427387904i64;
     let sum = sv_mul_add(1, big, 1, big);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = if sum.is_none() { "refused" } else { "wrapped" }] 15 + nikaia_std::block::room(__nikaia_f0), "2^62 + 2^62: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("2^62 + 2^62: {}\n", if sum.is_none() { "refused" } else { "wrapped" })));
     let wide: Vec<i64> = vec![3037000500i64, 1];
     let square = sv_dense_combine(3037000500i64, &wide, 0, &wide);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = if square.is_none() { "refused" } else { "wrapped" }] 27 + nikaia_std::block::room(__nikaia_f0), "3037000500 * 3037000500: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("3037000500 * 3037000500: {}\n", if square.is_none() { "refused" } else { "wrapped" })));
     let least: i64 = -9223372036854775807i64 - 1i64;
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(sv_gcd(-12, 18), || -1), __nikaia_f1 = if sv_gcd(least, 0).is_none() { "refused" } else { "wrapped" }] 58 + nikaia_std::block::room(__nikaia_f1), "gcd(-12, 18) = {}, gcd(i64 least, 0): {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("gcd(-12, 18) = {}, gcd(i64 least, 0): {}\n", nikaia_std::index::or(sv_gcd(-12, 18), || -1), if sv_gcd(least, 0).is_none() { "refused" } else { "wrapped" })));
     let row: Vec<i64> = vec![6, -9, 12, 3];
     let shown = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sv_reduced(row).iter() { __nikaia_cursor => { let mut __nikaia_out = nikaia_std::block::Text::new(); let mut __nikaia_first = true; let __nikaia_separator: &str = &", "; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, "{}", __nikaia_item); } } __nikaia_out } } });
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 28 + nikaia_std::block::room(__nikaia_f0), "reduced [6, -9, 12, 3]: [{}]\n", __nikaia_f0)));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(sv_column_cost(1, -7), || -1), __nikaia_f1 = nikaia_std::index::or(sv_column_cost(4, -6), || -1)] 70, "column cost unit {}, 4 vs -6: {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("reduced [6, -9, 12, 3]: [{}]\n", shown)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("column cost unit {}, 4 vs -6: {}\n", nikaia_std::index::or(sv_column_cost(1, -7), || -1), nikaia_std::index::or(sv_column_cost(4, -6), || -1))));
     let x: Vec<i64> = vec![4, 1, -6];
     let y: Vec<i64> = vec![-6, -1, 9];
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_pick_column(&x, &y, 3, true)] 67, "picked column of [4, 1, -6] and [-6, -1, 9]: {}\n", __nikaia_f0)));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(sv_floor_div(-7, 2), || 0), __nikaia_f1 = nikaia_std::index::or(sv_ceil_div(-7, 2), || 0), __nikaia_f2 = if sv_floor_div(1, 0).is_none() { "refused" } else { "?" }] 85 + nikaia_std::block::room(__nikaia_f2), "floor(-7/2) = {}, ceil(-7/2) = {}, floor by 0: {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("picked column of [4, 1, -6] and [-6, -1, 9]: {}\n", sv_pick_column(&x, &y, 3, true))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("floor(-7/2) = {}, ceil(-7/2) = {}, floor by 0: {}\n", nikaia_std::index::or(sv_floor_div(-7, 2), || 0), nikaia_std::index::or(sv_ceil_div(-7, 2), || 0), if sv_floor_div(1, 0).is_none() { "refused" } else { "?" })));
     let expected = vec!["== item 1: i64 kept small", "reduced chain: 40 steps, largest coefficient 194, within 32 bits: true", "unreduced chain: 40 steps, largest coefficient 14293651161078, within 32 bits: false", "unreduced chain, longer: step 60: refused, would leave i64 (left 32 bits at step 28, largest so far 7493989779944505334)", "2^62 + 2^62: refused", "3037000500 * 3037000500: refused", "gcd(-12, 18) = 6, gcd(i64 least, 0): refused", "reduced [6, -9, 12, 3]: [2, -3, 4, 1]", "column cost unit 0, 4 vs -6: 6", "picked column of [4, 1, -6] and [-6, -1, 9]: 1", "floor(-7/2) = -4, ceil(-7/2) = -3, floor by 0: refused"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -529,7 +529,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let big = (4611686018427387904i64) as i128 * (4) as i128;
-    let parts = nikaia_std::block::List::from_array_in([nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_wide_ratio((6) as i128, -4)).as_ref())] 7 + nikaia_std::block::room(__nikaia_f0), "6/-4 = {}", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_wide_ratio(big, 16)).as_ref())] 10 + nikaia_std::block::room(__nikaia_f0), "2^64/16 = {}", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_wide_ratio((4611686018427387904i64) as i128 * (6) as i128, -12)).as_ref())] 14 + nikaia_std::block::room(__nikaia_f0), "3·2^63/-12 = {}", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_wide_ratio(big, 3)).as_ref())] 8 + nikaia_std::block::room(__nikaia_f0), "2^64/3: {}", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_wide_ratio(big, 0)).as_ref())] 8 + nikaia_std::block::room(__nikaia_f0), "2^64/0: {}", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_wide_ratio(big, -9223372036854775807i64 - 1i64)).as_ref())] 15 + nikaia_std::block::room(__nikaia_f0), "2^64/i64::MIN: {}", __nikaia_f0)], nikaia_std::block::place::Block);
+    let parts = nikaia_std::block::List::from_array_in([format!("6/-4 = {}", sv_num_test_show((sv_wide_ratio((6) as i128, -4)).as_ref())), format!("2^64/16 = {}", sv_num_test_show((sv_wide_ratio(big, 16)).as_ref())), format!("3·2^63/-12 = {}", sv_num_test_show((sv_wide_ratio((4611686018427387904i64) as i128 * (6) as i128, -12)).as_ref())), format!("2^64/3: {}", sv_num_test_show((sv_wide_ratio(big, 3)).as_ref())), format!("2^64/0: {}", sv_num_test_show((sv_wide_ratio(big, 0)).as_ref())), format!("2^64/i64::MIN: {}", sv_num_test_show((sv_wide_ratio(big, -9223372036854775807i64 - 1i64)).as_ref()))], nikaia_std::block::place::Block);
     match (&(nikaia_std::block::Text::from(parts.join(", "))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "6/-4 = -3/2, 2^64/16 = 1152921504606846976, 3·2^63/-12 = -2305843009213693952, 2^64/3: refused, 2^64/0: refused, 2^64/i64::MIN: refused") { nikaia_std::abort::assertion_failed("assert(parts.join(\", \") == \"6/-4 = -3/2, 2^64/16 = 1152921504606846976, 3·2^63/-12 = -2305843009213693952, 2^64/3: refused, 2^64/0: refused, 2^64/i64::MIN: refused\")", None, &[("parts.join(\", \")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
@@ -537,16 +537,16 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut out: String = String::from("");
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "== item 2: rationals and delta\n"));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_rat(6, -4)).as_ref()), __nikaia_f1 = sv_num_test_show((sv_rat(0, -5)).as_ref()), __nikaia_f2 = sv_num_test_show((sv_rat(1, 0)).as_ref())] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "6/-4 = {}, 0/-5 = {}, 1/0: {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("6/-4 = {}, 0/-5 = {}, 1/0: {}\n", sv_num_test_show((sv_rat(6, -4)).as_ref()), sv_num_test_show((sv_rat(0, -5)).as_ref()), sv_num_test_show((sv_rat(1, 0)).as_ref()))));
     let sixth = nikaia_std::index::or(sv_rat(1, 6), || sv_int(0));
     let tenth = nikaia_std::index::or(sv_rat(1, 10), || sv_int(0));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_rat_add(&sixth, &tenth)).as_ref()), __nikaia_f1 = sv_num_test_show((sv_rat_sub(&sixth, &tenth)).as_ref())] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "1/6 + 1/10 = {}, 1/6 - 1/10 = {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("1/6 + 1/10 = {}, 1/6 - 1/10 = {}\n", sv_num_test_show((sv_rat_add(&sixth, &tenth)).as_ref()), sv_num_test_show((sv_rat_sub(&sixth, &tenth)).as_ref()))));
     let p = nikaia_std::index::or(sv_rat(3037000499i64, 2), || sv_int(0));
     let q = nikaia_std::index::or(sv_rat(2, 3037000499i64), || sv_int(0));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_rat_mul(&p, &q)).as_ref()), __nikaia_f1 = sv_num_test_show((sv_rat_div(&p, &q)).as_ref())] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "3037000499/2 * 2/3037000499 = {}, divided = {}\n", __nikaia_f0, __nikaia_f1)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("3037000499/2 * 2/3037000499 = {}, divided = {}\n", sv_num_test_show((sv_rat_mul(&p, &q)).as_ref()), sv_num_test_show((sv_rat_div(&p, &q)).as_ref()))));
     let huge = sv_int(9223372036854775807i64);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_rat_add(&huge, &nikaia_std::index::or(sv_rat(1, 2), || sv_int(0)))).as_ref())] 17 + nikaia_std::block::room(__nikaia_f0), "i64 max + 1/2: {}\n", __nikaia_f0)));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_num_test_show((sv_rat_div(&sixth, &sv_int(0))).as_ref())] 16 + nikaia_std::block::room(__nikaia_f0), "divided by 0: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("i64 max + 1/2: {}\n", sv_num_test_show((sv_rat_add(&huge, &nikaia_std::index::or(sv_rat(1, 2), || sv_int(0)))).as_ref()))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("divided by 0: {}\n", sv_num_test_show((sv_rat_div(&sixth, &sv_int(0))).as_ref()))));
     let third = nikaia_std::index::or(sv_rat(1, 3), || sv_int(0));
     let half = nikaia_std::index::or(sv_rat(1, 2), || sv_int(0));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_num_test_order(&third, &half))), "\n"));
@@ -557,7 +557,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_num_test_order(&a, &b))), "\n"));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_num_test_order(&nikaia_std::index::or(sv_rat(-7, 2), || half), &nikaia_std::index::or(sv_rat(-14, 4), || half)))), "\n"));
     let r = nikaia_std::index::or(sv_rat(-7, 2), || half);
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_rat_floor(&r), __nikaia_f1 = sv_rat_ceil(&r), __nikaia_f2 = sv_rat_is_int(&r)] 81, "floor(-7/2) = {}, ceil = {}, integer: {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("floor(-7/2) = {}, ceil = {}, integer: {}\n", sv_rat_floor(&r), sv_rat_ceil(&r), sv_rat_is_int(&r))));
     let five = sv_delta(sv_int(5), sv_int(0));
     let below = sv_delta(sv_int(5), sv_int(-1));
     let above = sv_delta(sv_int(5), sv_int(1));
@@ -566,8 +566,8 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_num_test_dorder(&five, &above))), "\n"));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_num_test_dorder(&below, &four))), "\n"));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sv_num_test_dorder(&nikaia_std::index::or(sv_delta_sub(&above, &five), || five), &sv_delta(sv_int(0), sv_int(1))))), "\n"));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_delta_text(&nikaia_std::index::or(sv_delta_scale(&below, &sv_int(-2)), || five))] 18 + nikaia_std::block::room(__nikaia_f0), "(5 - δ) * -2 = {}\n", __nikaia_f0)));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_delta_text(&nikaia_std::index::or(sv_delta_add(&below, &four), || five))] 28 + nikaia_std::block::room(__nikaia_f0), "(5 - δ) + (4 + 1000δ) = {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("(5 - δ) * -2 = {}\n", sv_delta_text(&nikaia_std::index::or(sv_delta_scale(&below, &sv_int(-2)), || five)))));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("(5 - δ) + (4 + 1000δ) = {}\n", sv_delta_text(&nikaia_std::index::or(sv_delta_add(&below, &four), || five)))));
     let expected = vec!["== item 2: rationals and delta", "6/-4 = -3/2, 0/-5 = 0, 1/0: refused", "1/6 + 1/10 = 4/15, 1/6 - 1/10 = 1/15", "3037000499/2 * 2/3037000499 = 1, divided = 9223372030926249001/4", "i64 max + 1/2: refused", "divided by 0: refused", "1/3 < 1/2", "-1/3 > -1/2", "9223372036854775806/9223372036854775807 > 9223372036854775805/9223372036854775806", "-7/2 = -7/2", "floor(-7/2) = -4, ceil = -3, integer: false", "5-δ < 5", "5 < 5+δ", "5-δ > 4+1000δ", "δ = δ", "(5 - δ) * -2 = -10+2δ", "(5 - δ) + (4 + 1000δ) = 9+999δ"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())

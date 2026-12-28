@@ -67,7 +67,7 @@ pub(crate) fn check_spread_arguments<H: CheckHost>(state: &mut CheckState, world
         let written = written_expression(world.words, value);
         let found = check_core_expr(state, world, host, value, span);
         if seen {
-            state.findings.push(check_refusal("NK1355", &stands, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 63 + nikaia_std::block::room(__nikaia_f0), "`..{}` is a second spread before the `;`: a call takes one there.", __nikaia_f0), vec![String::from("A tuple's values are passed at the place of its spread (Part I 5.1).")], Some(String::from("Write the values of one of the two out, `t.0, t.1`."))));
+            state.findings.push(check_refusal("NK1355", &stands, format!("`..{}` is a second spread before the `;`: a call takes one there.", written), vec![String::from("A tuple's values are passed at the place of its spread (Part I 5.1).")], Some(String::from("Write the values of one of the two out, `t.0, t.1`."))));
             continue;
         }
         seen = true;
@@ -75,10 +75,10 @@ pub(crate) fn check_spread_arguments<H: CheckHost>(state: &mut CheckState, world
             Ty::Tuple(ref parts) => {
                 if count > 1 { continue; }
                 state.facts.spreads.insert(stands.start as i64, SpreadWidth { width: parts.len() as i64, names: spread_names(receiver, args, at, value) });
-                state.findings.push(check_refusal("NK1355", &stands, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 71 + nikaia_std::block::room(__nikaia_f0), "`..{}` can't be spread here: a file of the toolchain itself is read once.", __nikaia_f0), vec![], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parts.len() as i64, __nikaia_f1 = written, __nikaia_f2 = written] 52 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write the {} values out, `{}.0, {}.1`.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
+                state.findings.push(check_refusal("NK1355", &stands, format!("`..{}` can't be spread here: a file of the toolchain itself is read once.", written), vec![], Some(format!("Write the {} values out, `{}.0, {}.1`.", parts.len() as i64, written, written))));
             },
-            Ty::Unknown => { if state.findings.is_empty() { state.findings.push(check_refusal("NK1355", &stands, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 95 + nikaia_std::block::room(__nikaia_f0), "`..{}` can't be spread: its type isn't known here, and only a tuple can be spread before the `;`.", __nikaia_f0), vec![], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 56 + nikaia_std::block::room(__nikaia_f0), "Give `{}` a type where it is bound, `let t: (A, B) = …`.", __nikaia_f0)))); } },
-            ref other => { state.findings.push(check_refusal("NK1355", &stands, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = other.shown()] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`..{}` spreads a `{}`, but only a tuple can be spread before the `;`.", __nikaia_f0, __nikaia_f1), vec![String::from("A spread passes the values of a tuple, in order, as that many arguments (Part I 5.1).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 46 + nikaia_std::block::room(__nikaia_f0), "Pass it as it is, `{}`, or its parts one by one.", __nikaia_f0)))); },
+            Ty::Unknown => { if state.findings.is_empty() { state.findings.push(check_refusal("NK1355", &stands, format!("`..{}` can't be spread: its type isn't known here, and only a tuple can be spread before the `;`.", written), vec![], Some(format!("Give `{}` a type where it is bound, `let t: (A, B) = …`.", written)))); } },
+            ref other => { state.findings.push(check_refusal("NK1355", &stands, format!("`..{}` spreads a `{}`, but only a tuple can be spread before the `;`.", written, other.shown()), vec![String::from("A spread passes the values of a tuple, in order, as that many arguments (Part I 5.1).")], Some(format!("Pass it as it is, `{}`, or its parts one by one.", written)))); },
         }
     }
 }
@@ -89,7 +89,7 @@ pub(crate) fn check_spread_noted(state: &mut CheckState, world: &CheckWorld<'_, 
     let made = match world.here.spreads.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return };
     let first = made.at.saturating_add(1);
     let last = made.at.saturating_add(made.width);
-    let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(world.words, &made.value), __nikaia_f1 = made.width, __nikaia_f2 = first, __nikaia_f3 = last] 107 + nikaia_std::block::room(__nikaia_f0), "The spread `..{}` passes {} values: arguments {} to {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
+    let note = format!("The spread `..{}` passes {} values: arguments {} to {}.", written_expression(world.words, &made.value), made.width, first, last);
     let mut at: i64 = 0;
     for finding in state.findings.iter_mut() {
         if at >= before && ((*finding).code == "NK1101" || (*finding).code == "NK1102") { (*finding).notes.push(nikaia_std::block::Text::from(note.to_string())); }

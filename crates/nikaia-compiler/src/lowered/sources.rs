@@ -6,7 +6,7 @@ pub(crate) async fn rust_sources(src: &str) -> Result<collections::BTreeMap<Stri
     for name in fs::walk(std::path::Path::new(&(src)), &fs::Root::Anywhere).await? {
         if !nikaia_std::fs::path::ends_with(&(name), std::path::Path::new(&(".rs"))) { continue; }
         let text = fs::read_to_string(&nikaia_std::fs::path::joined(&[std::ffi::OsStr::new(&std::string::ToString::to_string(&(src))), std::ffi::OsStr::new("/"), std::convert::AsRef::<std::ffi::OsStr>::as_ref(&(name))]), &fs::Root::Anywhere).await?;
-        out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::to_text(&(name))?] 4 + nikaia_std::block::room(__nikaia_f0), "src/{}", __nikaia_f0), text);
+        out.insert(format!("src/{}", nikaia_std::fs::path::to_text(&(name))?), text);
     }
     Ok(out)
 }

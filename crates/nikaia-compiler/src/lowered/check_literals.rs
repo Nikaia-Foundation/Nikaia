@@ -4,15 +4,15 @@
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_table_with_one_key_twice(&mut self, bound: &str, key: &str, first: i64, again: i64, span: &Span) { self.findings.push(check_refusal("NK1169", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = key] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has the key `{}` twice.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unsafe { nikaia_std::proven::add::<i64>(first, 1) }, __nikaia_f1 = unsafe { nikaia_std::proven::add::<i64>(again, 1) }] 101, "Pairs {} and {} both use it, and a table holds one value per key.", __nikaia_f0, __nikaia_f1)], Some(String::from("Remove one of them, or give them different keys.")))); }
+    pub(crate) fn a_table_with_one_key_twice(&mut self, bound: &str, key: &str, first: i64, again: i64, span: &Span) { self.findings.push(check_refusal("NK1169", span, format!("`{}` has the key `{}` twice.", bound, key), vec![format!("Pairs {} and {} both use it, and a table holds one value per key.", unsafe { nikaia_std::proven::add::<i64>(first, 1) }, unsafe { nikaia_std::proven::add::<i64>(again, 1) })], Some(String::from("Remove one of them, or give them different keys.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_table_key_that_is_not_text(&mut self, bound: &str, key: &str, span: &Span) { self.findings.push(check_refusal("NK1170", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = key] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` uses `{}` as its keys, but a fixed table's keys are text.", __nikaia_f0, __nikaia_f1), vec![String::from("A fixed table looks up text keys. Numbers or `bool`s as keys need a different kind of table, which isn't available yet.")], Some(String::from("Write the keys as text, or use a `collections::HashMap` built while the program runs.")))); }
+    pub(crate) fn a_table_key_that_is_not_text(&mut self, bound: &str, key: &str, span: &Span) { self.findings.push(check_refusal("NK1170", span, format!("`{}` uses `{}` as its keys, but a fixed table's keys are text.", bound, key), vec![String::from("A fixed table looks up text keys. Numbers or `bool`s as keys need a different kind of table, which isn't available yet.")], Some(String::from("Write the keys as text, or use a `collections::HashMap` built while the program runs.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_thrown_value_that_is_not_an_error(&mut self, value: &Expr, thrown: &Ty, span: &Span) {
         let what = match element_kind(value, thrown) { Some(__nikaia_value) => __nikaia_value, None => return };
-        self.findings.push(check_refusal("NK1161", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 46 + nikaia_std::block::room(__nikaia_f0), "You can only throw an error, and this throws {}.", __nikaia_f0), vec![String::from("An error is a type with an `impl Error` for it, which says what its message is.")], Some(String::from("Declare one, such as `enum Refused { NotFound }` with `impl Error for Refused { fn message(self) -> String { … } }`, and throw a value of it."))));
+        self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and this throws {}.", what), vec![String::from("An error is a type with an `impl Error` for it, which says what its message is.")], Some(String::from("Declare one, such as `enum Refused { NotFound }` with `impl Error for Refused { fn message(self) -> String { … } }`, and throw a value of it."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -34,14 +34,14 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&name))),
             None => None,
         }, || false) { return; }
-        self.findings.push(check_refusal("NK1161", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 56 + nikaia_std::block::room(__nikaia_f0), "You can only throw an error, and `{}` has no `impl Error`.", __nikaia_f0), vec![String::from("What is thrown implements `Error`, and the `impl` line says so (Part I 7.1). No file of this package writes one for it.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 71 + nikaia_std::block::room(__nikaia_f0), "Add `impl Error for {} {{ fn message(self) -> String {{ … }} }}` beside it.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK1161", span, format!("You can only throw an error, and `{}` has no `impl Error`.", name), vec![String::from("What is thrown implements `Error`, and the `impl` line says so (Part I 7.1). No file of this package writes one for it.")], Some(format!("Add `impl Error for {} {{ fn message(self) -> String {{ … }} }}` beside it.", name))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_handle_has_nothing_inside(&mut self, handle: &str, what: &str, span: &Span) { self.findings.push(check_refusal("NK1160", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle, __nikaia_f1 = what] 62 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't look inside `{}`: it's a handle, and {} reaches into it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle] 81 + nikaia_std::block::room(__nikaia_f0), "`{}` is declared `opaque`: what it points at belongs to the C library that made it.", __nikaia_f0)], Some(String::from("Pass the handle to a function declared in the `extern \"C\"` block.")))); }
+    pub(crate) fn a_handle_has_nothing_inside(&mut self, handle: &str, what: &str, span: &Span) { self.findings.push(check_refusal("NK1160", span, format!("You can't look inside `{}`: it's a handle, and {} reaches into it.", handle, what), vec![format!("`{}` is declared `opaque`: what it points at belongs to the C library that made it.", handle)], Some(String::from("Pass the handle to a function declared in the `extern \"C\"` block.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_handle_is_not_made_here(&mut self, handle: &str, span: &Span) { self.findings.push(check_refusal("NK1160", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle] 66 + nikaia_std::block::room(__nikaia_f0), "You can't make a `{}` yourself: it's a handle a C library gives you.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle] 60 + nikaia_std::block::room(__nikaia_f0), "`{}` is declared `opaque`: only a C function can hand one out.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle] 64 + nikaia_std::block::room(__nikaia_f0), "Call the function in the `extern \"C\"` block that returns a `{}`.", __nikaia_f0)))); }
+    pub(crate) fn a_handle_is_not_made_here(&mut self, handle: &str, span: &Span) { self.findings.push(check_refusal("NK1160", span, format!("You can't make a `{}` yourself: it's a handle a C library gives you.", handle), vec![format!("`{}` is declared `opaque`: only a C function can hand one out.", handle)], Some(format!("Call the function in the `extern \"C\"` block that returns a `{}`.", handle)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_length_that_may_not_fit(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, written: &str, buffer: &Expr, span: &Span) {
@@ -49,7 +49,7 @@ impl CheckState {
             Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
             _ => String::from("the buffer"),
         };
-        self.findings.push(check_refusal("NK1159", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = named] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes this as the length of `{}`, but it might be longer than the buffer.", __nikaia_f0, __nikaia_f1), vec![String::from("C trusts the count completely, so a count longer than the buffer would read or write past its end.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 133 + nikaia_std::block::room(__nikaia_f0), "Pass `{}.len()`, or a constant no bigger than the buffer. An `Array[T, N]` knows its length; a `Vec[T]` doesn't until the program runs.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK1159", span, format!("`{}` takes this as the length of `{}`, but it might be longer than the buffer.", written, named), vec![String::from("C trusts the count completely, so a count longer than the buffer would read or write past its end.")], Some(format!("Pass `{}.len()`, or a constant no bigger than the buffer. An `Array[T, N]` knows its length; a `Vec[T]` doesn't until the program runs.", named))));
     }
 }
 
@@ -84,13 +84,13 @@ pub(crate) fn a_kind_by_name(name: &str) -> Option<String> {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_handle_parameter_without_its_word(&mut self, declaration: &str, parameter: &str, handle: &str, span: &Span) { self.findings.push(check_refusal("NK1405", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration, __nikaia_f1 = parameter] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` doesn't say whether it reads the handle `{}` or changes it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = handle] 146 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a `{}`, a handle declared `opaque`: what the C function does to it is in C's code, which the compiler doesn't see, so the declaration says it.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = declaration, __nikaia_f2 = parameter] 128 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `ref {}` if `{}` only reads the handle, or `mut {}` if it changes what the handle holds; the library's documentation says which.", __nikaia_f0, __nikaia_f1, __nikaia_f2)))); }
+    pub(crate) fn a_handle_parameter_without_its_word(&mut self, declaration: &str, parameter: &str, handle: &str, span: &Span) { self.findings.push(check_refusal("NK1405", span, format!("`{}` doesn't say whether it reads the handle `{}` or changes it.", declaration, parameter), vec![format!("`{}` is a `{}`, a handle declared `opaque`: what the C function does to it is in C's code, which the compiler doesn't see, so the declaration says it.", parameter, handle)], Some(format!("Write `ref {}` if `{}` only reads the handle, or `mut {}` if it changes what the handle holds; the library's documentation says which.", parameter, declaration, parameter)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_release_parameter_with_a_word(&mut self, declaration: &str, parameter: &str, handle: &str, word: &str, span: &Span) { self.findings.push(check_refusal("NK1405", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration, __nikaia_f1 = handle, __nikaia_f2 = parameter, __nikaia_f3 = word] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` releases `{}`, so its parameter `{}` takes no `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handle, __nikaia_f1 = declaration] 110 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is declared `released by {}`: the call takes the handle and ends it, so it is written without `ref` or `mut`.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = parameter] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Remove `{}` before `{}`.", __nikaia_f0, __nikaia_f1)))); }
+    pub(crate) fn a_release_parameter_with_a_word(&mut self, declaration: &str, parameter: &str, handle: &str, word: &str, span: &Span) { self.findings.push(check_refusal("NK1405", span, format!("`{}` releases `{}`, so its parameter `{}` takes no `{}`.", declaration, handle, parameter, word), vec![format!("`{}` is declared `released by {}`: the call takes the handle and ends it, so it is written without `ref` or `mut`.", handle, declaration)], Some(format!("Remove `{}` before `{}`.", word, parameter)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_ref_word_out_of_place(&mut self, parameter: &str, span: &Span) { self.findings.push(check_refusal("NK1406", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 46 + nikaia_std::block::room(__nikaia_f0), "`ref` before `{}` is a word for a C handle only.", __nikaia_f0), vec![String::from("`ref NAME: T` is written on a handle parameter of an `extern` declaration that is not the handle's release, where it says the C function only reads the handle. Anywhere else a parameter without `mut` is read-only already.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = parameter] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Remove `ref` before `{}`; write `mut {}` if the function changes it.", __nikaia_f0, __nikaia_f1)))); }
+    pub(crate) fn a_ref_word_out_of_place(&mut self, parameter: &str, span: &Span) { self.findings.push(check_refusal("NK1406", span, format!("`ref` before `{}` is a word for a C handle only.", parameter), vec![String::from("`ref NAME: T` is written on a handle parameter of an `extern` declaration that is not the handle's release, where it says the C function only reads the handle. Anywhere else a parameter without `mut` is read-only already.")], Some(format!("Remove `ref` before `{}`; write `mut {}` if the function changes it.", parameter, parameter)))); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -195,21 +195,21 @@ pub(crate) fn check_literals_declaration_named(world: &CheckWorld<'_, '_, '_, '_
 pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, a_list: bool) -> bool {
     let declaration = world.here.text(declared.node.name);
     let mut misfit: Option<String> = None;
-    if !a_list { misfit = Some(nikaia_std::block::Text::from("`released by` and `grown by` are written after a result that is not a `Vec[T]`: they name how memory the caller owns is given back and grown.")); } else if declared.node.ret_of.is_some() { misfit = Some(nikaia_std::block::Text::from("`of` is written after a `Vec[T]` result: memory the caller owns is no view of a handle.")); } else if declared.node.ret_released.is_none() { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration] 120 + nikaia_std::block::room(__nikaia_f0), "`{}` hands back a `Vec[T]` without saying how its memory is given back: `released by` names the declaration that frees it.", __nikaia_f0)); } else if declared.node.ret_len.is_none() { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration] 107 + nikaia_std::block::room(__nikaia_f0), "`{}` hands back a `Vec[T]` without saying how many elements it holds: `len` says where the length comes from.", __nikaia_f0)); }
+    if !a_list { misfit = Some(nikaia_std::block::Text::from("`released by` and `grown by` are written after a result that is not a `Vec[T]`: they name how memory the caller owns is given back and grown.")); } else if declared.node.ret_of.is_some() { misfit = Some(nikaia_std::block::Text::from("`of` is written after a `Vec[T]` result: memory the caller owns is no view of a handle.")); } else if declared.node.ret_released.is_none() { misfit = Some(format!("`{}` hands back a `Vec[T]` without saying how its memory is given back: `released by` names the declaration that frees it.", declaration)); } else if declared.node.ret_len.is_none() { misfit = Some(format!("`{}` hands back a `Vec[T]` without saying how many elements it holds: `len` says where the length comes from.", declaration)); }
     if misfit.is_none() {
         let released = world.here.text(match declared.node.ret_released { Some(__nikaia_value) => __nikaia_value, None => return false });
         match check_literals_declaration_named(world, declarations, &released) {
-            None => { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = released] 59 + nikaia_std::block::room(__nikaia_f0), "`released by {}` names no declaration of this `extern` block.", __nikaia_f0)); },
+            None => { misfit = Some(format!("`released by {}` names no declaration of this `extern` block.", released)); },
             Some(found) => {
                 let release = found;
-                if release.args.len() != 1 || !check_literals_an_address(world, &unsafe { nikaia_std::proven::read(&release.args, (0) as usize) }.ty) { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = released] 143 + nikaia_std::block::room(__nikaia_f0), "`{}` does not take one parameter, the address: `released by` names the declaration that frees the memory, as `free(p: raw::PointerMut[u8])` does.", __nikaia_f0)); }
+                if release.args.len() != 1 || !check_literals_an_address(world, &unsafe { nikaia_std::proven::read(&release.args, (0) as usize) }.ty) { misfit = Some(format!("`{}` does not take one parameter, the address: `released by` names the declaration that frees the memory, as `free(p: raw::PointerMut[u8])` does.", released)); }
             },
         }
     }
     if misfit.is_none() && declared.node.ret_grown.is_some() {
         let grown = world.here.text(match declared.node.ret_grown { Some(__nikaia_value) => __nikaia_value, None => return false });
         match check_literals_declaration_named(world, declarations, &grown) {
-            None => { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grown] 56 + nikaia_std::block::room(__nikaia_f0), "`grown by {}` names no declaration of this `extern` block.", __nikaia_f0)); },
+            None => { misfit = Some(format!("`grown by {}` names no declaration of this `extern` block.", grown)); },
             Some(found) => {
                 let growth = found;
                 let mut fits = growth.args.len() == 2 && check_literals_an_address(world, &unsafe { nikaia_std::proven::read(&growth.args, (0) as usize) }.ty) && check_literals_a_whole_number(world, &unsafe { nikaia_std::proven::read(&growth.args, (1) as usize) }.ty);
@@ -217,12 +217,12 @@ pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWor
                     None => { fits = false; },
                     Some(ref given) => { fits = fits && check_literals_an_address(world, given); },
                 }
-                if !fits { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = grown] 216 + nikaia_std::block::room(__nikaia_f0), "`{}` does not take the address and a size in bytes and hand back the new address: `grown by` names the declaration that grows the memory, as `realloc(p: raw::PointerMut[u8]?, size: usize) -> raw::PointerMut[u8]?` does.", __nikaia_f0)); }
+                if !fits { misfit = Some(format!("`{}` does not take the address and a size in bytes and hand back the new address: `grown by` names the declaration that grows the memory, as `realloc(p: raw::PointerMut[u8]?, size: usize) -> raw::PointerMut[u8]?` does.", grown)); }
             },
         }
     }
     if misfit.is_some() {
-        state.findings.push(check_refusal("NK1408", &declared.span, nikaia_std::index::or(misfit, || "".into()), vec![String::from("A `Vec[T]?` result is memory the caller owns from the call on: `released by f` names the declaration of the same block that gives it back, `grown by g` the one that grows it, and `len` how many elements it holds (ADR-c-boundary-v2 D16, D18).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration] 137 + nikaia_std::block::room(__nikaia_f0), "Write `-> Vec[T]? released by f len n` on `{}`, `f` a declaration of the block that takes the address, or hand back a `raw::PointerMut[T]`.", __nikaia_f0))));
+        state.findings.push(check_refusal("NK1408", &declared.span, nikaia_std::index::or(misfit, || "".into()), vec![String::from("A `Vec[T]?` result is memory the caller owns from the call on: `released by f` names the declaration of the same block that gives it back, `grown by g` the one that grows it, and `len` how many elements it holds (ADR-c-boundary-v2 D16, D18).")], Some(format!("Write `-> Vec[T]? released by f len n` on `{}`, `f` a declaration of the block that takes the address, or hand back a `raw::PointerMut[T]`.", declaration))));
         return false;
     }
     let result = match match declared.node.ret_type.as_ref() {
@@ -232,7 +232,7 @@ pub(crate) fn check_literals_owned_list(state: &mut CheckState, world: &CheckWor
     let element = match result.generics.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
     if !check_literals_crosses_by_value(world, element) {
         let written = written_type(world.words, element);
-        state.findings.push(check_refusal("NK1409", &declared.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration, __nikaia_f1 = written] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` hands back a list of `{}`, which C's memory can't hold.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 255 + nikaia_std::block::room(__nikaia_f0), "A list C hands back is C's bytes read as its elements, so its element crosses the boundary by value: a number, `bool`, `scalar` or a `pub extern struct` (ADR-c-boundary-v2 D16, Part III 15.1). A `{}` read out of C's bytes would not be this language's value.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 92 + nikaia_std::block::room(__nikaia_f0), "Hand back a list of the bytes, `Vec[u8]?`, and build the `{}` values from them after the call.", __nikaia_f0))));
+        state.findings.push(check_refusal("NK1409", &declared.span, format!("`{}` hands back a list of `{}`, which C's memory can't hold.", declaration, written), vec![format!("A list C hands back is C's bytes read as its elements, so its element crosses the boundary by value: a number, `bool`, `scalar` or a `pub extern struct` (ADR-c-boundary-v2 D16, Part III 15.1). A `{}` read out of C's bytes would not be this language's value.", written)], Some(format!("Hand back a list of the bytes, `Vec[u8]?`, and build the `{}` values from them after the call.", written))));
         return false;
     }
     true
@@ -289,16 +289,16 @@ pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &Chec
     let of = declared.node.ret_of;
     if of.is_some() {
         let named = world.here.text(match of { Some(__nikaia_value) => __nikaia_value, None => return });
-        if !a_run { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 136 + nikaia_std::block::room(__nikaia_f0), "`of {}` is written after a result that is not a `ref Array[T]`: only memory a C function hands back with its length is a view of a handle.", __nikaia_f0)); } else {
+        if !a_run { misfit = Some(format!("`of {}` is written after a result that is not a `ref Array[T]`: only memory a C function hands back with its length is a view of a handle.", named)); } else {
             let mut found = false;
             for arg in declared.node.args.iter() { if world.here.text(arg.name) == named && check_literals_a_handle_parameter(world, releases, arg) { found = true; } }
-            if !found { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = declaration] 111 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`of {}` names no handle parameter of `{}`: the memory is a view of the handle a parameter of the declaration lends.", __nikaia_f0, __nikaia_f1)); }
+            if !found { misfit = Some(format!("`of {}` names no handle parameter of `{}`: the memory is a view of the handle a parameter of the declaration lends.", named, declaration)); }
         }
-    } else if a_run { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration] 114 + nikaia_std::block::room(__nikaia_f0), "`{}` hands back a `ref Array[T]` without saying whose memory it is: `of` names the handle parameter it is a view of.", __nikaia_f0)); }
-    if misfit.is_none() && a_run && declared.node.ret_len.is_none() { misfit = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration] 113 + nikaia_std::block::room(__nikaia_f0), "`{}` hands back a `ref Array[T]` without saying how many elements it holds: `len` says where the length comes from.", __nikaia_f0)); }
+    } else if a_run { misfit = Some(format!("`{}` hands back a `ref Array[T]` without saying whose memory it is: `of` names the handle parameter it is a view of.", declaration)); }
+    if misfit.is_none() && a_run && declared.node.ret_len.is_none() { misfit = Some(format!("`{}` hands back a `ref Array[T]` without saying how many elements it holds: `len` says where the length comes from.", declaration)); }
     if misfit.is_none() && !a_run && declared.node.ret_len.is_some() { misfit = Some(nikaia_std::block::Text::from("`len` is written after a result that is neither a `ref Array[T]` nor a `Vec[T]`: it says how many elements memory a C function hands back holds.")); }
     if misfit.is_some() {
-        state.findings.push(check_refusal("NK1408", &declared.span, nikaia_std::index::or(misfit, || "".into()), vec![String::from("A `ref Array[T]?` result is memory the library keeps for a handle: `of h` names the handle parameter it is a view of, and `len` how many elements it holds (ADR-c-boundary-v2 D15, D19).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration] 142 + nikaia_std::block::room(__nikaia_f0), "Write `-> ref Array[T]? of h len n` on `{}`, `h` one of its handle parameters, or hand back a `raw::Pointer[T]` where the memory is no handle's.", __nikaia_f0))));
+        state.findings.push(check_refusal("NK1408", &declared.span, nikaia_std::index::or(misfit, || "".into()), vec![String::from("A `ref Array[T]?` result is memory the library keeps for a handle: `of h` names the handle parameter it is a view of, and `len` how many elements it holds (ADR-c-boundary-v2 D15, D19).")], Some(format!("Write `-> ref Array[T]? of h len n` on `{}`, `h` one of its handle parameters, or hand back a `raw::Pointer[T]` where the memory is no handle's.", declaration))));
         return;
     }
     let source = match declared.node.ret_len.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -310,7 +310,7 @@ pub(crate) fn check_literals_result_clauses(state: &mut CheckState, world: &Chec
 pub(crate) fn check_literals_length_source(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, releases: &collections::BTreeMap<String, String>, declarations: &[Spanned<TraitMethod>], declared: &Spanned<TraitMethod>, source: &Expr) {
     let declaration = world.here.text(declared.node.name);
     let shown = written_expression(world.words, source);
-    let mut why: Option<String> = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 58 + nikaia_std::block::room(__nikaia_f0), "`len {}` is none of the four sources a length is taken from.", __nikaia_f0));
+    let mut why: Option<String> = Some(format!("`len {}` is none of the four sources a length is taken from.", shown));
     match source {
         Expr::LitInt { .. } => { why = None; },
         Expr::Variable(name, _) => {
@@ -321,7 +321,7 @@ pub(crate) fn check_literals_length_source(state: &mut CheckState, world: &Check
                 let mut pointed = arg.ty.clone();
                 pointed.is_view = false;
                 pointed.is_mut = false;
-                if check_literals_a_whole_number(world, &arg.ty) || arg.ty.is_view && arg.ty.is_mut && check_literals_a_whole_number(world, &pointed) { why = None; } else { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 73 + nikaia_std::block::room(__nikaia_f0), "`len {}` names a parameter that is neither a number nor a `ref mut` of one.", __nikaia_f0)); }
+                if check_literals_a_whole_number(world, &arg.ty) || arg.ty.is_view && arg.ty.is_mut && check_literals_a_whole_number(world, &pointed) { why = None; } else { why = Some(format!("`len {}` names a parameter that is neither a number nor a `ref mut` of one.", named)); }
             }
             if why.is_some() && check_literals_a_constant(world, &named) { why = None; }
         },
@@ -352,14 +352,14 @@ pub(crate) fn check_literals_length_source(state: &mut CheckState, world: &Check
                 }
                 if changes.is_some() {
                     let handle = nikaia_std::index::or(changes, || "".into());
-                    why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = handle] 135 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` does not say `ref {}`: a length is read by a call that only reads the handle, so that reading it cannot change the memory it measures.", __nikaia_f0, __nikaia_f1));
-                } else if !answer { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 37 + nikaia_std::block::room(__nikaia_f0), "`{}` does not hand back a whole number.", __nikaia_f0)); } else if !ours { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = callee, __nikaia_f2 = declaration] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` hands `{}` something other than the parameters of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)); } else { why = None; }
+                    why = Some(format!("`{}` does not say `ref {}`: a length is read by a call that only reads the handle, so that reading it cannot change the memory it measures.", callee, handle));
+                } else if !answer { why = Some(format!("`{}` does not hand back a whole number.", callee)); } else if !ours { why = Some(format!("`{}` hands `{}` something other than the parameters of `{}`.", shown, callee, declaration)); } else { why = None; }
             }
-            if !found { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 50 + nikaia_std::block::room(__nikaia_f0), "`{}` is no other declaration of this `extern` block.", __nikaia_f0)); }
+            if !found { why = Some(format!("`{}` is no other declaration of this `extern` block.", callee)); }
         },
         _ => { },
     }
     if why.is_none() { return; }
-    state.findings.push(check_refusal("NK1407", &declared.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declaration, __nikaia_f1 = shown] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can't take its result's length from `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::index::or(why, || "".into()), String::from("A `len` names a parameter of the declaration that is a number, an out-parameter that is a `ref mut` of a number, a constant, or a call of another declaration of the same block whose arguments are parameters of this one and whose every handle parameter is `ref` (ADR-c-boundary-v2 D15).")], Some(String::from("Write one of the four: `len n`, `len size` for a `ref mut` number the call fills, `len 16`, or `len f(h, i)` for a declaration that only reads the handle; a length worked out of several is worked out in C or after the call."))));
+    state.findings.push(check_refusal("NK1407", &declared.span, format!("`{}` can't take its result's length from `{}`.", declaration, shown), vec![nikaia_std::index::or(why, || "".into()), String::from("A `len` names a parameter of the declaration that is a number, an out-parameter that is a `ref mut` of a number, a constant, or a call of another declaration of the same block whose arguments are parameters of this one and whose every handle parameter is `ref` (ADR-c-boundary-v2 D15).")], Some(String::from("Write one of the four: `len n`, `len size` for a `ref mut` number the call fills, `len 16`, or `len f(h, i)` for a declaration that only reads the handle; a length worked out of several is worked out in C or after the call."))));
 }
 

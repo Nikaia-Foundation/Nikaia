@@ -233,40 +233,40 @@ pub(crate) fn a_number_asked_for_two_types(name: &str, element: bool, first: &st
     let mut message: String = String::from("");
     let mut help: String = String::from("");
     if element {
-        message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = first, __nikaia_f2 = second] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You're using the elements of `{}` as `{}`s and here as `{}`s.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-        help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = first] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare its type, `let {}: Vec[{}] = …`, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1);
+        message = format!("You're using the elements of `{}` as `{}`s and here as `{}`s.", name, first, second);
+        help = format!("Declare its type, `let {}: Vec[{}] = …`, and convert with `as` where the other one is needed.", name, first);
     } else {
-        message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = an_or_a(first), __nikaia_f2 = first, __nikaia_f3 = an_or_a(second), __nikaia_f4 = second] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "You're using `{}` as {} `{}` and here as {} `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
-        help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = first] 86 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare its type, `let {}: {} = …`, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1);
+        message = format!("You're using `{}` as {} `{}` and here as {} `{}`.", name, an_or_a(first), first, an_or_a(second), second);
+        help = format!("Declare its type, `let {}: {} = …`, and convert with `as` where the other one is needed.", name, first);
     }
     let part = nikaia_std::index::or(name.split('.').last(), || "");
     if part != name && part.as_bytes().iter().copied().all(|b| { b >= b'0' && b <= b'9' }) {
-        let tuple = nikaia_std::index::or(name.strip_suffix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0)), || std::convert::AsRef::<str>::as_ref(name));
+        let tuple = nikaia_std::index::or(name.strip_suffix(&*format!(".{}", part)), || std::convert::AsRef::<str>::as_ref(name));
         let holder = nikaia_std::index::or(tuple.strip_suffix("[…]"), || std::convert::AsRef::<str>::as_ref(tuple));
-        let place = if holder == "" { String::from("the list") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holder] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) };
-        help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place, __nikaia_f1 = first, __nikaia_f2 = part] 105 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Declare the type of {} with `{}` for part {} of its tuple, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+        let place = if holder == "" { String::from("the list") } else { format!("`{}`", holder) };
+        help = format!("Declare the type of {} with `{}` for part {} of its tuple, and convert with `as` where the other one is needed.", place, first, part);
     }
     let notes: Vec<String> = vec![String::from("A number takes its type from how it's used, and these uses want two different types.")];
     check_refusal("NK1200", at, message, notes, Some(help))
 }
 
 pub(crate) fn a_set_number_asked_for_two_types(name: &str, made: &str, first: &str, second: &str, at: &Span) -> CheckFinding {
-    let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = first, __nikaia_f2 = second] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You're using the elements of `{}` as `{}`s and here as `{}`s.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let message = format!("You're using the elements of `{}` as `{}`s and here as `{}`s.", name, first, second);
     let part = nikaia_std::text::find_first(&name, &".");
-    let help = if part.is_none() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = made, __nikaia_f2 = first] 101 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Declare its type, `let {}: collections::{}[{}] = …`, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1, __nikaia_f2) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = made, __nikaia_f1 = first, __nikaia_f2 = name] 125 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write the type of the tuple on its `let`, with `collections::{}[{}]` for `{}`, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
+    let help = if part.is_none() { format!("Declare its type, `let {}: collections::{}[{}] = …`, and convert with `as` where the other one is needed.", name, made, first) } else { format!("Write the type of the tuple on its `let`, with `collections::{}[{}]` for `{}`, and convert with `as` where the other one is needed.", made, first, name) };
     let notes: Vec<String> = vec![String::from("A number takes its type from how it's used, and these uses want two different types.")];
     check_refusal("NK1200", at, message, notes, Some(help))
 }
 
 pub(crate) fn a_map_number_asked_for_two_types(name: &str, keys: bool, other: &str, first: &str, second: &str, at: &Span) -> CheckFinding {
     let mut part: &'static str = "values";
-    let mut written: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other, __nikaia_f1 = first] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}", __nikaia_f0, __nikaia_f1);
+    let mut written: String = format!("{}, {}", other, first);
     if keys {
         part = "keys";
-        written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = other] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}", __nikaia_f0, __nikaia_f1);
+        written = format!("{}, {}", first, other);
     }
-    let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = name, __nikaia_f2 = first, __nikaia_f3 = second] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "You're using the {} of `{}` as `{}`s and here as `{}`s.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
-    let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = written] 108 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare its type, `let {}: collections::HashMap[{}] = …`, and convert with `as` where the other one is needed.", __nikaia_f0, __nikaia_f1);
+    let message = format!("You're using the {} of `{}` as `{}`s and here as `{}`s.", part, name, first, second);
+    let help = format!("Declare its type, `let {}: collections::HashMap[{}] = …`, and convert with `as` where the other one is needed.", name, written);
     let notes: Vec<String> = vec![String::from("A number takes its type from how it's used, and these uses want two different types.")];
     check_refusal("NK1200", at, message, notes, Some(help))
 }
@@ -279,19 +279,19 @@ pub(crate) fn a_list_the_wrong_length_for_its_array(written: i64, wanted: i64, s
     let mut message: String = String::from("");
     let mut help: String = String::from("");
     if computed {
-        message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = has, __nikaia_f1 = wanted] 57 + nikaia_std::block::room(__nikaia_f0), "This computes {}, but the array holds {}.", __nikaia_f0, __nikaia_f1);
-        help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = had] 71 + nikaia_std::block::room(__nikaia_f0), "Change the array's declared length to match, or make the body produce {}.", __nikaia_f0);
+        message = format!("This computes {}, but the array holds {}.", has, wanted);
+        help = format!("Change the array's declared length to match, or make the body produce {}.", had);
     } else {
-        message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = has, __nikaia_f1 = wanted] 52 + nikaia_std::block::room(__nikaia_f0), "This has {}, but the array holds {}.", __nikaia_f0, __nikaia_f1);
-        help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = had] 55 + nikaia_std::block::room(__nikaia_f0), "Write {}, or change the array's declared length to match.", __nikaia_f0);
+        message = format!("This has {}, but the array holds {}.", has, wanted);
+        help = format!("Write {}, or change the array's declared length to match.", had);
     }
     let notes: Vec<String> = vec![String::from("The length is part of the type, so an `Array[T, N]` holds exactly `N` elements.")];
     check_refusal("NK1157", span, message, notes, Some(help))
 }
 
 pub(crate) fn a_repeat_count_unknown_for_its_array(written: &str, wanted: i64, span: &Span) -> CheckFinding {
-    let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = wanted] 96 + nikaia_std::block::room(__nikaia_f0), "This has `{}` elements, a number the build doesn't know, but the array holds {}.", __nikaia_f0, __nikaia_f1);
-    let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 96, "Write the length as a number the build knows, `[…; {}]`, or make it a `Vec`.", __nikaia_f0);
+    let message = format!("This has `{}` elements, a number the build doesn't know, but the array holds {}.", written, wanted);
+    let help = format!("Write the length as a number the build knows, `[…; {}]`, or make it a `Vec`.", wanted);
     let notes: Vec<String> = vec![String::from("The length is part of the type, so an `Array[T, N]` holds exactly `N` elements.")];
     check_refusal("NK1157", span, message, notes, Some(help))
 }
@@ -299,16 +299,16 @@ pub(crate) fn a_repeat_count_unknown_for_its_array(written: &str, wanted: i64, s
 pub(crate) fn a_repeated_value_that_does_not_copy(names: &winnow_grammar::InternerContext, value: &Expr, count: &Expr, ty: &Ty, span: &Span) -> CheckFinding {
     let v = written_expression(names, value);
     let n = written_expression(names, count);
-    let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v, __nikaia_f1 = n, __nikaia_f2 = v, __nikaia_f3 = ty.shown()] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`[{}; {}]` copies `{}`, and a `{}` doesn't copy.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
-    let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n, __nikaia_f1 = v] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write each copy: `(0..<{}).map(fn(_i) {{ {}.clone() }}).collect()`.", __nikaia_f0, __nikaia_f1);
+    let message = format!("`[{}; {}]` copies `{}`, and a `{}` doesn't copy.", v, n, v, ty.shown());
+    let help = format!("Write each copy: `(0..<{}).map(fn(_i) {{ {}.clone() }}).collect()`.", n, v);
     let notes: Vec<String> = vec![String::from("`[v; n]` copies a number, a `bool`, a `scalar`, an `Array` or a value struct of them; a value that owns memory is duplicated where `.clone()` says so.")];
     check_refusal("NK1280", span, message, notes, Some(help))
 }
 
 pub(crate) fn two_integer_types_for_one_variable(key: &str, variable: &str, bound: &str, ty: &str, name: &str, wide: &str, span: &Span) -> CheckFinding {
-    let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = variable, __nikaia_f2 = bound, __nikaia_f3 = ty] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` takes one type for `{}`, but you're passing `{}` and `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
+    let message = format!("`{}` takes one type for `{}`, but you're passing `{}` and `{}`.", key, variable, bound, ty);
     let notes: Vec<String> = vec![String::from("A type parameter takes the type it is given, and an integer is not widened to make two arguments agree.")];
-    check_refusal("NK1102", span, message, notes, Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = wide] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Convert one of them: `{} as {}`.", __nikaia_f0, __nikaia_f1)))
+    check_refusal("NK1102", span, message, notes, Some(format!("Convert one of them: `{} as {}`.", name, wide)))
 }
 
 impl CheckState {

@@ -36,7 +36,7 @@ impl CheckState {
                 let name = *name;
                 let owner = other.text(name);
                 for variant in variants.iter() {
-                    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = other.text(variant.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                    let key = format!("{}::{}", owner, other.text(variant.name));
                     match &variant.fields {
                         VariantFields::Named(fields) => {
                             let mut held: Vec<FieldContract> = vec![];
@@ -79,7 +79,7 @@ impl CheckState {
             Item::Struct { name, fields, .. } => {
                 let name = *name;
                 let owner = file.text(name);
-                for field in fields.iter() { if field.doc.is_some() { self.facts.docs.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = file.text(field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(nikaia_std::index::or(field.doc.as_deref(), || "").to_string())); } }
+                for field in fields.iter() { if field.doc.is_some() { self.facts.docs.insert(format!("{}.{}", owner, file.text(field.name)), nikaia_std::block::Text::from(nikaia_std::index::or(field.doc.as_deref(), || "").to_string())); } }
                 if item.doc.is_some() { self.facts.docs.insert(owner, nikaia_std::block::Text::from(nikaia_std::index::or(item.doc.as_deref(), || "").to_string())); }
             },
             Item::Enum { name, .. } => {
@@ -87,14 +87,14 @@ impl CheckState {
                 if item.doc.is_some() { self.facts.docs.insert(file.text(name), nikaia_std::block::Text::from(nikaia_std::index::or(item.doc.as_deref(), || "").to_string())); }
             },
             Item::Impl { trait_name, target, methods, .. } if { let trait_name = *trait_name; trait_name.is_none() } => {
-                let owner = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = file.text(target.name)] 11 + nikaia_std::block::room(__nikaia_f0), "{}::functions", __nikaia_f0);
+                let owner = format!("{}::functions", file.text(target.name));
                 for method in methods.iter() {
                     let doc = match method.doc.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                     match &method.node {
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            self.facts.docs.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = file.text(named)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(doc.to_string()));
+                            self.facts.docs.insert(format!("{}.{}", owner, file.text(named)), nikaia_std::block::Text::from(doc.to_string()));
                         },
                         _ => { },
                     }
@@ -121,14 +121,14 @@ impl CheckState {
                 bounds.insert(world.here.text(generic.name), traits);
             }
         }
-        if !bounds.is_empty() { self.declared_bounds.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.here.text(name)] 3 + nikaia_std::block::room(__nikaia_f0), "{} {{}}", __nikaia_f0), bounds); }
+        if !bounds.is_empty() { self.declared_bounds.insert(format!("{} {{}}", world.here.text(name)), bounds); }
         for field in fields.iter() { self.nameable(&world.here.text(field.name), &field.span, "a field"); }
         let mut held: Vec<FieldContract> = vec![];
         held.reserve(fields.iter().size_hint().0); for field in fields.iter() {
             let ty = self.collect_declared(world, beside, &field.ty, &field.span);
             if ty.text().contains("text::Pos") {
-                let shown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.here.text(name), __nikaia_f1 = world.here.text(field.name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
-                self.findings.push(check_refusal("NK1284", &field.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 94 + nikaia_std::block::room(__nikaia_f0), "`{}` holds a `text::Pos`, and a position is no field: nothing ties it to the text it belongs to.", __nikaia_f0), vec![String::from("A position belongs to exactly one text, which the compiler follows through names, parameters and branches; a field keeps its own sources, so a text field beside it is no tie (ADR-text-positions-v3 D5, D6).")], Some(String::from("Hold the text and the position together in a `text::Cursor`: `text::Cursor(t)`, `c.at()`, `c.go(p)`, `c.until(needle)`, `c.rest()`."))));
+                let shown = format!("{}.{}", world.here.text(name), world.here.text(field.name));
+                self.findings.push(check_refusal("NK1284", &field.span, format!("`{}` holds a `text::Pos`, and a position is no field: nothing ties it to the text it belongs to.", shown), vec![String::from("A position belongs to exactly one text, which the compiler follows through names, parameters and branches; a field keeps its own sources, so a text field beside it is no tie (ADR-text-positions-v3 D5, D6).")], Some(String::from("Hold the text and the position together in a `text::Cursor`: `text::Cursor(t)`, `c.at()`, `c.go(p)`, `c.until(needle)`, `c.rest()`."))));
             }
             held.push(FieldContract { name: world.here.text(field.name), ty: ty.parameterise(&parameters), public: field.is_public, default: collect_default_written((field.default).as_ref()), attributes: vec![] });
         }
@@ -151,7 +151,7 @@ impl CheckState {
                         let ty = self.collect_declared(world, beside, &field.ty, &field.span);
                         held.push(FieldContract { name: world.here.text(field.name), ty, public: true, default: String::from(""), attributes: vec![] });
                     }
-                    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = world.here.text(variant.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                    let key = format!("{}::{}", own, world.here.text(variant.name));
                     self.variant_owner.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::block::Text::from(own.to_string()));
                     self.structs.insert(key, held);
                 },
@@ -170,7 +170,7 @@ impl CheckState {
                         parts.push(written_ty(world.here.words, world.here.aliases, ty));
                         payloads.push(written_ty(world.here.words, world.here.aliases, ty));
                     }
-                    self.variant_parts.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = world.here.text(variant.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), parts);
+                    self.variant_parts.insert(format!("{}::{}", own, world.here.text(variant.name)), parts);
                 },
                 VariantFields::Named(fields) => { payloads.reserve(fields.iter().size_hint().0); for field in fields.iter() { payloads.push(written_ty(world.here.words, world.here.aliases, &field.ty)); } },
             }

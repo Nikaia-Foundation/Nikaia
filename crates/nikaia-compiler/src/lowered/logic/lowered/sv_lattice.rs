@@ -329,7 +329,7 @@ pub(crate) fn sv_lattice_test_lll(basis: &[Vec<i64>]) -> String {
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     let got = match sv_lll(&basis, &id, 1000) { Some(__nikaia_value) => __nikaia_value, None => return String::from("none") };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_lattice_test_rows(&got.basis), __nikaia_f1 = sv_lattice_test_rows(&got.mirror)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1)
+    format!("{} {}", sv_lattice_test_rows(&got.basis), sv_lattice_test_rows(&got.mirror))
 }
 
 pub(crate) fn sv_lattice_test_rows(rows: &[Vec<i64>]) -> String {
@@ -339,11 +339,11 @@ pub(crate) fn sv_lattice_test_rows(rows: &[Vec<i64>]) -> String {
         let mut items: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         items.reserve_in(row.iter().size_hint().0, nikaia_std::block::place::Block); for x in row.iter() {
             let x = *x;
-            items.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x] 20, "{}", __nikaia_f0), nikaia_std::block::place::Block);
+            items.push_in(format!("{}", x), nikaia_std::block::place::Block);
         }
-        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(items.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0), nikaia_std::block::place::Block);
+        parts.push_in(format!("[{}]", nikaia_std::block::Text::from(items.join(", "))), nikaia_std::block::place::Block);
     }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0)
+    format!("[{}]", nikaia_std::block::Text::from(parts.join(", ")))
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
@@ -365,7 +365,7 @@ pub(crate) fn sv_lattice_test_run(atoms: &[SvAtom], n: i64, cases: i64, lattice:
         a += 1;
     }
     let mut names: Vec<String> = vec![];
-    for c in 0..n { names.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 21, "x{}", __nikaia_f0)); }
+    for c in 0..n { names.push(format!("x{}", c)); }
     let query = SvQuery { atoms: atoms.copy_owned(), clauses: clauses.copy_owned(), columns: match u32::try_from(n).ok() { Some(__nikaia_value) => __nikaia_value, None => return String::from("too wide") }, reals: vec![], xors: vec![], apps: vec![] };
     let mut book = match sv_book(&query) { Some(__nikaia_value) => __nikaia_value, None => return String::from("no book") };
     let mut hints: Vec<u32> = vec![];
@@ -392,11 +392,11 @@ pub(crate) fn sv_lattice_test_run(atoms: &[SvAtom], n: i64, cases: i64, lattice:
         a += 1;
     }
     let got = theory.check(true, &limit, &mut book);
-    let counted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stage.columns.len() as i64, __nikaia_f1 = theory.splits, __nikaia_f2 = theory.lattice_splits] 90, "{} directions, {} splits, {} on them", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let counted = format!("{} directions, {} splits, {} on them", stage.columns.len() as i64, theory.splits, theory.lattice_splits);
     let said = sv_simplex_test_said_by(&got);
     let clause = match got {
         SvChecked::Conflict(k) => k,
-        _ => { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = counted] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}", __nikaia_f0, __nikaia_f1); },
+        _ => { return format!("{}, {}", said, counted); },
     };
     hints.push(clause.id);
     book.log.learn(&vec![], &hints);
@@ -416,8 +416,8 @@ pub(crate) fn sv_lattice_test_run(atoms: &[SvAtom], n: i64, cases: i64, lattice:
         }
     }
     let v = sv_check(&query, &sv_steps_of(&steps));
-    let verdict = if v.ok { String::from("accepted") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 39 + nikaia_std::block::room(__nikaia_f1), "rejected at step {}: {}", __nikaia_f0, __nikaia_f1) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = counted, __nikaia_f2 = verdict] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}, {}, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    let verdict = if v.ok { String::from("accepted") } else { format!("rejected at step {}: {}", v.step, v.reason) };
+    format!("{}, {}, {}", said, counted, verdict)
 }
 
 pub(crate) fn sv_lattice_test_market(ks: &[i64], rhs: i64) -> Vec<SvAtom> {

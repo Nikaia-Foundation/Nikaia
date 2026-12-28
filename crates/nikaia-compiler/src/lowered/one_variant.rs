@@ -93,7 +93,7 @@ pub(crate) fn ov_enums_of(words: &winnow_grammar::InternerContext, library: &Led
     OvEnums { by_key }
 }
 
-pub(crate) fn ov_own_key(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 4 + nikaia_std::block::room(__nikaia_f0), "own {}", __nikaia_f0) }
+pub(crate) fn ov_own_key(name: &str) -> String { format!("own {}", name) }
 
 pub(crate) fn ov_key(aliases: &collections::BTreeMap<String, String>, path: &[String]) -> String {
     if path.len() == 1 { return ov_own_key(unsafe { nikaia_std::proven::read(&path, (0) as usize) }); }
@@ -108,9 +108,9 @@ pub(crate) fn ov_read(enums: &OvEnums, aliases: &collections::BTreeMap<String, S
     let variants = match enums.by_key.get(nikaia_std::index::as_text(&(ov_key(aliases, path)))) { Some(__nikaia_value) => __nikaia_value, None => return OvReading::NotAnEnum };
     if variants.len() == 1 { return OvReading::One(nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&variants, (0) as usize) }.name.to_string()), unsafe { nikaia_std::proven::read(&variants, (0) as usize) }.unit); }
     let written = nikaia_std::block::Text::from(path.join("::"));
-    let each: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |v| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = v.name] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}::{}`", __nikaia_f0, __nikaia_f1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let each: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |v| { format!("`{}::{}`", written, v.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let list = nikaia_std::block::Text::from(each.join(", "));
-    OvReading::Several(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = variants.len() as i64] 86 + nikaia_std::block::room(__nikaia_f0), "`{}` has {} variants, so it can't be written by its type's name alone.", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 98 + nikaia_std::block::room(__nikaia_f0), "Write the variant you mean: {}. Only an enum with exactly one variant is written by its type's name.", __nikaia_f0))
+    OvReading::Several(format!("`{}` has {} variants, so it can't be written by its type's name alone.", written, variants.len() as i64), format!("Write the variant you mean: {}. Only an enum with exactly one variant is written by its type's name.", list))
 }
 
 pub(crate) fn ov_texts(words: &winnow_grammar::InternerContext, path: &[winnow_grammar::Symbol]) -> Vec<String> { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match path.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |s| { nikaia_std::block::Text::from(words.resolve(*s).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) }
@@ -493,7 +493,7 @@ pub(crate) fn ov_literal_name(expr: &Expr, words: &winnow_grammar::InternerConte
     };
     let path: Vec<String> = text.split("::").map(|s| { nikaia_std::block::Text::from(s.to_string()) }).collect::<Vec<_>>();
     match ov_read(enums, aliases, &path) {
-        OvReading::One(ref variant, _) => Some(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))),
+        OvReading::One(ref variant, _) => Some(intern(&format!("{}::{}", text, variant))),
         OvReading::Several(head, help) => {
             ov_refuse(found, id, head, help);
             None

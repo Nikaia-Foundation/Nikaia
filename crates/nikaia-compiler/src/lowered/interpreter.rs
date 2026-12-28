@@ -33,12 +33,12 @@ pub(crate) fn statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, de
                 let n = *n;
                 bound.push_in(nikaia_std::block::Text::from(words.resolve(n).to_string()), nikaia_std::block::place::Block);
             }
-            out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(bound.join(", "))] 37 + nikaia_std::block::room(__nikaia_f0), "[Nikaia Runtime] Bind: {} = <evaluated>", __nikaia_f0));
+            out.push(format!("[Nikaia Runtime] Bind: {} = <evaluated>", nikaia_std::block::Text::from(bound.join(", "))));
             expression(value, words, &mut &mut *debug, &mut &mut *format_of, out);
         },
         Stmt::Comptime { name, value, .. } => {
             let name = *name;
-            out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 37 + nikaia_std::block::room(__nikaia_f0), "[Nikaia Runtime] Bind: {} = <evaluated>", __nikaia_f0));
+            out.push(format!("[Nikaia Runtime] Bind: {} = <evaluated>", words.resolve(name)));
             expression(value, words, &mut &mut *debug, &mut &mut *format_of, out);
         },
         Stmt::Expr(e) => { expression(e, words, &mut &mut *debug, &mut &mut *format_of, out); },
@@ -95,8 +95,8 @@ pub(crate) fn expression(e: &Expr, words: &winnow_grammar::InternerContext, debu
         Expr::LitInterpolated { .. } => { },
         Expr::Block(b, _) => { block(b, words, &mut &mut *debug, &mut &mut *format_of, out); },
         Expr::AsyncGroup(b, _, _, _, _) => { block(b, words, &mut &mut *debug, &mut &mut *format_of, out); },
-        Expr::Dsl { target, .. } => { let target = *target; out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(target)] 39 + nikaia_std::block::room(__nikaia_f0), "[Nikaia Runtime] DSL Block '{}' (Skipped)", __nikaia_f0)); },
-        _ => { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = debug(e)] 23 + nikaia_std::block::room(__nikaia_f0), "[Nikaia Runtime] Eval: {}", __nikaia_f0)); },
+        Expr::Dsl { target, .. } => { let target = *target; out.push(format!("[Nikaia Runtime] DSL Block '{}' (Skipped)", words.resolve(target))); },
+        _ => { out.push(format!("[Nikaia Runtime] Eval: {}", debug(e))); },
     }
 } };
         #[allow(unused_assignments)]
@@ -109,8 +109,8 @@ pub(crate) fn expression(e: &Expr, words: &winnow_grammar::InternerContext, debu
 pub(crate) fn printed(args: &[Expr], lead: &str, format_of: &mut impl ::core::ops::FnMut(&[FPart]) -> String, out: &mut Vec<String>) {
     for arg in args.iter() {
         match arg {
-            Expr::LitStr { text, .. } => { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lead, __nikaia_f1 = text] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)); },
-            Expr::LitInterpolated { parts, .. } => { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lead, __nikaia_f1 = format_of(parts)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)); },
+            Expr::LitStr { text, .. } => { out.push(format!("{}{}", lead, text)); },
+            Expr::LitInterpolated { parts, .. } => { out.push(format!("{}{}", lead, format_of(parts))); },
             _ => { if lead.is_empty() { out.push(String::from("<expression>")); } },
         }
     }

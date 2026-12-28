@@ -224,11 +224,11 @@ pub fn pattern_tokens(p: &ModelPattern) -> Vec<Tok> {
                     }
                 },
                 None => {
-                    inner.push(Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lo] 20, "{}", __nikaia_f0)));
+                    inner.push(Tok::Lit(format!("{}", lo)));
                     match hi {
                         Some(m) => { if m != lo {
                             inner.push(Tok::Punct(String::from(","), false));
-                            inner.push(Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = m] 20, "{}", __nikaia_f0)));
+                            inner.push(Tok::Lit(format!("{}", m)));
                         } },
                         None => { inner.push(Tok::Punct(String::from(","), false)); },
                     }
@@ -305,9 +305,9 @@ pub fn pattern_tokens(p: &ModelPattern) -> Vec<Tok> {
                 Some(q) => { named_arg(&mut inner, String::from("sep"), &pattern_tokens(q)); },
                 None => { },
             }
-            if f.min > 0 { named_arg(&mut inner, String::from("min"), &vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = f.min] 20, "{}", __nikaia_f0))]); }
+            if f.min > 0 { named_arg(&mut inner, String::from("min"), &vec![Tok::Lit(format!("{}", f.min))]); }
             match f.max {
-                Some(m) => { named_arg(&mut inner, String::from("max"), &vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = m] 20, "{}", __nikaia_f0))]); },
+                Some(m) => { named_arg(&mut inner, String::from("max"), &vec![Tok::Lit(format!("{}", m))]); },
                 None => { },
             }
             match &f.computed {

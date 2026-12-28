@@ -140,7 +140,7 @@ impl EmitOut {
             Ok(value) => value,
             Err(_error) => { return; },
         };
-        self.buf = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = inner] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+        self.buf = format!("{}{}", head, inner);
         self.shift_entries(start + 1, -1);
         let end = self.buf.as_bytes().len() as i64;
         for entry in self.entries.iter_mut() { if (*entry).end > end { (*entry).end = end; } }
@@ -152,7 +152,7 @@ impl EmitOut {
             Ok(value) => value,
             Err(_error) => { return; },
         };
-        self.buf = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = text] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+        self.buf = format!("{}{}", head, text);
         let end = self.buf.as_bytes().len() as i64;
         for entry in self.entries.iter_mut() {
             if (*entry).start > end { (*entry).start = end; }
@@ -202,7 +202,7 @@ impl EmitOut {
             };
             let cut = unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(at, line), 1) };
             let next = unsafe { nikaia_std::proven::add::<i64>(at, stubs.as_bytes().len() as i64) };
-            self.buf = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = stubs, __nikaia_f2 = after] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            self.buf = format!("{}{}{}", head, stubs, after);
             self.shift_entries(cut, unsafe { nikaia_std::proven::sub::<i64>(nikaia_std::proven::sub::<i64>(stubs.as_bytes().len() as i64, line), 1) });
             from = next;
         }

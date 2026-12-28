@@ -80,8 +80,8 @@ pub(crate) fn check_walked_copied_paths(file: &ParsedView<'_, '_, '_, '_, '_, '_
             Item::Grammar(def) => file.text(def.name),
             _ => continue,
         };
-        let named = match copied.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package] 2 + nikaia_std::block::room(__nikaia_f0), "{}__", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        paths.insert(nikaia_std::block::Text::from(copied.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
+        let named = match copied.strip_prefix(&*format!("{}__", package)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        paths.insert(nikaia_std::block::Text::from(copied.to_string()), format!("{}::{}", package, named));
     }
 }
 
@@ -118,9 +118,9 @@ pub(crate) fn check_walked_once_per_site(state: &mut CheckState) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        let mut key: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = severity, __nikaia_f1 = f.code, __nikaia_f2 = f.span.start, __nikaia_f3 = f.span.end, __nikaia_f4 = f.message, __nikaia_f5 = help] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "{}\n{}\n{}\n{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5);
-        for note in f.notes.iter() { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = note] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\nnote\n{}", __nikaia_f0, __nikaia_f1); }
-        for label in f.labels.iter() { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = label.span.start, __nikaia_f2 = label.span.end, __nikaia_f3 = label.word, __nikaia_f4 = label.text, __nikaia_f5 = label.main] 62 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}\nlabel\n{}\n{}\n{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5); }
+        let mut key: String = format!("{}\n{}\n{}\n{}\n{}\n{}", severity, f.code, f.span.start, f.span.end, f.message, help);
+        for note in f.notes.iter() { key = format!("{}\nnote\n{}", key, note); }
+        for label in f.labels.iter() { key = format!("{}\nlabel\n{}\n{}\n{}\n{}\n{}", key, label.span.start, label.span.end, label.word, label.text, label.main); }
         if said.contains(nikaia_std::index::as_text(&key)) { continue; }
         said.insert(key);
         kept.push(f);
@@ -154,7 +154,7 @@ pub fn check_walked_kept_call(func: &Expr, arity: i64, receiver: bool, intern: &
     let mut args: Vec<Expr> = vec![];
     let mut at: i64 = 0;
     while at < arity {
-        let name = intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 32, "__nikaia_arg{}", __nikaia_f0));
+        let name = intern(&format!("__nikaia_arg{}", at));
         names.push(name);
         args.push(Expr::Variable(name, fresh_id()));
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -215,11 +215,11 @@ pub(crate) fn check_walked_unrolling(walks_fields: &collections::BTreeMap<String
 
 pub(crate) fn check_walked_written(value: &Expr, words: &winnow_grammar::InternerContext) -> String {
     match value {
-        Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative && n != 0u64 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0) } },
-        Expr::LitBool(yes, _) => { let yes = *yes; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = yes] 5, "{}", __nikaia_f0) },
+        Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative && n != 0u64 { format!("-{}", n) } else { format!("{}", n) } },
+        Expr::LitBool(yes, _) => { let yes = *yes; format!("{}", yes) },
         Expr::LitStr { text: s, .. } => s.quoted(),
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
-        Expr::Unary { op: UnaryOp::Neg, expr, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = check_walked_written(expr, words)] 1 + nikaia_std::block::room(__nikaia_f0), "-{}", __nikaia_f0) },
+        Expr::Unary { op: UnaryOp::Neg, expr, .. } => { let expr = nikaia_std::boxed::open(expr); format!("-{}", check_walked_written(expr, words)) },
         _ => String::from("…"),
     }
 }
@@ -251,7 +251,7 @@ pub(crate) fn check_walked_seed(state: &mut CheckState, world: &CheckWorld<'_, '
     let mut last = "";
     for (key, _) in world.library.functions.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
     for (key, _) in world.library.types.iter() { last = check_walked_prefix_into(key, last, &mut prefixes); }
-    for prefix in prefixes.iter() { if !world.library.types.contains_key(nikaia_std::index::as_text(&prefix)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = prefix] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)))) && prefix != "scalar" && !check_numeric(prefix) { state.std_modules.insert(nikaia_std::block::Text::from(prefix.to_string())); } }
+    for prefix in prefixes.iter() { if !world.library.types.contains_key(nikaia_std::index::as_text(&prefix)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", prefix)))) && prefix != "scalar" && !check_numeric(prefix) { state.std_modules.insert(nikaia_std::block::Text::from(prefix.to_string())); } }
 }
 
 pub(crate) fn check_walked_prefix_into<'r>(key: &'r str, last: &'r str, prefixes: &mut collections::BTreeSet<String>) -> &'r str {
@@ -413,7 +413,7 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
             }
         }
         if !has { continue; }
-        state.findings.push(check_refusal("NK2711", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 52 + nikaia_std::block::room(__nikaia_f0), "`{}` has a precondition, and is taken here as a value.", __nikaia_f0), vec![String::from("A call through the value is not one the compiler sees, so nothing proves the precondition there, and nothing checks it where the call stands.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = key, __nikaia_f2 = key] 125 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Call `{}` where it is seen, in a lambda: `fn(x) {{ {}(x) }}`; or check the condition in `{}` and hand the failure back in its result.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
+        state.findings.push(check_refusal("NK2711", &span, format!("`{}` has a precondition, and is taken here as a value.", key), vec![String::from("A call through the value is not one the compiler sees, so nothing proves the precondition there, and nothing checks it where the call stands.")], Some(format!("Call `{}` where it is seen, in a lambda: `fn(x) {{ {}(x) }}`; or check the condition in `{}` and hand the failure back in its result.", key, key, key))));
     }
     for item in world.here.items.iter() {
         match &item.node {
@@ -422,7 +422,7 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
                 if !is_extern || !is_public || receiver.is_some() { continue; }
                 let called = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string());
                 if !state.facts.entries.contains_key(nikaia_std::index::as_text(&called)) { continue; }
-                state.findings.push(check_refusal("NK2710", &item.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 62 + nikaia_std::block::room(__nikaia_f0), "`{}` has a precondition, and a caller outside Nikaia reaches it.", __nikaia_f0), vec![String::from("A caller outside Nikaia cannot be shown the precondition, so nothing proves it where that call stands.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 131 + nikaia_std::block::room(__nikaia_f0), "Check the condition in `{}` with a guard and hand the failure back in its result: `if !(…) {{ throw … }}` in place of the `assert`.", __nikaia_f0))));
+                state.findings.push(check_refusal("NK2710", &item.span, format!("`{}` has a precondition, and a caller outside Nikaia reaches it.", called), vec![String::from("A caller outside Nikaia cannot be shown the precondition, so nothing proves it where that call stands.")], Some(format!("Check the condition in `{}` with a guard and hand the failure back in its result: `if !(…) {{ throw … }}` in place of the `assert`.", called))));
             },
             _ => { },
         }

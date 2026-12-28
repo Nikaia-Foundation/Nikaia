@@ -89,7 +89,7 @@ pub(crate) fn check_crossings_keeping_join(world: &CheckWorld<'_, '_, '_, '_, '_
             let mut within = false;
             let mut cancels = false;
             for option in config.iter() {
-                let option_name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(option.name)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                let option_name: String = format!("{}", world.words.resolve(option.name));
                 if option_name == "within" { within = true; }
                 if option_name == "on_timeout" { cancels = check_crossings_names_cancel(world, &option.value); }
             }
@@ -297,7 +297,7 @@ pub(crate) fn check_crossings_spawned(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
                 Expr::Spawn { .. } => { },
                 _ => { if !handles.contains(&at) { return None; } },
             }
-            let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+            let name: String = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
             if name == "_" { return None; }
             return Some(name);
         },
@@ -315,7 +315,7 @@ pub(crate) fn check_crossings_a_bound_handle_is_taken(state: &mut CheckState, wo
         if spawned.is_some() {
             let name: String = nikaia_std::index::or(spawned, || "".into());
             let flow = check_crossings_path(world, &name, &block.stmts, at, false);
-            if flow == CheckCrossingsPath::Live { state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: stmt.span.start, end: stmt.span.end }, code: String::from("NK2109"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 69 + nikaia_std::block::room(__nikaia_f0), "The task handle `{}` is still live where its `join(within:)` timed out.", __nikaia_f0), notes: vec![String::from("Without `on_timeout: task::OnTimeout::Cancel` the task keeps running when the time runs out, and the handle is taken only where the join succeeds; the handler of `task::TimedOut` must take it on every path.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 129 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "In the handler, write `{}.join()` to wait on, or `{}.detach()` if nobody waits for it; or pass `on_timeout: task::OnTimeout::Cancel`.", __nikaia_f0, __nikaia_f1)), labels: vec![], edit: None }); } else if flow != CheckCrossingsPath::Taken && flow != CheckCrossingsPath::Gone { state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: stmt.span.start, end: stmt.span.end }, code: String::from("NK2109"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 58 + nikaia_std::block::room(__nikaia_f0), "The task handle `{}` is never joined, cancelled or detached.", __nikaia_f0), notes: vec![String::from("An error of a task nobody waits for would be lost, so a bound handle is used up before its scope ends.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 76 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}.join()` to wait for the task, or `{}.detach()` if nobody waits for it.", __nikaia_f0, __nikaia_f1)), labels: vec![], edit: None }); }
+            if flow == CheckCrossingsPath::Live { state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: stmt.span.start, end: stmt.span.end }, code: String::from("NK2109"), message: format!("The task handle `{}` is still live where its `join(within:)` timed out.", name), notes: vec![String::from("Without `on_timeout: task::OnTimeout::Cancel` the task keeps running when the time runs out, and the handle is taken only where the join succeeds; the handler of `task::TimedOut` must take it on every path.")], help: Some(format!("In the handler, write `{}.join()` to wait on, or `{}.detach()` if nobody waits for it; or pass `on_timeout: task::OnTimeout::Cancel`.", name, name)), labels: vec![], edit: None }); } else if flow != CheckCrossingsPath::Taken && flow != CheckCrossingsPath::Gone { state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: stmt.span.start, end: stmt.span.end }, code: String::from("NK2109"), message: format!("The task handle `{}` is never joined, cancelled or detached.", name), notes: vec![String::from("An error of a task nobody waits for would be lost, so a bound handle is used up before its scope ends.")], help: Some(format!("Write `{}.join()` to wait for the task, or `{}.detach()` if nobody waits for it.", name, name)), labels: vec![], edit: None }); }
         }
     }
 }
@@ -657,7 +657,7 @@ pub(crate) fn check_deferred_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             }
             let mut now = paths;
             for arg in args.iter() { now = check_deferred_expr(world, name, arg, now, found, jumps, at); }
-            let called: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(method)] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+            let called: String = format!("{}", world.words.resolve(method));
             if called == "start" {
                 if (now.started || now.twice) && found.twice.is_none() { found.twice = Some(at.clone()); }
                 return CheckDeferredPaths { fresh: false, started: now.fresh, twice: now.started || now.twice };
@@ -831,7 +831,7 @@ pub(crate) fn check_crossings_a_deferred_handle_starts(state: &mut CheckState, w
             Stmt::Expr(value) => { if check_deferred_task(value) { state.findings.push(check_refusal("NK2121", &span, String::from("This deferred task is never started: nothing holds its handle."), vec![String::from("A deferred task runs only from its handle's `start()`, so one whose handle is dropped never runs.")], Some(String::from("Bind it, `let mut h = async(deferred) fn { … }`, and write `h.start()` where it should run; or write `async fn { … }` to start it at once.")))); } },
             Stmt::Let { names, value, .. } => {
                 if check_deferred_task(value) && names.len() == 1 {
-                    let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name: String = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
                     let mut found = CheckDeferredFound { unstarted: false, twice: None };
                     if name == "_" { found.unstarted = true; } else {
                         let mut jumps = check_deferred_none();
@@ -839,15 +839,15 @@ pub(crate) fn check_crossings_a_deferred_handle_starts(state: &mut CheckState, w
                         let left = check_deferred_path(world, &name, &block.stmts, at, start, &mut found, &mut jumps, false);
                         check_deferred_leave(&left, &mut found);
                     }
-                    if found.unstarted { state.findings.push(check_refusal("NK2121", &span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 74 + nikaia_std::block::room(__nikaia_f0), "The deferred task handle `{}` is neither started nor cancelled on some path.", __nikaia_f0), vec![String::from("A deferred task runs only from its handle's `start()`: on a path that leaves without it, the task never runs, and nothing says so.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 92 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}.start()` where the task should run, and `{}.cancel()` on the path where it should not.", __nikaia_f0, __nikaia_f1)))); }
+                    if found.unstarted { state.findings.push(check_refusal("NK2121", &span, format!("The deferred task handle `{}` is neither started nor cancelled on some path.", name), vec![String::from("A deferred task runs only from its handle's `start()`: on a path that leaves without it, the task never runs, and nothing says so.")], Some(format!("Write `{}.start()` where the task should run, and `{}.cancel()` on the path where it should not.", name, name)))); }
                     let twice: Option<Span> = match found.twice.as_ref() {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     };
-                    if twice.is_some() { state.findings.push(check_refusal("NK2121", nikaia_std::index::or(twice.as_ref(), || &span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 72 + nikaia_std::block::room(__nikaia_f0), "The deferred task handle `{}` is started a second time here, on some path.", __nikaia_f0), vec![String::from("`start()` starts the task, and a task runs once.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 64 + nikaia_std::block::room(__nikaia_f0), "Start `{}` once on every path: in each branch, or once after them.", __nikaia_f0)))); }
+                    if twice.is_some() { state.findings.push(check_refusal("NK2121", nikaia_std::index::or(twice.as_ref(), || &span), format!("The deferred task handle `{}` is started a second time here, on some path.", name), vec![String::from("`start()` starts the task, and a task runs once.")], Some(format!("Start `{}` once on every path: in each branch, or once after them.", name)))); }
                 }
                 if check_started_task(value) && names.len() == 1 {
-                    let name: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+                    let name: String = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
                     if name != "_" {
                         let mut found = CheckDeferredFound { unstarted: false, twice: None };
                         let mut jumps = check_deferred_none();
@@ -857,7 +857,7 @@ pub(crate) fn check_crossings_a_deferred_handle_starts(state: &mut CheckState, w
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         };
-                        if started.is_some() { state.findings.push(check_refusal("NK2121", nikaia_std::index::or(started.as_ref(), || &span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 46 + nikaia_std::block::room(__nikaia_f0), "`{}.start()` starts a task that started at once.", __nikaia_f0), vec![String::from("Only a deferred task waits for its handle's `start()`: this one started when it was made.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = check_started_options(value)] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `let mut {} = async({}) fn {{ … }}` to start it here, or drop the `start()`.", __nikaia_f0, __nikaia_f1)))); }
+                        if started.is_some() { state.findings.push(check_refusal("NK2121", nikaia_std::index::or(started.as_ref(), || &span), format!("`{}.start()` starts a task that started at once.", name), vec![String::from("Only a deferred task waits for its handle's `start()`: this one started when it was made.")], Some(format!("Write `let mut {} = async({}) fn {{ … }}` to start it here, or drop the `start()`.", name, check_started_options(value))))); }
                     }
                 }
             },

@@ -122,7 +122,7 @@ pub(crate) fn an_effect_on_a_lambda_note(found: &str, before: &str) -> Option<St
     if found != "sync" && found != "throws" { return None; }
     let trimmed = before.trim_end();
     if !(trimmed.ends_with(')') && trimmed.contains("fn")) { return None; }
-    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found] 102 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't written on a lambda yet: a lambda's parameter list is followed by its block and nothing else.", __nikaia_f0))
+    Some(format!("`{}` isn't written on a lambda yet: a lambda's parameter list is followed by its block and nothing else.", found))
 }
 
 pub(crate) const AFTER_A_FALLBACK: [&str; 17] = ["==", "!=", "<=", ">=", "=", "<", ">", "&&", "|", "||", "..", "+", "-", "*", "/", "%", "as"];

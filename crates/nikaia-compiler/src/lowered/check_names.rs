@@ -6,7 +6,7 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub fn not_self(&mut self, name: &str, span: &Span, what: &str) {
         if name != "self" { return; }
-        self.findings.push(check_refusal("NK1119", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what] 46 + nikaia_std::block::room(__nikaia_f0), "You can't call {} `self`: that name is reserved.", __nikaia_f0), vec![String::from("`self` always means the value a method was called on.")], Some(String::from("Pick another name, such as `it`, `this` or `me`."))));
+        self.findings.push(check_refusal("NK1119", span, format!("You can't call {} `self`: that name is reserved.", what), vec![String::from("`self` always means the value a method was called on.")], Some(String::from("Pick another name, such as `it`, `this` or `me`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -15,7 +15,7 @@ impl CheckState {
         let mut instead: &'static str = "own";
         if name == "crate" { instead = "package"; }
         if name == "super" { instead = "parent"; }
-        self.findings.push(check_refusal("NK1128", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = name] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't call {} `{}`: that name is reserved.", __nikaia_f0, __nikaia_f1), vec![String::from("Most reserved words are fine as names - a field called `type` works. `crate`, `super` and `Self` are the three that can't be used.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = instead] 30 + nikaia_std::block::room(__nikaia_f0), "Pick another name, such as `{}`.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK1128", span, format!("You can't call {} `{}`: that name is reserved.", what, name), vec![String::from("Most reserved words are fine as names - a field called `type` works. `crate`, `super` and `Self` are the three that can't be used.")], Some(format!("Pick another name, such as `{}`.", instead))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -31,7 +31,7 @@ impl CheckState {
         if !self.std_modules.contains(nikaia_std::index::as_text(&module)) || self.std_in_scope.contains(nikaia_std::index::as_text(&module)) { return; }
         if is_a_hull(&module) || starts_with_a_capital(&module) { return; }
         if self.modules.contains(nikaia_std::index::as_text(&module)) { return; }
-        self.findings.push(check_refusal("NK1117", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 44 + nikaia_std::block::room(__nikaia_f0), "You're using `{}` without a `use` line for it.", __nikaia_f0), vec![String::from("A file lists the modules it uses at the top, `std`'s included.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 41 + nikaia_std::block::room(__nikaia_f0), "Write `use std::{}` at the top of the file.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK1117", span, format!("You're using `{}` without a `use` line for it.", module), vec![String::from("A file lists the modules it uses at the top, `std`'s included.")], Some(format!("Write `use std::{}` at the top of the file.", module))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -41,7 +41,7 @@ impl CheckState {
         let last = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&name, __nikaia_at) } }.to_string());
         if !self.std_modules.contains(nikaia_std::index::as_text(&module)) || self.modules.contains(nikaia_std::index::as_text(&module)) { return; }
         if world.library.functions.contains_key(nikaia_std::index::as_text(&name)) || !world.library.functions.contains_key(nikaia_std::index::as_text(&last)) { return; }
-        self.findings.push(check_refusal("NK1163", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last, __nikaia_f1 = module] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` isn't in `{}`: it's always available on its own.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last] 47 + nikaia_std::block::room(__nikaia_f0), "`{}` needs no `use` and no module in front of it.", __nikaia_f0), String::from("Every other `std` name is reached through its module.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last, __nikaia_f1 = module] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}(…)` without the `{}::`.", __nikaia_f0, __nikaia_f1))));
+        self.findings.push(check_refusal("NK1163", span, format!("`{}` isn't in `{}`: it's always available on its own.", last, module), vec![format!("`{}` needs no `use` and no module in front of it.", last), String::from("Every other `std` name is reached through its module.")], Some(format!("Write `{}(…)` without the `{}::`.", last, module))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -70,7 +70,7 @@ impl CheckState {
                     _ => { },
                 }
             }
-            self.findings.push(check_refusal("NK1198", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = side.shown()] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` works on integers, but this is a `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("Bit operators work on the bits of an integer.")], Some(help)));
+            self.findings.push(check_refusal("NK1198", at, format!("`{}` works on integers, but this is a `{}`.", written, side.shown()), vec![String::from("Bit operators work on the bits of an integer.")], Some(help)));
             return;
         }
     }

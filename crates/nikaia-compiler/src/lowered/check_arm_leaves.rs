@@ -1097,14 +1097,14 @@ impl CheckState {
             let read = written_expression(world.words, leaf);
             let root = match self.rooted_at(world, leaf) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let copy = check_core_clone_word(&ty);
-            self.findings.push(check_refusal("NK1131", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = root] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't give away `{}` here: `{}` is only borrowed.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = read, __nikaia_f2 = ty.shown()] 124 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` belongs to whoever lent it, and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = copy] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}{}` for a copy.", __nikaia_f0, __nikaia_f1))));
+            self.findings.push(check_refusal("NK1131", &at, format!("You can't give away `{}` here: `{}` is only borrowed.", read, root), vec![format!("`{}` belongs to whoever lent it, and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", root, read, ty.shown())], Some(format!("Write `{}{}` for a copy.", read, copy))));
         }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn map_key_message(found: &str, want: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found, __nikaia_f1 = want] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This key is `{}`, but the map's keys are `{}`.", __nikaia_f0, __nikaia_f1) }
+pub(crate) fn map_key_message(found: &str, want: &str) -> String { format!("This key is `{}`, but the map's keys are `{}`.", found, want) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1464,7 +1464,7 @@ impl CheckState {
             let mut form = FactKeyForm::Lent;
             if writing { form = FactKeyForm::Handed; } else if found.is_a_view() { form = FactKeyForm::AsIs; } else if !self.a_number_key(world, found, index) {
                 let shown = arith_shown(&written_expression(world.words, index));
-                self.findings.push(check_refusal("NK1342", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 92 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type this map's keys are, so it can't tell how `{}` looks one up.", __nikaia_f0), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the map's type down where it is made, such as `let m: collections::HashMap[K, V] = collections::HashMap()`."))));
+                self.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type this map's keys are, so it can't tell how `{}` looks one up.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the map's type down where it is made, such as `let m: collections::HashMap[K, V] = collections::HashMap()`."))));
                 return;
             }
             self.facts.map_keys.insert((node_key(index), writing), form);
@@ -1569,7 +1569,7 @@ impl CheckState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
             let whole = (&wanted[nikaia_std::index::at(k)]);
             if a_text_literal_expr(unsafe { nikaia_std::proven::read(&given, (k) as usize) }) || !(views_into_text(part, whole) || self.a_view_of_what_does_not_copy(world, part, whole)) { continue; }
-            self.findings.push(check_refusal("NK1102", span, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = want.text(), __nikaia_f3 = k, __nikaia_f4 = part.text()] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f4), "`{}` expects `{}` to be `{}` here, but part {} of the tuple is `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4), want, Some(part)), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whole.shown()] 61 + nikaia_std::block::room(__nikaia_f0), "This is a view: it points into a `{}` that something else owns.", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = whole.shown()] 75 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps its `{}` after the call returns, so its tuple needs a `{}` of its own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], Some(String::from("Write `.clone()` to copy it here."))));
+            self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but part {} of the tuple is `{}`.", key, name, want.text(), k, part.text()), want, Some(part)), vec![format!("This is a view: it points into a `{}` that something else owns.", whole.shown()), format!("`{}` keeps its `{}` after the call returns, so its tuple needs a `{}` of its own.", key, name, whole.shown())], Some(String::from("Write `.clone()` to copy it here."))));
             return true;
         } } } }
         false
@@ -1591,7 +1591,7 @@ impl CheckState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
             let seen = check_arm_leaves_a_text_view(part);
             if views_into_text(&seen, (&wanted[nikaia_std::index::at(k)])) || self.a_view_of_what_does_not_copy(world, &seen, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }) {
-                self.findings.push(check_refusal("NK1102", span, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = want.text(), __nikaia_f3 = found.text()] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects `{}` to be `{}` here, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), want, Some(found)), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = (*unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }).shown()] 82 + nikaia_std::block::room(__nikaia_f1), "Part {} is a view: it points into a `{}` that something else owns.", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = (*unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }).shown()] 75 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps its `{}` after the call returns, so its tuple needs a `{}` of its own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], Some(String::from("Write `.clone()` to copy it here: a copy of a tuple of views has parts of its own."))));
+                self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but you're passing `{}`.", key, name, want.text(), found.text()), want, Some(found)), vec![format!("Part {} is a view: it points into a `{}` that something else owns.", k, (*unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }).shown()), format!("`{}` keeps its `{}` after the call returns, so its tuple needs a `{}` of its own.", key, name, (*unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }).shown())], Some(String::from("Write `.clone()` to copy it here: a copy of a tuple of views has parts of its own."))));
                 return true;
             }
         } } } }
@@ -1619,7 +1619,7 @@ impl CheckState {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, part) = __nikaia_item; 
             let seen = part.as_a_view();
             if views_into_text(&seen, (&wanted[nikaia_std::index::at(k)])) || self.a_view_of_what_does_not_copy(world, &seen, unsafe { nikaia_std::proven::read(&wanted, (k) as usize) }) {
-                self.findings.push(check_refusal("NK1102", span, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = want.text(), __nikaia_f3 = bound] 53 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects `{}` to be `{}` here, but `{}` is a view of one.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), want, None), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = want.shown(), __nikaia_f1 = k] 106 + nikaia_std::block::room(__nikaia_f0), "This is a view: it points into a `{}` that something else owns, and part {} does not copy.", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = want.shown()] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps its `{}` after the call returns, so it needs a `{}` of its own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], Some(String::from("Write `.clone()` to copy it here."))));
+                self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("`{}` expects `{}` to be `{}` here, but `{}` is a view of one.", key, name, want.text(), bound), want, None), vec![format!("This is a view: it points into a `{}` that something else owns, and part {} does not copy.", want.shown(), k), format!("`{}` keeps its `{}` after the call returns, so it needs a `{}` of its own.", key, name, want.shown())], Some(String::from("Write `.clone()` to copy it here."))));
                 return true;
             }
         } } } }
@@ -1661,8 +1661,8 @@ impl CheckState {
             let mut ty = found_here.clone();
             if i < given.len() as i64 { ty = nikaia_std::index::or(self.text_literal(world, want, unsafe { nikaia_std::proven::read(&given, (i) as usize) }, true), || found_here.into()); }
             if !views_into_text(&ty, want) { continue; }
-            let keeper = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps its `{}` after the call returns", __nikaia_f0, __nikaia_f1);
-            if i < given.len() as i64 { self.expect_kept_asked(world, &ty, want, Some(&&*unsafe { nikaia_std::proven::read(&given, (i) as usize) }), &keeper, span, "argument", &mut |found, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = wanted, __nikaia_f3 = found] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects `{}` to be `{}` here, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }); } else { self.expect_kept_asked(world, &ty, want, None, &keeper, span, "argument", &mut |found, wanted| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = name, __nikaia_f2 = wanted, __nikaia_f3 = found] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` expects `{}` to be `{}` here, but you're passing `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }); }
+            let keeper = format!("`{}` keeps its `{}` after the call returns", key, name);
+            if i < given.len() as i64 { self.expect_kept_asked(world, &ty, want, Some(&&*unsafe { nikaia_std::proven::read(&given, (i) as usize) }), &keeper, span, "argument", &mut |found, wanted| { format!("`{}` expects `{}` to be `{}` here, but you're passing `{}`.", key, name, wanted, found) }); } else { self.expect_kept_asked(world, &ty, want, None, &keeper, span, "argument", &mut |found, wanted| { format!("`{}` expects `{}` to be `{}` here, but you're passing `{}`.", key, name, wanted, found) }); }
         }
     }
 }
@@ -1701,8 +1701,8 @@ impl CheckState {
         let before = nikaia_std::index::or(self.facts.settle_fns.get(nikaia_std::index::as_text(&current)), || false);
         self.facts.settle_fns.insert(current, before || failing);
         let tail = if pauses { "" } else { "_sync" };
-        if failing { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tail] 23 + nikaia_std::block::room(__nikaia_f0), "cleanup::settle_failing{}", __nikaia_f0)); }
-        Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tail] 15 + nikaia_std::block::room(__nikaia_f0), "cleanup::settle{}", __nikaia_f0))
+        if failing { return Some(format!("cleanup::settle_failing{}", tail)); }
+        Some(format!("cleanup::settle{}", tail))
     }
 }
 

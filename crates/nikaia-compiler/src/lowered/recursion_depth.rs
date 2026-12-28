@@ -384,7 +384,7 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
     for k in 0..definition.rules.len() as i64 {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         if !unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.is_entry { continue; }
-        let mut entry = DepthEntry { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), recurses: false, again: false, calls: collections::BTreeSet::new() };
+        let mut entry = DepthEntry { key: format!("{}::{}", owner, words.resolve(unsafe { nikaia_std::proven::read(&definition.rules, (k) as usize) }.name)), recurses: false, again: false, calls: collections::BTreeSet::new() };
         let mut seen: Vec<bool> = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(edges.len() as i64));
         let mut todo: Vec<i64> = nikaia_std::block::List::from_array_in([k], nikaia_std::block::place::Turn);
         while !todo.is_empty() {

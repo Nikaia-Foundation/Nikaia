@@ -159,7 +159,7 @@ pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let src = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("a".repeat(200)), __nikaia_f1 = nikaia_std::block::Text::from("b".repeat(200))] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}X{}", __nikaia_f0, __nikaia_f1);
+    let src = format!("{}X{}", nikaia_std::block::Text::from("a".repeat(200)), nikaia_std::block::Text::from("b".repeat(200)));
     let out = caret(&src, 200, 1);
     let (text, _) = nikaia_std::index::or(out.split_once("\n"), || ("", ""));
     if !(text.contains('…') && text.ends_with('…')) { nikaia_std::abort::assertion_failed("assert(text.contains(\"…\") && text.ends_with(\"…\"); message: text)", Some(&(text)), &[]) };
@@ -170,7 +170,7 @@ pub(crate) fn __nikaia_test_7() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let src = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("b".repeat(300))] 3 + nikaia_std::block::room(__nikaia_f0), "abc{}", __nikaia_f0);
+    let src = format!("abc{}", nikaia_std::block::Text::from("b".repeat(300)));
     let out = caret(&src, 1, 1);
     let (text, _) = nikaia_std::index::or(out.split_once("\n"), || ("", ""));
     if !(text.starts_with("   1 | abc")) { nikaia_std::abort::assertion_failed("assert(text.starts_with(\"   1 | abc\"); message: text)", Some(&(text)), &[]) };

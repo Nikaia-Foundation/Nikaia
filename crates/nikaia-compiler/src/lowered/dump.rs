@@ -76,7 +76,7 @@ pub fn dump(shapes: &Shapes, ty: &Ty, expr: &str, depth: i64, out: &mut String) 
 
 pub(crate) fn dump_nullable(shapes: &Shapes, inner: &Ty, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
     let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
-    let held = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = depth] 30, "__nikaia_o{}", __nikaia_f0);
+    let held = format!("__nikaia_o{}", depth);
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}match &{} {{\n", pad, expr)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    None => out.push_str(\"(v Option None)\"),\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    Some({}) => {{\n", pad, held)); };
@@ -96,7 +96,7 @@ pub(crate) fn dump_tuple(shapes: &Shapes, parts: &[Ty], expr: &str, depth: i64, 
     let mut at: i64 = 0;
     while ((at) as usize) < parts.len() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(' ');\n", pad)); };
-        let refused = dump(shapes, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expr, __nikaia_f1 = at] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
+        let refused = dump(shapes, unsafe { nikaia_std::proven::read(&parts, (at) as usize) }, &format!("{}.{}", expr, at), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
         if refused.is_some() { return std::convert::identity(refused); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -148,13 +148,13 @@ pub(crate) fn dump_named(shapes: &Shapes, ty: &Ty, name: &str, args: &[Ty], expr
         return None;
     }
     if shapes.enums.contains_key(nikaia_std::index::as_text(&name)) { return dump_variants(shapes, ty, name, expr, depth, out); }
-    if name == "scalar" || name == "char" { return uncrossable(ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 71 + nikaia_std::block::room(__nikaia_f0), "a `{}` has no written form there yet; compute its code as a `u32` instead", __nikaia_f0)); }
+    if name == "scalar" || name == "char" { return uncrossable(ty, &format!("a `{}` has no written form there yet; compute its code as a `u32` instead", name)); }
     dump_fields(shapes, ty, name, expr, depth, out)
 }
 
 pub(crate) fn dump_run(shapes: &Shapes, item: &Ty, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
     let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
-    let held = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = depth] 29, "__nikaia_{}", __nikaia_f0);
+    let held = format!("__nikaia_{}", depth);
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(l\");\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}for {} in {}.iter() {{\n", pad, held, expr)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    out.push(' ');\n", pad)); };
@@ -167,8 +167,8 @@ pub(crate) fn dump_run(shapes: &Shapes, item: &Ty, expr: &str, depth: i64, out: 
 
 pub(crate) fn dump_lanes(shapes: &Shapes, lane: &Ty, lanes: i64, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
     let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
-    let at = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = depth] 30, "__nikaia_k{}", __nikaia_f0);
-    let held = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = depth] 29, "__nikaia_{}", __nikaia_f0);
+    let at = format!("__nikaia_k{}", depth);
+    let held = format!("__nikaia_{}", depth);
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(l\");\n", pad)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}for {} in 0..{} {{\n", pad, at, lanes)); };
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    let {} = {}.lane({} as i64);\n", pad, held, expr, at)); };
@@ -186,17 +186,17 @@ pub(crate) fn dump_variants(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, de
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}match {} {{\n", pad, expr)); };
     for variant in variants.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        if variant.named { return uncrossable(ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant.name] 89 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}::{}` has named fields, and variants with named fields can't be computed at build time yet", __nikaia_f0, __nikaia_f1)); }
+        if variant.named { return uncrossable(ty, &format!("`{}::{}` has named fields, and variants with named fields can't be computed at build time yet", name, variant.name)); }
         #[allow(unused_mut)] let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut at: i64 = 0;
         while ((at) as usize) < variant.carried.len() {
-            bound.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 30, "__nikaia_p{}", __nikaia_f0), nikaia_std::block::place::Block);
+            bound.push_in(format!("__nikaia_p{}", at), nikaia_std::block::place::Block);
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
-        let mut pattern = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant.name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
+        let mut pattern = format!("{}::{}", name, variant.name); #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound;
         if !bound.is_empty() {
             let joined = nikaia_std::block::Text::from(bound.join(", "));
-            pattern = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = variant.name, __nikaia_f2 = joined] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            pattern = format!("{}::{}({})", name, variant.name, joined);
         }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}    {} => {{\n", pad, pattern)); };
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}        out.push_str(\"(v {} {}\");\n", pad, name, variant.name)); };
@@ -215,13 +215,13 @@ pub(crate) fn dump_variants(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, de
 }
 
 pub(crate) fn dump_fields(shapes: &Shapes, ty: &Ty, name: &str, expr: &str, depth: i64, out: &mut String) -> Option<Uncrossable> {
-    let fields = match *nikaia_std::index::get(&shapes.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return uncrossable(ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 101 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't declared in this program with fields, and the value is built into the program field by field", __nikaia_f0)) };
-    if fields.is_empty() { return uncrossable(ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 21 + nikaia_std::block::room(__nikaia_f0), "`{}` declares no fields", __nikaia_f0)); }
+    let fields = match *nikaia_std::index::get(&shapes.structs, name) { Some(__nikaia_value) => __nikaia_value, None => return uncrossable(ty, &format!("`{}` isn't declared in this program with fields, and the value is built into the program field by field", name)) };
+    if fields.is_empty() { return uncrossable(ty, &format!("`{}` declares no fields", name)); }
     let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\"(t {}\");\n", pad, name)); };
     for field in fields.iter() {
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push_str(\" ({} \");\n", pad, field.name)); };
-        let refused = dump(shapes, &field.ty, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expr, __nikaia_f1 = field.spelled] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
+        let refused = dump(shapes, &field.ty, &format!("{}.{}", expr, field.spelled), unsafe { nikaia_std::proven::add::<i64>(depth, 1) }, out);
         if refused.is_some() { return std::convert::identity(refused); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("{}out.push(')');\n", pad)); };
     }

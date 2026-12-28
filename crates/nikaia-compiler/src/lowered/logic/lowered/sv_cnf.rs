@@ -172,7 +172,7 @@ impl SvTseitin {
     pub(crate) fn real_atom(&mut self, row: SvRow, strict: bool) -> Option<i64> {
         let normal = sv_row_reduced(row);
         let rel = if strict { SvRel::Lt } else { SvRel::Le };
-        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_row_text(&normal), __nikaia_f1 = sv_rel_text(&rel)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}", __nikaia_f0, __nikaia_f1);
+        let key = format!("{} {}", sv_row_text(&normal), sv_rel_text(&rel));
         let missing: u32 = 4294967295u32;
         let known: u32 = nikaia_std::index::or(self.known.get(nikaia_std::index::as_text(&key)), || missing);
         if known != missing { return Some(sv_lit(known, false) as i64); }
@@ -260,7 +260,7 @@ impl SvTseitin {
         let key = if up < uq { vec![up, uq] } else { vec![uq, up] };
         let shared: i64 = nikaia_std::index::or(self.xors.get(&key), || -1);
         if shared >= 0 { return Some(shared ^ flip); }
-        let col = match self.vars.column(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.definitions] 24, "def#{}", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let col = match self.vars.column(&format!("def#{}", self.definitions)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.definitions += 1;
         let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.atoms.push(SvAtom { row: SvRow { cols: vec![col], ks: vec![1], constant: 0 }, rel: SvRel::Le });
@@ -283,7 +283,7 @@ impl SvTseitin {
         let y = nikaia_std::block::Text::from((*(&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (1) as usize) } as i64)])).to_string());
         if !self.euf_names.contains(nikaia_std::index::as_text(&x)) && !self.euf_names.contains(nikaia_std::index::as_text(&y)) { return Some(-1); }
         let normal = SvRow { cols: row.cols.copy_owned(), ks: vec![1, -1], constant: 0 };
-        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_row_text(&normal)] 3 + nikaia_std::block::room(__nikaia_f0), "{} ==", __nikaia_f0);
+        let key = format!("{} ==", sv_row_text(&normal));
         let missing: u32 = 4294967295u32;
         let known: u32 = nikaia_std::index::or(self.known.get(nikaia_std::index::as_text(&key)), || missing);
         if known != missing { return Some(sv_lit(known, false) as i64); }
@@ -416,7 +416,7 @@ impl SvTseitin {
         }
         let shared: i64 = nikaia_std::index::or(self.gates.get(&either), || -1);
         if shared >= 0 { return Some(if parts.conjunction { sv_cnf_not(shared) } else { shared }); }
-        let col = match self.vars.column(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.definitions] 24, "def#{}", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let col = match self.vars.column(&format!("def#{}", self.definitions)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.definitions += 1;
         let a = match u32::try_from(self.atoms.len() as i64).ok() { Some(__nikaia_value) => __nikaia_value, None => return None };
         self.atoms.push(SvAtom { row: SvRow { cols: vec![col], ks: vec![1], constant: 0 }, rel: SvRel::Le });
@@ -623,15 +623,15 @@ pub(crate) fn sv_cnf_test_row(r: &SvRow, names: &[String]) -> String {
         let name = (&names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&r.cols, (i) as usize) } as i64)]);
         let size = if k < 0 { -k } else { k };
         let sign = if k < 0 { if i == 0 { "-" } else { " - " } } else if i == 0 { "" } else { " + " };
-        let factor = if size == 1 { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = size] 22, "{}·", __nikaia_f0) };
+        let factor = if size == 1 { String::from("") } else { format!("{}·", size) };
         out = nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(out, sign)), factor)), name));
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
-    if r.constant > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = r.constant] 23, " + {}", __nikaia_f0))); } else if r.constant < 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = -r.constant] 23, " - {}", __nikaia_f0))); }
+    if r.constant > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(" + {}", r.constant))); } else if r.constant < 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(" - {}", -r.constant))); }
     out
 }
 
-pub(crate) fn sv_cnf_test_lit(l: u32) -> String { if l % 2u32 == 0u32 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l / 2u32] 21, "a{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l / 2u32] 22, "-a{}", __nikaia_f0) } }
+pub(crate) fn sv_cnf_test_lit(l: u32) -> String { if l % 2u32 == 0u32 { format!("a{}", l / 2u32) } else { format!("-a{}", l / 2u32) } }
 
 pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool {
     let mut truth: Vec<bool> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -693,7 +693,7 @@ pub(crate) fn sv_cnf_test_extends(cnf: &SvCnf, values: &mut Vec<i64>, free: &[i6
 }
 
 pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goal: i64) -> String {
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0);
+    let mut out = format!("{}\n", name);
     let mut why = lg_why();
     let made = sv_cnf(arena, &facts, goal, &mut why);
     let cnf = match made { Some(__nikaia_value) => __nikaia_value, None => {
@@ -702,18 +702,18 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
             LgUnknown::Overflow => "overflow",
             _ => "unknown",
         };
-        return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reason] 13 + nikaia_std::block::room(__nikaia_f0), "  refused: {}\n", __nikaia_f0)));
+        return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  refused: {}\n", reason)));
     } };
     let mut a: i64 = 0;
     while ((a) as usize) < cnf.query.atoms.len() {
         let atom = (*unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }).clone();
-        if *(&cnf.definition[(a) as usize]) { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = sv_cnf_test_row(&atom.row, &cnf.names)] 43 + nikaia_std::block::room(__nikaia_f1), "  a{}: definition {} <= 0\n", __nikaia_f0, __nikaia_f1))); } else {
+        if *(&cnf.definition[(a) as usize]) { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  a{}: definition {} <= 0\n", a, sv_cnf_test_row(&atom.row, &cnf.names)))); } else {
             let rel = match atom.rel {
                 SvRel::Lt => "<",
                 SvRel::Le => "<=",
                 SvRel::Eq => "=",
             };
-            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = sv_cnf_test_row(&atom.row, &cnf.names), __nikaia_f2 = rel] 30 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "  a{}: {} {} 0\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
+            out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  a{}: {} {} 0\n", a, sv_cnf_test_row(&atom.row, &cnf.names), rel)));
         }
         a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
     }
@@ -725,9 +725,9 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
             let l = *l;
             parts.push_in(sv_cnf_test_lit(l), nikaia_std::block::place::Block);
         }
-        texts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join(" "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0), nikaia_std::block::place::Block);
+        texts.push_in(format!("[{}]", nikaia_std::block::Text::from(parts.join(" "))), nikaia_std::block::place::Block);
     }
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(texts.join(" "))] 13 + nikaia_std::block::room(__nikaia_f0), "  clauses: {}\n", __nikaia_f0)));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  clauses: {}\n", nikaia_std::block::Text::from(texts.join(" ")))));
     let mut vars: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut free: Vec<i64> = vec![];
     let mut c: i64 = 0;
@@ -761,7 +761,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
         if formula == sv_cnf_test_extends(&cnf, &mut values, &free, 0) { agree += 1; }
         code += 1;
     }
-    nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = agree, __nikaia_f1 = total, __nikaia_f2 = models] 107, "  agree on {} of {} values; the formula holds on {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)))
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  agree on {} of {} values; the formula holds on {}\n", agree, total, models)))
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

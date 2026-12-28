@@ -90,7 +90,7 @@ impl SvStream {
                 let why = self.learn(nikaia_std::index::get(&steps.words, nikaia_std::index::part(from..mid)), nikaia_std::index::get(&steps.words, nikaia_std::index::part(mid + 1..end)));
                 if why != "" {
                     self.failed = self.done + at;
-                    self.why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 7 + nikaia_std::block::room(__nikaia_f0), "learn: {}", __nikaia_f0);
+                    self.why = format!("learn: {}", why);
                 }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 continue;
@@ -99,7 +99,7 @@ impl SvStream {
             let why = self.step(inputs, &step);
             if why != "" {
                 self.failed = self.done + at;
-                self.why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sv_step_kind(&step), __nikaia_f1 = why] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1);
+                self.why = format!("{}: {}", sv_step_kind(&step), why);
             }
             at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         }
@@ -109,13 +109,13 @@ impl SvStream {
         match step {
             SvStep::Input(c) => {
                 let c = *c;
-                if (c as i64) >= inputs.clauses.len() as i64 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c] 39, "there is no clause {}", __nikaia_f0); }
+                if (c as i64) >= inputs.clauses.len() as i64 { return format!("there is no clause {}", c); }
                 let one = sv_stream_query(vec![inputs.clauses.clause(c as i64)], vec![]);
                 self.keep(sv_rule_input(&one, 0u32, self.atoms))
             },
             SvStep::XorInput(k) => {
                 let k = *k;
-                if (k as i64) >= inputs.xors.len() as i64 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 36, "there is no XOR {}", __nikaia_f0); }
+                if (k as i64) >= inputs.xors.len() as i64 { return format!("there is no XOR {}", k); }
                 let one = sv_stream_query(vec![], vec![(*unsafe { nikaia_std::proven::read(&inputs.xors, (k as i64) as usize) }).clone()]);
                 self.keep(sv_rule_xor_input(&one, 0u32, self.atoms))
             },
@@ -124,7 +124,7 @@ impl SvStream {
                 let id = *id;
                 let held = if self.holds(id) { SvEntry::Clause(vec![]) } else { SvEntry::Gone };
                 let ruled = sv_rule_delete(&vec![held], 0u32);
-                if ruled.why != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id, __nikaia_f1 = ruled.why] 28 + nikaia_std::block::room(__nikaia_f1), "entry {}: {}", __nikaia_f0, __nikaia_f1); }
+                if ruled.why != "" { return format!("entry {}: {}", id, ruled.why); }
                 self.drop_entry(id as i64);
                 String::from("")
             },
@@ -162,7 +162,7 @@ impl SvStream {
         for h in hints.iter() {
             let h = *h;
             if !self.holds(h) || *(&self.words[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(*(&self.place[nikaia_std::index::at(h as i64)]) as i64, 1) })]) & 2u32 != 0u32 {
-                why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 38, "hint {} is no clause", __nikaia_f0);
+                why = format!("hint {} is no clause", n);
                 break;
             }
             let from = unsafe { nikaia_std::proven::sub::<i64>(*(&self.place[nikaia_std::index::at(h as i64)]) as i64, 1) };
@@ -317,10 +317,10 @@ pub(crate) fn sv_stream_test_report(query: &SvQuery, steps: &[SvStep], chunk: i6
         }
     }
     stream.replay(&inputs, &part);
-    let said = if stream.failed >= 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stream.failed, __nikaia_f1 = stream.why] 27 + nikaia_std::block::room(__nikaia_f1), "step {}: {}", __nikaia_f0, __nikaia_f1) } else if stream.refuted { String::from("accepted") } else { String::from("no empty clause") };
+    let said = if stream.failed >= 0 { format!("step {}: {}", stream.failed, stream.why) } else if stream.refuted { String::from("accepted") } else { String::from("no empty clause") };
     let v = sv_check(query, &whole);
-    let checked = if v.ok { String::from("accepted") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 27 + nikaia_std::block::room(__nikaia_f1), "step {}: {}", __nikaia_f0, __nikaia_f1) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = checked] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} | {}", __nikaia_f0, __nikaia_f1)
+    let checked = if v.ok { String::from("accepted") } else { format!("step {}: {}", v.step, v.reason) };
+    format!("{} | {}", said, checked)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

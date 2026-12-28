@@ -67,7 +67,7 @@ pub(crate) fn result_from_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
         let source = *source;
         let named = view.text(source);
         if !nikaia_std::list::contains(&parameters, &named) {
-            out.push(check_refusal("NK1335", at, result_from_unknown(function, &named), vec![result_from_note()], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 41 + nikaia_std::block::room(__nikaia_f0), "Name one of `{}`'s parameters after `from`.", __nikaia_f0))));
+            out.push(check_refusal("NK1335", at, result_from_unknown(function, &named), vec![result_from_note()], Some(format!("Name one of `{}`'s parameters after `from`.", function))));
             return true;
         }
     }
@@ -81,11 +81,11 @@ pub(crate) fn mut_from_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
         let source = match arg.from_param { Some(__nikaia_value) => __nikaia_value, None => continue };
         let named = view.text(source);
         let own = view.text(arg.name);
-        if !nikaia_std::list::contains(&parameters, &named) || named == own { out.push(check_refusal("NK1335", &arg.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = named, __nikaia_f2 = named, __nikaia_f3 = function] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` writes `from {}`, but `{}` is no other parameter of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![String::from("A `mut` parameter's `from` names the parameters whose views it receives (ADR-views-v5 D32).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 45 + nikaia_std::block::room(__nikaia_f0), "Name another of `{}`'s parameters after `from`.", __nikaia_f0)))); }
+        if !nikaia_std::list::contains(&parameters, &named) || named == own { out.push(check_refusal("NK1335", &arg.span, format!("`{}` writes `from {}`, but `{}` is no other parameter of `{}`.", own, named, named, function), vec![String::from("A `mut` parameter's `from` names the parameters whose views it receives (ADR-views-v5 D32).")], Some(format!("Name another of `{}`'s parameters after `from`.", function)))); }
     }
 }
 
-pub(crate) fn result_from_unknown(function: &str, named: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = named, __nikaia_f2 = named, __nikaia_f3 = function] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` writes `from {}`, but `{}` is no parameter of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }
+pub(crate) fn result_from_unknown(function: &str, named: &str) -> String { format!("`{}` writes `from {}`, but `{}` is no parameter of `{}`.", function, named, named, function) }
 
 pub(crate) fn result_from_note() -> String { String::from("A result's `from` names the parameters its views point into (ADR-views-v5 D8).") }
 
@@ -102,7 +102,7 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
             None => { },
             Some(symbol) => {
                 let name = nikaia_std::block::Text::from(names.resolve(symbol).to_string());
-                text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1);
+                text = format!("{}: {}", name, text);
                 parameters.push_in(name, nikaia_std::block::place::Block);
             },
         }
@@ -110,14 +110,14 @@ pub(crate) fn result_from_of_code(names: &winnow_grammar::InternerContext, ty: &
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     let joined = nikaia_std::block::Text::from(shown.join(", "));
-    let mut function = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 4 + nikaia_std::block::room(__nikaia_f0), "fn({})", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
+    let mut function = format!("fn({})", joined); #[allow(unused_mut, clippy::redundant_locals)] let mut parameters = parameters;
     let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-    function = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = written_type(names, result)] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} -> {}", __nikaia_f0, __nikaia_f1);
+    function = format!("{} -> {}", function, written_type(names, result));
     for source in code.result_from.iter() {
         let source = *source;
         let named = nikaia_std::block::Text::from(names.resolve(source).to_string());
         if !nikaia_std::list::contains(&parameters, &named) {
-            let help = if parameters.is_empty() { String::from("Name the function type's parameters, as `fn(s: String) -> String from s`, and write the one the result points into after `from`.") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 41 + nikaia_std::block::room(__nikaia_f0), "Name one of `{}`'s parameters after `from`.", __nikaia_f0) };
+            let help = if parameters.is_empty() { String::from("Name the function type's parameters, as `fn(s: String) -> String from s`, and write the one the result points into after `from`.") } else { format!("Name one of `{}`'s parameters after `from`.", function) };
             return Some(refusal("NK1335", span.clone(), result_from_unknown(&function, &named), vec![result_from_note(), String::from("A function type names the parameters its `from` reads; the names do not change the type (ADR-views-v5 D14).")], help));
         }
     }
@@ -140,7 +140,7 @@ pub(crate) fn result_from_of_body(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
             for source in sources.iter() {
                 if !nikaia_std::list::contains(&named, &source) {
                     let written = nikaia_std::block::Text::from(named.join(" | "));
-                    out.push(check_refusal("NK1335", &item.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = source, __nikaia_f2 = written] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` hands back a view of `{}`'s data, but its result says `from {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = source] 117 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A caller reads the signature: it keeps `{}` unchanged while the result is used, and nothing holds `{}` (ADR-views-v5 D8).", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = source, __nikaia_f2 = source] 76 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write `from {} | {}`, or hand back a copy of what comes from `{}` with `.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
+                    out.push(check_refusal("NK1335", &item.span, format!("`{}` hands back a view of `{}`'s data, but its result says `from {}`.", key, source, written), vec![format!("A caller reads the signature: it keeps `{}` unchanged while the result is used, and nothing holds `{}` (ADR-views-v5 D8).", written, source)], Some(format!("Write `from {} | {}`, or hand back a copy of what comes from `{}` with `.clone()`.", written, source, source))));
                     return;
                 }
             }
@@ -165,9 +165,9 @@ pub(crate) fn result_from_of_signature(view: &ParsedView<'_, '_, '_, '_, '_, '_,
         Some(r) => !r.is_keep,
     };
     if of_subject { return; }
-    let mut choices: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parameters.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "`from {}`", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    if parameters.len() > 1 { choices.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parameters.join(" | "))] 7 + nikaia_std::block::room(__nikaia_f0), "`from {}`", __nikaia_f0)); }
-    let help = if parameters.is_empty() { String::from("Hand back text of its own: declare the result without `ref`.") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(choices.join(", "))] 94 + nikaia_std::block::room(__nikaia_f0), "Write one of {} after the result type, or declare it without `ref` to hand back text of its own.", __nikaia_f0) };
-    out.push(check_refusal("NK1336", &method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 87 + nikaia_std::block::room(__nikaia_f0), "`{}` hands back a view, but has no body to tell whose data it points into, and no `from`.", __nikaia_f0), vec![String::from("Where there is no body to infer it from - a trait's method, a foreign function - `from` alone makes the result a view of what it names, and a result without one owns its value (ADR-views-v5 D8, D14).")], Some(help)));
+    let mut choices: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parameters.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("`from {}`", name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    if parameters.len() > 1 { choices.push(format!("`from {}`", nikaia_std::block::Text::from(parameters.join(" | ")))); }
+    let help = if parameters.is_empty() { String::from("Hand back text of its own: declare the result without `ref`.") } else { format!("Write one of {} after the result type, or declare it without `ref` to hand back text of its own.", nikaia_std::block::Text::from(choices.join(", "))) };
+    out.push(check_refusal("NK1336", &method.span, format!("`{}` hands back a view, but has no body to tell whose data it points into, and no `from`.", function), vec![String::from("Where there is no body to infer it from - a trait's method, a foreign function - `from` alone makes the result a view of what it names, and a result without one owns its value (ADR-views-v5 D8, D14).")], Some(help)));
 }
 

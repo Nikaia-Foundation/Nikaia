@@ -10,7 +10,7 @@ impl CheckState {
         let under = (id_of(base) as i64, span.start as i64);
         if !self.flow.read_index.contains_key(&under) { return; }
         let at = match self.flow.read_index.get(&under) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
-        (*unsafe { nikaia_std::proven::slot(&mut self.reads_on_paths, (at) as usize) }).path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = (&self.reads_on_paths[nikaia_std::index::at(at)]).path, __nikaia_f1 = field] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
+        (*unsafe { nikaia_std::proven::slot(&mut self.reads_on_paths, (at) as usize) }).path = format!("{}.{}", (&self.reads_on_paths[nikaia_std::index::at(at)]).path, field);
         self.flow.read_index.insert(own, at);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -48,7 +48,7 @@ impl CheckState {
             _ => { return None; },
         }
         let method = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
-        if resolve_call(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)).is_some() { return None; }
+        if resolve_call(world, &format!("{}::{}", name, method)).is_some() { return None; }
         let fields = match self.fields_of(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
         for field in fields.iter() {
             if field.name == method {

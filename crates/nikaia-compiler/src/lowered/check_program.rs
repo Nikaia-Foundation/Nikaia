@@ -41,9 +41,9 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_program_extern_convention(state: &mut CheckState, abi: &str, span: &Span) {
-    let shown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = abi] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0);
+    let shown = format!("\"{}\"", abi);
     let note: String = String::from("`extern` is the C calling convention, the only one on every target, so it is not written.");
-    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1227"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 48 + nikaia_std::block::room(__nikaia_f0), "`extern` takes no convention, and this names `{}`.", __nikaia_f0), notes: vec![note], help: Some(String::from("Write `extern { … }`, or `extern(library: \"name\") { … }` for a block whose functions come from a system library.")), labels: vec![], edit: None });
+    state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1227"), message: format!("`extern` takes no convention, and this names `{}`.", shown), notes: vec![note], help: Some(String::from("Write `extern { … }`, or `extern(library: \"name\") { … }` for a block whose functions come from a system library.")), labels: vec![], edit: None });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -167,7 +167,7 @@ pub(crate) fn check_program_trait_methods(world: &CheckWorld<'_, '_, '_, '_, '_,
                             let name = *name;
                             let sym = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let own = world.here.text(sym);
-                            groups.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
+                            groups.insert(format!("{}::{}", owner, own), format!("{}::{}", written, own));
                         },
                         _ => { },
                     }
@@ -198,7 +198,7 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
                         Item::Fn { name, .. } => {
                             let name = *name;
                             let written = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.here.text(target.name), __nikaia_f1 = world.here.text(written)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                            let key = format!("{}::{}", world.here.text(target.name), world.here.text(written));
                             if state.walks_fields.contains_key(nikaia_std::index::as_text(&key)) { writes = true; }
                         },
                         _ => { },
@@ -356,10 +356,10 @@ pub(crate) fn check_program_walk_copy<H: CheckHost>(state: &mut CheckState, worl
 pub(crate) fn check_program_inner_note(place: &CheckUnrolling) -> String {
     if check_fn_is_key(&place.on) || check_functions_is_params(&place.on) {
         let function = nikaia_std::block::Text::from(place.on.replace("()", ""));
-        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = place.field.name] 79 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The loop inside it was going through the parameters of `{}`, at the parameter `{}`.", __nikaia_f0, __nikaia_f1);
+        return format!("The loop inside it was going through the parameters of `{}`, at the parameter `{}`.", function, place.field.name);
     }
-    if place.walks.ends_with("::functions") { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place.on, __nikaia_f1 = place.field.name] 77 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The loop inside it was going through the functions of `{}`, at the function `{}`.", __nikaia_f0, __nikaia_f1); }
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place.on, __nikaia_f1 = place.field.name] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The loop inside it was going through the fields of `{}`, at the field `{}`.", __nikaia_f0, __nikaia_f1)
+    if place.walks.ends_with("::functions") { return format!("The loop inside it was going through the functions of `{}`, at the function `{}`.", place.on, place.field.name); }
+    format!("The loop inside it was going through the fields of `{}`, at the field `{}`.", place.on, place.field.name)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -378,11 +378,11 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         for (walker, one_type, _) in parts.iter() { if nikaia_std::list::contains(&handed, &walker) { item = check_fn_copy_item(world.words, &item, walker, one_type, true); } }
         let before = state.findings.len() as i64;
         check_program_walk_copy(state, world, host, home, &item, span);
-        check_program_findings_since(state, before, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = on] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This happened in the copy of `{}` made for `{}`.", __nikaia_f0, __nikaia_f1));
+        check_program_findings_since(state, before, &format!("This happened in the copy of `{}` made for `{}`.", name, on));
     }
     let mut turns: Vec<CheckUnrolling> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let listing = check_functions_listed(&state, name); #[allow(clippy::redundant_locals)] let handed = handed;
-    let beside = check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 8 + nikaia_std::block::room(__nikaia_f0), "$beside {}", __nikaia_f0)))) {
+    let beside = check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$beside {}", name)))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into())); #[allow(clippy::redundant_locals)] let handed = handed; #[allow(clippy::redundant_locals)] let listing = listing;
@@ -456,10 +456,10 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             member = "params";
             one = "parameter";
         }
-        let mut said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walker, __nikaia_f1 = member, __nikaia_f2 = one_type, __nikaia_f3 = one, __nikaia_f4 = field.name] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "This happened while going through `{}::{}` for `{}`, at the {} `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
+        let mut said = format!("This happened while going through `{}::{}` for `{}`, at the {} `{}`.", walker, member, one_type, one, field.name);
         if walker.ends_with("::functions") {
-            said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walker, __nikaia_f1 = one_type, __nikaia_f2 = field.name] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "This happened while going through `{}` for `{}`, at the function `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-            if inner != "" { said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walker, __nikaia_f1 = one_type, __nikaia_f2 = field.name, __nikaia_f3 = inner] 85 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "This happened while going through `{}` for `{}`, at the function `{}` and its parameter `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3); }
+            said = format!("This happened while going through `{}` for `{}`, at the function `{}`.", walker, one_type, field.name);
+            if inner != "" { said = format!("This happened while going through `{}` for `{}`, at the function `{}` and its parameter `{}`.", walker, one_type, field.name, inner); }
         } ::core::mem::drop(field);
         let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut next = before;
@@ -674,12 +674,12 @@ pub(crate) fn check_program_copy_findings(state: &mut CheckState, before: i64, c
     values.reserve_in(copy.values.iter().size_hint().0, nikaia_std::block::place::Block); for (parameter, value) in copy.values.iter() {
         let shown = match value {
             BuildValue::Int(n) => integer_text(n),
-            BuildValue::Bool(b) => { let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b] 5, "{}", __nikaia_f0) },
+            BuildValue::Bool(b) => { let b = *b; format!("{}", b) },
             _ => String::from("its value"),
         };
-        values.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = shown] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` = {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
+        values.push_in(format!("`{}` = {}", parameter, shown), nikaia_std::block::place::Block);
     }
-    check_program_findings_since(state, before, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy.function, __nikaia_f1 = nikaia_std::block::Text::from(values.join(", "))] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This happened in the copy of `{}` made for {}.", __nikaia_f0, __nikaia_f1));
+    check_program_findings_since(state, before, &format!("This happened in the copy of `{}` made for {}.", copy.function, nikaia_std::block::Text::from(values.join(", "))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -839,7 +839,7 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> (Vec<String
             }, || vec![].into()) { queue.push_in(check_functions_params(nikaia_std::index::or(listed, || ""), &one.name), nikaia_std::block::place::Block); }
         } else if !check_functions_is_params(&next) {
             out.push(nikaia_std::block::Text::from(next.to_string()));
-            queue.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = next] 11 + nikaia_std::block::room(__nikaia_f0), "{}::functions", __nikaia_f0), nikaia_std::block::place::Block);
+            queue.push_in(format!("{}::functions", next), nikaia_std::block::place::Block);
         }
         for part in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&next)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -853,7 +853,7 @@ pub(crate) fn check_program_reached(state: &CheckState, on: &str) -> (Vec<String
             of_fields.insert(nikaia_std::block::Text::from(written.to_string()));
             queue.push_in(written, nikaia_std::block::place::Block);
         }
-        for result in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = next] 8 + nikaia_std::block::room(__nikaia_f0), "{}::result", __nikaia_f0)))) {
+        for result in nikaia_std::index::or(match state.facts.type_parts.get(nikaia_std::index::as_text(&(format!("{}::result", next)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into()) { queue.push_in(result, nikaia_std::block::place::Block); }

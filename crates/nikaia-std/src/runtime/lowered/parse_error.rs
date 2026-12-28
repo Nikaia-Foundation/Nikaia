@@ -94,13 +94,13 @@ pub(crate) fn said_of_the_value(said: &str, stack: &[String]) -> String {
     let mut kept = String::from("");
     let mut inside_ours = false;
     for frame in stack.iter() {
-        listed = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = listed, __nikaia_f1 = frame] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\nin {}", __nikaia_f0, __nikaia_f1);
+        listed = format!("{}\nin {}", listed, frame);
         let ours = compilers_rule(frame);
-        if !ours && !(inside_ours && frame.starts_with("item ")) { kept = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kept, __nikaia_f1 = frame] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\nin {}", __nikaia_f0, __nikaia_f1); }
+        if !ours && !(inside_ours && frame.starts_with("item ")) { kept = format!("{}\nin {}", kept, frame); }
         inside_ours = ours;
     }
     let before = match said.strip_suffix(&*listed) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(said.to_string()) };
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = value_path(stack), __nikaia_f2 = kept] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
+    format!("{}{}{}", before, value_path(stack), kept)
 }
 
 pub(crate) fn compilers_rule(frame: &str) -> bool { frame.starts_with("__nikaia_") || frame.starts_with("NIKAIA_") }
@@ -110,10 +110,10 @@ pub(crate) fn value_path(stack: &[String]) -> String {
     let mut around = "";
     for frame in stack.iter().rev() {
         if path == "" && a_step(frame) { path = String::from("\nat $"); }
-        if frame.starts_with("NIKAIA_FIRST__") { path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 3 + nikaia_std::block::room(__nikaia_f0), "{}[0]", __nikaia_f0); } else if frame.starts_with("NIKAIA_ITEM__") {
+        if frame.starts_with("NIKAIA_FIRST__") { path = format!("{}[0]", path); } else if frame.starts_with("NIKAIA_ITEM__") {
             let number = match around.strip_prefix("item ") { Some(__nikaia_value) => __nikaia_value, None => return path };
-            path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = number] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1);
-        } else if frame.starts_with("NIKAIA_FIELD_") { path = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = member_named(frame)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1); }
+            path = format!("{}[{}]", path, number);
+        } else if frame.starts_with("NIKAIA_FIELD_") { path = format!("{}.{}", path, member_named(frame)); }
         around = frame;
     }
     path

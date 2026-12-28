@@ -22,7 +22,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_fold<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, spec: &FoldSpec) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let name = if spec.merge.is_some() { "par_fold" } else { "fold" };
-        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0));
+        out.push(&format!("{}(", name));
         if spec.args.is_empty() && spec.options.is_empty() { out.push(&emit_text(world, spec.rule)); } else { self.emit_pattern_call(world, walk, out, host, spec.rule, &spec.args, &spec.options)?; }
         out.push(", ");
         let held = self.facts.fold_value_inits.contains(&(id_of(&spec.init) as i64));
@@ -82,7 +82,7 @@ impl EmitState {
                         _ => { },
                     }
                     if on_accumulator && mutates {
-                        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_text(world, accumulator), __nikaia_f1 = emit_text(world, item)] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "|{}: &mut _, {}| {{ ", __nikaia_f0, __nikaia_f1));
+                        out.push(&format!("|{}: &mut _, {}| {{ ", emit_text(world, accumulator), emit_text(world, item)));
                         for stmt in body.stmts.iter() {
                             self.emit_stmt(world, walk, out, host, &stmt.node, &stmt.span, 0, &EmitTail::Statement, EmitFlow::plain(), &EmitScope::plain())?;
                             out.push(" ");
@@ -111,7 +111,7 @@ impl EmitState {
                 if segments.len() == 2 {
                     let owner = *unsafe { nikaia_std::proven::read(&segments, (0) as usize) };
                     let name = *unsafe { nikaia_std::proven::read(&segments, (1) as usize) };
-                    let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = emit_text(world, owner), __nikaia_f1 = emit_text(world, name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
+                    let key = format!("{}::{}", emit_text(world, owner), emit_text(world, name));
                     let declared = self.methods.get(nikaia_std::index::as_text(&key));
                     match declared {
                         None => { },
@@ -119,7 +119,7 @@ impl EmitState {
                             if method.mutates_in_place() && method.args.len() == 1 {
                                 let by_view = if unsafe { nikaia_std::proven::read(&method.args, (0) as usize) }.ty.is_view { "&" } else { "" };
                                 let owner_type = host.ty_named(walk, &Type { name: owner, generics: vec![], is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false })?;
-                                out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner_type, __nikaia_f1 = emit_text(world, name), __nikaia_f2 = by_view] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "|mut a: {}, b| {{ a.{}({}b); a }}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+                                out.push(&format!("|mut a: {}, b| {{ a.{}({}b); a }}", owner_type, emit_text(world, name), by_view));
                                 return Ok(());
                             }
                         },
@@ -132,7 +132,7 @@ impl EmitState {
         let closure = matches!(merge, Expr::Closure { .. });
         if form != 0 && !closure {
             let second = if form == 2 { "&__nk_b" } else { "__nk_b" };
-            out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = second] 64 + nikaia_std::block::room(__nikaia_f0), "|mut __nk_a, __nk_b| {{ nikaia_std::par::in_place(&mut __nk_a, {}, ", __nikaia_f0));
+            out.push(&format!("|mut __nk_a, __nk_b| {{ nikaia_std::par::in_place(&mut __nk_a, {}, ", second));
             self.emit_expr(world, walk, out, host, merge, 0, EmitFlow::plain(), &EmitScope::plain())?;
             out.push("); __nk_a }");
             return Ok(());

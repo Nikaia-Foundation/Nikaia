@@ -62,7 +62,7 @@ pub fn type_name(parameters: &[String]) -> String {
     let mut names = parameters.copy_owned();
     names.sort();
     let joined = joined_by(&names, "_");
-    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = joined] 16 + nikaia_std::block::room(__nikaia_f0), "NikaiaDslParams_{}", __nikaia_f0)
+    format!("NikaiaDslParams_{}", joined)
 }
 
 pub(crate) fn shadow_types(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeMap<String, Vec<String>> {
@@ -380,20 +380,20 @@ pub(crate) fn a_parameter_call(callee: &str, passed: &[String], subject: Option<
         let shown: String = if callee.is_empty() { String::from("this call") } else { nikaia_std::block::Text::from(callee.to_string()) };
         let first: String = if !passed.is_empty() { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&passed, (0) as usize) }).to_string()) } else { String::from("") };
         let reached = parameter_list(&passed);
-        found.push(refusal("NK1109", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = first] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no option called `{}`.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown, __nikaia_f2 = reached] 174 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{}` that way, so {} would reach nothing.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = first] 144 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Hand `{}` to a driver, a method declared `run(self, statement: String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({}; {}: …)`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
+        found.push(refusal("NK1109", span.clone(), format!("`{}` has no option called `{}`.", shown, first), vec![format!("`{}` is a `dsl` statement, and its parameters go to a driver: a function declared with `...args: Self::dsl`. Nothing in this file declares `{}` that way, so {} would reach nothing.", name, shown, reached)], format!("Hand `{}` to a driver, a method declared `run(self, statement: String; ...args: Self::dsl)`, and pass the parameters there: `driver.run({}; {}: …)`.", name, name, first)));
         return;
     }
     let listed = parameter_list(declared);
-    for parameter in declared.iter() { if !nikaia_std::list::contains(&passed, &parameter) { found.push(refusal("NK1112", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = parameter] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` needs `:{}`, but this call doesn't pass it.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = listed] 32 + nikaia_std::block::room(__nikaia_f0), "The statement's parameters are {}.", __nikaia_f0)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 31 + nikaia_std::block::room(__nikaia_f0), "Pass it after the `;`: `{}: …`.", __nikaia_f0))); } }
+    for parameter in declared.iter() { if !nikaia_std::list::contains(&passed, &parameter) { found.push(refusal("NK1112", span.clone(), format!("`{}` needs `:{}`, but this call doesn't pass it.", name, parameter), vec![format!("The statement's parameters are {}.", listed)], format!("Pass it after the `;`: `{}: …`.", parameter))); } }
     found.reserve(passed.iter().size_hint().0); for given in passed.iter() {
         if nikaia_std::list::contains(&declared, &given) { continue; }
-        let note: String = if declared.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 28 + nikaia_std::block::room(__nikaia_f0), "`{}` has no parameters at all.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = listed] 32 + nikaia_std::block::room(__nikaia_f0), "The statement's parameters are {}.", __nikaia_f0) };
+        let note: String = if declared.is_empty() { format!("`{}` has no parameters at all.", name) } else { format!("The statement's parameters are {}.", listed) };
         let near = nearest_parameter(given, declared);
         let help: String = if near.is_some() {
             let one = nikaia_std::index::or(near, || "".into());
-            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one] 16 + nikaia_std::block::room(__nikaia_f0), "Did you mean `{}`?", __nikaia_f0)
-        } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = given] 44 + nikaia_std::block::room(__nikaia_f0), "Add `:{}` to the statement, or remove it here.", __nikaia_f0) };
-        found.push(refusal("NK1113", span.clone(), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = given] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has no parameter called `:{}`.", __nikaia_f0, __nikaia_f1), vec![note], help));
+            format!("Did you mean `{}`?", one)
+        } else { format!("Add `:{}` to the statement, or remove it here.", given) };
+        found.push(refusal("NK1113", span.clone(), format!("`{}` has no parameter called `:{}`.", name, given), vec![note], help));
     }
 }
 
@@ -414,7 +414,7 @@ pub(crate) fn parameter_list(names: &[String]) -> String {
     for k in 0..names.len() as i64 {
         if k > 0 { out.push_str(", "); }
         let one = unsafe { nikaia_std::proven::read(&names, (k) as usize) };
-        out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one] 3 + nikaia_std::block::room(__nikaia_f0), "`:{}`", __nikaia_f0));
+        out.push_str(&format!("`:{}`", one));
     }
     out
 }

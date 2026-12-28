@@ -250,6 +250,18 @@ pub(crate) fn item_is_error_impl(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_template_without_its_package(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, span: &Span) {
+        let used = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| {
+            match &item.node {
+                Item::Import { path, .. } => path.len() == 1 && view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }) == "html",
+                _ => false,
+            }
+        }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if used { return; }
+        self.findings.push(check_refusal("NK1117", span, String::from("You're using a `dsl html` template without a `use` line for `html`."), vec![String::from("The template escapes what its holes hold with the official package `html`, and a file lists the packages it uses at the top.")], Some(String::from("Write `use html` at the top of the file."))));
+    }
     pub(crate) fn a_package_where_a_grammar_stands(&mut self, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: winnow_grammar::Symbol, span: &Span) -> bool {
         let name = view.text(target);
         if name == "html" || self.grammars.contains_key(nikaia_std::index::as_text(&name)) { return false; }

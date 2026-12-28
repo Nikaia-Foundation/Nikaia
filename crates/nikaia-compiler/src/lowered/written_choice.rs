@@ -78,11 +78,11 @@ pub fn choice_names(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar
     let mut handed: Vec<winnow_grammar::Symbol> = vec![];
     let mut before: Vec<winnow_grammar::Symbol> = vec![];
     for i in 0..names {
-        handed.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = i] 49, "__handed{}_{}", __nikaia_f0, __nikaia_f1)));
-        before.push(intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = i] 49, "__before{}_{}", __nikaia_f0, __nikaia_f1)));
+        handed.push(intern(&format!("__handed{}_{}", at, i)));
+        before.push(intern(&format!("__before{}_{}", at, i)));
     }
     let arms = width.wrapping_neg();
-    ChoiceNames { key: intern(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = arms] 49, "__chosen{}_{}", __nikaia_f0, __nikaia_f1)), handed, before }
+    ChoiceNames { key: intern(&format!("__chosen{}_{}", at, arms)), handed, before }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

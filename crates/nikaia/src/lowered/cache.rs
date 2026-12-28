@@ -15,7 +15,7 @@ pub fn cache_prune() -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoE
         nikaia_std::io::println(format_args!("removed {} ({})", nikaia_std::fs::path::display(&(entry)), nikaia_std::block::Text::from(orchestrator::cache::show_size(size))))?;
     }
     let mut bound = String::from("no limit");
-    if limit != 0u64 { bound = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(orchestrator::cache::show_size(limit))] 6 + nikaia_std::block::room(__nikaia_f0), "limit {}", __nikaia_f0); }
+    if limit != 0u64 { bound = format!("limit {}", nikaia_std::block::Text::from(orchestrator::cache::show_size(limit))); }
     nikaia_std::io::println(format_args!("{}: {} in entries, {}, {} removed", nikaia_std::fs::path::display(&(dir)), nikaia_std::block::Text::from(orchestrator::cache::show_size(pruned.size)), bound, pruned.removed.len() as i64))?;
     Ok(())
 }
@@ -81,9 +81,9 @@ pub(crate) fn cache_record_get(dir: &std::path::Path) -> Result<Option<(u64, i64
 // this was written - see `contracts::sync`.
 pub(crate) fn cache_record_put(dir: &std::path::Path, size: u64, settles: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> { nikaia_std::cleanup::settle_after_sync::<nikaia_std::cleanup::Sent, _, _, _>(async {
     let record = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&(CACHE_RECORD)));
-    let part: fs::Path = std::path::PathBuf::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::fs::path::display(&(record)), __nikaia_f1 = process::id()] 21 + nikaia_std::block::room(__nikaia_f0), "{}.{}", __nikaia_f0, __nikaia_f1));
+    let part: fs::Path = std::path::PathBuf::from(format!("{}.{}", nikaia_std::fs::path::display(&(record)), process::id()));
     let mut file = fs::open(&part, &fs::Root::Anywhere, true, false, true, true)?; let _ = &file;
-    file.line(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = size, __nikaia_f1 = settles] 41, "{} {}", __nikaia_f0, __nikaia_f1))?;
+    file.line(format!("{} {}", size, settles))?;
     file.close_sync()?;
     fs::rename(&part, &record, &fs::Root::Anywhere)?;
     Ok(())

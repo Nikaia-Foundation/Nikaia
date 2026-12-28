@@ -78,7 +78,7 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
     } ::core::mem::drop(labels);
     let mut gutter: i64 = 1;
     for one in placed.iter() {
-        let digits = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.line] 20, "{}", __nikaia_f0).as_bytes().len() as i64;
+        let digits = format!("{}", one.line).as_bytes().len() as i64;
         if digits > gutter { gutter = digits; }
     }
     let mut bar = spaces(gutter + 1);
@@ -89,7 +89,7 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
     out.push_str(&said(&shown.message));
     out.push('\n');
     out.push_str(&spaces(gutter + 1));
-    out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line, __nikaia_f2 = column] 46 + nikaia_std::block::room(__nikaia_f0), "--> {}:{}:{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    out.push_str(&format!("--> {}:{}:{}", path, line, column));
     out.push('\n');
     out.push_str(&bar);
     out.push('\n');
@@ -102,7 +102,7 @@ pub fn rendered_in(shown: &Shown, path: &str, lines: &[&str]) -> String {
                 out.push('\n');
             }
             out.push(' ');
-            out.push_str(&right_aligned(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.line] 20, "{}", __nikaia_f0), gutter));
+            out.push_str(&right_aligned(&format!("{}", one.line), gutter));
             out.push_str(" | ");
             out.push_str(&line_of(lines, one.line).trim_end());
             out.push('\n');
@@ -238,7 +238,7 @@ pub fn paused(pause: &Pause) -> Shown {
         let split = package_and_function(&callee);
         let package = &split.0;
         let function = &split.1;
-        return Shown { warning: false, code: String::from("NK2202"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = caller, __nikaia_f1 = promise, __nikaia_f2 = callee] 70 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is `{}`, but it calls `{}`, which doesn't promise that it never pauses.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = package] 126 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `{}`'s, and its source doesn't say `sync`. That its body doesn't pause today is not a promise another package can rely on.", __nikaia_f0, __nikaia_f1)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = package, __nikaia_f2 = promise, __nikaia_f3 = caller] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Write `sync` after the result of `{}` in `{}`, or remove `{}` from `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: nikaia_std::block::Text::from(callee.to_string()), text: String::from("doesn't promise `sync`"), main: true }], edit: None };
+        return Shown { warning: false, code: String::from("NK2202"), message: format!("`{}` is `{}`, but it calls `{}`, which doesn't promise that it never pauses.", caller, promise, callee), notes: vec![format!("`{}` is `{}`'s, and its source doesn't say `sync`. That its body doesn't pause today is not a promise another package can rely on.", callee, package)], help: Some(format!("Write `sync` after the result of `{}` in `{}`, or remove `{}` from `{}`.", function, package, promise, caller)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: nikaia_std::block::Text::from(callee.to_string()), text: String::from("doesn't promise `sync`"), main: true }], edit: None };
     }
     if !pause.pauses_here.is_empty() && !pause.construct { return paused_on_this_target(pause); }
     let ledger = if pause.from_library { "`std`" } else { "this program" };
@@ -246,10 +246,10 @@ pub fn paused(pause: &Pause) -> Shown {
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![String::from("A `sync` function promises that it never pauses and does no I/O.")];
     if pause.construct && callee == "async" { notes.push(String::from("An `async` form waits for the tasks it starts, which is a pause.")); } else if pause.construct && callee == "race" { notes.push(String::from("A race over a walk waits for the first of its tasks to end, which is a pause (ADR-async-v7 D48).")); } else if pause.construct {
         let capital = said(&article);
-        notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capital, __nikaia_f1 = callee] 61 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} `{}` block waits for its branches to finish, which is a pause.", __nikaia_f0, __nikaia_f1));
-    } else { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = ledger] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` isn't declared `sync` in {}.", __nikaia_f0, __nikaia_f1)); }
-    let message = if pause.construct && callee == "async" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = caller, __nikaia_f1 = promise] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `{}`, but it contains an `async` form, which can pause.", __nikaia_f0, __nikaia_f1) } else if pause.construct && callee == "race" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = caller, __nikaia_f1 = promise] 82 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `{}`, but it contains a race over a walk (`par_iter(race:)`), which can pause.", __nikaia_f0, __nikaia_f1) } else if pause.construct { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = caller, __nikaia_f1 = promise, __nikaia_f2 = article, __nikaia_f3 = callee] 53 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is `{}`, but it contains {} `{}` block, which can pause.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = caller, __nikaia_f1 = promise, __nikaia_f2 = callee] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is `{}`, but it calls `{}`, which can pause.", __nikaia_f0, __nikaia_f1, __nikaia_f2) }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    Shown { warning: false, code: String::from("NK2202"), message, notes, help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = promise, __nikaia_f1 = caller] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Remove `{}` from `{}`, or move the call out of it.", __nikaia_f0, __nikaia_f1)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: callee, text: String::from("this can pause"), main: true }], edit: None }
+        notes.push(format!("{} `{}` block waits for its branches to finish, which is a pause.", capital, callee));
+    } else { notes.push(format!("`{}` isn't declared `sync` in {}.", callee, ledger)); }
+    let message = if pause.construct && callee == "async" { format!("`{}` is `{}`, but it contains an `async` form, which can pause.", caller, promise) } else if pause.construct && callee == "race" { format!("`{}` is `{}`, but it contains a race over a walk (`par_iter(race:)`), which can pause.", caller, promise) } else if pause.construct { format!("`{}` is `{}`, but it contains {} `{}` block, which can pause.", caller, promise, article, callee) } else { format!("`{}` is `{}`, but it calls `{}`, which can pause.", caller, promise, callee) }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    Shown { warning: false, code: String::from("NK2202"), message, notes, help: Some(format!("Remove `{}` from `{}`, or move the call out of it.", promise, caller)), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: callee, text: String::from("this can pause"), main: true }], edit: None }
 }
 
 pub(crate) fn paused_on_this_target(pause: &Pause) -> Shown {
@@ -258,9 +258,9 @@ pub(crate) fn paused_on_this_target(pause: &Pause) -> Shown {
     let callee = nikaia_std::block::Text::from(pause.callee.to_string());
     let target = nikaia_std::block::Text::from(pause.pauses_here.to_string());
     let ledger = if pause.from_library { "`std`" } else { "this program" };
-    let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = promise] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Call `{}` before the `{}` part and hand its result in.", __nikaia_f0, __nikaia_f1);
-    if !pause.level.is_empty() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = help, __nikaia_f1 = pause.level] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\nhelp: Or build for `{}`, where it does not pause.", __nikaia_f0, __nikaia_f1); }
-    Shown { warning: false, code: String::from("NK2202"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = caller, __nikaia_f1 = promise, __nikaia_f2 = callee, __nikaia_f3 = target] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is `{}`, and `{}` can pause on `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes: vec![String::from("A `sync` function promises that it never pauses and does no I/O."), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = ledger, __nikaia_f2 = target] 86 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is `sync` in {}, except on `{}`, which has one thread and a host that answers it later.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], help: Some(help), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: callee, text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 20 + nikaia_std::block::room(__nikaia_f0), "this can pause on `{}`", __nikaia_f0), main: true }], edit: None }
+    let mut help = format!("Call `{}` before the `{}` part and hand its result in.", callee, promise);
+    if !pause.level.is_empty() { help = format!("{}\nhelp: Or build for `{}`, where it does not pause.", help, pause.level); }
+    Shown { warning: false, code: String::from("NK2202"), message: format!("`{}` is `{}`, and `{}` can pause on `{}`.", caller, promise, callee, target), notes: vec![String::from("A `sync` function promises that it never pauses and does no I/O."), format!("`{}` is `sync` in {}, except on `{}`, which has one thread and a host that answers it later.", callee, ledger, target)], help: Some(help), span: pause.span.clone(), labels: vec![Marked { span: pause.span.clone(), word: callee, text: format!("this can pause on `{}`", target), main: true }], edit: None }
 }
 
 pub(crate) fn package_and_function(callee: &str) -> (String, String) {
@@ -293,10 +293,10 @@ pub(crate) fn after_help(note: &str) -> String {
 pub(crate) fn rustc_refused(message: &Relayed, at: &str, path: &str, source: &str) -> String {
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
     match &message.internal {
-        None => { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = message.message] 14 + nikaia_std::block::room(__nikaia_f0), "rustc output: {}", __nikaia_f0)); },
+        None => { notes.push(format!("rustc output: {}", message.message)); },
         Some(original) => {
             notes.push(String::from("The compiler generated two different types for one of yours."));
-            notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = original] 14 + nikaia_std::block::room(__nikaia_f0), "rustc output: {}", __nikaia_f0));
+            notes.push(format!("rustc output: {}", original));
         },
     }
     notes.reserve(message.notes.iter().size_hint().0); for note in message.notes.iter() { notes.push(nikaia_std::block::Text::from(note.to_string())); }
@@ -305,9 +305,9 @@ pub(crate) fn rustc_refused(message: &Relayed, at: &str, path: &str, source: &st
         let shown = Shown { warning: false, code: String::from("NK1343"), message: String::from("internal compiler error"), notes, help: Some(help), span: message.span.clone(), labels: vec![Marked { span: message.span.clone(), word: nikaia_std::block::Text::from(message.word.to_string()), text: String::from(""), main: true }], edit: None };
         return rendered(&shown, path, source);
     }
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 80 + nikaia_std::block::room(__nikaia_f0), "error[NK1343]: internal compiler error\n  --> {} (no Nikaia source maps to this)\n", __nikaia_f0);
-    for note in notes.iter() { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = note] 13 + nikaia_std::block::room(__nikaia_f0), "   = note: {}\n", __nikaia_f0)); }
-    out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = help] 13 + nikaia_std::block::room(__nikaia_f0), "   = help: {}\n", __nikaia_f0));
+    let mut out = format!("error[NK1343]: internal compiler error\n  --> {} (no Nikaia source maps to this)\n", at);
+    for note in notes.iter() { out.push_str(&format!("   = note: {}\n", note)); }
+    out.push_str(&format!("   = help: {}\n", help));
     out
 }
 
@@ -332,17 +332,17 @@ impl nikaia_std::block::DeepSize for Relayed {
 
 pub fn relayed(message: &Relayed, path: &str, source: &str, generated_path: &str) -> String {
     let mut at = nikaia_std::block::Text::from(generated_path.to_string());
-    if message.generated_line > 0 { at = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = generated_path, __nikaia_f1 = message.generated_line] 21 + nikaia_std::block::room(__nikaia_f0), "{}:{}", __nikaia_f0, __nikaia_f1); }
+    if message.generated_line > 0 { at = format!("{}:{}", generated_path, message.generated_line); }
     if message.level == "error" && !message.about_the_program { return rustc_refused(message, &at, path, source); }
     if message.internal.is_some() {
         let original = match message.internal.as_deref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
         if message.located {
-            let shown = Shown { warning: false, code: String::from(""), message: String::from("This is a bug in Nikaia, not in your program. Please report it."), notes: vec![String::from("The compiler generated two different types for one of yours."), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = original] 29 + nikaia_std::block::room(__nikaia_f0), "What the Rust compiler said: {}", __nikaia_f0)], help: None, span: message.span.clone(), labels: vec![], edit: None };
+            let shown = Shown { warning: false, code: String::from(""), message: String::from("This is a bug in Nikaia, not in your program. Please report it."), notes: vec![String::from("The compiler generated two different types for one of yours."), format!("What the Rust compiler said: {}", original)], help: None, span: message.span.clone(), labels: vec![], edit: None };
             let out = rendered(&shown, path, source);
-            if out.starts_with("error:") { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out] 9 + nikaia_std::block::room(__nikaia_f0), "internal {}", __nikaia_f0); }
+            if out.starts_with("error:") { return format!("internal {}", out); }
             return out;
         }
-        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = original] 198 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "internal error: {}: This is a bug in Nikaia, not in your program. Please report it.\n   = note: The compiler generated two different types for one of yours.\n   = note: What the Rust compiler said: {}\n", __nikaia_f0, __nikaia_f1);
+        return format!("internal error: {}: This is a bug in Nikaia, not in your program. Please report it.\n   = note: The compiler generated two different types for one of yours.\n   = note: What the Rust compiler said: {}\n", at, original);
     }
     if message.located {
         #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
@@ -351,8 +351,8 @@ pub fn relayed(message: &Relayed, path: &str, source: &str, generated_path: &str
         let shown = Shown { warning: message.level == "warning", code: String::from(""), message: nikaia_std::block::Text::from(message.message.to_string()), notes, help, span: message.span.clone(), labels: vec![Marked { span: message.span.clone(), word: nikaia_std::block::Text::from(message.word.to_string()), text: String::from(""), main: true }], edit: None };
         return rendered(&shown, path, source);
     }
-    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = message.level, __nikaia_f1 = at, __nikaia_f2 = message.message] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}: {} (no Nikaia source maps to this)\n", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-    for note in message.notes.iter() { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said(note)] 13 + nikaia_std::block::room(__nikaia_f0), "   = note: {}\n", __nikaia_f0)); }
+    let mut out = format!("{}: {}: {} (no Nikaia source maps to this)\n", message.level, at, message.message);
+    for note in message.notes.iter() { out.push_str(&format!("   = note: {}\n", said(note))); }
     out
 }
 

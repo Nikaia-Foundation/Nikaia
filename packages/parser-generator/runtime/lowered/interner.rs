@@ -136,7 +136,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let seen: Vec<u32> = vec!["Hamburg", "Bremen", "Hamburg"].iter().map(|name| { interner.intern_string(name).index() }).collect::<Vec<_>>();
     match (&(vec![0, 1, 0]), ) { (__nikaia_right, ) => if !(seen == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(seen == [0, 1, 0]; message: f\"{seen:?}\")", Some(&(format!("{:?}", seen))), &[("seen", (&&nikaia_std::abort::Operand(&(seen))).shown()), ("[0, 1, 0]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let count = interner.len() as i64;
-    if !(count == 2) { nikaia_std::abort::assertion_failed("assert(count == 2; message: f\"{count} strings\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 28, "{} strings", __nikaia_f0))), &[("count", (&&nikaia_std::abort::Operand(&(count))).shown()), ]) };
+    if !(count == 2) { nikaia_std::abort::assertion_failed("assert(count == 2; message: f\"{count} strings\")", Some(&(format!("{} strings", count))), &[("count", (&&nikaia_std::abort::Operand(&(count))).shown()), ]) };
     let second = interner.resolve(&Symbol::from_index(1u32));
     if !(second == "Bremen") { nikaia_std::abort::assertion_failed("assert(second == \"Bremen\"; message: \"a number is a symbol\")", Some(&("a number is a symbol")), &[("second", (&&nikaia_std::abort::Operand(&(second))).shown()), ]) };
     Ok(())
@@ -158,12 +158,12 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let interner = InternerContext::new();
     for i in 0u32..1000u32 {
-        let number = interner.intern_string(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 25, "name {}", __nikaia_f0)).index();
-        if !(number == i) { nikaia_std::abort::assertion_failed("assert(number == i; message: f\"{i}: {number}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = number] 42, "{}: {}", __nikaia_f0, __nikaia_f1))), &[("number", (&&nikaia_std::abort::Operand(&(number))).shown()), ("i", (&&nikaia_std::abort::Operand(&(i))).shown()), ]) };
+        let number = interner.intern_string(&format!("name {}", i)).index();
+        if !(number == i) { nikaia_std::abort::assertion_failed("assert(number == i; message: f\"{i}: {number}\")", Some(&(format!("{}: {}", i, number))), &[("number", (&&nikaia_std::abort::Operand(&(number))).shown()), ("i", (&&nikaia_std::abort::Operand(&(i))).shown()), ]) };
     }
-    for i in 0i64..1000i64 {
+    for i in 0i32..1000i32 {
         let text = interner.resolve(&Symbol::from_index(i as u32));
-        match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 25, "name {}", __nikaia_f0)), ) { (__nikaia_right, ) => if !(text == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(text == f\"name {i}\"; message: f\"{i}: {text}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i, __nikaia_f1 = text] 22 + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1))), &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ("f\"name {i}\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+        match (&(format!("name {}", i)), ) { (__nikaia_right, ) => if !(text == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(text == f\"name {i}\"; message: f\"{i}: {text}\")", Some(&(format!("{}: {}", i, text))), &[("text", (&&nikaia_std::abort::Operand(&(text))).shown()), ("f\"name {i}\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     }
     Ok(())
 }
