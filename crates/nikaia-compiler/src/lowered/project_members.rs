@@ -300,6 +300,12 @@ pub(crate) async fn project_members_inside<H: ProjectMembersHost>(manifest: &Pro
     out
 }
 
+#[inline(always)]
+pub(crate) fn project_members_one_name_each(manifest: &ProjectMembersManifest, root: &std::path::Path) -> Result<(), nikaia_std::error::Thrown<ProjectMembersRefusal>> {
+    for (name, _) in project_members_directories(manifest, root) { if nikaia_std::list::contains(&manifest.keys, &name) || nikaia_std::list::contains(&manifest.foreign, &name) { return Err(nikaia_std::error::throwing(ProjectMembersRefusal::Refused(format!("error[NK1442]: `{}` is a dependency in `nikaia.toml` and a directory of the project, `src/{}/`.\n  = note: `use {}` can only mean one of them.\n  = help: Rename the directory, or give the dependency another name in `[dependencies]`.", name, name, name)), &"project_members_one_name_each")); } }
+    Ok(())
+}
+
 pub fn project_members_program_of(input: &std::path::Path) -> fs::Path {
     let beside = match nikaia_std::fs::path::parent(&(input)) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::fs::path::clone(&(input)) };
     let at = if nikaia_std::fs::path::display(&(beside)).is_empty() { fs::Root::Dir(std::path::PathBuf::from(".")) } else { fs::Root::Dir(beside) };
@@ -380,6 +386,7 @@ pub async fn project_members_packages_of<H: ProjectMembersHost>(manifest: &Proje
 }
 
 pub(crate) async fn project_members_packages_in<H: ProjectMembersHost>(manifest: &ProjectMembersManifest, root: &std::path::Path, announce: bool, fetched: &collections::BTreeMap<String, fs::Path>, host: &H) -> Result<Vec<ProjectMembersDependency>, __NikaiaThrows_ProjectMembersRefusal__io_IoError> {
+    project_members_one_name_each(manifest, root)?;
     let mut out: Vec<ProjectMembersDependency> = vec![];
     let located = project_members_located(manifest, root, fetched, host).await?;
     let mut seen: collections::HashMap<fs::Path, String> = collections::HashMap::<_, _>::default(); #[allow(clippy::redundant_locals)] let located = located;

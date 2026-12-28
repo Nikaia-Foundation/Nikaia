@@ -344,6 +344,21 @@ fn project_members_inside[H: ProjectMembersHost](
 	return out
 }
 
+/// **A dependency and a directory of the project under one name are refused**
+/// (ADR-286 D37, `NK1442`), or `use model` would mean one of the two and say
+/// nothing. An official package nobody declares is no dependency: it yields
+/// to the directory (`project_members_taken_in`).
+fn project_members_one_name_each(
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+) throws {
+	for (name, _) in project_members_directories(manifest, root) {
+		if manifest.keys.contains(name) || manifest.foreign.contains(name) {
+			throw ProjectMembersRefusal::Refused(f"error[NK1442]: `{name}` is a dependency in `nikaia.toml` and a directory of the project, `src/{name}/`.\n  = note: `use {name}` can only mean one of them.\n  = help: Rename the directory, or give the dependency another name in `[dependencies]`.")
+		}
+	}
+}
+
 /// **The file the program of `input` is read from**: `input` itself, or for a
 /// file of a directory package (ADR-286 D37), at any depth below `src/`, the
 /// project's own entry, for the directory is a part of the project and no
@@ -488,6 +503,7 @@ fn project_members_packages_in[H: ProjectMembersHost](
 	fetched: ref collections::BTreeMap[String, fs::Path],
 	host: ref H,
 ) -> Vec[ProjectMembersDependency] throws {
+	project_members_one_name_each(manifest, root)
 	let mut out: Vec[ProjectMembersDependency] = []
 	let located = project_members_located(manifest, root, fetched, host)
 	let mut seen: collections::HashMap[fs::Path, String] = collections::HashMap()
