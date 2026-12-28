@@ -1,0 +1,91 @@
+// Known defect: a `match` that hands on text made in its subject ends in NK1343 (#5938)
+//
+// A name an arm binds ends with the arm, so a value it holds is handed on to
+// the argument rather than lent, whole or a field of it, beside a view or a
+// value made in another arm. A name a block binds is handed on the same way.
+// A part of something lent stays lent.
+
+struct Part {
+	name: String,
+}
+
+enum Kind {
+	Text(String),
+	Whole(Part),
+	Numbers(Vec[i64]),
+	Nothing,
+}
+
+fn text(s: String) -> String {
+	let mut made = String()
+	made.push_str(s)
+	return made
+}
+
+fn maybe(n: i64) -> String? {
+	if n > 5 {
+		return null
+	}
+	return text("made")
+}
+
+fn part(n: i64) -> Part? {
+	if n > 5 {
+		return null
+	}
+	return Part { name: text("part") }
+}
+
+fn kind(n: i64) -> Kind {
+	return match n {
+		0 => Kind::Text(text("text")),
+		1 => Kind::Whole(Part { name: text("whole") }),
+		2 => Kind::Numbers([1, 2, 3]),
+		else => Kind::Nothing,
+	}
+}
+
+fn shown(s: String) -> String {
+	return f"<{s}>"
+}
+
+fn named(p: Part) -> String {
+	return f"[{p.name}]"
+}
+
+fn count(xs: Vec[i64]) -> i64 {
+	return xs.len()
+}
+
+fn first_name(parts: Vec[Part]) throws {
+	println(match parts.get(0) { null => text("no part"), p => p.name })
+}
+
+fn main() throws {
+	for n in [3, 7] {
+		println(match maybe(n) { null => "none", d => d })
+		println(match maybe(n) { null => f"other{n}", d => d })
+		println(shown(match maybe(n) { null => "none", d => { d } }))
+		println(match maybe(n) { null => "none", d if d == "made" => d, else => "guarded" })
+		println(match part(n) { null => "none", p => p.name })
+		println(named(match part(n) { null => Part { name: "none" }, p => p }))
+	}
+	for n in 0..3 {
+		println(match kind(n) { Kind::Text(s) => s, Kind::Whole(p) => p.name, else => "other" })
+		println(count(match kind(n) { Kind::Numbers(xs) => xs, else => [7] }))
+	}
+	println(match maybe(3) { null => "none", d => match maybe(7) { null => d, e => e } })
+	let long = text("a") == "a"
+	println(if long {
+		let made = text("block")
+		made
+	} else {
+		"short"
+	})
+	let outer = Part { name: text("outer") }
+	println(named(match part(7) { null => outer, p => p }))
+	println(outer.name)
+	let parts = [Part { name: text("kept") }]
+	first_name(parts)
+	println(parts.len())
+}
