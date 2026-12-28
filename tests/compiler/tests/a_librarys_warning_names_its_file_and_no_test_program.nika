@@ -1,0 +1,76 @@
+// #1059: rustc's warning about a file of the project's library names that file
+// and its span, once, and never lands in a test program's standard error. Each
+// program calls the generic function with the unused parameters and pins an
+// empty `.stderr`; `own` pins its own warning, so the comparison is seen to
+// read what the build said. Eight programs make a batch, one is built alone,
+// and the library's `test` block is what makes `nikaia test` name the warning.
+// The last `test` takes the programs' last runs, which are kept in the cache:
+// it has one of its own with no limit, since a prune of the shared one removes
+// them between two of these commands.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// `nikaia ARGS` in the project: its exit code, each warning with the place it
+/// names, and the verdicts.
+fn told(nikaia: String, dir: String, args: Vec[String]) throws {
+	println(f"{args.join(" ")}:")
+	let out = process::command(nikaia, args)
+		.dir(dir)
+		.env("NIKAIA_CACHE_DIR", f"{dir}/cache")
+		.env("NIKAIA_CACHE_LIMIT", "0")
+		.run()
+	println(f"  exit {out.code}")
+	for line in f"{out.stderr}{out.stdout}".lines() {
+		let said = line.trim()
+		if said.starts_with("warning")
+			|| said.starts_with("-->")
+			|| said.starts_with("program ")
+			|| said.starts_with("test ")
+		{
+			println(f"  {said.replace(f"{dir}/", "")}")
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{dir}/src", f"{dir}/tests"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"counted\"\nversion = \"0.1.0\"\n")
+	let main = "// The span is not on the first line.\npub fn none_of[T](n: i64, t: T) {}\n\nfn main() {}\n"
+	fs::write("src/main.nika", tmp, main)
+	fs::write("src/beside.nika", tmp, "\n\npub fn four(k: i64) -> i64 {\n\treturn 4\n}\n")
+	for k in 0..<8 {
+		fs::write(
+			f"tests/calls{k}.nika",
+			tmp,
+			f"use counted\n\nfn main() throws {{\n\tcounted::none_of({k}, \"a\")\n\tprintln(f\"{{counted::four({k})}}\")\n}}\n",
+		)
+		fs::write(f"tests/calls{k}.stdout", tmp, "4\n")
+		fs::write(f"tests/calls{k}.stderr", tmp, "")
+	}
+	fs::write(
+		"tests/own.nika",
+		tmp,
+		"use counted\n\nfn main() throws {\n\tlet unused = 3\n\tcounted::none_of(1, 2)\n\tprintln(\"own\")\n}\n",
+	)
+	fs::write("tests/own.stdout", tmp, "own\n")
+	fs::write(
+		"tests/own.stderr",
+		tmp,
+		"warning: Unused variable: `unused`.\n  --> tests/own.nika:4:2\n   |\n 4 | \tlet unused = 3\n   |  ^^^^^^^^^^^^^^\n   |\n   = help: Read it, remove it, or ignore the value with `_`.\n",
+	)
+	told(nikaia, dir, ["test", "--filter", "calls0"])
+	told(nikaia, dir, ["test", "--both-settings"])
+	told(nikaia, dir, ["build"])
+	fs::write("src/main.nika", tmp, f"{main}\ntest \"four\" {{\n\tassert(four(1) == 4)\n}}\n")
+	told(nikaia, dir, ["test"])
+}
