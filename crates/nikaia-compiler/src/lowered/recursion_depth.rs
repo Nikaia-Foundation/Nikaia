@@ -393,7 +393,7 @@ pub(crate) fn depth_grammar(asking: &mut DepthAsking, definition: &GrammarDef, p
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || collections::BTreeSet::new().into()));
-            todo.extend_in(nikaia_std::index::or(match edges.get::<usize>(nikaia_std::count::of(at)) {
+            todo.extend_from_slice_in(&nikaia_std::index::or(match edges.get::<usize>(nikaia_std::count::of(at)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into()), nikaia_std::block::place::Block);

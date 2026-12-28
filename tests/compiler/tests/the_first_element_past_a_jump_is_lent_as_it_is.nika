@@ -1,0 +1,96 @@
+// `show(ps.first() ?? return 0)`: the element a list or a sorted set keeps at
+// an end is a view already, so a parameter that only reads it takes it as it
+// is, as it takes `ps.get(0) ?? return 0` (#5582). Rust was handed `&&P`.
+use std::collections
+
+struct Part { n: i64, name: String }
+struct Whole { parts: Vec[Part] }
+enum Tree { Leaf(i64), Many { of: Vec[Tree] } }
+enum Side { Left, Right }
+
+fn shown(p: Part, more: i64) -> i64 {
+	return p.n + more
+}
+
+fn count(of: Vec[i64]) -> i64 {
+	return of.len()
+}
+
+fn is_left(side: Side) -> i64 {
+	return match side {
+		Side::Left => 1,
+		Side::Right => 0,
+	}
+}
+
+fn long(text: String) -> i64 {
+	return text.bytes.len()
+}
+
+fn at_return(parts: Vec[Part]) -> i64 {
+	return shown(parts.first() ?? return -1, 10)
+}
+
+fn at_break(parts: Vec[Part]) -> i64 {
+	let mut sum = 0
+	for i in 0..<3 {
+		sum += shown(parts.last() ?? break, i)
+	}
+	return sum
+}
+
+fn in_a_field(whole: Whole) -> i64 {
+	return shown(whole.parts.last() ?? { return -1 }, 0)
+}
+
+fn before_a_block(parts: Vec[Part]) -> i64 {
+	return shown(parts.get(5) ?? { return -5 }, 0)
+}
+
+fn chained(one: Vec[Part], other: Vec[Part]) -> i64 {
+	return shown(one.first() ?? other.last() ?? return -1, 0)
+}
+
+fn lists(of: Vec[Vec[i64]]) -> i64 {
+	return count(of.first() ?? return -1)
+}
+
+fn sides(of: Vec[Side]) -> i64 {
+	return is_left(of.first() ?? return -1)
+}
+
+fn texts(of: Vec[String]) -> i64 {
+	return long(of.first() ?? return -1)
+}
+
+fn sorted(of: collections::BTreeSet[String]) -> i64 {
+	return long(of.last() ?? return -1)
+}
+
+fn leftmost(tree: Tree) -> i64 {
+	return match tree {
+		Tree::Leaf(n) => n,
+		Tree::Many { of } => leftmost(of.first() ?? return -1),
+	}
+}
+
+fn main() throws {
+	let parts = [Part { n: 1, name: "a" }, Part { n: 2, name: "b" }]
+	let none: Vec[Part] = []
+	println(at_return(parts))
+	println(at_return(none))
+	println(at_break(parts))
+	println(at_break(none))
+	println(before_a_block(parts))
+	println(chained(none, parts))
+	println(chained(none, none))
+	println(in_a_field(Whole { parts: parts }))
+	println(lists([[1, 2], []]))
+	println(sides([Side::Left, Side::Right]))
+	println(texts(["abc"]))
+	println(leftmost(Tree::Many { of: [Tree::Many { of: [Tree::Leaf(7)] }] }))
+	let mut of: collections::BTreeSet[String] = collections::BTreeSet()
+	println(sorted(of))
+	of.insert("ab")
+	println(sorted(of))
+}

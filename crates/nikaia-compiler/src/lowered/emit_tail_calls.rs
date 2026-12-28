@@ -270,22 +270,22 @@ impl EmitState {
         parts.reserve(planned.changed.iter().size_hint().0); for place in planned.changed.iter() {
             let place = *place;
             let param = match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-            let ty = emit_tail_type(&param);
+            let ty = emit_tail_type(param);
             let mut one = EmitOut::empty();
             if place < planned.recv {
-                if call.receiver == TAIL_SAME { one.push("self"); } else if !self.emit_tail_receiver(world, walk, &mut one, host, (on).as_ref(), &param, depth, flow, scope)? { return Ok(false); }
+                if call.receiver == TAIL_SAME { one.push("self"); } else if !self.emit_tail_receiver(world, walk, &mut one, host, (on).as_ref(), param, depth, flow, scope)? { return Ok(false); }
                 parts.push(one);
                 continue;
             }
             let i = place.saturating_sub(planned.recv);
-            if walk.owned_param != "" && emit_tail_name(&param) == walk.owned_param {
+            if walk.owned_param != "" && emit_tail_name(param) == walk.owned_param {
                 let handed = match args.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                 if self.emit_owned_argument(&walk, &args) != node_key(&handed) { return Ok(false); }
                 walk.owned_arguments.insert(node_key(&handed));
             }
             let answer = match call.args.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
             if answer == TAIL_SAME {
-                one.push(&emit_tail_name(&param));
+                one.push(&emit_tail_name(param));
                 parts.push(one);
                 continue;
             }
@@ -307,7 +307,7 @@ impl EmitState {
                 one.push(&format!("__nikaia_arg{}", i));
             }
             parts.push(one);
-        }
+        } ::core::mem::drop(options);
         if through {
             match reach {
                 None => { },
@@ -377,9 +377,9 @@ pub(crate) fn emit_tail_frame(out: &mut EmitOut, turn: EmitOut, planned: &EmitTa
     types.reserve_in(planned.changed.iter().size_hint().0, nikaia_std::block::place::Block); for place in planned.changed.iter() {
         let place = *place;
         let param = match planned.params.get::<usize>(nikaia_std::count::of(place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let name = emit_tail_name(&param);
+        let name = emit_tail_name(param);
         let from = if name == "__nikaia_self" && !bound { String::from("self") } else { nikaia_std::block::Text::from(name.to_string()) };
-        types.push_in(emit_tail_type(&param), nikaia_std::block::place::Block);
+        types.push_in(emit_tail_type(param), nikaia_std::block::place::Block);
         { use ::core::fmt::Write as _; let _ = lets.write_fmt(format_args!("{}let mut {} = {};\n", pad, name, from)); };
         let part = if planned.changed.len() == 1 { String::from("") } else { format!(".{}", nth) };
         { puts.write_fmt_in(format_args!("{}        {} = __nikaia_next{};\n", pad, name, part), nikaia_std::block::place::Block); };

@@ -1,0 +1,75 @@
+// Known defect: an element read past a jump in the arms of an `if` is typed as a value of its own (#5109)
+// **An element read past a jump is the view it is**, whichever way the read
+// is spelled: named twice, put into an option of a view, and copied out where
+// its type copies (ADR-387 D1).
+struct S { t: Vec[i64] }
+
+struct C { x: i64 }
+
+struct Held { c: C }
+
+enum W { One(C) }
+
+fn named_twice(all: ref Vec[S]) -> i64 {
+	let v = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+	let w = v
+	return w.t.len() + v.t.len()
+}
+
+fn in_an_option(all: ref Vec[S]) -> i64 {
+	let v = match all.get(0) {
+		null => return 0
+		x => x
+	}
+	let o: ref S? = v
+	return if o == null { 1 } else { 2 }
+}
+
+fn handed_back(all: ref Vec[S]) -> ref S? {
+	let v = { all.get(3) ?? all.get(0) ?? return null }
+	return v
+}
+
+fn copied(all: ref Vec[C]) -> i64 {
+	let v = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+	let mut q: Vec[C] = []
+	q.push(v)
+	let held = Held { c: v }
+	let mut w = v
+	w.x = 100
+	return q.len() + held.c.x + w.x + v.x
+}
+
+fn declared(all: ref Vec[C]) -> i64 {
+	let mut v: C = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+	v.x += 1
+	let w = v
+	v = match all.len() {
+		1 => all.get(0) ?? return 0
+		else => all.last() ?? return 0
+	}
+	return w.x * 10 + v.x
+}
+
+fn unnamed(all: ref Vec[C]) -> i64 {
+	let mut q: Vec[C] = []
+	q.push(all.get(0) ?? return 0)
+	q.push(if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 })
+	let held = Held { c: all.first() ?? return 0 }
+	let w = W::One(all.get(0) ?? return 0)
+	let part = match w {
+		W::One(c) => c.x
+	}
+	return q.len() + held.c.x + part
+}
+
+fn main() throws {
+	let all = [S { t: [1, 2] }]
+	println(named_twice(all))
+	println(in_an_option(all))
+	println(handed_back(all) != null)
+	let cs = [C { x: 3 }]
+	println(copied(cs))
+	println(declared(cs))
+	println(unnamed(cs))
+}

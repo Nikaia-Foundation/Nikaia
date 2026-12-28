@@ -182,7 +182,7 @@ impl ProverState {
                 }
                 past = renamed;
             }
-            if record.guard.is_empty() { facts.extend(past); } else {
+            if record.guard.is_empty() { facts.extend_from_slice(&past); } else {
                 let on = arena.and(record.guard.copy_owned());
                 let off = arena.not(on);
                 let all = arena.and(past);
@@ -195,7 +195,7 @@ impl ProverState {
             facts.extend(scope.history.iter().cloned());
             texts.reserve(scope.around.iter().size_hint().0); for record in scope.around.iter() {
                 let held = match self.loop_invariant(arena, record, &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                facts.extend(loop_turn_facts(arena, record, &held));
+                facts.extend_from_slice(&loop_turn_facts(arena, record, &held));
                 texts.push(loop_said(arena, record, &held, "inside"));
             }
         }
@@ -339,7 +339,7 @@ impl ProverState {
             let mut asked_through = scope.loops.copy_owned();
             asked_through.extend(scope.around.iter().cloned());
             if loop_reads(&arena, &base, nikaia_std::index::or(claim, || 0), &asked_through) {
-                let through = self.through_loops(arena, &scope, nikaia_std::index::or(claim, || 0), base, &mut *ask);
+                ::core::mem::drop(asked_through); let through = self.through_loops(arena, &scope, nikaia_std::index::or(claim, || 0), base, &mut *ask);
                 if through.is_some() {
                     scope.facts.push(nikaia_std::index::or(claim, || 0));
                     outcome.held = ClaimHeld::ProvedThrough(nikaia_std::index::or(through, || "".into()));

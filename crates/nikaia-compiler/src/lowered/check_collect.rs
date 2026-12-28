@@ -25,7 +25,7 @@ impl CheckState {
         check_reflected_field_kept(&mut *self, world, ty, span, false);
         let written = written_ty(world.here.words, world.here.aliases, ty);
         let refused = collect_keys_unordered(beside, &self.structs, &self.enums, &self.enum_payloads, &self.struct_parameters, world, &written, span);
-        for finding in refused.iter() { self.findings.push(finding.clone()); }
+        for finding in refused.iter() { self.findings.push(finding.clone()); } ::core::mem::drop(refused);
         written
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

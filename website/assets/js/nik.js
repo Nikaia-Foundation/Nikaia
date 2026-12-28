@@ -1,15 +1,20 @@
-// Nik's worlds: the evening by the fire on the home page and the mountains on
-// /nik/; `data-world` of the section says which. This small file is all that
-// loads with the page; the 3D part (assets/nik/) comes when the reader gets
-// near it. Until then, and wherever it cannot run, a still picture stands there.
+// Nik's worlds: the evening by the fire on the home page, a file of the compiler
+// on /nik/ and a sorting program on /nik/sort/; `data-world` of the section says
+// which. This small file is all that loads with the page; the 3D part
+// (assets/nik/) comes when the reader gets near it. Until then, and wherever it
+// cannot run, a still picture stands there.
 
+const LAND = {
+  file: "world/world",
+  parts: ["bridges", "check", "cranes", "evaluate", "film", "ground", "labels", "landmarks", "meadow", "monitor", "network", "parts", "plant", "play", "run", "shapes", "story", "stuff", "sunlight", "terrain", "trains", "trees", "ways", "weight", "world"].map((name) => `world/${name}`).concat("nik-parts"),
+  wait: "The mountains are growing",
+  name: "3D landscape",
+};
 const WORLDS = {
-  land: {
-    parts: ["land", "async", "bridges", "cast", "film", "grow", "guard", "journey", "landmarks", "meadow", "nik-parts", "route", "run", "signs", "sound", "stuff", "sunlight", "terrain", "trees", "weight"],
-    wait: "Raising the mountains",
-    name: "3D mountains",
-  },
+  compiler: LAND,
+  sort: LAND,
   evening: {
+    file: "evening",
     parts: ["evening", "acts", "cast", "figures", "light", "nik-parts", "noises", "plates", "shapes", "things"],
     wait: "Lighting the fire",
     name: "3D room",
@@ -19,7 +24,7 @@ const at = (path) => new URL(path, import.meta.url).href;
 
 const section = document.getElementById("nik");
 if (section) {
-  const world = section.dataset.world, { parts, wait, name: called } = WORLDS[world];
+  const { file: main, parts, wait, name: called } = WORLDS[section.dataset.world];
   const part = (name) => section.querySelector(`#nik-${name}`);
   const load = part("load"), message = part("message"), bar = part("bar"), ask = part("ask");
 
@@ -50,10 +55,10 @@ if (section) {
       document.head.append(link);
     }
     try {
-      const { open } = await import(at(`../nik/${world}.js`));
+      const { open } = await import(at(`../nik/${main}.js`));
       await open(section);
       load.hidden = true;
-      if (world === "land") for (const name of ["tools", "now"]) part(name).hidden = false;
+      for (const one of section.querySelectorAll(".nik-later")) one.hidden = false;
       section.classList.add("live");
     } catch (error) {
       console.error(error);

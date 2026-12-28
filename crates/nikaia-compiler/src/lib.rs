@@ -145,6 +145,7 @@
     clippy::result_large_err,
     clippy::no_effect,
     clippy::eq_op,
+    clippy::op_ref,
     clippy::collapsible_if,
     clippy::possible_missing_else,
     clippy::map_identity,

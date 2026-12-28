@@ -288,7 +288,7 @@ pub fn emit_contracts_package_graphs(units: &[ParsedView<'_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_contracts_pausing_reach(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], contracts: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
     let index = reach_pausing_index(contracts);
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    for unit in units.iter() { for (key, reached) in pausing_edges(unit.words, unit.aliases, unit.items, &index).into_iter() { graph.entry(String::from(key)).or_default().extend(reached); } }
+    for unit in units.iter() { for (key, reached) in pausing_edges(unit.words, unit.aliases, unit.items, &index).into_iter() { graph.entry(String::from(key)).or_default().extend(reached); } } ::core::mem::drop(index);
     pausing_reach(&graph, contracts)
 }
 

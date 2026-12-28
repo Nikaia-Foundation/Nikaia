@@ -274,10 +274,10 @@ impl WalkFiles {
         let mut out: Vec<u8> = vec![];
         check_bytes_head(&mut out, "NWLK", 1);
         check_bytes_text(&mut out, path);
-        out.extend(hash::sha256(source.as_bytes()));
+        out.extend_from_slice(&hash::sha256(source.as_bytes()));
         let named = self.functions.written(&mut self.texts);
         self.texts.written(&mut out);
-        out.extend(named);
+        out.extend_from_slice(&named);
         check_bytes_number(&mut out, self.places.len() as i64);
         let mut last_node: i64 = 0;
         let mut last_start: i64 = 0;
@@ -329,7 +329,7 @@ impl WalkFiles {
             last_start = start;
         } } } }
         self.facts.written(&mut out);
-        out.extend(places);
+        out.extend_from_slice(&places);
         check_bytes_number(&mut out, self.records.len() as i64);
         for record in self.records.iter() {
             check_bytes_number(&mut out, record.len() as i64);
@@ -416,7 +416,7 @@ pub(crate) fn check_walk_files_proofs(out: &mut Vec<u8>, pass: &CheckProving) {
         count = count.saturating_add(1);
     } } } }
     check_bytes_number(out, count);
-    out.extend(asked);
+    out.extend_from_slice(&asked);
 }
 
 pub(crate) fn check_walk_files_once(known: &mut collections::BTreeMap<Vec<u8>, i64>, list: &mut Vec<Vec<u8>>, bytes: Vec<u8>) -> i64 {

@@ -96,6 +96,9 @@ pub struct ProverWalk {
 	/// ADR-prover-found-facts-v1 D8): its relations to the parameters, by the
 	/// ledger's key; empty until a claim is left open without them.
 	pub related: collections::BTreeMap[String, Vec[PostClaim]],
+	/// **The parameters of each of `related` that another file of the package
+	/// holds** (#4985), by the ledger's names, without the receiver.
+	pub related_params: collections::BTreeMap[String, Vec[String]],
 }
 
 /// **A part of a value sink that reads a parameter** (ADR-raw-sinks-1 D7,
@@ -3041,10 +3044,10 @@ fn prover_let(
 					?? prover_method_callee(walk, receiver)
 				if callee != null {
 					let c = callee ?? ""
-					let target = prover_summed_function(program, words, c)
-					if target != null {
+					let whole = prover_method_whole(walk, c, program, words)
+					if whole != null {
 						let bound = words.resolve(names[0]).clone()
-						called_whole = target?.whole_result ?? false
+						called_whole = whole ?? false
 						called_facts = prover_related_of(
 							walk,
 							c,
@@ -3829,8 +3832,8 @@ fn prover_call_results(
 				return
 			}
 			let callee = prover_method_callee(walk, receiver) ?? return
-			let target = prover_summed_function(program, words, callee) ?? return
-			if !target.whole_result {
+			let whole = prover_method_whole(walk, callee, program, words) ?? return
+			if !whole {
 				return
 			}
 			let name = call_result_name(expr)
@@ -17338,11 +17341,14 @@ fn prover_postconditions_of(
 		out.extend(prover_related_of(walk, callee, args, config, bound, scope, program, words))
 		return out
 	}
-	if walk.related.contains_key(callee) {
-		return prover_related_of(walk, callee, args, config, bound, scope, program, words)
+	let mut out = prover_related_of(walk, callee, args, config, bound, scope, program, words)
+	// **What another file's function promises stands beside what is found of
+	// it** (#4985).
+	if walk.related.contains_key(callee) && !walk.related_params.contains_key(callee) {
+		return out
 	}
-	let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return []
-	return postconditions_for(
+	let foreign = prover_foreign_contract(walk, callee, own, condition) ?? return out
+	out.extend(postconditions_for(
 		walk.arena,
 		foreign.ensures,
 		foreign.params,
@@ -17351,13 +17357,29 @@ fn prover_postconditions_of(
 		scope,
 		words,
 		walk.state.pinned,
-	)
+	))
+	return out
+}
+
+/// **Whether the method `callee` hands back a whole number**: this file's
+/// own, or another file's of the package a relation was found of (#4985),
+/// which is one only of a whole number; `null` for any other method.
+fn prover_method_whole(
+	walk: ref ProverWalk,
+	callee: String,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> bool? {
+	if walk.related_params.contains_key(callee) {
+		return true
+	}
+	return prover_summed_function(program, words, callee)?.whole_result
 }
 
 /// **What the bounds walk found of a call's result** (#4841,
 /// ADR-prover-found-facts-v1 D8), of the name it is bound to: each relation of
-/// this file's function or method with the call's arguments in place of its
-/// parameters.
+/// the package's function or method with the call's arguments in place of its
+/// parameters, which are the ledger's for one in another file (#4985).
 fn prover_related_of(
 	mut walk: ProverWalk,
 	callee: String,
@@ -17369,6 +17391,19 @@ fn prover_related_of(
 	words: ref winnow_grammar::InternerContext,
 ) -> Vec[i64] {
 	let posts = walk.related.get(callee)?.clone() ?? return []
+	match walk.related_params.get(callee)?.clone() {
+		null => {},
+		params => return postconditions_for(
+			walk.arena,
+			posts,
+			params,
+			args,
+			bound,
+			scope,
+			words,
+			walk.state.pinned,
+		),
+	}
 	let function = prover_summed_function(program, words, callee) ?? return []
 	let all = arguments_in_order(function, args, config, words)
 	return postconditions_for(

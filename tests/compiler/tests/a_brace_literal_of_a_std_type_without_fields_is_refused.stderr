@@ -1,0 +1,17 @@
+error[NK1107]: `collections::HashSet` has no field called `capacity`.
+  --> tests/a_brace_literal_of_a_std_type_without_fields_is_refused.nika:6:2
+   |
+ 6 | 	let s = collections::HashSet { capacity: 8 }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `collections::HashSet` declares no field a program could name.
+   = help: Leave the field out.
+error[NK1107]: `fs::File` has no field called `path`.
+  --> tests/a_brace_literal_of_a_std_type_without_fields_is_refused.nika:7:2
+   |
+ 7 | 	let f = fs::File { path: "x" }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `fs::File` declares no field a program could name.
+   = help: Leave the field out.
+2 type errors

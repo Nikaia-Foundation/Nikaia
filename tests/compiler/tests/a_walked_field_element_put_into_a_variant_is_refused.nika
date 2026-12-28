@@ -1,0 +1,15 @@
+// An element a `for` over a field lends is a view; a variant that owns its
+// value refuses it, for a field of a local and of a call's result (#4325).
+struct Q { cl: Vec[Vec[u32]] }
+
+enum E { C(Vec[u32]) }
+
+fn q() -> Q { return Q { cl: [[1], [2]] } }
+
+fn main() throws {
+	let x = Q { cl: [[1], [2]] }
+	let mut es: Vec[E] = []
+	for c in x.cl { es.push(E::C(c)) }
+	for c in q().cl { es.push(E::C(c)) }
+	println(es.len())
+}

@@ -571,9 +571,16 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	}
 
 	// **The crates, and no Cargo** (ADR-393 D1): a Rust crate that depends
-	// on the library builds it.
+	// on the library builds it. The crates its `nikaia.lock` pins are the ones
+	// its tests are built with (`nikaia test` records them), so **`update`
+	// resolves those afresh** (ADR-021 §5, #4966): the workspace is written and
+	// Cargo asked below, and nothing is compiled. A library that pins none
+	// stays without.
 	if crate_build {
-		return (project_drive_rust_library(host, members, rust, subcommand == "check"), null)
+		let code = project_drive_rust_library(host, members, rust, subcommand == "check")
+		if code != 0 || !update || (host.lock_pins() ?? "").trim().is_empty() {
+			return (code, null)
+		}
 	}
 
 	// **One link for the whole program** (ADR-static-link-v1 D2): static
@@ -737,6 +744,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		linked,
 		stamps,
 		no_cache,
+		locked,
 		shared,
 		project_members_fetched_text(members),
 	)
@@ -782,7 +790,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// **A build that only writes its files compiles no program**
 	// ([`UNBUILT`]): the ledgers and `nikaia.lock` are written above, but for
 	// the crates Cargo resolves, which are recorded below as after a build.
-	let unbuilt = subcommand == "build" && !locked && env::var(UNBUILT) != null
+	// Nor does the `update` of a library, whose crates alone are asked for.
+	let unbuilt = subcommand == "build" && !locked && (env::var(UNBUILT) != null || crate_build)
 	// **A `run` shows the program's output and nothing of Cargo's.** Its
 	// progress lines ("Compiling", "Finished") are not about the program,
 	// and on a terminal they mix into what the program prints. `--quiet`
@@ -1046,7 +1055,7 @@ fn project_drive_test_keys[H: ProjectDriveHost](
 	let sources = host.std_sources()
 	let mut text = f"{choices}{host.rustc_version()}\n{host.target_triple()}\n"
 	for (name, value) in cargo.env {
-		if name != "NIKAIA_GEN_DIR" && name != "NIKAIA_TARGET_DIR" && name != "NIKAIA_PROGRAM_TAG" {
+		if name != "NIKAIA_GEN_DIR" && name != "NIKAIA_TARGET_DIR" && name != "NIKAIA_PROGRAM_TAG" && name != "NIKAIA_LOCKED" {
 			text.push_str(f"env {name}={value}\n")
 		}
 	}
@@ -1308,7 +1317,7 @@ pub fn project_drive_no_std_for(triple: String) -> String {
 /// the program's tag in the `shared` directory, the libraries' flags, how
 /// the program is `linked`, the `archives` in it and the `dynamic_flags` it is
 /// linked with where one of them needs more (ADR-static-link-v1 D2),
-/// the cache switch, the name a loose file is shown as and the allowlist.
+/// the cache switch, `--locked` (#5833), the name a loose file is shown as and the allowlist.
 fn project_drive_cargo_env[H: ProjectDriveHost](
 	host: ref H,
 	manifest: ref fs::Path,
@@ -1317,6 +1326,7 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 	linked: String,
 	archives: String,
 	no_cache: bool,
+	locked: bool,
 	shared: bool,
 	fetched: String,
 ) -> Vec[(String, String)] sync throws {
@@ -1347,6 +1357,10 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 	}
 	if no_cache {
 		env.push(("NIKAIA_NO_CACHE", "1"))
+	}
+	// The wrapper lowers the program again and must not write the lock either.
+	if locked {
+		env.push(("NIKAIA_LOCKED", "1"))
 	}
 	// The entry it names and the name, `\u{1f}` between: only that file is
 	// said under another name, not a package the program depends on. **The
@@ -2632,7 +2646,7 @@ pub fn project_drive_ran_write(
 /// is neither here nor in the second list of
 /// `tests/compiler/tests/ran_vars_hold_every_read.nika`, each with its reason,
 /// fails that test (#5454).
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 70] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 71] = [
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BOUNDS_COUNT",
 	"NIKAIA_BUILD_ARTIFACT",
@@ -2662,6 +2676,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 70] = [
 	"NIKAIA_LINK_ARCHIVES",
 	"NIKAIA_LINK_FLAGS",
 	"NIKAIA_LINK_FLAGS_DYNAMIC",
+	"NIKAIA_LOCKED",
 	"NIKAIA_LOWER_CACHE_SALT",
 	"NIKAIA_LOWER_THREADS",
 	"NIKAIA_LOWER_TIMES",
@@ -2976,8 +2991,15 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 			host.push_arg(arg)
 		}
 	}
+	// **And its relative relocations packed** (`-z pack-relative-relocs`,
+	// RELR): a static position-independent program relocates itself at its
+	// start, one table entry a pointer (2,431 in a json program, about
+	// 33,000 instructions); packed into bitmaps the loop takes about 7,000
+	// fewer. A static program carries its own loader, so no glibc of the
+	// machine it runs on has to know the format (ADR-static-link-v1 D1).
 	if static_libc {
 		host.push_arg("-Ctarget-feature=+crt-static")
+		host.push_arg("-Clink-arg=-Wl,-z,pack-relative-relocs")
 	}
 	// **`rustc` runs only on Rust it has not compiled before** (ADR-021
 	// D14): a compiler commit that left this crate's Rust as it was finds

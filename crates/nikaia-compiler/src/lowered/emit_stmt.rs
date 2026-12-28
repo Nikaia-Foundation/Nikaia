@@ -732,6 +732,23 @@ impl EmitState {
             _ => { for end in emit_seeds_ends(value) { self.emit_stmt_open_calls(world, end, out); } },
         }
     }
+    pub(crate) fn emit_stmt_chosen(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol]) -> i64 {
+        let name = match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+        nikaia_std::index::or(choice_arms_of(&emit_text(world, name)), || -1)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_stmt_chosen_let<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, names: &[winnow_grammar::Symbol], value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let name = match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        out.push(&format!("let {}: &'static i64 = match ", emit_text(world, name)));
+        self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        out.push(" { ");
+        let last = self.emit_stmt_chosen(world, names).saturating_sub(1);
+        for at in 0..last { out.push(&format!("{} => &{}, ", at, at)); }
+        out.push(&format!("_ => &{} }};", last));
+        Ok(())
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -755,6 +772,7 @@ impl EmitState {
             _ => String::from(""),
         };
         match node {
+            Stmt::Let { names, value, .. } if self.emit_stmt_chosen(world, names) >= 0 => { self.emit_stmt_chosen_let(world, walk, out, host, names, value, depth, here, scope)?; },
             Stmt::Let { names, shape, mutable, mut_names, ty, value, .. } => {
                 let mutable = *mutable;
                 if self.facts.walked_stream_lets.contains(&(span.start as i64)) { walk.deferred_streams.insert(span.start as i64, value.clone()); } else if !self.facts.unbuilt_lets.contains_key(&(span.start as i64)) { self.emit_stmt_let(world, walk, out, host, names, shape, mutable, mut_names, (ty).as_ref(), value, span, depth, here, scope)?; }
@@ -1761,7 +1779,7 @@ impl EmitState {
             }
         }
         let name = nikaia_std::block::Text::from(emit_text(world, field).to_string());
-        let ats = match self.emit_held_field_at(world, &named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let ats = match self.emit_held_field_at(world, named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let handle = emit_keep_handle(&plan.count);
         let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         keeps.reserve_in(buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in buffers.iter() {
@@ -1770,7 +1788,7 @@ impl EmitState {
         }
         if keeps.is_empty() { keeps.push_in(format!("{}::new(nikaia_std::tether::Keep::new())", handle), nikaia_std::block::place::Block); }
         let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&root)), || 1);
-        if self.emit_held_view_fields(world, &named) <= 1 {
+        if self.emit_held_view_fields(world, named) <= 1 {
             while (keeps.len() as i64) < width {
                 let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keeps, (nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1)) as usize) }).to_string());
                 keeps.push_in(last, nikaia_std::block::place::Block);
@@ -1793,7 +1811,7 @@ impl EmitState {
             self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
             out.push(")]");
         }
-        if self.emit_held_view_fields(world, &named) <= 1 {
+        if self.emit_held_view_fields(world, named) <= 1 {
             out.push(&format!("; let mut __nikaia_value = __nikaia_slot.get().clone(); __nikaia_value.{} = __nikaia_stored; *__nikaia_slot = __nikaia_value.__hold_at([{}], {}); }}", escaped_name(&name), given, ats));
             return Ok(true);
         }
@@ -2072,7 +2090,7 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, body });
-        }
+        } ::core::mem::drop(arms);
         if !changed { return block.clone(); }
         Block { stmts: vec![Spanned::new(Stmt::Expr(Expr::Match { value: nikaia_std::block::Boxed::new(value), arms: out, id }), at)] }
     }

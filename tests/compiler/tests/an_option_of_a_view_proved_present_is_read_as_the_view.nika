@@ -1,0 +1,92 @@
+// **A null test proves an option of a view as it proves one of a value**
+// (ADR-382 D1, #5256): what a `get` hands back, a `ref T?` field, item, result
+// or `let` is read after the test as the `ref T` it holds.
+use std::collections
+
+struct S { t: Vec[i64] }
+
+struct H { o: ref S? }
+
+fn s(n: i64) -> S {
+	return S { t: [n] }
+}
+
+fn size(s: ref S) -> i64 {
+	return s.t.len()
+}
+
+fn a_get(all: ref Vec[S], m: ref collections::HashMap[i64, S]) -> bool {
+	let x = all.get(0)
+	let y = m.get(1)
+	if x == null || y == null {
+		return false
+	}
+	return x.t.len() == 1 && size(y) == 1 && x == s(1) && x == y && [x] == [s(1)]
+}
+
+fn handed_on(all: ref Vec[S]) -> ref S? {
+	let x = all.get(0)
+	let mut out: Vec[ref S] = []
+	if x != null {
+		out.push(x)
+		let y = x
+		return if size(y) == out.len() { y } else { null }
+	}
+	return null
+}
+
+fn a_result(all: ref Vec[S]) -> bool {
+	let x = handed_on(all)
+	return x != null && x.t.len() == 1
+}
+
+fn a_field(all: ref Vec[S]) -> bool {
+	let v = all.get(0) ?? return false
+	let h = H { o: v }
+	return h.o != null && h.o.t.len() == 1 && size(h.o) == 1
+}
+
+fn items(all: ref Vec[ref S?]) -> i64 {
+	let mut c = 0
+	for x in all {
+		if x != null {
+			c += x.t.len()
+		}
+	}
+	return c
+}
+
+fn a_loop(all: ref Vec[S]) -> i64 {
+	let mut i = 0
+	let mut c = 0
+	let mut x = all.get(i)
+	while x != null {
+		c += x.t.len()
+		i += 1
+		x = all.get(i)
+	}
+	return c
+}
+
+fn a_list(rows: ref Vec[Vec[i64]]) -> i64 {
+	let row = rows.get(0)
+	let mut c = 0
+	if row != null {
+		for n in row {
+			c += n
+		}
+	}
+	return c
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[i64, S] = collections::HashMap()
+	m.insert(1, s(1))
+	let all = [s(1), s(2)]
+	println(a_get(all, m))
+	println(a_result(all))
+	println(a_field(all))
+	println(items([all.get(0), null, all.get(1)]))
+	println(a_loop(all))
+	println(a_list([[1, 2]]))
+}

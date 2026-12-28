@@ -278,12 +278,12 @@ pub(crate) fn accounted_reduced(binds: Option<String>, mentions: collections::BT
 pub(crate) fn a_call_reaches(call: &OneCall, caught: bool, walking: &Walking<'_, '_>, reaches: &mut Vec<Reached>, named_by: &mut Vec<String>) -> Option<Accounted> {
     let key = nikaia_std::block::Text::from(call.key.to_string());
     let contract = match touches_described(&key, walking) { Some(__nikaia_value) => __nikaia_value, None => return Some(Accounted::NoTouches(key)) };
-    if !caught && !contract.fails_with.is_empty() { return Some(Accounted::UncaughtFailure(key)); }
+    if !caught && !contract.fails_with.is_empty() { ::core::mem::drop(contract); return Some(Accounted::UncaughtFailure(key)); }
     for touch in contract.touches.iter() { if !known_kind(&touch.kind) { return Some(Accounted::UnknownResource { callee: nikaia_std::block::Text::from(key.to_string()), kind: nikaia_std::block::Text::from(touch.kind.to_string()) }); } }
     let signature = match match contract.signature.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return Some(Accounted::NoTouches(key)) };
+    } { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(contract); return Some(Accounted::NoTouches(key)) } };
     let crossed = crossing(&signature.result_or_unit(), walking);
     if !crossed.may() { return Some(Accounted::MayNotCross { callee: nikaia_std::block::Text::from(key.to_string()), crossing: crossed }); }
     let parameters = call_parameters(&signature);
@@ -294,7 +294,7 @@ pub(crate) fn a_call_reaches(call: &OneCall, caught: bool, walking: &Walking<'_,
             None => None,
         }, || argument_named((touch.parameter).as_deref(), &parameters, if lock { &call.bindings } else { &call.literals }));
         reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), unknown: !lock && touch.parameter.is_some() && named.is_none(), named, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) });
-    }
+    } ::core::mem::drop(contract); ::core::mem::drop(signature); ::core::mem::drop(parameters);
     named_by.push(key);
     None
 }

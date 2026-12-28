@@ -1,0 +1,132 @@
+// #5881: `tools/registry -- search WORD --list FILE` searches the list `pages`
+// writes, without a checkout: the same lines and the same exit status as
+// `search WORD --index CHECKOUT` gives. A file that is no such list is refused
+// with its path, and so is a name or a version that is none, which would reach
+// the terminal as it stands.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch checkout, with the website's stylesheet beside it.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tools/registry/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write(
+		"tools/registry/nikaia.toml",
+		tmp,
+		manifest.replace("\"../../packages/", f"\"{repo}/packages/"),
+	)
+	for name in [
+		"src/main.nika",
+		"src/index.nika",
+		"src/publish.nika",
+		"src/check.nika",
+		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
+	] {
+		fs::write(f"tools/registry/{name}", tmp, fs::read_to_string(name, tool))
+	}
+	let css = "website/assets/css/nikaia.css"
+	fs::create_dir("website/assets/css", tmp; recursive: true)
+	fs::copy_between(css, fs::Root::Dir(repo.clone()), css, tmp)
+}
+
+/// A package's index file; `yanked` is a version above its newest offered one.
+fn package(name: String, description: String, yanked: bool) -> String {
+	let fields = f"repository = \"https://github.com/ada/{name}\"\ncommit = \"3f0c\"\nhash = \"sha256:nkpkg1:9f86\"\nnikaia = \"0.0.1800\"\nlicence = \"MIT\"\ndescription = \"{description}\"\ndependencies = []\nkey = \"SHA256:uNiV\"\n"
+	let more = if yanked {
+		f"\n[[version]]\nversion = \"1.1.0\"\n{fields}state = {{ yanked = \"broken\" }}\n"
+	} else {
+		""
+	}
+	return f"[package]\nname = \"{name}\"\nowners = [\"ada\"]\n\n[[version]]\nversion = \"1.0.0\"\n{fields}{more}"
+}
+
+/// What the tool says on standard error, without the compiler's own notes on
+/// the build and the scratch directory's path.
+fn said(stderr: String, dir: String) throws {
+	for line in stderr.lines() {
+		if !line.starts_with("note: ") {
+			println(line.replace(f"{dir}/", ""))
+		}
+	}
+}
+
+/// The tool run with the arguments.
+fn tool(nikaia: String, dir: String, words: ref Vec[String]) -> process::Output throws {
+	let mut args: Vec[String] = ["run", "--"]
+	for word in words {
+		args.push(word.clone())
+	}
+	return process::command(nikaia, args).dir(f"{dir}/tools/registry").run()
+}
+
+/// The word searched in the list, and whether the checkout gives the same.
+fn show(nikaia: String, dir: String, word: String) throws {
+	println(f"search {word}:")
+	let list = tool(
+		nikaia,
+		dir,
+		["search", word.clone(), "--list", f"{dir}/out/index/packages.toml"],
+	)
+	let index = tool(nikaia, dir, ["search", word.clone(), "--index", f"{dir}/ix"])
+	print(list.stdout)
+	said(list.stderr, dir)
+	println(f"exit {list.code}")
+	println(f"as in the checkout: {list.stdout == index.stdout && list.code == index.code}")
+}
+
+/// A file that is no list.
+fn refused(nikaia: String, tmp: ref fs::Root, name: String, text: String) throws {
+	let dir = tmp.path().display()
+	fs::write(name, tmp, text)
+	let out = tool(nikaia, dir, ["search", "text", "--list", f"{dir}/{name}"])
+	print(out.stdout)
+	said(out.stderr, dir)
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let dir = tmp.path().display()
+	copy_tool(repo, tmp)
+	fs::create_dir("ix/te", tmp; recursive: true)
+	fs::create_dir("ix/ba", tmp)
+	fs::create_dir("ix/go", tmp)
+	fs::write("ix/te/tempo.toml", tmp, package("tempo", "Durations as TEXT", false))
+	fs::write("ix/te/textwrap.toml", tmp, package("textwrap", "Lines of a width", false))
+	fs::write("ix/ba/base85n.toml", tmp, package("base85n", "Text for bytes", true))
+	fs::write("ix/ba/bars.toml", tmp, package("bars", "A \\u001b[31mred\\u001b[0m bar", false))
+	let gone = package("gone", "No version is left", false)
+	fs::write("ix/go/gone.toml", tmp, f"{gone}state = {{ removed = \"malicious\" }}\n")
+	let pages = tool(nikaia, dir, ["pages", "--index", f"{dir}/ix", "--out", f"{dir}/out"])
+	said(pages.stderr, dir)
+	println(f"pages: exit {pages.code}")
+	for word in ["text", "BASE85", "red", "gone", "nowhere"] {
+		show(nikaia, dir, word)
+	}
+	refused(nikaia, tmp, "package.toml", package("tempo", "Durations as text", false))
+	let name = "[[package]]\nname = \"\\u001b[2Jtext\"\ndescription = \"\"\n"
+	refused(nikaia, tmp, "name.toml", name)
+	let version = "[[package]]\nname = \"text\"\nversion = \"1\\u001b[2J\"\ndescription = \"\"\n"
+	refused(nikaia, tmp, "version.toml", version)
+	let missing = tool(nikaia, dir, ["search", "text", "--list", f"{dir}/missing.toml"])
+	said(missing.stderr, dir)
+	println(f"exit {missing.code}")
+}

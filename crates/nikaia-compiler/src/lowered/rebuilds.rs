@@ -29,7 +29,7 @@ pub(crate) fn rebuilds_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
                 if view.text(a.name) == parameter && !a.mutable {
                     let mut read = contract.clone();
                     read.rebuilds = vec![nikaia_std::block::Text::from(parameter.to_string())];
-                    if rebuilds_types_fit(&read, &parameter) && rebuilds_a_tree(&read) == (tree.is_some()) { found.insert(key, parameter); }
+                    if rebuilds_types_fit(&read, &parameter) && rebuilds_a_tree(&read) == (tree.is_some()) { ::core::mem::drop(read); found.insert(key, parameter); }
                     return;
                 }
             }
@@ -413,7 +413,7 @@ impl CheckState {
                 Some(result) => result == taken,
             },
         };
-        self.facts.reuse_notes.insert(node, CheckReuseNote { at: span.start as i64, key: nikaia_std::block::Text::from(key.to_string()), whose, why, read: -1, larger: old > 0 && made > old, r#unsized: !rebuilds_a_tree(contract) && !alike && (old == 0 || made == 0) });
+        self.facts.reuse_notes.insert(node, CheckReuseNote { at: span.start as i64, key: nikaia_std::block::Text::from(key.to_string()), whose, why, read: -1, taken: false, larger: old > 0 && made > old, r#unsized: !rebuilds_a_tree(contract) && !alike && (old == 0 || made == 0) });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

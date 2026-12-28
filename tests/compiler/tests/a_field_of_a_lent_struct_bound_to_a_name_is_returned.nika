@@ -1,0 +1,17 @@
+// A text field of a lent struct is returned through a name as it is where
+// `return` reads it (#4518).
+struct Holder { name: String }
+
+fn through_a_name(h: ref Holder) -> String {
+	let n = h.name
+	return n
+}
+
+fn at_once(h: ref Holder) -> String { return h.name }
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("x")
+	let c = Holder { name: s }
+	println(f"{through_a_name(c)} {at_once(c)}")
+}

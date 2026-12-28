@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "99.0";
+pub const WALK_VERSION: &str = "100.0";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -473,7 +473,7 @@ pub fn bounds_found(program: &Program, words: &winnow_grammar::InternerContext, 
         context.around.rule_seeds = bp_seeds_with(seeds, &seen);
         bp_pre_walks(&mut context, program, words, &mut *ask_in, &mut *keep, &mut *passes);
         seen = rules_seen_parts(&context);
-    }
+    } else { ::core::mem::drop(held); }
     if !seen.is_empty() { keep("", 0, &seen, BP_RULES_KEEP); }
     let mut returning: collections::BTreeSet<String> = collections::BTreeSet::new();
     for name in context.around.returning.iter() { if !returned.contains_key(nikaia_std::index::as_text(&name)) { returning.insert(nikaia_std::block::Text::from(name.to_string())); } }
@@ -545,28 +545,28 @@ impl nikaia_std::block::DeepSize for BpFacts {
 }
 
 pub(crate) fn bp_facts(facts: &CheckFacts, alike: bool) -> BpFacts {
-    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple42660| {
-        let (at, ty) = __nikaia_tuple42660; let at = nikaia_std::num::value(at);
+    BpFacts { std_lengths: facts.std_lengths.copy_owned(), sized_lengths: facts.sized_lengths.copy_owned(), char_codes: facts.char_codes.copy_owned(), std_receivers: facts.std_receivers.iter().map(move |__nikaia_tuple42661| {
+        let (at, ty) = __nikaia_tuple42661; let at = nikaia_std::num::value(at);
         (at, if alike && ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) { String::from("str") } else { nikaia_std::block::Text::from(ty.to_string()) })
-    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple43112| {
-        let (_, kind) = __nikaia_tuple43112;
+    }).collect(), wide_calls: facts.wide_calls.copy_owned(), simd_loads: facts.simd_loads.copy_owned(), simd_lanes: facts.simd_lanes.copy_owned(), shifts: facts.shifts.copy_owned(), divisions: facts.divisions.copy_owned(), arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), handed: handed_mut(facts), conversions: facts.narrowing_casts.iter().filter(|&__nikaia_tuple43113| {
+        let (_, kind) = __nikaia_tuple43113;
         match kind {
             FactNarrowing::Integer => true,
             FactNarrowing::FromFloat => false,
             FactNarrowing::IntoLanes(_) => true,
         }
-    }).map(|__nikaia_tuple43280| {
-        let (at, kind) = __nikaia_tuple43280; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple43281| {
+        let (at, kind) = __nikaia_tuple43281; let at = nikaia_std::num::value(at);
         let lanes = match kind {
             FactNarrowing::IntoLanes(lane) => nikaia_std::block::Text::from(lane.to_string()),
             _ => String::from(""),
         };
         (at, lanes)
-    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple43836| {
-        let (_, fails) = __nikaia_tuple43836; let fails = nikaia_std::num::value(fails);
+    }).collect(), whole_fields: facts.whole_fields.copy_owned(), whole_types: facts.whole_types.copy_owned(), whole_loops: facts.whole_loops.copy_owned(), whole_parts: facts.whole_parts.copy_owned(), whole_arms: facts.whole_arms.copy_owned(), null_calls: facts.null_calls.copy_owned(), failure_leaves: facts.failure_leaves.copy_owned(), failing_loops: facts.fallible_loops.copy_owned(), failing_lets: facts.settle_lets.iter().filter(|&__nikaia_tuple43837| {
+        let (_, fails) = __nikaia_tuple43837; let fails = nikaia_std::num::value(fails);
         fails
-    }).map(|__nikaia_tuple43870| {
-        let (at, _) = __nikaia_tuple43870; let at = nikaia_std::num::value(at);
+    }).map(|__nikaia_tuple43871| {
+        let (at, _) = __nikaia_tuple43871; let at = nikaia_std::num::value(at);
         at
     }).collect(), array_lengths: facts.array_lengths.copy_owned(), comptimes: bp_comptimes_read(&facts.comptime_values), list_indices: facts.list_indices.copy_owned(), text_bytes: facts.text_bytes.copy_owned(), text_scalars: facts.text_scalars.copy_owned(), summaries: facts.summaries.copy_owned() }
 }
@@ -758,11 +758,11 @@ pub(crate) fn bp_pre_walks(context: &mut BoundsContext, program: &Program, words
             passes(pass);
         });
         if keep(&whole, 0, &context.questions, BP_TRACE_ADOPT) {
-            context.questions = vec![];
+            ::core::mem::drop(around); ::core::mem::drop(returns); context.questions = vec![];
             return;
         }
         if !bounding_is_proved(&ask_in(&whole, 0, BP_SEARCH_LEFT, &logic::TermArena::empty(), &vec![], 0)) {
-            keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
+            ::core::mem::drop(around); ::core::mem::drop(returns); keep(&whole, 0, &context.questions, BP_TRACE_WRITE);
             context.questions = vec![];
             return;
         }

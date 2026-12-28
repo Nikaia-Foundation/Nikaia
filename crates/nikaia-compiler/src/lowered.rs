@@ -3215,6 +3215,17 @@ mod recursion_parts_lowered {
 pub use recursion_parts_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_seen_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_seen.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_seen_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_stack_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3676,6 +3687,17 @@ mod written_lowered {
 #[allow(unused_imports)]
 pub use written_lowered::*;
 
+#[allow(unsafe_code)]
+mod written_choice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/written_choice.rs");
+}
+#[allow(unused_imports)]
+pub use written_choice_lowered::*;
+
 pub mod assets {
     #[allow(unused_imports)]
     pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries, assets_read_in};
@@ -3811,7 +3833,7 @@ pub mod check_binds {
 pub mod check_boundary {}
 pub mod check_boxes {
     #[allow(unused_imports)]
-    pub use super::{CheckDepth};
+    pub use super::{CheckDepth, CheckBoxMoves};
 }
 pub mod check_buildtime {}
 pub mod check_buildtime2 {}
@@ -3986,7 +4008,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4386,7 +4408,7 @@ pub mod package_graph {
 }
 pub mod package_plan {
     #[allow(unused_imports)]
-    pub use super::{BoundsPlan, BoundsOffers, BoundsSaid, bounds_free_functions, bounds_publishes_height, bounds_package_heights, bounds_package_weight, bounds_package_plan, bounds_package_offers, bounds_package_foreign, bounds_package_said_once, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
+    pub use super::{BoundsPlan, BoundsOffers, BoundsSaid, bounds_free_functions, bounds_methods, bounds_publishes_height, bounds_package_heights, bounds_package_weight, bounds_package_plan, bounds_package_offers, bounds_package_foreign, bounds_package_said_once, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4475,7 +4497,7 @@ pub mod project_tests {
 }
 pub mod project_write {
     #[allow(unused_imports)]
-    pub use super::{ProjectWriteRefusal, project_write_ledger, project_write_settled, project_write_proofs, project_write_locked_missing};
+    pub use super::{ProjectWriteRefusal, project_write_ledger, project_write_locked_unit, project_write_settled, project_write_proofs, project_write_locked_missing};
 }
 pub mod proofs_answers {
     #[allow(unused_imports)]
@@ -4491,7 +4513,7 @@ pub mod prove_kept {
 }
 pub mod prove_run {
     #[allow(unused_imports)]
-    pub use super::{PROVE_RUN_ROUNDS, ProveClaimRun, ProveComptimes, ProveFailures, prove_failures, ProveWalked, prove_comptimes_of, prove_rounds, prove_answer, prove_model, prove_implies, prove_with_published, published_only, prove_outside};
+    pub use super::{PROVE_RUN_ROUNDS, ProveClaimRun, ProveComptimes, ProveFailures, prove_failures, ProveWalked, prove_comptimes_of, prove_rounds, prove_left_open, ProveRelated, prove_answer, prove_model, prove_implies, prove_with_published, published_only, prove_outside};
 }
 pub mod prove_terms {
     #[allow(unused_imports)]
@@ -4556,6 +4578,10 @@ pub mod recursion_depth {
 pub mod recursion_parts {
     #[allow(unused_imports)]
     pub use super::{RecPart, RecHanded, PART_NONE, PART_KEPT, PART_SMALLER, recursion_parts};
+}
+pub mod recursion_seen {
+    #[allow(unused_imports)]
+    pub use super::{RecKeys};
 }
 pub mod recursion_stack {
     #[allow(unused_imports)]
@@ -4716,6 +4742,10 @@ pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
 }
+pub mod written_choice {
+    #[allow(unused_imports)]
+    pub use super::{ChoiceNames, choice_names, choice_arms_of, choice_noted, choice_left, choice_written_inside, choice_before, choice_written_before};
+}
 pub mod json {
     #[allow(unused_imports)]
     use super::{scalar, IntoEither, IntoEitherMaybe, TextQuoted};
@@ -4806,4 +4836,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7cf88a1a83ac09ecb07a40321c07ee70e0e1ecca2cd40ba01c8e484ecdc4c505";
+pub const LOWERED_DIGEST: &str = "6bf305c904e851dd8716ea7b94b00b1ad59397a4c097871a3d4b6148fdd9dea3";
