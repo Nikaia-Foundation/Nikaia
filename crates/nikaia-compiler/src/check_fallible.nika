@@ -479,7 +479,7 @@ impl CheckState {
 		return CheckCleanup { owner: owner, fails: fails, pauses: pauses }
 	}
 
-	/// **Whether a value of the type has something to end** (ADR-291 D7, D26):
+	/// **Whether a value of the type has something to end** (ADR-patterns-v1 D7, D26):
 	/// a `Drop` or a `Cleanup`, its own or one it holds in a field, an element,
 	/// a part or a nullable. A view is not the value, and a type not known has
 	/// none that could be said.

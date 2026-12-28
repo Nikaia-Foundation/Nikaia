@@ -1,0 +1,260 @@
+// `check --stack` of a recursion through a helper that takes code (#5919): what
+// a lambda calls, the function that wrote it calls, with the parts it hands
+// on, where the helper only calls it, as a method and as a free function. A
+// helper stands on the stack as often as the recursion it runs, so it has its
+// class. A lambda that hands on the whole value, a helper that keeps the code,
+// hands it to itself or calls the recursion itself, code from a name, and a
+// lambda that goes on with what the helper gives it stay E.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "enum Expr { Leaf(i64), Neg(Expr), Pair(Expr, Expr) }
+
+struct Walk { on: bool, seen: i64 }
+
+struct Kept { run: fn(i64) -> i64 sync }
+
+struct Picked { run: fn(i64) -> i64 sync }
+
+impl Walk {
+	fn within[T](mut self, on: bool, f: fn(mut Walk) -> T sync) -> T {
+		let was = self.on
+		self.on = on
+		let out = f(self)
+		self.on = was
+		return out
+	}
+
+	fn sum(mut self, e: ref Expr) -> i64 {
+		self.seen += 1
+		return match e {
+			Expr::Leaf(n) => if self.on { n } else { 0 },
+			Expr::Neg(x) => self.within(true, fn(mut w) { w.sum(x) }),
+			Expr::Pair(a, b) => self.sum(a) + self.sum(b),
+		}
+	}
+
+	// Handed on to a helper that only calls it.
+	fn outer(mut self, f: fn(mut Walk) -> i64 sync) -> i64 {
+		return self.inner(f)
+	}
+
+	fn inner(mut self, f: fn(mut Walk) -> i64 sync) -> i64 {
+		return f(self)
+	}
+
+	fn through_two(mut self, e: ref Expr) -> i64 {
+		return match e {
+			Expr::Leaf(n) => n,
+			Expr::Neg(x) => self.outer(fn(mut w) { w.through_two(x) }),
+			Expr::Pair(a, _) => self.through_two(a),
+		}
+	}
+
+	// The lambda hands on the whole value.
+	fn beside(mut self, f: fn(mut Walk) -> i64 sync) -> i64 {
+		return f(self)
+	}
+
+	fn whole(mut self, e: ref Expr) -> i64 {
+		return match e {
+			Expr::Leaf(n) => n,
+			Expr::Neg(_) => self.beside(fn(mut w) { w.whole(e) }),
+			Expr::Pair(a, _) => self.whole(a),
+		}
+	}
+
+	// The helper keeps the code.
+	fn keeps(mut self, f: fn(i64) -> i64 sync) -> i64 {
+		let kept = Kept { run: f }
+		return kept.run(self.seen)
+	}
+
+	fn kept(mut self, e: ref Expr) -> i64 {
+		return match e {
+			Expr::Leaf(n) => n,
+			Expr::Neg(x) => self.keeps(fn(n) { n + Walk { on: false, seen: n }.kept(x) }),
+			Expr::Pair(a, _) => self.kept(a),
+		}
+	}
+
+	// The helper calls the recursion with the whole value.
+	fn calls_back(mut self, e: ref Expr, f: fn(mut Walk) -> i64 sync) -> i64 {
+		return f(self) + self.called_back(e)
+	}
+
+	fn called_back(mut self, e: ref Expr) -> i64 {
+		return match e {
+			Expr::Leaf(n) => n,
+			Expr::Neg(x) => self.calls_back(e, fn(mut w) { w.called_back(x) }),
+			Expr::Pair(a, _) => self.called_back(a),
+		}
+	}
+
+	// The code comes from a name.
+	fn runs(mut self, f: fn(i64) -> i64 sync) -> i64 {
+		return f(self.seen)
+	}
+
+	fn named(mut self, e: ref Expr, picked: ref Picked) -> i64 {
+		let run = picked.run
+		return match e {
+			Expr::Leaf(n) => n,
+			Expr::Neg(_) => self.runs(run),
+			Expr::Pair(a, _) => self.named(a, picked),
+		}
+	}
+}
+
+fn within(mut n: i64, f: fn(mut i64) -> i64 sync) -> i64 {
+	n += 1
+	return f(n)
+}
+
+fn sum(e: ref Expr, mut n: i64) -> i64 {
+	return match e {
+		Expr::Leaf(v) => v,
+		Expr::Neg(x) => within(n, fn(mut m) { sum(x, m) }),
+		Expr::Pair(a, b) => sum(a, n) + sum(b, n),
+	}
+}
+
+fn beside(n: i64, f: fn(i64) -> i64 sync) -> i64 {
+	return f(n + 1)
+}
+
+fn whole(e: ref Expr, n: i64) -> i64 {
+	return match e {
+		Expr::Leaf(v) => v,
+		Expr::Neg(_) => beside(n, fn(m) { whole(e, m) }),
+		Expr::Pair(a, _) => whole(a, n),
+	}
+}
+
+// The helper hands the code to itself: as deep as `n` for each way round.
+fn again(n: i64, f: fn(i64) -> i64 sync) -> i64 {
+	if n <= 0 { return f(n) }
+	return again(n - 1, f)
+}
+
+fn many(e: ref Expr, n: i64) -> i64 {
+	return match e {
+		Expr::Leaf(v) => v,
+		Expr::Neg(x) => again(n, fn(m) { many(x, m) }),
+		Expr::Pair(a, _) => many(a, n),
+	}
+}
+
+// The code of a lambda the helper makes runs later.
+fn later(n: i64, f: fn(i64) -> i64 sync) -> i64 {
+	let own = Kept { run: fn(m) { f(m) } }
+	return own.run(n)
+}
+
+fn lasting(e: ref Expr, n: i64) -> i64 {
+	return match e {
+		Expr::Leaf(v) => v,
+		Expr::Neg(x) => later(n, fn(m) { lasting(x, m) }),
+		Expr::Pair(a, _) => lasting(a, n),
+	}
+}
+
+// A function by its name: nothing says what it is handed on of.
+fn one(e: ref Expr, f: fn(ref Expr) -> i64 sync) -> i64 {
+	return f(e)
+}
+
+fn by_name(e: ref Expr) -> i64 {
+	return match e {
+		Expr::Leaf(v) => v,
+		Expr::Neg(x) => one(x, by_name),
+		Expr::Pair(a, _) => by_name(a),
+	}
+}
+
+// Each helper of a cycle of two runs the code of the other.
+fn first(e: ref Expr, n: i64) -> i64 {
+	return match e {
+		Expr::Leaf(v) => v,
+		Expr::Neg(x) => run_first(n, fn(m) { second(x, m) }),
+		Expr::Pair(a, _) => first(a, n),
+	}
+}
+
+fn second(e: ref Expr, n: i64) -> i64 {
+	return match e {
+		Expr::Leaf(v) => v,
+		Expr::Neg(x) => run_second(n, fn(m) { first(x, m) }),
+		Expr::Pair(a, _) => second(a, n),
+	}
+}
+
+fn run_first(n: i64, f: fn(i64) -> i64 sync) -> i64 {
+	return f(n)
+}
+
+fn run_second(n: i64, f: fn(i64) -> i64 sync) -> i64 {
+	return f(n)
+}
+
+// It runs code, but none that comes back to who hands it.
+fn flat(e: ref Expr, n: i64) -> i64 {
+	return match e {
+		Expr::Leaf(v) => run_flat(n, fn(m) { v + m }),
+		Expr::Neg(x) => flat(x, n),
+		Expr::Pair(a, b) => flat(a, n) + flat(b, n),
+	}
+}
+
+fn run_flat(n: i64, f: fn(i64) -> i64 sync) -> i64 {
+	return f(n)
+}
+
+fn gives(e: ref Expr, f: fn(ref Expr) -> i64 sync) -> i64 {
+	return f(e)
+}
+
+fn given(e: ref Expr) -> i64 {
+	return match e {
+		Expr::Leaf(n) => n,
+		Expr::Neg(a) => gives(a, fn(x) { given(x) }),
+		Expr::Pair(_, _) => gives(e, fn(x) { given(x) }),
+	}
+}
+
+fn main() throws {
+	let mut w = Walk { on: false, seen: 0 }
+	let e = Expr::Pair(Expr::Leaf(1), Expr::Neg(Expr::Leaf(2)))
+	println(w.sum(e) + w.through_two(e) + w.whole(e) + w.kept(e) + w.called_back(e))
+	let picked = Picked { run: fn(n) {
+		let mut other = Walk { on: false, seen: n }
+		other.named(Expr::Neg(Expr::Leaf(n)), Picked { run: fn(m) { m } })
+	} }
+	println(w.named(e, picked))
+	let mut n = 0
+	println(sum(e, n) + whole(e, 0) + many(e, 0) + lasting(e, 0))
+	println(given(Expr::Leaf(1)) + by_name(e) + first(e, 0) + flat(e, 0))
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}

@@ -199,7 +199,7 @@ pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
     }, || "".into());
     for item in view.items.iter() {
         let named: String = match &item.node {
-            Item::Grammar(def) => if from == here { view.text(def.name) } else { format!("{}::{}", from, view.text(def.name)) },
+            Item::Grammar(def) => if from == here { view.text(def.name) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = view.text(def.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) },
             _ => String::from(""),
         };
         if named != "" { out.insert(named); }
@@ -249,7 +249,7 @@ pub(crate) fn host_runs_a_grammar(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, 
                     Expr::Path(path, _) => {
                         if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; }
                         if path.len() == 3 {
-                            let theirs = format!("{}::{}", view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }));
+                            let theirs = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), __nikaia_f1 = view.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                             if grammars.contains(nikaia_std::index::as_text(&(view.unaliased(&theirs)))) { runs = true; }
                         }
                     },
@@ -313,7 +313,7 @@ pub(crate) fn host_ring_key(package: Option<&str>, name: &str) -> String {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
-    format!("{}::{}", of, name)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn host_ring_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
@@ -321,7 +321,7 @@ pub(crate) fn host_ring_named(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
         Expr::Variable(name, _) => { let name = *name; Some(host_ring_key((view.package).as_deref(), &view.text(name))) },
         Expr::Path(path, _) => {
             if path.len() != 2 { return None; }
-            Some(view.unaliased(&format!("{}::{}", view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), view.text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }))))
+            Some(view.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), __nikaia_f1 = view.text(*unsafe { nikaia_std::proven::read(&path, (1) as usize) })] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))
         },
         _ => None,
     }
@@ -372,8 +372,8 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
     let read = host_ring_named(view, expr);
     if read.is_some() {
         let named = match read { Some(__nikaia_value) => __nikaia_value, None => return };
-        if comptimes.contains(nikaia_std::index::as_text(&named)) { out.push(format!("c:{}", named)); }
-        if options.get(nikaia_std::index::as_text(&named)).is_some() { out.push(format!("f:{}", named)); }
+        if comptimes.contains(nikaia_std::index::as_text(&named)) { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "c:{}", __nikaia_f0)); }
+        if options.get(nikaia_std::index::as_text(&named)).is_some() { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0)); }
     }
     match expr {
         Expr::Call { func, config, .. } => {
@@ -385,7 +385,7 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || vec![].into());
-            for option in declared.iter() { if !given.contains(nikaia_std::index::as_text(&option)) { out.push(format!("d:{}:{}", named, option)); } }
+            for option in declared.iter() { if !given.contains(nikaia_std::index::as_text(&option)) { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = option] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "d:{}:{}", __nikaia_f0, __nikaia_f1)); } }
         },
         _ => { },
     }
@@ -400,8 +400,8 @@ pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                 let said = if (match (&(view.package), &(reader)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ::core::convert::AsRef::<str>::as_ref(__x0) == ::core::convert::AsRef::<str>::as_ref(__y0), (None, None) => true, _ => false }) }) { view.text(name) } else { nikaia_std::block::Text::from(named.to_string()) };
                 let mut out: Vec<String> = vec![];
                 for expr in visited_in_expr(value) { host_ring_edge(view, expr, comptimes, options, &mut out); }
-                graph.insert(format!("c:{}", named), out);
-                labels.insert(format!("c:{}", named), said);
+                graph.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "c:{}", __nikaia_f0), out);
+                labels.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "c:{}", __nikaia_f0), said);
             },
             Item::Fn { name, receiver, config, body, .. } => {
                 let name = *name;
@@ -411,12 +411,12 @@ pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                     let said = if (match (&(view.package), &(reader)) { (__left, __right) => (match (__left, __right) { (Some(__x0), Some(__y0)) => ::core::convert::AsRef::<str>::as_ref(__x0) == ::core::convert::AsRef::<str>::as_ref(__y0), (None, None) => true, _ => false }) }) { own } else { nikaia_std::block::Text::from(named.to_string()) };
                     let mut out: Vec<String> = vec![];
                     for expr in visited_in_block(body) { host_ring_edge(view, expr, comptimes, options, &mut out); }
-                    graph.insert(format!("f:{}", named), out);
-                    labels.insert(format!("f:{}", named), nikaia_std::block::Text::from(said.to_string()));
+                    graph.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0), out);
+                    labels.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0), nikaia_std::block::Text::from(said.to_string()));
                     for option in config.iter() {
                         #[allow(unused_mut)] let mut read: Vec<String> = vec![];
                         for expr in visited_in_expr(&option.default) { host_ring_edge(view, expr, comptimes, options, &mut read); }
-                        let key = format!("d:{}:{}", named, view.text(option.name)); #[allow(unused_mut, clippy::redundant_locals)] let mut read = read;
+                        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = view.text(option.name)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "d:{}:{}", __nikaia_f0, __nikaia_f1); #[allow(unused_mut, clippy::redundant_locals)] let mut read = read;
                         graph.insert(nikaia_std::block::Text::from(key.to_string()), read);
                         labels.insert(key, nikaia_std::block::Text::from(said.to_string()));
                     }
@@ -490,8 +490,8 @@ pub(crate) fn host_ring(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
 }
 
 pub(crate) fn host_index_stop(at: &Integer, len: i64) -> String {
-    if at.negative { return format!("index out of bounds: the index is {}", integer_text(at)); }
-    format!("index out of bounds: the len is {} but the index is {}", len, integer_text(at))
+    if at.negative { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = integer_text(at)] 34 + nikaia_std::block::room(__nikaia_f0), "index out of bounds: the index is {}", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = len, __nikaia_f1 = integer_text(at)] 70 + nikaia_std::block::room(__nikaia_f1), "index out of bounds: the len is {} but the index is {}", __nikaia_f0, __nikaia_f1)
 }
 
 impl CheckState {
@@ -500,7 +500,7 @@ impl CheckState {
     pub(crate) fn a_file_this_build_may_not_read(&mut self, path: &str, why: &Denied, span: &Span) {
         let note = why_not_read(why, path);
         let way_out = way_out_of_a_read(why, path);
-        self.findings.push(check_refusal("NK1175", span, format!("This build isn't allowed to read `{}`.", path), vec![note], Some(way_out)));
+        self.findings.push(check_refusal("NK1175", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 36 + nikaia_std::block::room(__nikaia_f0), "This build isn't allowed to read `{}`.", __nikaia_f0), vec![note], Some(way_out)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -508,7 +508,7 @@ impl CheckState {
         let collapsed = collapsed_doubled_braces(text);
         if collapsed.is_some() {
             let single = nikaia_std::index::or(collapsed, || "".into());
-            self.warn_migration(span, nikaia_std::block::Text::from("`{{` in a plain string is now two braces."), format!("Braces in a plain string don't need escaping any more: write `\"{}\"`.", single));
+            self.warn_migration(span, nikaia_std::block::Text::from("`{{` in a plain string is now two braces."), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = single] 68 + nikaia_std::block::room(__nikaia_f0), "Braces in a plain string don't need escaping any more: write `\"{}\"`.", __nikaia_f0));
             return;
         }
         for hole in brace_groups(text) {
@@ -516,7 +516,7 @@ impl CheckState {
             if found.is_none() { continue; }
             let expr = match found { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !self.names_something_here(world, &expr) { continue; }
-            self.warn_migration(span, format!("`{{{}}}` here is plain text now; it used to insert a value.", hole), format!("Write `f\"{}\"` if you want the value to appear.", text));
+            self.warn_migration(span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hole] 55 + nikaia_std::block::room(__nikaia_f0), "`{{{}}}` here is plain text now; it used to insert a value.", __nikaia_f0), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 46 + nikaia_std::block::room(__nikaia_f0), "Write `f\"{}\"` if you want the value to appear.", __nikaia_f0));
             return;
         }
     }
@@ -622,23 +622,23 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_build_time_value_with_nowhere_to_compile(&mut self, bound: &str, span: &Span) {
-        let mut help: String = format!("Check it with `nikaia check` or `nikaia build`, which have one, or write `let {} = …` to compute it while the program runs.", bound);
-        if self.computing_default { help = format!("Check it with `nikaia check` or `nikaia build`, which have one, or make `{}` a `T?` and compute it in the body.", bound); }
-        self.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![String::from("This check has no place to compile build-time code in, and a value that runs code is computed only by compiling it and running it.")], Some(help)));
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 123 + nikaia_std::block::room(__nikaia_f0), "Check it with `nikaia check` or `nikaia build`, which have one, or write `let {} = …` to compute it while the program runs.", __nikaia_f0);
+        if self.computing_default { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 109 + nikaia_std::block::room(__nikaia_f0), "Check it with `nikaia check` or `nikaia build`, which have one, or make `{}` a `T?` and compute it in the body.", __nikaia_f0); }
+        self.findings.push(check_refusal("NK1127", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 48 + nikaia_std::block::room(__nikaia_f0), "`{}` can't be computed while the program is built.", __nikaia_f0), vec![String::from("This check has no place to compile build-time code in, and a value that runs code is computed only by compiling it and running it.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_build_time_value_not_compiled(&mut self, bound: &str, why: &str, span: &Span) {
-        let mut help: String = format!("Write `let {} = …` to compute it while the program runs.", bound);
-        if self.computing_default { help = format!("Make `{}` a `T?` and compute it in the body.", bound); }
-        self.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("{}.", why)], Some(help)));
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 56 + nikaia_std::block::room(__nikaia_f0), "Write `let {} = …` to compute it while the program runs.", __nikaia_f0);
+        if self.computing_default { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 42 + nikaia_std::block::room(__nikaia_f0), "Make `{}` a `T?` and compute it in the body.", __nikaia_f0); }
+        self.findings.push(check_refusal("NK1127", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 48 + nikaia_std::block::room(__nikaia_f0), "`{}` can't be computed while the program is built.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0)], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_program_the_lowering_refuses(&mut self, bound: &str, message: &str, at: i64, span: &Span) {
         if at < 0 {
             let why = nikaia_std::index::or(message.strip_suffix('.'), || std::convert::AsRef::<str>::as_ref(message));
-            self.a_build_time_value_not_compiled(bound, &format!("The program around it is refused where it is lowered: {}", why), span);
+            self.a_build_time_value_not_compiled(bound, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 54 + nikaia_std::block::room(__nikaia_f0), "The program around it is refused where it is lowered: {}", __nikaia_f0), span);
             return;
         }
         let place = Span { start: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };

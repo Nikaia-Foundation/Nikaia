@@ -391,6 +391,16 @@ fn check_core_places_a_named_field(
 			if a_field_of_static_text(world.here, ty, field) {
 				state.facts.static_field_reads.insert(id_of(expr) as i64)
 			}
+			// **A field that views a `Bytes` is a run with no owner to
+			// count** (ADR-views-v5 D5, D35, #3932).
+			match found.ty {
+				Ty::Named { name: held, args, view } => {
+					if view && held == "Bytes" && args.is_empty() {
+						state.facts.lent_bytes_fields.insert(id_of(expr) as i64)
+					}
+				},
+				else => {},
+			}
 			// `Pair[i64].first` is an `i64` (ADR-288, ADR-295 D2).
 			return substitute(found.ty, state.arguments_of(world, on))
 		}
@@ -1315,6 +1325,7 @@ fn check_core_places_a_field_given[H: CheckHost](
 	let mut made_here = false
 	if init.value != null {
 		let made: ref Expr = init.value ?? return Ty::Unknown
+		check_core_call_placed(state, made, expected)
 		made_here = check_core_call_wanted(world, made, expected) != null
 	}
 	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {

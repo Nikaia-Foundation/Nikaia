@@ -13,7 +13,7 @@ pub(crate) fn lends_with(contract: &FnContract, at: i64, copying: &[&Ledger], ow
     for (name, ty) in signature.params.iter() {
         if position == at {
             if nikaia_std::list::contains(&signature.mutable, &name) || name == "self" { return false; }
-            if ty.is_a_view() { return true; }
+            if ty.is_a_view() || nikaia_std::list::contains(&contract.lends, &name) { return true; }
             if a_run_parameter(ty) { return !nikaia_std::list::contains(&contract.keeps, &name); }
             let viewed_by_the_result = nikaia_std::list::contains(&contract.borrows, &name);
             let own_lends = own && (a_function_value(ty) || !nikaia_std::list::contains(&contract.by_value, &name));
@@ -21,6 +21,21 @@ pub(crate) fn lends_with(contract: &FnContract, at: i64, copying: &[&Ledger], ow
             return (!signature.takes_a_receiver() || own_lends || viewed_by_the_result) && (moves(ty) || a_lent_variable || a_large_fixed_array(ty)) && !a_ledger_copies(ty, copying) && !nikaia_std::list::contains(&contract.keeps, &name);
         }
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
+    }
+    false
+}
+
+pub(crate) fn lent_and_read_first(contract: &FnContract, name: &str) -> bool {
+    if !nikaia_std::list::contains(&contract.lends, &name) { return false; }
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for (named, ty) in signature.params.iter() {
+        if named == name {
+            return match ty {
+                Ty::Nullable(_) => false,
+                Ty::Named { name: of, .. } => base_name(of) != ARRAY,
+                _ => true,
+            };
+        }
     }
     false
 }

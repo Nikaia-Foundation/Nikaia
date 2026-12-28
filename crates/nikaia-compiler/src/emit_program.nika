@@ -190,7 +190,7 @@ impl EmitState {
 			for field in fields {
 				walk.specialising = EmitPair { first: "", second: on.clone() }
 				walk.field_copy = EmitPair { first: parameter.clone(), second: field.name.clone() }
-				walk.at_field = EmitPair { first: parameter.clone(), second: field.name.clone() }
+				walk.turns = [f"{on} {field.name}"]
 				walk.field_names.insert(parameter.clone(), field.name.clone())
 				walk.field_types.insert(parameter.clone(), check_reflect_written(field.ty))
 				walk.field_owners.insert(parameter.clone(), on.clone())
@@ -202,7 +202,7 @@ impl EmitState {
 				walk.field_names.remove(parameter)
 				walk.field_types.remove(parameter)
 				walk.field_owners.remove(parameter)
-				walk.at_field = null
+				walk.turns = []
 				walk.field_copy = null
 				walk.specialising = null
 			}

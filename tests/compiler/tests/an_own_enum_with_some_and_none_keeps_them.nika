@@ -1,4 +1,4 @@
-// #825, ADR-352 D5: over a type of the program's own, `Some` and `None` are
+// #825, ADR-patterns-v1 D41: over a type of the program's own, `Some` and `None` are
 // that type's variants, and a `T?` takes its value by name and its nothing as `null`.
 enum Maybe {
     Some(i64),

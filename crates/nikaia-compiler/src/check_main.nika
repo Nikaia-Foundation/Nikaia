@@ -5,7 +5,7 @@
 // be, or a required subject after a `T?` one, is `NK1273`; an option named
 // `help` is `NK1274`; a result other than `never` is `NK1393`
 // (ADR-never-v1 D11). A parameter nothing reads is the warning `NK1430`, and
-// one whose name starts with `_` is `NK1431` (ADR-291 D6, D7). Whether
+// one whose name starts with `_` is `NK1431` (ADR-patterns-v1 D6, D7). Whether
 // the target has a command line at all is the emitter's to say, which knows it
 // (`emit_entry.nika`).
 
@@ -138,7 +138,7 @@ impl CheckState {
 	}
 
 	/// **`NK1430`: a parameter of `main` that nothing reads** (Part I 5.5), a
-	/// warning. `let _ = name` reads it (ADR-291 D7). Asked at the body's end,
+	/// warning. `let _ = name` reads it (ADR-patterns-v1 D7). Asked at the body's end,
 	/// while the frame of `main`'s parameters is the innermost.
 	pub fn main_parameters_unread(
 		ref mut self,

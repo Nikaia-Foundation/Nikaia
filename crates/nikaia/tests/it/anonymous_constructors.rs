@@ -192,7 +192,7 @@ fn the_other_three_collections_are_built() {
 }
 
 /// **An enum of several variants called by its type's name** is refused
-/// before checking (ADR-347, `NK1252`): `io::IoError` has five variants, and
+/// before checking (ADR-patterns-v1, `NK1252`): `io::IoError` has five variants, and
 /// the message names them, so `NK1190`'s "no constructor" is never reached.
 #[test]
 fn a_std_type_with_no_constructor_is_refused_here() {

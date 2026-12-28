@@ -657,12 +657,17 @@ fn check_core_comptime_binding[H: CheckHost](
 			// changes** (ADR-function-reflection-v1 D2) the build's own
 			// program has no list for.
 			let named = local ?? ""
+			let list = state.flow.turns_open
+				.iter()
+				.find(fn(one) { one.ends_with("::functions") })
+				?.clone()
+				?? here.walks
 			state.findings.push(check_refusal(
 				"NK1127",
 				span,
 				f"`{bound}` can't be computed while the program is built.",
 				[
-					f"It reads more of `{named}` than a `comptime` can: in a loop over `{state.flow.unrolling?.walks ?? ""}`, that is `.name` of a function and of its parameters, and `.changes`.",
+					f"It reads more of `{named}` than a `comptime` can: in a loop over `{list}`, that is `.name` of a function and of its parameters, and `.changes`.",
 				],
 				f"Write `let {bound} = …` to compute it while the program runs.",
 			))

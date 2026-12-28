@@ -1,0 +1,41 @@
+// A list read at a fixed place asks its length of every caller, as an index
+// that is a parameter does (ADR-prover-found-facts-v1 D11, #5878): `marks[1]`
+// asks `1 < marks.len()`, and of `row[0]`, `row[3]` and `row[2]` only
+// `3 < row.len()` beside `0 < row.len()`. Also through a path of fields and
+// through a function that only hands its list on; `either` keeps `0 <
+// marks.len()` where its caller proves no more, and its guard the rest.
+struct Row {
+	ks: Vec[i64],
+}
+
+fn first(marks: ref Vec[i64]) -> i64 {
+	return marks[1]
+}
+
+fn several(row: ref Vec[i64]) -> i64 {
+	return row[0] ^ row[3] ^ row[2]
+}
+
+fn field(row: ref Row) -> i64 {
+	return row.ks[1]
+}
+
+fn handed(marks: ref Vec[i64]) -> i64 {
+	return first(marks)
+}
+
+fn either(marks: ref Vec[i64]) -> i64 {
+	if marks.len() > 1 {
+		return marks[1]
+	}
+	return marks[0]
+}
+
+fn main() throws {
+	let xs = [1, 2]
+	println(f"{first(xs)} {handed(xs)}")
+	println(several([1, 2, 4, 8]))
+	let row = Row { ks: [5, 6] }
+	println(field(row))
+	println(either([7]))
+}

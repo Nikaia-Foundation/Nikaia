@@ -86,6 +86,9 @@ pub struct RecGraph {
 	/// Of each function, the parameters the names its cycle adds to a set come
 	/// from (`recursion_seen`).
 	pub feeds: Vec[Vec[i64]],
+	/// Of each function, those whose recursion comes round through code they
+	/// hand it (`recursion_code`); empty but for a report.
+	pub runs: Vec[Vec[i64]],
 }
 
 /// What the walk of one body carries.
@@ -1092,6 +1095,25 @@ fn rec_dispatched(
 	}
 }
 
+/// **Whether a call of `named` means the function though a `let` of the body
+/// has its name**: `let doc = doc(3)` calls the function, the name is bound
+/// only after it. The checker says of each call whether the name holds code
+/// there.
+fn rec_named_beside(
+	walk: ref RecWalk,
+	func: ref Expr,
+	named: String,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
+	stored: ref collections::BTreeMap[String, CheckStoredCode],
+	around: ref RecAround,
+) -> bool {
+	if !around.bodies.contains(named) || stored.contains_key(f"{walk.key}::{named}") {
+		return false
+	}
+	let calls = methods.get(walk.key) ?? return true
+	return !calls.code_called.contains_key(node_key(func))
+}
+
 /// A call by name, `f(…)` or `T::m(…)`.
 fn rec_call(
 	mut walk: RecWalk,
@@ -1101,6 +1123,7 @@ fn rec_call(
 	tail: bool,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
+	methods: ref collections::BTreeMap[String, CheckMethodCalls],
 	stored: ref collections::BTreeMap[String, CheckStoredCode],
 	own: ref Ledger,
 	library: ref Ledger,
@@ -1110,7 +1133,8 @@ fn rec_call(
 	match func {
 		Expr::Variable(symbol, _) => {
 			let named = words.resolve(symbol).clone()
-			if walk.locals.contains(named) {
+			if walk.locals.contains(named)
+				&& !rec_named_beside(walk, func, named, methods, stored, around) {
 				// **A call through a function value**: the place it was
 				// kept in (ADR-351 D1, D4).
 				let place = f"{walk.key}::{named}"
@@ -1205,6 +1229,21 @@ fn rec_method(
 	rec_handed(walk, args, words, stored, around)
 }
 
+/// Whether `method` is one the tier pass writes around a value that goes where
+/// a text of either kind may stand (`check_async_a_tier_wrap`): it calls
+/// nothing.
+fn rec_tier_wrap(method: String) -> bool {
+	return match method {
+		"into_either" => true,
+		"into_either_maybe" => true,
+		"either_items" => true,
+		"either_keys" => true,
+		"either_values" => true,
+		"either_pairs" => true,
+		else => false,
+	}
+}
+
 /// **A method call the checker recorded no callee of**: by its name, every
 /// method of the package, every impl of a trait that asks for it and every
 /// function field may be meant. A method of `std` or of another package calls
@@ -1221,7 +1260,7 @@ fn rec_by_name(
 	around: ref RecAround,
 ) {
 	walk.by_name = walk.by_name.saturating_add(1)
-	let mut met = around.elsewhere.contains(method) || method == "clone"
+	let mut met = around.elsewhere.contains(method) || method == "clone" || rec_tier_wrap(method)
 	for key in around.named.get(method)?.clone() ?? [] {
 		met = true
 		rec_site(walk, expr, key, receiver, args, false, words)
@@ -1267,6 +1306,7 @@ fn rec_expr(
 				tail,
 				program,
 				words,
+				methods,
 				stored,
 				own,
 				library,
@@ -1656,8 +1696,13 @@ fn rec_joined(
 		handed: [],
 		limits: [],
 		feeds: [],
+		runs: [],
 	}
 }
+
+/// Why the code a method is handed is not all known, unless a report asks
+/// further (`recursion_code`).
+comptime REC_NOT_FOLLOWED: ref String = "a method's callers are not followed"
 
 /// **What a place of code may run** (ADR-351 D1-D4), into `to`; why it is not
 /// all known, empty where it is.
@@ -1714,7 +1759,7 @@ fn rec_place(
 			} else if valued.contains(owner) {
 				why = f"`{owner}` is used as a value, so its callers are not all seen"
 			} else if owner.contains("::") {
-				why = "a method's callers are not followed"
+				why = REC_NOT_FOLLOWED.clone()
 			}
 		}
 		return why

@@ -106,7 +106,7 @@ fn only_a_colon_and_a_name_is_a_hole() {
 #[test]
 fn a_template_capture_is_not_a_deferred_parameter() {
     let rust = emit(
-        "use std::html\n\
+        "use html\n\
          pub struct Row { id: i32 }\n\
          fn page(rows: List[Row]) -> String {\n\
          \x20   return dsl html { <ul><for r in :rows><li>{r.id}</li></for></ul> } eod\n\
@@ -407,7 +407,7 @@ fn a_package_where_a_grammar_stands_is_nk1228() {
 /// compiler's own template, both named bare.
 #[test]
 fn a_programs_grammar_and_html_stay_bare() {
-    let source = "use std::html\n\ngrammar Sql {\n    entry rule word -> ref String = w:until(\";\") -> { w }\n}\n\n\
+    let source = "use html\n\ngrammar Sql {\n    entry rule word -> ref String = w:until(\";\") -> { w }\n}\n\n\
                   fn main() throws {\n    let id: i64 = 3\n    \
                   let q = dsl Sql {\n        SELECT :id\n    } eod\n    \
                   let page = dsl html {\n        <p>hi</p>\n    } eod\n    \

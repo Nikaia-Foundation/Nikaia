@@ -1,4 +1,4 @@
-// `NK1144`, a warning (ADR-291 D7): `let _ = expr` ignores a value the line
+// `NK1144`, a warning (ADR-patterns-v1 D7): `let _ = expr` ignores a value the line
 // made that has something to end, a `Drop` or a `Cleanup`, its own or one it
 // holds, so it ends on that line. A place, a value without one and a part of
 // a tuple are not warned about.

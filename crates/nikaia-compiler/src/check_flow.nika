@@ -128,19 +128,21 @@ pub struct CheckInnerLoop {
 	pub at: i64,
 	/// The inner loop it stands in, `-1` where it is in none.
 	pub within: i64,
-	/// The type whose fields it walks, as written.
+	/// What its turns go through and the type, as `CheckUnrolling` has them.
+	pub walks: String,
 	pub on: String,
 	pub fields: Vec[FieldContract],
 }
 
-/// The inner loop a walk is in.
-pub struct CheckInnerPlace {
-	/// The node of what the loop walks.
+/// **A loop over a list of fields, variants, parameters or functions that is
+/// around the walk**, which the emitter writes once per turn.
+pub struct CheckLoopPlace {
+	/// The node of what an inner loop walks, `-1` for one that has no walk of
+	/// its own for each field.
 	pub at: i64,
-	/// A loop of a turn of its own stands in it, `for u in U::fields`, and
-	/// the walk is in that one.
-	pub left: bool,
-	pub turn: CheckUnrolling?,
+	/// The turn the walk stands at (`check_turn_named`), `""` where it stands
+	/// at none.
+	pub named: String,
 }
 
 /// **The copy of a function with `comptime` parameters a walk is in**
@@ -269,9 +271,12 @@ pub struct CheckFlow {
 	/// several (ADR-304 D4): a loop's `field` over `T::fields`, and the `s` of
 	/// an arm `Struct(s)` of a `match` on `T::kind`, are `T`'s.
 	///
-	/// `$inner` for the binding of a loop over the fields of a type a turn
-	/// holds, `q` of `for q in p.ty::fields`, whose turn is in `inner_turns`.
+	/// `$inner` for the binding of a loop inside another one's turn, `q` of
+	/// `for q in p.ty::fields`, whose turn is in `inner_turns`.
 	pub turn_bindings: collections::BTreeMap[String, String],
+	/// **The type each walked parameter stands for in the copy under way**
+	/// (ADR-304 D6), as written: `T` is `Point`; empty in the body as written.
+	pub walked_types: collections::BTreeMap[String, String],
 	/// **The type an arm's name stands for**, as written, where the `match` is
 	/// on the kind of a type a turn holds (ADR-type-kinds-v1 D4): the `s` of
 	/// `Struct(s)` in a `match` on `p.ty::kind`; `""` where no turn says it.
@@ -283,8 +288,8 @@ pub struct CheckFlow {
 	pub inner_found: Vec[CheckInnerLoop],
 	/// The turn of each binding that is `$inner`; none where it has none.
 	pub inner_turns: collections::BTreeMap[String, CheckUnrolling],
-	/// The innermost inner loop around the walk, `null` outside of one.
-	pub inner_loop: CheckInnerPlace?,
+	/// The loops around the walk that have turns, outermost first.
+	pub loop_turns: Vec[CheckLoopPlace],
 	/// What the loops around the walk go through the turns of, as
 	/// `CheckUnrolling.walks` names it.
 	pub turns_open: collections::BTreeSet[String],
@@ -604,7 +609,7 @@ pub struct CheckFlow {
 	/// each such hole as written (ADR-319 D4). The binding's first use that
 	/// asks for text makes it text, and refuses those holes (`NK1201`, #2328).
 	pub path_lets: collections::BTreeMap[i64, Vec[(String, String)]],
-	/// **The types whose values have something to end, once asked** (ADR-291
+	/// **The types whose values have something to end, once asked** (ADR-patterns-v1
 	/// D7, D26, `has_an_end`), by the type's name: every `let` asks.
 	pub types_with_an_end: collections::BTreeMap[String, bool],
 	/// The `let`s that bind one name to a `TaskHandle`, by the `let`'s byte:
@@ -864,6 +869,9 @@ pub struct CheckFlow {
 	/// **The values that go to a place of code** (#4910, #5056), until each is
 	/// walked: the type of the place, and how many frames of names it knows.
 	pub code_leaves: collections::BTreeMap[i64, (Ty, i64)],
+	/// **The type a place declares for a method call put there** (Part I 4.7,
+	/// #5988), by the call's receiver, until the call is typed.
+	pub placed_calls: collections::BTreeMap[i64, Ty],
 	/// The names the arm of such a value bound, for when it is kept.
 	pub code_names: collections::BTreeMap[i64, Vec[CheckLocal]],
 	/// **The names an arm of a `match` over a parameter of code binds**, by
@@ -941,6 +949,16 @@ pub struct CheckFlow {
 	/// place, by their nodes, found while its scope stands: an arm that hands
 	/// on a part of one is asked after its block (#5761).
 	pub lent_root_reads: collections::BTreeSet[i64],
+	/// The reads of a name that holds a value of its own, neither lent nor a
+	/// view, and of a field of one, by their nodes, found while its scope
+	/// stands: an arm that comes to one it bound itself hands the value on
+	/// (#5938).
+	pub owned_place_reads: collections::BTreeSet[i64],
+	/// The bindings of an arm or a `let` that are references below though
+	/// their type here is the value's, by their ids: a name for what a `get`
+	/// hands out, or for a part of something lent. No read of one is in
+	/// `owned_place_reads` (#5938).
+	pub reference_names: collections::BTreeSet[i64],
 	/// The parts an arm bound as views and comes to, by the nodes of their
 	/// reads (`inner` of `Outer::Has(inner) => inner` over a lent `Outer`, or
 	/// over a `mut` place whose part stays in it): a `let` lends the values
@@ -1201,11 +1219,12 @@ impl CheckFlow {
 			value_copy: null,
 			fn_copy: null,
 			turn_bindings: collections::BTreeMap(),
+			walked_types: collections::BTreeMap(),
 			held_types: collections::BTreeMap(),
 			inner_at: collections::BTreeMap(),
 			inner_found: [],
 			inner_turns: collections::BTreeMap(),
-			inner_loop: null,
+			loop_turns: [],
 			turns_open: collections::BTreeSet(),
 			harvesting: harvesting,
 			copied_for: collections::BTreeSet(),
@@ -1392,6 +1411,7 @@ impl CheckFlow {
 			collect_misfits: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
+			placed_calls: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),
 			code_parts: collections::BTreeMap(),
 			pos_result: null,
@@ -1416,6 +1436,8 @@ impl CheckFlow {
 			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
 			lent_root_reads: collections::BTreeSet(),
+			owned_place_reads: collections::BTreeSet(),
+			reference_names: collections::BTreeSet(),
 			lent_part_leaves: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),

@@ -965,9 +965,10 @@ pub fn project_settings_root_tag[H: ProjectSettingsHost](
 	return hex.scalars.take(16).collect()
 }
 
-/// The program a build in the shared directory produced, under the
-/// project's own name in its own `target/nikaia/bin/` (#495): a hard link
-/// where the file system allows one, a copy where not.
+/// The program a build produced, in the shared directory or in the one
+/// `CARGO_TARGET_DIR` names (#690), under the project's own name in its own
+/// `target/nikaia/bin/` (#495): a hard link where the file system allows one,
+/// a copy where not.
 pub fn project_settings_own_copy[H: ProjectSettingsHost](
 	root: ref fs::Path,
 	variant: String?,

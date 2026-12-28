@@ -1,4 +1,4 @@
-// A `let` takes one name, or a tuple of them nested as deep as written (ADR-291, ADR-356): what the parts
+// A `let` takes one name, or a tuple of them nested as deep as written (ADR-patterns-v1 D1): what the parts
 // hold. How it lowers and what is refused is `crates/nikaia/tests/tuple_let.rs`.
 use std::collections
 
@@ -16,7 +16,7 @@ test "a tuple of names binds the parts and runs" {
     assert(line == "7 seven 1 2 3")
 }
 
-// **A nested tuple, at a `let` and in a `for` head** (ADR-356), with `_`
+// **A nested tuple, at a `let` and in a `for` head** (ADR-patterns-v1), with `_`
 // inside, over a list and over a map whose values are tuples.
 test "a nested tuple is taken apart at a let and in a for head" {
     let (a, (b, c)) = (1, (2, 3))

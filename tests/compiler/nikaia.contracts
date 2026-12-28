@@ -9,6 +9,26 @@
 # something this compiler cannot name.
 version = 4
 
+[fn."CopyShelf::opt"]
+lends = ["x"]
+panics = true
+touches = []
+signature = "(ref self, x: i64?) -> i64"
+
+[fn."CopyShelf::put"]
+lends = ["x"]
+panics = true
+touches = []
+signature = "(ref self, x: i64) -> i64"
+
+[fn."CopyStore::opt"]
+pub = true
+signature = "(ref self, x: T?) -> i64"
+
+[fn."CopyStore::put"]
+pub = true
+signature = "(ref self, x: T) -> i64"
+
 [fn."FieldsInterner::resolve"]
 pub = true
 sync = "inferred"
@@ -609,6 +629,12 @@ touches = []
 views = ["s: borrowed", "<result>: borrowed"]
 signature = "(s: String) -> Vec[Places]"
 
+[fn."put_five"]
+pub = true
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "[S: CopyStore](s: S) -> i64"
+
 [fn."same"]
 pub = true
 sync = "inferred"
@@ -913,6 +939,9 @@ touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> Vec[String]"
 
+[trait."CopyStore"]
+params = ["T"]
+
 [trait."PackageTraitNamed"]
 
 [trait."Store"]
@@ -926,6 +955,8 @@ types = ["Item"]
 [trait."TraitViewBesideLent"]
 
 [trait."TraitViewBesideSink"]
+
+[impl."CopyStore[i64] for CopyShelf"]
 
 [impl."PackageTraitNamed for PackageTraitHolder"]
 
@@ -950,6 +981,14 @@ variants = ["Leaf(i64)", "Fork { left: Branching, right: Branching, id: i64 }"]
 compares = true
 equates = true
 hashes = true
+
+[type."CopyShelf"]
+pub = true
+fields = ["pub s: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."FieldsInterner"]
 pub = true

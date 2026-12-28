@@ -787,7 +787,7 @@ fn every_std_module_is_in_the_shipped_ledger() {
         .expect("std ships a ledger");
     let shipped = nikaia_compiler::ledger::read(&shipped).expect("std's ledger parses");
 
-    for module in ["cli", "fs", "html", "io", "list", "regex", "text"] {
+    for module in ["cli", "fs", "io", "list", "regex", "text"] {
         assert!(
             shipped
                 .functions

@@ -1,0 +1,15 @@
+// #5987, Part III `NK1245`: a type's own method named `of` is asked for its
+// type as any other method is; only a reflected field's `of` is not.
+
+struct S { k: i64 }
+
+impl S {
+	fn of[T](self) -> T {
+		panic("x")
+	}
+}
+
+fn main() {
+	let s = S { k: 1 }
+	let a = s.of()
+}

@@ -735,7 +735,7 @@ fn main() {
         "the parameter and the list share one lifetime:\n{rust}"
     );
     assert!(
-        rust.contains(".put(format!("),
+        rust.contains(".put(nikaia_std::__nikaia_sized_format!("),
         "the argument made in the call lives in the caller's keep:\n{rust}"
     );
 }

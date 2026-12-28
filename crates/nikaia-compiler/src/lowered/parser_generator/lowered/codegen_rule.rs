@@ -12,7 +12,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let rule_name_str = &rule.name;
         let is_ws_rule = rule_name_str == "WS";
         self.current_boundary = self.frames.boundary_for(rule_name_str);
-        let fn_name = ident(&format!("parse_{}", rule_name_str));
+        let fn_name = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str] 6 + nikaia_std::block::room(__nikaia_f0), "parse_{}", __nikaia_f0));
         let input_ty = self.input_ty();
         let ret_type = ty_toks(&rule.return_type);
         let err_type = q("::winnow_grammar::ParseError", &vec![]);
@@ -168,7 +168,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub(crate) fn entry_body(&self, rule: &Rule, arg_names: &[Vec<Tok>]) -> Vec<Tok> {
         let input_ty = self.input_ty();
         let rule_name_str = &rule.name;
-        let inner_fn_name = ident(&format!("parse_{}_inner", rule_name_str));
+        let inner_fn_name = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str] 12 + nikaia_std::block::room(__nikaia_f0), "parse_{}_inner", __nikaia_f0));
         let ret_type = ty_toks(&rule.return_type);
         let err_type = q("::winnow_grammar::ParseError", &vec![]);
         let is_par_fold = self.frames.par_folds.contains_key(nikaia_std::index::as_text(&rule_name_str));
@@ -211,7 +211,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let state_bound = self.state_bound();
         let rule_name_str = &rule.name;
         let vis = rule.vis.copy_owned();
-        let frames_fn = ident(&format!("frames_{}", rule_name_str));
+        let frames_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str] 7 + nikaia_std::block::room(__nikaia_f0), "frames_{}", __nikaia_f0));
         let mut boundary: Option<String> = match *nikaia_std::index::get(&self.frames.frames, rule_name_str) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -253,10 +253,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         }
         let driver = match merge {
             Some(ref m) => {
-                let merge_fn = ident(&format!("merge_{}", rule_name_str));
-                let pieces_fn = ident(&format!("parse_{}_pieces", rule_name_str));
-                let pieces_with_fn = ident(&format!("parse_{}_pieces_with", rule_name_str));
-                let inner_fn = ident(&format!("parse_{}_inner", rule_name_str));
+                let merge_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str] 6 + nikaia_std::block::room(__nikaia_f0), "merge_{}", __nikaia_f0));
+                let pieces_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str] 13 + nikaia_std::block::room(__nikaia_f0), "parse_{}_pieces", __nikaia_f0));
+                let pieces_with_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str] 18 + nikaia_std::block::room(__nikaia_f0), "parse_{}_pieces_with", __nikaia_f0));
+                let inner_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule_name_str] 12 + nikaia_std::block::room(__nikaia_f0), "parse_{}_inner", __nikaia_f0));
                 let ret_type = ty_toks(&rule.return_type);
                 let mut reader: Vec<Tok> = vec![];
                 if !borrows_input(&ret_type) { reader = self.generate_reader_fns(rule, &b, &inner_fn, &merge_fn); }
@@ -344,8 +344,8 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let state_bound = self.state_bound();
         let vis = rule.vis.copy_owned();
         let ret_type = ty_toks(&rule.return_type);
-        let reader_fn = ident(&format!("parse_{}_reader", rule.name));
-        let reader_with_fn = ident(&format!("parse_{}_reader_with", rule.name));
+        let reader_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 13 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader", __nikaia_f0));
+        let reader_with_fn = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 18 + nikaia_std::block::room(__nikaia_f0), "parse_{}_reader_with", __nikaia_f0));
         let mut view: Vec<Tok> = vec![];
         if !self.is_bytes() { view = q("let __wgl_block = ::winnow_grammar::rt::text_block(__wgl_block)?;", &vec![]); }
         q("

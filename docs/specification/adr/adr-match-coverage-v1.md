@@ -6,7 +6,7 @@
 the top, or by the values its nested patterns take, boxed parts included; and,
 if by the values, how far that judgement goes (#3280)
 **Supersedes / Related:**
-[ADR-291](adr-291.md) D19 (a `match` covers every case, `NK1151`; a guarded arm
+[ADR-patterns-v1](adr-patterns-v1.md) D19 (a `match` covers every case, `NK1151`; a guarded arm
 covers nothing): this record restates what "every case" is.
 [ADR-246](adr-246.md) D5 items 1 and 4 (an arm that looks into a boxed part
 covers no variant on its own): this record replaces that sentence.
@@ -135,7 +135,7 @@ match c {              // c: char
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **C1a** | The program that spans a small type pays an `else` that is never taken. | The developer writes it. | None. | `bool` is completed by its two values (D19), `u8` by none of its 256: two rules for finite types. | An `else` too many; harmless. |
 | **C1b** | Nobody. | The checker keeps intervals per type. | None. | Every finite type is completed by its values, `bool` included. | A wrong interval accepts a `match` `rustc` then refuses, which the lowering's own check sees first. |
-| **C1c** | As C1b. | More checker work, a new refusal. | None. | Adds a rule about ranges that is not about coverage. | Belongs with the range rules of ADR-291 D12, not here. |
+| **C1c** | As C1b. | More checker work, a new refusal. | None. | Adds a rule about ranges that is not about coverage. | Belongs with the range rules of ADR-patterns-v1 D28, not here. |
 
 **Recommended: C1b.** C1c is a separate question (section 6).
 
@@ -148,7 +148,7 @@ match n {
 }
 ```
 
-* **C2a — A guarded arm covers nothing** (ADR-291 D19, unchanged). The
+* **C2a — A guarded arm covers nothing** (ADR-patterns-v1 D19, unchanged). The
   `match` above needs an `else`.
 * **C2b — Complementary comparisons of one name with one constant count**
   (`< c` with `>= c`, `== c` with `!= c`); every other guard covers nothing.
@@ -248,7 +248,7 @@ match op {
 | **C4a** | The library that adds a variant pays a major version; its users pay a compile error on update, which shows each place. | The ledger already compares a package's contract across versions. | None. | One rule for every enum. | A library that grows often forces its users to update in step. |
 | **C4b** | The library pays a word where it means to grow; users pay an `else` only there. | The checker reads one word. | None. | Two kinds of enum, chosen by their author. | A word set wrongly is a contract change to undo. |
 | **C4c** | Every user of every library pays an `else`, and loses the new-variant warning everywhere across packages. | None. | None. | Simple, and gives up what `NK1151` is for at the package boundary. | Silent misses across every package. |
-| **C4d** | Every `else` written for brevity over a small enum pays a warning. | As C4a. | None. | Strong, and contradicts `else` as the plain way to say "the rest" (ADR-291 D16). | Noise in ordinary code. |
+| **C4d** | Every `else` written for brevity over a small enum pays a warning. | As C4a. | None. | Strong, and contradicts `else` as the plain way to say "the rest" (ADR-patterns-v1 D16). | Noise in ordinary code. |
 | **C4e** | Only the `else` that hides a single case, or none, pays: it costs one arm to write the case out. The `match` that handles a few cases of a large enum and the rest alike pays nothing. | The compiler names the case to write; the coverage judgement already knows what reaches the `else`. | None. | A new variant is reported wherever a `match` names its cases, as with C4a, and the defensive `else` that would silently take it is the one warned about. | A warning where an `else` is meant to take a future variant; it is answered by writing the case out. |
 
 **Recommended: C4a.** **Decided: C4e** (owner, December 6, 2026). A new case
@@ -317,12 +317,12 @@ bare name cover everything.
   complete the type where they span all of it (`0..255` over a `u8`). (C1b)
 * Text and floating-point literals cover themselves; only a name, `_` or
   `else` completes those types.
-* A list pattern (ADR-355 D5) covers the lengths it takes: `[]` the empty
+* A list pattern (ADR-patterns-v1 D46) covers the lengths it takes: `[]` the empty
   list, `[x, ..rest]` every list of one item or more.
 
 ### D3 — A guarded arm covers nothing. (C2a)
 
-As ADR-291 D19. Where a missing value is one a guarded arm would have taken,
+As ADR-patterns-v1 D19. Where a missing value is one a guarded arm would have taken,
 `NK1151`'s note says that a guard covers nothing and that a range pattern does.
 
 ### D4 — A boxed part is a part like any other.
@@ -384,7 +384,7 @@ written, and `rustc`'s check stays the second line it is today.
   cases takes the new one.
 * An `else` that stands for one case or for none is reported, so a defensive
   `else` does not silently take a new case.
-* Part I 3.4 and 4.4, ADR-291 D19 and ADR-246 D5 are rewritten to say it; the
+* Part I 3.4 and 4.4, ADR-patterns-v1 D19 and ADR-246 D5 are rewritten to say it; the
   `NK1151` row in Part III names values instead of variants; `NK1387` is added
   for D5 and `NK1388` for D6.
 
@@ -394,7 +394,7 @@ written, and `rustc`'s check stays the second line it is today.
   the ledger diff narrates a new variant as a contract change: the package and
   ledger records.
 * **A budget for the check** (C5e): decided when a program needs one.
-* **A range the type cannot hold** (C1c): the range rules of ADR-291 D12-D14.
+* **A range the type cannot hold** (C1c): the range rules of ADR-patterns-v1 D28 to D30.
 * **Patterns more than one level into a boxed part** (ADR-246 D4, `NK1193`):
   this record judges what the language accepts; it does not widen what the
   lowering writes.

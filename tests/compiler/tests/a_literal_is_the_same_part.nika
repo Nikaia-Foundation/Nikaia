@@ -1,4 +1,4 @@
-// ADR-352 D1, #890: a literal at a position counts as the same part, as
+// ADR-patterns-v1 D37, #890: a literal at a position counts as the same part, as
 // `null` and a variant do: after `(false, null)`, `(false, w)` binds `w` as
 // the `String`.
 fn why(flag: bool, why: String?) -> String {

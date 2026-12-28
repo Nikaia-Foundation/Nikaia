@@ -1368,6 +1368,14 @@ impl Buffered {
         self.held.extend_from_slice(data.as_ref());
     }
 
+    /// [`Buffered::write`] of an `f"…"`, formatted into what is held (#4772).
+    pub fn write_fmt(&mut self, args: std::fmt::Arguments<'_>) {
+        // A `Vec` takes every write: only a `Display` could fail, and that
+        // is `format!`'s stop.
+        std::io::Write::write_fmt(&mut self.held, args)
+            .expect("a Display implementation returned an error unexpectedly");
+    }
+
     /// Write what is held to the file, pausing while it is written.
     pub async fn flush(&mut self) -> Result<(), crate::io::IoError> {
         if self.held.is_empty() {

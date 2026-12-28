@@ -1,0 +1,41 @@
+// ADR-views-v5 D23: only a read of the part taken out waits for its giving
+// back. A name with a number other than 0 added or taken off is another index
+// than the name (#5893).
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn after(mut w: Vec[String], mut all: Vec[String]) {
+	let i = 0
+	store(w[i], all)
+	let n = w[i + 1].bytes.len()
+	w[i] = f"x{n}"
+}
+
+fn before(mut w: Vec[String], mut all: Vec[String]) {
+	for i in 1..<w.len() {
+		store(w[i], all)
+		w[i] = f"{w[i - 1]}y"
+	}
+}
+
+fn each_turn(mut w: Vec[String], mut all: Vec[String]) {
+	let mut i = 0
+	while i + 1 < w.len() {
+		store(w[i], all)
+		w[i] = f"{w[1 + i]}{w[i + 1].bytes.len()}"
+		i += 1
+	}
+}
+
+fn main() throws {
+	let one = 1
+	let mut w = [f"k{one}", f"ll{one}", f"mmm{one}"]
+	let mut all: Vec[String] = []
+	after(w, all)
+	println(f"{all.join(",")} {w.join(",")}")
+	before(w, all)
+	println(f"{all.join(",")} {w.join(",")}")
+	each_turn(w, all)
+	println(f"{all.join(",")} {w.join(",")}")
+}

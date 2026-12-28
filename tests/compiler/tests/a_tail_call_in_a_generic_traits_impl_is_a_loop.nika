@@ -1,0 +1,21 @@
+// #5941, ADR-tail-calls-v1: a number an `impl` lends as its trait does is read
+// before the first turn, so a call at the end of the method is a loop still.
+
+trait Walk[T] {
+	fn go(ref self, n: T, acc: T) -> T sync
+}
+
+struct W { s: i64 }
+
+impl Walk[i64] for W {
+	fn go(ref self, n: i64, acc: i64) -> i64 sync {
+		if n == 0 {
+			return acc
+		}
+		return self.go(n - 1, acc + n * self.s)
+	}
+}
+
+fn main() throws {
+	println(f"{W { s: 1 }.go(1000000, 0)}")
+}

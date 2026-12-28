@@ -23,7 +23,7 @@ D5 is D6, its D6 is D4, its D7 (a part taken out of a `mut` parameter is given
 back) is D33, and its section 5 (how it is lowered) is section 7;
 [ADR-184](adr-184.md) D1 (`ref X` is a view everywhere): replaced by D4, except
 in `extern "C"`; D3's parameter rule replaced by D11;
-[ADR-358](adr-358.md) D3 (`ref`/`mut` on a whole pattern parameter): `mut`
+[ADR-patterns-v1](adr-patterns-v1.md) D49 (`ref`/`mut` on a whole pattern parameter): `mut`
 and `keep` only (D2, D4);
 [ADR-251](adr-251.md) D4 (the ledger's `-> ref(a | b) T`): written
 `-> T from a | b` (D10);
@@ -35,7 +35,7 @@ view, and giving an argument up while viewed is allowed (D8, D9);
 leaned on, unchanged;
 [ADR-collections-v4](adr-collections-v4.md) D41, D42 (an assignment gives back what was taken);
 [ADR-text-representation-v2](adr-text-representation-v2.md) D7 (a copy is written or refused, never inserted);
-[ADR-356](adr-356.md) (a `for` head is a `let`'s pattern);
+[ADR-patterns-v1](adr-patterns-v1.md) (a `for` head is a `let`'s pattern);
 [ADR-118](adr-118.md) (a binding is immutable unless it says `mut`);
 [ADR-373](adr-373.md) D1, D4 (`Bytes`);
 [ADR-400](adr-400.md) (`std::mem` holds measuring functions only, D22);
@@ -595,7 +595,7 @@ copy nothing, in a loop or out of one.
 `for (k, mut v) in m`, `for (name, (mut line, col)) in places` - means
 `let mut` on that name alone, and the other names stay plain (section 6,
 built by #1133). The parser reads the `mut` there (one pattern grammar for
-`let` and `for`, ADR-356). A lambda's tuple parameter still takes `mut` only
+`let` and `for`, ADR-patterns-v1). A lambda's tuple parameter still takes `mut` only
 in front of the whole pattern: one name marked there is `NK1307`, labelled at
 the `mut`, not supported yet.
 
@@ -784,7 +784,23 @@ parameter's memory, the compiler writes a second version of the function that
 owns the parameter and does so. Two shapes rebuild: a list walked once whose
 result is a list with one element for each of its own, by a `for` that pushes
 or by `iter().map(…).collect()`; and a tree matched once whose arm builds a
-node of the same type (#577).
+node of the same type (#577). A tree is an `enum` that holds itself, taken
+apart by the arm's pattern, or a `struct` whose children are options of itself,
+`left: Node?`, whose arm reads them as fields (#5019):
+
+```nika
+fn inc(t: Node?) -> Node? {
+	return match t {
+		null => null,
+		n => Node { value: n.value + 1, left: inc(n.left), right: inc(n.right) },
+	}
+}
+```
+
+The box of a field is used again where the arm hands the field to calls only,
+each of which lends it, and the last use of it is over when the box is filled;
+a field looked into any other way (`n.left?.value`) gets a new box, and where
+the arm uses `n` whole, every box is new.
 
 ```nika
 fn bumped(xs: Vec[i64]) -> Vec[i64] {

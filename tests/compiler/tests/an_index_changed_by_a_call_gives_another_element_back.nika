@@ -1,0 +1,73 @@
+// ADR-views-v5 D33: `w[q] = …` gives back what `w[q]` took only while `q`
+// holds the same number, whatever changes it: a `mut` parameter, a `mut self`
+// method, the value given (#5891).
+trait Step {
+	fn step(mut self)
+}
+
+impl Step for i64 {
+	fn step(mut self) {
+		self = self + 1
+	}
+}
+
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn bump(mut q: i64) {
+	q = q + 1
+}
+
+fn make(mut q: i64) -> String {
+	q = q + 1
+	return f"n{q}"
+}
+
+fn by_a_parameter(mut w: Vec[String], mut all: Vec[String]) {
+	let mut q = 0
+	store(w[q], all)
+	bump(q)
+	w[q] = "x"
+}
+
+fn by_its_own_parameter(mut w: Vec[String], mut all: Vec[String], mut q: i64) {
+	store(w[q], all)
+	bump(q)
+	w[q] = "x"
+}
+
+fn by_a_method(mut w: Vec[String], mut all: Vec[String]) {
+	let mut q = 0
+	store(w[q], all)
+	q.step()
+	w[q] = "x"
+}
+
+fn by_the_value_given(mut w: Vec[String], mut all: Vec[String]) {
+	let mut q = 0
+	store(w[q], all)
+	w[q] = make(q)
+}
+
+fn each_turn(mut w: Vec[String], mut all: Vec[String]) {
+	let mut q = 0
+	for _ in 0..<2 {
+		store(w[q], all)
+		bump(q)
+		w[q] = "x"
+	}
+}
+
+fn main() throws {
+	let one = 1
+	let mut w = [f"k{one}", f"l{one}", f"m{one}"]
+	let mut all: Vec[String] = []
+	let mut q = 0
+	by_a_parameter(w, all)
+	by_its_own_parameter(w, all, q)
+	by_a_method(w, all)
+	by_the_value_given(w, all)
+	each_turn(w, all)
+	println(f"{all.join(",")} {w.join(",")}")
+}

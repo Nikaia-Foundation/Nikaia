@@ -60,11 +60,11 @@ impl ReachPlace {
     pub fn home() -> ReachPlace { ReachPlace { package: String::from(""), home: String::from("") } }
     pub(crate) fn key(&self, name: String) -> String {
         if self.package.is_empty() { return name; }
-        format!("{}::{}", self.package, name)
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.package, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
     }
     pub(crate) fn called(&self, name: String, keys: &collections::BTreeSet<String>) -> String {
         if self.package.is_empty() { return name; }
-        let own = format!("{}::{}", self.package, name);
+        let own = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.package, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if keys.contains(nikaia_std::index::as_text(&own)) { return own; }
         let (package, rest) = match name.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return name };
         if ::core::convert::AsRef::<str>::as_ref(&(package)) == ::core::convert::AsRef::<str>::as_ref(&(self.home)) { return nikaia_std::block::Text::from(rest.to_string()); }
@@ -90,7 +90,7 @@ pub(crate) fn pausing_edges(words: &winnow_grammar::InternerContext, aliases: &c
                         Item::Fn { name, generics, body, .. } => {
                             let name = *name;
                             let own = reach_method_name(words, name);
-                            graph.insert(place.key(format!("{}::{}", owner, own)), reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(outer)[..], &(bounds)[..], &(generics)[..]]), body));
+                            graph.insert(place.key(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)), reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(outer)[..], &(bounds)[..], &(generics)[..]]), body));
                         },
                         _ => { },
                     }
@@ -123,7 +123,7 @@ pub(crate) fn reach_closed(graph: &collections::BTreeMap<String, collections::BT
 
 pub fn reach_across(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledgers: &collections::BTreeMap<String, Ledger>) -> collections::BTreeSet<String> {
     let mut keys: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for (package, ledger) in ledgers.iter() { keys.extend(ledger.functions.keys().map(move |key| { format!("{}::{}", package, key) })); }
+    for (package, ledger) in ledgers.iter() { keys.extend(ledger.functions.keys().map(move |key| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = key] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1) })); }
     let index = reach_index_of(keys);
     let mut graph: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for unit in units.iter() {
@@ -250,7 +250,7 @@ pub(crate) fn code_cycle_edges(words: &winnow_grammar::InternerContext, aliases:
                     match &method.node {
                         Item::Fn { name, generics, body, .. } => {
                             let name = *name;
-                            let method_key = place.key(format!("{}::{}", owner, reach_method_name(words, name)));
+                            let method_key = place.key(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = reach_method_name(words, name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                             if index.keys.contains(nikaia_std::index::as_text(&method_key)) { graph.insert(method_key, reach_edges_of(words, aliases, &index.keys, &index.by_last, place, &reach_parameters(words, &vec![&(outer)[..], &(bounds)[..], &(generics)[..]]), body)); }
                         },
                         _ => { },

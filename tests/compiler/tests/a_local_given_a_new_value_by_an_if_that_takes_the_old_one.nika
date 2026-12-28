@@ -1,0 +1,154 @@
+// **An assignment to a whole local gives it a value again, whatever made the
+// new value** (#5728): an `if`, a block or an arm that hands the old one on.
+
+struct Oops {
+	n: i64,
+}
+
+impl Error for Oops {
+	fn message(ref self) -> String {
+		return f"oops {self.n}"
+	}
+}
+
+struct Pair {
+	a: Vec[i64],
+	b: i64,
+}
+
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+fn grow(keep v: Vec[i64], i: i64) -> Vec[i64] {
+	let mut w = v
+	w.push(i)
+	return w
+}
+
+fn short(keep v: Vec[i64]) -> Vec[i64] throws {
+	if v.len() > 3 {
+		throw Oops { n: v.len() }
+	}
+	return v
+}
+
+fn by_an_if() -> i64 {
+	let mut v: Vec[i64] = [1]
+	v = if v.len() > 0 { grow(v, 2) } else { grow(v, 3) }
+	return v.len()
+}
+
+fn by_a_block() -> i64 {
+	let mut v: Vec[i64] = [1]
+	v = { grow(v, 2) }
+	v = {
+		let w = grow(v, 3)
+		grow(w, 4)
+	}
+	return v.len()
+}
+
+// Every turn takes what the turn before made.
+fn build(n: i64) -> Tree {
+	let mut t = Tree::Leaf
+	for i in 0..<n {
+		t = if i % 2 == 0 { Tree::Node(t, i, Tree::Leaf) } else { Tree::Node(Tree::Leaf, i, t) }
+	}
+	return t
+}
+
+fn sum(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(left, i, right) => sum(left) + i + sum(right),
+	}
+}
+
+// A loop inside the value ends before the write.
+fn past_an_inner_loop() -> i64 {
+	let mut v: Vec[i64] = [1]
+	v = {
+		let mut w = grow(v, 2)
+		while true {
+			if w.len() > 3 {
+				break
+			}
+			w.push(5)
+		}
+		w
+	}
+	return v.len()
+}
+
+// The branch that ends the loop did not take it.
+fn until_long() -> i64 {
+	let mut v: Vec[i64] = [1]
+	while true {
+		v = if v.len() < 5 { grow(v, 2) } else { break }
+	}
+	return v.len()
+}
+
+// Read in the loop alone, where the write was made.
+fn read_in_the_loop() throws {
+	let mut v: Vec[i64] = [1]
+	while true {
+		v = {
+			let w = grow(v, 2)
+			if w.len() > 3 {
+				break
+			}
+			w
+		}
+		println(f"turn {v.len()}")
+	}
+}
+
+// The local is the turn's own, so a `continue` leaves nothing behind.
+fn a_turns_own() throws {
+	for n in 0..<3 {
+		let mut own: Vec[i64] = [n]
+		own = {
+			let w = grow(own, 2)
+			if n == 1 {
+				continue
+			}
+			w
+		}
+		println(f"own {own[0]} {own.len()}")
+	}
+}
+
+// What fails goes to the handler, which reads nothing of it.
+fn guarded() throws {
+	{
+		let mut v: Vec[i64] = [1, 2]
+		for i in 0..<4 {
+			v = if i > 0 { grow(short(v), i) } else { grow(v, i) }
+			println(f"held {v.len()}")
+		}
+	} catch {
+		println(error.message())
+	}
+}
+
+// A part of a `mut` parameter is back by the function's end.
+fn part(mut p: Pair) {
+	p.a = if p.b > 0 { grow(p.a, 2) } else { grow(p.a, 3) }
+}
+
+fn main() throws {
+	println(by_an_if())
+	println(by_a_block())
+	println(sum(build(5)))
+	println(past_an_inner_loop())
+	println(until_long())
+	read_in_the_loop()
+	a_turns_own()
+	guarded()
+	let mut p = Pair { a: [1], b: 1 }
+	part(p)
+	println(p.a.len())
+}

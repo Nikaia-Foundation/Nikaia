@@ -2153,6 +2153,12 @@ pub struct FnContract {
 	/// of a method named as a function value, whose type a `fn(..)` parameter
 	/// fixes. Worked out with `keeps`; not spelled.
 	pub by_value: Vec[String],
+	/// **Parameters of an `impl`'s method lent though their type copies**
+	/// (ADR-generic-traits-v1 D9, #5941): the trait writes a type parameter or
+	/// an associated type there and only reads it, so it is lowered `&T`, and
+	/// the `impl`'s `x: i64` is `x: &i64`. Worked out with `keeps`, and
+	/// written to the ledger for the callers in another package.
+	pub lends: Vec[String],
 	pub keeps: Vec[String],
 	/// **The lent parameters its body copies whole** (`NK1394`, #3823):
 	/// `ts:out:t` where every use of `ts` is a `for t in ts` whose body only
@@ -2365,6 +2371,7 @@ impl FnContract {
 			returns: "",
 			stores: [],
 			by_value: [],
+			lends: [],
 			parameter_attributes: [],
 			attributes: [],
 			keeps: [],

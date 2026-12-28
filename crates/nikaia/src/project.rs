@@ -4597,8 +4597,8 @@ impl Project {
         )
     }
 
-    /// The program a build in the shared directory produced, under the
-    /// project's own name: `project_settings_own_copy`, its refusal as an
+    /// The program a build produced, under the project's own name in its
+    /// `target/nikaia/bin/`: `project_settings_own_copy`, its refusal as an
     /// error.
     fn own_copy(&self, built: &Path) -> Result<PathBuf> {
         project_settings::project_settings_own_copy(

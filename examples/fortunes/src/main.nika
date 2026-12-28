@@ -9,7 +9,7 @@
 use http
 use std::db::postgres
 use std::env
-use std::html
+use html
 
 // ---------------------------------------------------------------------------
 // 1. Data

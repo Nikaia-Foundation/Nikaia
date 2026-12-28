@@ -30,8 +30,8 @@ pub(crate) fn seq_of(parsers: &[Vec<Tok>], input_ty: &[Tok]) -> Vec<Tok> {
     let mut os: Vec<Vec<Tok>> = vec![];
     let mut n: i64 = 0;
     while ((n) as usize) < parsers.len() {
-        let p = ident(&format!("__p{}", n));
-        let o = ident(&format!("__o{}", n));
+        let p = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "__p{}", __nikaia_f0));
+        let o = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "__o{}", __nikaia_f0));
         append(&mut lets, &q("let mut #p = #parser;", &vec![(String::from("p"), p.copy_owned()), (String::from("parser"), (*unsafe { nikaia_std::proven::read(&parsers, (n) as usize) }).copy_owned())]));
         append(&mut runs, &q("
 			let #o = match ::winnow::Parser::parse_next(&mut #p, __wgl_i) {
@@ -71,7 +71,7 @@ pub(crate) fn seq_bound(parsers: &[Vec<Tok>], names_: &[Option<String>], input_t
     while ((n) as usize) < names_.len() {
         match unsafe { nikaia_std::proven::read(&names_, (n) as usize) } {
             Some(name) => { os.push(ident(name)); },
-            None => { os.push(ident(&format!("__o{}", n))); },
+            None => { os.push(ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 23, "__o{}", __nikaia_f0))); },
         }
         n = unsafe { nikaia_std::proven::add::<i64>(n, 1) };
     }
@@ -632,7 +632,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
     pub fn cut_scope_stmts(&mut self) -> (Vec<Tok>, Vec<Tok>) {
         let n = self.cut_counter;
         self.cut_counter = n + 1;
-        let depth = ident(&format!("__wg_cut_{}", n));
+        let depth = ident(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 29, "__wg_cut_{}", __nikaia_f0));
         if self.generic_ctx { return (q("let #depth = ::winnow_grammar::rt::cut_begin(input);", &vec![(String::from("depth"), depth.copy_owned())]), q("::winnow_grammar::rt::cut_end(input, #depth);", &vec![(String::from("depth"), depth)])); }
         (q("let #depth = ::winnow_grammar::rt::recorded_cut_begin::<_, _, __WgEr>(input);", &vec![(String::from("depth"), depth.copy_owned())]), q("::winnow_grammar::rt::recorded_cut_end::<_, _, __WgEr>(input, #depth);", &vec![(String::from("depth"), depth)]))
     }
@@ -1105,7 +1105,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let mut p: Vec<Tok> = vec![];
         let name = name_str;
         if name == "raw_ident" { p = raw_ident; } else if name == "ident" { p = self.intern_with(&raw_ident); } else if name == "text" { return self.capture_text(args, is_lexical); } else if name == "bytes" && self.is_bytes() { return self.capture_bytes(args, is_lexical); } else if name == "dec" { return self.capture_dec(call_generics, args, is_lexical); } else if name == "intern" {
-            if args.len() != 1 { return compile_error(&format!("`intern` takes exactly one pattern to intern, got {}", args.len() as i64)); }
+            if args.len() != 1 { return compile_error(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = args.len() as i64] 70, "`intern` takes exactly one pattern to intern, got {}", __nikaia_f0)); }
             let inner = self.generate_argument_expr(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, is_lexical);
             p = self.intern_with(&inner);
         } else if name == "string" || name == "char" { p = self.quoted_literal(name); } else if name == "any" && self.is_bytes() { p = q("#rts::char_except(b\"\")", &vec![(String::from("rts"), rts)]); } else if name == "byte" && self.is_bytes() { p = q("::winnow::token::any::<#input_type, #inner_err_type>", &vec![(String::from("input_type"), input_type), (String::from("inner_err_type"), inner_err_type)]); } else if name == "any" { p = q("::winnow::token::any::<#input_type, #inner_err_type>", &vec![(String::from("input_type"), input_type), (String::from("inner_err_type"), inner_err_type)]); } else if name == "digit" { p = q("#rts::digit::<#wgc, __WgEr>()", &vec![(String::from("rts"), rts), (String::from("wgc"), wgc)]); } else if name == "hex_digit" { p = q("#rts::hex_digit::<#wgc, __WgEr>()", &vec![(String::from("rts"), rts), (String::from("wgc"), wgc)]); } else if ascii_class(name).is_some() {
@@ -1115,7 +1115,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 					::winnow_grammar::ascii::AsciiClass::#class,
 					#min,
 				)
-			", &vec![(String::from("rts"), rts), (String::from("wgc"), wgc), (String::from("class"), ident(&c.0)), (String::from("min"), vec![Tok::Lit(format!("{}", c.1))])]);
+			", &vec![(String::from("rts"), rts), (String::from("wgc"), wgc), (String::from("class"), ident(&c.0)), (String::from("min"), vec![Tok::Lit(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = c.1] 20, "{}", __nikaia_f0))])]);
         } else if name == "line_ending" { p = q("::winnow::ascii::line_ending::<#input_type, #inner_err_type>", &vec![(String::from("input_type"), input_type), (String::from("inner_err_type"), inner_err_type)]); } else if name == "empty" { p = q("::winnow::combinator::empty", &vec![]); } else if name == "eof" { p = q("::winnow::combinator::eof", &vec![]); } else if name == frame_end_name() { return self.frame_end_parser(); } else if name == "u8" || name == "u16" || name == "u32" || name == "u64" || name == "u128" || name == "usize" { p = q("::winnow_grammar::rt::dec_uint::<_, #wgc, #ty, __WgEr>", &vec![(String::from("wgc"), wgc), (String::from("ty"), ident(name))]); } else if name == "i8" || name == "i16" || name == "i32" || name == "i64" || name == "i128" || name == "isize" { p = q("::winnow_grammar::rt::dec_int::<_, #wgc, #ty, __WgEr>", &vec![(String::from("wgc"), wgc), (String::from("ty"), ident(name))]); } else if name == "f32" || name == "f64" { p = q("::winnow::ascii::float::<#input_type, #ty, #inner_err_type>", &vec![(String::from("input_type"), input_type), (String::from("ty"), ident(name)), (String::from("inner_err_type"), inner_err_type)]); } else if name == "bool" {
             p = q("
 				::winnow::combinator::alt((
@@ -1519,7 +1519,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
         let c = expr_toks(cond);
         let what = match message {
             Some(m) => nikaia_std::either_text::either(m),
-            None => nikaia_std::either_text::either(format!("`{}`", rustc_display(&c))),
+            None => nikaia_std::either_text::either(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rustc_display(&c)] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0)),
         };
         q("
 			(|__wgl_i: &mut #input_ty| ::winnow_grammar::rt::guard(__wgl_i, #cond, #what))

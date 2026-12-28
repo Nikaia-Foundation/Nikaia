@@ -1,0 +1,40 @@
+// #5998, #5001: in the arm of a `match` on its kind, a value of a type
+// parameter has the arm's type, whose text a hole and a print call write, and a
+// value of a type the arm binds (`A`) has a text in the copy written for it.
+
+struct U { n: i64, name: String }
+
+fn text_of[T](v: T) -> String {
+	return match T::kind {
+		I64 => f"{v}",
+		Text => f"'{v}'",
+		Bool => f"{v}",
+		else => "?",
+	}
+}
+
+fn joined[T](v: T) -> String {
+	return match T::kind {
+		List(A) => {
+			let mut parts: Vec[String] = []
+			for x in v {
+				parts.push(f"<{x}>")
+			}
+			parts.join("")
+		},
+		else => "?",
+	}
+}
+
+fn fields[T: Struct](u: T) throws {
+	for field in T::fields {
+		println(f"{field.name} {text_of(field.of(u))}")
+	}
+}
+
+fn main() throws {
+	println(f"{text_of(3)} {text_of("a")} {text_of(true)} {text_of(1.5)}")
+	let words: Vec[String] = ["a".to_uppercase(), "b".to_uppercase()]
+	println(f"{joined([1, 2])} {joined(words)} {joined(3)}")
+	fields(U { n: 1, name: "x" })
+}

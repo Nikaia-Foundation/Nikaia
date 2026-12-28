@@ -1,0 +1,8 @@
+main.nika:3: A `doc`: not recursive
+main.nika:7: D `sum`: linear: each way round goes into a part of `e`, a `Expr`
+main.nika:17: E `held`: unknown call: the function value `held::doc`: `held` is used as a value, so its callers are not all seen; without it D, linear: each way round goes into a part of `e`, a `Expr`
+main.nika:25: A `main`: not recursive
+stack: A 2 B 0 C 0 D 1 E 1 of 4 functions
+stack: of E, 0 with no measure found (0 through a function value whose targets are known), 1 through an unknown call (1 of a function value)
+stack: without the unknown calls these are A 0 B 0 C 0 D 1 E 0
+Checked main.nika

@@ -1,0 +1,38 @@
+// #5988, Part I 4.7: a method's result that no argument types is of the type
+// its place declares, as a function's is (#5871): a `let`, an argument, a
+// result, a field, an assignment and a fallback.
+
+trait Made {
+	fn made(n: i64) -> Self
+}
+
+struct A { n: i64 }
+
+impl Made for A {
+	fn made(n: i64) -> Self { return A { n: n } }
+}
+
+struct S { k: i64 }
+
+impl S {
+	fn pick[T: Made](ref self) -> T { return T::made(self.k) }
+
+	fn of[T: Made](ref self, by: i64) -> T { return T::made(self.k * by) }
+}
+
+struct Held { a: A }
+
+fn n_of(a: A) -> i64 { return a.n }
+
+fn back(s: S) -> A { return s.pick() }
+
+fn main() throws {
+	let s = S { k: 4 }
+	let mut a: A = s.pick()
+	let b: A? = s.pick()
+	let h = Held { a: s.of(2) }
+	println(f"{a.n} {(b ?? a).n} {h.a.n} {n_of(s.pick())} {back(s).n} {s.pick[A]().n}")
+	a = s.of(3)
+	let none: A? = null
+	println(f"{a.n} {(none ?? s.of(5)).n}")
+}

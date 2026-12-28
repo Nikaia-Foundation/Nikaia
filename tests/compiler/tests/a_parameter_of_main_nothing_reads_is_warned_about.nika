@@ -1,6 +1,6 @@
 // A parameter of `main` that nothing reads is the warning `NK1430` (Part I
 // 5.5), an option or a subject; a name another `let` binds is no read of it.
-// Read by a field's shorthand, by a hole, by `let _ =` (ADR-291 D7), by a
+// Read by a field's shorthand, by a hole, by `let _ =` (ADR-patterns-v1 D7), by a
 // lambda, by a guard or by a method on it, it is not.
 struct Shown {
 	stats: bool,

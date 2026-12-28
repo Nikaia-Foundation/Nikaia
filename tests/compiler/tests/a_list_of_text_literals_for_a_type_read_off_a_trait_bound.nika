@@ -1,0 +1,46 @@
+// A list of text literals handed to a parameter whose element type is read
+// off a trait bound (#4726): each literal is built as text of its own, also
+// where the list is bound to a name first, with its type or without one.
+
+trait Store[T] {
+	fn put(mut self, keep item: T) sync
+	fn newest(self) -> T sync
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+impl Store[T] for Shelf[T: Clone] {
+	fn put(mut self, keep item: T) sync {
+		self.items.push(item)
+	}
+
+	fn newest(self) -> T sync {
+		return self.items[self.items.len() - 1].clone()
+	}
+}
+
+fn add[S: Store[T], T: Clone](mut store: S, items: Vec[T]) {
+	for item in items {
+		store.put(item.clone())
+	}
+}
+
+fn shelf_of(first: i64) -> Shelf[String] { return Shelf { items: [f"{first}"] } }
+
+fn main() throws {
+	let mut shelf: Shelf[String] = Shelf { items: [] }
+	add(shelf, ["a", "b"])
+	println(shelf.newest())
+	let words: Vec[String] = ["c", "d"]
+	add(shelf, words)
+	println(shelf.newest())
+	let bare = ["e", "f"]
+	add(shelf, bare)
+	println(shelf.newest())
+	let mut made = shelf_of(1)
+	let more = ["g", "h"]
+	add(made, more)
+	println(f"{made.newest()} {made.items.len()}")
+}

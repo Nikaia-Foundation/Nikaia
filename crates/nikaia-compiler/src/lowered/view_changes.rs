@@ -441,7 +441,7 @@ pub(crate) fn vc_path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(words.resolve(name).to_string()) },
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; format!("{}.{}", vc_path_of(base, words), words.resolve(name)) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = vc_path_of(base, words), __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
@@ -526,7 +526,7 @@ pub(crate) fn vc_handed_reads(handed: &VcHanded, root: &str, path: &str, views: 
     held >= 0 && (handed.named || unsafe { nikaia_std::proven::read(&views, (held) as usize) }.reference) && vc_reads_into(unsafe { nikaia_std::proven::read(&views, (held) as usize) }, root, path)
 }
 
-pub(crate) fn vc_read_before(callee: &str) -> String { format!("Read what `{}` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.", callee) }
+pub(crate) fn vc_read_before(callee: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 118 + nikaia_std::block::room(__nikaia_f0), "Read what `{}` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.", __nikaia_f0) }
 
 pub(crate) fn vc_through(root: &str, part: String, outer: &[VcView]) -> (collections::BTreeSet<String>, collections::BTreeSet<String>) {
     let mut roots: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -550,7 +550,7 @@ pub(crate) fn vc_place_written(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, 
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let written = vc_place_written(base, ask);
-            if written == "" { String::from("") } else { format!("{}.{}", written, ask.names.resolve(name)) }
+            if written == "" { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = ask.names.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) }
         },
         _ => String::from(""),
     }
@@ -558,8 +558,8 @@ pub(crate) fn vc_place_written(expr: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, 
 
 pub(crate) fn vc_place_shown(place: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
     match place {
-        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; format!("{}.{}", vc_place_shown(base, ask), ask.names.resolve(name)) },
-        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); format!("{}[{}]", vc_place_shown(base, ask), vc_place_shown(index, ask)) },
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = vc_place_shown(base, ask), __nikaia_f1 = ask.names.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) },
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = vc_place_shown(base, ask), __nikaia_f1 = vc_place_shown(index, ask)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1) },
         _ => nikaia_std::index::or(vc_variable(place, ask), || check_walked_written(place, ask.names).into()),
     }
 }
@@ -585,7 +585,7 @@ pub(crate) fn vc_all_named(name: &str, views: &[VcView]) -> Option<VcView> {
         all = vc_either_view(all, Some(view.clone()));
     }
     let mut held = match all { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if several { held.from = format!("`{}` keeps the views it holds here", name); }
+    if several { held.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 32 + nikaia_std::block::room(__nikaia_f0), "`{}` keeps the views it holds here", __nikaia_f0); }
     Some(held)
 }
 
@@ -750,8 +750,8 @@ pub(crate) fn vc_shared_noted(call: &VcCall, at: &Span, views: &[VcView], ask: &
     for arg in shared.given.iter() {
         let read = match vc_captured_view(arg, &shared.root, &shared.list, views, ask, &mut *holes_of) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let root = nikaia_std::block::Text::from(shared.root.to_string());
-        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &root, format!("`{}` changes `{}` and is handed `{}`, a view into it", callee, root, read), true)];
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("`{}` changes `{}` for the whole call, so no argument it borrows is a view into `{}`.", callee, root, root)], help: Some(vc_read_before(callee)), warning: false, labels });
+        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = read] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}` and is handed `{}`, a view into it", __nikaia_f0, __nikaia_f1, __nikaia_f2), true)];
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = root] 78 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}` for the whole call, so no argument it borrows is a view into `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], help: Some(vc_read_before(callee)), warning: false, labels });
         return;
     }
     for (node, element) in shared.elements.iter() {
@@ -1059,13 +1059,13 @@ pub(crate) fn vc_walk_view(at: &Span, name: &str, value: &Expr, outer: &[VcView]
     };
     view.name = nikaia_std::block::Text::from(name.to_string());
     view.made = at.clone();
-    view.from = format!("`{}` walks `{}`", name, written_expression(ask.names, value));
+    view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = written_expression(ask.names, value)] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` walks `{}`", __nikaia_f0, __nikaia_f1);
     view.call = None;
     view.callee = None;
     view.shown = vec![];
     view.held = vec![];
     let ending = vc_walk_ending(value, ask); #[allow(unused_mut, clippy::redundant_locals)] let mut view = view;
-    view.help = Some(format!("Use `{}` before this change, or add `{}` where `{}` is bound: a walk reads what it walks while it is used, and copies of its elements do not.", name, ending, name));
+    view.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = ending, __nikaia_f2 = name] 135 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Use `{}` before this change, or add `{}` where `{}` is bound: a walk reads what it walks while it is used, and copies of its elements do not.", __nikaia_f0, __nikaia_f1, __nikaia_f2));
     view.lent_only = false;
     view.walk = ending;
     view.reference = false;
@@ -1182,7 +1182,7 @@ pub(crate) fn vc_captured_through(name: &str, views: &[VcView], out: &mut collec
 #[inline(always)]
 pub(crate) fn vc_keeping(at: &Span, name: &str, value: &Expr, seen: Option<VcView>, captures: &collections::BTreeMap<String, VcCapture>, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
     if captures.is_empty() { return seen; }
-    let mut view = nikaia_std::index::or(seen, || VcView { name: nikaia_std::block::Text::from(name.to_string()), roots: collections::BTreeSet::new(), parts: collections::BTreeSet::new(), held: vec![], made: at.clone(), from: format!("`{}` keeps a lambda that reads it", name), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: Some(vc_capture_help(name)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, walk: if emit_arg_is_closure(value) { String::from("") } else { vc_walk_ending(value, ask) }, reference: false, captures: collections::BTreeMap::new() });
+    let mut view = nikaia_std::index::or(seen, || VcView { name: nikaia_std::block::Text::from(name.to_string()), roots: collections::BTreeSet::new(), parts: collections::BTreeSet::new(), held: vec![], made: at.clone(), from: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 31 + nikaia_std::block::room(__nikaia_f0), "`{}` keeps a lambda that reads it", __nikaia_f0), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: Some(vc_capture_help(name)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, walk: if emit_arg_is_closure(value) { String::from("") } else { vc_walk_ending(value, ask) }, reference: false, captures: collections::BTreeMap::new() });
     for (path, one) in captures.iter() {
         if one.root == name { continue; }
         view.roots.insert(nikaia_std::block::Text::from(one.root.to_string()));
@@ -1194,7 +1194,7 @@ pub(crate) fn vc_keeping(at: &Span, name: &str, value: &Expr, seen: Option<VcVie
     Some(view)
 }
 
-pub(crate) fn vc_capture_help(name: &str) -> String { format!("Use `{}` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.", name) }
+pub(crate) fn vc_capture_help(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 123 + nikaia_std::block::room(__nikaia_f0), "Use `{}` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.", __nikaia_f0) }
 
 pub(crate) fn vc_capture_in(view: &VcView, root: &str) -> Option<VcCapture> {
     let mut found: Option<VcCapture> = None;
@@ -1211,13 +1211,13 @@ pub(crate) fn vc_last_capturing(views: &[VcView], root: &str) -> i64 {
 
 pub(crate) fn vc_capture_shown(one: &VcCapture) -> String {
     let does = if one.changed { "changes" } else { "reads" };
-    if one.through == "" { return format!("the lambda bound here {} `{}`", does, one.root); }
-    format!("the lambda bound here reads `{}`, whose data `{}` holds", one.through, one.root)
+    if one.through == "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = does, __nikaia_f1 = one.root] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the lambda bound here {} `{}`", __nikaia_f0, __nikaia_f1); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.through, __nikaia_f1 = one.root] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the lambda bound here reads `{}`, whose data `{}` holds", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn vc_read_shown(view: &VcView, root: &str) -> String {
     match vc_capture_in(view, root) {
-        None => format!("`{}` may be the text of `{}`", view.name, root),
+        None => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.name, __nikaia_f1 = root] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` may be the text of `{}`", __nikaia_f0, __nikaia_f1),
         Some(ref one) => vc_capture_shown(one),
     }
 }
@@ -1246,7 +1246,7 @@ pub(crate) fn vc_captured_read(stmt: &Stmt, at: &Span, view: &VcView, ask: &VcAs
         if !vc_reads_stmt(stmt, &changed, &one.root, ask, &mut *holes_of) { continue; }
         let root = &one.root;
         let name = &view.name;
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it when it runs and is used later.", root, name), notes: vec![], help: Some(format!("Read `{}` before `{}` is bound, or after its last use.", root, name)), warning: false, labels: vec![vc_label(at.clone(), root, format!("`{}` is read here", root), true), vc_label(view.made.clone(), name, vc_capture_shown(one), false), vc_label(used, name, format!("`{}` is used here, after the read", name), false)] });
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name] 66 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it when it runs and is used later.", __nikaia_f0, __nikaia_f1), notes: vec![], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Read `{}` before `{}` is bound, or after its last use.", __nikaia_f0, __nikaia_f1)), warning: false, labels: vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), true), vc_label(view.made.clone(), name, vc_capture_shown(one), false), vc_label(used, name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 31 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after the read", __nikaia_f0), false)] });
         return true;
     }
     false
@@ -1752,16 +1752,16 @@ pub(crate) fn vc_receiver_lent(call: &VcCall, root: &str, method: &str, at: &Spa
         }
         if !reads || !(call.lent.contains(&index) || vc_method_lends(method, index, ask)) { continue; }
         let shown = (&call.paths[(index) as usize]);
-        let help = if shown == "" { format!("Hand `{}` a copy of what it reads, with `.clone()`.", method) } else { format!("Hand `{}` a copy: `{}.clone()`.", method, shown) };
-        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a view into it", method, root), true)];
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, method), notes: vec![format!("`{}` changes `{}`, which it is called on, for the whole call, so no argument it borrows reads `{}`.", method, root, root)], help: Some(help), warning: false, labels });
+        let help = if shown == "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 49 + nikaia_std::block::room(__nikaia_f0), "Hand `{}` a copy of what it reads, with `.clone()`.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = shown] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Hand `{}` a copy: `{}.clone()`.", __nikaia_f0, __nikaia_f1) };
+        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = root] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` changes `{}` and is handed a view into it", __nikaia_f0, __nikaia_f1), true)];
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = method] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = root, __nikaia_f2 = root] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}`, which it is called on, for the whole call, so no argument it borrows reads `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], help: Some(help), warning: false, labels });
         return;
     }
     for handed in call.handed.iter() {
         if vc_said_of_the_receiver(call, handed.at) || !vc_handed_reads(handed, root, &call.path, views) || !(call.lent.contains(&handed.at) || vc_method_lends(method, handed.at, ask)) { continue; }
         let shown = nikaia_std::index::or(call.paths.get::<usize>(nikaia_std::count::of(handed.at)), || "");
-        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a view into it", method, root), true)];
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, method), notes: vec![format!("`{}` changes `{}`, which it is called on, for the whole call, so no argument it borrows reads `{}`.", method, root, root)], help: Some(if shown.ends_with(']') { format!("Hand `{}` a copy: `{}.clone()`.", method, shown) } else { vc_read_before(method) }), warning: false, labels });
+        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = root] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` changes `{}` and is handed a view into it", __nikaia_f0, __nikaia_f1), true)];
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = method] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = root, __nikaia_f2 = root] 93 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}`, which it is called on, for the whole call, so no argument it borrows reads `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], help: Some(if shown.ends_with(']') { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = shown] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Hand `{}` a copy: `{}.clone()`.", __nikaia_f0, __nikaia_f1) } else { vc_read_before(method) }), warning: false, labels });
         return;
     }
 }
@@ -1773,6 +1773,7 @@ pub(crate) fn vc_view_reads(nodes: &[&Expr], at: &Span, views: &[VcView], ask: &
         match node {
             Expr::MethodCall { receiver, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
+                for arg in args.iter() { vc_format_read(receiver, arg, views, ask, &mut &mut *holes_of, walk); }
                 let map = vc_entry_map(receiver, ask.entries, ask.names);
                 let path = match map {
                     None => vc_element_of(receiver, ask.names),
@@ -1800,6 +1801,19 @@ pub(crate) fn vc_view_reads(nodes: &[&Expr], at: &Span, views: &[VcView], ask: &
     }
 }
 
+#[inline(always)]
+pub(crate) fn vc_format_read(target: &Expr, text: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut VcWalk) {
+    if !check_visit_has_holes(text) { return; }
+    let root = match root_of(ask.names, target) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let path = vc_lent_path_of(target, ask);
+    for view in views.iter() {
+        if view.name != "" && vc_reads_into(view, &root, &path) && vc_reads_path(text, &view.name, ask.names, &mut *holes_of) {
+            walk.view_reads.insert(id_of(text) as i64);
+            return;
+        }
+    }
+}
+
 pub(crate) fn vc_view_read_after(callee: &str, args: &[Expr], at: &Span, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut VcWalk) {
     for i in 0..args.len() as i64 {
         if !vc_lent_mut(Some(callee), i, ask) { continue; }
@@ -1817,8 +1831,8 @@ pub(crate) fn vc_view_read_after(callee: &str, args: &[Expr], at: &Span, views: 
                 walk.view_reads.insert(id_of(unsafe { nikaia_std::proven::read(&args, (j) as usize) }) as i64);
                 continue;
             }
-            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &root, format!("`{}` is handed to `{}` to change, and a later argument reads `{}`, a view into it", root, callee, read), true)];
-            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("A `mut` parameter lends `{}`, or a part of it, for the whole call, so no argument after it reads it.", root)], help: Some(vc_read_before(callee)), warning: false, labels });
+            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee, __nikaia_f2 = read] 75 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is handed to `{}` to change, and a later argument reads `{}`, a view into it", __nikaia_f0, __nikaia_f1, __nikaia_f2), true)];
+            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 98 + nikaia_std::block::room(__nikaia_f0), "A `mut` parameter lends `{}`, or a part of it, for the whole call, so no argument after it reads it.", __nikaia_f0)], help: Some(vc_read_before(callee)), warning: false, labels });
             return;
         }
     }
@@ -1874,7 +1888,7 @@ pub(crate) fn vc_element_of(expr: &Expr, words: &winnow_grammar::InternerContext
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn vc_walk_read(callee: &str, root: &str, arg: Option<&Expr>, named: Option<&str>, ending: &str, at: &Span, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut VcWalk) {
-    let mut help: String = format!("Copy its elements first, with `{}` at the end of the walk, so `{}` is handed a list of its own.", ending, callee);
+    let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ending, __nikaia_f1 = callee] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Copy its elements first, with `{}` at the end of the walk, so `{}` is handed a list of its own.", __nikaia_f0, __nikaia_f1);
     match arg {
         None => { },
         Some(one) => { match one {
@@ -1882,7 +1896,7 @@ pub(crate) fn vc_walk_read(callee: &str, root: &str, arg: Option<&Expr>, named: 
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if ask.names.resolve(method) == "iter" && args.is_empty() {
                     let list = written_expression(ask.names, receiver);
-                    help = format!("Hand `{}` a copy, `{}.clone()`, or collect copies of its elements first: `{}.iter(){}`.", callee, list, list, ending);
+                    help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = list, __nikaia_f2 = list, __nikaia_f3 = ending] 79 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Hand `{}` a copy, `{}.clone()`, or collect copies of its elements first: `{}.iter(){}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
                 }
             },
             _ => { },
@@ -1890,19 +1904,19 @@ pub(crate) fn vc_walk_read(callee: &str, root: &str, arg: Option<&Expr>, named: 
     }
     match named {
         None => { },
-        Some(walked) => { help = format!("Add `{}` where `{}` is bound, so `{}` is handed a list of its own.", ending, walked, callee); },
+        Some(walked) => { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ending, __nikaia_f1 = walked, __nikaia_f2 = callee] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Add `{}` where `{}` is bound, so `{}` is handed a list of its own.", __nikaia_f0, __nikaia_f1, __nikaia_f2); },
     }
-    let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a walk that reads it", callee, root), true)];
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("`{}` changes `{}`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `{}`.", callee, root, root)], help: Some(help), warning: false, labels });
+    let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` changes `{}` and is handed a walk that reads it", __nikaia_f0, __nikaia_f1), true)];
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = root] 134 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}`, which it is called on, for the whole call, and a walk is read step by step while it does, so the walk does not read `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], help: Some(help), warning: false, labels });
 }
 
 pub(crate) fn vc_lambda_reads(callee: &str, root: &str, captured: Option<&str>, at: &Span, walk: &mut VcWalk) {
     let (shown, help) = match captured {
-        None => (format!("`{}` changes `{}`, and the lambda handed to it reads `{}`", callee, root, root), String::from("Read what the lambda needs into a name before the call, and use that name in the lambda.")),
-        Some(view) => (format!("`{}` changes `{}`, and the lambda handed to it reads `{}`, a view into it", callee, root, view), format!("Make a copy before the call, `let copy = {}.clone()`, and use `copy` in the lambda.", view)),
+        None => (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = root] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}`, and the lambda handed to it reads `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2), String::from("Read what the lambda needs into a name before the call, and use that name in the lambda.")),
+        Some(view) => (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = view] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}`, and the lambda handed to it reads `{}`, a view into it", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view] 81 + nikaia_std::block::room(__nikaia_f0), "Make a copy before the call, `let copy = {}.clone()`, and use `copy` in the lambda.", __nikaia_f0)),
     };
     let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, shown, true)];
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("`{}` changes `{}` for the whole call and runs the lambda while it does, so the lambda does not read `{}`.", callee, root, root)], help: Some(help), warning: false, labels });
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = root] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` changes `{}` for the whole call and runs the lambda while it does, so the lambda does not read `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], help: Some(help), warning: false, labels });
 }
 
 pub(crate) fn vc_view_beside_mut(call: &VcCall, at: &Span, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, walk: &mut VcWalk) {
@@ -1928,14 +1942,14 @@ pub(crate) fn vc_view_beside_mut(call: &VcCall, at: &Span, views: &[VcView], ask
             if !vc_takes_by_reference(Some(callee), call.method, &call.taken, j, ask) { continue; }
             let seen = match vc_handed_view(at, unsafe { nikaia_std::proven::read(&call.lent_args, (j) as usize) }, views, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if !vc_reads_into(&seen, root, path) { continue; }
-            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a view into it", callee, root), true)];
-            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("A `mut` parameter lends `{}` for the whole call, so no argument it borrows is a view into `{}`.", root, root)], help: Some(format!("Hand `{}` a copy of the view, with `.clone()`.", callee)), warning: false, labels });
+            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` changes `{}` and is handed a view into it", __nikaia_f0, __nikaia_f1), true)];
+            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A `mut` parameter lends `{}` for the whole call, so no argument it borrows is a view into `{}`.", __nikaia_f0, __nikaia_f1)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 44 + nikaia_std::block::room(__nikaia_f0), "Hand `{}` a copy of the view, with `.clone()`.", __nikaia_f0)), warning: false, labels });
             return;
         }
         for handed in call.handed.iter() {
             if handed.at == i || !vc_handed_reads(handed, root, path, views) || handed.named && !vc_takes_by_reference(Some(callee), call.method, &call.taken, handed.at, ask) { continue; }
-            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes `{}` and is handed a view into it", callee, root), true)];
-            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("A `mut` parameter lends `{}` for the whole call, so no argument it borrows is a view into `{}`.", root, root)], help: Some(vc_read_before(callee)), warning: false, labels });
+            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` changes `{}` and is handed a view into it", __nikaia_f0, __nikaia_f1), true)];
+            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A `mut` parameter lends `{}` for the whole call, so no argument it borrows is a view into `{}`.", __nikaia_f0, __nikaia_f1)], help: Some(vc_read_before(callee)), warning: false, labels });
             return;
         }
     }
@@ -1965,7 +1979,7 @@ pub(crate) fn vc_from_either(name: &str, left: &Expr, fallback: &Expr, lends_bot
     let one = match root_of(ask.names, read) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let other = match root_of(ask.names, fallback) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if one == other { return None; }
-    Some(format!("`{}` is a view into `{}` or `{}`", name, one, other))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = one, __nikaia_f2 = other] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a view into `{}` or `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2))
 }
 
 pub(crate) fn vc_sure(view: Option<VcView>) -> Option<VcView> {
@@ -2058,8 +2072,8 @@ pub(crate) fn vc_changes_its_receiver(call: &VcCall, at: &Span, views: &[VcView]
             None => nikaia_std::block::Text::from(path.to_string()),
             Some(arg) => vc_place_shown(arg, ask),
         };
-        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is called on `{}` and handed `{}` to change", callee, call.shown, handed), true)];
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is changed here, but `{}` is called on `{}` in the same call.", handed, callee, call.shown), notes: vec![format!("A method borrows what it is called on for the whole call, so no argument it changes is, or is part of, what `{}` holds.", call.shown)], help: Some(format!("Hand `{}` a value of its own to change, `let mut part = {}.clone()`, and assign it back after the call.", callee, handed)), warning: false, labels });
+        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = call.shown, __nikaia_f2 = handed] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is called on `{}` and handed `{}` to change", __nikaia_f0, __nikaia_f1, __nikaia_f2), true)];
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handed, __nikaia_f1 = callee, __nikaia_f2 = call.shown] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is changed here, but `{}` is called on `{}` in the same call.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call.shown] 117 + nikaia_std::block::room(__nikaia_f0), "A method borrows what it is called on for the whole call, so no argument it changes is, or is part of, what `{}` holds.", __nikaia_f0)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = handed] 99 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Hand `{}` a value of its own to change, `let mut part = {}.clone()`, and assign it back after the call.", __nikaia_f0, __nikaia_f1)), warning: false, labels });
         return;
     }
 }
@@ -2086,8 +2100,8 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
     for call in calls.iter() {
         let callee = match call.callee.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         for root in call.lent_and_read.iter() {
-            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is handed to `{}` to change, and read by a later argument", root, callee), true)];
-            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, callee), notes: vec![format!("A `mut` parameter lends `{}`, or a part of it, for the whole call, so no argument after it reads it.", root)], help: Some(format!("Read what you need into a name before the call, `let first = {}[0]`, and hand that.", root)), warning: false, labels });
+            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is handed to `{}` to change, and read by a later argument", __nikaia_f0, __nikaia_f1), true)];
+            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 98 + nikaia_std::block::room(__nikaia_f0), "A `mut` parameter lends `{}`, or a part of it, for the whole call, so no argument after it reads it.", __nikaia_f0)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 81 + nikaia_std::block::room(__nikaia_f0), "Read what you need into a name before the call, `let first = {}[0]`, and hand that.", __nikaia_f0)), warning: false, labels });
         }
     }
     for call in calls.iter() {
@@ -2096,6 +2110,10 @@ pub(crate) fn vc_changes_in<'a>(stmt: &'a Stmt, at: &Span, views: &[VcView], ask
         vc_view_beside_mut(call, at, views, ask, &mut *holes_of, walk);
     }
     vc_view_reads(&nodes, at, views, ask, &mut *holes_of, walk);
+    match stmt {
+        Stmt::Assign { target, value, op, .. } => { if op.is_some() { vc_format_read(target, value, views, ask, &mut *holes_of, walk); } },
+        _ => { },
+    }
     for call in calls.iter() {
         vc_pointer_handed(call, at, views, walk);
         if call.method { continue; }
@@ -2193,8 +2211,8 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             let given = ask.names.resolve(other);
             let mut view = match vc_all_named(given, outer) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if view.from != unsafe { nikaia_std::proven::read(&outer, (held) as usize) }.from {
-                view.from = format!("`{}` keeps the views of `{}` here", name, given);
-                view.help = Some(format!("Use `{}` before this change.", name));
+                view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = given] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps the views of `{}` here", __nikaia_f0, __nikaia_f1);
+                view.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "Use `{}` before this change.", __nikaia_f0));
             }
             view.name = nikaia_std::block::Text::from(name.to_string());
             view.made = at.clone();
@@ -2309,7 +2327,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
             let mut shown: Vec<String> = vec![];
             shown.reserve(args.iter().size_hint().0); for arg in args.iter() { shown.push(nikaia_std::index::or(root_of(ask.names, arg), || "..".into())); }
             let written = nikaia_std::block::Text::from(shown.join(", "));
-            return Some(VcView { name: nikaia_std::block::Text::from(name.to_string()), roots, parts, made: at.clone(), from: format!("`{}` is made here by `{}`", name, callee), way_out, used: None, call: Some(format!("{}({})", callee, written)), callee: Some(nikaia_std::block::Text::from(callee.to_string())), shown, help, looped: false, exclusive: entry, entry, lent_only: false, unsure, pointer: false, into_a_part: false, writes: false, held: vec![], walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
+            return Some(VcView { name: nikaia_std::block::Text::from(name.to_string()), roots, parts, made: at.clone(), from: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = callee] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is made here by `{}`", __nikaia_f0, __nikaia_f1), way_out, used: None, call: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1)), callee: Some(nikaia_std::block::Text::from(callee.to_string())), shown, help, looped: false, exclusive: entry, entry, lent_only: false, unsure, pointer: false, into_a_part: false, writes: false, held: vec![], walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
         },
         Expr::Unsafe(block, _) => {
             if block.stmts.is_empty() { return None; }
@@ -2386,10 +2404,10 @@ pub(crate) fn vc_way_view(at: &Span, name: &str, value: &Expr, outer: &[VcView],
 pub(crate) fn vc_ways_view(first: Option<VcView>, second: Option<VcView>) -> Option<VcView> {
     let one = match first { Some(__nikaia_value) => __nikaia_value, None => return second };
     let other = match second { Some(__nikaia_value) => __nikaia_value, None => return Some(one) };
-    let opened = format!("`{}` is a view into ", one.name); #[allow(clippy::redundant_locals)] let other = other;
+    let opened = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.name] 18 + nikaia_std::block::room(__nikaia_f0), "`{}` is a view into ", __nikaia_f0); #[allow(clippy::redundant_locals)] let other = other;
     let mut from: String = nikaia_std::block::Text::from(one.from.to_string());
     let into = nikaia_std::block::Text::from(nikaia_std::index::or(other.from.strip_prefix(&*opened), || "").to_string());
-    if from.starts_with(&*opened) && into != "" && !from.contains(&*into) { from = format!("{} or {}", from, into); }
+    if from.starts_with(&*opened) && into != "" && !from.contains(&*into) { from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = into] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} or {}", __nikaia_f0, __nikaia_f1); }
     let mut both = match vc_either_view(Some(one), Some(other)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     both.from = from;
     Some(both)
@@ -2534,8 +2552,8 @@ pub(crate) fn vc_copied_out(view: VcView, name: &str, root: &str, outer: &[VcVie
     }
     own.reference = false;
     if root != "" {
-        own.from = format!("`{}` keeps the views of `{}` here", name, root);
-        own.help = Some(format!("Use `{}` before this change.", name));
+        own.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps the views of `{}` here", __nikaia_f0, __nikaia_f1);
+        own.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "Use `{}` before this change.", __nikaia_f0));
     }
     Some(own)
 }
@@ -2642,10 +2660,10 @@ pub(crate) fn vc_entry_view(at: &Span, name: &str, value: &Expr, outer: &[VcView
     let map = match vc_entry_base(value, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
     #[allow(unused_mut)] let mut view = match vc_place_view(at, name, map, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let shown = vc_place_shown(map, ask); #[allow(unused_mut, clippy::redundant_locals)] let mut view = view;
-    view.from = format!("`{}` holds an entry of `{}`", name, shown);
+    view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` holds an entry of `{}`", __nikaia_f0, __nikaia_f1);
     view.exclusive = true;
     view.entry = true;
-    view.help = Some(format!("Use what the entry holds first, or read it afterwards with `{}[{}]`. Where it has to live on, take a copy with `.clone()`.", shown, vc_entry_key(value, ask)));
+    view.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = vc_entry_key(value, ask)] 118 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Use what the entry holds first, or read it afterwards with `{}[{}]`. Where it has to live on, take a copy with `.clone()`.", __nikaia_f0, __nikaia_f1));
     Some(view)
 }
 
@@ -2689,7 +2707,7 @@ pub(crate) fn vc_entry_looped(iter: &Expr, at: &Span, outer: &[VcView], ask: &Vc
     view.looped = true;
     view.lent_only = false;
     view.from = String::from("this loop walks what an entry of the map holds");
-    view.help = Some(format!("Read what the loop needs of `{}` into a name before it, and change `{}` after it, or walk a copy: `.clone()`.", root, root));
+    view.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root] 105 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Read what the loop needs of `{}` into a name before it, and change `{}` after it, or walk a copy: `.clone()`.", __nikaia_f0, __nikaia_f1));
     Some(view)
 }
 
@@ -2800,8 +2818,8 @@ pub(crate) fn vc_entry_reads(stmt: &Stmt, at: &Span, views: &[VcView], ask: &VcA
         None => { },
         Some(given) => {
             let (root, method) = given;
-            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &root, format!("`{}` puts a value into `{}` and is handed a view into it", method, root), true)];
-            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` changes it in the same call.", root, method), notes: vec![format!("The entry holds `{}` for a change, so what goes into it does not point into `{}`.", root, root)], help: Some(format!("Hand `{}` a copy of what it reads, with `.clone()`.", method)), warning: false, labels });
+            let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method, __nikaia_f1 = root] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` puts a value into `{}` and is handed a view into it", __nikaia_f0, __nikaia_f1), true)];
+            walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = method] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` changes it in the same call.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root] 77 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The entry holds `{}` for a change, so what goes into it does not point into `{}`.", __nikaia_f0, __nikaia_f1)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 49 + nikaia_std::block::room(__nikaia_f0), "Hand `{}` a copy of what it reads, with `.clone()`.", __nikaia_f0)), warning: false, labels });
             return;
         },
     }
@@ -2851,18 +2869,18 @@ pub(crate) fn vc_refuse_entry_read(root: &str, at: &Span, view: &VcView, walk: &
     let mut of = nikaia_std::block::Text::from(root.to_string());
     for part in view.parts.iter() {
         if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(part)), ::core::convert::AsRef::<str>::as_ref(&(root)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) {
-            held = format!("an entry of `{}`", part);
+            held = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 14 + nikaia_std::block::room(__nikaia_f0), "an entry of `{}`", __nikaia_f0);
             of = nikaia_std::block::Text::from(part.to_string());
         }
     }
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is read here", root), true)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), true)];
     if name != "" && !view.looped { labels.push(vc_label(view.made.clone(), name, nikaia_std::block::Text::from(view.from.to_string()), false)); }
     match view.used {
         None => { },
-        Some(used) => { if !view.looped { labels.push(vc_label(used, name, format!("`{}` is used here, after the read", name), false)); } },
+        Some(used) => { if !view.looped { labels.push(vc_label(used, name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 31 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after the read", __nikaia_f0), false)); } },
     }
-    let message: String = if view.looped { format!("`{}` is read here, inside the loop over what {} holds.", root, held) } else if name == "" { format!("`{}` is read here, while the same statement uses what {} holds.", root, held) } else if view.used.is_none() { format!("`{}` is read here, but `{}` holds {} and is used in the same statement.", root, name, held) } else { format!("`{}` is read here, but `{}` holds {} and is used later.", root, name, held) };
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message, notes: vec![format!("What `or_insert` hands back points into the entry, and the entry holds `{}` for a change.", of)], help: Some(nikaia_std::index::or(match view.help.as_ref() {
+    let message: String = if view.looped { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = held] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, inside the loop over what {} holds.", __nikaia_f0, __nikaia_f1) } else if name == "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = held] 59 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, while the same statement uses what {} holds.", __nikaia_f0, __nikaia_f1) } else if view.used.is_none() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name, __nikaia_f2 = held] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is read here, but `{}` holds {} and is used in the same statement.", __nikaia_f0, __nikaia_f1, __nikaia_f2) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name, __nikaia_f2 = held] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is read here, but `{}` holds {} and is used later.", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message, notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of] 87 + nikaia_std::block::room(__nikaia_f0), "What `or_insert` hands back points into the entry, and the entry holds `{}` for a change.", __nikaia_f0)], help: Some(nikaia_std::index::or(match view.help.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into())), warning: false, labels });
@@ -2921,9 +2939,9 @@ pub(crate) fn vc_loop_view(iter: &Expr, at: &Span, outer: &[VcView], ask: &VcAsk
         Expr::Index { base, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let base = nikaia_std::boxed::open(base); written_expression(ask.names, base) },
         _ => nikaia_std::block::Text::from(path.to_string()),
     };
-    let help = if ending != "" { format!("Collect what the loop wants to change in a list of its own and change it after the loop, or walk copies: add `{}` to the walk.", ending) } else { format!("Collect what the loop wants to add in a list of its own and add it after the loop with `{}.extend(more)`, or walk `0..<n` with `let n = {}.len()` before the loop.", list, list) };
+    let help = if ending != "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ending] 124 + nikaia_std::block::room(__nikaia_f0), "Collect what the loop wants to change in a list of its own and change it after the loop, or walk copies: add `{}` to the walk.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = list] 158 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Collect what the loop wants to add in a list of its own and add it after the loop with `{}.extend(more)`, or walk `0..<n` with `let n = {}.len()` before the loop.", __nikaia_f0, __nikaia_f1) };
     let viewed = ask.mut_viewed.contains(&(id_of(iter) as i64));
-    let from = if viewed { format!("`{}` is lent to this loop, and each element is a mutable view of it", path) } else { format!("`{}` is lent to this loop", path) };
+    let from = if viewed { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 65 + nikaia_std::block::room(__nikaia_f0), "`{}` is lent to this loop, and each element is a mutable view of it", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 23 + nikaia_std::block::room(__nikaia_f0), "`{}` is lent to this loop", __nikaia_f0) };
     Some(VcView { name: path, roots, parts, made: at.clone(), from, way_out: collections::BTreeMap::new(), used: Some(at.clone()), call: None, callee: None, shown: vec![], help: Some(help), looped: true, exclusive: viewed, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held: vec![], walk: String::from(""), reference: false, captures: collections::BTreeMap::new() })
 }
 
@@ -2932,7 +2950,7 @@ pub(crate) fn vc_place_view(at: &Span, name: &str, place: &Expr, outer: &[VcView
     let held = vc_last_named(outer, &root);
     let (roots, parts) = vc_through(&root, vc_lent_path_of(place, ask), outer);
     let entry = held >= 0 && unsafe { nikaia_std::proven::read(&outer, (held) as usize) }.entry;
-    Some(VcView { name: nikaia_std::block::Text::from(name.to_string()), roots, parts, made: at.clone(), from: format!("`{}` is a view into `{}`", name, root), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: if entry {
+    Some(VcView { name: nikaia_std::block::Text::from(name.to_string()), roots, parts, made: at.clone(), from: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a view into `{}`", __nikaia_f0, __nikaia_f1), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: if entry {
         match unsafe { nikaia_std::proven::read(&outer, (held) as usize) }.help.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -2954,7 +2972,7 @@ pub(crate) fn vc_mut_view(at: &Span, name: &str, place: &Expr, outer: &[VcView],
     #[allow(unused_mut)] let mut view = match vc_place_view(at, name, place, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
     view.exclusive = true;
     let root = match root_of(ask.names, place) { Some(__nikaia_value) => __nikaia_value, None => return None }; #[allow(unused_mut, clippy::redundant_locals)] let mut view = view;
-    view.from = format!("`{}` is a mutable view into `{}`", name, root);
+    view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a mutable view into `{}`", __nikaia_f0, __nikaia_f1);
     Some(view)
 }
 
@@ -3042,7 +3060,7 @@ pub(crate) fn vc_stored_at(contract: &FnContract) -> collections::BTreeSet<Strin
     for entry in contract.stores.iter() {
         let (place, source) = match entry.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
         let (from, _) = store_source(source);
-        out.insert(format!("{}:{}", vc_param_index(signature, place), vc_param_index(signature, &from)));
+        out.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = vc_param_index(signature, place), __nikaia_f1 = vc_param_index(signature, &from)] 41, "{}:{}", __nikaia_f0, __nikaia_f1));
     }
     out
 }
@@ -3071,8 +3089,8 @@ pub(crate) fn vc_kept_by(at: &Span, callee: &str, contract: &FnContract, first: 
         if !through && roots.contains(nikaia_std::index::as_text(&root)) && vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { parts.insert(vc_lent_path_of(unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }, ask)); }
         if roots.is_empty() { continue; }
         let mut way_out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-        for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), if through { format!("`{}` keeps what the views in `{}` point into in `{}`.", callee, source, place) } else { format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place) }); }
-        out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts, made: at.clone(), from: format!("`{}` keeps a view of `{}` in `{}` here", callee, root, holder), way_out, used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or hand `{}` a copy: `{}.clone()`.", holder, callee, root)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held: vec![], walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
+        for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), if through { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = source, __nikaia_f2 = place] 47 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps what the views in `{}` point into in `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = source, __nikaia_f2 = place] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps views of what it was given as `{}` in `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) }); }
+        out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts, made: at.clone(), from: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = holder] 32 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` keeps a view of `{}` in `{}` here", __nikaia_f0, __nikaia_f1, __nikaia_f2), way_out, used: None, call: None, callee: None, shown: vec![], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holder, __nikaia_f1 = callee, __nikaia_f2 = root] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Use `{}` before this change, or hand `{}` a copy: `{}.clone()`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held: vec![], walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
     }
     out
 }
@@ -3128,12 +3146,12 @@ pub(crate) fn vc_returning(callee: &str, param: &str, ask: &VcAsk<'_, '_, '_, '_
             Item::Fn { name, body, .. } => {
                 let name = *name;
                 let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if ask.names.resolve(named) == callee && vc_returns(body, param, ask) { return format!("`{}` may hand back `{}`: `return {}`.", callee, param, param); }
+                if ask.names.resolve(named) == callee && vc_returns(body, param, ask) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = param, __nikaia_f2 = param] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` may hand back `{}`: `return {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
             },
             _ => { },
         }
     }
-    format!("`{}` may hand back what it was given as `{}`.", callee, param)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = param] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` may hand back what it was given as `{}`.", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn vc_returns(block: &Block, param: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
@@ -3170,8 +3188,8 @@ pub(crate) fn vc_position_parameters(at: &Span, ask: &VcAsk<'_, '_, '_, '_, '_, 
     views.reserve(taken.iter().size_hint().0); for (name, text) in taken.iter() {
         #[allow(unused_mut)] let mut view = match vc_place_view(at, name, text, &none, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let of = nikaia_std::index::or(root_of(ask.names, text), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut view = view;
-        view.from = format!("`{}` is a position in `{}`", name, of);
-        view.help = Some(format!("Use `{}` before this change, or take the position again from `{}` after it: a position is a boundary in the text as it was.", name, of));
+        view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = of] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a position in `{}`", __nikaia_f0, __nikaia_f1);
+        view.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = of] 119 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Use `{}` before this change, or take the position again from `{}` after it: a position is a boundary in the text as it was.", __nikaia_f0, __nikaia_f1));
         views.push(view);
     }
     views
@@ -3269,7 +3287,7 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
             if base == holder || declared.contains(nikaia_std::index::as_text(&base)) { continue; }
             let (roots, read) = vc_through(&base, path, outer);
             let held = if whole && field != "" { vec![VcHeld { field: nikaia_std::block::Text::from(field.to_string()), roots: roots.copy_owned(), parts: read.copy_owned() }] } else { vec![] };
-            out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts: read, made: at.clone(), from: format!("`{}` keeps a view into `{}` here", holder, base), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or put a copy of the text into it with `.clone()`.", holder)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held, walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
+            out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts: read, made: at.clone(), from: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holder, __nikaia_f1 = base] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps a view into `{}` here", __nikaia_f0, __nikaia_f1), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = holder] 77 + nikaia_std::block::room(__nikaia_f0), "Use `{}` before this change, or put a copy of the text into it with `.clone()`.", __nikaia_f0)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held, walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
         }
     }
     let mut walked_here = loops.copy_owned();
@@ -3322,7 +3340,7 @@ pub(crate) fn vc_text_read<'r>(value: &'r Expr, ask: &VcAsk<'_, '_, '_, '_, '_, 
 pub(crate) fn vc_walked(root: &str, path: &str, loops: &collections::BTreeMap<String, (String, String)>) -> (String, String) {
     let (of, place) = match *nikaia_std::index::get(&loops, root) { Some(__nikaia_value) => __nikaia_value, None => return (nikaia_std::block::Text::from(root.to_string()), nikaia_std::block::Text::from(path.to_string())) };
     let rest = nikaia_std::block::Text::from(nikaia_std::index::or(path.strip_prefix(::core::convert::AsRef::<str>::as_ref(root)), || "").to_string());
-    let walked = if place == "" { format!("{}{}", of, rest) } else { format!("{}{}", place, rest) };
+    let walked = if place == "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = place, __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1) };
     (nikaia_std::block::Text::from(of.to_string()), walked)
 }
 
@@ -4114,7 +4132,7 @@ pub(crate) fn vc_landed(at: &Span, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '
     out.reserve(landed.iter().size_hint().0); for (name, place) in landed.iter() {
         let mut view = match vc_place_view(at, name, place, &vec![], ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
         view.lent_only = true;
-        view.from = format!("{}", LANDED_VIEW);
+        view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = LANDED_VIEW] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         out.push(view);
     }
     out
@@ -4149,8 +4167,8 @@ pub(crate) fn vc_let(name: &str, value: &Expr, at: &Span, views: &mut Vec<VcView
             views.reserve(taken.iter().size_hint().0); for (_, text) in taken.iter() {
                 #[allow(unused_mut)] let mut view = match vc_place_view(at, name, text, &views, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let of = nikaia_std::index::or(root_of(ask.names, text), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut view = view;
-                view.from = format!("`{}` is a position in `{}`", name, of);
-                view.help = Some(format!("Use `{}` before this change, or take the position again from `{}` after it: a position is a boundary in the text as it was.", name, of));
+                view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = of] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a position in `{}`", __nikaia_f0, __nikaia_f1);
+                view.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = of] 119 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Use `{}` before this change, or take the position again from `{}` after it: a position is a boundary in the text as it was.", __nikaia_f0, __nikaia_f1));
                 views.push(view);
                 return;
             }
@@ -4179,7 +4197,7 @@ pub(crate) fn vc_let(name: &str, value: &Expr, at: &Span, views: &mut Vec<VcView
             lent.insert(nikaia_std::block::Text::from(moved.to_string()));
             let mut root: collections::BTreeSet<String> = collections::BTreeSet::new();
             root.insert(nikaia_std::block::Text::from(moved.to_string()));
-            held.push(VcHeld { field: nikaia_std::block::Text::from(nikaia_std::index::or(part.strip_prefix(&*format!("{}.", name)), || "").to_string()), roots: root, parts: collections::BTreeSet::new() });
+            held.push(VcHeld { field: nikaia_std::block::Text::from(nikaia_std::index::or(part.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}.", __nikaia_f0)), || "").to_string()), roots: root, parts: collections::BTreeSet::new() });
             continue;
         }
         vc_pointer_moved(&moved, at, &views, walk);
@@ -4193,7 +4211,7 @@ pub(crate) fn vc_let(name: &str, value: &Expr, at: &Span, views: &mut Vec<VcView
     }
     if !lent.is_empty() {
         let root = nikaia_std::index::or(lent.first().map(|__nikaia_found| nikaia_std::block::Text::from(__nikaia_found.to_string())), || "".into());
-        views.push(VcView { name: nikaia_std::block::Text::from(name.to_string()), roots: lent, parts: collections::BTreeSet::new(), made: at.clone(), from: format!("`{}` is built here over `{}`, which it views", name, root), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or build it with a copy: `{}.clone()`.", name, root)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held, walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
+        views.push(VcView { name: nikaia_std::block::Text::from(name.to_string()), roots: lent, parts: collections::BTreeSet::new(), made: at.clone(), from: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is built here over `{}`, which it views", __nikaia_f0, __nikaia_f1), way_out: collections::BTreeMap::new(), used: None, call: None, callee: None, shown: vec![], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Use `{}` before this change, or build it with a copy: `{}.clone()`.", __nikaia_f0, __nikaia_f1)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held, walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
     }
     let other = match vc_variable(value, ask) { Some(__nikaia_value) => __nikaia_value, None => return };
     vc_pointer_moved(&other, at, &views, walk);
@@ -4242,11 +4260,11 @@ pub(crate) fn vc_moved_in_fields(name: &str, value: &Expr, fields: &[FieldInit],
     for field in fields.iter() {
         let label = nikaia_std::block::Text::from(ask.names.resolve(field.name).to_string());
         match &field.value {
-            None => { if !ask.lent_fields.contains(&field_key(value, fields, field)) { out.push((nikaia_std::block::Text::from(label.to_string()), format!("{}.{}", name, label), -1)); } },
+            None => { if !ask.lent_fields.contains(&field_key(value, fields, field)) { out.push((nikaia_std::block::Text::from(label.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = label] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), -1)); } },
             Some(given) => {
                 let item = given;
                 if ask.copied.contains(&node_key(item)) || ask.lent_fields.contains(&node_key(item)) { continue; }
-                out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, format!("{}.{}", name, label), node_key(item)));
+                out.push((match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue }, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = label] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1), node_key(item)));
             },
         }
     }
@@ -4262,7 +4280,7 @@ pub(crate) fn vc_literal_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_,
                 let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 out.extend(vc_list_moves(given, ask));
                 let moved = match vc_variable(given, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                out.push((moved, node_key(given), format!("{} {{ {}: ", of, ask.names.resolve(field.name))));
+                out.push((moved, node_key(given), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = ask.names.resolve(field.name)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {}: ", __nikaia_f0, __nikaia_f1)));
             }
         },
         Expr::With { base, fields, .. } => {
@@ -4272,7 +4290,7 @@ pub(crate) fn vc_literal_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_,
             out.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                 let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let moved = match vc_variable(given, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                out.push((moved, node_key(given), format!("{} with {{ {}: ", of, ask.names.resolve(field.name))));
+                out.push((moved, node_key(given), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = of, __nikaia_f1 = ask.names.resolve(field.name)] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} with {{ {}: ", __nikaia_f0, __nikaia_f1)));
             }
         },
         Expr::Call { func, args, .. } => {
@@ -4281,7 +4299,7 @@ pub(crate) fn vc_literal_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_,
             out.reserve(args.iter().size_hint().0); for arg in args.iter() {
                 out.extend(vc_list_moves(arg, ask));
                 let moved = match vc_variable(arg, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                out.push((moved, node_key(arg), format!("{}(", callee)));
+                out.push((moved, node_key(arg), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0)));
             }
         },
         _ => { return vc_list_moves(value, ask); },
@@ -4312,17 +4330,17 @@ pub(crate) fn vc_refuse_move(root: &str, name: &str, head: &str, refusal: &TierR
     if view.used.is_none() { return false; }
     let viewer = nikaia_std::block::Text::from(view.name.to_string());
     let position = &refusal.position;
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` must hold text of its own", position), true), vc_label(view.made.clone(), &viewer, nikaia_std::block::Text::from(view.from.to_string()), false)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = position] 28 + nikaia_std::block::room(__nikaia_f0), "`{}` must hold text of its own", __nikaia_f0), true), vc_label(view.made.clone(), &viewer, nikaia_std::block::Text::from(view.from.to_string()), false)];
     match &refusal.forced {
         None => { },
         Some(forced) => {
-            let place = if forced.function == "" { String::from("") } else { format!(" in `{}`", forced.function) };
-            labels.push(vc_label(Span { start: forced.span.start, end: forced.span.end }, &forced.written, format!("`{}`{} changes it in place", forced.written, place), false));
+            let place = if forced.function == "" { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = forced.function] 6 + nikaia_std::block::room(__nikaia_f0), " in `{}`", __nikaia_f0) };
+            labels.push(vc_label(Span { start: forced.span.start, end: forced.span.end }, &forced.written, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = forced.written, __nikaia_f1 = place] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}`{} changes it in place", __nikaia_f0, __nikaia_f1), false));
         },
     }
     match view.used {
         None => { },
-        Some(used) => { labels.push(vc_label(used, &viewer, format!("`{}` is read here", viewer), false)); },
+        Some(used) => { labels.push(vc_label(used, &viewer, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = viewer] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), false)); },
     }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
     match *nikaia_std::index::get(&view.way_out, root) {
@@ -4331,20 +4349,20 @@ pub(crate) fn vc_refuse_move(root: &str, name: &str, head: &str, refusal: &TierR
     }
     let close = if head.ends_with('(') { ")" } else if head == "[" { "]" } else { ", .. }" };
     let part = vc_part_of(head);
-    let mut help = format!("Hand over a copy: `{}{}.clone(){}`", head, root, close); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = root, __nikaia_f2 = close] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Hand over a copy: `{}{}.clone(){}`", __nikaia_f0, __nikaia_f1, __nikaia_f2); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if part != "" {
         { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(", or build the value first and take the view from its field: `let {} = {}{}{}`", name, head, root, close)); };
         match &view.callee {
             None => { },
             Some(callee) => {
                 let mut given: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                given.reserve_in(view.shown.iter().size_hint().0, nikaia_std::block::place::Block); for shown in view.shown.iter() { given.push_in(if shown == root { format!("{}.{}", name, part) } else { nikaia_std::block::Text::from(shown.to_string()) }, nikaia_std::block::place::Block); }
+                given.reserve_in(view.shown.iter().size_hint().0, nikaia_std::block::place::Block); for shown in view.shown.iter() { given.push_in(if shown == root { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = part] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) } else { nikaia_std::block::Text::from(shown.to_string()) }, nikaia_std::block::place::Block); }
                 { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(", then `{}({})`", callee, nikaia_std::block::Text::from(given.join(", ")))); };
             },
         }
     }
     help.push_str(".");
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` gets `{}`, but `{}` {}.", position, root, viewer, vc_still_reads(view, root)), notes, help: Some(help), warning: false, labels });
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = position, __nikaia_f1 = root, __nikaia_f2 = viewer, __nikaia_f3 = vc_still_reads(view, root)] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` gets `{}`, but `{}` {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, help: Some(help), warning: false, labels });
     true
 }
 
@@ -4362,37 +4380,37 @@ pub(crate) fn vc_refuse_hand_over(root: &str, callee: &str, subject: bool, at: &
     if held < 0 { return; }
     let view = unsafe { nikaia_std::proven::read(&views, (held) as usize) };
     if view.pointer {
-        vc_refuse_pointer(root, &format!("handed to `{}`", callee), at, view, walk);
+        vc_refuse_pointer(root, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 12 + nikaia_std::block::room(__nikaia_f0), "handed to `{}`", __nikaia_f0), at, view, walk);
         return;
     }
     let name = nikaia_std::block::Text::from(view.name.to_string());
     if walk.externs.contains(nikaia_std::index::as_text(&callee)) {
         let maker = nikaia_std::index::or(view.callee.as_deref(), || "");
-        let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` takes `{}` `mut` and may change what it holds", callee, root), true), vc_label(view.made.clone(), &name, format!("`{}` is memory `{}` owns", name, root), false)];
+        let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` takes `{}` `mut` and may change what it holds", __nikaia_f0, __nikaia_f1), true), vc_label(view.made.clone(), &name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is memory `{}` owns", __nikaia_f0, __nikaia_f1), false)];
         match view.used {
             None => { },
-            Some(used) => { labels.push(vc_label(used, &name, format!("`{}` is read here", name), false)); },
+            Some(used) => { labels.push(vc_label(used, &name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), false)); },
         }
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` changed `{}`, but `{}`, memory `{}` owns, is still read afterwards.", callee, root, name, root), notes: vec![format!("`{}` says `of {}`: what it hands back is memory the library keeps for the handle until a call that takes the handle `mut` (ADR-c-boundary-v2 D19).", maker, root)], help: Some(format!("Use `{}` before `{}`, or copy its elements into a list of their own before it.", name, callee)), warning: false, labels });
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = name, __nikaia_f3 = root] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` changed `{}`, but `{}`, memory `{}` owns, is still read afterwards.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = maker, __nikaia_f1 = root] 142 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` says `of {}`: what it hands back is memory the library keeps for the handle until a call that takes the handle `mut` (ADR-c-boundary-v2 D19).", __nikaia_f0, __nikaia_f1)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = callee] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Use `{}` before `{}`, or copy its elements into a list of their own before it.", __nikaia_f0, __nikaia_f1)), warning: false, labels });
         return;
     }
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` keeps `{}` and may change or discard it", callee, root), true), vc_label(view.made.clone(), &name, vc_read_shown(view, root), false)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` keeps `{}` and may change or discard it", __nikaia_f0, __nikaia_f1), true), vc_label(view.made.clone(), &name, vc_read_shown(view, root), false)];
     match view.used {
         None => { },
-        Some(used) => { labels.push(vc_label(used, &name, format!("`{}` is read here", name), false)); },
+        Some(used) => { labels.push(vc_label(used, &name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), false)); },
     }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
     match *nikaia_std::index::get(&view.way_out, root) {
         None => { },
         Some(way) => { notes.push(nikaia_std::block::Text::from(way.to_string())); },
     }
-    let copied = if subject { format!("{}.clone().{}()", root, callee) } else { format!("{}({}.clone())", callee, root) };
-    let mut help = format!("Use `{}` first, or hand `{}` a copy: `{}`.", name, callee, copied); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+    let copied = if subject { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.clone().{}()", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({}.clone())", __nikaia_f0, __nikaia_f1) };
+    let mut help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = callee, __nikaia_f2 = copied] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Use `{}` first, or hand `{}` a copy: `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     match &view.call {
         None => { },
         Some(call) => { if vc_capture_in(view, root).is_none() { { use ::core::fmt::Write as _; let _ = help.write_fmt(format_args!(" Or copy `{}` itself: `let {} = {}.clone()`.", name, name, call)); }; } },
     }
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` gets `{}`, but `{}` {}.", callee, root, name, vc_still_reads(view, root)), notes, help: Some(help), warning: false, labels });
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = root, __nikaia_f2 = name, __nikaia_f3 = vc_still_reads(view, root)] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` gets `{}`, but `{}` {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes, help: Some(help), warning: false, labels });
 }
 
 pub(crate) fn vc_refuse_given_cut(root: &str, name: &str, at: &Span, views: &[VcView], walk: &mut VcWalk) {
@@ -4400,14 +4418,14 @@ pub(crate) fn vc_refuse_given_cut(root: &str, name: &str, at: &Span, views: &[Vc
     if held < 0 { return; }
     let view = unsafe { nikaia_std::proven::read(&views, (held) as usize) };
     let viewer = nikaia_std::block::Text::from(view.name.to_string());
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is changed later, so it takes the text of `{}` here", name, root), true), vc_label(view.made.clone(), &viewer, vc_read_shown(view, root), false)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is changed later, so it takes the text of `{}` here", __nikaia_f0, __nikaia_f1), true), vc_label(view.made.clone(), &viewer, vc_read_shown(view, root), false)];
     match view.used {
         None => { },
-        Some(used) => { labels.push(vc_label(used, &viewer, format!("`{}` is read here", viewer), false)); },
+        Some(used) => { labels.push(vc_label(used, &viewer, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = viewer] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), false)); },
     }
-    let notes: Vec<String> = vec![format!("A cut that is changed takes the buffer of the text it is cut from and cuts it down in place (ADR-text-representation-v2 D32), which `{}` still points into.", viewer)];
-    let help = format!("Read `{}` before `{}` is cut, or make `{}` a copy: add `.clone()` after the cut.", viewer, name, name); #[allow(clippy::redundant_locals)] let notes = notes;
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` gets the text of `{}`, but `{}` still reads it afterwards.", name, root, viewer), notes, help: Some(help), warning: false, labels });
+    let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = viewer] 153 + nikaia_std::block::room(__nikaia_f0), "A cut that is changed takes the buffer of the text it is cut from and cuts it down in place (ADR-text-representation-v2 D32), which `{}` still points into.", __nikaia_f0)];
+    let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = viewer, __nikaia_f1 = name, __nikaia_f2 = name] 74 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Read `{}` before `{}` is cut, or make `{}` a copy: add `.clone()` after the cut.", __nikaia_f0, __nikaia_f1, __nikaia_f2); #[allow(clippy::redundant_locals)] let notes = notes;
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root, __nikaia_f2 = viewer] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` gets the text of `{}`, but `{}` still reads it afterwards.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes, help: Some(help), warning: false, labels });
 }
 
 pub(crate) fn vc_pointer_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
@@ -4427,8 +4445,8 @@ pub(crate) fn vc_pointer_of(at: &Span, name: &str, value: &Expr, outer: &[VcView
             #[allow(unused_mut)] let mut view = match vc_place_view(at, name, place, outer, ask) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let root = nikaia_std::index::or(root_of(ask.names, place), || "".into()); #[allow(unused_mut, clippy::redundant_locals)] let mut view = view;
             view.parts = vc_through(&root, vc_path_of(place, ask.names), outer).1;
-            view.from = format!("`{}` is taken here, a pointer into `{}`", name, root);
-            view.help = Some(format!("Take the pointer into `{}` again after this, and use that one: a pointer into a place holds until the place is moved or changed other than through it.", root));
+            view.from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is taken here, a pointer into `{}`", __nikaia_f0, __nikaia_f1);
+            view.help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 148 + nikaia_std::block::room(__nikaia_f0), "Take the pointer into `{}` again after this, and use that one: a pointer into a place holds until the place is moved or changed other than through it.", __nikaia_f0));
             view.pointer = true;
             view.writes = called == "raw::address_mut";
             view.into_a_part = !matches!(place, Expr::Variable(_, _));
@@ -4531,8 +4549,8 @@ pub(crate) fn vc_pointer_handed(call: &VcCall, at: &Span, views: &[VcView], walk
             if v < 0 || unsafe { nikaia_std::proven::read(&views, (v) as usize) }.pointer { continue; }
             for root in unsafe { nikaia_std::proven::read(&views, (p) as usize) }.roots.iter() {
                 if !unsafe { nikaia_std::proven::read(&views, (v) as usize) }.roots.contains(nikaia_std::index::as_text(&root)) { continue; }
-                let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is handed to `{}` to change through `{}`, and read through `{}`", root, callee, pointer_name, other), true), vc_label(unsafe { nikaia_std::proven::read(&views, (v) as usize) }.made.clone(), other, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&views, (v) as usize) }.from.to_string()), false)];
-                walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` may change `{}` through `{}` in the same call.", other, callee, root, pointer_name), notes: vec![format!("A `raw::PointerMut` into `{}` lends `{}` for the whole call, as a `mut` parameter does, so no argument beside it reads `{}`.", root, root, root)], help: Some(format!("Read what you need into a value of its own before the call, with `{}.clone()`, and hand that.", other)), warning: false, labels });
+                let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = callee, __nikaia_f2 = pointer_name, __nikaia_f3 = other] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is handed to `{}` to change through `{}`, and read through `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), true), vc_label(unsafe { nikaia_std::proven::read(&views, (v) as usize) }.made.clone(), other, nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&views, (v) as usize) }.from.to_string()), false)];
+                walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other, __nikaia_f1 = callee, __nikaia_f2 = root, __nikaia_f3 = pointer_name] 66 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is read here, but `{}` may change `{}` through `{}` in the same call.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root, __nikaia_f2 = root] 118 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "A `raw::PointerMut` into `{}` lends `{}` for the whole call, as a `mut` parameter does, so no argument beside it reads `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other] 91 + nikaia_std::block::room(__nikaia_f0), "Read what you need into a value of its own before the call, with `{}.clone()`, and hand that.", __nikaia_f0)), warning: false, labels });
                 return;
             }
         }
@@ -4699,11 +4717,11 @@ pub(crate) fn vc_temporary_of(place: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, 
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-            Expr::Path(segments, _) => Some(format!("the value of `{}()`", path_text(segments, ask.names))),
-            Expr::Variable(called, _) => { let called = *called; Some(format!("the value of `{}()`", ask.names.resolve(called))) },
+            Expr::Path(segments, _) => Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path_text(segments, ask.names)] 17 + nikaia_std::block::room(__nikaia_f0), "the value of `{}()`", __nikaia_f0)),
+            Expr::Variable(called, _) => { let called = *called; Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ask.names.resolve(called)] 17 + nikaia_std::block::room(__nikaia_f0), "the value of `{}()`", __nikaia_f0)) },
             _ => None,
         } },
-        Expr::MethodCall { method, .. } => { let method = *method; Some(format!("the value of `.{}()`", ask.names.resolve(method))) },
+        Expr::MethodCall { method, .. } => { let method = *method; Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ask.names.resolve(method)] 18 + nikaia_std::block::room(__nikaia_f0), "the value of `.{}()`", __nikaia_f0)) },
         _ => None,
     }
 } };
@@ -4718,30 +4736,30 @@ pub(crate) fn vc_refuse_ended(ended: &VcEnded, used: Span, walk: &mut VcWalk) {
     let root = nikaia_std::block::Text::from(ended.root.to_string());
     let name = &ended.name;
     let ends = nikaia_std::index::or(ended.ends, || ended.made);
-    let said = if root.starts_with("the value of") { nikaia_std::block::Text::from(root.to_string()) } else { format!("`{}`", root) };
-    let into = if root.starts_with("the value of") { format!("a pointer into {}", root) } else { format!("a pointer into `{}`", root) };
+    let said = if root.starts_with("the value of") { nikaia_std::block::Text::from(root.to_string()) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) };
+    let into = if root.starts_with("the value of") { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 15 + nikaia_std::block::room(__nikaia_f0), "a pointer into {}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 17 + nikaia_std::block::room(__nikaia_f0), "a pointer into `{}`", __nikaia_f0) };
     let at_once = ends.start == ended.made.start && ends.end == ended.made.end;
     let mut labels: Vec<CheckLabel> = vec![];
-    if at_once { labels.push(vc_label(ends, name, format!("`{}` is taken here, {}, which ends with this statement", name, into), true)); } else {
-        labels.push(vc_label(ends, &root, format!("{} ends with this statement", said), true));
-        labels.push(vc_label(ended.made, name, format!("`{}` is taken here, {}", name, into), false));
+    if at_once { labels.push(vc_label(ends, name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = into] 50 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is taken here, {}, which ends with this statement", __nikaia_f0, __nikaia_f1), true)); } else {
+        labels.push(vc_label(ends, &root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said] 25 + nikaia_std::block::room(__nikaia_f0), "{} ends with this statement", __nikaia_f0), true));
+        labels.push(vc_label(ended.made, name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = into] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is taken here, {}", __nikaia_f0, __nikaia_f1), false));
     }
-    labels.push(vc_label(used, name, format!("`{}` is used here, after it", name), false));
-    walk.findings.push(Finding { code: String::from("NK2306"), span: ends, message: format!("{} ends with this statement, but the raw pointer `{}` into it is used later.", said, name), notes: vec![nikaia_std::block::Text::from("A pointer into a place holds until the place is moved, changed other than through the pointer, or ends.")], help: Some(format!("Keep the place `{}` points into for as long as `{}` is used: declare it where `{}` is declared, or before.", name, name, name)), warning: false, labels });
+    labels.push(vc_label(used, name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 25 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after it", __nikaia_f0), false));
+    walk.findings.push(Finding { code: String::from("NK2306"), span: ends, message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = name] 72 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} ends with this statement, but the raw pointer `{}` into it is used later.", __nikaia_f0, __nikaia_f1), notes: vec![nikaia_std::block::Text::from("A pointer into a place holds until the place is moved, changed other than through the pointer, or ends.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Keep the place `{}` points into for as long as `{}` is used: declare it where `{}` is declared, or before.", __nikaia_f0, __nikaia_f1, __nikaia_f2)), warning: false, labels });
 }
 
 pub(crate) fn vc_refuse_pointer(root: &str, verb: &str, at: &Span, view: &VcView, walk: &mut VcWalk) {
     let name = &view.name;
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is {} here", root, verb), true), vc_label(view.made.clone(), name, nikaia_std::block::Text::from(view.from.to_string()), false)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = verb] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is {} here", __nikaia_f0, __nikaia_f1), true), vc_label(view.made.clone(), name, nikaia_std::block::Text::from(view.from.to_string()), false)];
     match view.used {
         None => { },
-        Some(used) => { labels.push(vc_label(used, name, format!("`{}` is used here, after it", name), false)); },
+        Some(used) => { labels.push(vc_label(used, name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 25 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after it", __nikaia_f0), false)); },
     }
     let help: String = match &view.help {
         None => String::from(""),
         Some(written) => nikaia_std::block::Text::from(written.to_string()),
     };
-    walk.findings.push(Finding { code: String::from("NK2306"), span: at.clone(), message: format!("`{}` is {} here, but the raw pointer `{}` into it is used later.", root, verb, name), notes: vec![format!("A pointer into `{}` holds until `{}` is moved, changed other than through the pointer, or ends.", root, root)], help: Some(help), warning: false, labels });
+    walk.findings.push(Finding { code: String::from("NK2306"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = verb, __nikaia_f2 = name] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {} here, but the raw pointer `{}` into it is used later.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = root] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A pointer into `{}` holds until `{}` is moved, changed other than through the pointer, or ends.", __nikaia_f0, __nikaia_f1)], help: Some(help), warning: false, labels });
 }
 
 pub(crate) fn vc_pointer_carried(expr: &Expr, at: &Span, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
@@ -4841,7 +4859,7 @@ pub(crate) fn vc_pointer_escapes(stmt: &Stmt, at: &Span, views: &[VcView], nodes
                 match vc_pointer_carried(value, at, views, ask) {
                     None => { },
                     Some(ref carried) => {
-                        vc_refuse_escape(&format!("kept in `{}`", root), &root, at, carried, walk);
+                        vc_refuse_escape(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 10 + nikaia_std::block::room(__nikaia_f0), "kept in `{}`", __nikaia_f0), &root, at, carried, walk);
                         return;
                     },
                 }
@@ -4871,7 +4889,7 @@ pub(crate) fn vc_pointer_escapes(stmt: &Stmt, at: &Span, views: &[VcView], nodes
                     match vc_pointer_carried(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, at, views, ask) {
                         None => { },
                         Some(ref carried) => {
-                            vc_refuse_escape(&format!("kept in `{}`", kept_in), &kept_in, at, carried, walk);
+                            vc_refuse_escape(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kept_in] 10 + nikaia_std::block::room(__nikaia_f0), "kept in `{}`", __nikaia_f0), &kept_in, at, carried, walk);
                             return;
                         },
                     }
@@ -4887,7 +4905,7 @@ pub(crate) fn vc_pointer_escapes(stmt: &Stmt, at: &Span, views: &[VcView], nodes
                     match vc_pointer_carried(unsafe { nikaia_std::proven::read(&args, (i) as usize) }, at, views, ask) {
                         None => { },
                         Some(ref carried) => {
-                            let how = if to_c { format!("handed to the C function `{}`", callee) } else { format!("kept by `{}`", callee) };
+                            let how = if to_c { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 27 + nikaia_std::block::room(__nikaia_f0), "handed to the C function `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 10 + nikaia_std::block::room(__nikaia_f0), "kept by `{}`", __nikaia_f0) };
                             vc_refuse_escape(&how, &callee, at, carried, walk);
                             return;
                         },
@@ -4913,11 +4931,11 @@ pub(crate) fn vc_refuse_escape(how: &str, word: &str, at: &Span, view: &VcView, 
         break;
     }
     let name = nikaia_std::block::Text::from(view.name.to_string());
-    let what = if name == "" { format!("a raw pointer into `{}`", root) } else { format!("the raw pointer `{}` into `{}`", name, root) };
+    let what = if name == "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 21 + nikaia_std::block::room(__nikaia_f0), "a raw pointer into `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = root] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the raw pointer `{}` into `{}`", __nikaia_f0, __nikaia_f1) };
     let shown = if word == "" { nikaia_std::block::Text::from(name.to_string()) } else { nikaia_std::block::Text::from(word.to_string()) };
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &shown, format!("{} is {} here", what, how), true)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), &shown, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = how] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} is {} here", __nikaia_f0, __nikaia_f1), true)];
     if name != "" { labels.push(vc_label(view.made.clone(), &name, nikaia_std::block::Text::from(view.from.to_string()), false)); }
-    walk.findings.push(Finding { code: String::from("NK2307"), span: at.clone(), message: format!("{} is {}, where it may outlive `{}`.", what, how, root), notes: vec![nikaia_std::block::Text::from("A pointer into a place does not leave the place's scope: it is not returned, kept, given to a task, handed to C or turned into an integer.")], help: Some(format!("Memory that must outlive `{}` is made with `raw::alloc` and given back with `raw::free`.", root)), warning: false, labels });
+    walk.findings.push(Finding { code: String::from("NK2307"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = how, __nikaia_f2 = root] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} is {}, where it may outlive `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![nikaia_std::block::Text::from("A pointer into a place does not leave the place's scope: it is not returned, kept, given to a task, handed to C or turned into an integer.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 86 + nikaia_std::block::room(__nikaia_f0), "Memory that must outlive `{}` is made with `raw::alloc` and given back with `raw::free`.", __nikaia_f0)), warning: false, labels });
 }
 
 pub(crate) fn vc_refuse(root: &str, at: &Span, views: &[VcView], walk: &mut VcWalk) {
@@ -4959,21 +4977,21 @@ pub(crate) fn vc_refuse_by(root: &str, at: &Span, views: &[VcView], held: i64, w
         None => nikaia_std::block::Text::from(view.from.to_string()),
         Some(ref one) => vc_capture_shown(one),
     };
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` changes here", root), true), vc_label(view.made.clone(), &name, shown, false)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` changes here", __nikaia_f0), true), vc_label(view.made.clone(), &name, shown, false)];
     if view.looped {
         let looped_help: String = match &view.help {
             None => String::from(""),
             Some(written) => nikaia_std::block::Text::from(written.to_string()),
         };
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is changed here, inside the loop that lends it.", root), notes: vec![], help: Some(looped_help), warning: false, labels });
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 50 + nikaia_std::block::room(__nikaia_f0), "`{}` is changed here, inside the loop that lends it.", __nikaia_f0), notes: vec![], help: Some(looped_help), warning: false, labels });
         return;
     }
     match view.used {
         None => { },
-        Some(used) => { labels.push(vc_label(used, &name, format!("`{}` is used here, after the change", name), false)); },
+        Some(used) => { labels.push(vc_label(used, &name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 33 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after the change", __nikaia_f0), false)); },
     }
     if captured.is_some() {
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is changed here, but `{}` reads it when it runs and is used later.", root, name), notes: vec![], help: Some(vc_capture_help(&name)), warning: false, labels });
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is changed here, but `{}` reads it when it runs and is used later.", __nikaia_f0, __nikaia_f1), notes: vec![], help: Some(vc_capture_help(&name)), warning: false, labels });
         return;
     }
     #[allow(unused_mut)] let mut notes: Vec<String> = vec![];
@@ -4982,28 +5000,28 @@ pub(crate) fn vc_refuse_by(root: &str, at: &Span, views: &[VcView], held: i64, w
         Some(way) => { notes.push(nikaia_std::block::Text::from(way.to_string())); },
     }
     let help: String = match &view.help {
-        None => format!("Use `{}` before this change, or take a copy of it with `{}.clone()` before the change.", name, name),
+        None => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 82 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Use `{}` before this change, or take a copy of it with `{}.clone()` before the change.", __nikaia_f0, __nikaia_f1),
         Some(written) => nikaia_std::block::Text::from(written.to_string()),
     }; #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is changed here, but `{}` may point into its data and is used later.", root, name), notes, help: Some(help), warning: false, labels });
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is changed here, but `{}` may point into its data and is used later.", __nikaia_f0, __nikaia_f1), notes, help: Some(help), warning: false, labels });
 }
 
 pub(crate) fn vc_refuse_read(root: &str, at: &Span, view: &VcView, walk: &mut VcWalk) {
     let name = &view.name;
     if view.looped && !view.entry {
-        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is read here", root), true), vc_label(view.made.clone(), name, nikaia_std::block::Text::from(view.from.to_string()), false)];
-        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, inside the loop whose element is a mutable view of it.", root), notes: vec![], help: Some(format!("Read what you need into a name before the loop, or write the index loop: `for i in 0..<{}.len()`.", name)), warning: false, labels });
+        let labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), true), vc_label(view.made.clone(), name, nikaia_std::block::Text::from(view.from.to_string()), false)];
+        walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 71 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here, inside the loop whose element is a mutable view of it.", __nikaia_f0), notes: vec![], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 95 + nikaia_std::block::room(__nikaia_f0), "Read what you need into a name before the loop, or write the index loop: `for i in 0..<{}.len()`.", __nikaia_f0)), warning: false, labels });
         return;
     }
     if view.entry {
         vc_refuse_entry_read(root, at, view, walk);
         return;
     }
-    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, format!("`{}` is read here", root), true), vc_label(view.made.clone(), name, nikaia_std::block::Text::from(view.from.to_string()), false)];
+    let mut labels: Vec<CheckLabel> = vec![vc_label(at.clone(), root, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 15 + nikaia_std::block::room(__nikaia_f0), "`{}` is read here", __nikaia_f0), true), vc_label(view.made.clone(), name, nikaia_std::block::Text::from(view.from.to_string()), false)];
     match view.used {
         None => { },
-        Some(used) => { labels.push(vc_label(used, name, format!("`{}` is used here, after the read", name), false)); },
+        Some(used) => { labels.push(vc_label(used, name, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 31 + nikaia_std::block::room(__nikaia_f0), "`{}` is used here, after the read", __nikaia_f0), false)); },
     }
-    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: format!("`{}` is read here, but `{}` is a mutable view into it and is used later.", root, name), notes: vec![], help: Some(format!("End the view first, or read through `{}`.", name)), warning: false, labels });
+    walk.findings.push(Finding { code: String::from("NK2305"), span: at.clone(), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = name] 68 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is read here, but `{}` is a mutable view into it and is used later.", __nikaia_f0, __nikaia_f1), notes: vec![], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 39 + nikaia_std::block::room(__nikaia_f0), "End the view first, or read through `{}`.", __nikaia_f0)), warning: false, labels });
 }
 

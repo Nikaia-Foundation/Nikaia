@@ -93,13 +93,13 @@ pub fn frame_attr(rule: &Rule) -> Result<Option<FrameAttr>, nikaia_std::error::T
                         Ok(_) => {},
                         Err(error) => {
                             let (error, __nikaia_site) = error.split();
-                            return Err(nikaia_std::error::throwing(GrammarError { message: format!("{}; write {}", error.message(), attr_help()) }, &"frame_attr"));
+                            return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = error.message(), __nikaia_f1 = attr_help()] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}; write {}", __nikaia_f0, __nikaia_f1) }, &"frame_attr"));
                         },
                     };
                     boundary = parsed.boundary;
                     unchecked = parsed.unchecked;
                 },
-                _ => { return Err(nikaia_std::error::throwing(GrammarError { message: format!("`#[frame = …]` is not a form; write {}", attr_help()) }, &"frame_attr")); },
+                _ => { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = attr_help()] 38 + nikaia_std::block::room(__nikaia_f0), "`#[frame = …]` is not a form; write {}", __nikaia_f0) }, &"frame_attr")); },
             }
         }
         if found.is_some() { return Err(nikaia_std::error::throwing(GrammarError { message: String::from("`#[frame]` given twice") }, &"frame_attr")); }
@@ -235,7 +235,7 @@ pub fn frame_check<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, _
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let rule = nikaia_std::index::or(find_rule(g, name), || (*(&g.rules[0])).clone().into());
             match *nikaia_std::index::get(&out.bounded, name) {
-                Some(other) => { if ::core::convert::AsRef::<str>::as_ref(&(other)) != ::core::convert::AsRef::<str>::as_ref(&(boundary)) && uses_frame_end(&rule, &user_rules) { ::core::mem::drop(consuming); return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` writes `frame_end` but is reached from two frames with different boundaries ({} via one, {} via `{}`); a rule that names its frame's boundary is part of one frame's format", name, debug_str(other), debug_str(&boundary), frame_name) }, &"frame_check")); } },
+                Some(other) => { if ::core::convert::AsRef::<str>::as_ref(&(other)) != ::core::convert::AsRef::<str>::as_ref(&(boundary)) && uses_frame_end(&rule, &user_rules) { ::core::mem::drop(consuming); return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = debug_str(other), __nikaia_f2 = debug_str(&boundary), __nikaia_f3 = frame_name] 173 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "rule `{}` writes `frame_end` but is reached from two frames with different boundaries ({} via one, {} via `{}`); a rule that names its frame's boundary is part of one frame's format", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3) }, &"frame_check")); } },
                 None => { out.bounded.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(boundary.to_string())); },
             }
             if unchecked.contains(nikaia_std::index::as_text(&frame_name)) || !contains_name(&consuming, name) { continue; }
@@ -245,7 +245,7 @@ pub fn frame_check<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, _
     } ::core::mem::drop(lits);
     for rule in g.rules.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        if !out.bounded.contains_key(nikaia_std::index::as_text(&rule.name)) && uses_frame_end(rule, &user_rules) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` writes `frame_end`, but no `#[frame]` rule reaches it, so there is no boundary for it to stand for", rule.name) }, &"frame_check")); }
+        if !out.bounded.contains_key(nikaia_std::index::as_text(&rule.name)) && uses_frame_end(rule, &user_rules) { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 106 + nikaia_std::block::room(__nikaia_f0), "rule `{}` writes `frame_end`, but no `#[frame]` rule reaches it, so there is no boundary for it to stand for", __nikaia_f0) }, &"frame_check")); }
     }
     for rule in g.rules.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -346,19 +346,19 @@ pub(crate) fn infer_boundary(rule: &Rule) -> Result<String, nikaia_std::error::T
             },
             None => false,
         };
-        if !agrees { return Err(nikaia_std::error::throwing(GrammarError { message: format!("cannot infer the boundary of frame `{}`: every alternative must end in the same string literal; otherwise say which it is: `#[frame(boundary = \"\\n\")]`", rule.name) }, &"infer_boundary")); }
+        if !agrees { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 151 + nikaia_std::block::room(__nikaia_f0), "cannot infer the boundary of frame `{}`: every alternative must end in the same string literal; otherwise say which it is: `#[frame(boundary = \"\\n\")]`", __nikaia_f0) }, &"infer_boundary")); }
     }
     Ok(match found {
         Some(f) => f,
-        None => { return Err(nikaia_std::error::throwing(GrammarError { message: format!("frame `{}` has no alternatives to infer a boundary from", rule.name) }, &"infer_boundary")) },
+        None => { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 53 + nikaia_std::block::room(__nikaia_f0), "frame `{}` has no alternatives to infer a boundary from", __nikaia_f0) }, &"infer_boundary")) },
     })
 }
 
 #[inline(always)]
 pub(crate) fn check_terminators<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed>(rule: &Rule, boundary: &str, user_rules: &collections::HashSet<String, __S0>, lits: &collections::HashMap<String, Vec<String>, __S1>) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
     for v in rule.variants.iter() {
-        if v.pattern.is_empty() { return Err(nikaia_std::error::throwing(GrammarError { message: format!("frame `{}` has an empty alternative; a frame must end in its boundary", rule.name) }, &"check_terminators")); }
-        if !is_terminator(unsafe { nikaia_std::proven::read(&v.pattern, (nikaia_std::proven::sub::<i64>(v.pattern.len() as i64, 1)) as usize) }, boundary, user_rules, lits) { return Err(nikaia_std::error::throwing(GrammarError { message: format!("frame `{}` must end in its boundary {} (the literal, `line_ending`, `eof`, or a group of those); this alternative ends in something else", rule.name, debug_str(boundary)) }, &"check_terminators")); }
+        if v.pattern.is_empty() { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 67 + nikaia_std::block::room(__nikaia_f0), "frame `{}` has an empty alternative; a frame must end in its boundary", __nikaia_f0) }, &"check_terminators")); }
+        if !is_terminator(unsafe { nikaia_std::proven::read(&v.pattern, (nikaia_std::proven::sub::<i64>(v.pattern.len() as i64, 1)) as usize) }, boundary, user_rules, lits) { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = debug_str(boundary)] 132 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "frame `{}` must end in its boundary {} (the literal, `line_ending`, `eof`, or a group of those); this alternative ends in something else", __nikaia_f0, __nikaia_f1) }, &"check_terminators")); }
     }
     Ok(())
 }
@@ -499,7 +499,7 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_st
 }
 
 impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed> FrameCx<__S0, __S1, __S2> {
-    pub(crate) fn err(&self, what: &str) -> GrammarError { GrammarError { message: format!("{} can consume the boundary {} of frame `{}`; cutting the input at the next boundary would then land inside a frame", what, debug_str(&self.boundary), self.frame) } }
+    pub(crate) fn err(&self, what: &str) -> GrammarError { GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = debug_str(&self.boundary), __nikaia_f2 = self.frame] 109 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} can consume the boundary {} of frame `{}`; cutting the input at the next boundary would then land inside a frame", __nikaia_f0, __nikaia_f1, __nikaia_f2) } }
     #[inline(always)]
     pub(crate) fn literal_overlaps(&self, text: &str) -> bool {
         if scalar_count(&self.boundary) == 1 { return text.contains(&*self.boundary); }
@@ -538,7 +538,7 @@ pub(crate) fn check_rule<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::S
 }
 
 pub(crate) fn check_sequence<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(seq: &[ModelPattern], lexical: bool, rule: &Rule, cx: &FrameCx<__S0, __S1, __S2>) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
-    if !lexical && !cx.has_user_ws && !seq.is_empty() && cx.builtin_overlaps("multispace0") { return Err(nikaia_std::error::throwing(GrammarError { message: format!("rule `{}` is syntactic (lowercase), so the implicit whitespace before its elements can consume the boundary {} of frame `{}`; make the rule lexical (uppercase, or wrap the sequence in `lex(…)`), or define `WS` so it cannot", rule.name, debug_str(&cx.boundary), cx.frame) }, &"check_sequence")); }
+    if !lexical && !cx.has_user_ws && !seq.is_empty() && cx.builtin_overlaps("multispace0") { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = debug_str(&cx.boundary), __nikaia_f2 = cx.frame] 218 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "rule `{}` is syntactic (lowercase), so the implicit whitespace before its elements can consume the boundary {} of frame `{}`; make the rule lexical (uppercase, or wrap the sequence in `lex(…)`), or define `WS` so it cannot", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"check_sequence")); }
     for p in seq.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         check_pattern(p, lexical, rule, cx)?;
@@ -559,7 +559,7 @@ pub(crate) fn check_pattern<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
         ModelPattern::Peek(_, _) => { },
         ModelPattern::Not(_) => { },
         ModelPattern::Lit(_, _) => { match literal_text(p) {
-            Some(ref text) => { if cx.literal_overlaps(text) { return Err(nikaia_std::error::throwing(cx.err(&format!("the literal {} in rule `{}`", debug_str(text), rule.name)), &"check_pattern")); } },
+            Some(ref text) => { if cx.literal_overlaps(text) { return Err(nikaia_std::error::throwing(cx.err(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = debug_str(text), __nikaia_f1 = rule.name] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the literal {} in rule `{}`", __nikaia_f0, __nikaia_f1)), &"check_pattern")); } },
             None => { },
         }; },
         ModelPattern::RuleCall(_, path, _, args) => { check_call(path, args, lexical, rule, cx)?; },
@@ -604,7 +604,7 @@ pub(crate) fn check_pattern<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
 }
 
 pub(crate) fn check_delimited<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(delims: &'static str, inner: &[ModelPattern], lexical: bool, rule: &Rule, cx: &FrameCx<__S0, __S1, __S2>) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
-    if cx.literal_overlaps(delims) { return Err(nikaia_std::error::throwing(cx.err(&format!("the delimiters `{}` in rule `{}`", delims, rule.name)), &"check_delimited")); }
+    if cx.literal_overlaps(delims) { return Err(nikaia_std::error::throwing(cx.err(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = delims, __nikaia_f1 = rule.name] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the delimiters `{}` in rule `{}`", __nikaia_f0, __nikaia_f1)), &"check_delimited")); }
     check_sequence(inner, lexical, rule, cx)?;
     Ok(())
 }
@@ -620,8 +620,8 @@ pub(crate) fn check_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::S
         }
     }
     if cx.user_rules.contains(nikaia_std::index::as_text(&name)) { return Ok(()); }
-    if name == frame_end_name() { return Err(nikaia_std::error::throwing(cx.err(&format!("`frame_end` inside rule `{}` - it is the boundary itself, and", rule.name)), &"check_call")); }
-    if cx.builtins.contains(nikaia_std::index::as_text(&name)) && cx.builtin_overlaps(&name) { return Err(nikaia_std::error::throwing(cx.err(&format!("the built-in `{}` in rule `{}`", name, rule.name)), &"check_call")); }
+    if name == frame_end_name() { return Err(nikaia_std::error::throwing(cx.err(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 59 + nikaia_std::block::room(__nikaia_f0), "`frame_end` inside rule `{}` - it is the boundary itself, and", __nikaia_f0)), &"check_call")); }
+    if cx.builtins.contains(nikaia_std::index::as_text(&name)) && cx.builtin_overlaps(&name) { return Err(nikaia_std::error::throwing(cx.err(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = rule.name] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the built-in `{}` in rule `{}`", __nikaia_f0, __nikaia_f1)), &"check_call")); }
     Ok(())
 }
 
@@ -630,11 +630,11 @@ pub(crate) fn check_until<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::
         Some(ref alts) => covers(alts, &cx.boundary),
         None => false,
     };
-    if !covered { return Err(nikaia_std::error::throwing(GrammarError { message: format!("`until(…)` in rule `{}` can run through the boundary {} of frame `{}`; add the boundary as an alternative of the terminator so the scan stops there: `until(… | frame_end)`", rule.name, debug_str(&cx.boundary), cx.frame) }, &"check_until")); }
+    if !covered { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = debug_str(&cx.boundary), __nikaia_f2 = cx.frame] 169 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`until(…)` in rule `{}` can run through the boundary {} of frame `{}`; add the boundary as an alternative of the terminator so the scan stops there: `until(… | frame_end)`", __nikaia_f0, __nikaia_f1, __nikaia_f2) }, &"check_until")); }
     Ok(())
 }
 
-pub(crate) fn recover_under_frame<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(rule: &Rule, cx: &FrameCx<__S0, __S1, __S2>) -> GrammarError { GrammarError { message: format!("`recover(…)` in rule `{}` skips input up to a synchronization token that is then consumed; under the boundary {} of frame `{}` that skip cannot be kept inside the frame. Recover per frame instead, with an alternative that takes the rest of the frame: `(… | until(frame_end)) frame_end`", rule.name, debug_str(&cx.boundary), cx.frame) } }
+pub(crate) fn recover_under_frame<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(rule: &Rule, cx: &FrameCx<__S0, __S1, __S2>) -> GrammarError { GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name, __nikaia_f1 = debug_str(&cx.boundary), __nikaia_f2 = cx.frame] 283 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`recover(…)` in rule `{}` skips input up to a synchronization token that is then consumed; under the boundary {} of frame `{}` that skip cannot be kept inside the frame. Recover per frame instead, with an alternative that takes the rest of the frame: `(… | until(frame_end)) frame_end`", __nikaia_f0, __nikaia_f1, __nikaia_f2) } }
 
 #[inline(always)]
 pub(crate) fn builtin_may_consume(name: &str, c: scalar) -> bool {
@@ -826,7 +826,7 @@ pub(crate) fn check_par_fold<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
         ModelPattern::Fold(f) => { let f = nikaia_std::boxed::open(f); f.merge.is_some() },
         _ => false,
     };
-    if !sole || found.len() > 1 { return Err(nikaia_std::error::throwing(GrammarError { message: format!("`par_fold` must be the whole body of rule `{}`: one alternative, nothing before or after it - the input is cut into pieces that are each folded on their own, and a prefix or suffix would belong to none of them", rule.name) }, &"check_par_fold")); }
+    if !sole || found.len() > 1 { return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rule.name] 207 + nikaia_std::block::room(__nikaia_f0), "`par_fold` must be the whole body of rule `{}`: one alternative, nothing before or after it - the input is cut into pieces that are each folded on their own, and a prefix or suffix would belong to none of them", __nikaia_f0) }, &"check_par_fold")); }
     let item_name: Option<String> = match item {
         ModelPattern::RuleCall(_, ref path, _, _) => path_last(path),
         _ => None,
@@ -837,7 +837,7 @@ pub(crate) fn check_par_fold<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
                 par_folds.insert(nikaia_std::block::Text::from(rule.name.to_string()), nikaia_std::block::Text::from(name.to_string()));
                 return Ok(());
             }
-            return Err(nikaia_std::error::throwing(GrammarError { message: format!("`par_fold` folds over `{}`, which is not a frame; mark it `#[frame]` so the input can be cut at its boundary", name) }, &"check_par_fold"));
+            return Err(nikaia_std::error::throwing(GrammarError { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 106 + nikaia_std::block::room(__nikaia_f0), "`par_fold` folds over `{}`, which is not a frame; mark it `#[frame]` so the input can be cut at its boundary", __nikaia_f0) }, &"check_par_fold"));
         },
         None => { return Err(nikaia_std::error::throwing(GrammarError { message: String::from("`par_fold` folds over a rule, not an inline pattern: name a `#[frame]` rule here") }, &"check_par_fold")); },
     }

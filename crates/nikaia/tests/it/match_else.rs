@@ -1,9 +1,9 @@
 //! A `match`'s catch-all arm is `else`
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md)).
+//! ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)).
 //!
 //! The last arm is *everything else*, and it was written with a character
 //! borrowed from the ignore pattern — which says something different:
-//! [ADR-291](../../../docs/specification/adr/adr-291.md) is careful that `_`
+//! [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) is careful that `_`
 //! means **ignore a value that arrived**, neither bind it nor use it, and that
 //! record even argues against calling it a *wildcard*. Nothing arrives at a
 //! catch-all arm.
@@ -109,7 +109,7 @@ fn the_arm_works_in_statement_position_too() {
 
 /// **And `_name` is still a name**, which is `UNDERSCORE`'s own condition and is
 /// why the refusal above could be put in the parser at all
-/// ([ADR-291](../../../docs/specification/adr/adr-291.md)).
+/// ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)).
 #[test]
 fn an_underscore_prefixed_name_is_a_binding_arm() {
     let rust = lowered(

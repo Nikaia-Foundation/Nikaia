@@ -1,5 +1,5 @@
-//! `a..b` includes its end and `a..<b` does not
-//! ([ADR-291](../../../docs/specification/adr/adr-291.md) D12-D14).
+//! `a..b` includes its end and `a..<b` does not. #5963 replaces the bare `a..b`
+//! by `a..=b` ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29).
 //!
 //! **One meaning per spelling** is the whole of the argument. The alternative
 //! the record turned down was `..` exclusive in an expression and inclusive in

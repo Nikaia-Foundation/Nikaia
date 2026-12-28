@@ -3,7 +3,7 @@
 // `throws` (ADR-raw-sinks-1 D7, #2773): `page` does not, so no check can
 // stand for the part, and the finding at the call stays `NK1308`, refused.
 use std::cli
-use std::html
+use html
 
 fn page(name: String) -> String {
     let made = html::Raw(f"<p>{name}</p>")

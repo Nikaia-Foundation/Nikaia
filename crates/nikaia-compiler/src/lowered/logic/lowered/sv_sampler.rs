@@ -120,7 +120,7 @@ pub(crate) fn sv_hints_text(hints: &[SvHint]) -> String {
     parts.reserve_in(hints.iter().size_hint().0, nikaia_std::block::place::Block); for h in hints.iter() {
         let h = *h;
         let kind = if h.bump { "b" } else if h.phase { "t" } else { "f" };
-        parts.push_in(format!("{}{}{}", h.restart, kind, h.var), nikaia_std::block::place::Block);
+        parts.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = h.restart, __nikaia_f1 = kind, __nikaia_f2 = h.var] 40 + nikaia_std::block::room(__nikaia_f1), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(parts.join("."))
 }

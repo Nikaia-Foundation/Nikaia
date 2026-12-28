@@ -3,41 +3,6 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn is_plain(part: &str) -> bool {
-    for c in part.chars() {
-        let steers = matches!(c, '&' | '<' | '>' | '"' | '\'');
-        if steers { return false; }
-    }
-    true
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum HtmlError {
-    NotPlain(String),
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for HtmlError {
-    fn heap(&self) -> usize {
-        match self { Self::NotPlain(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
-    }
-}
-
-impl HtmlError {
-    pub fn message(&self) -> String {
-        match self {
-            HtmlError::NotPlain(part) => format!("a part of html::Raw is not plain text: {}", part),
-        }
-    }
-}
-impl std::fmt::Display for HtmlError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.message())
-    }
-}
-impl std::error::Error for HtmlError {}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 pub fn is_operand(text: &str) -> bool { !text.starts_with('-') && !text.starts_with('/') }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -131,16 +96,9 @@ pub fn runner_operand(runner: &str, written: &[String]) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process::command refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", text::escape_control(&nikaia_std::block::Text::from(program.to_string())), text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), text::escape_control(&nikaia_std::block::Text::from(program.to_string()))) }
+pub fn shell_refusal(program: &str, argument: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text::escape_control(&nikaia_std::block::Text::from(program.to_string())), __nikaia_f1 = text::escape_control(&nikaia_std::block::Text::from(argument.to_string())), __nikaia_f2 = text::escape_control(&nikaia_std::block::Text::from(program.to_string()))] 130 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "process::command refused to start `{}`: the argument `{}` comes from outside the program, and `{}` runs it as code (ADR-raw-sinks-1 D19)", __nikaia_f0, __nikaia_f1, __nikaia_f2) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let markup = html::Raw::escaped("a < b & c");
-    match (&(markup.as_str()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a &lt; b &amp; c") { nikaia_std::abort::assertion_failed("assert(markup.as_str() == \"a &lt; b &amp; c\")", None, &[("markup.as_str()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    match (&(html::Raw::new(markup.as_str()).as_str()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a &lt; b &amp; c") { nikaia_std::abort::assertion_failed("assert(html::Raw(markup.as_str()).as_str() == \"a &lt; b &amp; c\")", None, &[("html::Raw(markup.as_str()).as_str()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    Ok(())
-}
-
-pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     if !(is_operand("file.txt")) { nikaia_std::abort::assertion_failed("assert(is_operand(\"file.txt\"))", None, &[]) };
     if !(is_operand("")) { nikaia_std::abort::assertion_failed("assert(is_operand(\"\"))", None, &[]) };
     if !(is_operand("a-b")) { nikaia_std::abort::assertion_failed("assert(is_operand(\"a-b\"))", None, &[]) };
@@ -153,7 +111,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     if !(is_shell("sh")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"sh\"))", None, &[]) };
     if !(is_shell("/bin/bash")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"/bin/bash\"))", None, &[]) };
     if !(is_shell("C:\\Windows\\System32\\cmd.exe")) { nikaia_std::abort::assertion_failed("assert(is_shell(\"C:\\\\Windows\\\\System32\\\\cmd.exe\"))", None, &[]) };
@@ -168,7 +126,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let a: Vec<String> = vec![String::from("LC_ALL=C"), String::from("sh"), String::from("-c"), String::from("x")];
     match ((runner_operand("env", &a)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", a) == 1)", None, &[("runner_operand(\"env\", a)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let b: Vec<String> = vec![String::from("-u"), String::from("root"), String::from("sh")];
@@ -198,9 +156,8 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn raw_sinks_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
-        ("raw_sinks::escaped_text_becomes_markup", __nikaia_test_0),
-        ("raw_sinks::an_operand_starts_with_neither_a_dash_nor_a_slash", __nikaia_test_1),
-        ("raw_sinks::a_shell_is_known_by_its_base_name", __nikaia_test_2),
-        ("raw_sinks::a_runner_s_program_stands_after_its_options", __nikaia_test_3),
+        ("raw_sinks::an_operand_starts_with_neither_a_dash_nor_a_slash", __nikaia_test_0),
+        ("raw_sinks::a_shell_is_known_by_its_base_name", __nikaia_test_1),
+        ("raw_sinks::a_runner_s_program_stands_after_its_options", __nikaia_test_2),
     ]
 }
