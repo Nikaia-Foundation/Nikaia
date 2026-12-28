@@ -363,23 +363,56 @@ forms (arrayvec, heapless, Zig) make the programmer write N and handle overflow,
 which Nikaia's one text type rules out (v2 D1). Go's stack buffer for
 non-escaping temporaries is the nearest to F.
 
-## 9. Owed after #4772 (placeholder)
+## 9. Measured after #4772
 
-*An f-string's text is not sized ahead, so every f-string with a hole grows
-once (a realloc per label) (#4772)* changes the baseline of every Nikaia
-measurement here, so none was taken. Owed, each with Ir, Bcm and allocations,
-callgrind under `io-method = "blocking"` (`docs/measuring.md`):
+Callgrind under `io-method = "blocking"`, `opt-level=3`, `codegen-units=1`,
+`--cpu=x86-64-v3`, a static binary (`docs/measuring.md`). Allocations are
+counted with `mem::allocations()`, because the block allocator is inlined.
+Every output line equals the Rust reference's. The sources are in the appendix.
 
-- [ ] `benches/memory/wordfreq`: Nikaia after #4772, against the tuned Rust of §5.4.
-      This is the baseline for F.
-- [ ] A Nikaia analogue of (a), a `Vec[String]` of `f"{v}"` for a million `i64`.
-      It shows how much of the 288 M allocator cost of §5.1 remains in the block (F8).
-- [ ] Nikaia analogues of (b) and (c) with `collections::HashMap[String, i64]`.
-- [ ] F prototyped in the lowering and measured on wordfreq.
-- [ ] B prototyped (an `InlineText` in `nikaia_std`) and measured on (a), only if
-      the analogue of (a) still shows the allocator as a large share.
-- [ ] `compact_str` and `smol_str` themselves. Only my own run-time `Common` enum
-      was measured; the crates' tag tricks may cost less.
+| Program | Nikaia Ir | Bcm | Allocations | Rust reference (§5) |
+| :--- | ---: | ---: | ---: | :--- |
+| wordfreq | 684,009,054 | 668,917 | 1,000,023 | tuned 576,652,389, 50,028 allocations: Nikaia is 1.19× |
+| (a) a million `f"{v}"` kept | 522,864,625 | 3,324,609 | 1,000,035 | heap 525,408,582; inline 272,194,307 |
+| (b) map of short keys | 1,057,377,446 | 1,328,542 | 2,000,020 | heap per op 1,008,727,797; F 719,305,047 |
+| (c) (b) with 20 % long keys | 1,186,266,599 | 2,308,459 | 2,000,020 | heap per op 1,039,771,132 |
+
+#4772 took wordfreq from 714,332,828 to 684,009,054 Ir (−4.2 %).
+
+**Where the instructions go.**
+
+- **Formatting an integer hole goes through `core::fmt`.** `__nikaia_sized_format!`
+  hands `format_args!` to `core::fmt::write`, which calls `Display`, `pad_integral`
+  and `Text::write_str` for every hole.
+  - In (b) this is about 466 M of 1,057 M (44 %).
+  - In (a) it is about 217 M of 523 M.
+  - In wordfreq it is about 233 M of 684 M.
+  - Rust's hand digit writer did the same work in about 178 M in (b).
+  - This is not a representation question, and is filed on its own
+    (*An f-string's integer hole is written through core::fmt*, #6089).
+- **Freeing a text costs about 158 Ir** in (a): `give_back_elsewhere`,
+  `give_chained`, `give_back`, `__rust_dealloc` and `placed::free`, 158 M for a million texts.
+  The allocator's share that B removes (F8) is therefore real in Nikaia too.
+- **(c) mispredicts indirect branches**: 2.3 M, against 0.2 M in (b). They are in
+  `main` and `fmt::write`, from the two f-string shapes alternating.
+- **wordfreq hashes for 156 M** (`hash_one` 91 M, `Hasher::write` 65 M). F does
+  not change this; one hash per lookup stays.
+
+**What this means for the options.**
+
+- **F still pays.** In (b), 2,000,020 allocations stand against the 50,020 that F
+  leaves. With the formatting fixed as well, F's gain in Rust (−29 %) is the
+  figure to expect.
+- **B pays in (a)** only after the formatting is fixed. Of (a)'s 523 M, freeing is
+  158 M and formatting 217 M.
+- **The order is: the integer-hole writer, then F, then B**, each measured on these
+  four programs.
+
+Still owed:
+
+- [ ] F prototyped in the lowering and measured on wordfreq and (b).
+- [ ] B prototyped (an `InlineText` in `nikaia_std`) and measured on (a).
+- [ ] `compact_str` and `smol_str` themselves; only my own run-time `Common` enum was measured.
 - [ ] A count by the compiler of stored f-strings whose holes are all bounded,
       to replace F2's eyeballed 10 %.
 
@@ -431,6 +464,8 @@ callgrind under `io-method = "blocking"` (`docs/measuring.md`):
 
 All are in `/tmp/claude-0/s/019106417732/scratchpad/inline-text/`, not in the
 repository. The built binaries were deleted to save disk; the sources rebuild them.
+The Nikaia analogues of §9 are in `/tmp/claude-0/s/019106417732/scratchpad/m759/`
+(`a`, `b`, `c`, `wf`, each with an `…m` variant that counts allocations).
 
 | Path | What it is |
 | :--- | :--- |
@@ -565,7 +600,8 @@ and nothing is placed in the block at all. The ledger reports both.
 - Measured gain to expect (hand-written Rust against glibc, decision basis §5):
   - D45: −29 % instructions on a map of short keys;
   - D46: −48 % on a list of a million kept number texts.
-  - The Nikaia figures are taken after #4772 and are written here when they are.
+  - Nikaia after #4772 (decision basis §9): (b) 1,057 M and 2,000,020 allocations,
+    (a) 523 M; 44 % of (b) is the integer-hole formatting, which is fixed on its own.
 
 ### 6. What this does not decide
 
