@@ -126,8 +126,9 @@ page](web-library.md) builds one that checks a dropped file.
 ### `user-pool`: how much of *your* code runs at once
 
 There is one build. How many threads run your code is set when the program starts, by
-`user-pool` in `nikaia-runtime.toml`, a file read from the working directory (or the one
-`NIKAIA_RUNTIME_CONFIG` names):
+`user-pool` in `nikaia-runtime.toml`. Under `nikaia run` that file lies beside your
+`nikaia.toml`, or beside the `.nika` file you run; for a built program it lies beside the
+executable. `NIKAIA_RUNTIME_CONFIG` names another file:
 
 ```toml
 # nikaia-runtime.toml

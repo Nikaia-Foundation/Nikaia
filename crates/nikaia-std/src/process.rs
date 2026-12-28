@@ -402,7 +402,8 @@ fn started(
     command
         .env_remove(crate::env::EXE_VAR)
         .env_remove(crate::env::MAIN_VAR)
-        .env_remove(crate::env::SHOWN_VAR);
+        .env_remove(crate::env::SHOWN_VAR)
+        .env_remove(crate::env::RUNTIME_FILE_VAR);
     #[cfg(unix)]
     if within.is_some() || streams.group || stop.is_some() {
         use std::os::unix::process::CommandExt;
@@ -1425,6 +1426,7 @@ pub fn command_spawn(
         .env_remove(crate::env::EXE_VAR)
         .env_remove(crate::env::MAIN_VAR)
         .env_remove(crate::env::SHOWN_VAR)
+        .env_remove(crate::env::RUNTIME_FILE_VAR)
         .stdin(stdin_handle)
         .stdout(stdout)
         .stderr(stderr)

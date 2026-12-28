@@ -1,0 +1,11 @@
+nikaia build names the package's file: false, complained: false; exit 0
+built, no file beside it: 1; complained: false; exit 0
+built, a file beside it: cores 2, a child sees unset; complained: false; exit 0
+built, a file named: cores 7, a child sees unset; complained: false; exit 0
+nikaia run in the package: cores 3, a child sees unset; complained: false; exit 0
+nikaia run in its src: cores 3, a child sees unset; complained: false; exit 0
+nikaia run from elsewhere: cores 3, a child sees unset; complained: false; exit 0
+nikaia run, a file named: cores 7, a child sees unset; complained: false; exit 0
+nikaia run of a file, none beside it: 1; complained: false; exit 0
+nikaia run of a file, built before: cores 6, a child sees unset; complained: false; exit 0
+nikaia test from elsewhere: exit 0

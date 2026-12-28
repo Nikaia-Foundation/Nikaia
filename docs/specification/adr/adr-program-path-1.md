@@ -125,6 +125,11 @@ holds the canonical path of the file `nikaia run` was given and the spelling
 it was given as; only the abort hook reads it (ADR-300 D10), and it is the
 launcher's like the two above.
 
+*Amended December 28, 2026 (#5342):* a fourth, `NIKAIA_RUNTIME_FILE`, holds the
+path of the program's `nikaia-runtime.toml`, there or not
+([ADR-303](adr-303.md) D5). Only the runtime reads it, and it is the launcher's
+like the others: a `nikaia` the program starts reads its own file.
+
 ## 5. Consequences
 
 * A program run from its file finds the files beside it from
