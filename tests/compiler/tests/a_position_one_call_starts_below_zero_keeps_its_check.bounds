@@ -1,0 +1,4 @@
+bounds in tests/a_position_one_call_starts_below_zero_keeps_its_check.nika: 1 indexes, 0 proved; 1 operations, 1 proved
+     8  from - 1  proved
+     9  items[k]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `1 <= from` is not proved by the call on line 17: the number handed there does not keep it
+  derived  past: 0 <= from, proved at the calls on lines 15, 17

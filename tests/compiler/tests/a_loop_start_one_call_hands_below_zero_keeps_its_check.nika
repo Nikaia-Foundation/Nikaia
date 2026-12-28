@@ -1,0 +1,20 @@
+// One caller hands the loop's start `-1`: `0 <= from` does not hold at every
+// call, so it is no fact and `items[k]` keeps its check
+// (ADR-prover-found-facts-v1 D11, #5220).
+use std::text
+
+fn find(items: ref Vec[i64], from: i64, wanted: i64) -> i64 {
+	for k in from..<items.len() {
+		if items[k] == wanted {
+			return k
+		}
+	}
+	return -1
+}
+
+fn main() throws {
+	println(f"{find([1, 2, 1], 1, 1)}")
+	if (text::parse_i64("none") ?? 0) > 0 {
+		println(f"{find([1, 2, 1], -1, 1)}")
+	}
+}

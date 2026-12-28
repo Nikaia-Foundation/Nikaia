@@ -1,0 +1,28 @@
+// A counter a `let mut` starts at a parameter and a `while` counts up: every
+// caller proves `0 <= from`, so `items[at]` is proved
+// (ADR-prover-found-facts-v1 D11, #5220).
+
+fn find(items: ref Vec[i64], from: i64, wanted: i64) -> i64 {
+	let mut at = from
+	while at < items.len() {
+		if items[at] == wanted {
+			return at
+		}
+		at += 1
+	}
+	return -1
+}
+
+fn all(items: ref Vec[i64], wanted: i64) -> i64 {
+	let mut count = 0
+	let mut at = find(items, 0, wanted)
+	while at >= 0 {
+		count += items[at]
+		at = find(items, at + 1, wanted)
+	}
+	return count
+}
+
+fn main() throws {
+	println(f"{all([1, 2, 1], 1)}")
+}

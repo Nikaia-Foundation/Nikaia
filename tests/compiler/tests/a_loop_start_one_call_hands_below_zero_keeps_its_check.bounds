@@ -1,0 +1,2 @@
+bounds in tests/a_loop_start_one_call_hands_below_zero_keeps_its_check.nika: 1 indexes, 0 proved; 0 operations, 0 proved
+     8  items[k]  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `0 <= from` is not proved by the call on line 18: the number handed there does not keep it
