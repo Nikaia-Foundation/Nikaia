@@ -1016,7 +1016,13 @@ impl EmitState {
 				"; Ok(__nikaia_done) }"
 			})
 		} else {
-			let tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
+			// Where a value is appended, the body's own `return` stays one: as a
+			// tail value it would be dropped, and the appended one reached.
+			let tail = if valueless || leaves && ends {
+				EmitTail::Statement
+			} else {
+				EmitTail::Return
+			}
 			if leaves && ends {
 				out.push("{ let _ = ")
 			}

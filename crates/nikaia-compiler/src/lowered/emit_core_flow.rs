@@ -561,7 +561,7 @@ impl EmitState {
             self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Value })?; ::core::mem::drop(spelled);
             out.push(&if !ends { String::from(" }") } else if leaves { String::from("; #[allow(unreachable_code)] Err::<_, std::boxed::Box<dyn std::error::Error>>(unreachable!()) }") } else { String::from("; Ok(__nikaia_done) }") });
         } else {
-            let tail = if valueless { EmitTail::Statement } else { EmitTail::Return };
+            let tail = if valueless || leaves && ends { EmitTail::Statement } else { EmitTail::Return };
             if leaves && ends { out.push("{ let _ = "); }
             self.emit_flow_block_opened(world, walk, out, host, body, depth, inside, &inside_scope, &tail, views)?; ::core::mem::drop(spelled);
             if leaves && ends { out.push("; #[allow(unreachable_code)] Err::<_, ()>(unreachable!()).unwrap() }"); }
@@ -1843,8 +1843,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple132254| {
-        let (name, spelled) = __nikaia_tuple132254;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple132427| {
+        let (name, spelled) = __nikaia_tuple132427;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }
