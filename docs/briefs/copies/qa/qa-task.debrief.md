@@ -1,0 +1,1 @@
+Fact: Core | A lane that adds or widens a warning or refusal must run `cargo test --profile fast -p nikaia --test it -- specification:: nullable::` as well as its own tests; NK1350 and the NK1135 check on `impl` targets left three of these red (2026-12-27, f819507569).
