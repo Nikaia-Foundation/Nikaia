@@ -89,12 +89,35 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_collection_in_a_hole(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, hole: &Expr, held: &Ty, spec: Option<&str>, span: &Span) {
+        if self.a_parameter_with_no_text(world, hole, held, span, false) { return; }
         if spec.is_some() && nikaia_std::index::or(spec, || "").contains('?') { return; }
         self.a_value_with_no_text(world, hole, held, span, false);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_value_with_no_text_printed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, held: &Ty, span: &Span) { self.a_value_with_no_text(world, value, held, span, true); }
+    pub(crate) fn a_value_with_no_text_printed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, held: &Ty, span: &Span) { if !self.a_parameter_with_no_text(world, value, held, span, true) { self.a_value_with_no_text(world, value, held, span, true); } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_parameter_with_no_text(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, hole: &Expr, held: &Ty, span: &Span, printed: bool) -> bool {
+        let name: String = match held.unseen() {
+            Ty::Named { ref name, ref args, .. } if args.is_empty() => nikaia_std::block::Text::from(name.to_string()),
+            _ => return false,
+        };
+        let bounds = match self.type_parameters.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { described_trait(world.library, bound) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+        let current: String = nikaia_std::index::or(match self.current.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if self.walks_fields.contains_key(nikaia_std::index::as_text(&(format!("$kind {}", name)))) || nikaia_std::list::contains(&check_walk_names(&nikaia_std::index::or(match self.walks_fields.get(nikaia_std::index::as_text(&current)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into())), &name) { return false; }
+        let written = written_expression(world.words, hole);
+        let what = if printed { format!("print `{}`", written) } else { format!("put `{}` in an `f\"…\"` hole", written) };
+        self.findings.push(check_refusal("NK1126", span, format!("`{}` can be any type the caller picks, so you can't {}.", name, what), vec![String::from("Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.")], Some(format!("Take the text itself as a parameter (`text: String`), match on `{}::kind` and write the text of each kind, or use the concrete type the value has instead of `{}`.", name, name))));
+        true
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_value_with_no_text(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, hole: &Expr, held: &Ty, span: &Span, printed: bool) {
