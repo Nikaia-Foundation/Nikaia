@@ -2068,7 +2068,7 @@ comptime HOLE_ROOM_NONE: i64 = -3
 
 /// **The most bytes a hole's value is written in** (#4772): 20 for a whole
 /// number (`i64`'s least and `u64`'s greatest), and 40 for one of 128 bits.
-fn check_core_hole_room(held: ref Ty, spec: ref String?) -> i64 {
+fn check_core_hole_room(held: ref Ty, spec: String?) -> i64 {
 	if spec != null {
 		return HOLE_ROOM_NONE
 	}
