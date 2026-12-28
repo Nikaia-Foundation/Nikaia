@@ -1,0 +1,79 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 667
+STOP-HOOK watch 2026-12-28T09:07:57Z: emptied in /root, written 959 s ago, container up 986 s
+STOP-HOOK start 2026-12-28T09:07:57Z: emptied in /root, written 0 s ago, container up 986 s
+BACKUP 786076a5 and docs/briefs/modules pushed to drive-backup/modules
+SKIPPED #6135 waits for #6134
+SKIPPED #6136 waits for #6135
+SKIPPED #6137 waits for #6136
+SKIPPED #6138 waits for #6137
+QUEUED-FLAG +#6134
+CHECK 786076a5 started: merged with develop, the short checks, docs/briefs/modules/check.log
+BINS 786076a5dec5 made
+builder done 909005fb report /home/user/Nikaia/docs/briefs/modules/issue-6134.report.md cost 12.5535172 turns 194
+FOUND issue-6134: Found: a type of a package beneath a dependency is unknown to the program that uses the dependency, on the old compiler with plain path dep...
+FOUND issue-6134: Found: running tests or programs that use the official packages rewrites the checked-in `packages/{db,json,nkpkg,toml}/nikaia.lock`: `-tool...
+FILED #6148 issue-6134
+FILED #6149 issue-6134
+BACKUP 909005fb and docs/briefs/modules pushed to drive-backup/modules
+BACKUP 909005fb and docs/briefs/modules pushed to drive-backup/modules
+DROPPED #6134 fixed on develop
+CLEANUP removed 0 briefs, 0 MB
+CLEANUP freed 1490 MB, 42864 MB free: target/debug, target/nikaia-example-tests, 0 stale sandboxes, target/nikaia-project-tests: 1.0 GiB in entries, limit 2.0 GiB, 0 removed
+WATCH the driver 667 runs: watched
+CLEANUP after the ledgers freed 1744 MB, 44396 MB free: target/ledger-target/fast/incremental 1965 MB, 0 stale sandboxes
+LEDGERS regenerated and committed: benches/lowering/nikaia.lock examples/access-log/nikaia.lock examples/c-library/nikaia.lock examples/calc/nikaia.lock examples/config/nikaia.lock examples/crate-ledger/nikaia.lock examples/escaping/nikaia.lock examples/foreign-runtime/serve/nikaia.lock examples/hello-http/nikaia.lock examples/inventory/nikaia.lock examples/json/nikaia.lock examples/k-nucleotide/nikaia.lock examples/n-body/nikaia.lock examples/report/nikaia.lock examples/sqlite/nikaia.lock examples/tally/nikaia.lock examples/trend/nikaia.lock packages/db/nikaia.lock packages/gzip/nikaia.lock packages/http/nikaia.lock packages/http1/nikaia.lock packages/json/nikaia.lock packages/logic/nikaia.lock packages/logic-sound/nikaia.lock packages/logic/competition/nikaia.lock packages/logic/rod/nikaia.lock packages/nkpkg/nikaia.lock packages/parser-generator/nikaia.lock packages/toml/nikaia.lock packages/yaml/nikaia.lock tests/build-time/nikaia.lock tests/language/nikaia.lock tests/page-examples/nikaia.lock
+MERGE 6c19e47b short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (3 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (1 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (6 s)
+LOCAL tests solver_ prover_ lowered_digest_names_its_set a_directory_is_a_package a_directory_package_is_tested a_private_item_of_a_directory_is_refused two_directories_declare_one_name
+LOCAL GREEN nikaia test of the changed tests, scripts and areas (110 s)
+LOCAL tests of it (all but 7 heavy)
+LOCAL GREEN cargo test --test it (365 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (20 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (28 s)
+LOCAL ledgers --check (the work gate's log)
+LOCAL nikaia run scripts/unproved.nika -- --check
+LOCAL nikaia test --project packages/logic-sound
+LOCAL cargo test --workspace --exclude nikaia
+LOCAL GREEN cargo test --workspace --exclude nikaia (24 s)
+LOCAL GREEN nikaia test --project packages/logic-sound (144 s)
+LOCAL nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (435 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (2 s)
+LOCAL cargo clippy --all-targets
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check (444 s)
+CLEANUP after the perf gate freed 7 MB, 39140 MB free: target/release/incremental 7 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (343 s)
+LOCAL GREEN cargo clippy --all-targets (310 s)
+LOCAL warnings (16 .nika files)
+KNOWN timing 13 s
+SUITE 6c19e47b short checks green, develop green at b0f66d9b: pushed
+QUEUED 6c19e47b on queue/modules, 1 reports
+RELEASE ROWS none
+SUITE 6c19e47b queued for the integration
+ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e59de2d0fd)
+WAKE BATCH read=- do=no ready issue left in the lane, decide or file the waiting ones (`ready`), then restart the driver: ESCALATE BATCH DONE: no ready issue left in the lane, the supervisor decides or files the waiting ones (`ready`) (drive.nika e59de2d0fd)
+WATCH the driver 667 has ended: started again
+STARTED 7792
+STOP-HOOK start 2026-12-28T11:37:08Z: already empty in /root
+RESUME 909005fb from drive-backup/modules: 0 commits, 0 lane files
+BACKUP 6c19e47b and docs/briefs/modules pushed to drive-backup/modules
+QUEUED #6135 modules
+QUEUED-FLAG +#6135
+CHECK 786076a5 green: checked/modules
+BINS 6c19e47bb1ef made
+builder done 24da4ddd report /home/user/Nikaia/docs/briefs/modules/issue-6135.report.md cost 8.714071800000001 turns 20
+FOUND issue-6135: Found: a directory package named like a std module breaks another file that uses that module: `src/text/a.nika` with `use text` in `src/mai...
+FOUND issue-6135: Found: one package imported twice under two names in one file is accepted without a message, perhaps on purpose: `use model as m` and `use ...
+FILED #6156 issue-6135
+FILED #6157 issue-6135
