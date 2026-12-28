@@ -1206,7 +1206,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
-    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value)) {
+    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value) || check_core_stmt_a_mut_parameter(&state, world, value)) {
         state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()"));
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);
         return check_core_ops_view("str");
@@ -1223,21 +1223,29 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if place {
         let mut opened: Option<String> = state.a_coalesce_that_may_lend(world, value, &left, fallback, &other);
         let in_an_element = nullable && !leaves && !jumps_at_the_end(fallback) && state.takes_away(world, &inner.unseen()) && check_core_ops_in_a_list_element(&state, value);
+        let of_a_mut_parameter = nullable && !leaves && !jumps_at_the_end(fallback) && state.takes_away(world, &inner.unseen()) && check_core_stmt_a_mut_parameter(&state, world, value);
+        let stays = in_an_element || of_a_mut_parameter;
+        let mut refused: Vec<CheckFinding> = vec![];
+        if of_a_mut_parameter {
+            let name = nikaia_std::index::or(state.rooted_at(world, value), || "".into());
+            refused.push(check_core_a_mut_parameter_kept(&name, &left, "", span));
+        }
         let mut made: Option<bool> = None;
-        if opened.is_none() && in_an_element && !inner.is_a_view() && check_core_ops_same_or_open(&inner, &other) {
+        if opened.is_none() && stays && !inner.is_a_view() && check_core_ops_same_or_open(&inner, &other) {
             if check_core_ops_a_pending(&state, fallback) { opened = Some(check_core_ops_opening(&inner)); } else if made_in_the_call(fallback) {
                 opened = Some(check_core_ops_opening(&inner));
                 made = Some(check_core_ops_plain_text(&inner));
             }
         }
         if opened.is_some() {
-            state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) || check_core_ops_variable(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span), made });
-            if bound_by_let && in_an_element {
+            refused.extend(state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span));
+            state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) || check_core_ops_variable(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: refused, made });
+            if bound_by_let && stays {
                 let view = a_view_of_type(&inner);
                 if view.is_some() && state.a_pending_coalesce_is_lent(expr) { return nikaia_std::index::or(view, || inner.into()); }
             }
         } else {
-            let refused: Vec<CheckFinding> = if leaves || jumps_at_the_end(fallback) { vec![] } else { state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span) };
+            if !leaves && !jumps_at_the_end(fallback) { refused.extend(state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span)); }
             if refused.is_empty() { state.hands_over(world, value, &left, "given to `??`", span); }
             state.findings.extend(refused);
         }

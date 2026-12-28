@@ -28,7 +28,7 @@ crates/nikaia-compiler/src/check_consts.nika NK1350 1
 crates/nikaia-compiler/src/check_core_comptime.nika NK1350 1
 crates/nikaia-compiler/src/check_core_flow.nika NK1261 5
 crates/nikaia-compiler/src/check_core_method.nika NK1261 1
-crates/nikaia-compiler/src/check_core_pilot.nika NK1261 10
+crates/nikaia-compiler/src/check_core_pilot.nika NK1261 8
 crates/nikaia-compiler/src/check_core_stmt.nika NK1261 1
 crates/nikaia-compiler/src/check_core_stmt.nika NK1350 2
 crates/nikaia-compiler/src/check_function.nika NK1350 3

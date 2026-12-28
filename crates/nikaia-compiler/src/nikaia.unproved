@@ -3,7 +3,7 @@
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
 index 818
-overflow 885
+overflow 883
 division 3
 pub-field 0
 file ast.nika 0 1 0 0
@@ -27,7 +27,7 @@ file cexport_node.nika 16 0 0 0
 file cexport_python.nika 15 0 0 0
 file check_arguments.nika 8 6 0 0
 file check_arith.nika 2 5 0 0
-file check_arm_leaves.nika 5 3 0 0
+file check_arm_leaves.nika 5 1 0 0
 file check_attributes.nika 0 1 0 0
 file check_binds.nika 2 1 0 0
 file check_boxes.nika 0 5 0 0

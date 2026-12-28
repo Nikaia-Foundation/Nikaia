@@ -1,0 +1,81 @@
+// A choice beside a value made in place, over a part of a `mut` place: read,
+// it views the part (#5349, #5352, #5353, #5356, #5358, #5550); under a
+// `let mut` it changes the place (#5350).
+struct Part { n: Vec[i64] }
+enum Kind { Text(Vec[i64]), None }
+enum Own { One(Part), Two(i64) }
+enum Dot { Three(Pt), Two(i64) }
+struct Pt { x: i64 }
+struct P { a: Vec[i64] }
+
+fn typed(mut k: Kind) -> i64 {
+	let got: Vec[i64] = match k { Kind::Text(list) => list, Kind::None => [] }
+	return got.len()
+}
+
+fn typed_lent(k: Kind) -> i64 {
+	let got: Vec[i64] = match k { Kind::Text(list) => list, Kind::None => [] }
+	return got.len()
+}
+
+fn grown(mut k: Kind) -> i64 {
+	let mut got = match k { Kind::Text(list) => list, Kind::None => [] }
+	got.push(3)
+	return got.len()
+}
+
+fn proved(mut k: Vec[i64]?) -> i64 {
+	let got = if k != null { k } else { [] }
+	return got.len()
+}
+
+fn fallen_back(mut k: Vec[i64]?) -> i64 {
+	let got = k ?? []
+	return got.len()
+}
+
+fn field(p: P, f: bool) -> i64 {
+	let got = if f { p.a } else { [1, 2] }
+	return got.len()
+}
+
+fn count(v: Vec[i64]) -> i64 { return v.len() }
+
+fn argument(mut k: Kind) -> i64 {
+	return count(match k { Kind::Text(list) => list, Kind::None => [] })
+}
+
+fn look(p: Part) -> i64 { return p.n.len() }
+
+fn lent_argument(q: Own) -> i64 {
+	return look(match q { Own::One(p) => p, else => Part { n: [] } })
+}
+
+struct Whole { o: Own }
+
+fn beside_a_name(w: Whole, d: Part) -> i64 {
+	return look(match w.o { Own::One(p) => p, else => d })
+}
+
+fn sees(k: Pt) -> i64 { return k.x }
+
+fn main() throws {
+	let mut b = Kind::Text([7, 8])
+	println(typed(b))
+	println(typed_lent(b))
+	println(typed_lent(Kind::None))
+	println(argument(b))
+	println(grown(b))
+	println(grown(b))
+	println(typed(b))
+	let mut some: Vec[i64]? = [7, 8]
+	println(proved(some))
+	println(fallen_back(some))
+	let p = P { a: [1] }
+	println(field(p, true))
+	println(field(p, false))
+	println(lent_argument(Own::One(Part { n: [1] })))
+	println(beside_a_name(Whole { o: Own::Two(1) }, Part { n: [1, 2] }))
+	let r = Dot::Three(Pt { x: 6 })
+	println(sees(match r { Dot::Three(p) => p, else => Pt { x: 0 } }))
+}

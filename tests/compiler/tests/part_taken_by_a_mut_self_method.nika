@@ -1,0 +1,47 @@
+// An arm that gives the matched place a value again takes what it bound out
+// of it (#5317): the result is text of its own, no view of `self`.
+enum Word { Text(String), None }
+struct Held { kind: Word }
+
+impl Held {
+	fn take(mut self) -> String {
+		match self.kind {
+			Word::None => return "",
+			Word::Text(own) => {
+				self.kind = Word::None
+				return own
+			},
+		}
+	}
+
+	fn peek(mut self) -> String {
+		match self.kind {
+			Word::None => return "",
+			Word::Text(own) => return own,
+		}
+	}
+}
+
+struct Slot { word: String? }
+
+impl Slot {
+	fn take(mut self) -> String {
+		match self.word {
+			null => return "",
+			own => {
+				self.word = null
+				return own
+			},
+		}
+	}
+}
+
+fn main() throws {
+	let mut k = Held { kind: Word::Text(f"w{1}") }
+	println(f"[{k.peek()}]")
+	println(f"[{k.take()}]")
+	println(f"[{k.take()}]")
+	let mut s = Slot { word: f"v{1}" }
+	println(f"[{s.take()}]")
+	println(f"[{s.take()}]")
+}

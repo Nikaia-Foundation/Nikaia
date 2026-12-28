@@ -1337,7 +1337,10 @@ fn check_core_expr_variable[H: CheckHost](
 			// A name a pattern binds through a lent value is a `&String`
 			// below already (#808): it needs no `&` of its own.
 			let already_lent = state.binding(name)?.lent ?? false
-			if !already_lent {
+			if state.a_name_of_a_part_that_may_change(world, expr) {
+				// A `&mut` below: a view of the name ends with the arm.
+				state.facts.lent_heads.insert(node_key(expr))
+			} else if !already_lent {
 				state.facts.lent_reads.insert(node_key(expr))
 			}
 			return Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }

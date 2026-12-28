@@ -4025,6 +4025,45 @@ fn bind_lent_payloads(
 	}
 }
 
+/// **Whether an arm gives the place its `match` looks at a value again**
+/// (#5317): `self.kind = Kind::None` in an arm of `match self.kind`. What such
+/// an arm binds is taken out of the place, so it is a value of the arm's own
+/// and no view of the subject.
+fn gives_the_place_a_value(body: ref Expr, scrutinee: ref Expr, ask: ref TierAsk) -> bool {
+	let read = field_path_words(scrutinee, ask) ?? return false
+	let mut blocks: Vec[ref Block] = []
+	for each in check_visit_expr_blocks(body) {
+		blocks.extend(check_visit_blocks_within(each))
+	}
+	for block in blocks {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Assign { target, op, .. } => {
+					let written = field_path_words(target, ask) ?? continue
+					if op == null && a_path_revives(written, read) {
+						return true
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return false
+}
+
+/// A name, or fields read off one, as written: `self.kind`; null for any
+/// other place.
+fn field_path_words(place: ref Expr, ask: ref TierAsk) -> String? {
+	return match place {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		Expr::Field { base, name, .. } => {
+			let held = field_path_words(base, ask) ?? return null
+			f"{held}.{ask.names.resolve(name)}"
+		},
+		else => null,
+	}
+}
+
 /// **Whether a variant's part holds text of its own**, `String`, neither a
 /// view nor nullable: `null` where the variant has no such part. A part of
 /// this file's enum by its position (`at`, `-1` for a named one, then by
@@ -10190,18 +10229,26 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 					ask,
 					walk,
 				)
-				let some_from = bind_some_payload(
-					arm.pattern,
-					value,
-					shapes_has_a_null_arm(arms),
-					scrutinee,
-					ask,
-					walk,
-				)
+				// What an arm takes out of the place is no view of it (#5317).
+				let taken = gives_the_place_a_value(arm.body, value, ask)
+				let some_from = if taken && !scrutinee.still {
+					null
+				} else {
+					bind_some_payload(
+						arm.pattern,
+						value,
+						shapes_has_a_null_arm(arms),
+						scrutinee,
+						ask,
+						walk,
+					)
+				}
 				if some_from != null {
 					bound = true
 				}
-				bind_lent_payloads(arm.pattern, value, ask, walk)
+				if !taken {
+					bind_lent_payloads(arm.pattern, value, ask, walk)
+				}
 				if arm.guard != null {
 					let guard = arm.guard ?? continue
 					tier_expr(guard, ask, walk)
