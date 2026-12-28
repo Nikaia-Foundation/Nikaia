@@ -1,0 +1,3 @@
+Fact: Self-hosting | a change to which self calls become loops also changes the compiler's own lowered files, so compare the lowered diff before and after the second `lower-std` and build again if it differs (2026-12-27, `b1c6d1a80d`)
+Fact: Self-hosting | `Ty::unseen()` does not take the view off a type, so its text is `ref N[T]` for a lent parameter and `N[T]` for the field handed to it; compare with `tail_same_type` in `tail_calls.nika` (2026-12-27, `b1c6d1a80d`)
+Fact: Core | `scripts/pre-push.nika` with about 60 lowered files staged can take several minutes, so run it in the background and not in one command with other steps (2026-12-27, `b1c6d1a80d`)
