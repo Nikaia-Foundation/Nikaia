@@ -1,0 +1,3 @@
+Fact: Core | A new `let` in a long compiler function can be shadowed by a later `let` of the same name without any warning, so grep the function for the name first (`handed` in `check_core_call_on`, 2026-12-27, before 7a348daf28).
+Fact: Core | If the second `lower-std` of a cycle writes a broken file into crates/nikaia-std/src/runtime/lowered, every program and the next `lower-std` fail; write the committed text of the generated files back with `git show HEAD:FILE > FILE` and lower with `$NIKAIA_OLD` (2026-12-27).
+Fact: Core | `scripts/unproved.nika -- --check` compares each kind's total per package, so one file's new unproved index stays green while the total is below the ledger; it names the file only once some kind has grown (2026-12-27, 7a348daf28).

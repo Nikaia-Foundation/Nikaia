@@ -1,0 +1,2 @@
+Fact: Tests and the gate | Check a `fmt.nika` change by formatting a `git archive HEAD` copy with the old and the new binary and diffing the two: it shows layouts no single test holds (116 files differed on 2026-12-27, first draft of the fix for #5999).
+Fact: Lowering and lower-std | Removing a counter from a compiler `.nika` can drop many `nikaia.proofs` entries (51 net for `under` in `fmt_shape`, 2026-12-27, b6809b6d); an uncached `lower-std --sysroot` run on a `git archive HEAD` copy shows whether the loss is yours.
