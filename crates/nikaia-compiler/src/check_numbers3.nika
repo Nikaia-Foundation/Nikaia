@@ -180,6 +180,24 @@ impl CheckState {
 		return true
 	}
 
+	/// Writes `spelled` as the type of the `comptime` list at `at`, in the
+	/// function's copy `suffix` names where there is one.
+	fn a_comptime_list_typed(
+		ref mut self,
+		at: i64,
+		spelled: String,
+		suffix: String?,
+	) sync {
+		if suffix != null {
+			let key = f"{at}:{suffix ?? ""}"
+			let value = self.facts.turn_comptime_values[key]?.1?.clone() ?? return
+			self.facts.turn_comptime_values.insert(key, (spelled, value))
+		} else {
+			let value = self.facts.comptime_values[at]?.1?.clone() ?? return
+			self.facts.comptime_values.insert(at, (spelled, value))
+		}
+	}
+
 	/// Whether an index uses the open number.
 	fn open_number_indexes(ref self, root: i64) -> bool sync {
 		for (at, number) in self.flow.open_numbers {
@@ -289,7 +307,8 @@ impl CheckState {
 						types[1].0,
 						types[1].1,
 					))
-				} else if self.flow.set_numbers.contains_key(head_at) {
+				} else if self.flow.set_numbers.contains_key(head_at)
+					&& self.flow.empty_types.contains_key(head_at) {
 					self.findings.push(a_set_number_asked_for_two_types(
 						head.name,
 						self.flow.empty_types[head_at] ?? "",
@@ -298,13 +317,27 @@ impl CheckState {
 						types[1].1,
 					))
 				} else {
-					self.findings.push(a_number_asked_for_two_types(
+					let mut said = a_number_asked_for_two_types(
 						head.name,
 						head.element,
 						types[0].0,
 						types[1].0,
 						types[1].1,
-					))
+					)
+					// Of `T?`s, or of a `comptime`: its declaration says so.
+					let of_options = self.flow.open_option_lists.values().any(fn(at) {
+						at == head_at
+					})
+					let word = if self.flow.open_comptime_lists.contains_key(head_at) {
+						"comptime"
+					} else {
+						"let"
+					}
+					if of_options || word == "comptime" {
+						let one = if of_options { f"{types[0].0}?" } else { types[0].0.clone() }
+						said.help = f"Declare its type, `{word} {head.name}: Vec[{one}] = …`, and convert with `as` where the other one is needed."
+					}
+					self.findings.push(said)
 				}
 				continue
 			}
@@ -443,10 +476,16 @@ impl CheckState {
 			// whose number a use decided.
 			for member in members {
 				let around: (String, String) = self.flow.set_numbers[member.0]?.clone() ?? continue
-				if decided != null || typed || self.flow.empty_lists.contains_key(member.0) {
+				if decided != null || typed || self.flow.looked_up.contains(member.0) {
 					self.facts.number_lets.insert(member.0, f"{around.0}{held}{around.1}")
 					self.flow.empty_lists.remove(member.0)
 				}
+			}
+			// **A `comptime`'s list is written with the type** (ADR-285 D34,
+			// #5710): its value stands ready, spelled as the build typed it.
+			for member in members {
+				let (count, suffix) = self.flow.open_comptime_lists[member.0]?.clone() ?? continue
+				self.a_comptime_list_typed(member.0, f"[{held}; {count}]", suffix)
 			}
 			if held != "i32" && of_a_map {
 				for member in members {
@@ -514,7 +553,9 @@ impl CheckState {
 					// no `let` stands there.
 					// So is a list literal walked in place (#1485): its
 					// literals carry the type.
+					// So is a map's part (D43).
 					let in_place = self.flow.open_literal_lists.contains(member.0)
+						|| (typed && self.flow.open_map_parts.contains_key(member.0))
 					if !self.flow.open_map_parts.contains_key(member.0)
 						&& !self.flow.set_numbers.contains_key(member.0)
 						&& !in_place {

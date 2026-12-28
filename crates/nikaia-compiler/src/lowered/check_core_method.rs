@@ -109,7 +109,7 @@ pub(crate) fn check_core_method_map_opened(state: &mut CheckState, name: &str) {
 pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: &str) -> i64 {
     let counts = method == "len" || method == "is_empty" || method == "clear";
     let reads = counts || method == "contains_key" || method == "get" || method == "keys" || method == "values" || method == "iter" || method == "remove";
-    let looks_up = method == "contains" || method == "remove";
+    let looks_up = method == "contains" || method == "remove" || method == "insert";
     if !reads && !looks_up { return -1; }
     let mut part: Option<String> = None;
     let name: String = match receiver {
@@ -124,7 +124,8 @@ pub(crate) fn check_core_method_an_empty_map_read(state: &CheckState, world: &Ch
     let at: i64 = match local.empty_list { Some(__nikaia_value) => __nikaia_value, None => return -1 };
     let of_a_map = reads && state.flow.empty_maps.contains(&at);
     let of_a_set = looks_up && a_set_type(nikaia_std::index::or(*nikaia_std::index::get(&state.flow.empty_types, &at), || ""));
-    if !counts && !of_a_map && !of_a_set { return -1; }
+    let of_a_list = method == "contains" && check_core_call_on_a_list_let(state, at);
+    if !counts && !of_a_map && !of_a_set && !of_a_list { return -1; }
     let held: String = match match (*nikaia_std::index::get(&state.flow.empty_lists, &at)).as_ref().map(|__nikaia_it| __nikaia_it.0.as_str()) {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,

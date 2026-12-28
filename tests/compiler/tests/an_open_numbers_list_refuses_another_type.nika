@@ -1,0 +1,18 @@
+// A list whose elements are a number no use has typed yet takes no text and no
+// `bool` (ADR-285 D34, #5643), as one whose type is written does not.
+
+fn main() throws {
+	let mut v = []
+	v.push(3)
+	v.push("a")
+	v.insert(0, "b")
+	println(v.contains("c"))
+	v[0] = "d"
+	let mut w = [1]
+	w.push(true)
+	w.push(1.5)
+	let mut typed: Vec[f64] = [1.5]
+	let n: i64 = 4
+	typed.push(n)
+	println(w.len())
+}

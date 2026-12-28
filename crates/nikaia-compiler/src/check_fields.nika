@@ -618,6 +618,24 @@ fn check_fields_map_first_written(
 					}
 					let before = check_fields_map_parts(local.ty)
 					let index_key = index_key_type(state, world, index)
+					// **A value that is no number does not go among open ones**,
+					// as it does not where the map's type is written.
+					let values = check_core_call_on_open_map_parts(state, world, base).get(1) ?? -1
+					if values >= 0
+						&& !found.unseen().is_open()
+						&& integer_named(value_of_a_copy(found.unseen())) == null {
+						state.expect_type(
+							world,
+							found,
+							check_core_call_on_named(check_core_call_on_asked_type(state, values)),
+							check_span_at(world, value, span),
+							"assign",
+							fn(was, wanted) {
+								f"You're assigning `{was}` to something that holds `{wanted}`."
+							},
+						)
+						return
+					}
 					check_core_call_on_map_written(
 						state,
 						world,

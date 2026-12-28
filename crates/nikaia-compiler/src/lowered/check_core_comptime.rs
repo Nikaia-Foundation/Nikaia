@@ -74,6 +74,31 @@ pub(crate) fn check_core_comptime_arrives(want: &Ty) -> Ty {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_comptime_list_opened(state: &mut CheckState, id: i64, name: &str, found: &Ty, evaluated: Option<&BuildValue>, span: &Span) {
+    if !check_core_stmt_an_unknown_list(found) { return; }
+    let mut number = check_core_stmt_open_number(name, true, span);
+    let items = check_core_comptime_items(evaluated);
+    for item in items.iter() {
+        match item {
+            BuildValue::Int(n) => { number.given.push((CheckConstant { value: *n, beyond: false, pinned: None }, Span { start: span.start, end: span.end }, false)); },
+            _ => { return; },
+        }
+    }
+    if items.is_empty() { return; }
+    let at = span.start as i64;
+    state.flow.open_numbers.insert(at, number);
+    state.flow.open_literal_lists.insert(at);
+    state.flow.open_elements.insert(id, at);
+    let suffix: Option<String> = match state.flow.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.suffix.as_str()) {
+        Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+        None => None,
+    };
+    state.flow.open_comptime_lists.insert(at, (items.len() as i64, suffix));
+}
+
 pub(crate) fn check_core_comptime_struct_named(want: &Ty, evaluated: Option<&BuildValue>) -> Option<String> {
     let value = match evaluated { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut named: String = String::from("");
@@ -337,8 +362,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_15998 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_15998);
+                let __keep_17005 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_17005);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -524,6 +549,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             said_a_part = true;
         }
     }
+    let once = at_turn.is_none();
     if below.is_some() && written.is_some() && !said_a_part {
         let spelled = match below { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         let text = match written { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
@@ -556,6 +582,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     if check_simd_byte_vectors(&held) { lanes = check_simd_most_built((evaluated).as_ref()); }
     let id = state.a_new_binding();
     if open { state.open_comptimes.insert(id, Span { start: span.start, end: span.end }); }
+    if !declared && once && state.current.is_some() { check_core_comptime_list_opened(state, id, &bound, &found, (evaluated).as_ref(), span); }
     let mut constant: Option<Integer> = None;
     if shape == 1 {
         let computed = match match evaluated.as_ref() {

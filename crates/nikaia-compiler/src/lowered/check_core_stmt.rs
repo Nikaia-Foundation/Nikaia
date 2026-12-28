@@ -1030,6 +1030,15 @@ pub(crate) fn check_core_stmt_an_unknown_list(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_open_options(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, args, .. } => name == "Vec" && args.len() == 1 && check_core_ops_nullable(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && number_option_inside(unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open(),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_hull_of_an_unknown_list(ty: &Ty) -> bool {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && is_hull(name) && args.len() == 1 && check_core_stmt_unknown_list_levels(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) > 0 },
@@ -2114,6 +2123,13 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             _ => { },
         }
     }
+    let mut option_at: Option<i64> = None;
+    if ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_open_options(&bound) {
+        match value {
+            Expr::ListLit { items, .. } => { option_at = state.open_options_listed(world, items, &name, span); },
+            _ => { },
+        }
+    }
     if ty.is_none() && element_at.is_none() {
         if check_core_stmt_a_hull_of_an_unknown_list(&bound) {
             match value {
@@ -2324,6 +2340,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if ty.is_none() && state.an_open_hull_bound(world, &bound, value) { let marked = state.flow.open_hulls.insert(id); }
     let walk = state.walk_held(world, value);
     if walk >= 0 { state.flow.walk_lets.insert(id, walk); }
+    if option_at.is_some() { state.flow.open_option_lists.insert(id, nikaia_std::index::or(option_at, || 0)); }
     if element_at.is_some() {
         state.flow.open_elements.insert(id, nikaia_std::index::or(element_at, || 0));
         if element_levels > 1 { state.flow.open_levels.insert(id, element_levels); }

@@ -472,6 +472,14 @@ impl CheckState {
             Expr::Index { .. } => {
                 let at = self.open_element_of(world, expr);
                 if at.is_some() && !self.a_read_of_a_map(world, expr) { out.push(self.open_root(nikaia_std::index::or(at, || 0))); }
+                match expr {
+                    Expr::Index { base, index, .. } => {
+                        let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                        let held = self.open_option_list(world, base);
+                        if held.is_some() && !open_numbers_a_slice(index) { out.push(self.open_root(nikaia_std::index::or(held, || 0))); }
+                    },
+                    _ => { },
+                }
             },
             Expr::Field { .. } => {
                 let part = self.open_part_of(world, expr);
@@ -1276,8 +1284,42 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn open_options_of(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &Expr) -> Option<i64> {
-        let walked = match *nikaia_std::index::get(&self.flow.open_option_walks, &(self.walk_node(world, walk))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
+        let walked = match *nikaia_std::index::get(&self.flow.open_option_walks, &(self.walk_node(world, walk))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => match self.open_option_list(world, walk) { Some(__nikaia_value) => __nikaia_value, None => return None } };
         Some(self.open_root(walked))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_option_list(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, list: &Expr) -> Option<i64> {
+        match list {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let local = match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                (*nikaia_std::index::get(&self.flow.open_option_lists, &local.id)).copied()
+            },
+            _ => None,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_options_listed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, items: &[Expr], name: &str, span: &Span) -> Option<i64> {
+        let mut numbers: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        numbers.reserve_in(items.iter().size_hint().0, nikaia_std::block::place::Block); for item in items.iter() {
+            if check_core_ops_null(item) { continue; }
+            if !self.number_shaped(world, item) && self.open_numbers_in(world, item).is_empty() { return None; }
+            numbers.push_in(item.clone(), nikaia_std::block::place::Block);
+        }
+        if numbers.is_empty() || (numbers.len() as i64) == items.len() as i64 { return None; }
+        let at = span.start as i64;
+        self.flow.open_numbers.insert(at, check_core_stmt_open_number(name, true, span));
+        self.flow.open_literal_lists.insert(at);
+        for item in numbers.iter() { self.open_number_given(world, at, item, span); }
+        Some(at)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn open_option_pushed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, list: &Expr, given: &Expr, found: &Ty, span: &Span) {
+        let number = match self.open_option_list(world, list) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if self.number_shaped(world, given) || !self.open_numbers_in(world, given).is_empty() { self.open_number_given(world, self.open_root(number), given, span); } else { self.open_part_asked(number, found, span); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
