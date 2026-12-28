@@ -1,0 +1,57 @@
+// #5310 (ADR-checked-sum-blocks-v1 D2): a sum added in blocks ends the task at
+// the addition that overflows, with the plain loop's message and line,
+// whether that is in the first block, a middle one, the last one or what is
+// left after it. The element after it would bring the sum back, so a check
+// made later than at the element would miss it.
+
+fn up(of: ref Vec[i64]) -> i64 {
+	let mut all: i64 = 0
+	for v in of {
+		all += v
+	}
+	return all
+}
+
+fn down(of: ref Vec[i64]) -> i64 {
+	let mut all: i64 = 0
+	for v in of.iter() { all += v }
+	return all
+}
+
+/// A list of `n` times `value`.
+fn same(n: i64, value: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for _ in 0..<n { xs.push(value) }
+	return xs
+}
+
+/// A thousand ones, but at `at` three elements whose second overflows.
+fn over(at: i64, large: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = same(1000, if large > 0 { 1 } else { -1 })
+	xs[at] = large
+	xs[at + 1] = large
+	xs[at + 2] = -large
+	return xs
+}
+
+/// A sum that goes past the largest number at `at`, in a task that ends there.
+fn above(at: i64) throws {
+	let sum = async up(over(at, 5000000000000000000)) catch { -1 }
+	print(f"above at {at}: ")
+	println(f"{sum}")
+}
+
+/// ...and one that goes below the smallest.
+fn below(at: i64) throws {
+	let sum = async down(over(at, -5000000000000000000)) catch { -1 }
+	print(f"below at {at}: ")
+	println(f"{sum}")
+}
+
+fn main() throws {
+	for at in [0, 254, 300, 510, 770, 990, 997] {
+		above(at)
+		below(at)
+	}
+	println(f"none: {up(same(1000, 1))} {down(same(1000, -1))}")
+}

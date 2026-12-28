@@ -93,9 +93,9 @@ impl nikaia_std::block::DeepSize for PreClaim {
 
 impl PreClaim {
     pub fn failure(&self, function: &str) -> String {
-        let computed = match claim_text_of((self.computed).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return format!("precondition of `{}`: `{}`", function, self.written) };
-        let origin = match claim_text_of((self.origin).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return format!("precondition of `{}`: `{}`, from `assert({})`", function, computed, self.written) };
-        format!("precondition of `{}`: `{}`, from `assert({})` in `{}`", function, computed, self.written, origin)
+        let computed = match claim_text_of((self.computed).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = self.written] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "precondition of `{}`: `{}`", __nikaia_f0, __nikaia_f1) };
+        let origin = match claim_text_of((self.origin).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = computed, __nikaia_f2 = self.written] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "precondition of `{}`: `{}`, from `assert({})`", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = computed, __nikaia_f2 = self.written, __nikaia_f3 = origin] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "precondition of `{}`: `{}`, from `assert({})` in `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
     }
     pub(crate) fn carried_from(&self, site: &CarriedFrom) -> bool {
         let mine = match carried_site_of((self.site).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return false };

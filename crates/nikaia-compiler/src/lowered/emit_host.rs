@@ -68,7 +68,7 @@ impl EmitState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn emit_host_already_out(what: &str, at: &str) -> String { format!("{} is already out on a crossing: {} crosses into Nikaia from a host method that Nikaia called. The method must hand the value back (`hosted`) or take it as a parameter; if the sources and the binary disagree on a host signature, rebuild with `cargo build` after `lower-std` (#807)", what, at) }
+pub fn emit_host_already_out(what: &str, at: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = at] 276 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} is already out on a crossing: {} crosses into Nikaia from a host method that Nikaia called. The method must hand the value back (`hosted`) or take it as a parameter; if the sources and the binary disagree on a host signature, rebuild with `cargo build` after `lower-std` (#807)", __nikaia_f0, __nikaia_f1) }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let said = emit_host_already_out("the walk", "src/emit/host.rs:39:9");

@@ -1,0 +1,51 @@
+// ADR-views-v5 D36: a value with a cleanup the program wrote, a `Drop` as much as
+// a `Cleanup`, is not handed to an owned version, since the cleanup would run
+// inside the call. The list's element ends where its block does, after `listed`,
+// and a tree whose own type has a `Drop` builds (`rustc` refused it, NK1343).
+pub struct Tag { n: i64 }
+
+impl Drop for Tag {
+	fn drop(mut self) { println(f"end {self.n}") catch {} }
+}
+
+pub fn more(xs: Vec[Tag]) -> Vec[Tag] {
+	return xs.iter().map(fn(x) { Tag { n: x.n + 100 } }).collect()
+}
+
+pub enum Own { End, Link(Own, i64) }
+
+impl Drop for Own {
+	fn drop(mut self) { println("own") catch {} }
+}
+
+pub fn own(d: i64) -> Own {
+	if d == 0 { return Own::End }
+	return Own::Link(own(d - 1), d)
+}
+
+pub fn next(t: Own) -> Own {
+	return match t {
+		Own::End => Own::End,
+		Own::Link(l, v) => Own::Link(next(l), v + 1),
+	}
+}
+
+fn lists() throws {
+	let mut xs: Vec[Tag] = []
+	xs.push(Tag { n: 1 })
+	let ys = more(xs)
+	println("listed")
+	println(ys.len())
+}
+
+pub fn owns() throws {
+	let t = own(1)
+	let u = next(t)
+	println("next")
+	println(match u { Own::End => 0, Own::Link(_, v) => v })
+}
+
+fn main() throws {
+	lists()
+	owns()
+}

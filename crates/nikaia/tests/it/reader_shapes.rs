@@ -47,7 +47,7 @@ fn the_characters_of_a_text_are_listed_at_their_size() {
 }
 
 /// **A part an arm binds `ref` is handed on as it is** (issue #270):
-/// ADR-291 binds `key` as a view where the arm only reads it, so a call that
+/// ADR-patterns-v1 binds `key` as a view where the arm only reads it, so a call that
 /// lends it writes `key` and not `&key`, a view of a view.
 #[test]
 fn a_part_bound_as_a_view_is_lent_as_it_is() {

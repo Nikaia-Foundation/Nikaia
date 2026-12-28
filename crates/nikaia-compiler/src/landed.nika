@@ -848,6 +848,7 @@ fn landed_reads_judged(
 					seq: read.seq,
 					binding: one.onto,
 					element: null,
+					index: null,
 					target: false,
 				})
 			} else if ended != null {

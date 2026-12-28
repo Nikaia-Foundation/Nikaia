@@ -81,7 +81,7 @@ fn a_variant_the_enum_does_not_have_is_refused_in_a_pattern() {
 }
 
 /// **A pattern nests, and so does this** —
-/// [ADR-291](../../../docs/specification/adr/adr-291.md) D10's *the parts are
+/// [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D10's *the parts are
 /// patterns*. Stopping at the outer path would find the shallow half of a rule,
 /// which is worse than not having it: the reader would learn that the check
 /// exists and then meet `rustc` anyway.

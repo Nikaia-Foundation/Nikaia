@@ -13,13 +13,13 @@ pub trait GrammarRunHost {
 impl CheckWall {
     pub(crate) fn message(&self) -> String {
         match self {
-            CheckWall::Refused { detail } => format!("the parser refused the input: {}", detail),
-            CheckWall::NoCrossedForm { ty, .. } => format!("`{}` has no form to build into the program", ty),
-            CheckWall::InsideAnother { outer, .. } => format!("a grammar run inside the run of `{}`", outer),
+            CheckWall::Refused { detail } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = detail] 30 + nikaia_std::block::room(__nikaia_f0), "the parser refused the input: {}", __nikaia_f0),
+            CheckWall::NoCrossedForm { ty, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 40 + nikaia_std::block::room(__nikaia_f0), "`{}` has no form to build into the program", __nikaia_f0),
+            CheckWall::InsideAnother { outer, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = outer] 34 + nikaia_std::block::room(__nikaia_f0), "a grammar run inside the run of `{}`", __nikaia_f0),
             CheckWall::NowhereToBuild => String::from("no directory to compile the parser in"),
-            CheckWall::DidNotBuild { detail } => format!("the parser did not build: {}", detail),
-            CheckWall::Unwritable { dir } => format!("the build-time directory {} can't be created or written", dir),
-            CheckWall::Unreadable { detail } => format!("the parser's result could not be read: {}", detail),
+            CheckWall::DidNotBuild { detail } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = detail] 26 + nikaia_std::block::room(__nikaia_f0), "the parser did not build: {}", __nikaia_f0),
+            CheckWall::Unwritable { dir } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 53 + nikaia_std::block::room(__nikaia_f0), "the build-time directory {} can't be created or written", __nikaia_f0),
+            CheckWall::Unreadable { detail } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = detail] 39 + nikaia_std::block::room(__nikaia_f0), "the parser's result could not be read: {}", __nikaia_f0),
         }
     }
 }
@@ -43,7 +43,7 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
     let manifest_path = nikaia_std::fs::path::join(&(dir), std::path::Path::new(&("Cargo.toml")));
     let manifest = host.manifest(&key, &program);
     let held = cr_std_tree_held(&dir).await;
-    match grammar_run_write_if_changed(&manifest_path, &format!("{}{}", manifest, cr_std_tree_profile(&held)), &host.unique_beside(&manifest_path)).await {
+    match grammar_run_write_if_changed(&manifest_path, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = manifest, __nikaia_f1 = cr_std_tree_profile(&held)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), &host.unique_beside(&manifest_path)).await {
         Ok(_) => {},
         Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::Unwritable { dir: nikaia_std::fs::path::display(&(at)) }, &"grammar_run_compile_and_run")); },
     };
@@ -54,7 +54,7 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
     let no_env: Vec<(String, String)> = vec![];
     let names = cr_std_tree(&manifest_path, &manifest, &triple, &cargo, &no_config, false, &nikaia_std::fs::path::display(&(host.where_tools_start())), &no_env, &no_config).await; #[allow(clippy::redundant_locals)] let held = held;
     if names != held {
-        match grammar_run_write_if_changed(&manifest_path, &format!("{}{}", manifest, cr_std_tree_profile(&names)), &host.unique_beside(&manifest_path)).await {
+        match grammar_run_write_if_changed(&manifest_path, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = manifest, __nikaia_f1 = cr_std_tree_profile(&names)] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1), &host.unique_beside(&manifest_path)).await {
             Ok(_) => {},
             Err(_error) => { return Err(nikaia_std::error::throwing(CheckWall::Unwritable { dir: nikaia_std::fs::path::display(&(at)) }, &"grammar_run_compile_and_run")); },
         };
@@ -69,7 +69,7 @@ pub async fn grammar_run_compile_and_run<H: GrammarRunHost>(host: &H, at: &std::
         Ok(_) => {},
         Err(error) => { return Err(nikaia_std::error::throwing(CheckWall::DidNotBuild { detail: format!("writing {}: {}", nikaia_std::fs::path::display(&(input_path)), error) }, &"grammar_run_compile_and_run")); },
     };
-    let binary = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(target), std::path::Path::new(&(triple)))), std::path::Path::new(&("debug")))), std::path::Path::new(&(format!("p{}", key))));
+    let binary = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(target), std::path::Path::new(&(triple)))), std::path::Path::new(&("debug")))), std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 1 + nikaia_std::block::room(__nikaia_f0), "p{}", __nikaia_f0))));
     let ran = match process::command(&nikaia_std::fs::path::display(&(binary)), vec![nikaia_std::fs::path::display(&(input_path))]).run().await {
         Ok(value) => value,
         Err(error) => {
@@ -197,11 +197,11 @@ pub fn grammar_run_shapes_qualified(shapes: &Shapes, package: &str, into: &mut S
     for (name, _) in shapes.structs.iter() { declared.insert(nikaia_std::block::Text::from(name.to_string())); }
     for (name, variants) in shapes.enums.iter() {
         let shaped: Vec<VariantShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variants.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |variant| { VariantShape { name: nikaia_std::block::Text::from(variant.name.to_string()), carried: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match variant.carried.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |t| { qualify(t, package, &declared) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), named: variant.named } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-        into.enums.entry(String::from(format!("{}::{}", package, name))).or_insert(shaped);
+        into.enums.entry(String::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))).or_insert(shaped);
     }
     for (name, fields) in shapes.structs.iter() {
         let shaped: Vec<FieldShape> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |field| { FieldShape { name: nikaia_std::block::Text::from(field.name.to_string()), spelled: nikaia_std::block::Text::from(field.spelled.to_string()), ty: qualify(&field.ty, package, &declared) } }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-        into.structs.entry(String::from(format!("{}::{}", package, name))).or_insert(shaped);
+        into.structs.entry(String::from(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = package, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1))).or_insert(shaped);
     }
 }
 
@@ -231,7 +231,7 @@ pub(crate) fn grammar_run_variant(names: &winnow_grammar::InternerContext, alias
 
 pub(crate) fn grammar_run_field(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, field: &FieldDef) -> FieldShape {
     let name = names.resolve(field.name);
-    let spelled = if is_reserved(name) { format!("r#{}", name) } else { nikaia_std::block::Text::from(name.to_string()) };
+    let spelled = if is_reserved(name) { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "r#{}", __nikaia_f0) } else { nikaia_std::block::Text::from(name.to_string()) };
     FieldShape { name: nikaia_std::block::Text::from(name.to_string()), spelled, ty: written_ty(names, aliases, &field.ty) }
 }
 

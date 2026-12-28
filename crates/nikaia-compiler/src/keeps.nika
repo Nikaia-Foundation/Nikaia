@@ -34,6 +34,11 @@ pub struct KeepsBody {
 	pub fields: collections::BTreeMap[String, collections::BTreeMap[String, Ty]],
 	/// The result is a view, so a `return` keeps nothing by returning.
 	pub returns_a_view: bool,
+	/// **The `String` parameters that are views below** (ADR-views-v5 D12,
+	/// #2744): handing one back beside text of its own (a result of both
+	/// kinds, ADR-text-representation-v2 D14) hands back a view of it and
+	/// keeps nothing.
+	pub text_views: collections::BTreeSet[String],
 	/// The result as it is declared: a list or a tuple written out where the
 	/// body hands one back holds views where its parts are declared views
 	/// (`keeps_lent_into_result`, #4984).
@@ -271,6 +276,9 @@ fn keeps_without(context: ref KeepsBody, hidden: collections::BTreeSet[String]) 
 			(each.0.clone(), each.1.clone())
 		}).collect(),
 		returns_a_view: context.returns_a_view,
+		text_views: context.text_views.iter().filter(fn(name) {
+			!hidden.contains(name)
+		}).cloned().collect(),
 		result: context.result,
 		hands_back_its_last: context.hands_back_its_last,
 		unresolved: context.unresolved,
@@ -1265,6 +1273,10 @@ fn hand_back(
 	mut walk: KeepsWalk,
 ) {
 	if !context.returns_a_view {
+		if context.result?.either ?? false {
+			keeps_hand_over_mixed(expr, interner, holes_of, context, own, library, walk)
+			return
+		}
 		hand_over(expr, interner, holes_of, context, own, library, walk)
 		return
 	}
@@ -1278,6 +1290,30 @@ fn hand_back(
 			walk.uses.kept.insert(held)
 		}
 	}
+}
+
+// **A result both kinds of text flow into takes a lent text as a view of
+// it** (ADR-views-v5 D12, ADR-text-representation-v2 D14, #2744): `return s`
+// beside `return f"<{s}>"` borrows `s`, so only a parameter that is no view
+// below is kept by it.
+fn keeps_hand_over_mixed(
+	expr: ref Expr,
+	interner: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	for name in reached_of(expr, interner, context, own, library, walk, true) {
+		if !context.text_views.contains(name) {
+			walk.uses.kept.insert(name.clone())
+		}
+	}
+	if context.literals_lend {
+		walk.uses.kept.extend(keeps_held_of(expr, interner, context, own, library, walk))
+	}
+	keep_lambda(expr, interner, holes_of, context, own, library, walk)
 }
 
 // This expression's value leaves the call, so every parameter it may be is
@@ -5637,6 +5673,7 @@ pub fn keeps_infer(
 		}
 	}
 	keeps_by_value(ledger, units, library)
+	keeps_lent_as_the_trait(ledger, impls_of, library)
 	keeps_copies_whole(ledger, units)
 	keeps_views_through(ledger, units)
 	keeps_copies_run(ledger, units)
@@ -6053,6 +6090,49 @@ fn keeps_views_through_of(
 			}
 		},
 		else => {},
+	}
+}
+
+/// **The copying parameters each `impl` lends because its trait does**
+/// (ADR-generic-traits-v1 D9, ADR-associated-types-v1 D7, #5941), for
+/// `lends_with`: `put(ref self, x: T)` of `trait Store[T]` is `x: &T` whatever
+/// `T` is, so `put(ref self, x: i64)` of `impl Store[i64] for Shelf` is `x:
+/// &i64`. A type that moves is lent by the rule every parameter has.
+fn keeps_lent_as_the_trait(
+	mut ledger: Ledger,
+	impls_of: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	library: ref Ledger,
+) {
+	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (at_trait, impls) in impls_of {
+		let theirs = ledger.functions.get(at_trait) ?? library.functions.get(at_trait) ?? continue
+		// A described Rust trait's method is written from its Rust signature.
+		if !theirs.rust_signature.is_empty() {
+			continue
+		}
+		for key in impls {
+			let ours = ledger.functions.get(key) ?? continue
+			let signature = ours.signature ?? continue
+			let mut lent: Vec[String] = []
+			for (at, (name, ty)) in signature.params.iter().enumerate() {
+				if name == "self"
+					|| signature.mutable.contains(name)
+					|| ours.keeps.contains(name)
+					|| moves(ty) {
+					continue
+				}
+				if lends_in_own(theirs, at, [library]) && !lends_in_own(ours, at, [library]) {
+					lent.push(name.clone())
+				}
+			}
+			if !lent.is_empty() {
+				found.insert(key.clone(), lent)
+			}
+		}
+	}
+	for (key, lent) in found {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.lends = lent.clone()
 	}
 }
 
@@ -6919,6 +6999,15 @@ fn keeps_uses_walked(
 				lent: lent,
 				fields: fields,
 				returns_a_view: returns_a_view,
+				text_views: args.iter().filter(fn(a) {
+					a.ty.is_view
+						&& !a.ty.either
+						&& !a.ty.is_nullable
+						&& !a.ty.is_slice
+						&& !a.ty.is_tuple
+						&& a.ty.code == null
+						&& view.text(a.ty.name) == "String"
+				}).map(fn(a) { view.text(a.name) }).collect(),
 				result: ret_type,
 				hands_back_its_last: ret_type != null && !returns_a_view,
 				unresolved: unresolved,

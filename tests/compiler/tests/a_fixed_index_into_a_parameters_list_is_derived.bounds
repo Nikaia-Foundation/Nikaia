@@ -1,0 +1,13 @@
+bounds in tests/a_fixed_index_into_a_parameters_list_is_derived.nika: 7 indexes, 7 proved; 0 operations, 0 proved
+    12  marks[1]   proved
+    16  row[0]     proved
+    16  row[3]     proved
+    16  row[2]     proved
+    20  row.ks[1]  proved
+    29  marks[1]   proved
+    31  marks[0]   proved
+  derived  either: 0 < marks.len(), proved at the calls on lines 40
+  derived  field: 1 < row.ks.len(), proved at the calls on lines 39
+  derived  first: 1 < marks.len(), proved at the calls on lines 24, 36
+  derived  handed: 1 < marks.len(), proved at the calls on lines 36
+  derived  several: 0 < row.len(), 3 < row.len(), proved at the calls on lines 37

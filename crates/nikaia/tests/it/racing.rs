@@ -127,7 +127,7 @@ fn every_arm_is_a_block_of_its_own() {
 }
 
 /// **D1: `_` is the ignore pattern and not a catch-all arm**
-/// ([ADR-291](../../../docs/specification/adr/adr-291.md) D6). A value
+/// ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D6). A value
 /// *arrives* at that arm and is not wanted — which is exactly what `_` means in
 /// the language below, so nothing has to be translated.
 #[test]

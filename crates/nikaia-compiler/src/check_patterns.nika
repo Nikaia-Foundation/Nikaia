@@ -21,7 +21,7 @@ impl CheckState {
 		// **An or-pattern binds a name as the type every alternative gives
 		// it**: `Item::Test { body, .. } | Item::Bench { body, .. }` is typed
 		// where both bodies are one type, and left as it was where they
-		// differ or one alternative does not type the name (ADR-291 D22).
+		// differ or one alternative does not type the name (ADR-patterns-v1 D22).
 		match pattern {
 			MatchPattern::Or(alternatives) => {
 				let mut first = true
@@ -45,7 +45,7 @@ impl CheckState {
 			}
 			else => {}
 		}
-		// **A bare name binds the whole value** (ADR-291 D1), as it does in the
+		// **A bare name binds the whole value** (ADR-patterns-v1 D1), as it does in the
 		// language below: `other => other` is of the type matched, unless the
 		// name is one of the type's own variants.
 		match pattern {
@@ -85,7 +85,7 @@ impl CheckState {
 			else => {}
 		}
 		// **A list's elements are its element type**, and a named rest is a
-		// view of the remaining ones, `ref Array[T]` (ADR-355 D1, D2).
+		// view of the remaining ones, `ref Array[T]` (ADR-patterns-v1 D42, D43).
 		match pattern {
 			MatchPattern::List(parts) => {
 				let element = pattern_list_element(on) ?? return out
@@ -148,7 +148,7 @@ impl CheckState {
 	}
 
 	/// **Positional parts against the types at their places**: those before a
-	/// `..` from the front, those after it from the back (ADR-355 D3).
+	/// `..` from the front, those after it from the back (ADR-patterns-v1 D44).
 	fn bind_positional(
 		ref self,
 		world: ref CheckWorld,
@@ -227,7 +227,7 @@ impl CheckState {
 	}
 
 	/// One part of a tuple pattern: a name binds the type at its place, and a
-	/// pattern inside a pattern binds from its part's type (ADR-291 D10):
+	/// pattern inside a pattern binds from its part's type (ADR-patterns-v1 D10):
 	/// `Add(Num(x), Num(y))`.
 	fn bind_a_part(
 		ref self,
@@ -265,7 +265,7 @@ impl CheckState {
 /// The names one pattern binds, in the order it writes them.
 ///
 /// **Recursive, because a pattern nests**
-/// ([ADR-291](../../docs/specification/adr/adr-291.md) D10): a tuple's parts
+/// ([ADR-patterns-v1](../../../docs/specification/adr/adr-patterns-v1.md) D10): a tuple's parts
 /// are patterns, so `Event::Click(Point { x, .. })` binds what the part
 /// inside it binds.
 ///
@@ -313,7 +313,7 @@ fn names_of_fields(world: ref CheckWorld, fields: ref Vec[PatternField]) -> Vec[
 	return out
 }
 
-/// Whether a part is a rest, `..` or `..name` (ADR-355).
+/// Whether a part is a rest, `..` or `..name` (ADR-patterns-v1).
 fn pattern_is_rest(part: ref MatchPattern) -> bool {
 	return match part {
 		MatchPattern::Rest => true,
@@ -323,7 +323,7 @@ fn pattern_is_rest(part: ref MatchPattern) -> bool {
 }
 
 /// The element type a list pattern matches: of a `Vec[T]`, an `Array[T]` or a
-/// view of either (ADR-355 D1).
+/// view of either (ADR-patterns-v1 D42).
 fn pattern_list_element(on: ref Ty) -> Ty? {
 	match on {
 		Ty::Named { name, args, .. } => {
@@ -347,7 +347,7 @@ struct PatternTarget {
 }
 
 /// The types of a pattern's parts at their places: those before a `..` from
-/// the front, those after it from the back (ADR-355 D3). A part with no type
+/// the front, those after it from the back (ADR-patterns-v1 D44). A part with no type
 /// there is unknown.
 fn pattern_part_types(parts: ref Vec[MatchPattern], types: ref Vec[Ty]) -> Vec[Ty] sync {
 	let mut out: Vec[Ty] = []
@@ -591,5 +591,100 @@ impl CheckState {
 			["A struct pattern names every field, or ends with `..` for the ones it does not name (Part I 3.4)."],
 			help,
 		))
+	}
+}
+
+/// **`NK1433`: a range in a pattern that holds no value**, `9..5`, or whose
+/// ends are not two numbers or two characters, `"a"..5` (ADR-patterns-v1 D28).
+/// Its arm could never be taken, and `rustc` refuses it in a message about a
+/// generated file.
+///
+/// Recursive, because a pattern nests: a range inside a tuple's part or a
+/// field is the same rule one level down.
+fn a_pattern_range_without_a_value[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	pattern: ref MatchPattern,
+	span: ref Span,
+) sync {
+	match pattern {
+		MatchPattern::Range { start, end } => {
+			let low_text = written_expression(world.words, start)
+			let high_text = written_expression(world.words, end)
+			let ordered = pattern_range_order(host, start, end)
+			if ordered == null {
+				state.findings.push(check_refusal(
+					"NK1433",
+					span,
+					f"The pattern `{low_text}..{high_text}` is no range: its ends aren't two numbers or two characters.",
+					["A range in a pattern goes from one number to another, or from one character to another."],
+					"Write two numbers or two characters, or name the values one by one: `a | b`.",
+				))
+				return
+			}
+			if (ordered ?? 0) > 0 {
+				state.findings.push(check_refusal(
+					"NK1433",
+					span,
+					f"The range `{low_text}..{high_text}` holds no value, so this arm can never match.",
+					[f"A range goes up from its first end, and `{low_text}` comes after `{high_text}`."],
+					f"Write the smaller end first: `{high_text}..{low_text}`.",
+				))
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				a_pattern_range_without_a_value(state, world, host, alternative, span)
+			}
+		},
+		MatchPattern::Tuple { parts, .. } => {
+			for part in parts {
+				a_pattern_range_without_a_value(state, world, host, part, span)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for part in parts {
+				a_pattern_range_without_a_value(state, world, host, part, span)
+			}
+		},
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				a_pattern_range_without_a_value(state, world, host, field.pat, span)
+			}
+		},
+		else => {},
+	}
+}
+
+/// The two ends of a pattern's range against each other: -1 where it goes up,
+/// 0 where they are one value, 1 where it holds nothing. `null` where they are
+/// not two numbers or two characters.
+fn pattern_range_order[H: CheckHost](host: ref H, start: ref Expr, end: ref Expr) -> i64? sync {
+	if kind_of_a_literal(start) != kind_of_a_literal(end) {
+		return null
+	}
+	let low = pattern_range_end(host, start) ?? return null
+	let high = pattern_range_end(host, end) ?? return null
+	return integer_order(low, high)
+}
+
+/// Where an end of a pattern's range stands among the values of its kind: a
+/// number itself, a character by its code point, a `'\xNN'` by its byte
+/// (ADR-320 D8). `null` for a text or a `bool`, which make no range. An escape
+/// that names nothing has its own refusal and counts as `0` here.
+fn pattern_range_end[H: CheckHost](host: ref H, end: ref Expr) -> Integer? sync {
+	match end {
+		Expr::LitInt { value, negative, .. } => return integer(value, negative),
+		Expr::LitChar(text, _) => {
+			let byte = a_high_byte(text)
+			if byte != null {
+				return integer_of_count(byte ?? 0)
+			}
+			let value = host.decoded(text) ?? ""
+			let first = value.scalars.next() ?? return integer_of_count(0)
+			return integer_of_count(first as i64)
+		},
+		else => return null,
 	}
 }

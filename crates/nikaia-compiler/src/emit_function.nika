@@ -514,6 +514,12 @@ impl EmitState {
 		return emit_arg_lends_own(c, at, world.library, self.described)
 	}
 
+	/// Whether the parameter is lent as the trait's is and read once (#5941).
+	fn emit_fn_lent_copy(ref self, key: String, name: String) -> bool {
+		let c = self.own_contracts.functions.get(key) ?? return false
+		return lent_and_read_first(c, name)
+	}
+
 	/// Whether the written type of the contract's parameter `at` is a view.
 	fn emit_fn_written_as_view(ref self, key: String, at: i64) -> bool {
 		let c = self.own_contracts.functions.get(key) ?? return false
@@ -1400,7 +1406,7 @@ impl EmitState {
 					}
 				}
 				// **A value holding views of several parameters at once**
-				// (ADR-352).
+				// (ADR-patterns-v1).
 				let mut several_at: Vec[i64] = []
 				// A receiver the result does not view, by value or `ref mut`,
 				// takes no part in the lifetime (#1230: `fn pick(self, a, b) ->
@@ -1751,6 +1757,8 @@ impl EmitState {
 				let on_a_cycle = code_on_a_cycle(self.code_cycle_graph, self.own_contracts, key)
 				walk.dyn_code = on_a_cycle
 				let mut either_first: Vec[String] = []
+				// The copying parameters read once, before the first statement.
+				let mut read_first: Vec[String] = []
 				// The lifetimes of the parameters changed in place that view several things.
 				let mut changed_over: Vec[String] = []
 				let mut k = 0
@@ -1778,6 +1786,7 @@ impl EmitState {
 					// (#1256): `Option<&T>`, `Option<&str>`, as `ref T?` is
 					// written, so a caller hands `Some("lit")` or `s.as_deref()`.
 					let lent_option = !changes
+						&& !handed
 						&& each.ty.is_nullable
 						&& (!each.ty.is_view || each.ty.either)
 						&& !each.ty.is_slice
@@ -2099,6 +2108,11 @@ impl EmitState {
 							spelled = emit_changed_param(spelled, changed_over)
 						}
 						params.push(f"{local}: {reference}{spelled}")
+						// **A copying one lent as its trait lends it** (#5941):
+						// `x: &i64` is read as the `x: i64` the source says.
+						if reference == "&" && self.emit_fn_lent_copy(key, pname) {
+							read_first.push(f"let {local} = *{local};")
+						}
 					}
 					k += 1
 				}
@@ -2239,6 +2253,8 @@ impl EmitState {
 				if !either_first.is_empty() {
 					declared.insert(0, "'e")
 				}
+				let publishes_either = !either_first.is_empty()
+				either_first.extend(read_first)
 				walk.either_prelude = either_first
 
 				// Kap 7.1: `throws` becomes a `Result` over the failure channel.
@@ -2304,7 +2320,7 @@ impl EmitState {
 								result = EmitLifetimes::Static
 							} else if !inner_views.is_empty() || self_views {
 								result = EmitLifetimes::Named
-							} else if emit_is_elided(lifetimes) && receiver == null && !walk.either_prelude.is_empty() && !lifetimes_of_args {
+							} else if emit_is_elided(lifetimes) && receiver == null && publishes_either && !lifetimes_of_args {
 								// **A published parameter's `'e` is the one
 								// lifetime there is** (ADR-text-representation-v2 D23).
 								result = EmitLifetimes::Each

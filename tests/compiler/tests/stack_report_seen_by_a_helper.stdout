@@ -1,0 +1,25 @@
+main.nika:10: A `Way::of`: not recursive
+main.nika:22: A `has`: not recursive
+main.nika:32: D `cycles`: linear: each way round adds a name to `seen`, all from `way`
+main.nika:47: E `cycles_half`: no measure found
+main.nika:59: E `cycles_between`: no measure found
+main.nika:70: E `cycles_made`: no measure found
+main.nika:80: A `called`: not recursive
+main.nika:92: D `depth`: linear: each way round adds a name to `seen`, all from `told`, or keeps it and goes into a part of `shape`, with `depth_all`
+main.nika:106: D `depth_all`: linear: each way round adds a name to `seen`, all from `told`, or keeps it and goes into a part of `shape`, with `depth`
+main.nika:115: A `called_first`: not recursive
+main.nika:122: E `depth_first`: no measure found
+main.nika:137: A `picked`: not recursive
+main.nika:153: D `picks`: linear: each way round adds a name to `seen`, all from `rules`
+main.nika:169: A `lacks`: not recursive
+main.nika:173: D `lacking`: linear: each way round adds a name to `seen`, all from `rules`
+main.nika:189: E `lacking_not`: no measure found
+main.nika:203: A `has_short`: not recursive
+main.nika:210: E `short`: no measure found
+main.nika:225: E `beside`: no measure found
+main.nika:240: E `inner`: no measure found
+main.nika:249: E `outer`: no measure found
+main.nika:258: A `main`: not recursive
+stack: A 8 B 0 C 0 D 5 E 9 of 22 functions
+stack: of E, 9 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

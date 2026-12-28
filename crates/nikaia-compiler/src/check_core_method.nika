@@ -19,6 +19,71 @@ fn check_core_method_named(name: String) -> Ty {
 	return Ty::Named { name: name.clone(), args: [], view: false }
 }
 
+/// **What `ty` is in the copy under way** (ADR-304 D6, D8): a walked type
+/// parameter, and a name an arm `Struct(s)` binds, is the type it stands for;
+/// `?` where no turn says it.
+fn check_core_method_in_this_copy(state: ref CheckState, ty: ref Ty) -> Ty {
+	return match ty.unseen().owned() {
+		Ty::Named { name, args, .. } if args.len() == 0 => {
+			let held: String? = state.flow.held_types.get(name)?.clone()
+			if held != null {
+				return parse(held ?? "")
+			}
+			if state.type_parameters.contains_key(name) {
+				let stands_for: String? = state.flow.walked_types.get(name)?.clone()
+				// The type of a function's result has no walked parameter.
+				if stands_for != null || state.flow.turn_bindings.contains_key(name) {
+					return parse(stands_for ?? "")
+				}
+			}
+			check_core_method_named(name)
+		},
+		Ty::Named { name, args, .. } => Ty::Named {
+			name: name.clone(),
+			args: args.iter().map(fn(a) { check_core_method_in_this_copy(state, a) }).collect(),
+			view: false,
+		},
+		Ty::Nullable(inner) => Ty::Nullable(check_core_method_in_this_copy(state, inner)),
+		else => ty.clone(),
+	}
+}
+
+/// **Whether a value of type `held` is one of the struct a turn goes
+/// through**, `on` as written, as it is or seen through (`Shared[Point]`). A
+/// type nothing is known of is let through, and an argument of a generic type
+/// too.
+fn check_core_method_is_the_walked(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	held: ref Ty,
+	on: String,
+) -> bool sync {
+	match held {
+		Ty::Unknown | Ty::Var { .. } | Ty::Never => return true,
+		Ty::Named { name, args, .. } => {
+			let walked = check_reflect_plain(parse(on))
+			let (base, given) = match walked {
+				Ty::Named { name, args, .. } => (name.clone(), args.len()),
+				else => return true,
+			}
+			if type_last_segment(name) == base {
+				return given == 0
+					|| args.len() == 0
+					|| held.holds_unknown()
+					|| check_reflect_written(held) == walked.text()
+			}
+		},
+		else => return false,
+	}
+	let through = state.seen_through(world, held) ?? return false
+	return check_core_method_is_the_walked(
+		state,
+		world,
+		check_core_method_in_this_copy(state, through),
+		on,
+	)
+}
+
 /// The last segment of a path, `ty::base`.
 fn check_core_method_base(name: String) -> String {
 	let parts: Vec[ref String] = name.split("::").collect()
@@ -511,10 +576,8 @@ fn check_core_method_a_listed_call[H: CheckHost](
 		return Ty::Unknown
 	}
 	let service = check_core_expr(state, world, host, args[0], span)
-	let turn: CheckUnrolling? = check_core_turn_of(
-		state,
-		check_core_local_named(world, receiver),
-	)
+	let called = check_core_local_named(world, receiver)
+	let mut turn: CheckUnrolling? = check_core_turn_of(state, called)
 	let given = match args[1] {
 		Expr::Closure { params, mutable, body, .. } if params.len() == 1 => {
 			let bound = state.lambda_parameter(
@@ -526,11 +589,34 @@ fn check_core_method_a_listed_call[H: CheckHost](
 			)
 			state.scope.push([bound])
 			let before = state.flow.turn_bindings.clone()
-			state.flow.turn_bindings.insert(world.words.resolve(params[0]).clone(), "$params")
+			let turns_before = state.flow.inner_turns.clone()
+			let loops_before = state.flow.loop_turns.clone()
+			let field = world.words.resolve(params[0]).clone()
+			// **The lambda goes through the parameters as a loop does**: of a
+			// function an inner loop stands at, it is an inner one too.
+			if (before.get(called)?.clone() ?? "") == "$inner" {
+				let on = match turn {
+					here => check_functions_params(here.on, here.field.name),
+					null => "",
+				}
+				check_core_inner_enter(state, [field.clone()], node_key(args[1]), "$params", on)
+				let param = state.flow.inner_turns.get(field)?.field?.clone()
+				match turn {
+					here => {
+						turn = here.clone() with { inner: param }
+					},
+					null => {},
+				}
+			} else {
+				state.flow.turn_bindings.insert(field.clone(), "$params")
+				check_core_loop_enter(state, field)
+			}
 			let outer = check_core_lambda_enter(state)
 			let walked = check_core_block(state, world, host, body)
 			let ty = check_core_lambda_leave(state, outer, walked, body)
 			state.flow.turn_bindings = before
+			state.flow.inner_turns = turns_before
+			state.flow.loop_turns = loops_before
 			state.scope.pop()
 			ty
 		},
@@ -3207,11 +3293,14 @@ fn check_core_method_walked[H: CheckHost](
 				?? return Ty::Unknown
 			return check_core_method_attribute(name, read)
 		}
+		let mut given: Vec[(Ty, Span)] = []
 		for a in args {
-			check_core_expr(state, world, host, a, span)
+			let found = check_core_expr(state, world, host, a, span)
+			given.push((found, check_span_at(world, a, span)))
 		}
 		if witness >= 0 {
-			check_core_expr(state, world, host, config[witness].value, span)
+			let found = check_core_expr(state, world, host, config[witness].value, span)
+			given.push((found, check_span_at(world, config[witness].value, span)))
 		}
 		// A parameter of a function holds nothing in a value.
 		let turn: CheckUnrolling? = check_core_turn_of(
@@ -3227,7 +3316,25 @@ fn check_core_method_walked[H: CheckHost](
 			state.a_reflected_field_has_two_members(f"{name}(…)", span)
 			return Ty::Unknown
 		}
+		let field: String = check_walked_written(receiver, world.words)
+		if given.len() != 1 {
+			state.a_field_is_read_out_of_one_value(field, given.len() as i64, span)
+			return Ty::Unknown
+		}
 		let unrolling = turn ?? return Ty::Unknown
+		// A function that takes a `meta::Field` is walked at that field, and
+		// what its own type parameters stand for is not known there.
+		let handed = check_core_takes_a_field(world, state.current?.clone() ?? "")
+		for (found, at) in given {
+			if handed {
+				break
+			}
+			let held = check_core_method_in_this_copy(state, found)
+			if !check_core_method_is_the_walked(state, world, held, unrolling.on) {
+				state.a_field_is_read_out_of_its_struct(field, unrolling, held, at)
+				return Ty::Unknown
+			}
+		}
 		return unrolling.field.ty.clone()
 	}
 	let nullable = match on {

@@ -1305,7 +1305,7 @@ fn walk_block(
 		let span = block.stmts[i].span.clone()
 		match block.stmts[i].node {
 			// **Every name**, because a view carried into a tuple reaches each
-			// part of it (ADR-291). **A buffer of its own carries no view of
+			// part of it (ADR-patterns-v1). **A buffer of its own carries no view of
 			// the parameter** (ADR-tether-v1).
 			Stmt::Let { names, shape, ty, value, .. } => {
 				if mentions(unit, asked, here, value) && !own_buffer(value) && !an_owned_answer(

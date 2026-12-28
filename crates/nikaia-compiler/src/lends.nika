@@ -68,7 +68,7 @@ fn lends_with(contract: ref FnContract, at: i64, copying: ref Vec[ref Ledger], o
 			if signature.mutable.contains(name) || name == "self" {
 				return false
 			}
-			if ty.is_a_view() {
+			if ty.is_a_view() || contract.lends.contains(name) {
 				return true
 			}
 			// **An `Array[T]` with no length is a view of a run unless it is
@@ -117,6 +117,27 @@ fn lends_with(contract: ref FnContract, at: i64, copying: ref Vec[ref Ledger], o
 				&& !contract.keeps.contains(name)
 		}
 		position += 1
+	}
+	return false
+}
+
+/// **Whether a parameter lent as its trait lends it is the value it views in
+/// the body** (#5941): `x: &i64` is read once, before the first statement, and
+/// is the `x: i64` the source says from there on. An option is the option of a
+/// view there, and an array a view of its elements, as every lent one is.
+fn lent_and_read_first(contract: ref FnContract, name: String) -> bool {
+	if !contract.lends.contains(name) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	for (named, ty) in signature.params {
+		if named == name {
+			return match ty {
+				Ty::Nullable(_) => false,
+				Ty::Named { name: of, .. } => base_name(of) != ARRAY,
+				else => true,
+			}
+		}
 	}
 	return false
 }

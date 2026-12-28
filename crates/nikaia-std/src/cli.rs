@@ -1,97 +1,12 @@
 //! `std::cli` - the command line.
 
-// The article before a type name (`an \`i64\``) is `runtime/cli.nika`'s.
+// What is Nikaia already (#2637), `runtime/cli.nika`.
 use crate::runtime::cli::an;
-
-/// The arguments the program was started with, the program's own name first,
-/// exactly as Part III describes it.
-pub fn args() -> Args {
-    Args(std::env::args())
-}
-
-/// The arguments, read in order. **A position is an `i64`**, as every count
-/// in the language is: `cli::args().nth(at)` with `at: i64` is what the ledger
-/// describes (`Args::nth`), and Rust's own `nth` takes a `usize`.
-pub struct Args(std::env::Args);
-
-impl Args {
-    /// The argument at a position, or nothing where there is none (or the
-    /// position is negative).
-    // Not `Iterator::nth`: that one counts in `usize`.
-    #[allow(clippy::should_implement_trait)]
-    pub fn nth(&mut self, at: i64) -> Option<crate::block::Text> {
-        let at = usize::try_from(at).ok()?;
-        self.0.nth(at).map(crate::block::Text::from)
-    }
-
-    /// How many arguments are left to read, the program's name among them
-    /// until it is read. A count is an `i64`, as every count is.
-    pub fn len(&self) -> i64 {
-        self.0.len() as i64
-    }
-
-    /// Whether no argument is left to read.
-    pub fn is_empty(&self) -> bool {
-        self.0.len() == 0
-    }
-}
-
-/// Each argument a block's text (#490), taking over Rust's `String` as it is.
-impl Iterator for Args {
-    type Item = crate::block::Text;
-
-    fn next(&mut self) -> Option<crate::block::Text> {
-        self.0.next().map(crate::block::Text::from)
-    }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        self.0.size_hint()
-    }
-}
-
-/// **What `main`'s parameters make of the words** (Part I 5.5,
-/// [ADR-cli-v1](../../../docs/specification/adr/adr-cli-v1.md)): the lowering of a
-/// `main` with parameters describes them here, reads the words with
-/// [`Words::read`] before the body runs, and checks `main`'s preconditions
-/// with [`Words::breach`] where one does not hold.
-pub struct Interface {
-    /// The `///` lines above `main`, for `--help`.
-    pub about: &'static str,
-    pub params: &'static [Param],
-}
-
-/// One parameter of `main`.
-pub struct Param {
-    /// As the program wrote it; an option's word writes `_` as `-`.
-    pub name: &'static str,
-    /// The type as the program wrote it, for the messages and the help.
-    pub ty: &'static str,
-    pub kind: Kind,
-    /// An option's default as the help shows it; empty for a subject.
-    pub default: &'static str,
-    /// The preconditions of `main` that read it, as written.
-    pub pre: &'static [&'static str],
-}
-
-/// How a parameter takes its words (ADR-cli-v1 D1).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Kind {
-    /// Positional and required.
-    Subject,
-    /// Positional, of type `T?`: after every required subject, and `null`
-    /// where it is left out at the end.
-    Maybe,
-    /// The last subject, a `Vec[T]`: every positional word left.
-    Rest,
-    /// `--name value` or `--name=value`.
-    Option,
-    /// A `bool` option: a bare `--name` is `true`.
-    Flag,
-}
+pub use crate::runtime::{Args, Interface, Kind, Param, Stop, args, help, usage};
 
 /// The words, sorted into the parameters, before any is converted.
 pub struct Words {
-    interface: &'static Interface,
+    interface: &'static Interface<'static, 'static>,
     program: String,
     positional: Vec<String>,
     /// By parameter: the word an option was given, the last one where it was
@@ -99,21 +14,12 @@ pub struct Words {
     named: Vec<Option<String>>,
 }
 
-/// Why the words do not reach the body.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Stop {
-    /// `--help` or `-h`: the help, status 0.
-    Help,
-    /// A wrong word: the line, then the usage, status 2.
-    Wrong(String),
-}
-
 impl Words {
     /// The words the program was started with, read into `interface`'s
     /// parameters. `--help` prints the help and ends the program with status
     /// 0; a wrong word prints one line and the usage to standard error and
     /// ends it with status 2 (ADR-cli-v1 D4, D5).
-    pub fn read(interface: &'static Interface) -> Words {
+    pub fn read(interface: &'static Interface<'static, 'static>) -> Words {
         let mut args = std::env::args();
         let program = args.next().unwrap_or_default();
         let program = std::path::Path::new(&program)
@@ -132,7 +38,7 @@ impl Words {
 
     /// The words sorted into the parameters: D1's rules, and the counts.
     pub fn sort(
-        interface: &'static Interface,
+        interface: &'static Interface<'static, 'static>,
         program: String,
         args: impl Iterator<Item = String>,
     ) -> Result<Words, Stop> {
@@ -161,7 +67,7 @@ impl Words {
                 let Some(at) = params.iter().position(|p| {
                     matches!(p.kind, Kind::Option | Kind::Flag) && p.name.replace('_', "-") == name
                 }) else {
-                    return Err(Stop::Wrong(format!("`--{name}` names no option.")));
+                    return Err(Stop::Wrong(format!("`--{name}` names no option.").into()));
                 };
                 let value = match (given, params[at].kind) {
                     (Some(value), _) => value,
@@ -169,10 +75,9 @@ impl Words {
                     (None, _) => match args.next() {
                         Some(value) => value,
                         None => {
-                            return Err(Stop::Wrong(format!(
-                                "`--{name}` needs a value: {}.",
-                                an(params[at].ty)
-                            )));
+                            return Err(Stop::Wrong(
+                                format!("`--{name}` needs a value: {}.", an(params[at].ty)).into(),
+                            ));
                         }
                     },
                 };
@@ -185,27 +90,29 @@ impl Words {
                 && word.starts_with('-')
                 && !word[1..].starts_with(|c: char| c.is_ascii_digit())
             {
-                return Err(Stop::Wrong(format!("`{word}` names no option.")));
+                return Err(Stop::Wrong(format!("`{word}` names no option.").into()));
             }
             positional.push(word);
         }
         let subjects: Vec<&Param> = params.iter().filter(|p| p.kind == Kind::Subject).collect();
         if let Some(missing) = subjects.get(positional.len()) {
-            return Err(Stop::Wrong(format!(
-                "`{}` is missing: the program takes {} there.",
-                missing.name,
-                an(missing.ty)
-            )));
+            return Err(Stop::Wrong(
+                format!(
+                    "`{}` is missing: the program takes {} there.",
+                    missing.name,
+                    an(missing.ty)
+                )
+                .into(),
+            ));
         }
         let places = params
             .iter()
             .filter(|p| matches!(p.kind, Kind::Subject | Kind::Maybe))
             .count();
         if positional.len() > places && !params.iter().any(|p| p.kind == Kind::Rest) {
-            return Err(Stop::Wrong(format!(
-                "`{}` is one word too many.",
-                positional[places]
-            )));
+            return Err(Stop::Wrong(
+                format!("`{}` is one word too many.", positional[places]).into(),
+            ));
         }
         Ok(Words {
             interface,
@@ -272,7 +179,7 @@ impl Words {
         stop(self.interface, &self.program, &line)
     }
 
-    fn subject_param(&self, at: usize) -> &'static Param {
+    fn subject_param(&self, at: usize) -> &'static Param<'static, 'static, 'static, 'static> {
         self.interface
             .params
             .iter()
@@ -300,76 +207,6 @@ fn stop(interface: &Interface, program: &str, line: &str) -> ! {
     eprintln!("{}", usage(interface, program));
     eprintln!("For more, try `{program} --help`.");
     std::process::exit(2)
-}
-
-/// The short usage: `usage: prog [--times <int>] [--verbose] <a>`.
-pub fn usage(interface: &Interface, program: &str) -> String {
-    let mut text = format!("usage: {program}");
-    for p in interface.params {
-        let word = p.name.replace('_', "-");
-        match p.kind {
-            Kind::Option => text.push_str(&format!(" [--{word} <{}>]", p.ty)),
-            Kind::Flag => text.push_str(&format!(" [--{word}]")),
-            _ => {}
-        }
-    }
-    for p in interface.params {
-        match p.kind {
-            Kind::Subject => text.push_str(&format!(" <{}>", p.name)),
-            Kind::Maybe => text.push_str(&format!(" [<{}>]", p.name)),
-            Kind::Rest => text.push_str(&format!(" [<{}>...]", p.name)),
-            _ => {}
-        }
-    }
-    text
-}
-
-/// **The help is the interface** (ADR-cli-v1 D5): the program's name, the `///`
-/// lines above `main`, and each parameter with its type, default and
-/// preconditions.
-pub fn help(interface: &Interface, program: &str) -> String {
-    let mut text = format!("{program}\n");
-    if !interface.about.is_empty() {
-        text.push_str(&format!("{}\n", interface.about.trim_end()));
-    }
-    text.push_str(&format!("\n{}\n", usage(interface, program)));
-    let line = |p: &Param, head: String| {
-        let mut line = format!("  {head:<20} {}", p.ty);
-        if !p.default.is_empty() {
-            line.push_str(&format!(", default {}", p.default));
-        }
-        for pre in p.pre {
-            line.push_str(&format!("; requires {pre}"));
-        }
-        line.push('\n');
-        line
-    };
-    let subjects: Vec<&Param> = interface
-        .params
-        .iter()
-        .filter(|p| matches!(p.kind, Kind::Subject | Kind::Maybe | Kind::Rest))
-        .collect();
-    if !subjects.is_empty() {
-        text.push_str("\narguments:\n");
-        for p in subjects {
-            let head = match p.kind {
-                Kind::Maybe => format!("[<{}>]", p.name),
-                _ => format!("<{}>", p.name),
-            };
-            text.push_str(&line(p, head));
-        }
-    }
-    text.push_str("\noptions:\n");
-    for p in interface.params {
-        let word = p.name.replace('_', "-");
-        match p.kind {
-            Kind::Option => text.push_str(&line(p, format!("--{word} <{}>", p.ty))),
-            Kind::Flag => text.push_str(&line(p, format!("--{word}"))),
-            _ => {}
-        }
-    }
-    text.push_str(&format!("  {:<20} prints this help\n", "-h, --help"));
-    text
 }
 
 /// **What a word can be** (ADR-cli-v1 D2): a number in the shape `std` reads one

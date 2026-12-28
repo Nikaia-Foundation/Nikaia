@@ -165,47 +165,56 @@ fn reuse_body(
 				}
 				for at in rebuild_own_parts(view, tree, func) {
 					let part = given.get(at) ?? continue
-					reuse_box(walk, view, ledger, facts, around, args, arms, tree, part, start)
+					let node = node_key(part)
+					reuse_box(
+						walk,
+						view,
+						ledger,
+						facts,
+						around,
+						args,
+						arms,
+						tree,
+						part,
+						node,
+						start,
+					)
 				}
 			},
 			Expr::StructLit { name, fields, .. } => {
 				let tree = view.text(name)
-				let own = reuse_own_fields(view, tree)
+				let own = rebuild_own_fields(view, tree)
 				for field in fields {
-					let value = field.value ?? continue
+					// A field written by its name alone stands where the literal does.
+					let value: ref Expr = match field.value {
+						null => expr,
+						given => given,
+					}
 					let none = match value {
 						Expr::LitNull(_) => true,
 						else => false,
 					}
 					if own.contains(view.text(field.name)) && !none {
-						reuse_box(walk, view, ledger, facts, around, args, arms, tree, value, start)
+						let node = field_key(expr, fields, field)
+						reuse_box(
+							walk,
+							view,
+							ledger,
+							facts,
+							around,
+							args,
+							arms,
+							tree,
+							value,
+							node,
+							start,
+						)
 					}
 				}
 			},
 			else => {},
 		}
 	}
-}
-
-/// The fields of the struct `named` that are the struct itself, boxed.
-fn reuse_own_fields(view: ref ParsedView, named: String) -> collections::BTreeSet[String] {
-	let mut own: collections::BTreeSet[String] = collections::BTreeSet()
-	for item in view.items {
-		match item.node {
-			Item::Struct { name, fields, .. } => {
-				if view.text(name) != named {
-					continue
-				}
-				for field in fields {
-					if view.text(field.ty.name) == named && !field.ty.is_view && !field.ty.is_tuple {
-						own.insert(view.text(field.name))
-					}
-				}
-			},
-			else => {},
-		}
-	}
-	return own
 }
 
 /// A call whose argument `expr` it could work in.
@@ -251,15 +260,26 @@ fn reuse_call(
 	)
 }
 
-/// Whether `expr` is a name an arm binds to a part of what it takes apart.
+/// Whether `expr` is a name an arm binds to a part of what it takes apart, or a
+/// field of the node an arm binds.
 fn reuse_a_part(view: ref ParsedView, arms: ref Vec[ref MatchArm], expr: ref Expr) -> bool {
+	let base = match expr {
+		Expr::Field { base, .. } => copy_run_variable(view.words, base),
+		else => "",
+	}
 	let named = copy_run_variable(view.words, expr)
-	if named == "" {
+	if named == "" && base == "" {
 		return false
 	}
 	for arm in arms {
 		let parts = match arm.pattern {
 			MatchPattern::Tuple { parts, .. } => parts,
+			MatchPattern::Path(one) => {
+				if base != "" && one.len() == 1 && view.text(one[0]) == base {
+					return true
+				}
+				continue
+			},
 			else => continue,
 		}
 		for part in parts {
@@ -274,7 +294,8 @@ fn reuse_a_part(view: ref ParsedView, arms: ref Vec[ref MatchArm], expr: ref Exp
 	return false
 }
 
-/// A value written into a box of the type `tree`.
+/// A value written into a box of the type `tree`, which the plan knows as
+/// `node`.
 fn reuse_box(
 	mut walk: ReuseWalk,
 	view: ref ParsedView,
@@ -285,9 +306,9 @@ fn reuse_box(
 	arms: ref Vec[ref MatchArm],
 	tree: String,
 	value: ref Expr,
+	node: i64,
 	start: i64,
 ) {
-	let node = node_key(value)
 	let span = parsed_span_of(view.spans, id_of(value))
 	let at = match span {
 		null => start,
@@ -300,12 +321,12 @@ fn reuse_box(
 		return
 	}
 	for arm in arms {
-		if !visited_in_expr(arm.body).iter().any(fn(one) { node_key(one) == node }) {
+		if !visited_in_expr(arm.body).iter().any(fn(one) { node_key(one) == node_key(value) }) {
 			continue
 		}
 		let slot = facts.tree_slots.get(node) ?? -1
 		if slot >= 0 {
-			walk.said(at, around.owner, true, reuse_part_named(view, arm, slot))
+			walk.said(at, around.owner, true, reuse_part_named(view, arm, tree, slot))
 			return
 		}
 		let why = facts.reuse_arms.get(node_key(arm.body)) ?? ""
@@ -318,11 +339,16 @@ fn reuse_box(
 	walk.said(at, around.owner, false, f"a box for `{tree}`, {why}")
 }
 
-/// Which box the part `slot` of the arm's pattern is.
-fn reuse_part_named(view: ref ParsedView, arm: ref MatchArm, slot: i64) -> String {
+/// Which box the part `slot` of the arm's pattern is, or of the node it binds.
+fn reuse_part_named(view: ref ParsedView, arm: ref MatchArm, tree: String, slot: i64) -> String {
 	let unnamed = f"the box of part {slot.wrapping_add(1)} of the pattern"
 	let parts = match arm.pattern {
 		MatchPattern::Tuple { parts, .. } => parts,
+		MatchPattern::Path(one) => {
+			let own = rebuild_own_fields(view, tree)
+			let field = own.get(slot) ?? return unnamed
+			return f"the box of `{view.text(one.first() ?? return unnamed)}.{field}`"
+		},
 		else => return unnamed,
 	}
 	let part = parts.get(slot) ?? return unnamed
@@ -360,7 +386,7 @@ fn reuse_never(
 	}
 	let contract = ledger.functions.get(around.key) ?? return "the function has no contract"
 	if contract.rebuilds.is_empty() || !rebuilds_a_tree(contract) {
-		return "only an enum taken apart by one `match` is rebuilt in its own boxes"
+		return "only a tree taken apart by one `match` is rebuilt in its own boxes"
 	}
 	if !contract.sync_claim.is_sync() {
 		return "the function may pause"

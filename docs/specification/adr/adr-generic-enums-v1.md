@@ -11,7 +11,8 @@ the call, D1; what binds it, D2; an `impl`'s parameters are its target's slots,
 D4; bounds, D7 and D20; its §6 left generic enums open),
 [ADR-generic-traits-v1](adr-generic-traits-v1.md) (the same question for a
 trait),
-[ADR-347](adr-347.md) (an enum with one variant is built by its type's name),
+[ADR-patterns-v1](adr-patterns-v1.md) (an enum with one variant is built by its
+type's name, D31 to D34),
 Part I 4.4, 4.6
 
 ## 1. Question

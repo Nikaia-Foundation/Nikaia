@@ -587,6 +587,18 @@ impl compiler::LedgerInferHost for InferHost {
 		return names
 	}
 
+	fn units_with_paused_walks(ref self) -> Vec[i64] sync {
+		let mut walking: Vec[i64] = []
+		self.found.access(fn(found) {
+			for (at, one) in found.checked.iter().enumerate() {
+				if one.facts.paused_walks {
+					walking.push(at)
+				}
+			}
+		})
+		return walking
+	}
+
 	fn derives(ref self) -> compiler::LedgerDerives sync {
 		let mut derives = compiler::LedgerDerives {
 			compares: collections::BTreeSet(),

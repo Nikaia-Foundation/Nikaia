@@ -4,7 +4,7 @@
 // "warn"` too: `card`'s body leans on the claim, and nothing checks it where
 // it runs.
 use std::cli
-use std::html
+use html
 
 pub fn card(name: String) -> html::Raw throws {
     assert(html::is_plain(name))

@@ -574,6 +574,8 @@ fn function_key(
 		entry.os_text = entries(value, n)
 	} else if key == "mixed" {
 		entry.mixed = entries(value, n)
+	} else if key == "lends" {
+		entry.lends = entries(value, n)
 	} else if key == "copies_whole" {
 		entry.copies_whole = entries(value, n)
 	} else if key == "views_through" {

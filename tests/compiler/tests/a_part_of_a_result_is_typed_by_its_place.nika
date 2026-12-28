@@ -1,0 +1,27 @@
+// #5942: the same calls where the type has the `impl`.
+
+trait Made {
+	fn made() -> Self
+}
+
+struct A { n: i64 }
+
+impl Made for A {
+	fn made() -> Self {
+		return A { n: 7 }
+	}
+}
+
+fn many[C: Made]() -> Vec[C] {
+	return [C::made(), C::made()]
+}
+
+fn beside[C: Made](n: i64) -> (i64, C?) {
+	return (n, C::made())
+}
+
+fn main() throws {
+	let h: Vec[A] = many()
+	let p: (i64, A?) = beside(3)
+	println(f"{h.len()} {h[1].n} {p.0} {many[A]().len()}")
+}

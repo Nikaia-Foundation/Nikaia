@@ -168,7 +168,7 @@ The task evaluates `e`. What runs between its start and its wait point is its
   binding's block that names `x` anywhere in it, nested blocks, loops,
   branches and lambdas included; the wait is there whether or not the branch
   that names `x` is taken. A statement is never split by the wait, so the
-  window of a binding is a list of whole statements. A `let` pattern (ADR-291)
+  window of a binding is a list of whole statements. A `let` pattern (ADR-patterns-v1)
   and a written type are taken as `let` takes them; the first statement naming
   any of the names waits. A binding nothing names is waited for at its group's
   end.

@@ -564,6 +564,14 @@ reads (`let mut at = from - 1`). A parameter of an unsigned type proposes it
 too. At most four such claims are asked of one function. Obvious on the same
 grounds.
 
+*Widened (#5878):* a list parameter, or a list on a path of fields from one,
+read at a fixed place `k` above zero (`marks[1]`) proposes `k < marks.len()`.
+Only the largest such place of one list is proposed, and the smaller ones follow
+from it; `0 < marks.len()` is proposed beside it as before, where the body reads
+the first or the last place, so that `marks[0]` keeps its proof where a caller
+proves no more. At most four such claims are asked of one function. An
+`Array`'s length is in its type and asks nothing. Obvious on the same grounds.
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write

@@ -1,0 +1,35 @@
+// Known defect: A tree's boxes are made anew when its children are handed to another function that builds the node (#6053)
+use std::mem
+
+enum T { Leaf, Node(T, i64, T) }
+
+fn build(d: i64) -> T {
+	if d == 0 { return T::Leaf }
+	return T::Node(build(d - 1), d, build(d - 1))
+}
+
+fn join(l: T, v: i64, r: T) -> T {
+	return T::Node(l, v, r)
+}
+
+fn bump(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => join(bump(l), v + 1, bump(r)),
+	}
+}
+
+fn total(t: T) -> i64 {
+	return match t {
+		T::Leaf => 0,
+		T::Node(l, v, r) => total(l) + v + total(r),
+	}
+}
+
+fn main() throws {
+	let t = build(10)
+	let before = mem::allocations()
+	let u = bump(t)
+	println(mem::allocations() - before)
+	println(total(u))
+}

@@ -1,4 +1,4 @@
-/// **An arm beside a `null` arm takes the value out of the `T?`** (ADR-352 D1,
+/// **An arm beside a `null` arm takes the value out of the `T?`** (ADR-patterns-v1 D37,
 /// ADR-views-v5 D33, #5075): the whole of it, a struct's or a variant's part,
 /// of a parameter, a field, `mut self` or the element of a `for mut`. So does
 /// an arm over a tuple. Each prints what came out, then what is left.

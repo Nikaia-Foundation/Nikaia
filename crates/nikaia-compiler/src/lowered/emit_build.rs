@@ -20,7 +20,7 @@ impl ReentrancyCheck {
         Ok(match value {
             "yes" => ReentrancyCheck::Yes,
             "no" => ReentrancyCheck::No,
-            other => return Err(nikaia_std::error::throwing(Refused::Because(format!("`reentrancy-check` is `yes` or `no`, not `{}`.", other)), &"parse")),
+            other => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other] 44 + nikaia_std::block::room(__nikaia_f0), "`reentrancy-check` is `yes` or `no`, not `{}`.", __nikaia_f0)), &"parse")),
         })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -47,7 +47,7 @@ impl TaskView {
         Ok(match value {
             "yes" => TaskView::Yes,
             "no" => TaskView::No,
-            other => return Err(nikaia_std::error::throwing(Refused::Because(format!("`task-view` is `yes` or `no`, not `{}`.", other)), &"parse")),
+            other => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other] 37 + nikaia_std::block::room(__nikaia_f0), "`task-view` is `yes` or `no`, not `{}`.", __nikaia_f0)), &"parse")),
         })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -104,7 +104,7 @@ impl Target {
         }
         Ok(match emit_build_rust_targets().iter().position(|known| { ::core::convert::AsRef::<str>::as_ref(&(known)) == ::core::convert::AsRef::<str>::as_ref(&(triple)) }).map(|at| at as i64) {
             Some(known) => Target::Rust(known),
-            None => return Err(nikaia_std::error::throwing(Refused::Because(format!("There's no target called `{}`. Use x86_64-linux, aarch64-linux, wasm32-unknown, aarch64-android, x86_64-android, armv7-android, or a triple from `rustc --print target-list`.", name)), &"parse")),
+            None => return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 171 + nikaia_std::block::room(__nikaia_f0), "There's no target called `{}`. Use x86_64-linux, aarch64-linux, wasm32-unknown, aarch64-android, x86_64-android, armv7-android, or a triple from `rustc --print target-list`.", __nikaia_f0)), &"parse")),
         })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

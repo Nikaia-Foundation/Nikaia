@@ -481,7 +481,7 @@ fn a_match_lowers_every_pattern_shape() {
         "7 => 3,",
         "other => 4,",
         // **The one arm whose spelling differs below**: the source writes
-        // `else` ([ADR-291](../../../docs/specification/adr/adr-291.md) D16) and
+        // `else` ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D16) and
         // the language below has `_`, which is what the arm was written with
         // here before.
         "_ => 5,",

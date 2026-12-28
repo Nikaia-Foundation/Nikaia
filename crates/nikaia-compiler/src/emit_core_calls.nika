@@ -1319,8 +1319,8 @@ impl EmitState {
 				let outer_name = walk.field_names.get(first)?.clone()
 				let outer_type = walk.field_types.get(first)?.clone()
 				let outer_owner = walk.field_owners.get(first)?.clone()
-				let outer_at = walk.at_field?.clone()
-				walk.field_owners.insert(first.clone(), check_functions_params(on, called))
+				let owner = check_functions_params(on, called)
+				walk.field_owners.insert(first.clone(), owner.clone())
 				let inside = if returns { flow with { value_to: at } } else { flow }
 				let mut i = 0
 				for field in list {
@@ -1342,7 +1342,7 @@ impl EmitState {
 					if returns {
 						out.push(f"'__nikaia_value_{at}: ")
 					}
-					walk.at_field = EmitPair { first: first.clone(), second: field.name.clone() }
+					walk.turns.push(f"{owner} {field.name}")
 					walk.field_names.insert(first.clone(), field.name.clone())
 					walk.field_types.insert(first.clone(), check_reflect_written(field.ty))
 					self.emit_core_block(
@@ -1356,6 +1356,7 @@ impl EmitState {
 						scope,
 						EmitTail::Value,
 					)
+					walk.turns.pop()
 					if wrapped {
 						out.push(")")
 					} else if is_text {
@@ -1387,7 +1388,6 @@ impl EmitState {
 					}
 					i += 1
 				}
-				walk.at_field = outer_at
 				walk.field_names.remove(first)
 				walk.field_types.remove(first)
 				walk.field_owners.remove(first)
@@ -3931,10 +3931,9 @@ impl EmitState {
 		return hoisted
 	}
 
-	/// Whether a call is `String`'s `push_str` on a local, of an `f"…"` with
-	/// holes none of which reads that local (it is lent for the write) and
-	/// whose text is not a file's name (ADR-319 D4): formatted into the local
-	/// (#2382).
+	/// Whether a call is `String`'s `push_str`, or the `write` of an
+	/// `fs::Writer`, on a local or a field of one, of an `f"…"` that may be
+	/// formatted into it (#2382, #4772).
 	fn emit_call_formatted_into(
 		ref self,
 		world: ref EmitWorld,
@@ -3944,22 +3943,39 @@ impl EmitState {
 		name: String,
 		args: ref Vec[Expr],
 	) -> bool {
-		if name != "push_str" || args.len() != 1 || walk.hoisted_args != null {
+		if (name != "push_str" && name != "write") || args.len() != 1 || walk.hoisted_args != null {
 			return false
 		}
-		if (self.facts.method_callees[on_node]?.clone() ?? "") != "String::push_str" {
+		let callee = self.facts.method_callees[on_node] ?? ""
+		if callee != "String::push_str" && callee != "fs::Writer::write" {
 			return false
 		}
 		let on = receiver ?? return false
-		let local = match on {
-			Expr::Variable(v, _) => emit_text(world, v),
-			else => return false,
-		}
-		if !self.path_names(walk, node_key(args[0])).is_empty()
-			|| emit_mentions(world, args[0], local) {
+		return self.emit_formatted_into(world, walk, on, args[0])
+	}
+
+	/// **Whether the `f"…"` `text` may be written into the place `target`**
+	/// while that is lent for the write: a local or a field of one, which no
+	/// hole reads, by its name or through a view (`view_reads`); and `text` is
+	/// not a file's name (ADR-319 D4). Otherwise the text is made first.
+	fn emit_formatted_into(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		target: ref Expr,
+		text: ref Expr,
+	) -> bool {
+		if !emit_call_a_field_or_name(target) {
 			return false
 		}
-		return match args[0] {
+		let root = root_of(world.words, target) ?? return false
+		let key = node_key(text)
+		if !self.path_names(walk, key).is_empty()
+			|| self.facts.view_reads.contains(key)
+			|| emit_mentions(world, text, root) {
+			return false
+		}
+		return match text {
 			Expr::LitInterpolated { parts, .. } => emit_leaf_has_holes(parts),
 			else => false,
 		}
@@ -4625,14 +4641,15 @@ impl EmitState {
 		}
 		// **Formatted text appended is formatted into the text** (#2382):
 		// `s.push_str(f"…{x}…")` writes into `s`, without the `String` a
-		// `format!` would make, copy from and drop.
+		// `format!` would make, copy from and drop; and an `fs::Writer`'s
+		// `write` into what it holds (#4772).
 		if args.len() == 1
 			&& self.emit_call_formatted_into(world, walk, receiver, on_node, name, args) {
 			let text = args[0]
 			match text {
 				Expr::LitInterpolated { parts, .. } => {
 					let grown = self.grown_place(on_node)
-					out.push(if grown != "" { "{ " } else {
+					out.push(if grown != "" || name == "write" { "{ " } else {
 						"{ use ::core::fmt::Write as _; let _ = "
 					})
 					self.emit_core_receiver(
@@ -10219,4 +10236,13 @@ fn emit_call_library_trait(world: ref EmitWorld, key: String) -> String {
 		}
 	}
 	return ""
+}
+
+/// Whether `expr` is a name or a field of one, whatever its depth.
+fn emit_call_a_field_or_name(expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::Variable(_, _) => true,
+		Expr::Field { base, .. } => emit_call_a_field_or_name(base),
+		else => false,
+	}
 }

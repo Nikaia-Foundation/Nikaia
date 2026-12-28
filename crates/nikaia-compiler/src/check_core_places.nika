@@ -1325,6 +1325,7 @@ fn check_core_places_a_field_given[H: CheckHost](
 	let mut made_here = false
 	if init.value != null {
 		let made: ref Expr = init.value ?? return Ty::Unknown
+		check_core_call_placed(state, made, expected)
 		made_here = check_core_call_wanted(world, made, expected) != null
 	}
 	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {

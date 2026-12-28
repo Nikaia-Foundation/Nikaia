@@ -16,7 +16,7 @@ before moving a duplicate.
   `emit_state.nika`); `EmitFlow` and `EmitScope` declared in `emit_kinds.nika`;
   `grammars`, `keep_plans`, `methods` are tables of `EmitState` (E1-E6).
 * Check: C-1 (no address keys, `Integer` for `i128`, `enter_boundary` /
-  `leave_boundary`), ADR-291 D25 (struct pattern `field: pattern`).
+  `leave_boundary`), ADR-patterns-v1 D25 (struct pattern `field: pattern`).
 
 ## Facts that settle old questions
 

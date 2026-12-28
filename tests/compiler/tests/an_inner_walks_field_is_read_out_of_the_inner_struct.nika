@@ -1,0 +1,11 @@
+// Known defect: the argument of `of` is not checked against the walked struct (#5885)
+struct Inner { x: i64, y: i64 }
+struct Point { a: Inner, b: Inner }
+fn show[T: Struct](value: T) throws {
+	for f in T::fields {
+		for q in f.ty::fields { println(q.of(value)) }
+	}
+}
+fn main() throws {
+	show(Point { a: Inner { x: 1, y: 2 }, b: Inner { x: 3, y: 4 } })
+}

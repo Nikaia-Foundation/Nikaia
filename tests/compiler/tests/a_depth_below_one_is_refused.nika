@@ -1,0 +1,20 @@
+// **A depth is at least 1** (ADR-recursion-depth-v1 D7): a constant `depth:`
+// below 1 would refuse every input that nests, so it is refused where it is
+// written, at an entry over the whole input and at a `@stream` one; a value of
+// another type is refused as any option's is.
+
+grammar Nest {
+	entry rule top -> i64 = v:level eof -> { v }
+	rule level -> i64 = "(" v:level ")" -> { v + 1 }
+		| "x" -> { 0 }
+	@stream entry rule items -> i64 = item*
+	rule item -> i64 = v:level ";" -> { v }
+}
+
+fn main() throws {
+	println(Nest::top("(x)"; depth: 8 - 8))
+	for v in Nest::items("(x);"; depth: -1) {
+		println(v)
+	}
+	println(Nest::top("(x)"; depth: "deep"))
+}

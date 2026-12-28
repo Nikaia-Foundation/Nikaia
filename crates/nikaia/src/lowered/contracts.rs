@@ -12,7 +12,7 @@ pub fn std_ledger_key(shipped: &compiler::Ledger) -> String {
     let trust = nikaia_std::block::List::from((build_state::program_trust_table()).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>());
     let target = std_ledger_target(shipped); #[allow(clippy::redundant_locals)] let trust = trust;
     if !untrusted && trust.is_empty() && target.is_empty() { return String::from(""); }
-    format!("{}\n{}\n{}", untrusted, target, nikaia_std::block::Text::from(trust.join("\n")))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = untrusted, __nikaia_f1 = target, __nikaia_f2 = nikaia_std::block::Text::from(trust.join("\n"))] 9 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -52,7 +52,7 @@ pub fn std_library() -> compiler::Ledger { build_state::std_ledger().clone() }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn toolchain() -> String { format!("nikaia {}", nikaia_std::block::Text::from(build_env::package_version())) }
+pub fn toolchain() -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(build_env::package_version())] 7 + nikaia_std::block::room(__nikaia_f0), "nikaia {}", __nikaia_f0) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -404,6 +404,18 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         self.found.access(|found| { for one in found.checked.iter() { names.extend(one.facts.outside.results.keys().map(|name| { nikaia_std::block::Text::from(name.to_string()) })); } });
         names
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn units_with_paused_walks(&self) -> Vec<i64> {
+        let mut walking: Vec<i64> = vec![];
+        self.found.access(|found| {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.checked.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
+                if one.facts.paused_walks { walking.push(at); }
+            } } } }
+        });
+        walking
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -331,6 +331,11 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.mixed.len() > 0 {
 		out.push_str(f"mixed = [{quoted_all(contract.mixed)}]\n")
 	}
+	// **The copying parameters an `impl` lends as its trait does** (Part III
+	// 13.5 `lends`, #5941): a caller in another package writes the `&`.
+	if contract.lends.len() > 0 {
+		out.push_str(f"lends = [{quoted_all(contract.lends)}]\n")
+	}
 	// **The lent parameters the body copies whole** (Part III 13.5
 	// `copies_whole`, #3823): a caller in another package that hands one a
 	// value made for the call is warned (`NK1394`).

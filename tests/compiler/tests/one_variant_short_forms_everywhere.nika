@@ -1,4 +1,4 @@
-// ADR-347 D1: an enum of exactly one variant is matched and built by its
+// ADR-patterns-v1 D31: an enum of exactly one variant is matched and built by its
 // type's name wherever an expression stands: in an `f"…"` hole, in a
 // `comptime`, in an `async(race)` arm, in a grammar's action, in an option's
 // default and in a field's.

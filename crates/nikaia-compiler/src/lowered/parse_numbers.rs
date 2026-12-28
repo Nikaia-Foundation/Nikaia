@@ -83,10 +83,10 @@ pub fn float_end(text: &str) -> Option<String> {
     let scale = scale_at(&c, 0);
     if scale.is_some() {
         let found = match scale { Some(__nikaia_value) => __nikaia_value, None => return None };
-        return Some(format!("a scale like `{}` stands on a whole number, not on a float", slice(&c, 0, found.len)));
+        return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = slice(&c, 0, found.len)] 56 + nikaia_std::block::room(__nikaia_f0), "a scale like `{}` stands on a whole number, not on a float", __nikaia_f0));
     }
     let len = upper_exponent(&c, 0);
-    if len > 0 { return Some(format!("an exponent is written with a lower-case `e`: `{}`", nikaia_std::block::Text::from(slice(&c, 0, len).replace('E', "e")))); }
+    if len > 0 { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(slice(&c, 0, len).replace('E', "e"))] 48 + nikaia_std::block::room(__nikaia_f0), "an exponent is written with a lower-case `e`: `{}`", __nikaia_f0)); }
     None
 }
 
@@ -200,7 +200,7 @@ pub fn number_at(text: &str, signed: bool) -> Number {
             let len = upper_exponent(&c, at);
             let mut sign = "";
             if signed { sign = "-"; }
-            wrong = format!("an exponent is written with a lower-case `e`: `{}{}{}`", sign, slice(&c, 0, at), nikaia_std::block::Text::from(slice(&c, at, at + len).replace('E', "e")));
+            wrong = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = slice(&c, 0, at), __nikaia_f2 = nikaia_std::block::Text::from(slice(&c, at, at + len).replace('E', "e"))] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "an exponent is written with a lower-case `e`: `{}{}{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         }
     }
     let mut magnitude: u64 = 0u64;
@@ -225,7 +225,7 @@ pub fn number_at(text: &str, signed: bool) -> Number {
                     if past(&product, &widest) { said = widest; }
                     let mut sign = "";
                     if signed { sign = "-"; }
-                    wrong = format!("`{}{}{}` is {}{}, which is too big: the largest integer types are `u64` and `i64`", sign, value, slice(&c, at, at + scale_len), sign, said);
+                    wrong = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = value, __nikaia_f2 = slice(&c, at, at + scale_len), __nikaia_f3 = sign, __nikaia_f4 = said] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "`{}{}{}` is {}{}, which is too big: the largest integer types are `u64` and `i64`", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4);
                 } else { wrong = too_big(); }
             }
             if wrong.is_empty() { at += scale_len; }

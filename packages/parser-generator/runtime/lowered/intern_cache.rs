@@ -123,7 +123,7 @@ impl InternCache {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let words: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0i64..500 { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |i| { format!("station_{}", i) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let words: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0i64..500 { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |i| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 28, "station_{}", __nikaia_f0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     for keys in [0i64, 1i64, 8i64, 413i64, 100000i64] {
         let interner = InternerContext::new();
         let mut cache = InternCache::new();
@@ -133,8 +133,8 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
             let through_cache = cache.intern(&interner, word);
             let again = cache.intern(&interner, word);
             let straight = interner.intern_string(word);
-            if !(through_cache == straight) { nikaia_std::abort::assertion_failed("assert(through_cache == straight; message: f\"{word} at {keys}\")", Some(&(format!("{} at {}", word, keys))), &[("through_cache", (&&nikaia_std::abort::Operand(&(through_cache))).shown()), ("straight", (&&nikaia_std::abort::Operand(&(straight))).shown()), ]) };
-            if !(again == straight) { nikaia_std::abort::assertion_failed("assert(again == straight; message: f\"{word} again at {keys}\")", Some(&(format!("{} again at {}", word, keys))), &[("again", (&&nikaia_std::abort::Operand(&(again))).shown()), ("straight", (&&nikaia_std::abort::Operand(&(straight))).shown()), ]) };
+            if !(through_cache == straight) { nikaia_std::abort::assertion_failed("assert(through_cache == straight; message: f\"{word} at {keys}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = keys] 24 + nikaia_std::block::room(__nikaia_f0), "{} at {}", __nikaia_f0, __nikaia_f1))), &[("through_cache", (&&nikaia_std::abort::Operand(&(through_cache))).shown()), ("straight", (&&nikaia_std::abort::Operand(&(straight))).shown()), ]) };
+            if !(again == straight) { nikaia_std::abort::assertion_failed("assert(again == straight; message: f\"{word} again at {keys}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = keys] 30 + nikaia_std::block::room(__nikaia_f0), "{} again at {}", __nikaia_f0, __nikaia_f1))), &[("again", (&&nikaia_std::abort::Operand(&(again))).shown()), ("straight", (&&nikaia_std::abort::Operand(&(straight))).shown()), ]) };
         }
     }
     Ok(())
@@ -144,7 +144,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     for (keys, bits) in [(0, MIN_BITS), (413, 10), (512, 10), (513, 11), (i64::MAX, MAX_BITS)] {
         let mut cache = InternCache::new();
         cache.size_for(keys);
-        if !(cache.bits == bits) { nikaia_std::abort::assertion_failed("assert(cache.bits == bits; message: f\"{keys} keys: {cache.bits}\")", Some(&(format!("{} keys: {}", keys, cache.bits))), &[("cache.bits", (&&nikaia_std::abort::Operand(&(cache.bits))).shown()), ("bits", (&&nikaia_std::abort::Operand(&(bits))).shown()), ]) };
+        if !(cache.bits == bits) { nikaia_std::abort::assertion_failed("assert(cache.bits == bits; message: f\"{keys} keys: {cache.bits}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = keys, __nikaia_f1 = cache.bits] 47, "{} keys: {}", __nikaia_f0, __nikaia_f1))), &[("cache.bits", (&&nikaia_std::abort::Operand(&(cache.bits))).shown()), ("bits", (&&nikaia_std::abort::Operand(&(bits))).shown()), ]) };
     }
     Ok(())
 }
@@ -158,7 +158,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     let copy = cache.clone();
     if !(copy.slots.is_empty()) { nikaia_std::abort::assertion_failed("assert(copy.slots.is_empty(); message: \"a clone carries no entries\")", Some(&("a clone carries no entries")), &[]) };
     if !(copy.bits == cache.bits) { nikaia_std::abort::assertion_failed("assert(copy.bits == cache.bits; message: \"a clone keeps the size\")", Some(&("a clone keeps the size")), &[("copy.bits", (&&nikaia_std::abort::Operand(&(copy.bits))).shown()), ("cache.bits", (&&nikaia_std::abort::Operand(&(cache.bits))).shown()), ]) };
-    if !(copy.bits == 14) { nikaia_std::abort::assertion_failed("assert(copy.bits == 14; message: f\"{copy.bits}\")", Some(&(format!("{}", copy.bits))), &[("copy.bits", (&&nikaia_std::abort::Operand(&(copy.bits))).shown()), ]) };
+    if !(copy.bits == 14) { nikaia_std::abort::assertion_failed("assert(copy.bits == 14; message: f\"{copy.bits}\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = copy.bits] 20, "{}", __nikaia_f0))), &[("copy.bits", (&&nikaia_std::abort::Operand(&(copy.bits))).shown()), ]) };
     Ok(())
 }
 
@@ -206,7 +206,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(cache.slots.is_empty()) { nikaia_std::abort::assertion_failed("assert(cache.slots.is_empty(); message: \"a resize empties the table\")", Some(&("a resize empties the table")), &[]) };
     let after = cache.intern(&interner, "Hamburg");
     if !(after == before) { nikaia_std::abort::assertion_failed("assert(after == before; message: \"the same symbol\")", Some(&("the same symbol")), &[("after", (&&nikaia_std::abort::Operand(&(after))).shown()), ("before", (&&nikaia_std::abort::Operand(&(before))).shown()), ]) };
-    if !(cache.slots.len() == 1024) { nikaia_std::abort::assertion_failed("assert(cache.slots.len() == 1024; message: f\"{cache.slots.len()} slots\")", Some(&(format!("{} slots", cache.slots.len() as i64))), &[("cache.slots.len()", (&&nikaia_std::abort::Operand(&(cache.slots.len() as i64))).shown()), ]) };
+    if !(cache.slots.len() == 1024) { nikaia_std::abort::assertion_failed("assert(cache.slots.len() == 1024; message: f\"{cache.slots.len()} slots\")", Some(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cache.slots.len() as i64] 26, "{} slots", __nikaia_f0))), &[("cache.slots.len()", (&&nikaia_std::abort::Operand(&(cache.slots.len() as i64))).shown()), ]) };
     Ok(())
 }
 

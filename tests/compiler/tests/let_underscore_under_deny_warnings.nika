@@ -1,5 +1,5 @@
 // An option of `main` that is accepted and not used is ignored with
-// `let _ = stats` (ADR-291 D7), which `--deny-warnings` has nothing to say
+// `let _ = stats` (ADR-patterns-v1 D7), which `--deny-warnings` has nothing to say
 // about; `let _` over a value that ends on that line is `NK1144`, a warning
 // the switch denies.
 use std::env

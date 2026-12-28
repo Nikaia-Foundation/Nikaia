@@ -1,0 +1,93 @@
+// A text literal at a type variable another argument, or the receiver, holds
+// inside its type as `String` (#4726) is built as text of its own: `T` of
+// `pick(own, "x")` is what `own` holds, which no `&` makes a view. Beside a
+// list only literals reach, it stays the view it is
+// (ADR-text-representation-v2 D29).
+
+use std::collections
+
+struct Bag[T] {
+	items: Vec[T],
+}
+
+impl Bag[T: Clone] {
+	fn put(mut self, item: T) { self.items.push(item.clone()) }
+
+	fn put_all(mut self, items: Vec[T]) {
+		for item in items {
+			self.items.push(item.clone())
+		}
+	}
+}
+
+struct Named {
+	names: Vec[String],
+}
+
+fn made(n: i64) -> String { return f"made {n}" }
+
+fn constants() -> Vec[String] { return ["p", "q"] }
+
+fn pick[T: Clone](xs: Vec[T], other: T) -> T {
+	if xs.len() > 3 {
+		return xs[0].clone()
+	}
+	return other.clone()
+}
+
+fn last[T: Clone](xs: Vec[T], others: Vec[T]) -> T {
+	if others.is_empty() {
+		return xs[0].clone()
+	}
+	return others[others.len() - 1].clone()
+}
+
+fn joined[T](keep xs: Vec[T], keep others: Vec[T]) -> Vec[T] {
+	let mut out = xs
+	for x in others {
+		out.push(x)
+	}
+	return out
+}
+
+fn or_else[T: Clone](maybe: T?, other: T) -> T { return maybe?.clone() ?? other.clone() }
+
+fn paired[T: Clone](xs: Vec[T], pair: (T, i64)) -> T {
+	if pair.1 > 1 {
+		return xs[0].clone()
+	}
+	return pair.0.clone()
+}
+
+fn found[K: Eq + Hash, V: Clone](m: collections::HashMap[K, V], k: K) -> V? {
+	return m.get(k)?.clone()
+}
+
+fn main() throws {
+	let own: Vec[String] = [made(1), made(2)]
+	println(pick(own, "a"))
+	println(last(own, ["b", "c"]))
+	println(last(["b", "c"], own))
+	println(paired(own, ("d", 1)))
+	let absent: String? = null
+	println(or_else(absent, "e"))
+	let mut counts: collections::HashMap[String, i64] = collections::HashMap()
+	counts.insert(made(3), 3)
+	println(found(counts, "made 3") ?? 0)
+	let words: Vec[String] = ["f", "g"]
+	println(last(own, words))
+	let bare = ["h", "i"]
+	println(last(own, bare))
+	println(last(own, constants()))
+	let named = Named { names: ["r"] }
+	println(last(own, named.names))
+	println(joined(own, ["j"]).len())
+	let mut bag: Bag[String] = Bag { items: [] }
+	bag.put("k")
+	bag.put_all(["l"])
+	let kept: Vec[String] = ["m"]
+	bag.put_all(kept)
+	println(bag.items.join(" "))
+	let still: Vec[String] = ["n"]
+	println(pick(still, "o"))
+}

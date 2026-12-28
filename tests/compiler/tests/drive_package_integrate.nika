@@ -59,9 +59,13 @@ struct Bench {
 	cargo: String,
 }
 
-// One `--integrate-package-using` with ARGS: its lines, the steps run and what
-// `ci/integrator` has.
 fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
+	drive(bench, title, "--integrate-package-using", args)
+}
+
+// One `--integrate-package-using` or `--package-using` (COMMAND) with ARGS: its
+// lines, the steps run and what `ci/integrator` has.
+fn drive(bench: ref Bench, title: String, command: String, args: Vec[String]) throws {
 	let work = bench.work.clone()
 	println(f"== {title}")
 	sh(work, "rm -f bin/ran")
@@ -69,7 +73,7 @@ fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
 		"run",
 		f"{root()}/scripts/drive.nika",
 		"--",
-		"--integrate-package-using",
+		command,
 		"true",
 		"true",
 		"true",
@@ -81,7 +85,7 @@ fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
 	).env(
 		"CARGO",
 		bench.cargo,
-	).env("NIKAIA_DRIVE_FREE_MB", "90000").run()
+	).env("NIKAIA_DRIVE_FREE_MB", "90000").env("NIKAIA_DRIVE_COLLECT_WAIT", "0").run()
 	for line in out.stdout.split("\n") {
 		if line.starts_with("PACKAGE")
 			|| line.starts_with("PREPARED")
@@ -92,7 +96,7 @@ fn integrate(bench: ref Bench, title: String, args: Vec[String]) throws {
 	}
 	sh(work, "git fetch -q --prune origin")
 	let on = sh(work, "git for-each-ref --format='%(objectname)' refs/remotes/origin/ci/integrator")
-	println(f"exit {out.code}, whole checks: {sh(work, "cat bin/ran 2> /dev/null | grep -c -e 'toolchain install' || true")}, steps: {if sh(work, "cat bin/ran 2> /dev/null || true") == "" { "none" } else { "some" }}, ci/integrator: {if on == "" { "nothing" } else { named(work, on) }}, HEAD: {sh(work, "git log -1 --format=%s")}")
+	println(f"exit {out.code}, whole checks: {sh(work, "cat bin/ran 2> /dev/null | grep -c -e 'toolchain install' || true")}, steps: {if sh(work, "cat bin/ran 2> /dev/null | grep -v -e ' --version$' || true") == "" { "none" } else { "some" }}, ci/integrator: {if on == "" { "nothing" } else { named(work, on) }}, HEAD: {sh(work, "git log -1 --format=%s")}")
 }
 
 fn main() throws {
@@ -227,4 +231,13 @@ fn main() throws {
 	integrate(bench, "another package on ci/integrator", ["24.12"])
 	sh(work, "git push -q origin package:develop")
 	integrate(bench, "landed", ["24.12"])
+
+	// Built, checked, pushed and landed in one call.
+	sh(
+		work,
+		"git push -q -f origin origin/develop:ci/integrator; mkdir -p .github; echo x > .github/w; git add -A; git commit -q -m 'a workflow'",
+	)
+	drive(bench, "--land: a workflow changed", "--package-using", ["--land", "24.12-2"])
+	sh(work, "git reset -q --hard origin/develop; echo last > docs/repair; git commit -q -am last")
+	drive(bench, "--land", "--package-using", ["--land", "24.12-3"])
 }

@@ -61,15 +61,14 @@ error[NK2105]: You're using `w[0]` again, but it was passed to `store`, which ke
     = note: `w[0]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
     = help: If both need it, hand over a copy: `w[0].clone()`.
-error[NK2105]: `w[0]` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
-   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:79:3
+error[NK2108]: A turn of this loop leaves `w` without `w[0]`: it was taken out and not given back.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:79:9
     |
  79 | 		store(w[0], all)
-    |   ^^^^^^^^^^^^^^^^
+    |         ^^^^ taken out here and not given back before the turn ends
     |
-    = note: `w[0]` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
-    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
-    = help: Hand over a copy each time: `w[0].clone()`.
+    = note: `w` is declared outside the loop, so a part taken out of it is given back before the turn ends. `w[0]` was passed to `store`, which keeps it, and the next turn would find it gone.
+    = help: Assign `w[0]` before the turn ends, or hand over a copy each time: `w[0].clone()`.
 error[NK2105]: You're using `w[0]` again, but it was passed to `store_item`, which keeps it.
    --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:86:2
     |

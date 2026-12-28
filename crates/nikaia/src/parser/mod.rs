@@ -20,7 +20,7 @@ pub use nikaia_compiler::tree_build::{
 };
 
 /// A lambda's parameter: written `mut`, its name, and - for a tuple pattern -
-/// the names and shape the pattern binds and where it stands (ADR-358) - and
+/// the names and shape the pattern binds and where it stands (ADR-patterns-v1) - and
 /// the type written after it (Part I 5.3, #2950).
 type LambdaParam = (
     bool,
@@ -1503,7 +1503,7 @@ fn put_copies(
 
 /// The rewrites one file needs nothing beside it for.
 fn written_out(parsed: &mut Parsed) -> anyhow::Result<()> {
-    // ADR-347: a one-variant enum written by its type's name becomes the long
+    // ADR-patterns-v1: a one-variant enum written by its type's name becomes the long
     // form here, before any reader sees the tree.
     crate::one_variant::expand(parsed)?;
     // ADR-369: a struct's rules, written out as the `assert`s they mean at
@@ -2524,7 +2524,7 @@ grammar! {
         // ([ADR-views-v5](../../../../docs/specification/adr/adr-views-v5.md) D3) - which
         // is `&mut self`'s rule held for every parameter. The call shows
         // nothing, exactly as `xs.push(1)` shows nothing.
-        // **`_` is a parameter a shape dictates** (ADR-291 D6). It still carries
+        // **`_` is a parameter a shape dictates** (ADR-patterns-v1 D6). It still carries
         // its type, because the caller needs it - what `_` says is that this body
         // does not read the value, never that the signature is shorter.
         rule fn_arg_def -> FnArg @=
@@ -3836,8 +3836,8 @@ grammar! {
             }
 
         // **One name, or a tuple of names nested as deep as it is written**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md),
-        // [ADR-356](../../../../docs/specification/adr/adr-356.md)): the same
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md),
+        // [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)): the same
         // irrefutable pattern as a `for` head - names, `_` and tuples of them.
         // No variant: a variant can fail to match, and that is `match`'s job.
         // A variant written here still parses, as shape `[-1]`, so that the
@@ -3845,7 +3845,7 @@ grammar! {
         // tokens.
         //
         // **`_` is a position of a destructured tuple**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D6), and the
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D6), and the
         // single-name form takes it too - and `let _ = f()`
         // ignores a whole value (D7). Two `_` in one list are fine: nothing is bound.
         //
@@ -3964,7 +3964,7 @@ grammar! {
                 Block { stmts: vec![Spanned::new(Stmt::Expr(ast::spanned(matched, at)), at)] }
             }
 
-        // **A `for` head is a `let`'s pattern** (ADR-356): `for (_, bucket) in
+        // **A `for` head is a `let`'s pattern** (ADR-patterns-v1): `for (_, bucket) in
         // order`, `for (name, (line, col)) in places`.
         rule ident_tail -> Symbol = "," n:NAME -> { n }
 
@@ -4182,7 +4182,7 @@ grammar! {
                 params
             }
 
-        // **`_` is a lambda's argument** (ADR-291 D6), which is the position
+        // **`_` is a lambda's argument** (ADR-patterns-v1 D6), which is the position
         // [ADR-277](../../../../docs/specification/adr/adr-277.md)'s function
         // types make common: a lambda handed to a callback type of two arguments
         // can ignore one without inventing a name.
@@ -4190,7 +4190,7 @@ grammar! {
         // No `mut` in front of it: there is nothing bound to change.
         //
         // **A tuple pattern is a lambda's argument too**
-        // ([ADR-358](../../../../docs/specification/adr/adr-358.md)):
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)):
         // `pairs.filter(fn((k, v)) { v > 0 })`. The parameter is named
         // `__nikaia_tuple` and the byte it starts at - a name no `NAME` gives
         // anybody, the prefix the kept calls' arguments use - and `lambda`
@@ -4219,8 +4219,9 @@ grammar! {
         // which is the reading a `for` head wants and the only one that is ever
         // useful.
         //
-        // **`..` includes its end and `..<` does not**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D12, D13),
+        // **`..` includes its end and `..<` does not**, until #5963 is built,
+        // which takes `..=` and refuses the bare `..`
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29),
         // which is one spelling per meaning across the whole language: a `for`,
         // a slice and a pattern read the same two operators the same way.
         // Kotlin and Swift are the precedent and both read `..<` as *up to, not
@@ -4907,7 +4908,7 @@ grammar! {
 
         // The head chain's copy of `range_tail`, and the same three
         // alternatives in the same order
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D13, D14).
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29).
         rule head_range_tail -> (bool, Expr) =
             "..<" e:head_or -> { (false, e) }
           | "..=" fail(
@@ -5379,7 +5380,7 @@ grammar! {
             }
 
         // **The guard is `if` and it stands on the arm**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D11): the
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D11): the
         // pattern says which values reach the arm and the guard says which of
         // those it takes, so an or-pattern has one guard rather than one per
         // alternative.
@@ -5413,11 +5414,11 @@ grammar! {
             }
 
         // **The catch-all arm is `else`**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D16), and a
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D16), and a
         // bare `_` there is refused with the replacement in the message. The
         // last arm is *everything else*, which is what `else` means one
         // construct over and what `_` does not:
-        // [ADR-291](../../../../docs/specification/adr/adr-291.md) is careful
+        // [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) is careful
         // that `_` means **ignore a value that arrived**, and nothing arrives
         // here.
         //
@@ -5425,7 +5426,7 @@ grammar! {
         // and `only where no name follows it` is still the `UNDERSCORE` rule's
         // own condition - `_name` is a name and reaches the alternative below.
         // **An or-pattern is the outermost shape**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D10), so it
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D10), so it
         // is this rule and the one below is *one* alternative. `(0, y) | (y, 0)`
         // is one arm; a `|` inside a tuple's parts is the same rule one level
         // down, because a part is a whole pattern.
@@ -5458,13 +5459,13 @@ grammar! {
                  move the end instead: `200..299`."
             ) -> { MatchPattern::Literal(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
           // **`null` is a pattern over a `T?`**
-          // ([ADR-352](../../../../docs/specification/adr/adr-352.md) D1): the
+          // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D37): the
           // arm taken where the value is not set. A literal node, so every walk
           // that reads a literal reads this one, and the checker says where it
           // may stand.
           | KW_NULL -> { MatchPattern::Literal(Expr::LitNull(NodeId::parsed())) }
           | l:pattern_lit -> { MatchPattern::Literal(l) }
-          // **A list pattern** (ADR-355 D1): `[]`, `[x]`, `[a, .., z]`,
+          // **A list pattern** (ADR-patterns-v1 D42): `[]`, `[x]`, `[a, .., z]`,
           // `[h, ..rest]`. Before a literal, so `[` is never read as one. A
           // second `..` parses and is refused by the checker with `NK1258`.
           | "[" "]" -> { MatchPattern::List(Vec::new()) }
@@ -5490,7 +5491,7 @@ grammar! {
             }
           | path:pattern_path -> { MatchPattern::Path(path) }
 
-        // **A field takes a pattern** (ADR-291 D25): `x: px`, `x: 0`,
+        // **A field takes a pattern** (ADR-patterns-v1 D25): `x: px`, `x: 0`,
         // `center: Point { x, .. }`; a field alone is `field: field`.
         rule pattern_fields -> Vec<PatternField> =
             head:pattern_field tail:pattern_field_tail* -> {
@@ -5510,7 +5511,7 @@ grammar! {
 
         // **A part is a whole pattern**, which is what makes a pattern nest:
         // `Event::Click(Point { x, .. })` is a tuple whose one part is a named
-        // pattern ([ADR-291](../../../../docs/specification/adr/adr-291.md) D10).
+        // pattern ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D10).
         rule match_part_list -> Vec<MatchPattern> =
             head:tuple_part tail:match_part_tail* ","? -> {
                 let mut parts = vec![head];
@@ -5522,20 +5523,20 @@ grammar! {
 
         rule list_part_tail -> MatchPattern = "," p:list_part -> { p }
 
-        // `..rest` names the remaining elements (ADR-355 D2); only a list has
+        // `..rest` names the remaining elements (ADR-patterns-v1 D43); only a list has
         // a named rest.
         rule list_part -> MatchPattern =
             ".." name:NAME -> { MatchPattern::RestNamed(name) }
           | p:tuple_part -> { p }
 
-        // **`..` is the rest of a variant's or a tuple's values** (ADR-349 D1,
-        // ADR-355 D3): `E::V(..)`, `E::V(a, ..)`, `(.., z)`.
+        // **`..` is the rest of a variant's or a tuple's values** (ADR-patterns-v1 D35,
+        // ADR-patterns-v1 D44): `E::V(..)`, `E::V(a, ..)`, `(.., z)`.
         rule tuple_part -> MatchPattern =
             ".." -> { MatchPattern::Rest }
           | p:match_part -> { p }
 
         // **`_` is the ignore pattern inside a pattern**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D17): a
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D17): a
         // part is a value that arrived, which is what `_` ignores - `(0, _)`,
         // `Shape::Circle(_)`. It was refused with the catch-all arm's message,
         // which itself says `_` is for a tuple position.
@@ -5804,7 +5805,7 @@ grammar! {
         // lower to `let fn = 3;` and be refused by `rustc` about the generated
         // file (Part III, C.1) - does not parse as a `let` of a name at all.
         // **A bare `_` is not a name**
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md) D6, D7): it
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D6, D7): it
         // is the ignore pattern, it stands in the three positions that rule names
         // and nowhere else, and `x + _` therefore does not parse. It used to be an
         // ordinary name, which is how `let _ = f()` compiled and lowered to Rust's
@@ -5901,7 +5902,7 @@ grammar! {
                     }
                 }
 
-        // `_` is [ADR-291](../../../../docs/specification/adr/adr-291.md) D6's
+        // `_` is [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D6's
         // ignore pattern: a value **arrives** and is not wanted. It is tried
         // first, because `NAME` would otherwise have to decline it.
         rule select_binding -> Option<Symbol> =
@@ -6155,7 +6156,7 @@ grammar! {
 
         // **A tuple's part is a plain run of digits** and takes neither form:
         // `t.0` is a *field name* that happens to be a number
-        // ([ADR-291](../../../../docs/specification/adr/adr-291.md)), so a
+        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)), so a
         // separator in it would be a separator in a name.
         rule digits -> String =
             d:digit1 -> { d.to_text() }

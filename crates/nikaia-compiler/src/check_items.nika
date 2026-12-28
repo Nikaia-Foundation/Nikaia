@@ -418,6 +418,28 @@ fn item_is_error_impl(
 }
 
 impl CheckState {
+	/// `NK1117`: a `dsl html` template in a file with no `use html`. The
+	/// template escapes with the official package `html` (ADR-017 D4), and a
+	/// `use` is what takes that in (ADR-338 D3).
+	fn a_template_without_its_package(ref mut self, view: ref ParsedView, span: ref Span) sync {
+		let used = view.items.iter().any(fn(item) {
+			match item.node {
+				Item::Import { path, .. } => path.len() == 1 && view.text(path[0]) == "html",
+				else => false,
+			}
+		})
+		if used {
+			return
+		}
+		self.findings.push(check_refusal(
+			"NK1117",
+			span,
+			"You're using a `dsl html` template without a `use` line for `html`.",
+			["The template escapes what its holes hold with the official package `html`, and a file lists the packages it uses at the top."],
+			"Write `use html` at the top of the file.",
+		))
+	}
+
 	/// `NK1228`: a `dsl` block names a package where a grammar stands. Whether
 	/// it was said.
 	fn a_package_where_a_grammar_stands(

@@ -1,0 +1,17 @@
+// Known defect: a group after a grammar pattern is read as call values when it begins with a repeat (#6052)
+use std::winnow_grammar
+
+grammar Shout {
+	// A built-in takes no values, so the group is a pattern of its own.
+	entry rule built_in -> i64 = alpha1 (digit+ "!")? -> { 1 }
+	entry rule own -> i64 = word (digit+ "!")? -> { 2 }
+
+	rule word -> i64 = alpha1 -> { 0 }
+}
+
+fn main() throws {
+	println(Shout::built_in("ab 12!"))
+	println(Shout::built_in("ab"))
+	println(Shout::own("ab 12!"))
+	println(Shout::own("ab"))
+}

@@ -1382,6 +1382,9 @@ pub trait LedgerInferHost {
 	/// The units at `ats` checked again, against `ledger`; what the others'
 	/// check found stands.
 	fn check_units_again(ref self, ledger: ref Ledger, ats: ref Vec[i64]) sync
+	/// The units whose check met a `par_iter` lambda that pauses, as far as
+	/// it knew (`CheckFacts.paused_walks`).
+	fn units_with_paused_walks(ref self) -> Vec[i64] sync
 	/// The functions whose result comes from outside, by the ledger's key,
 	/// as the units' check found them (#1573).
 	fn outside_results(ref self) -> collections::BTreeSet[String] sync
@@ -1524,6 +1527,14 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	ledger_derives(ledger, derives)
 	ledger_code_at_once(ledger, derives)
 	host.infer_sync(ledger)
+	// **A walk whose lambda calls a function that earned its `sync` here**
+	// (ADR-async-v7 D28, ADR-327 D13): the check before counted the call as
+	// a pause, and `throws` reads which elements run on a budget. So those
+	// units are checked again.
+	let walking = host.units_with_paused_walks()
+	if !walking.is_empty() {
+		host.check_units_again(ledger, walking)
+	}
 	// **An expression function's `ensures`** (ADR-prover-stated-facts-v1 D3): after `sync`,
 	// which it is only given for.
 	ledger_expression_ensures(ledger, units, host)

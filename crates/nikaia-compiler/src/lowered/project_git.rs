@@ -51,7 +51,7 @@ pub async fn project_git_resolve(manifest: &ManifestFile, recorded: &collections
         };
         match recorded.get(nikaia_std::index::as_text(&name)) {
             None => { },
-            Some(pin) => { if pin.url == git.url && pin.rev == git.rev && pin.subdir == git.subdir && pin.hash != hash { return Err(nikaia_std::error::throwing(Refused::Because(format!("Dependency `{}` from {} at {} is not what `nikaia.lock` pinned: the lock says {}, and the fetched files give {}. Either the repository's files or the cache's copy of them changed: remove {} to fetch the commit again, or remove the pin from `nikaia.lock` to take the files as they are now.", name, git.url, git.rev, pin.hash, hash, nikaia_std::fs::path::display(&(checkout)))), &"project_git_resolve")); } },
+            Some(pin) => { if pin.url == git.url && pin.rev == git.rev && pin.subdir == git.subdir && pin.hash != hash { return Err(nikaia_std::error::throwing(Refused::Because(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = git.url, __nikaia_f2 = git.rev, __nikaia_f3 = pin.hash, __nikaia_f4 = hash, __nikaia_f5 = nikaia_std::fs::path::display(&(checkout))] 276 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "Dependency `{}` from {} at {} is not what `nikaia.lock` pinned: the lock says {}, and the fetched files give {}. Either the repository's files or the cache's copy of them changed: remove {} to fetch the commit again, or remove the pin from `nikaia.lock` to take the files as they are now.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)), &"project_git_resolve")); } },
         }
         let dir = if !git.subdir.is_empty() { nikaia_std::fs::path::join(&(checkout), std::path::Path::new(&(git.subdir))) } else { checkout };
         dirs.insert(nikaia_std::block::Text::from(name.to_string()), dir);
@@ -76,7 +76,7 @@ pub(crate) async fn project_git_checkout(cache: &std::path::Path, url: &str, rev
         Ok(_) => {},
         Err(error) => { return Err(nikaia_std::error::throwing(Refused::Because(format!("making a place for {} in the cache: {}", url, error)), &"project_git_checkout")); },
     };
-    let partial = nikaia_std::fs::path::join(&(repo), std::path::Path::new(&(format!("{}.partial", rev))));
+    let partial = nikaia_std::fs::path::join(&(repo), std::path::Path::new(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rev] 8 + nikaia_std::block::room(__nikaia_f0), "{}.partial", __nikaia_f0))));
     match fs::remove(&partial, &fs::Root::Anywhere, true) {
         Ok(_) => {},
         Err(_error) => { },

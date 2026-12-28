@@ -1,0 +1,23 @@
+// A generic trait and an `impl` of it for a type that copies, called from a
+// program of another package (#5941).
+
+pub trait CopyStore[T] {
+	fn put(ref self, x: T) -> i64
+	fn opt(ref self, x: T?) -> i64
+}
+
+pub struct CopyShelf { pub s: i64 }
+
+impl CopyStore[i64] for CopyShelf {
+	fn put(ref self, x: i64) -> i64 {
+		return self.s + x
+	}
+
+	fn opt(ref self, x: i64?) -> i64 {
+		return self.s + (x ?? 0)
+	}
+}
+
+pub fn put_five[S: CopyStore[i64]](s: S) -> i64 {
+	return s.put(5)
+}

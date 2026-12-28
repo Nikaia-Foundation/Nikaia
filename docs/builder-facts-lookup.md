@@ -882,7 +882,7 @@ Paths: `tools/`, `crates/nikaia-compiler/src/`
 * A `match`'s catch-all arm is `else => ...`; `_ =>` is refused. (issue-1352)
 * A text position taken from `match s.find(..) { at => .. }` loses its origin (NK1214); write `let at = s.find(..) ?? return null` in a helper. (issue-1339)
 * `i64` has no `checked_div_euclid`/`checked_rem_euclid`; guard `MIN / -1` and use `div_euclid`/`rem_euclid`. (issue-1339)
-* A trailing `;` does not drop a value; `let _ = expr` ignores one (ADR-291 D7, #5186); a body's last value is dropped only where the function type hands back nothing. (issue-1321)
+* A trailing `;` does not drop a value; `let _ = expr` ignores one (ADR-patterns-v1 D7, #5186); a body's last value is dropped only where the function type hands back nothing. (issue-1321)
 * `let mut s = ""` and then assigning an owned `String` is NK1105; start it as `String()`. (issue-539)
 * A `for` over a list literal of strings binds views, so pushing the loop variable into a struct field needs `.clone()` (NK1106). (issue-1404)
 * A `T?` is matched with `x => …` and `null => …`: `if let` and `Some(x)` are refused (NK2704), so write probes that way. (issue-1417)
@@ -912,7 +912,7 @@ fix it or wait; **[works]**: use it, do not copy an old way around.
   reference is copied with `s.clone()`;
 * [design: one namespace] `view_of` is `signature::view_of`: a false `NK1104`
   (*returns `ref String`, but declared `ref String`*) means the wrong one;
-* [design: ADR-352 D5] `Some(..)`/`None` are no patterns of a `T?`: bind `how
+* [design: ADR-patterns-v1 D41] `Some(..)`/`None` are no patterns of a `T?`: bind `how
   ?? ...` first; a `String?` field is matched as it is (`null => .., x => ..`);
 * [works] a `ref String?` parameter takes a bare `String` (`ref String?` is
   `NK1261`, write `String?`);

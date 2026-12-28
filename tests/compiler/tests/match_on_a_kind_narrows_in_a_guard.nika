@@ -1,6 +1,6 @@
 // A guard of an arm of a `match` on a kind reads the value with the arm's
 // type (ADR-type-kinds-v1 D10, #3563), and the arm is taken only where it
-// holds: the next arm the type takes is tried after it (ADR-291 D11).
+// holds: the next arm the type takes is tried after it (ADR-patterns-v1 D11).
 
 fn pick[K](k: K) -> i64 sync {
 	return match K::kind {

@@ -15,8 +15,8 @@ fn emit(source: &str) -> String {
 }
 
 /// Kap 3.3: `0..<n` is what a `for` counts over, and `0..n` is the same range
-/// with its end in it ([ADR-291](../../../docs/specification/adr/adr-291.md)
-/// D3, D4).
+/// with its end in it ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md)
+/// D28).
 #[test]
 fn a_range_is_an_expression() {
     let parsed = parse_to_ast("fn main() { for i in 0..<5 { } }").expect("parses");
@@ -632,7 +632,16 @@ fn text_made_in_place_is_lent_to_a_pattern() {
              return rest.len() + head.len() + line.split(f\"{n};\").count()\n\
          }\n",
     );
-    assert!(emitted.contains("strip_prefix(&*format!("), "{emitted}");
-    assert!(emitted.contains("strip_suffix(&*format!("), "{emitted}");
-    assert!(emitted.contains("split(&*format!("), "{emitted}");
+    assert!(
+        emitted.contains("strip_prefix(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("strip_suffix(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
+    assert!(
+        emitted.contains("split(&*nikaia_std::__nikaia_sized_format!("),
+        "{emitted}"
+    );
 }

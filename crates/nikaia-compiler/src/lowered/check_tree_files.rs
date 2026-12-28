@@ -19,7 +19,7 @@ impl CheckTrees {
         Ok(CheckTrees { at, files: vec![] })
     }
     pub async fn written(&mut self, path: &str, tree: &[u8]) -> Result<(), nikaia_std::error::Thrown<CheckWalkFailed>> {
-        check_walks_write(&self.at, &format!("{}.tree", self.files.len() as i64), &tree).await?;
+        check_walks_write(&self.at, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.files.len() as i64] 25, "{}.tree", __nikaia_f0), &tree).await?;
         self.files.push(nikaia_std::block::Text::from(path.to_string()));
         Ok(())
     }

@@ -1,4 +1,4 @@
-// A `match` over a place reads its parts and leaves it whole (ADR-291,
+// A `match` over a place reads its parts and leaves it whole (ADR-patterns-v1,
 // issue #168, Part I 6.5). How the parts are bound in the lowering stays in
 // `crates/nikaia/tests/match_views.rs`.
 

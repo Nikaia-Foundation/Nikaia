@@ -53,8 +53,8 @@ pub(crate) fn sv_dimacs_parse(source: &str) -> SvDimacsParsed {
         if line.starts_with('p') {
             let mut fields: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
             for f in line.split(' ') { if !f.is_empty() { fields.push_in(nikaia_std::block::Text::from(f.to_string()), nikaia_std::block::place::Block); } }
-            if fields.len() != 4 || *unsafe { nikaia_std::proven::read(&fields, (1) as usize) } != "cnf" { return SvDimacsParsed::Failed(format!("line {}: the header is not `p cnf VARS CLAUSES`", line_no)); }
-            vars = match text::parse_i64(unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsParsed::Failed(format!("line {}: no variable count", line_no)) };
+            if fields.len() != 4 || *unsafe { nikaia_std::proven::read(&fields, (1) as usize) } != "cnf" { return SvDimacsParsed::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line_no] 65, "line {}: the header is not `p cnf VARS CLAUSES`", __nikaia_f0)); }
+            vars = match text::parse_i64(unsafe { nikaia_std::proven::read(&fields, (2) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsParsed::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line_no] 44, "line {}: no variable count", __nikaia_f0)) };
             continue;
         }
         let is_xor = line.starts_with('x');
@@ -63,20 +63,20 @@ pub(crate) fn sv_dimacs_parse(source: &str) -> SvDimacsParsed {
         let mut ended = false;
         for word in body.split(' ') {
             if word.is_empty() { continue; }
-            let n = match text::parse_i64(word) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsParsed::Failed(format!("line {}: `{}` is no literal", line_no, word)) };
+            let n = match text::parse_i64(word) { Some(__nikaia_value) => __nikaia_value, None => return SvDimacsParsed::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line_no, __nikaia_f1 = word] 43 + nikaia_std::block::room(__nikaia_f1), "line {}: `{}` is no literal", __nikaia_f0, __nikaia_f1)) };
             if n == 0 {
                 ended = true;
                 if is_xor { break; }
                 clauses.end();
                 continue;
             }
-            if n > 2147483647 || n < -2147483647 { return SvDimacsParsed::Failed(format!("line {}: variable {} is out of range", line_no, n)); }
+            if n > 2147483647 || n < -2147483647 { return SvDimacsParsed::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line_no, __nikaia_f1 = n] 72, "line {}: variable {} is out of range", __nikaia_f0, __nikaia_f1)); }
             let v = if n > 0 { n } else { unsafe { nikaia_std::proven::neg::<i64>(n) } };
             if v > vars { vars = v; }
             if is_xor { lits.push(sv_dimacs_lit(n)); } else { clauses.words.push(sv_dimacs_lit(n)); }
         }
         if is_xor {
-            if !ended { return SvDimacsParsed::Failed(format!("line {}: the XOR does not end with 0", line_no)); }
+            if !ended { return SvDimacsParsed::Failed(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line_no] 54, "line {}: the XOR does not end with 0", __nikaia_f0)); }
             xors.push(sv_xor_of_lits(&lits));
         }
     }
@@ -128,7 +128,7 @@ pub const SV_DIMACS_KEEP: i64 = 262144;
 pub fn sv_dimacs_line_set(source: &str, budget: i64, max_rows: i64, gather: i64, concat: i64, steps: i64, minimize: bool, sym: i64, bva: i64, elim: i64, walk: i64, keep: i64, stats: bool) -> String {
     let cnf = match sv_dimacs_parse(source) {
         SvDimacsParsed::File(c) => c,
-        SvDimacsParsed::Failed(ref why) => return format!("malformed ({})", why),
+        SvDimacsParsed::Failed(ref why) => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0),
     };
     sv_dimacs_file_line(&cnf, budget, max_rows, gather, concat, steps, minimize, sym, bva, elim, walk, keep, stats)
 }
@@ -152,20 +152,20 @@ pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64
         SvSatAnswer::Sat => { if sv_dimacs_model_holds(&cnf.inputs, &s) { String::from("sat") } else { String::from("wrong (the model breaks a clause or an XOR)") } },
         SvSatAnswer::Unsat => {
             let v = if keep > 0 { s.book.log.stream_verdict() } else { sv_check(&query, &s.book.log.steps) };
-            if v.ok { String::from("unsat") } else { format!("wrong (the log is rejected at step {}: {})", v.step, v.reason) }
+            if v.ok { String::from("unsat") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 58 + nikaia_std::block::room(__nikaia_f1), "wrong (the log is rejected at step {}: {})", __nikaia_f0, __nikaia_f1) }
         },
         SvSatAnswer::Unknown => if s.book.log.over() { String::from("unknown (steps)") } else { String::from("unknown") },
     };
     if stats {
         let a = s.stats;
         let g = s.gauss.stats;
-        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}, shrinkable literals {}, shrunken literals {}", a.decisions, a.propagations, a.conflicts, a.restarts, a.mode_switches, a.stable_restarts, a.rephases, a.reductions, g.gathered, g.eliminated, g.dense, g.plain, g.pivots, g.row_ops, g.propagations, g.conflicts, s.book.log.step_count(), a.learned, a.learned_lits, a.minimized, a.shrinkable, a.shrunk)));
-        if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; symmetry breaks {}", a.breaks))); }
-        if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; bva definitions {}, clauses replaced {}, clauses added {}", a.defined, a.replaced, a.added))); }
-        if s.inproc.rounds > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; inprocessing rounds {}, satisfied clauses dropped {}", s.inproc.rounds, s.inproc.satisfied))); }
-        if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; variables eliminated {}, by a gate {}, clauses removed {}, resolvents {}", s.inproc.eliminated, s.inproc.gates, s.inproc.removed, s.inproc.resolvents))); }
-        if s.walk.walks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; walks {}, improved {}, flips {}, steps {}, false clauses left {}", s.walk.walks, s.walk.improved, s.walk.flips, s.walk.steps, s.walk.least))); }
-        if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", g.switched_off, s.xor_dense_components(), g.checks, g.hits))); }
+        out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.decisions, __nikaia_f1 = a.propagations, __nikaia_f2 = a.conflicts, __nikaia_f3 = a.restarts, __nikaia_f4 = a.mode_switches, __nikaia_f5 = a.stable_restarts, __nikaia_f6 = a.rephases, __nikaia_f7 = a.reductions, __nikaia_f8 = g.gathered, __nikaia_f9 = g.eliminated, __nikaia_f10 = g.dense, __nikaia_f11 = g.plain, __nikaia_f12 = g.pivots, __nikaia_f13 = g.row_ops, __nikaia_f14 = g.propagations, __nikaia_f15 = g.conflicts, __nikaia_f16 = s.book.log.step_count(), __nikaia_f17 = a.learned, __nikaia_f18 = a.learned_lits, __nikaia_f19 = a.minimized, __nikaia_f20 = a.shrinkable, __nikaia_f21 = a.shrunk] 761, "\nstats: decisions {}, propagations {}, conflicts {}, restarts {}, mode switches {}, stable restarts {}, rephases {}, reductions {}; xor: gathered {}, eliminated {}, dense rows {}, plain rows {}, pivots {}, row additions {}, implied {}, conflicts {}; log steps {}; learned {}, learned literals {}, minimized literals {}, shrinkable literals {}, shrunken literals {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11, __nikaia_f12, __nikaia_f13, __nikaia_f14, __nikaia_f15, __nikaia_f16, __nikaia_f17, __nikaia_f18, __nikaia_f19, __nikaia_f20, __nikaia_f21)));
+        if a.breaks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.breaks] 38, "; symmetry breaks {}", __nikaia_f0))); }
+        if a.defined > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.defined, __nikaia_f1 = a.replaced, __nikaia_f2 = a.added] 113, "; bva definitions {}, clauses replaced {}, clauses added {}", __nikaia_f0, __nikaia_f1, __nikaia_f2))); }
+        if s.inproc.rounds > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.rounds, __nikaia_f1 = s.inproc.satisfied] 90, "; inprocessing rounds {}, satisfied clauses dropped {}", __nikaia_f0, __nikaia_f1))); }
+        if s.inproc.eliminated > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.inproc.eliminated, __nikaia_f1 = s.inproc.gates, __nikaia_f2 = s.inproc.removed, __nikaia_f3 = s.inproc.resolvents] 146, "; variables eliminated {}, by a gate {}, clauses removed {}, resolvents {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))); }
+        if s.walk.walks > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = s.walk.walks, __nikaia_f1 = s.walk.improved, __nikaia_f2 = s.walk.flips, __nikaia_f3 = s.walk.steps, __nikaia_f4 = s.walk.least] 156, "; walks {}, improved {}, flips {}, steps {}, false clauses left {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4))); }
+        if g.switched_off > 0 { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = g.switched_off, __nikaia_f1 = s.xor_dense_components(), __nikaia_f2 = g.checks, __nikaia_f3 = g.hits] 157, "; xor switched off: {} of {} dense components, {} checks, {} propagated or conflicted", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))); }
     }
     out
 }
@@ -175,12 +175,12 @@ pub(crate) fn sv_dimacs_file_line(cnf: &SvDimacsFile, budget: i64, max_rows: i64
 pub fn sv_dimacs_check(source: &str, log: &str) -> String {
     let query = match sv_dimacs_read(source) {
         SvDimacsRead::Query(q) => q,
-        SvDimacsRead::Failed(ref why) => return format!("malformed ({})", why),
+        SvDimacsRead::Failed(ref why) => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 12 + nikaia_std::block::room(__nikaia_f0), "malformed ({})", __nikaia_f0),
     };
     let steps = match sv_log_of(log) { Some(__nikaia_value) => __nikaia_value, None => return String::from("malformed (log)") };
     let v = sv_check(&query, &sv_steps_of(&steps));
     if v.ok { return String::from("accepted"); }
-    format!("rejected at step {}: {}", v.step, v.reason)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 39 + nikaia_std::block::room(__nikaia_f1), "rejected at step {}: {}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn sv_dimacs_model_holds(inputs: &SvInputs, s: &SvSat) -> bool {

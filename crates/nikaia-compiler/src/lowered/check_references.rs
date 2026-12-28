@@ -188,7 +188,7 @@ impl CheckState {
             let mut under = false;
             for owned in viewed_from_type(found) { if self.fits_through_deref(world, &owned, want) { under = true; } }
             if under {
-                self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: check_span_at(world, given_expr, span), code: String::from("NK1137"), message: String::from("You don't need the `ref` here: the compiler lends where it's needed."), notes: vec![format!("`{}` changes this argument in place, so it's passed `ref mut` already. The `mut` in the declaration says so, not the call.", written)], help: Some(String::from("Remove the `ref`.")), labels: vec![], edit: None });
+                self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: check_span_at(world, given_expr, span), code: String::from("NK1137"), message: String::from("You don't need the `ref` here: the compiler lends where it's needed."), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 120 + nikaia_std::block::room(__nikaia_f0), "`{}` changes this argument in place, so it's passed `ref mut` already. The `mut` in the declaration says so, not the call.", __nikaia_f0)], help: Some(String::from("Remove the `ref`.")), labels: vec![], edit: None });
                 return true;
             }
         }
@@ -248,6 +248,7 @@ impl CheckState {
     pub(crate) fn the_compiler_writes_the_reference(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, given: Option<&Expr>, found: &Ty, want: &Ty, own: bool, written: &str, span: &Span) -> bool {
         let mut takes_a_receiver = false;
         let mut changes = false;
+        let mut lent_as_the_traits = false;
         let mut position = at;
         let held: Option<Signature> = match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -262,6 +263,7 @@ impl CheckState {
             if position < signature.params.len() as i64 {
                 let name = &(&signature.params[nikaia_std::index::at(position)]).0;
                 changes = nikaia_std::list::contains(&signature.mutable, &name);
+                lent_as_the_traits = nikaia_std::list::contains(&contract.lends, &name);
             }
         }
         if changes {
@@ -271,9 +273,14 @@ impl CheckState {
         let lends = if own { lends_in_own(contract, position, &vec![world.library]) } else { lends_in(contract, position, &vec![world.library]) };
         if !lends { return false; }
         let given_expr = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if found.is_open() && check_reference_an_option(want) { return false; }
+        if found.is_open() && check_reference_an_option(want) {
+            if !lent_as_the_traits || !self.number_shaped(world, given_expr) { return false; }
+            self.facts.nullable_args.insert(id_of(given_expr) as i64, FactWrap::Constructor);
+            self.facts.lent_args.insert(id_of(given_expr) as i64);
+            return true;
+        }
         match given_expr {
-            Expr::Closure { .. } => { if !world.own.functions.contains_key(nikaia_std::index::as_text(&written)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::new", written)))) && world.library.functions.contains_key(nikaia_std::index::as_text(&written)) { return false; } },
+            Expr::Closure { .. } => { if !world.own.functions.contains_key(nikaia_std::index::as_text(&written)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)))) && world.library.functions.contains_key(nikaia_std::index::as_text(&written)) { return false; } },
             _ => { },
         }
         if check_overflow_widened_inside(world, given_expr, found, want) { return false; }
@@ -329,7 +336,7 @@ impl CheckState {
                 _ => { },
             }
             if takes_a_receiver { return true; }
-            self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1137"), message: String::from("You don't need the `ref` here: the compiler lends where it's needed."), notes: vec![format!("`{}` only reads this argument, so it's lent already. Whether an argument is lent or handed over is decided by the function, not the call.", written)], help: Some(String::from("Remove the `ref`.")), labels: vec![], edit: None });
+            self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1137"), message: String::from("You don't need the `ref` here: the compiler lends where it's needed."), notes: vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 135 + nikaia_std::block::room(__nikaia_f0), "`{}` only reads this argument, so it's lent already. Whether an argument is lent or handed over is decided by the function, not the call.", __nikaia_f0)], help: Some(String::from("Remove the `ref`.")), labels: vec![], edit: None });
             return true;
         }
         let found_nullable = check_reference_nullable(found);

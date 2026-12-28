@@ -1,4 +1,4 @@
-// List patterns, and `..` as the rest of positional values (ADR-355): what
+// List patterns, and `..` as the rest of positional values (ADR-patterns-v1): what
 // each shape matches and binds. The refusals and the lowering are
 // `crates/nikaia/tests/match_patterns.rs`.
 

@@ -38,8 +38,6 @@ use nikaia_std::fs;
 #[allow(unused_imports)]
 use nikaia_std::hash;
 #[allow(unused_imports)]
-use nikaia_std::html;
-#[allow(unused_imports)]
 use nikaia_std::io;
 #[allow(unused_imports)]
 use nikaia_std::mem;
@@ -449,7 +447,7 @@ pub mod bytes {
 }
 pub mod cli {
     #[allow(unused_imports)]
-    pub use super::{an};
+    pub use super::{Interface, Param, Kind, Stop, usage, help, args, Args, an};
 }
 pub mod deep_stack {
     #[allow(unused_imports)]
@@ -497,7 +495,7 @@ pub mod process_command {
 }
 pub mod raw_sinks {
     #[allow(unused_imports)]
-    pub use super::{is_plain, HtmlError, is_operand, shells, runners, is_shell, is_runner, runner_options, runner_operand, shell_refusal};
+    pub use super::{is_operand, shells, runners, is_shell, is_runner, runner_options, runner_operand, shell_refusal};
 }
 pub mod regex_known {
     #[allow(unused_imports)]
@@ -547,6 +545,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     let mut all: std::vec::Vec<(std::string::String, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> = std::vec::Vec::new();
     all.extend(abort_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(byte_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(cli_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(deep_stack_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(env_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(file_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -599,4 +598,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ace20aa123c7577995f484a0acb8d72dd9185eb50a684a39effdff662c0256d6";
+pub const LOWERED_DIGEST: &str = "7853bd329623178bf5bcb9b287ba6f801a1154bd1a18eb5eea85002f5089e69d";

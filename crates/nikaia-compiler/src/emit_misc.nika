@@ -613,24 +613,36 @@ impl EmitState {
 		}
 	}
 
-	/// **The name of the turn being written** (`check_turn_named`), `""`
-	/// outside of one.
-	fn turn_named(ref self, walk: ref EmitWalk) -> String {
-		let at = walk.at_field ?? return ""
-		return f"{walk.field_owners.get(at.first) ?? ""} {at.second}"
-	}
-
-	/// What the checker keeps `node` under in the turn being written
-	/// (`check_core_turn_key`), `""` outside of one.
-	fn turn_key(ref self, walk: ref EmitWalk, node: i64) -> String {
-		let turn = self.turn_named(walk)
-		return if turn == "" { "" } else { f"{node} {turn}" }
+	/// **What the checker keeps `node` under in the turn being written**
+	/// (`check_core_turn_key`), `""` where it kept nothing `held` knows: the
+	/// turns of all the loops around it, or of the inner ones, where no walk
+	/// stood at the outer ones too.
+	fn turn_key(
+		ref self,
+		walk: ref EmitWalk,
+		node: i64,
+		held: fn(ref String) -> bool sync,
+	) -> String {
+		let mut turns = walk.turns.clone()
+		while turns.len() > 0 {
+			let key = f"{node} {check_turns_named(turns)}"
+			if held(key) {
+				return key
+			}
+			turns.remove(0)
+		}
+		return ""
 	}
 
 	/// **The holes of an `f"…"` that hold a file's name** (ADR-319 D4), in the
 	/// turn being written (#5884); empty where none does.
 	fn path_names(ref self, walk: ref EmitWalk, node: i64) -> Vec[bool] {
-		let names = self.facts.turn_path_holes.get(self.turn_key(walk, node))
+		let key = self.turn_key(
+			walk,
+			node,
+			fn(key) { self.facts.turn_path_holes.contains_key(key) },
+		)
+		let names = self.facts.turn_path_holes.get(key)
 			?? self.facts.path_holes.get(node)
 			?? return []
 		return if names.contains(true) { names.clone() } else { [] }
@@ -639,8 +651,12 @@ impl EmitState {
 	/// **Whether every hole of an `f"…"` is text** (#2405), in the turn being
 	/// written (#5884).
 	fn all_text_holes(ref self, walk: ref EmitWalk, node: i64) -> bool {
-		let key = self.turn_key(walk, node)
-		if self.facts.turn_path_holes.contains_key(key) {
+		let key = self.turn_key(
+			walk,
+			node,
+			fn(key) { self.facts.turn_path_holes.contains_key(key) },
+		)
+		if key != "" {
 			return self.facts.turn_text_formats.contains(key)
 		}
 		return self.facts.text_formats.contains(node)
@@ -649,7 +665,8 @@ impl EmitState {
 	/// **How a print writes its argument** (`turn_prints`): `"path"`,
 	/// `"bytes"`, `"text"`, or `""` for `{}`.
 	fn printed_as(ref self, walk: ref EmitWalk, node: i64) -> String {
-		match self.facts.turn_prints.get(self.turn_key(walk, node)) {
+		let key = self.turn_key(walk, node, fn(key) { self.facts.turn_prints.contains_key(key) })
+		match self.facts.turn_prints.get(key) {
 			said => return said.clone(),
 			null => {},
 		}
@@ -665,7 +682,12 @@ impl EmitState {
 	/// **Whether the `let` at `start` is a view of its place** (ADR-views-v5
 	/// D5), in the turn being written (#5884).
 	fn let_is_lent(ref self, walk: ref EmitWalk, start: i64) -> bool {
-		return self.facts.turn_lent_lets.get(self.turn_key(walk, start))
+		let key = self.turn_key(
+			walk,
+			start,
+			fn(key) { self.facts.turn_lent_lets.contains_key(key) },
+		)
+		return self.facts.turn_lent_lets.get(key)
 			?? self.facts.lent_lets.contains(start)
 	}
 
