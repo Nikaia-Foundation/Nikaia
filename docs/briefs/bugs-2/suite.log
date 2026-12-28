@@ -1,0 +1,73 @@
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+............test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+.test c_library::a_c_program_calls_the_library has been running for over 60 seconds
+.......................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+..................................................................ii................... 870/2828
+....................................................................................... 957/2828
+....................................................................................... 1044/2828
+....................................................................................... 1131/2828
+....................................................................................... 1218/2828
+....................................................................................... 1305/2828
+.....................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+.................................................................. 1392/2828
+...............iiiii................................................................... 1479/2828
+....................................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+....................................................................................... 2001/2828
+................................................................................ 2081/2828
+selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ --- FAILED
+....................................................................................... 2169/2828
+....................................................................................... 2256/2828
+....................................................................................... 2343/2828
+....................................................................................... 2430/2828
+....................................................................................... 2517/2828
+....................................................................................... 2604/2828
+....................................................................................... 2691/2828
+....................................................................................... 2778/2828
+..................................................
+failures:
+
+---- selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ stdout ----
+
+thread 'selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ' (27360) panicked at crates/nikaia/tests/it/selfhosting_defects.rs:41:5:
+run-lambdas-by-node did not run
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    selfhosting_defects::a_run_and_a_kept_lambda_in_a_statement_differ
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 391.10s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 8, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 6, overflow 48, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: overflow 886 (ledger 885)
+  fmt.nika overflow 32 (ledger 31)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
