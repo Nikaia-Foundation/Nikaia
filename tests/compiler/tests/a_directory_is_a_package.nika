@@ -1,0 +1,40 @@
+// #6134: a directory under `src/` that holds `.nika` files is a package of
+// the project (ADR-286 D37), reached by `use model` without an entry in
+// `[dependencies]`, and a `mod` of the one crate the project is written as
+// (D38): the generated workspace has one member.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The members of the workspace the build wrote.
+fn members(dir: String) -> String throws {
+	let written = fs::read_to_string(f"{dir}/target/nikaia/build/Cargo.toml", fs::Root::Anywhere)
+	return written.lines().find(fn(line) { line.starts_with("members") })?.clone() ?? "none"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/one"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/one", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let checked = process::command(toolchain(), ["check"]).dir(dir).run()
+	println(f"check ok: {checked.ok}")
+	if !checked.ok { print(checked.stderr) }
+	let ran = process::command(toolchain(), ["run"]).dir(dir).run()
+	print(ran.stdout)
+	if !ran.ok { print(ran.stderr) }
+	println(members(dir))
+}

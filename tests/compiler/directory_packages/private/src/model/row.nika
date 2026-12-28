@@ -1,0 +1,7 @@
+fn secret() -> i64 {
+	return 1
+}
+
+pub fn open() -> i64 {
+	return secret()
+}

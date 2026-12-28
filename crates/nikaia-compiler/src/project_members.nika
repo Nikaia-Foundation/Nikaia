@@ -92,7 +92,12 @@ fn project_members_taken_in[H: ProjectMembersHost](
 	host: ref H,
 ) -> Vec[(String, fs::Path)] {
 	let src = root.join("src")
-	let used = project_members_used(manifest.uses_in ?? src)
+	let mut used = project_members_used(manifest.uses_in ?? src)
+	// A directory package reaches what its project reaches (ADR-286 D37), so
+	// its `use` takes one in as a file beside the entry does.
+	for (_, dir) in project_members_directories(manifest, root) {
+		used.extend(project_members_used(dir))
+	}
 	let mut out: Vec[(String, fs::Path)] = []
 	for (name, _) in project_members_official().iter() {
 		if !used.contains(name)
@@ -111,7 +116,7 @@ fn project_members_taken_in[H: ProjectMembersHost](
 /// written (at the top of a file, Part III 13.2).
 fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
-	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return out }
+	let names = fs::read_dir(".", fs::Root::Dir(dir.clone())) catch { return out }
 	for name in names.iter() {
 		if (name.extension()?.text_of() ?? "") != "nika" {
 			continue
@@ -133,6 +138,84 @@ fn project_members_used(dir: ref fs::Path) -> collections::BTreeSet[String] {
 fn project_members_holds_sources(dir: ref fs::Path) -> bool {
 	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return false }
 	return names.iter().any(fn(name) { (name.extension()?.text_of() ?? "") == "nika" })
+}
+
+/// **The directories of a project that are packages of it** (ADR-286 D37), by
+/// name: each one directly under `src/` that holds `.nika` files, with or
+/// without a `Cargo.toml`. None for a program whose files are not the
+/// project's `src/` (a test program, `uses_in`) and none for `std`, whose
+/// `src/runtime` is its toolchain's.
+fn project_members_directories(
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+) -> Vec[(String, fs::Path)] {
+	if manifest.uses_in != null || manifest.within_std {
+		return []
+	}
+	let src = root.join("src")
+	let names = fs::read_dir(".", fs::Root::Dir(src.clone())) catch { return [] }
+	return names.iter().map(fn(name) {
+		(name.text_of().clone(), src.join(name))
+	}).filter(fn(pair) { project_members_holds_sources(pair.1) }).collect()
+}
+
+/// **The directory packages of a project as this build reads them** (ADR-286
+/// D37, D38), a package after the ones it names, so that its ledger is
+/// inferred against theirs; two that name each other keep the order of the
+/// directory. Each reaches what the project reaches and the other
+/// directories, under the words the project uses, so nothing is renamed.
+fn project_members_inside[H: ProjectMembersHost](
+	manifest: ref ProjectMembersManifest,
+	root: ref fs::Path,
+	host: ref H,
+) -> Vec[ProjectMembersDependency] {
+	let mut left: Vec[(String, fs::Path, collections::BTreeSet[String])] = []
+	for (name, dir) in project_members_directories(manifest, root) {
+		let used = project_members_used(dir)
+		left.push((name, dir, used))
+	}
+	if left.is_empty() {
+		return []
+	}
+	let words = project_members_reachable(manifest, root, host)
+	let mut out: Vec[ProjectMembersDependency] = []
+	while !left.is_empty() {
+		// The first that names none of the others left, or the first of all
+		// where they name each other.
+		let ready = left.iter().position(fn(pair) {
+			!left.iter().any(fn(other) { other.0 != pair.0 && pair.2.contains(other.0) })
+		}) ?? 0
+		let (name, dir, _) = left.remove(ready)
+		let mut reachable = words.clone()
+		reachable.remove(name)
+		out.push(ProjectMembersDependency {
+			name: name,
+			root: dir,
+			reachable: reachable,
+			renames: collections::BTreeMap(),
+			lowered: null,
+			beneath: false,
+			inside: true,
+		})
+	}
+	return out
+}
+
+/// **The file the program of `input` is read from**: `input` itself, or for a
+/// file of a directory package (ADR-286 D37) the project's own entry, for the
+/// directory is a part of the project and no program beside it.
+pub fn project_members_program_of(input: ref fs::Path) -> fs::Path {
+	let beside = input.parent() ?? return input.clone()
+	// A bare file name is beside the reader, and its parent is empty.
+	let at = if beside.display().is_empty() { fs::Root::Dir(".") } else { fs::Root::Dir(beside) }
+	let dir = fs::canonical(".", at) catch { return input.clone() }
+	let src = dir.parent() ?? return input.clone()
+	let root = src.parent() ?? return input.clone()
+	if (src.file_name()?.text_of() ?? "") != "src"
+		|| !(fs::exists("nikaia.toml", fs::Root::Dir(root.clone())) catch { false }) {
+		return input.clone()
+	}
+	return project_check_entry(src) ?? input.clone()
 }
 
 /// Why the walk stops.
@@ -193,6 +276,10 @@ pub struct ProjectMembersDependency {
 	/// D9), and the program's own files do not name it
 	/// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21).
 	pub beneath: bool,
+	/// **Whether it is a directory of the project** (ADR-286 D37): `root`
+	/// itself holds its files, and it is no member of the build but a `mod`
+	/// of the project's own crate (D38).
+	pub inside: bool,
 }
 
 /// **The packages a project depends on by path**
@@ -299,9 +386,12 @@ fn project_members_packages_in[H: ProjectMembersHost](
 			root: root,
 			lowered: project_members_lowered_crate(manifest, name),
 			beneath: false,
+			inside: false,
 		})
 	}
 	out.extend(beneath)
+	// Last, for they reach every package above.
+	out.extend(project_members_inside(manifest, project_members_canonical(root), host))
 	return out
 }
 
@@ -318,6 +408,10 @@ fn project_members_reachable[H: ProjectMembersHost](
 		dependency.foreign.iter(),
 	).map(fn(x) { x.clone() }).collect()
 	reachable.extend(project_members_taken_in(dependency, root, host).iter().map(fn(pair) {
+		pair.0.clone()
+	}))
+	// And its own directories, each a package of it (ADR-286 D37).
+	reachable.extend(project_members_directories(dependency, root).iter().map(fn(pair) {
 		pair.0.clone()
 	}))
 	return reachable
@@ -363,6 +457,7 @@ fn project_members_beneath[H: ProjectMembersHost](
 			root: at.clone(),
 			lowered: crates.get(word)?.clone(),
 			beneath: true,
+			inside: false,
 		})
 	}
 	return out
@@ -600,8 +695,9 @@ pub fn project_members_members_of[H: ProjectMembersHost](
 		for dependency in dependencies.iter() {
 			// **A package already lowered into a crate is no member**
 			// (ADR-toolchain-package-reach-v1 D1, D3): the build links that
-			// crate, and generates none for it.
-			if dependency.lowered != null {
+			// crate, and generates none for it. **Nor is a directory of the
+			// project** (ADR-286 D38): it is a `mod` of this member's crate.
+			if dependency.lowered != null || dependency.inside {
 				continue
 			}
 			let manifest = host.manifest_at(dependency.root.join("nikaia.toml"))

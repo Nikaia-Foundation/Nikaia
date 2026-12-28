@@ -150,6 +150,21 @@ pub fn optimizations(words: &str) -> Result<()> {
 
 pub use project_settings::{prove_through_loops, skip_free_at_exit};
 
+/// `root` kept for the life of the process, once per distinct text: `Build`
+/// is `Copy`, and a build names few of them ([`Settings::rooted_at`]).
+pub(crate) fn kept_root(root: &str) -> &'static str {
+    static ROOTS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
+    let mut roots = ROOTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(known) = roots.iter().find(|known| **known == root) {
+        return known;
+    }
+    let kept: &'static str = Box::leak(Box::<str>::from(root));
+    roots.push(kept);
+    kept
+}
+
 impl Settings {
     /// **The word `std`'s compiled cache keys on**: the re-entrancy check's,
     /// and `+task-view` where the program keeps a view of its tasks
@@ -407,20 +422,8 @@ impl Settings {
     /// distinct text for the life of the process: `Build` is `Copy`, and a
     /// build names one or two roots.
     pub fn rooted_at(&self, crate_root: &str) -> Settings {
-        static ROOTS: std::sync::Mutex<Vec<&'static str>> = std::sync::Mutex::new(Vec::new());
-        let mut roots = ROOTS
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let kept = match roots.iter().find(|root| **root == crate_root) {
-            Some(root) => *root,
-            None => {
-                let root: &'static str = Box::leak(Box::<str>::from(crate_root));
-                roots.push(root);
-                root
-            }
-        };
         let mut settings = self.clone();
-        settings.build.crate_root = kept;
+        settings.build.crate_root = kept_root(crate_root);
         settings
     }
 
@@ -1423,6 +1426,8 @@ fn with_lower_host<R>(
     want: Explain,
     run: impl FnOnce(&LowerHost<'_>, bool) -> R,
 ) -> Result<R> {
+    let entry = project_members::project_members_program_of(input);
+    let input = entry.as_path();
     // `Layout` decides where the lock and the store go, and guarantees that
     // outside a `nikaia.toml` project nothing is written into the source tree.
     // It also names the unit relative to its root: an absolute path is D7's
@@ -1743,8 +1748,17 @@ fn raw_path_checks_of(
         &facts.raw_paths,
         &settings.words.raw_sinks,
         &settings.words.allow,
-        unit.package.as_deref().unwrap_or(""),
+        said_of(unit),
     )
+}
+
+/// The package a finding in `unit` is said of, as `allow` names one: the
+/// program's own `""`, for a directory of the project too (ADR-286 D37).
+fn said_of(unit: &modules::Unit) -> &str {
+    match unit.inside {
+        true => "",
+        false => unit.package.as_deref().unwrap_or(""),
+    }
 }
 
 fn check_unit_of(
@@ -1772,6 +1786,7 @@ fn check_unit_of(
     };
     // A unit `taken` is checked against a ledger of its own.
     let around = Around {
+        package: around.package.filter(|_| !unit.inside),
         alike: match taken || around.beside.len() < 2 {
             true => None,
             false => checking
@@ -1797,7 +1812,7 @@ fn check_unit_of(
         .is_some()
         .then(|| nikaia_compiler::modules::contracts_of_today(contracts));
     let contracts = today.as_ref().unwrap_or(contracts);
-    crate::proofs::for_unit(&unit.path, &unit.source, unit.package.is_some(), || {
+    crate::proofs::for_unit(&unit.path, &unit.source, unit.foreign(), || {
         check(
             &unit.parsed,
             contracts,
@@ -1812,7 +1827,7 @@ fn check_unit_of(
             &settings.words.unproved_checks,
             &settings.words.raw_sinks,
             &settings.words.allow,
-            unit.package.as_deref().unwrap_or(""),
+            said_of(unit),
             settings.library(),
             settings.memory_only(),
             facts,
@@ -2191,7 +2206,13 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn theirs(&self) -> Vec<String> {
-        self.program().as_its_own.keys().cloned().collect()
+        let program = self.program();
+        program
+            .as_its_own
+            .keys()
+            .filter(|name| !program.lowered.contains_key(*name))
+            .cloned()
+            .collect()
     }
 
     fn export(&self) -> HostResult<()> {
@@ -2395,7 +2416,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             .iter()
             .map(|unit| project_lower::CheckUnit {
                 path: unit.path.display().to_text(),
-                dependency: unit.package.is_some(),
+                dependency: unit.foreign(),
             })
             .collect();
         let tested = self
@@ -2574,12 +2595,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         let own: Vec<usize> = ats
             .iter()
             .map(|at| *at as usize)
-            .filter(|at| {
-                program
-                    .units
-                    .get(*at)
-                    .is_some_and(|unit| unit.package.is_none())
-            })
+            .filter(|at| program.units.get(*at).is_some_and(|unit| !unit.foreign()))
             .collect();
         if !own.is_empty() {
             // **What the units read, made once for all of them** (#2685,
@@ -2596,7 +2612,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             let befores: Vec<std::sync::Mutex<Option<check::Checked>>> = own
                 .iter()
                 .map(|at| {
-                    let keep = checking.facts_reusable;
+                    let keep = checking.facts_reusable && program.units[*at].package.is_none();
                     std::sync::Mutex::new(self.before_of(*at, keep, foreign))
                 })
                 .collect();
@@ -2643,12 +2659,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         let ats: Vec<usize> = ats
             .iter()
             .map(|at| *at as usize)
-            .filter(|at| {
-                program
-                    .units
-                    .get(*at)
-                    .is_some_and(|unit| unit.package.is_some())
-            })
+            .filter(|at| program.units.get(*at).is_some_and(|unit| unit.foreign()))
             .collect();
         // The largest first, so no core is left with a long file at the end.
         let mut order: Vec<i64> = (0..ats.len() as i64).collect();
@@ -3615,7 +3626,7 @@ pub fn explain_keeping(
                 program,
                 &units,
                 reads,
-                &nikaia_compiler::ty::method_index(&program.contracts),
+                &modules::OnceTables::of(program),
                 settings.build.crossings_are_possible(),
             )
         }
@@ -3905,7 +3916,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 };
                 // An own unit's questions are placed in its file, as the
                 // build's check places them (`proofs::for_unit`).
-                if unit.package.is_some() {
+                if unit.foreign() {
                     return report().0;
                 }
                 let (said, checked) = crate::proofs::in_file(&unit.path, &unit.source, report);
@@ -4196,7 +4207,8 @@ impl Project {
         // **An official package a `use` took in** (ADR-338 D3): resolved by
         // the walk and named by no `[dependencies]` entry, so the same
         // renaming form names it here.
-        for taken in &member.dependencies {
+        // A directory of the project is no crate (ADR-286 D38).
+        for taken in member.dependencies.iter().filter(|taken| !taken.inside) {
             if member.manifest.dependencies().contains_key(&taken.name) {
                 continue;
             }

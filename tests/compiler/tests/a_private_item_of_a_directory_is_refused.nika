@@ -1,0 +1,28 @@
+// #6134: a private item of a directory package is not named from another
+// package of the project: `NK1110`, as for a dependency (ADR-286 D38).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = f"{tmp.path().to_text()}/private"
+	process::command(
+		"cp",
+		["-r", f"{root()}/tests/compiler/directory_packages/private", dir.clone()],
+	).run()
+	process::command("rm", ["-rf", f"{dir}/target"]).run()
+	let checked = process::command(toolchain(), ["check"]).dir(dir).run()
+	println(f"check ok: {checked.ok}")
+	print(checked.stderr)
+}

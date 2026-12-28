@@ -1670,6 +1670,7 @@ fn with_tests_as_functions(
         &mut again.program.items,
         &source,
         0,
+        false,
         &mut |text| interner.intern_string(text),
     );
     let titles: Vec<String> = found.into_iter().map(|(title, _)| title).collect();

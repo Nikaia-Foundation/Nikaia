@@ -656,8 +656,9 @@ pub fn dependency_ledgers(
 	renames: ref Vec[collections::BTreeMap[String, String]],
 	reaches: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	their_renames: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
-	package_ledger: fn(ref String, i64, i64) -> Ledger sync,
-) -> collections::BTreeMap[String, Ledger] {
+	inside: ref collections::BTreeSet[String],
+	package_ledger: fn(ref String, i64, i64, ref Ledger) -> Ledger sync,
+) -> ModulesTheirLedgers {
 	// **And the described crates' answers**:
 	// the check reads `contracts/<crate>.contracts`
 	// beside `std`, so the program's own `sync` inference does too, or a
@@ -670,7 +671,7 @@ pub fn dependency_ledgers(
 	for (from, to) in groups(packages) {
 		let package = packages[from]?.clone() ?? continue
 		let module: String? = package.clone()
-		let own = package_ledger(package, from, to)
+		let own = package_ledger(package, from, to, library)
 		// **The program's own inference reads the dependency as promised**
 		// (ADR-288 D28): a call into it that only the inference calls `sync`
 		// makes the caller *may pause*. `contracts` keeps the entry as it
@@ -688,27 +689,67 @@ pub fn dependency_ledgers(
 	// is read, because the order the groups arrive in is not the order
 	// they depend on each other. Without it the type was not known, and a
 	// type nothing knows is refused.
-	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut as_its_own: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
+	let mut lowered: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
 	for (package, own) in plain {
-		let mut seen_by_it = own.clone()
 		// The words and renames of a dependency are a few, and copied.
 		let words = reaches[package]?.clone() ?? collections::BTreeSet()
 		let renamed = their_renames[package]?.clone() ?? collections::BTreeMap()
-		for word in words {
-			let ours = (renamed[word] ?? word).clone()
-			if ours == package {
-				continue
-			}
-			let theirs = plain[ours] ?? continue
-			let mut promised = theirs.clone()
-			as_promised(promised, fn(key) { !promised_by_its_trait(theirs, key) })
-			let module: String? = word.clone()
-			absorb_into(seen_by_it, module, none, promised)
+		as_its_own.insert(
+			package.clone(),
+			modules_reaching(package, own, plain, words, renamed, true),
+		)
+		// A directory of the project is lowered here too, against what the
+		// packages it reaches are and not what they promise (ADR-288 D3).
+		if inside.contains(package) {
+			lowered.insert(
+				package.clone(),
+				modules_reaching(package, own, plain, words, renamed, false),
+			)
 		}
-		as_its_own.insert(package.clone(), seen_by_it)
 	}
-	return as_its_own
+	return ModulesTheirLedgers { as_its_own: as_its_own, lowered: lowered }
+}
+
+/// The ledger of `package`, with that of each other package its `words` name
+/// under its own word for it: as it is `promised`, or as it is.
+fn modules_reaching(
+	package: String,
+	own: ref Ledger,
+	plain: ref collections::BTreeMap[String, Ledger],
+	words: ref collections::BTreeSet[String],
+	renamed: ref collections::BTreeMap[String, String],
+	promised: bool,
+) -> Ledger {
+	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut out = own.clone()
+	for word in words {
+		let ours = (renamed[word] ?? word).clone()
+		if ours == package {
+			continue
+		}
+		let theirs = plain[ours] ?? continue
+		let module: String? = word.clone()
+		if !promised {
+			absorb_into(out, module, none, theirs)
+			continue
+		}
+		let mut offered = theirs.clone()
+		as_promised(offered, fn(key) { !promised_by_its_trait(theirs, key) })
+		absorb_into(out, module, none, offered)
+	}
+	return out
+}
+
+/// The ledgers of the packages beside the program's own, by name, each under
+/// that package's own words (`dependency_ledgers`).
+pub struct ModulesTheirLedgers {
+	/// What the package's files are checked against: what it reaches as it is
+	/// promised.
+	pub as_its_own: collections::BTreeMap[String, Ledger],
+	/// What a directory of the project is lowered against (ADR-286 D38): what
+	/// it reaches as it is. No other package is lowered in this build.
+	pub lowered: collections::BTreeMap[String, Ledger],
 }
 
 /// One group of the program's own files into `contracts`, its ledger `own`
@@ -759,21 +800,29 @@ pub fn test_function(k: i64) -> String {
 /// **The dispatcher a test build appends to its entry**, in Nikaia, so it goes
 /// through every check and the one lowering a program does: it runs the test
 /// its first argument numbers, and a number it has no test for is a panic.
-/// `cli` is the entry's word for `std::cli`, and `with_use` whether the entry
-/// has none and it is added here.
+/// `items` are the entry's, whose words for `std::cli` and for the packages
+/// of `tests` it uses; a `use` is added for each it has none for. `tests` is
+/// the package each test is in, `null` for the program's own.
 pub fn test_dispatcher(
-	cli: String,
-	with_use: bool,
-	count: i64,
+	names: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	tests: ref Vec[String?],
 	dispatch: String,
 ) -> String {
 	let mut text: String = ""
-	if with_use {
-		text.push_str("use std::cli\n")
+	let cli = modules_word_for(names, items, "std::cli", text)
+	let mut words: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for of_test in tests {
+		let package = of_test?.clone() ?? continue
+		if !words.contains_key(package) {
+			let word = modules_word_for(names, items, package, text)
+			words.insert(package, word)
+		}
 	}
 	text.push_str(f"fn {dispatch}() throws {{\n    let which = {cli}::args().nth(1) ?? \"\"\n")
-	for k in 0..<count {
-		text.push_str(f"    if which == \"{k}\" {{\n        {test_function(k)}()\n        return\n    }}\n")
+	for (k, package) in tests.iter().enumerate() {
+		let word = words.get(package ?? "")?.clone()
+		text.push_str(f"    if which == \"{k}\" {{\n        {modules_qualify(word, test_function(k))}()\n        return\n    }}\n")
 	}
 	text.push_str("    panic(f\"this build has no test numbered `{which}`\")\n}\n")
 	return text
@@ -787,24 +836,24 @@ pub fn modules_test_count(items: ref Vec[Spanned[Item]]) -> i64 {
 	}).count()
 }
 
-/// **The entry's word for `std::cli`** (`use std::cli as c` calls it `c`),
-/// or nothing where it has no `use std::cli`: the dispatcher reads its
-/// arguments with it, and adds the `use` where there is none.
-pub fn modules_cli_word(
+/// **The entry's word for what `use` names as `path`** (`use std::cli as c`
+/// calls it `c`), its last segment where the entry has no such `use`: then
+/// one is added to `text`.
+fn modules_word_for(
 	names: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
-) -> String? {
+	path: String,
+	mut text: String,
+) -> String {
+	let last = (path.rsplit("::").next() ?? path).clone()
 	for item in items {
-		let path = use_segments(names, item.node)
-		if path.len() == 2 && path[0] == "std" && path[1] == "cli" {
+		if use_segments(names, item.node).join("::") == path {
 			let alias = alias_of(names, item.node)
-			if !alias.is_empty() {
-				return alias
-			}
-			return "cli"
+			return if alias.is_empty() { last } else { alias }
 		}
 	}
-	return null
+	text.push_str(f"use {path}\n")
+	return last
 }
 
 /// **`main` gives its name to the dispatcher and goes**: `items` is the entry
@@ -874,6 +923,7 @@ pub fn modules_tests_as_functions(
 	mut items: Vec[Spanned[Item]],
 	source: String,
 	first: i64,
+	is_public: bool,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Vec[(String, i64)] {
 	let mut tests: Vec[(String, i64)] = []
@@ -895,7 +945,7 @@ pub fn modules_tests_as_functions(
 					body: body,
 					is_sync: false,
 					sync_by: [],
-					is_public: false,
+					is_public: is_public,
 					can_throw: true,
 					is_extern: false,
 					ret_from: [],
@@ -1237,6 +1287,9 @@ pub struct ModulesUnit {
 	/// `ProjectMembersDependency::renames`. Empty for every file of the
 	/// program itself, whose words are this build's by definition.
 	pub renames: collections::BTreeMap[String, String],
+	/// Whether the package is a directory of the project (ADR-286 D37), so
+	/// the file is the project's to emit.
+	pub inside: bool,
 }
 
 /// **Whether a file has a project to declare its dependencies in**
@@ -1292,7 +1345,7 @@ pub fn modules_collect_with[H: ModulesHost](
 	// image`), under the name a call writes it by (ADR-rust-boundary-1 D1).
 	names.extend(modules_foreign_beside(entry, host))
 	let mut units = modules_package_at(entry, null, names, collections::BTreeMap(), open, host)
-	units.extend(modules_dependency_units(dependencies, open, host))
+	units.extend(modules_dependency_units(entry, dependencies, open, host))
 	return units
 }
 
@@ -1319,7 +1372,7 @@ pub fn modules_collect_program_test[H: ModulesHost](
 		open,
 		host,
 	)]
-	units.extend(modules_dependency_units(dependencies, open, host))
+	units.extend(modules_dependency_units(entry, dependencies, open, host))
 	return units
 }
 
@@ -1333,6 +1386,7 @@ fn modules_named_by_the_program(
 
 /// The files of the packages a program depends on, in the order given.
 fn modules_dependency_units[H: ModulesHost](
+	entry: ref fs::Path,
 	dependencies: ref Vec[ProjectMembersDependency],
 	open: ref collections::BTreeMap[String, String],
 	host: ref H,
@@ -1356,19 +1410,29 @@ fn modules_dependency_units[H: ModulesHost](
 		if dependency.lowered != null {
 			continue
 		}
-		let src = dependency.root.join(MODULES_SRC)
+		// A directory of the project holds its files itself (ADR-286 D37), and
+		// they are named as the entry it is beside is.
+		let src = if dependency.inside {
+			modules_base_of(entry).join(dependency.name)
+		} else {
+			dependency.root.join(MODULES_SRC)
+		}
 		if !modules_is_dir(src) {
 			throw ModulesRefusal::Refused(f"`{dependency.name}` is a dependency by path, but {src.display()} doesn't exist.\nA package is a directory with a `{MODULES_SRC}/` folder in it.")
 		}
 		let package: String? = dependency.name.clone()
-		units.extend(modules_package_at(
+		let mut read = modules_package_at(
 			src.join(MODULES_ENTRY),
 			package,
 			dependency.reachable,
 			dependency.renames,
 			open,
 			host,
-		))
+		)
+		for mut unit in read {
+			unit.inside = dependency.inside
+		}
+		units.extend(read)
 	}
 	return units
 }
@@ -1499,6 +1563,7 @@ fn modules_read_unit[H: ModulesHost](
 		parsed: parsed,
 		package: package,
 		renames: renames.clone(),
+		inside: false,
 	}
 }
 
@@ -1862,6 +1927,11 @@ fn modules_batch_key(
 	return key
 }
 
+/// Whether package `name` is a directory of the project (ADR-286 D37).
+fn modules_is_inside(dependencies: ref Vec[ProjectMembersDependency], name: String) -> bool sync {
+	return dependencies.iter().any(fn(one) { one.inside && one.name == name })
+}
+
 /// **One package's contracts, units `from..<to`**: the ledger it ships where
 /// that may be believed (`modules_believed`), and the inference over its own
 /// units where it may not ([ADR-100](../../../docs/specification/adr/adr-100.md)
@@ -1893,8 +1963,14 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 	}
 	// **In a batch, a dependency's ledger is inferred once** (#5435) for all
 	// the batch's programs, as its files are checked once (#1582).
+	// A directory of the project is none: it is inferred against the packages
+	// it reaches, which the key does not name.
 	let mut shared: String? = null
-	match package {
+	let outside = match package {
+		name => if modules_is_inside(dependencies, name) { null } else { name.clone() },
+		null => null,
+	}
+	match outside {
 		name => {
 			let mut alone = true
 			let mut spreads = String()
@@ -1919,7 +1995,7 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 	let sources = modules_sources_of(own_paths, texts, host)
 
 	let mut dependency = false
-	match package {
+	match outside {
 		name => {
 			match dependencies.iter().find(fn(d) { d.name == name }) {
 				found => {
@@ -1999,6 +2075,9 @@ pub struct ModulesProgramParts {
 	pub contracts: Ledger,
 	/// Each dependency's ledger as its own files are checked against it.
 	pub as_its_own: collections::BTreeMap[String, Ledger],
+	/// Each directory package's ledger as its files are lowered against it
+	/// (ADR-286 D38).
+	pub lowered: collections::BTreeMap[String, Ledger],
 	/// The first unit of the group whose checked units the emitter may read
 	/// rather than inferring the ledger a second time (#727): the one group
 	/// of the program's own files, all of them, against `std` alone. `null`
@@ -2042,7 +2121,12 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	// are deliberately invisible here (ADR-286 D21), which is exactly why a
 	// ledger derived on this side is the second-best answer and D1 prefers
 	// the one it shipped.
-	let mut as_its_own = dependency_ledgers(
+	// **A directory of the project is inferred against what it reaches**
+	// (ADR-286 D38), the packages before it, for its bodies are this build's.
+	let inside: collections::BTreeSet[String] = dependencies.iter().filter(fn(one) {
+		one.inside
+	}).map(fn(one) { one.name.clone() }).collect()
+	let theirs = dependency_ledgers(
 		library,
 		contracts,
 		described,
@@ -2050,18 +2134,27 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 		renames,
 		reaches,
 		their_renames,
-		fn(package, from, to) {
-			modules_package_ledger(
-				host,
-				dependencies,
-				package,
-				from,
-				to,
-				none,
-				host.library(),
-			).0
+		inside,
+		fn(package, from, to, reached) {
+			if inside.contains(package) {
+				let beside: Vec[i64] = (0..<packages.len()).filter(fn(at) {
+					(at < from || at >= to) && packages[at] != null
+				}).collect()
+				modules_package_ledger(host, dependencies, package, from, to, beside, reached).0
+			} else {
+				modules_package_ledger(
+					host,
+					dependencies,
+					package,
+					from,
+					to,
+					none,
+					host.library(),
+				).0
+			}
 		},
 	)
+	let mut as_its_own = theirs.as_its_own
 
 	modules_beneath(dependencies, as_its_own, host)
 
@@ -2185,6 +2278,7 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	return ModulesProgramParts {
 		contracts: contracts,
 		as_its_own: as_its_own,
+		lowered: theirs.lowered,
 		own_checked_from: own_checked_from,
 		paused_by_code: paused_by_code,
 		pauses: pauses,
@@ -2251,8 +2345,15 @@ pub trait ModulesEmitHost {
 	/// The barriers the program's own files declare, or with `all` every
 	/// unit's (`emit::barrier_names`).
 	fn barrier_names(ref self, all: bool) -> collections::BTreeSet[String] sync
-	/// The generated file's preamble: what every unit needs, joined.
+	/// The generated file's preamble: what every unit of the program's own
+	/// needs, joined.
 	fn preamble(ref self) -> String sync
+	/// What the units of the directory package `package` need, joined: the
+	/// imports its `mod` opens with.
+	fn package_preamble(ref self, package: String) -> String sync
+	/// The path the package's items lie below, `crate` where they are the
+	/// crate's own (`Build::crate_root`).
+	fn crate_root(ref self) -> String sync
 	/// What the emitter writes of unit `at`, the generated `fn main` written
 	/// from it where it is the `entry` (ADR-303 D4); a unit that did not
 	/// lower keeps its error in the host, for `fail`.
@@ -2291,10 +2392,13 @@ pub trait ModulesEmitHost {
 /// **The whole package as one Rust file** (ADR-286 D1): unit `at` belongs to
 /// `packages[at]` (`null` for the program's own), is shown as `shown[at]`
 /// and reads `sources[at]`. A unit that does not lower stops it, and the
-/// host holds the failure (`fail`).
+/// host holds the failure (`fail`). `inside[at]` says its package is a
+/// directory of the project, which is written as a `mod` of this file
+/// (ADR-286 D38), after the program's own units.
 pub fn modules_emit_reading[H: ModulesEmitHost](
 	host: ref H,
 	packages: ref Vec[String?],
+	inside: ref Vec[bool],
 	shown: ref Vec[String],
 	sources: ref Vec[ref String],
 ) -> ModulesEmitted throws {
@@ -2373,7 +2477,7 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		// items below one sorts as zero.
 		let mut keyed: Vec[(i64, i64)] = []
 		for at in 0..<packages.len() {
-			if packages[at] == null {
+			if packages[at] == null || (inside.get(at) ?? false) {
 				let items = host.unit_items(at)
 				keyed.push((if items > 0 { 0 - items } else { 0 }, at))
 			}
@@ -2400,6 +2504,8 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			i += 1
 		}
 	}
+	let directories = modules_directories_of(packages, inside)
+	let mut open: String? = null
 	for at in 0..<packages.len() {
 		// **A dependency's files are read and not written** (ADR-286 D19).
 		// They are here so the ledger and the checks know what the package
@@ -2409,8 +2515,19 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		//
 		// The index is still the units', because a diagnostic about a
 		// dependency's file has to name that file.
-		if packages[at] != null {
+		let own_directory = inside.get(at) ?? false
+		if packages[at] != null && !own_directory {
 			continue
+		}
+		// **A directory of the project is a `mod` of its crate** (ADR-286
+		// D38): its units follow each other, so it opens with its first.
+		if packages[at] != open {
+			if open != null {
+				rust.push_str("}\n")
+			}
+			open = packages[at]?.clone()
+			let name = open?.clone() ?? continue
+			rust.push_str(modules_directory_opened(host, name, directories))
 		}
 		let begin = rust.bytes.len()
 		let mut body = ahead.remove(at) ?? host.emit_unit(at, provenance, at == 0)
@@ -2447,11 +2564,14 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 			}
 		}
 		for (name, said) in body.published.drain() {
-			published.insert(name, said)
+			published.insert(modules_qualify(packages[at]?.clone(), name), said)
 		}
 		rust.push_str(body.rust)
 		rust.push_str("\n")
 		units.push((begin, rust.bytes.len(), at))
+	}
+	if open != null {
+		rust.push_str("}\n")
 	}
 	let mut rows: Vec[(i64, i64, i64)] = []
 	for entry in entries {
@@ -2465,7 +2585,8 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	let mut beside: Vec[String] = []
 	for package in packages {
 		let name = package?.clone() ?? continue
-		if !beside.contains(name) {
+		// A directory's lines are lines of this file.
+		if !beside.contains(name) && !directories.contains(name) {
 			beside.push(name)
 		}
 	}
@@ -2489,6 +2610,38 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 		published: published,
 		warnings: warnings,
 	}
+}
+
+/// The names of the packages that are directories of the project.
+fn modules_directories_of(
+	packages: ref Vec[String?],
+	inside: ref Vec[bool],
+) -> collections::BTreeSet[String] {
+	return packages.iter().zip(inside.iter()).filter(fn(pair) { pair.1 }).filter_map(fn(pair) {
+		pair.0?.clone()
+	}).collect()
+}
+
+/// The path the items of directory package `name` lie below.
+pub fn modules_directory_root(crate_root: String, name: String) -> String {
+	return f"{crate_root}::{escaped_name(name)}"
+}
+
+/// **What the `mod` of directory package `name` opens with** (ADR-286 D38):
+/// its imports, and the other directories of the project by the name a `use`
+/// writes, for a name in a `mod` is looked up in it and among the crates.
+fn modules_directory_opened[H: ModulesEmitHost](
+	host: ref H,
+	name: String,
+	directories: ref collections::BTreeSet[String],
+) -> String {
+	let mut out = f"pub mod {escaped_name(name)} {{\n{host.package_preamble(name)}"
+	for other in directories {
+		if other != name {
+			out.push_str(f"#[allow(unused_imports)]\nuse {host.crate_root()}::{escaped_name(other)};\n")
+		}
+	}
+	return out
 }
 
 /// **How the emitter marks a place in a unit's source** (#3869): `<nikaia-at
