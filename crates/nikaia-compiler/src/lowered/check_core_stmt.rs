@@ -4648,7 +4648,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             let turned = check_core_walked_turns(&state, world, iter, &headed); #[allow(clippy::redundant_locals)] let names = names;
             match check_core_inner_walk(&state, world, iter, &turned) {
                 None => {
-                    if turned != "" { state.flow.turns_open.insert(nikaia_std::block::Text::from(turned.to_string())); }
+                    if turned != "" { state.flow.turns_open.insert(turned); }
                     for name in names.iter() { if headed == "" { state.flow.turn_bindings.remove(nikaia_std::index::as_text(&name)); } else { state.flow.turn_bindings.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(headed.to_string())); } }
                     if place_before.is_some() && check_core_outer_walk(world, iter) { state.flow.inner_loop = Some(CheckInnerPlace { left: true, ..place_before.as_ref().unwrap().clone() }); }
                 },

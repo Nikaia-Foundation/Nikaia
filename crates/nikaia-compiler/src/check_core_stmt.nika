@@ -7999,7 +7999,7 @@ fn check_core_stmt[H: CheckHost](
 			match check_core_inner_walk(state, world, iter, turned) {
 				null => {
 					if turned != "" {
-						state.flow.turns_open.insert(turned.clone())
+						state.flow.turns_open.insert(turned)
 					}
 					for name in names {
 						if headed == "" {

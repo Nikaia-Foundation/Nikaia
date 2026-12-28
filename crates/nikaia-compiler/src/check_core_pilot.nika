@@ -1218,7 +1218,7 @@ fn check_core_walked_turns(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	iter: ref Expr,
-	headed: ref String,
+	headed: String,
 ) -> String {
 	if !check_core_outer_walk(world, iter) || headed.ends_with("::functions") {
 		return ""
@@ -2534,7 +2534,7 @@ fn check_reflect_held(
 /// it is not known, `null` where it is the function's own type.
 fn check_reflect_stands_for(
 	state: ref CheckState,
-	held: ref String?,
+	held: String?,
 	case: String,
 	nth: i64,
 ) -> String? {
