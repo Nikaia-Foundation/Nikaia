@@ -7383,7 +7383,7 @@ fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
 		let mut enough = false
 		for lane in names {
 			let (sha, kind, at, _) = drive_check_marked(lane)
-			if sha == "" || kind == "package" || drive_package_holds("HEAD", sha) { continue }
+			if sha == "" || kind == "package" || drive_package_holds("HEAD", drive_operand(sha.clone())) { continue }
 			let (behind, mark) = drive_queue_mark(lane)
 			if mark == "" { continue }
 			if drive_now() - at >= 86400 {
