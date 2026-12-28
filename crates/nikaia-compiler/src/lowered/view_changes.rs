@@ -3797,7 +3797,7 @@ pub(crate) fn vc_read_beyond_value(value: &Expr, name: &str, later: &VcLater) ->
 
 pub(crate) fn vc_next_read(block: &Block, from: i64, name: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> VcNext {
     for k in from..block.stmts.len() as i64 {
-        let next = vc_next_in((&block.stmts[nikaia_std::index::at(k)]), name, ask, &mut &mut *holes_of);
+        let next = vc_next_in(unsafe { nikaia_std::proven::read(&block.stmts, (k) as usize) }, name, ask, &mut &mut *holes_of);
         if next.used.is_some() || next.over { return next; }
     }
     let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return VcNext { used: None, over: false } };

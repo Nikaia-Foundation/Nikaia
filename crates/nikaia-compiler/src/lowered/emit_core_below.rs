@@ -480,7 +480,7 @@ impl EmitState {
             },
             Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
-            _ => return call_callee_name(world.words, world.aliases, expr),
+            _ => return call_callee_name(world.words, world.aliases, &self.facts.bound_calls, expr),
         }
     } };
             #[allow(unused_assignments)]

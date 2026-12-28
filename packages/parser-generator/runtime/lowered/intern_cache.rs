@@ -39,7 +39,7 @@ impl nikaia_std::block::DeepSize for InternCache {
 pub(crate) fn cache_key(bytes: &[u8]) -> (u64, u64) {
     let len = bytes.len() as i64;
     if len > 8 { return (u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (0) as usize) }), u64::from_le_bytes(*unsafe { nikaia_std::proven::array::<u8, 8>(&bytes, (nikaia_std::proven::sub::<i64>(len, 8)) as usize) })); }
-    let head = bytes.iter().copied().enumerate().map(|(at, item)| (at as i64, item)).fold(0, |head, __nikaia_tuple2271| {
+    let head: u64 = bytes.iter().copied().enumerate().map(|(at, item)| (at as i64, item)).fold(0u64, |head, __nikaia_tuple2271| {
         let (at, byte) = __nikaia_tuple2271;
         head | (byte as u64) << at * 8
     });

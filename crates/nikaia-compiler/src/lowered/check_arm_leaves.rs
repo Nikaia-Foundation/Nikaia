@@ -898,7 +898,7 @@ impl CheckState {
             let root = match self.rooted_at(world, place) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let id = match self.binding_id(&root) { Some(__nikaia_value) => __nikaia_value, None => continue };
             check_core_stmt_an_arm_part_viewed(&mut *self, id, &root);
-        } ::core::mem::drop(chosen);
+        }
         self.facts.mut_view_reads.insert(node_key(value), String::from(""));
         true
     }

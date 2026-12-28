@@ -2681,7 +2681,7 @@ impl EmitState {
 			out.push(opened)
 			// **What a supervisor stopped with is the error itself** (ADR-351
 			// D5): `Escalated`, or a child's fatal one, in the box.
-			if name == SUPERVISED && !self.own_contracts.functions.contains_key(name) {
+			if asked == SUPERVISED && !self.own_contracts.functions.contains_key(asked) {
 				out.push(".map_err(nikaia_std::supervisor::Stopped::itself)")
 			}
 		}

@@ -1012,6 +1012,7 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>, Option<TailAdds>) {
         if !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return (vec![], None, None); }
+        if self.inside_a_trait_s_impl && tail_has_its_own(world, key, name) { return (vec![], None, None); }
         let mut fixed: Vec<bool> = vec![];
         fixed.reserve(args.iter().size_hint().0); for arg in args.iter() { fixed.push(arg.is_comptime || arg.maybe_comptime); }
         let mut mutable: Vec<bool> = vec![];

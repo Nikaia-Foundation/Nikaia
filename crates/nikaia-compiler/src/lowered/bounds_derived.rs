@@ -1160,7 +1160,7 @@ impl nikaia_std::block::DeepSize for DerivedTally {
 
 pub(crate) fn derived_none() -> DerivedCount { DerivedCount { by: String::from(""), scale: 0, offset: 0 } }
 
-pub(crate) fn derived_count_cap() -> i64 { 1i64 << 30i64 }
+pub(crate) fn derived_count_cap() -> i64 { 1i64 << 30 }
 
 pub(crate) fn derived_count_add(a: &DerivedCount, b: &DerivedCount) -> Option<DerivedCount> {
     if a.by != "" && b.by != "" && a.by != b.by { return None; }

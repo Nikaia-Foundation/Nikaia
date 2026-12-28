@@ -125,6 +125,10 @@ impl KeepWalk {
         }
     }
     pub(crate) fn one(&mut self, p: &ModelPattern, after: &Goes, fail: &Goes) {
+        let mut p = p;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &ModelPattern = '__nikaia_again: { return {
         let back = goes_back();
         match p {
             ModelPattern::Until(_, terminator, limit) => {
@@ -146,9 +150,9 @@ impl KeepWalk {
             ModelPattern::Bracketed(ps) => { self.seq(ps, after, fail, false); },
             ModelPattern::Braced(ps) => { self.seq(ps, after, fail, false); },
             ModelPattern::Parenthesized(ps) => { self.seq(ps, after, fail, false); },
-            ModelPattern::SpanBinding(q, _) => { let q = nikaia_std::boxed::open(q); self.one(q, after, fail); },
-            ModelPattern::LexicalScope(q) => { let q = nikaia_std::boxed::open(q); self.one(q, after, fail); },
-            ModelPattern::SpacedScope(q) => { let q = nikaia_std::boxed::open(q); self.one(q, after, fail); },
+            ModelPattern::SpanBinding(q, _) => { let q = nikaia_std::boxed::open(q); break '__nikaia_again q; },
+            ModelPattern::LexicalScope(q) => { let q = nikaia_std::boxed::open(q); break '__nikaia_again q; },
+            ModelPattern::SpacedScope(q) => { let q = nikaia_std::boxed::open(q); break '__nikaia_again q; },
             ModelPattern::Optional(q) => { let q = nikaia_std::boxed::open(q); self.one(q, after, &back); },
             ModelPattern::Repeat(q) => { let q = nikaia_std::boxed::open(q); self.one(q, after, &back); },
             ModelPattern::Plus(q) => { let q = nikaia_std::boxed::open(q); self.one(q, after, &back); },
@@ -192,6 +196,12 @@ impl KeepWalk {
             ModelPattern::Lit(_, _) => { },
             ModelPattern::Fail(_) => { },
             ModelPattern::Guard(_, _) => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                p = __nikaia_next;
+            }
         }
     }
 }
