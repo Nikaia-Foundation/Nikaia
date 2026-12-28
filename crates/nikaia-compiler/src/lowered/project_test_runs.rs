@@ -3,7 +3,7 @@
 
 pub fn project_test_runs_var() -> String { String::from("NIKAIA_TEST_KEYS") }
 
-pub(crate) const PROJECT_TEST_RUNS_PURE: [&str; 48] = ["abort", "arm", "bigint", "block", "boxed", "build_time", "bytes", "byteset", "channel", "cleanup", "collections", "concat", "count", "either_text", "error", "fixed", "func", "grammar", "graphemes", "hash", "hint", "html", "index", "joined", "kind", "list", "lock", "map", "mem", "meta", "moved_task", "never", "node_id", "num", "par", "prelude", "proven", "range", "raw", "regex", "search", "simd", "string", "task", "task_view", "tether", "text", "__nikaia_deep_size"];
+pub(crate) const PROJECT_TEST_RUNS_PURE: [&str; 47] = ["abort", "arm", "bigint", "block", "boxed", "build_time", "bytes", "byteset", "channel", "cleanup", "collections", "concat", "count", "either_text", "error", "fixed", "func", "grammar", "graphemes", "hash", "hint", "index", "joined", "kind", "list", "lock", "map", "mem", "meta", "moved_task", "never", "node_id", "num", "par", "prelude", "proven", "range", "raw", "regex", "search", "simd", "string", "task", "task_view", "tether", "text", "__nikaia_deep_size"];
 
 pub(crate) const PROJECT_TEST_RUNS_ITEMS: [&str; 25] = ["env::stop_a_privileged_start", "io::IoError", "io::LineFailed", "io::LineTooLong", "io::Lines", "io::eprint", "io::eprint_bytes", "io::eprintln", "io::eprintln_bytes", "io::lines", "io::print", "io::print_bytes", "io::println", "io::println_bytes", "io::read_line", "process::ended", "rt::UserCode", "rt::exec", "rt::install_admission", "rt::install_io", "rt::install_pool", "rt::main_body", "rt::on_demand", "runtime::line_breaks", "time::SpanMinus"];
 
@@ -257,7 +257,8 @@ pub(crate) async fn project_test_runs_tree(dir: &std::path::Path) -> Option<Stri
 pub(crate) async fn project_test_runs_std(sources: &std::path::Path) -> Option<String> {
     let own = match project_test_runs_tree(&nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("nikaia-std")))).await { Some(__nikaia_value) => __nikaia_value, None => return None };
     let under = match project_test_runs_tree(&nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("unsafe")))).await { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(hash::sha256_hex(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = under] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1).as_bytes()))
+    let parser = nikaia_std::index::or(project_test_runs_tree(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("..")))), std::path::Path::new(&(SYSROOT_PARSER_RUNTIME)))).await, || "".into());
+    Some(hash::sha256_hex(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = own, __nikaia_f1 = under, __nikaia_f2 = parser] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}\n{}\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2).as_bytes()))
 }
 
 pub fn project_test_runs_packages(crates: &[(String, String)]) -> collections::BTreeMap<String, bool> {

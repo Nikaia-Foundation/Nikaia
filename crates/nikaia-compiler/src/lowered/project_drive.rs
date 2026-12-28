@@ -497,7 +497,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { nikaia_std::fs::path::cl
     }, || nikaia_std::fs::path::join(&(host.gen_dir()), std::path::Path::new(&("cargo-fresh"))).into());
     let recorded = verb == "build" && !no_cache && !unbuilt;
     let handed = project_drive_handed(host, &verb, &build_args, &env, &unset, shared, &manifest, &rust, &switched);
-    let mut roots: Vec<fs::Path> = vec![host.project_root(), host.std_sources(), (match project_drive_target_dir(host, &manifest, shared) { __nikaia_result => __nikaia_result? })];
+    let mut roots: Vec<fs::Path> = vec![host.project_root(), host.std_sources(), sysroot_parser_runtime_included(&host.std_sources()), (match project_drive_target_dir(host, &manifest, shared) { __nikaia_result => __nikaia_result? })];
     for member in members.iter() { if !roots.contains(&member.root) { roots.push(nikaia_std::fs::path::clone(&(member.root))); } }
     match env::var(&project_batch_var()) {
         None => { },
@@ -548,7 +548,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |s| { nikaia_std::fs::path::cl
     let built = diagnostics_executable_in(&messages);
     let binary: Option<fs::Path> = match built {
         None => None,
-        Some(ref path) => if shared { Some((match host.own_copy(path) { __nikaia_result => __nikaia_result? })) } else { Some(nikaia_std::fs::path::clone(&(path))) },
+        Some(ref path) => Some((match host.own_copy(path) { __nikaia_result => __nikaia_result? })),
     };
     if code == 0 && has_lock && !locked { project_drive_record_pins(host, &cargo_lock, &pins).await; }
     if code != 0 && held_to && messages.trim().is_empty() { host.eprint("note: `--locked` holds the build to the crates nikaia.lock records; where Cargo refused above because its lock file needs to be updated, nikaia.toml now needs crates that record does not hold: a build without `--locked` records them, and `nikaia update` resolves them all afresh.\n"); }
@@ -730,8 +730,8 @@ pub(crate) fn project_drive_rooted(path: &std::path::Path, roots: &[fs::Path]) -
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || shown.into());
-        let __keep_51429 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below(&named, (&__keep_51429).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let __keep_51684 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below(&named, (&__keep_51684).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0))) { Some(__nikaia_value) => __nikaia_value, None => continue };
         return Some(ProjectDriveRooted { at: fs::Root::Dir(nikaia_std::fs::path::clone(&(root))), below: std::path::PathBuf::from(below) });
     }
     None
@@ -1795,8 +1795,8 @@ pub async fn project_drive_wrapper<H: ProjectDriveWrapperHost>(host: &H) -> Resu
     };
     let no_cache = env::var("NIKAIA_NO_CACHE").is_some();
     let args = host.args();
-    let a_program = args.iter().zip(args.iter().skip(1)).any(|__nikaia_tuple119755| {
-        let (a, b) = __nikaia_tuple119755;
+    let a_program = args.iter().zip(args.iter().skip(1)).any(|__nikaia_tuple120034| {
+        let (a, b) = __nikaia_tuple120034;
         ::core::convert::AsRef::<str>::as_ref(&(a)) == ::core::convert::AsRef::<str>::as_ref(&("--crate-type")) && ::core::convert::AsRef::<str>::as_ref(&(b)) == ::core::convert::AsRef::<str>::as_ref(&("bin"))
     });
     match env::var(&project_test_runs_var()) {
@@ -2240,8 +2240,8 @@ pub(crate) async fn project_drive_rustc_inputs(depends: &str, store: &ProjectDri
     for word in nikaia_std::block::Text::from(listed.replace("\\ ", "\u{1f}")).split(' ') {
         let path: fs::Path = std::path::PathBuf::from(nikaia_std::block::Text::from(word.replace("\u{1f}", " ")));
         if word.is_empty() || nikaia_std::fs::path::same(&(path), &(store.generated)) { continue; }
-        let __keep_143805 = nikaia_std::tether::Keep::new();
-        let below = match project_drive_rustc_below((&__keep_143805).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let __keep_144084 = nikaia_std::tether::Keep::new();
+        let below = match project_drive_rustc_below((&__keep_144084).put(nikaia_std::fs::path::display(&(path))), &store.within) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let bytes = match fs::read(std::path::Path::new(&(below)), &store.sources).await {
             Ok(value) => value,
             Err(_error) => { return None; },

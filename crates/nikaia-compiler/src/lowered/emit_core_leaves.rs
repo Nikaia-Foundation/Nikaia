@@ -368,8 +368,8 @@ impl EmitState {
         match node {
             Expr::LitStr { text, .. } => { if self.facts.owned_texts.contains(&node_key(node)) { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 18 + nikaia_std::block::room(__nikaia_f0), "String::from(\"{}\")", __nikaia_f0)); } else { out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0)); } },
             Expr::LitInterpolated { parts, .. } => {
-                if self.facts.path_holes.contains_key(&node_key(node)) {
-                    let names = match self.facts.path_holes.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                let names = self.path_names(&walk, node_key(node));
+                if !names.is_empty() {
                     self.emit_core_joined_name(world, walk, out, host, parts, &names, depth, flow, scope)?;
                     return Ok(());
                 }
@@ -787,9 +787,9 @@ impl EmitState {
                         return Err(nikaia_std::error::throwing(EmitRefused { message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = expr, __nikaia_f1 = said] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The template hole `{{{}}}` can't be read. {}", __nikaia_f0, __nikaia_f1), at: flow.refused_at() }, &"emit_core_template_segments"));
                     }
                     let parsed = match self.template_holes.get(&(site, nikaia_std::block::Text::from(expr.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 53 + nikaia_std::block::room(__nikaia_f0), "{}__html.push_str(&::nikaia_std::html::Render::render(&", __nikaia_f0));
+                    out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad] 1 + nikaia_std::block::room(__nikaia_f0), "{}(", __nikaia_f0));
                     self.emit_expr(world, walk, out, host, &parsed, depth, flow, scope)?;
-                    out.push("));\n");
+                    out.push(").render_into(&mut __html);\n");
                 },
                 Segment::For { binding, collection, body } => {
                     out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = binding, __nikaia_f2 = collection] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}for {} in {}.iter() {{\n", __nikaia_f0, __nikaia_f1, __nikaia_f2));
@@ -837,7 +837,7 @@ impl EmitState {
         }
         let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1)));
         let close = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth)));
-        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = literal_length(&segments)] 66 + nikaia_std::block::room(__nikaia_f0), "{{\n{}let mut __html = String::with_capacity({});\n", __nikaia_f0, __nikaia_f1));
+        out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = pad, __nikaia_f2 = pad, __nikaia_f3 = pad, __nikaia_f4 = pad, __nikaia_f5 = pad, __nikaia_f6 = literal_length(&segments)] 315 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "{{\n{}#[allow(unused_imports)]\n{}use ::html::Render as _;\n{}#[allow(dead_code)]\n{}trait __HtmlView {{ fn render_into(&self, page: &mut String); }}\n{}impl __HtmlView for str {{ fn render_into(&self, page: &mut String) {{ page.push_str(&::html::escape(self)); }} }}\n{}let mut __html = String::with_capacity({});\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6));
         self.emit_core_template_segments(world, walk, out, host, site, &segments, depth + 1, flow, scope)?;
         out.push(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pad, __nikaia_f1 = close] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}__html\n{}}}", __nikaia_f0, __nikaia_f1));
         Ok(())

@@ -924,7 +924,7 @@ impl CheckState {
             let read = written_expression(world.words, leaf);
             let root = match self.rooted_at(world, leaf) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let copy = check_core_clone_word(&ty);
-            self.findings.push(check_refusal("NK1131", &at, format!("You can't give away `{}` here: `{}` is only borrowed.", read, root), vec![format!("`{}` belongs to whoever lent it, and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", root, read, ty.shown())], Some(format!("Write `{}{}` for a copy.", read, copy))));
+            self.findings.push(check_refusal("NK1131", &at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = root] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't give away `{}` here: `{}` is only borrowed.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root, __nikaia_f1 = read, __nikaia_f2 = ty.shown()] 124 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` belongs to whoever lent it, and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = read, __nikaia_f1 = copy] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}{}` for a copy.", __nikaia_f0, __nikaia_f1))));
         }
     }
 }

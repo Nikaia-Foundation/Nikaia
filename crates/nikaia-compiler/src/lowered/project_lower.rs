@@ -188,7 +188,7 @@ pub(crate) async fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<
     let warned = host.emit_warned();
     if warned != "" {
         if !host.in_the_wrapper() { host.eprint(&warned); }
-        warnings = format!("{}{}", warnings, warned);
+        warnings = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = warnings, __nikaia_f1 = warned] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     }
     let mut ledger = project_lower_published(host.contracts(), &host.published());
     par_iter_column(&mut ledger, &sites);

@@ -81,12 +81,15 @@ impl CheckState {
         let near = nearest_name(module, &offered);
         let mut why: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 42 + nikaia_std::block::room(__nikaia_f0), "`{}` is not one of the modules `std` offers.", __nikaia_f0);
         if module == "compiler" { why = String::from("`compiler` is the toolchain's own, not `std`'s: it holds the compiler's Rust-signature grammar, which `nikaia describe` calls and a program cannot reach"); }
+        let official = project_members_is_official(module);
+        if official { why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 105 + nikaia_std::block::room(__nikaia_f0), "`{}` is an official package of its own: the toolchain ships it, and a `use` of it takes it in (ADR-338 D3).", __nikaia_f0); }
         if self.offers_as_a_module(module) {
             why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 107 + nikaia_std::block::room(__nikaia_f0), "`{}` is `std`'s own: everything in it is private to `std`, for its test blocks, and a program cannot reach it", __nikaia_f0);
             self.facts.std_helpers_reached.insert(span.start as i64);
         }
         let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(offered.join(", "))] 15 + nikaia_std::block::room(__nikaia_f0), "`std` offers: {}.", __nikaia_f0);
         if near.is_some() { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(near.as_deref(), || "")] 25 + nikaia_std::block::room(__nikaia_f0), "Did you mean `use std::{}`?", __nikaia_f0); }
+        if official { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = module] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `use {}`, and `{}::…` where you need it.", __nikaia_f0, __nikaia_f1); }
         self.findings.push(check_refusal("NK1186", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 30 + nikaia_std::block::room(__nikaia_f0), "`std` has no module called `{}`.", __nikaia_f0), vec![why], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

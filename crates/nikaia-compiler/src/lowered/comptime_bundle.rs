@@ -359,7 +359,7 @@ pub(crate) async fn comptime_bundle_sources_walked<H: ComptimeBundleHost>(host: 
     let mut latest: i64 = 0;
     let mut whole = true;
     let mut listed: String = String::from("");
-    let parser = comptime_bundle_dependency_dir(&host.std_dir(), &format!("../../{}", SYSROOT_PARSER_RUNTIME));
+    let parser = comptime_bundle_dependency_dir(&host.std_dir(), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SYSROOT_PARSER_RUNTIME] 6 + nikaia_std::block::room(__nikaia_f0), "../../{}", __nikaia_f0));
     let mut crates = nikaia_std::block::List::from_array_in([host.std_dir(), nikaia_std::fs::path::clone(&(parser))], nikaia_std::block::place::Block);
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut pending: Vec<(fs::Path, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);

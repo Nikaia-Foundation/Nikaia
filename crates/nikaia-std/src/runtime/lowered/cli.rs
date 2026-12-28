@@ -66,7 +66,7 @@ impl nikaia_std::block::DeepSize for Stop {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn usage(interface: &Interface<'_, '_>, program: &str) -> String {
-    let mut text = format!("usage: {}", program);
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = program] 7 + nikaia_std::block::room(__nikaia_f0), "usage: {}", __nikaia_f0);
     for p in interface.params.iter() {
         let word = nikaia_std::block::Text::from(p.name.replace('_', "-"));
         match p.kind {
@@ -106,14 +106,14 @@ pub(crate) fn positional(p: &Param<'_, '_, '_, '_>) -> bool { matches!(p.kind, K
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn help(interface: &Interface<'_, '_>, program: &str) -> String {
-    let mut text = format!("{}\n", program);
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = program] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0);
     if !interface.about.is_empty() { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{}\n", interface.about.trim_end())); }; }
     { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("\n{}\n", usage(&interface, program))); };
     let subjects = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match interface.params.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |p| { positional(&p) }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if !subjects.is_empty() {
         text.push_str("\narguments:\n");
         for p in subjects.iter() {
-            let head = if p.kind == Kind::Maybe { format!("[<{}>]", p.name) } else { format!("<{}>", p.name) };
+            let head = if p.kind == Kind::Maybe { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.name] 4 + nikaia_std::block::room(__nikaia_f0), "[<{}>]", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = p.name] 2 + nikaia_std::block::room(__nikaia_f0), "<{}>", __nikaia_f0) };
             text.push_str(&help_line(p, &head));
         }
     }
@@ -121,8 +121,8 @@ pub fn help(interface: &Interface<'_, '_>, program: &str) -> String {
     for p in interface.params.iter() {
         let word = nikaia_std::block::Text::from(p.name.replace('_', "-"));
         match p.kind {
-            Kind::Option => { text.push_str(&help_line(p, &format!("--{} <{}>", word, p.ty))); },
-            Kind::Flag => { text.push_str(&help_line(p, &format!("--{}", word))); },
+            Kind::Option => { text.push_str(&help_line(p, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word, __nikaia_f1 = p.ty] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "--{} <{}>", __nikaia_f0, __nikaia_f1))); },
+            Kind::Flag => { text.push_str(&help_line(p, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 2 + nikaia_std::block::room(__nikaia_f0), "--{}", __nikaia_f0))); },
             _ => { },
         }
     }
@@ -200,7 +200,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let subjects = "  <a>                  i64; requires `a > 0`\n  [<b>]                i64?\n  <all>                Vec[u8]\n";
     let options = "  --max-depth <i32>    i32, default 3\n  --be-loud            bool, default false\n  -h, --help           prints this help\n";
     let shown = help(&SAMPLE, "p");
-    match (&(format!("p\nMultiplies.\n\n{}\n\narguments:\n{}\noptions:\n{}", short, subjects, options)), ) { (__nikaia_right, ) => if !(shown == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(shown == f\"p\\nMultiplies.\\n\\n{short}\\n\\narguments:\\n{subjects}\\noptions:\\n{options}\")", None, &[("shown", (&&nikaia_std::abort::Operand(&(shown))).shown()), ("f\"p\\nMultiplies.\\n\\n{short}\\n\\narguments:\\n{subjects}\\noptions:\\n{options}\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = short, __nikaia_f1 = subjects, __nikaia_f2 = options] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "p\nMultiplies.\n\n{}\n\narguments:\n{}\noptions:\n{}", __nikaia_f0, __nikaia_f1, __nikaia_f2)), ) { (__nikaia_right, ) => if !(shown == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(shown == f\"p\\nMultiplies.\\n\\n{short}\\n\\narguments:\\n{subjects}\\noptions:\\n{options}\")", None, &[("shown", (&&nikaia_std::abort::Operand(&(shown))).shown()), ("f\"p\\nMultiplies.\\n\\n{short}\\n\\narguments:\\n{subjects}\\noptions:\\n{options}\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
 

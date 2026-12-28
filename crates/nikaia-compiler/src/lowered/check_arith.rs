@@ -342,7 +342,10 @@ impl CheckState {
         let symbol = arith_symbol(&op);
         let left_collection = is_a_collection_type(left);
         if !left_collection && !is_a_collection_type(right) {
-            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_text_position(left) || is_a_text_position(right) {
+            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_tuple_type(left) || is_a_tuple_type(right) {
+                let help: String = if compound { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol] 45 + nikaia_std::block::room(__nikaia_f0), "Change the parts one by one, as in `t.0 {}= 1`.", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol] 39 + nikaia_std::block::room(__nikaia_f0), "Compute with the parts, as in `t.0 {} 1`.", __nikaia_f0) };
+                self.findings.push(check_refusal("NK1191", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol] 28 + nikaia_std::block::room(__nikaia_f0), "You can't use `{}` on a tuple.", __nikaia_f0), vec![String::from("Operators belong to numbers, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).")], Some(help)));
+            } else if is_a_text_position(left) || is_a_text_position(right) {
                 let kind = if is_a_text_position(left) { text_position_kind(left) } else { text_position_kind(right) };
                 let note: String = String::from("A `text::Pos` is a boundary in one text, not a number, and takes no arithmetic; a `text::Match`'s `start` and `end` are two (ADR-text-positions-v3 D1, D2).");
                 let help: String = String::from("Cut the text there with `before`, `after` or `between`; the bytes before it are `t.before(p).bytes.len()`.");
@@ -391,7 +394,7 @@ impl CheckState {
     pub(crate) fn a_unary_operator_on_the_wrong_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, negation: bool, found: &Ty, span: &Span) {
         if found.is_open() { return; }
         let seen = found.unseen();
-        let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
+        let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || is_a_tuple_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
         let front: String = if negation { String::from("neg") } else { String::from("not") };
         if library_type_without(world.library, &front, &seen, &Ty::Unknown, true).is_some() { wrong = true; }
         if negation && is_a_bool_type(&seen) { wrong = true; }
@@ -456,9 +459,27 @@ impl CheckState {
             self.flow.unknown_said += 1;
             return;
         }
-        let shown = arith_shown(&written_expression(world.words, expr));
         self.flow.unknown_said += 1;
+        if self.a_function_of_a_parameter(world, expr, span) { return; }
+        let shown = arith_shown(&written_expression(world.words, expr));
         self.findings.push(check_refusal("NK1245", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 40 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` is.", __nikaia_f0), vec![String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_function_of_a_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> bool {
+        let segments = match expr {
+            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+                Expr::Path(parts, _) => parts,
+                _ => return false,
+            } },
+            _ => return false,
+        };
+        if segments.len() != 2 { return false; }
+        let parameter: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+        let member: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false })] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
+        if !self.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) { return false; }
+        self.nothing_says_what_a_parameter_can_do(&parameter, "function", &member, span);
+        true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

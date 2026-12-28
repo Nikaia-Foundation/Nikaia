@@ -96,7 +96,7 @@ pub(crate) fn functions_a_bound_declares(names: &winnow_grammar::InternerContext
             let bound = *bound;
             let declared = names.resolve(bound);
             let methods = match *nikaia_std::index::get(&own.traits, declared) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.traits, declared) { Some(__nikaia_value) => __nikaia_value, None => continue } };
-            let key = format!("{}::{}", declared, member);
+            let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = declared, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
             if methods.contains(nikaia_std::index::as_text(&member)) && !nikaia_std::list::contains(&found, &key) { found.push(key); }
         }
     }

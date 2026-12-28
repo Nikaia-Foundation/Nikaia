@@ -342,10 +342,10 @@ impl ParseError {
         match excerpt {
             None => { },
             Some(x) => {
-                let (place, gutter) = if numbered && x.line > 0 { (format!("line {}", x.line), format!("{:>4} | ", x.line)) } else { (format!("byte {}", nikaia_std::index::or(self.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || 0)), String::from("     | ")) };
+                let (place, gutter) = if numbered && x.line > 0 { (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x.line] 25, "line {}", __nikaia_f0), format!("{:>4} | ", x.line)) } else { (nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(self.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || 0)] 25, "byte {}", __nikaia_f0), String::from("     | ")) };
                 { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!(" at {}, column {}\n", place, x.column)); };
                 let width = self.found_width(&x.text, x.at);
-                if x.truncated { out.push_str(&caret_line_after(&format!("…{}", x.text), &gutter, x.at.saturating_add("…".as_bytes().len() as i64), width)); } else { out.push_str(&caret_line_after(&x.text, &gutter, x.at, width)); }
+                if x.truncated { out.push_str(&caret_line_after(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x.text] 3 + nikaia_std::block::room(__nikaia_f0), "…{}", __nikaia_f0), &gutter, x.at.saturating_add("…".as_bytes().len() as i64), width)); } else { out.push_str(&caret_line_after(&x.text, &gutter, x.at, width)); }
             },
         }
         self.push_notes(&mut out);
@@ -412,12 +412,12 @@ pub(crate) fn headline(core: &ErrorCore) -> String {
     expected.dedup();
     let wanted = match expected.len() as i64 {
         0 => String::from(""),
-        1 => format!("expected {}", nikaia_std::block::Text::from(expected.join(""))),
-        _ => format!("expected one of: {}", nikaia_std::block::Text::from(expected.join(", "))),
+        1 => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(expected.join(""))] 9 + nikaia_std::block::room(__nikaia_f0), "expected {}", __nikaia_f0),
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(expected.join(", "))] 17 + nikaia_std::block::room(__nikaia_f0), "expected one of: {}", __nikaia_f0),
     };
     match &core.found {
-        None => if wanted.is_empty() { String::from("unexpected end of input") } else { format!("unexpected end of input, {}", wanted) },
-        Some(found) => if wanted.is_empty() { format!("unexpected token `{}`", found) } else { format!("{}; found unexpected token `{}`", wanted, found) },
+        None => if wanted.is_empty() { String::from("unexpected end of input") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted] 25 + nikaia_std::block::room(__nikaia_f0), "unexpected end of input, {}", __nikaia_f0) },
+        Some(found) => if wanted.is_empty() { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found] 19 + nikaia_std::block::room(__nikaia_f0), "unexpected token `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted, __nikaia_f1 = found] 27 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}; found unexpected token `{}`", __nikaia_f0, __nikaia_f1) },
     }
 }
 
@@ -427,7 +427,7 @@ pub fn next_word(rest: &[u8]) -> Option<String> {
     let text = unsafe { nikaia_std::proven::cut(&rest, (0) as usize, ((rest.len() as i64).min(WORD_LOOK)) as usize) }.text_lossy();
     let first = match text.chars().next() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if in_word(first) { return Some(text.chars().take_while(|&c| { in_word(c) }).collect()); }
-    Some(if first == '\n' { String::from("newline") } else { format!("{}", first) })
+    Some(if first == '\n' { String::from("newline") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first] 4, "{}", __nikaia_f0) })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -502,13 +502,13 @@ pub trait Diagnostics {
 
 impl Diagnostics for ParseError {
     fn recording() -> bool { true }
-    fn fail(offset: i64, rest: &[u8], message: &str) -> Self { ParseError::from_stream(offset, &rest).with_message(nikaia_std::block::Text::from(message.to_string())).with_priority(PRIO_STRUCTURAL) }
-    fn item(self, index: i64) -> Self {
+    fn fail(offset: i64, rest: &[u8], message: &str) -> ParseError { ParseError::from_stream(offset, &rest).with_message(nikaia_std::block::Text::from(message.to_string())).with_priority(PRIO_STRUCTURAL) }
+    fn item(self, index: i64) -> ParseError {
         let mut e = self;
-        e.push_rule(&format!("item {}", index));
+        e.push_rule(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index] 25, "item {}", __nikaia_f0));
         e
     }
-    fn labelled(self, start: i64, label: &str) -> Self {
+    fn labelled(self, start: i64, label: &str) -> ParseError {
         if nikaia_std::index::or(self.core.as_ref().map(|__nikaia_it| __nikaia_it.offset), || 0) != start { return self; }
         let mut core = self.into_core();
         core.expected = vec![nikaia_std::block::Text::from(label.to_string())];
@@ -517,18 +517,18 @@ impl Diagnostics for ParseError {
         core.priority = core.priority.max(PRIO_LABELED);
         ParseError { core: Some(core) }
     }
-    fn expected(self, start: i64, what: &str) -> Self {
+    fn expected(self, start: i64, what: &str) -> ParseError {
         let core = match self.core { Some(__nikaia_value) => __nikaia_value, None => return ParseError { core: None } };
         let bare = core.offset == start && core.expected.is_empty() && core.message.is_none();
         let e = ParseError { core: Some(core) };
         if bare { e.add_expected(what) } else { e }
     }
-    fn in_lookahead(self) -> Self {
+    fn in_lookahead(self) -> ParseError {
         let mut core = self.into_core();
         core.lookahead = true;
         ParseError { core: Some(core) }
     }
-    fn counted_from(self, at: i64) -> Self {
+    fn counted_from(self, at: i64) -> ParseError {
         if at <= 0 || self.is_undiagnosed() { return self; }
         let mut core = self.into_core();
         core.offset = core.offset.saturating_sub(at).max(0);
@@ -538,16 +538,16 @@ impl Diagnostics for ParseError {
         };
         ParseError { core: Some(core) }
     }
-    fn from_parse_error(e: ParseError) -> Self { e }
+    fn from_parse_error(e: ParseError) -> ParseError { e }
     fn into_parse_error(self) -> Option<ParseError> { Some(self) }
-    fn external(offset: i64, rest: &[u8], message: &str) -> Self {
+    fn external(offset: i64, rest: &[u8], message: &str) -> ParseError {
         let mut core = ParseError::from_stream(offset, &rest).into_core();
         core.message = Some(nikaia_std::block::Text::from(message.to_string()));
         core.matched = true;
         ParseError { core: Some(core) }
     }
-    fn refusal(offset: i64, rest: &[u8], message: &str) -> Self { ParseError::external(offset, &rest, message).decided() }
-    fn invalid_utf8(offset: i64, rest: &[u8], byte: u8) -> Self {
+    fn refusal(offset: i64, rest: &[u8], message: &str) -> ParseError { ParseError::external(offset, &rest, message).decided() }
+    fn invalid_utf8(offset: i64, rest: &[u8], byte: u8) -> ParseError {
         let mut core = ParseError::from_stream(offset, &rest).into_core();
         core.priority = PRIO_STRUCTURAL;
         core.invalid_utf8 = Some(byte);
@@ -567,17 +567,17 @@ impl nikaia_std::block::DeepSize for EmptyError {
 
 impl Diagnostics for EmptyError {
     fn recording() -> bool { false }
-    fn fail(_offset: i64, _rest: &[u8], _message: &str) -> Self { EmptyError {  } }
-    fn item(self, _index: i64) -> Self { self }
-    fn labelled(self, _start: i64, _label: &str) -> Self { self }
-    fn expected(self, _start: i64, _what: &str) -> Self { self }
-    fn in_lookahead(self) -> Self { self }
-    fn counted_from(self, _at: i64) -> Self { self }
-    fn from_parse_error(_e: ParseError) -> Self { EmptyError {  } }
+    fn fail(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
+    fn item(self, _index: i64) -> EmptyError { self }
+    fn labelled(self, _start: i64, _label: &str) -> EmptyError { self }
+    fn expected(self, _start: i64, _what: &str) -> EmptyError { self }
+    fn in_lookahead(self) -> EmptyError { self }
+    fn counted_from(self, _at: i64) -> EmptyError { self }
+    fn from_parse_error(_e: ParseError) -> EmptyError { EmptyError {  } }
     fn into_parse_error(self) -> Option<ParseError> { None }
-    fn external(_offset: i64, _rest: &[u8], _message: &str) -> Self { EmptyError {  } }
-    fn refusal(_offset: i64, _rest: &[u8], _message: &str) -> Self { EmptyError {  } }
-    fn invalid_utf8(_offset: i64, _rest: &[u8], _byte: u8) -> Self { EmptyError {  } }
+    fn external(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
+    fn refusal(_offset: i64, _rest: &[u8], _message: &str) -> EmptyError { EmptyError {  } }
+    fn invalid_utf8(_offset: i64, _rest: &[u8], _byte: u8) -> EmptyError { EmptyError {  } }
 }
 
 pub(crate) const STRUCT_S: &str = "struct S {\n    id: i32\n    temp: f64,\n}\n";
@@ -619,7 +619,7 @@ pub(crate) fn shown(e: &ParseError) -> String {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || nothing().into());
-    format!("{} [{}] also [{}] {} in [{}] {} {}", core.offset, nikaia_std::block::Text::from(core.expected.join(" ")), nikaia_std::block::Text::from(core.also.join(" ")), nikaia_std::index::or(core.message.as_deref(), || "-"), nikaia_std::block::Text::from(core.rule_stack.join(" ")), core.priority, core.decided)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = core.offset, __nikaia_f1 = nikaia_std::block::Text::from(core.expected.join(" ")), __nikaia_f2 = nikaia_std::block::Text::from(core.also.join(" ")), __nikaia_f3 = nikaia_std::index::or(core.message.as_deref(), || "-"), __nikaia_f4 = nikaia_std::block::Text::from(core.rule_stack.join(" ")), __nikaia_f5 = core.priority, __nikaia_f6 = core.decided] 65 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{} [{}] also [{}] {} in [{}] {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6)
 }
 
 pub(crate) fn full_error() -> ParseError {
@@ -766,7 +766,7 @@ pub(crate) fn __nikaia_test_8() -> Result<(), std::boxed::Box<dyn std::error::Er
     match (&(nikaia_std::index::or(next_word(&Bytes(vec![255, 122])), || "end".into())), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "\u{fffd}") { nikaia_std::abort::assertion_failed("assert((next_word(Bytes([255, 122])) ?? \"end\") == \"\\u{fffd}\")", None, &[("next_word(Bytes([255, 122])) ?? \"end\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     let long = nikaia_std::block::Text::from("a".repeat(70));
     match (&(nikaia_std::index::or(next_word(&long.as_bytes()), || "end".into())), &(nikaia_std::block::Text::from("a".repeat(64))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((next_word(long.bytes) ?? \"end\") == \"a\".repeat(64))", None, &[("next_word(long.bytes) ?? \"end\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("\"a\".repeat(64)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    let cut = format!("{}é", nikaia_std::block::Text::from("a".repeat(63)));
+    let cut = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from("a".repeat(63))] 2 + nikaia_std::block::room(__nikaia_f0), "{}é", __nikaia_f0);
     match (&(nikaia_std::index::or(next_word(&cut.as_bytes()), || "end".into())), &(nikaia_std::block::Text::from("a".repeat(63))), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert((next_word(cut.bytes) ?? \"end\") == \"a\".repeat(63))", None, &[("next_word(cut.bytes) ?? \"end\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("\"a\".repeat(63)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
 }
@@ -913,7 +913,7 @@ pub(crate) fn __nikaia_test_20() -> Result<(), std::boxed::Box<dyn std::error::E
 pub(crate) fn excerpt_shown(bytes: &[u8], line_start: i64, offset: i64) -> String {
     let lines = Lines { bytes: &bytes, dropped: 100, lines: 7, line_start };
     let x = match lines.excerpt(offset) { Some(__nikaia_value) => __nikaia_value, None => return String::from("none") };
-    format!("{} {} {} {} {}", x.line, x.column, x.text, x.at, x.truncated)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x.line, __nikaia_f1 = x.column, __nikaia_f2 = x.text, __nikaia_f3 = x.at, __nikaia_f4 = x.truncated] 69 + nikaia_std::block::room(__nikaia_f2), "{} {} {} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
 }
 
 pub(crate) fn __nikaia_test_21() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

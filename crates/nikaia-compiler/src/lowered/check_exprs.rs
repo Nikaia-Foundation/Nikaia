@@ -117,13 +117,13 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        if self.walks_fields.contains_key(nikaia_std::index::as_text(&(format!("$kind {}", name)))) || nikaia_std::list::contains(&check_walk_names(&nikaia_std::index::or(match self.walks_fields.get(nikaia_std::index::as_text(&current)) {
+        if self.walks_fields.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "$kind {}", __nikaia_f0)))) || nikaia_std::list::contains(&check_walk_names(&nikaia_std::index::or(match self.walks_fields.get(nikaia_std::index::as_text(&current)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into())), &name) { return false; }
         let written = written_expression(world.words, hole);
-        let what = if printed { format!("print `{}`", written) } else { format!("put `{}` in an `f\"…\"` hole", written) };
-        self.findings.push(check_refusal("NK1126", span, format!("`{}` can be any type the caller picks, so you can't {}.", name, what), vec![String::from("Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.")], Some(format!("Take the text itself as a parameter (`text: String`), match on `{}::kind` and write the text of each kind, or use the concrete type the value has instead of `{}`.", name, name))));
+        let what = if printed { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 8 + nikaia_std::block::room(__nikaia_f0), "print `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 28 + nikaia_std::block::room(__nikaia_f0), "put `{}` in an `f\"…\"` hole", __nikaia_f0) };
+        self.findings.push(check_refusal("NK1126", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = what] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` can be any type the caller picks, so you can't {}.", __nikaia_f0, __nikaia_f1), vec![String::from("Not every type has a text form, and the body has to work for every type the caller might pick. No bound gives one.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 158 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Take the text itself as a parameter (`text: String`), match on `{}::kind` and write the text of each kind, or use the concrete type the value has instead of `{}`.", __nikaia_f0, __nikaia_f1))));
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

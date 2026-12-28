@@ -252,8 +252,8 @@ impl CheckState {
         let mut key = nikaia_std::block::Text::from(name.to_string());
         if self.structs.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
         let direct = ledger_function(world, name).is_some();
-        let __keep_22684 = nikaia_std::tether::Keep::new();
-        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22684).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))).is_some()) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
+        let __keep_22709 = nikaia_std::tether::Keep::new();
+        if !direct && (world.library.types.contains_key(nikaia_std::index::as_text(&name)) || a_part_one_type(name) || ledger_function(world, (&__keep_22709).put(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0))).is_some()) { key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0); }
         key
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -318,7 +318,7 @@ pub(crate) fn check_decls_bits_as(name: &str, method: &str) -> Option<String> {
 }
 
 pub(crate) fn check_decls_bound_help(parameter: &str, kind: &str, name: &str) -> String {
-    if kind != "method" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 87 + nikaia_std::block::room(__nikaia_f0), "Use the concrete type the value has instead of `{}`: a bound gives methods, never fields.", __nikaia_f0); }
+    if kind == "field" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter] 87 + nikaia_std::block::room(__nikaia_f0), "Use the concrete type the value has instead of `{}`: a bound gives methods, never fields.", __nikaia_f0); }
     if name == "clone" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = parameter] 100 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write the bound `[{}: Clone]`, which gives `.clone()` on a `{}`, or use the concrete type the value has.", __nikaia_f0, __nikaia_f1); }
     nikaia_std::__nikaia_sized_format!([__nikaia_f0 = parameter, __nikaia_f1 = name, __nikaia_f2 = parameter, __nikaia_f3 = name, __nikaia_f4 = parameter] 137 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "Bound `{}` by a trait that declares `{}` (`[{}: Named]` with `trait Named {{ fn {}(…) }}`), or use the concrete type the value has instead of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)
 }

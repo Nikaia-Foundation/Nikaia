@@ -74,7 +74,7 @@ pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&w
             read.insert((call.node, call.to));
             for (name, given) in callee.params.iter().zip(call.given.iter()) {
                 match given {
-                    CodeGiven::Other => { others.insert(format!("{}::{}", callee.key, name), nikaia_std::block::Text::from(from.key.to_string())); },
+                    CodeGiven::Other => { others.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee.key, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(from.key.to_string())); },
                     _ => { },
                 }
             }
@@ -82,7 +82,7 @@ pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&w
         for site in from.sites.iter() {
             let to = match graph.index.get(nikaia_std::index::as_text(&site.callee)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
             let callee = match graph.functions.get::<usize>(nikaia_std::count::of(to)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !read.contains(&(site.node, to)) { for name in callee.params.iter() { others.insert(format!("{}::{}", callee.key, name), nikaia_std::block::Text::from(from.key.to_string())); } }
+            if !read.contains(&(site.node, to)) { for name in callee.params.iter() { others.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee.key, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(from.key.to_string())); } }
         }
     }
     let mut only: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -94,7 +94,7 @@ pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&w
             let walk = match walks.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return };
             if walk.murky || values.contains(nikaia_std::index::as_text(&function.key)) { continue; }
             for (name, steady) in function.params.iter().zip(function.fixed.iter().copied()) {
-                let place = format!("{}::{}", function.key, name);
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function.key, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if name.is_empty() || !steady || walk.kept.contains(nikaia_std::index::as_text(&name)) || others.contains_key(nikaia_std::index::as_text(&place)) || only.contains(nikaia_std::index::as_text(&place)) { continue; }
                 let on = code_handed_on(&graph, walk, name);
                 if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match on.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |next| { only.contains(nikaia_std::index::as_text(&next)) }) { __nikaia_found = false; break; } } __nikaia_found } } }) {
@@ -116,7 +116,7 @@ pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&w
         let owner = match graph.functions.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if nikaia_std::index::or(graph.open.get(nikaia_std::index::as_text(&place)), || "") != REC_NOT_FOLLOWED || values.contains(nikaia_std::index::as_text(&owner.key)) { continue; }
         let from = others.get(nikaia_std::index::as_text(&place));
-        if from.is_some() { graph.open.insert(place, format!("`{}` hands it code this report does not follow", nikaia_std::index::or(from, || ""))); } else { graph.open.insert(place, format!("`{}` does more with it than call it", owner.key)); }
+        if from.is_some() { graph.open.insert(place, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(from, || "")] 44 + nikaia_std::block::room(__nikaia_f0), "`{}` hands it code this report does not follow", __nikaia_f0)); } else { graph.open.insert(place, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner.key] 33 + nikaia_std::block::room(__nikaia_f0), "`{}` does more with it than call it", __nikaia_f0)); }
     }
     let unknown = unsafe { nikaia_std::proven::sub::<i64>(graph.edges.len() as i64, 1) };
     for k in 0..count {
@@ -125,18 +125,18 @@ pub(crate) fn recursion_code(graph: &mut RecGraph, bodies: &[&Item], words: &[&w
         for call in walk.calls.iter() {
             let callee = match graph.functions.get::<usize>(nikaia_std::count::of(call.to)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             for (name, given) in callee.params.iter().zip(call.given.iter()) {
-                let place = format!("{}::{}", callee.key, name);
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee.key, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if !edges.contains_key(nikaia_std::index::as_text(&place)) { continue; }
                 let handed: String = match given {
                     CodeGiven::Function(named) => nikaia_std::block::Text::from(named.to_string()),
-                    CodeGiven::Parameter(named) => format!("{}::{}", from, named),
+                    CodeGiven::Parameter(named) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1),
                     _ => continue,
                 };
                 let mut to: collections::BTreeSet<i64> = nikaia_std::index::or(edges.remove(nikaia_std::index::as_text(&place)), || collections::BTreeSet::new().into());
                 let at = graph.index.get(nikaia_std::index::as_text(&handed));
                 if at.is_some() { to.insert(nikaia_std::index::or(at, || unknown)); } else if !only.contains(nikaia_std::index::as_text(&handed)) {
                     to.insert(unknown);
-                    graph.open.insert(nikaia_std::block::Text::from(place.to_string()), format!("it is handed `{}`, which is not only called", handed));
+                    graph.open.insert(nikaia_std::block::Text::from(place.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = handed] 41 + nikaia_std::block::room(__nikaia_f0), "it is handed `{}`, which is not only called", __nikaia_f0));
                 }
                 edges.insert(place, to);
             }
@@ -167,7 +167,7 @@ pub(crate) fn code_handed_on(graph: &RecGraph, walk: &CodeWalk, name: &str) -> V
                             None => None,
                         }, || "".into())
                     } else { String::from("") };
-                    out.push(format!("{}::{}", callee.key, param));
+                    out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee.key, __nikaia_f1 = param] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
                 } },
                 _ => { },
             }
@@ -196,7 +196,7 @@ pub(crate) fn code_runs(graph: &RecGraph, walks: &[CodeWalk], only: &collections
                     CodeGiven::Lambda(nodes) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nodes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |node| { back.contains(&node) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
                     _ => false,
                 };
-                let place = format!("{}::{}", callee.key, name);
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee.key, __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if !comes || !only.contains(nikaia_std::index::as_text(&place)) { continue; }
                 #[allow(unused_mut)] let mut todo: Vec<String> = nikaia_std::block::List::from_array_in([place], nikaia_std::block::place::Turn);
                 let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut todo = todo;
@@ -207,7 +207,7 @@ pub(crate) fn code_runs(graph: &RecGraph, walks: &[CodeWalk], only: &collections
                     let at = match graph.index.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
                     if at < 0 || at >= out.len() as i64 { continue; }
                     (*unsafe { nikaia_std::proven::slot(&mut out, (at) as usize) }).insert(k);
-                    let param: String = nikaia_std::block::Text::from(nikaia_std::index::or(next.strip_prefix(&*format!("{}::", owner)), || "").to_string());
+                    let param: String = nikaia_std::block::Text::from(nikaia_std::index::or(next.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)), || "").to_string());
                     todo.extend_in(code_handed_on(graph, match walks.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue }, &param), nikaia_std::block::place::Block);
                 }
             }
