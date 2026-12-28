@@ -1,0 +1,14 @@
+Result: done
+Tests: `ledgers.nika -- --check --tree HEAD` on e7a792e7b1: exit 0, 34 directories current; with `cc` of `examples/calc` set back to 1.14.0 it refused in 0.45 s, before any build, naming the crate and the directories; `nikaia test --project tests/compiler` with filters keep, tether, kept, remove, _map, ledgers, buffer, rust_library: 794 passed, 0 failed; `--both-settings` on nikaia_lock_pins, ledgers_, a_value_removed, rust_library: 12 passed; fails-before: `nikaia_lock_pins_the_crates` fails on the old binary, and the map defect showed there as NK1343 in probes of the same shape, not in the final test file
+Gate: green (pre-push on each of the four commits, 1337 expectation tests, clippy; `unproved --check` ran before the `project_drive.nika` change of d9acec9770 and was not repeated after it)
+Deviation: two compiler defects that stood in the way were fixed as their own commits with tests: 304cf32ab2 (a value removed from a map was taken for a view of its key) and d9acec9770 (`nikaia update` left the pins of a `rust-library` as they were); the comparison leaves out crates without a `source`, since no lock chooses the version of a crate of this checkout; the `nikaia update` runs were made in a scratch copy and the locks copied back
+Found: none
+Needs: none
+Changelog: `nikaia update` now renews the crates a `rust-library` pins in its `nikaia.lock`, and a value taken out of a map with `remove(key)` can be put back under the same key where the build stopped with an internal compiler error (NK1343) before.
+Issue: wrong, no I-number checked against docs/issues.md: step 1 orders `nikaia update` for `packages/logic` and `packages/logic-sound`, where it exited 0 and changed no pin until d9acec9770; the counts of 26 locks and 29 directories are now 34 directories, 25 of them with pinned crates
+Owner: none
+Comment: none
+Friction: three compiler build rounds for the map fix, the first stopped by a second caller of the changed function in `text_tiers.nika` and the second without effect because `fs::remove` was counted as a method; the disk ran full during the last ledger check, which had to be repeated
+Fact: Packages | The pins in a `rust-library`'s `nikaia.lock` come from `nikaia test`, not from `nikaia build`, and `nikaia update` renews them only since d9acec9770 (2026-12-27).
+Fact: Packages | `ledgers.nika -- --check` over 34 directories took 4 min 9 s with all pins on one set (2026-12-27, the tree committed as e7a792e7b1); its scratch copy with the cache had reached 1.3 GB when a run on a nearly full disk failed.
+Fact: Core | `method_keys(ledger, name)` also returns free functions whose path ends in that name (`fs::remove` for `remove`), so skip a contract whose signature has no `self` before judging every method by that name (2026-12-27, 304cf32ab2).

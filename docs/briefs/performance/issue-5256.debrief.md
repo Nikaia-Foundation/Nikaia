@@ -1,0 +1,3 @@
+Fact: Core | `git add $(git status --short ...)` stages another agent's new file that appeared meanwhile; name your files explicitly (52da8c2d, 2026-12-27)
+Fact: Lowering and lower-std | An option of a view and a view of an option have the same checker type `Nullable(view T)`, but are `Option<&T>` and `&Option<T>` below; `check_narrow_as_proved` tells them apart by `held` and `lent_binding`, not by the type (52da8c2d, 2026-12-27)
+Fact: Lowering and lower-std | A list's `get` of a number is `.copied()` below (`copied_walks`), but a map's `get` or `m[k]` of a number put into a list or tuple needs `copied_reads`, which `check_core_stmt_text_part` now sets through `a_map_read_kept` (52da8c2d, 2026-12-27)
