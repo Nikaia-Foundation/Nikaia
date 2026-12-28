@@ -100,8 +100,7 @@ packages/logic/src/prover_arena.nika NK1261 7
 packages/logic/src/sv_ask.nika NK1261 11
 packages/logic/tests/pseudo_boolean_cuts_are_deleted.nika NK1350 2
 packages/logic/tests/pseudo_boolean_cuts_through_clauses.nika NK1350 2
-scripts/agent.nika NK1308 3
-scripts/drive.nika NK1308 7
+scripts/drive.nika NK1308 4
 scripts/gate.nika NK1308 1
 scripts/pre-push.nika NK1308 1
 tests/compiler/tests/a_catch_names_a_library_error_struct_by_its_path.nika NK2127 1

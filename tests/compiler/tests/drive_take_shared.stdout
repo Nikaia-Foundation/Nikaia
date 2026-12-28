@@ -51,7 +51,7 @@ checked paths
 exit 0
 == a conflict in a source
 MERGE conflict: merging origin/develop before the next issue, origin/develop at <batch 4> conflicts in crates/src/a.nika; not merged, the lane goes on with its state
-WAKE MERGE read=- do=stop the driver, merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state: MERGE conflict: merging origin/develop before the next issue, origin/develop at <batch 4> conflicts in crates/src/a.nika; not merged, the lane goes on with its state
+WAKE MERGE read=- do=stop the driver (nikaia run scripts/drive.nika -- --stop briefs/bugs), merge the named ref by hand, resolve the sources, start the driver again; until then it goes on with the lane's state: MERGE conflict: merging origin/develop before the next issue, origin/develop at <batch 4> conflicts in crates/src/a.nika; not merged, the lane goes on with its state
 exit 0
 HEAD the lane changes a, regenerated: no, uncommitted: local
 unlanded 1

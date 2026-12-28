@@ -2765,7 +2765,7 @@ impl EmitState {
             if made != "" && self.emit_call_room(world, walk, out, host, &format!("{}_in{}", made, turned), config, depth, flow, scope)? { return Ok(true); }
         }
         match func {
-            Expr::Variable(name, _) => {
+            Expr::Variable(name, _) if !self.facts.run_code_calls.contains(&node_key(func)) => {
                 let name = *name;
                 if self.emit_call_by_name(world, walk, out, host, &emit_text(world, name), args, config, depth, flow, scope)? { return Ok(true); }
             },

@@ -551,6 +551,7 @@ pub struct CheckFacts {
     pub valueless_lambdas: collections::BTreeSet<i64>,
     pub run_code_fails: collections::BTreeSet<i64>,
     pub run_lambda_calls: collections::BTreeSet<i64>,
+    pub run_code_calls: collections::BTreeSet<i64>,
     pub code_aliases: collections::BTreeMap<i64, CheckCodeAlias>,
     pub code_alias_chains: collections::BTreeMap<i64, Vec<CheckCodeName>>,
     pub code_alias_reads: collections::BTreeMap<i64, String>,

@@ -184,10 +184,10 @@ pub(crate) fn bm_ensured(ledgers: &[&Ledger], types: &collections::BTreeSet<Stri
             for text in contract.ensures.iter() {
                 let said = nikaia_std::index::or(text.strip_prefix("result == null || "), || std::convert::AsRef::<str>::as_ref(text));
                 let same = format!("{}|{}", over, said);
-                let nodes = match match before.get(nikaia_std::index::as_text(&same)) {
+                let nodes = nikaia_std::index::or(match before.get(nikaia_std::index::as_text(&same)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                } { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => read(said, &names) };
+                }, || read(said, &names).into());
                 before.insert(same, nodes.copy_owned());
                 if !nodes.is_empty() { conditions.push(nodes); }
             }

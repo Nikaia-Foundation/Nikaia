@@ -1,0 +1,29 @@
+== clippy: killed once
+OOM under load, alone: ok: cargo clippy --all-targets
+CHECK green
+exit 0, 14 green, runs 2, the last one alone: true
+== --std: killed once
+OOM under load, alone: ok: nikaia test --std
+CHECK green
+exit 0, 14 green, runs 2, the last one alone: true
+== --filter: killed once
+OOM under load, alone: ok: nikaia test of the changed tests, scripts and areas
+CHECK green
+exit 0, 14 green, runs 2, the last one alone: true
+== ledgers.nika: killed once
+OOM under load, alone: ok: nikaia run scripts/ledgers.nika -- --check
+CHECK green
+exit 0, 14 green, runs 2, the last one alone: true
+== build: killed once
+OOM under load, alone: ok: cargo build --profile fast -p nikaia
+CHECK green
+exit 0, 14 green, runs 2, the last one alone: true
+== clippy: red, none killed
+LOCAL RED cargo clippy --all-targets
+CHECK red
+exit 1, 13 green, runs 1
+== clippy: killed each time
+OOM under load, alone: RED: cargo clippy --all-targets
+LOCAL RED cargo clippy --all-targets
+CHECK red
+exit 1, 13 green, runs 2, the last one alone: true

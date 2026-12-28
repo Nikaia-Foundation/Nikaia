@@ -386,8 +386,17 @@ pub struct BoundsChanged {
 	/// (`changed_falls`); only `changed_by_method` leaves one out here.
 	pub bare_falls: collections::BTreeSet[String],
 	/// Places written through an element (#781), as `list|at|.fields`:
-	/// the same fields of every element of `list` may change.
+	/// the same fields of every element of `list` may change. `at` is `=`
+	/// where the elements only take values the list holds (#5682): what
+	/// holds of every one still does.
 	pub elements: collections::BTreeSet[String],
+	/// **While a block is read** (`changed_in_block`, #5682): each name a
+	/// `let` in it bound to an element of a list, with that list; empty where
+	/// two of them share the name.
+	reads: collections::BTreeMap[String, String],
+	/// The writes `list[at] = name` of such a name, as `name|list|at`, until
+	/// its block's end shows the name still meant that element.
+	moves: collections::BTreeSet[String],
 	/// **The methods taken by their name alone to change nothing else**, in
 	/// a frame derived without the checker's types (`frames_alone`): the
 	/// frame holds in a package that declares no other method so named that
@@ -990,6 +999,8 @@ fn nothing_changed() -> BoundsChanged {
 		falls: collections::BTreeSet(),
 		bare_falls: collections::BTreeSet(),
 		elements: collections::BTreeSet(),
+		reads: collections::BTreeMap(),
+		moves: collections::BTreeSet(),
 		rests: collections::BTreeSet(),
 		lambdas: collections::BTreeSet(),
 	}
@@ -6941,8 +6952,13 @@ fn bounding_element_written(
 				// An element of an element of a list (`t.col[c][i]`): every
 				// element of that list (ADR-prover-found-facts-v1 D7), its
 				// index `[]`: a write into an inner list keeps the inner
-				// lengths (`bounding_element_hit`, #4465).
-				match base {
+				// lengths (`bounding_element_hit`, #4465). An element of a
+				// cut (`xs[a..<b][i]`) is one of the list's own (#5682).
+				let cut = path_of(uncut(base), words)
+				if cut != null {
+					return ((cut ?? "").clone(), "", "")
+				}
+				match uncut(base) {
 					Expr::Index { base: outer, .. } => {
 						let of = path_of(outer, words)
 						if of != null {
@@ -7053,10 +7069,23 @@ fn bounding_forget_written(
 				touched = true
 			}
 		}
-		if !touched {
-			kept.push(fact)
-			continue
-		}
+		if !touched
+			|| (op == null
+					&& rest.is_empty()
+					&& bounding_each_holds(
+						walk,
+						facts,
+						fact,
+						list,
+						value,
+						context,
+						program,
+						words,
+						ask,
+					)) {
+						kept.push(fact)
+						continue
+					}
 		// What held of an inner length holds of its old value (#4465).
 		let old = bounding_unnamed_old(walk, fact, renamed) ?? continue
 		if !bounding_element_touched(walk, old, place, true) {
@@ -7072,6 +7101,46 @@ fn bounding_forget_written(
 	let now = walk.arena.read(walk.arena.var(version), written)
 	let holds = walk.arena.equal(now, e)
 	bounding_push(walk, facts, holds)
+}
+
+/// **Whether `fact`, which holds of every element of `list`, holds of
+/// `value` too** (#5682): then it still holds of every one once `value` is
+/// written into the list. Only of a fact that reads no element by its index,
+/// and a value that is a name or a whole number.
+fn bounding_each_holds(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	fact: i64,
+	list: String,
+	value: ref Expr,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) -> bool {
+	let each = bounding_element_of(list)
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	walk.arena.variables(fact, read)
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for v in read {
+		if bounding_of_each(v, list) {
+			let part = v.strip_prefix(each) ?? ""
+			let said = if part.is_empty() {
+				bounding_lin(walk, value, facts, context, program, words) ?? return false
+			} else {
+				walk.arena.var(f"{path_of(value, words) ?? return false}{part}")
+			}
+			given.insert(v.clone(), said)
+		} else if v.starts_with(f"{list}[") {
+			return false
+		}
+	}
+	if given.is_empty() {
+		return false
+	}
+	let of = walk.arena.substitute(fact, given)
+	let goal = bounding_each_unguarded(walk, list, of)
+	return bounding_proves(walk, facts, goal, ask)
 }
 
 /// The index of the element a place writes through, where the list is a
@@ -7221,6 +7290,14 @@ fn bounding_forget_element(
 	bounding_inner_floors(walk, facts, place, renamed)
 }
 
+/// **A method or a view that may move or overwrite any item of a list**
+/// (`sort`, `fill`, `let mut c = xs[a..<b]`; `items_place`) changes each
+/// element read by its index (ADR-prover-walk-v1 D5), and what holds of all.
+fn bounding_forget_items(mut walk: BoundsWalk, mut facts: BoundsFacts, place: String) {
+	bounding_forget_element(walk, facts, place, false)
+	bounding_forget_literal_tests(walk, facts, place.split("|").next() ?? "")
+}
+
 /// **A length an inner list only grows by is at least what it was**
 /// (#4498, as ADR-prover-found-facts-v1 D16 keeps a length a callee only
 /// grows): past a change to `place` marked `list|+|` (`xs[k].push(v)`, the
@@ -7321,12 +7398,21 @@ fn bounding_element_hit(v: String, place: String, keep_own: bool) -> bool {
 	if at == "+" {
 		return bounding_element_hit(v, f"{list}||{rest}", false)
 	}
-	// Every element read by its index, and only those (ADR-prover-walk-v1 D5).
+	// **The list's values moved within it** (`xs[j] = w` for a `w` read out
+	// of `xs`, `xs.swap(a, b)`): every element read by its index, and nothing
+	// that holds of all of them (#5682).
+	if at == "=" {
+		return v.starts_with(f"{list}[") || (v.starts_with(f"{list}.")
+				&& v.contains("[")
+				&& !bounding_of_each(v, list))
+	}
+	// Every element read by its index (ADR-prover-walk-v1 D5), and what holds
+	// of all of them (#5682).
 	if at == "*" {
-		return v.starts_with(f"{list}[")
+		return v.starts_with(f"{list}[") || bounding_of_each(v, list)
 	}
 	// What holds of every element no longer does once one is written.
-	if v == bounding_element_of(list) || v.starts_with(f"{bounding_element_of(list)}.") {
+	if bounding_of_each(v, list) {
 		return true
 	}
 	if v.starts_with(f"{list}[") {
@@ -7339,6 +7425,12 @@ fn bounding_element_hit(v: String, place: String, keep_own: bool) -> bool {
 			|| rest.starts_with(f"{after}.")
 	}
 	return at.is_empty() && v.starts_with(f"{list}.") && v.contains("[")
+}
+
+/// Whether `v` names any element of `list`, or a part of it.
+fn bounding_of_each(v: String, list: String) -> bool {
+	let each = bounding_element_of(list)
+	return v == each || v.starts_with(f"{each}.")
 }
 
 /// What was known of an element indexed by `name` goes when `name` moves.
@@ -12048,13 +12140,25 @@ fn bounding_stmt_walked(
 ) -> bool {
 	walk.defining.clear()
 	match stmt {
-		Stmt::Let { names, ty, value, mutable, .. } => {
+		Stmt::Let { names, ty, value, mutable, mut_names, .. } => {
 			let said = tall_said(context.tall, ty, words)
 			let tall = bounding_height_kept(walk, said, value, facts, context, program, words)
 			bounding_let(walk, names, ty, value, facts, context, program, words, ask)
 			bounding_height_let(walk, facts, names, tall, context, words)
 			rules_pair_built(walk, facts, names, value, words)
 			rules_local_given(walk, facts, names, words)
+			// **A `let mut` of a cut writes the list it is cut from**
+			// (#5682, `items_lent`): what is known of its items goes here.
+			if mutable || mut_names.contains(true) {
+				let mut lent = nothing_changed()
+				items_lent(value, words, lent.elements)
+				for place in lent.elements {
+					bounding_forget_items(walk, facts, place)
+				}
+				if !lent.elements.is_empty() {
+					rules_elements_lost(walk, lent)
+				}
+			}
 			return false
 		},
 		Stmt::Comptime { name, value, .. } => {
@@ -18027,6 +18131,8 @@ fn bounding_for(
 		falls: changed.falls.clone(),
 		bare_falls: changed.bare_falls.clone(),
 		elements: changed.elements.clone(),
+		reads: collections::BTreeMap(),
+		moves: collections::BTreeSet(),
 		rests: changed.rests.clone(),
 		lambdas: changed.lambdas.clone(),
 	}
@@ -20497,6 +20603,14 @@ fn bounding_method_call(
 		}
 		let mut changed = rules_changed_by(frame, receiver_path, frame_handed(args, words), handed)
 		changed_elements_handed(frame, args, hands, words, changed)
+		// A list whole is asked by its method; a cut or an inner list is
+		// written as `items_moved` says (#5682).
+		if frame == null && receiver_path == null {
+			let moved = items_moved(receiver, method, words)
+			if moved != null {
+				changed.elements.insert(moved ?? "")
+			}
+		}
 		rules_at_call(
 			walk,
 			call,
@@ -20544,6 +20658,11 @@ fn bounding_method_call(
 		bounding_forget_element(walk, facts, grown ?? "", false)
 	} else if around_receiver(context.around, method) || !keeps_length(method) {
 		bounding_forget_aliases(walk, facts, receiver, words)
+	} else {
+		let moved = items_moved(receiver, method, words)
+		if moved != null {
+			bounding_forget_items(walk, facts, moved ?? "")
+		}
 	}
 	if receiver_path != null {
 		let name = receiver_path ?? ""
@@ -20589,11 +20708,6 @@ fn bounding_method_call(
 			bounding_push(walk, facts, pushed ?? 0)
 		} else if around_receiver(context.around, method) || !keeps_length(method) {
 			bounding_forget_parts(walk, facts, name)
-		} else if !keeps_items(method) {
-			// One that moves or overwrites its items (`sort`, `fill`) changes
-			// each element read by its index (ADR-prover-walk-v1 D5).
-			bounding_forget_element(walk, facts, f"{name}|*|", false)
-			bounding_forget_literal_tests(walk, facts, name)
 		}
 		bounding_append_room(
 			walk,
@@ -21353,7 +21467,9 @@ fn changed_in_block(
 	words: ref winnow_grammar::InternerContext,
 	mut out: BoundsChanged,
 ) {
-	for stmt in block.stmts {
+	// The `let`s of this block that read an element, by their places.
+	let mut read: Vec[(i64, String)] = []
+	for (at, stmt) in block.stmts.iter().enumerate() {
 		match stmt.node {
 			Stmt::Assign { target, op, value } => {
 				let written = path_of(target, words)
@@ -21369,7 +21485,7 @@ fn changed_in_block(
 					changed_falls(out, name)
 					out.values.insert(name)
 				}
-				bounding_element_changed(target, words, out)
+				changed_by_write(target, op, value, words, out)
 				changed_in_expr(target, context, words, out)
 				changed_in_expr(value, context, words, out)
 			},
@@ -21385,13 +21501,112 @@ fn changed_in_block(
 				changed_in_expr(cond, context, words, out)
 				changed_in_block(body, context, words, out)
 			},
-			Stmt::Let { value, .. } => changed_in_expr(value, context, words, out),
+			Stmt::Let { names, value, mutable, mut_names, .. } => {
+				if mutable || mut_names.contains(true) {
+					items_lent(value, words, out.elements)
+				} else {
+					let name = changed_reads(names, value, words, out)
+					if name != null { read.push((at, name ?? "")) }
+				}
+				changed_in_expr(value, context, words, out)
+			},
 			Stmt::Comptime { value, .. } => changed_in_expr(value, context, words, out),
 			Stmt::Expr(value) => changed_in_expr(value, context, words, out),
 			Stmt::Return(value) => changed_in_maybe(value, context, words, out),
 			else => {},
 		}
 	}
+	// Each read's writes, where nothing after it in the block binds its
+	// name or its list's again.
+	for (at, name) in read {
+		let list = out.reads.remove(name) ?? continue
+		if !out.moves.iter().any(fn(m) { m.starts_with(f"{name}|") }) {
+			continue
+		}
+		let root = path_root(list)
+		let again = block.stmts.iter().skip(at).skip(1).any(fn(s) {
+			binds_in_statement(s.node, name, words) || binds_in_statement(s.node, root, words)
+		})
+		changed_moves(name, !again, out)
+	}
+}
+
+/// **A `let` that binds one name to an element of a list** (`let w =
+/// xs[i]`), kept in `out.reads` until its block ends, and the name; `null` for any other.
+/// A name a `let` around it bound so already is neither's: no write of it
+/// is taken for a move.
+fn changed_reads(
+	names: ref Vec[winnow_grammar::Symbol],
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) -> String? {
+	return null if names.len() != 1
+	let list = path_of(rules_read_base(value, words) ?? return null, words) ?? return null
+	let name = words.resolve(names.get(0) ?? return null).clone()
+	if out.reads.contains_key(name) {
+		changed_moves(name, false, out)
+		out.reads.insert(name, "")
+		return null
+	}
+	out.reads.insert(name.clone(), list)
+	return name
+}
+
+/// **What the writes `list[at] = name` change** (#5682), as `out.moves` kept
+/// them: the list's own values moved within it where `own`, else an element.
+fn changed_moves(name: String, own: bool, mut out: BoundsChanged) {
+	let within = f"{name}|"
+	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+	for entry in out.moves.clone() {
+		if !entry.starts_with(within) {
+			kept.insert(entry)
+			continue
+		}
+		let (list, at) = entry.strip_prefix(within)?.split_once("|") ?? continue
+		out.elements.insert(if own { f"{list}|=|" } else { f"{list}|{at}|" })
+	}
+	out.moves = kept
+}
+
+/// **What a write changes of the list it goes into** (#781): the element it
+/// names. Where the value is another element of the same list, or a name an
+/// immutable `let` of the block bound to one, the list's values only move
+/// (#5682); a name's writes wait in `out.moves` for the end of its block.
+fn changed_by_write(
+	target: ref Expr,
+	op: ref BinaryOp?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) {
+	let list = if op == null {
+		match target {
+			Expr::Index { index: Expr::Range { .. }, .. } => null,
+			Expr::Index { base, .. } => path_of(base, words),
+			else => null,
+		}
+	} else {
+		null
+	}
+	if list == null {
+		return bounding_element_changed(target, words, out)
+	}
+	let into = list ?? ""
+	let from = rules_read_base(value, words)
+	if from != null {
+		if (path_of(from ?? return, words) ?? "") == into {
+			out.elements.insert(f"{into}|=|")
+			return
+		}
+	}
+	let name = bounding_variable(value, words) ?? ""
+	if !name.is_empty() && (out.reads.get(name) ?? "") == into {
+		let (_, at, _) = bounding_element_written(target, words) ?? return
+		out.moves.insert(f"{name}|{into}|{at}")
+		return
+	}
+	bounding_element_changed(target, words, out)
 }
 
 /// **What `for mut x in iter` may write through `x`**: each element of the
@@ -21426,7 +21641,13 @@ fn changed_elements_handed(
 			frame_writes(frame ?? continue, f"#{at}")
 		}
 		if written && path_of(arg, words) == null {
-			bounding_element_changed(arg, words, out)
+			if frame == null {
+				bounding_element_changed(arg, words, out)
+			} else {
+				out.elements.insert(
+					frame_place_of(frame ?? continue, f"#{at}", arg, words) ?? continue,
+				)
+			}
 		}
 	}
 }
@@ -21640,13 +21861,13 @@ fn changed_by(
 				if hands_on(callee, at) && !simd {
 					bounding_element_changed(args[at], words, out)
 				}
-				let handed = path_of(args[at], words) ?? continue
 				// A vector's store changes its buffer's bytes, never its length
 				// (ADR-377 D14).
 				if simd && args.len() == 3 && at == 0 {
-					out.elements.insert(f"{handed}|*|")
+					out.elements.insert(items_place(args[at], words) ?? continue)
 					continue
 				}
+				let handed = path_of(args[at], words) ?? continue
 				// A vector's load reads its bytes and changes nothing.
 				if hands_on(callee, at) && !simd {
 					out.lengths.insert(handed.clone())
@@ -21708,6 +21929,11 @@ fn changed_by_method(
 		out.elements.insert(grown ?? "")
 	} else if around_receiver(context.around, method) || !keeps_length(method) {
 		bounding_element_changed(receiver, words, out)
+	} else {
+		let moved = items_moved(receiver, method, words)
+		if moved != null {
+			out.elements.insert(moved ?? "")
+		}
 	}
 	let receiver_path = path_of(receiver, words)
 	if receiver_path != null {
@@ -21723,8 +21949,6 @@ fn changed_by_method(
 		// each element read by its index (D33).
 		if around_receiver(context.around, method) || !keeps_length(method) {
 			out.parts.insert(name)
-		} else if !keeps_items(method) {
-			out.elements.insert(f"{name}|*|")
 		}
 	}
 	changed_by_arguments(method, args, context, words, out)
@@ -21847,8 +22071,9 @@ fn bounding_by_frame(
 		bounding_forget_aliases(walk, facts, on, words)
 	}
 	for (at, arg) in args.iter().enumerate() {
-		if frame_writes(frame, f"#{at}") {
-			bounding_forget_aliases(walk, facts, arg, words)
+		if path_of(arg, words) == null {
+			let place = frame_place_of(frame, f"#{at}", arg, words) ?? continue
+			bounding_forget_element(walk, facts, place, true)
 		}
 	}
 	let changed = frame_at_call(frame, path_of(on, words), frame_handed(args, words))
@@ -21942,8 +22167,8 @@ fn changed_by_frame(
 		bounding_element_changed(on, words, out)
 	}
 	for (at, arg) in args.iter().enumerate() {
-		if frame_writes(frame, f"#{at}") {
-			bounding_element_changed(arg, words, out)
+		if path_of(arg, words) == null {
+			out.elements.insert(frame_place_of(frame, f"#{at}", arg, words) ?? continue)
 		}
 	}
 	bounding_extend(out, frame_at_call(frame, path_of(on, words), frame_handed(args, words)))

@@ -961,7 +961,7 @@ fn prover_function(
 			walk.state.option_carried.clear()
 			walk.state.option_carried_from.clear()
 			walk.state.option_carried_each.clear()
-			walk.state.code_params = prover_code_params(args, body, words)
+			walk.state.code_params = prover_code_params(args, body, own, library, words)
 			raw_sink_mut_starts(walk, key ?? "", body, args, config, program, words, written_of)
 			// Only pass 1 hands a check on, and none out of a test.
 			if walk.state.collecting && !was_a_test {
@@ -16038,12 +16038,12 @@ fn prover_movers_change(
 			Expr::MethodCall { receiver, args, .. } => {
 				let on = path_of(receiver, words) ?? ""
 				if on == path {
-					!any_holds_path(args, path, words)
+					!any_lends_path(args, path, words)
 				} else if !path_within(path, on) {
 					false
 				} else {
 					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-					prover_lends_receiver(state, program, words, callee) && !any_holds_path(
+					prover_lends_receiver(state, program, words, callee) && !any_lends_path(
 						args,
 						path,
 						words,
@@ -16053,7 +16053,7 @@ fn prover_movers_change(
 			else => false,
 		}
 		if !lent
-			&& prover_changes_here(expr, seek, path, state.mut_params, state.code_params, words) {
+			&& prover_changes_here(expr, seek, path, state, words) {
 			return true
 		}
 	}
@@ -16082,7 +16082,7 @@ fn prover_list_path_changed(
 					false
 				} else {
 					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
-					prover_lends_receiver(state, program, words, callee) && !any_holds_path(
+					prover_lends_receiver(state, program, words, callee) && !any_lends_path(
 						args,
 						list,
 						words,
@@ -16092,7 +16092,7 @@ fn prover_list_path_changed(
 			else => false,
 		}
 		if !lent
-			&& prover_changes_here(expr, seek, list, state.mut_params, state.code_params, words) {
+			&& prover_changes_here(expr, seek, list, state, words) {
 			return true
 		}
 	}
@@ -17930,6 +17930,48 @@ fn prover_std_properties(library: ref Ledger) -> collections::BTreeSet[String] {
 	return found
 }
 
+/// **Which parameters of each free function of `std` and of a dependency
+/// are `mut`** (ADR-views-v5 D3, #5591), by the path a call names it with,
+/// as `prover_mut_params` holds the program's own. A dependency's stands
+/// before `std`'s of the same path, also where its ledger states no
+/// signature: then nothing is known of the call. Nor is anything of one the
+/// ledger calls changing (`mutates`).
+fn prover_lent_params(
+	own: ref Ledger,
+	library: ref Ledger,
+) -> collections::BTreeMap[String, Vec[bool]] {
+	let mut found: collections::BTreeMap[String, Vec[bool]] = collections::BTreeMap()
+	for (key, contract) in library.functions {
+		let flags = prover_lent_flags(contract) ?? continue
+		found.insert(key.clone(), flags)
+	}
+	for (key, contract) in own.functions {
+		if !key.contains("::") {
+			continue
+		}
+		let flags = prover_lent_flags(contract)
+		if flags == null {
+			found.remove(key)
+		} else {
+			found.insert(key.clone(), flags ?? continue)
+		}
+	}
+	return found
+}
+
+/// Which parameters of one ledger entry are `mut`; none for a method, whose
+/// receiver a call by name does not place, and for an entry that says too
+/// little.
+fn prover_lent_flags(contract: ref FnContract) -> Vec[bool]? {
+	let signature = contract.signature ?? return null
+	if contract.mutates || signature.takes_a_receiver() {
+		return null
+	}
+	return signature.params.iter().map(fn(param) {
+		signature.mutable.contains(param.0)
+	}).collect()
+}
+
 /// **What each `std` method ensures of its receiver's named properties**
 /// (ADR-381 D2, D5), by its ledger key: the parameters' names and each
 /// `ensures` that is one of `properties` on `self`, as its name follows the
@@ -18101,8 +18143,9 @@ fn prover_property_changed(
 /// `released(dir.clone())` does not. Asked only where `elements_change`
 /// says the statement may change `base`: each place inside it is asked
 /// again, and a whole name handed to a free function of the program by
-/// name is answered by that parameter (`prover_mut_param_in`, which says
-/// "may change" for any callee it does not know).
+/// name, or of `std` or a dependency by its name or path, is answered by
+/// that parameter (`prover_arg_may_change`, which says "may change" for any
+/// callee it does not know).
 fn prover_elements_change(
 	stmt: ref Stmt,
 	base: String,
@@ -18115,7 +18158,7 @@ fn prover_elements_change(
 	if !state.mut_params_built {
 		return true
 	}
-	return prover_changes_past_lends(stmt, base, state.mut_params, state.code_params, words)
+	return prover_changes_past_lends(stmt, base, state, words)
 }
 
 /// `!elements_stay` the same way: a block a call that only lends `base`
@@ -18133,7 +18176,7 @@ fn prover_block_changes(
 		return true
 	}
 	for stmt in block.stmts {
-		if prover_changes_past_lends(stmt.node, base, state.mut_params, state.code_params, words) {
+		if prover_changes_past_lends(stmt.node, base, state, words) {
 			return true
 		}
 	}
@@ -18154,13 +18197,12 @@ fn prover_mut_params_ready(
 }
 
 /// `elements_change` statement by statement, with a call by name of a
-/// function of the program that lends a whole name at a position it does
-/// not take `mut` asked as a change of nothing.
+/// function of the program, of `std` or of a dependency that lends a whole
+/// name at a position it does not take `mut` asked as a change of nothing.
 fn prover_changes_past_lends(
 	stmt: ref Stmt,
 	base: String,
-	params: ref collections::BTreeMap[String, Vec[bool]],
-	code: ref collections::BTreeMap[String, Vec[bool]],
+	state: ref ProverState,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	let seek = Seek::ElementsChanged(base.clone())
@@ -18168,13 +18210,13 @@ fn prover_changes_past_lends(
 		return true
 	}
 	for expr in check_visit_stmt(stmt) {
-		if prover_changes_here(expr, seek, base, params, code, words) {
+		if prover_changes_here(expr, seek, base, state, words) {
 			return true
 		}
 	}
 	for block in check_visit_stmt_blocks(stmt) {
 		for inner in block.stmts {
-			if prover_changes_past_lends(inner.node, base, params, code, words) {
+			if prover_changes_past_lends(inner.node, base, state, words) {
 				return true
 			}
 		}
@@ -18184,14 +18226,16 @@ fn prover_changes_past_lends(
 
 /// One expression by itself, as `expression_says` asks it, but for a call
 /// lending `base` whole to a parameter of a known function, or of a code
-/// parameter of the body (`code`, #3764), that is not `mut`; a text with holes is asked whole, its holes being no children of
-/// the visit.
+/// parameter of the body (`code_params`, #3764), that is not `mut`; a text
+/// with holes is asked whole, its holes being no children of the visit. A
+/// function of `std` or of a dependency is known by its ledger's signature
+/// (`lent_params`, #5591): `fs::exists(dir, root)` and `println(dir)` change
+/// nothing of `dir`.
 fn prover_changes_here(
 	expr: ref Expr,
 	seek: ref Seek,
 	base: String,
-	params: ref collections::BTreeMap[String, Vec[bool]],
-	code: ref collections::BTreeMap[String, Vec[bool]],
+	state: ref ProverState,
 	words: ref winnow_grammar::InternerContext,
 ) -> bool {
 	return match expr {
@@ -18202,21 +18246,17 @@ fn prover_changes_here(
 				let place = written_place(args[0], words) ?? return false
 				return path_within(base, place) || path_within(place, base)
 			}
-			let named = mut_scan_variable(func, words)
-			let path = match func {
-				Expr::Path(segments, _) if named == null => path_text(segments, words),
-				else => named?.clone() ?? "",
-			}
-			if path == "" || (named == null && !params.contains_key(path)) {
-				return expression_says(expr, seek, words)
-			}
-			let callee = path
+			let callee = outside_source_named(func, words)
+				?? return expression_says(expr, seek, words)
 			// A path handed whole is lent as a name is (#3159): `cap(self.mask)`
 			// changes `self.mask` only where `cap` takes it `mut`.
 			for (i, arg) in args.iter().enumerate() {
-				let whole = is_variable(arg, base, words) || (path_of(arg, words) ?? "") == base
-				if holds_path(arg, base, words)
-					&& (!whole || prover_arg_may_change(params, code, callee, i as i64)) {
+				// So is a cut of it (#5682).
+				let given = uncut(arg)
+				let whole = is_variable(given, base, words)
+					|| (path_of(given, words) ?? "") == base
+				if holds_path(given, base, words)
+					&& (!whole || prover_arg_may_change(state, callee, i as i64)) {
 					return true
 				}
 			}
@@ -18228,8 +18268,8 @@ fn prover_changes_here(
 }
 
 /// Whether the condition `cond` may change `base`: a named property of it
-/// does not (ADR-381 D1), in either form, anything else as `seek_expr`
-/// says.
+/// does not (ADR-381 D1), in either form, nor a call that only lends it
+/// (#5591), anything else as `seek_expr` says.
 fn prover_condition_changes(
 	cond: ref Expr,
 	base: String,
@@ -18277,17 +18317,26 @@ fn prover_condition_changes(
 		},
 		else => {},
 	}
-	if !seek_expr(cond, Seek::ElementsChanged(base.clone()), words) {
+	let seek = Seek::ElementsChanged(base.clone())
+	if !seek_expr(cond, seek, words) {
 		return false
 	}
-	// A call that only lends the name changes nothing of it (#3159).
-	return !state.mut_params_built || prover_changes_past_lends(
-		Stmt::Expr(cond.clone()),
-		base,
-		state.mut_params,
-		state.code_params,
-		words,
-	)
+	if !state.mut_params_built {
+		return true
+	}
+	// As a statement is asked (`prover_changes_past_lends`): a call that
+	// only lends `base` changes nothing in a condition either.
+	for expr in check_visit_preorder(cond) {
+		if prover_changes_here(expr, seek, base, state, words) {
+			return true
+		}
+	}
+	for block in check_visit_expr_blocks(cond) {
+		if prover_block_changes(block, base, state, words) {
+			return true
+		}
+	}
+	return false
 }
 
 /// **A claim's named properties are names of the proof from here**
@@ -20470,14 +20519,14 @@ fn prover_keeps_rule(
 					let on = path_of(receiver, words) ?? ""
 					let callee = state.method_callees.get(id_of(receiver) as i64) ?? ""
 					if on == b && callee.starts_with(f"{owner}::") {
-						!any_holds_path(args, p, words)
+						!any_lends_path(args, p, words)
 					} else if on == p {
 						// A method on the list itself is judged below.
-						!counted && !any_holds_path(args, p, words)
+						!counted && !any_lends_path(args, p, words)
 					} else if !path_within(p, on) {
 						false
 					} else {
-						prover_lends_receiver(state, program, words, callee) && !any_holds_path(
+						prover_lends_receiver(state, program, words, callee) && !any_lends_path(
 							args,
 							p,
 							words,
@@ -20487,7 +20536,7 @@ fn prover_keeps_rule(
 				else => false,
 			}
 			if !lent
-				&& prover_changes_here(expr, seek, p, state.mut_params, state.code_params, words) {
+				&& prover_changes_here(expr, seek, p, state, words) {
 				return false
 			}
 		}

@@ -40,6 +40,8 @@ pub fn prover_passes(
 	walk.state.std_properties = prover_std_properties(library)
 	// What a `std` method ensures of them on its receiver (ADR-381 D5).
 	walk.state.std_ensured = prover_std_ensured(library, walk.state.std_properties)
+	// Which arguments a call of `std` or of a dependency may change (#5591).
+	walk.state.lent_params = prover_lent_params(own, library)
 	// And a dependency's free functions, by the path the program calls them
 	// with (ADR-381 D1, D3: `db::is_identifier`, ADR-raw-sinks-1 D2).
 	let theirs = prover_std_properties(own)

@@ -438,7 +438,7 @@ pub(crate) fn prover_function(walk: &mut ProverWalk, item: &Spanned<Item>, owner
             walk.state.option_carried.clear();
             walk.state.option_carried_from.clear();
             walk.state.option_carried_each.clear();
-            walk.state.code_params = prover_code_params(args, body, words);
+            walk.state.code_params = prover_code_params(args, body, own, library, words);
             raw_sink_mut_starts(walk, nikaia_std::index::or(key.as_deref(), || ""), body, args, config, program, words, &mut *written_of);
             if walk.state.collecting && !was_a_test {
                 let mut past = ProverPast { gone: false, left: false, hard: false };
@@ -6403,14 +6403,14 @@ pub(crate) fn prover_movers_change(stmts: &[&Stmt], exprs: &[&Expr], path: &str,
             Expr::MethodCall { receiver, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
-                if on == path { !any_holds_path(args, path, words) } else if !path_within(path, &on) { false } else {
+                if on == path { !any_lends_path(args, path, words) } else if !path_within(path, &on) { false } else {
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, path, words)
+                    prover_lends_receiver(state, program, words, callee) && !any_lends_path(args, path, words)
                 }
             },
             _ => false,
         };
-        if !lent && prover_changes_here(expr, &seek, path, &state.mut_params, &state.code_params, words) { return true; }
+        if !lent && prover_changes_here(expr, &seek, path, state, words) { return true; }
     }
     false
 }
@@ -6425,12 +6425,12 @@ pub(crate) fn prover_list_path_changed(stmt: &Stmt, list: &str, state: &ProverSt
                 let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                 if on == list || !path_within(list, &on) { false } else {
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, list, words)
+                    prover_lends_receiver(state, program, words, callee) && !any_lends_path(args, list, words)
                 }
             },
             _ => false,
         };
-        if !lent && prover_changes_here(expr, &seek, list, &state.mut_params, &state.code_params, words) { return true; }
+        if !lent && prover_changes_here(expr, &seek, list, state, words) { return true; }
     }
     for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if prover_list_path_changed(&inner.node, list, state, program, words) { return true; } } }
     false
@@ -7340,6 +7340,26 @@ pub(crate) fn prover_std_properties(library: &Ledger) -> collections::BTreeSet<S
     found
 }
 
+pub(crate) fn prover_lent_params(own: &Ledger, library: &Ledger) -> collections::BTreeMap<String, Vec<bool>> {
+    let mut found: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
+    for (key, contract) in library.functions.iter() {
+        let flags = match prover_lent_flags(contract) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        found.insert(nikaia_std::block::Text::from(key.to_string()), flags);
+    }
+    for (key, contract) in own.functions.iter() {
+        if !key.contains("::") { continue; }
+        let flags = prover_lent_flags(contract);
+        if flags.is_none() { found.remove(nikaia_std::index::as_text(&key)); } else { found.insert(nikaia_std::block::Text::from(key.to_string()), match flags { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+    }
+    found
+}
+
+pub(crate) fn prover_lent_flags(contract: &FnContract) -> Option<Vec<bool>> {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if contract.mutates || signature.takes_a_receiver() { return None; }
+    Some(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |param| { nikaia_std::list::contains(&signature.mutable, &param.0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
+}
+
 pub(crate) fn prover_std_ensured(library: &Ledger, properties: &collections::BTreeSet<String>) -> collections::BTreeMap<String, (Vec<String>, Vec<String>)> {
     let mut found: collections::BTreeMap<String, (Vec<String>, Vec<String>)> = collections::BTreeMap::new();
     for (key, contract) in library.functions.iter() {
@@ -7446,13 +7466,13 @@ pub(crate) fn prover_property_changed(stmt: &Stmt, base: &str, scope: &ProverSco
 pub(crate) fn prover_elements_change(stmt: &Stmt, base: &str, state: &ProverState, words: &winnow_grammar::InternerContext) -> bool {
     if !elements_change(stmt, base, words) { return false; }
     if !state.mut_params_built { return true; }
-    prover_changes_past_lends(stmt, base, &state.mut_params, &state.code_params, words)
+    prover_changes_past_lends(stmt, base, state, words)
 }
 
 pub(crate) fn prover_block_changes(block: &Block, base: &str, state: &ProverState, words: &winnow_grammar::InternerContext) -> bool {
     if elements_stay(block, base, words) { return false; }
     if !state.mut_params_built { return true; }
-    for stmt in block.stmts.iter() { if prover_changes_past_lends(&stmt.node, base, &state.mut_params, &state.code_params, words) { return true; } }
+    for stmt in block.stmts.iter() { if prover_changes_past_lends(&stmt.node, base, state, words) { return true; } }
     false
 }
 
@@ -7463,15 +7483,15 @@ pub(crate) fn prover_mut_params_ready(walk: &mut ProverWalk, program: &Program, 
     }
 }
 
-pub(crate) fn prover_changes_past_lends(stmt: &Stmt, base: &str, params: &collections::BTreeMap<String, Vec<bool>>, code: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn prover_changes_past_lends(stmt: &Stmt, base: &str, state: &ProverState, words: &winnow_grammar::InternerContext) -> bool {
     let seek = Seek::ElementsChanged(nikaia_std::block::Text::from(base.to_string()));
     if statement_says(stmt, &seek, words) { return true; }
-    for expr in check_visit_stmt(stmt) { if prover_changes_here(expr, &seek, base, params, code, words) { return true; } }
-    for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if prover_changes_past_lends(&inner.node, base, params, code, words) { return true; } } }
+    for expr in check_visit_stmt(stmt) { if prover_changes_here(expr, &seek, base, state, words) { return true; } }
+    for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if prover_changes_past_lends(&inner.node, base, state, words) { return true; } } }
     false
 }
 
-pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: &collections::BTreeMap<String, Vec<bool>>, code: &collections::BTreeMap<String, Vec<bool>>, words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, state: &ProverState, words: &winnow_grammar::InternerContext) -> bool {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -7479,20 +7499,12 @@ pub(crate) fn prover_changes_here(expr: &Expr, seek: &Seek, base: &str, params: 
                 let place = match written_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, words) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 return path_within(base, &place) || path_within(&place, base);
             }
-            let named = mut_scan_variable(func, words);
-            let path = match func {
-                Expr::Path(segments, _) if named.is_none() => path_text(segments, words),
-                _ => nikaia_std::index::or(match named.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                }, || "".into()),
-            };
-            if path == "" || named.is_none() && !params.contains_key(nikaia_std::index::as_text(&path)) { return expression_says(expr, seek, words); }
-            let callee = path;
+            let callee = match outside_source_named(func, words) { Some(__nikaia_value) => __nikaia_value, None => return expression_says(expr, seek, words) };
             { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                 let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (i, arg) = __nikaia_item; 
-                let whole = is_variable(arg, base, words) || nikaia_std::index::or(path_of(arg, words), || "".into()) == base;
-                if holds_path(arg, base, words) && (!whole || prover_arg_may_change(params, code, &callee, i as i64)) { return true; }
+                let given = uncut(arg);
+                let whole = is_variable(given, base, words) || nikaia_std::index::or(path_of(given, words), || "".into()) == base;
+                if holds_path(given, base, words) && (!whole || prover_arg_may_change(state, &callee, i as i64)) { return true; }
             } } } }
             false
         },
@@ -7520,8 +7532,12 @@ pub(crate) fn prover_condition_changes(cond: &Expr, base: &str, scope: &ProverSc
         },
         _ => { },
     }
-    if !seek_expr(cond, &Seek::ElementsChanged(nikaia_std::block::Text::from(base.to_string())), words) { return false; }
-    !state.mut_params_built || prover_changes_past_lends(&Stmt::Expr(cond.clone()), base, &state.mut_params, &state.code_params, words)
+    let seek = Seek::ElementsChanged(nikaia_std::block::Text::from(base.to_string()));
+    if !seek_expr(cond, &seek, words) { return false; }
+    if !state.mut_params_built { return true; }
+    for expr in check_visit_preorder(cond) { if prover_changes_here(expr, &seek, base, state, words) { return true; } }
+    for block in check_visit_expr_blocks(cond) { if prover_block_changes(block, base, state, words) { return true; } }
+    false
 } };
         #[allow(unused_assignments)]
         {
@@ -8747,11 +8763,11 @@ pub(crate) fn prover_keeps_rule(stmt: &Stmt, b: &str, owner: &str, paths: &[Stri
                     let receiver = nikaia_std::boxed::open(receiver);
                     let on = nikaia_std::index::or(path_of(receiver, words), || "".into());
                     let callee = nikaia_std::index::or(state.method_callees.get(&(id_of(receiver) as i64)), || "");
-                    if on == b && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_holds_path(args, p, words) } else if on == p { !counted && !any_holds_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(state, program, words, callee) && !any_holds_path(args, p, words) }
+                    if on == b && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(owner)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) { !any_lends_path(args, p, words) } else if on == p { !counted && !any_lends_path(args, p, words) } else if !path_within(p, &on) { false } else { prover_lends_receiver(state, program, words, callee) && !any_lends_path(args, p, words) }
                 },
                 _ => false,
             };
-            if !lent && prover_changes_here(expr, &seek, p, &state.mut_params, &state.code_params, words) { return false; }
+            if !lent && prover_changes_here(expr, &seek, p, state, words) { return false; }
         }
     }
     for block in check_visit_stmt_blocks(stmt) { for inner in block.stmts.iter() { if !prover_keeps_rule(&inner.node, b, owner, paths, state, program, words) { return false; } } }

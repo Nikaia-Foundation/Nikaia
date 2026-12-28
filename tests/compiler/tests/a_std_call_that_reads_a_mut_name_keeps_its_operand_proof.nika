@@ -1,0 +1,67 @@
+// Known defect: a read-only call drops the is_operand proof of a `let mut` name: false NK1308, and a throw at run time (#5591)
+// A call of a function that takes a name without `mut` changes nothing of
+// it (ADR-views-v5 D1, D3), so what `process::is_operand` proved of a
+// `let mut` name stands (ADR-raw-sinks-1 D18): past a call of `std` by its
+// path or its bare name, in the condition of an `if`, in a loop's body, and
+// past a function of the program in a condition. No NK1308 and no throw.
+use std::fs
+use std::process
+
+fn has_o(s: String) -> bool {
+	return s.contains("o")
+}
+
+fn proved() -> String throws {
+	let dir = process::command("dirname", ["nowhere/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	return dir
+}
+
+fn by_path() throws {
+	let mut dir = process::command("dirname", ["nowhere/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	println(fs::exists(dir, fs::Root::Dir(".")))
+	let row: Vec[String] = ["--", dir.clone()]
+	process::command("echo", row).run()
+	dir = dir + "z"
+	println(dir)
+}
+
+fn by_name() throws {
+	let mut dir = process::command("dirname", ["nowhere/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	for _ in 0..<2 {
+		println(dir)
+	}
+	let row: Vec[String] = ["--", dir.clone()]
+	process::command("echo", row).run()
+	dir = dir + "z"
+	println(dir)
+}
+
+fn in_a_condition() throws {
+	let mut dir = process::command("dirname", ["nowhere/a.md"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	if has_o(dir) && !fs::exists(dir, fs::Root::Dir(".")) {
+		println("both asked")
+	}
+	let row: Vec[String] = ["--", dir.clone()]
+	process::command("echo", row).run()
+	dir = dir + "z"
+	println(dir)
+}
+
+fn main() throws {
+	println(proved())
+	by_path()
+	by_name()
+	in_a_condition()
+}

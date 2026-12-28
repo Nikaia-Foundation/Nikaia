@@ -349,6 +349,7 @@ impl EmitState {
 				}
 				return self.facts.run_code_fails.contains(node_key(func))
 					|| call_can_fail(
+						self.facts.run_code_calls,
 						world.words,
 						world.aliases,
 						self.facts.bound_calls,
