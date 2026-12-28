@@ -215,7 +215,8 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_field<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, safe: bool, base: &Expr, name: winnow_grammar::Symbol, span: &Span) -> Ty {
-    let read = check_core_expr(state, world, host, base, span);
+    let mut read = check_core_expr(state, world, host, base, span);
+    if !safe && is_a_choice(base) { read = nikaia_std::index::or(state.lent_choice_read(world, base, false), || read.into()); }
     let mut got = check_core_field_walked(state, world, host, expr, safe, base, &read, name, span);
     if !safe { got = check_narrow_path_read(state, world, expr, &got, span); }
     if state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Field(read.shown(), format!("{}", world.words.resolve(name)), got.shown())); }
@@ -770,7 +771,7 @@ pub(crate) fn check_core_places_a_field_given<H: CheckHost>(state: &mut CheckSta
     let mut made_here = false;
     if init.value.is_some() {
         let made: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        made_here = check_simd_wanted(world, made, (expected).as_ref()).is_some();
+        made_here = check_core_call_wanted(world, made, (expected).as_ref()).is_some();
     }
     if check_core_places_of_the_fields_type((init.value).as_ref(), code_field) || made_here { state.flow.lambda_expected = expected; } else if init.value.is_some() {
         let made: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
@@ -1988,7 +1989,8 @@ pub(crate) fn check_pos_assigned(state: &mut CheckState, world: &CheckWorld<'_, 
 pub(crate) fn check_core_index<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, base: &Expr, index: &Expr, span: &Span) -> Ty {
     let writing = state.flow.writing_index;
     state.flow.writing_index = false;
-    let first = check_core_expr(state, world, host, base, span);
+    let mut first = check_core_expr(state, world, host, base, span);
+    if !writing && is_a_choice(base) { first = nikaia_std::index::or(state.lent_choice_read(world, base, true), || first.into()); }
     let said = state.flow.unknown_said;
     let key = check_core_expr(state, world, host, index, span);
     if state.number_shaped(world, index) { state.flow.unknown_said = said; }

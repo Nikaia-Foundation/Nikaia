@@ -799,6 +799,20 @@ impl EmitState {
 			out.push(")")
 			return
 		}
+		// **An arm's own value beside places that are lent** (ADR-views-v5 D5,
+		// #5761) is a temporary as long-lived as what the choice is bound to.
+		if self.facts.moved_reads.contains(key) {
+			out.push("&{ ")
+			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(" }")
+			return
+		}
+		if self.facts.lent_texts.contains(key) {
+			out.push("::core::convert::AsRef::<str>::as_ref(")
+			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
 		// **A `T?` place handed back into a `ref T?`** (#1486).
 		if self.facts.lent_option_results.contains(node_key(node)) {
@@ -929,6 +943,16 @@ impl EmitState {
 		if self.facts.lent_reads.contains(at) && !self.emit_stmt_a_kept_name(world, walk, node) {
 			out.push("&")
 		}
+		if self.facts.lent_heads.contains(at) {
+			out.push("&*")
+		}
+		// A `let mut` over a choice of places changes the one it comes to
+		// (ADR-views-v5 D18, #5761).
+		let changed = self.facts.mut_arm_reads.contains(at)
+		if changed {
+			out.push("&mut ")
+		}
+		let flow = if changed { flow.place() } else { flow }
 		let outer = out.postfix_at
 		out.postfix_at = match node {
 			Expr::Field { .. } => out.buf.bytes.len(),

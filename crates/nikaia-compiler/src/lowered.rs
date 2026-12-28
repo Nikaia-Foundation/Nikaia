@@ -3817,7 +3817,10 @@ pub mod check_access {
 }
 pub mod check_arguments {}
 pub mod check_arith {}
-pub mod check_arm_leaves {}
+pub mod check_arm_leaves {
+    #[allow(unused_imports)]
+    pub use super::{CheckArmPlace};
+}
 pub mod check_arms {
     #[allow(unused_imports)]
     pub use super::{CheckArm};

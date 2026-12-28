@@ -410,7 +410,11 @@ fn check_core_field[H: CheckHost](
 	name: winnow_grammar::Symbol,
 	span: ref Span,
 ) -> Ty sync {
-	let read = check_core_expr(state, world, host, base, span)
+	let mut read = check_core_expr(state, world, host, base, span)
+	// **A choice a field is read off is lent** (ADR-views-v5 D5, #5761).
+	if !safe && is_a_choice(base) {
+		read = state.lent_choice_read(world, base, false) ?? read
+	}
 	let mut got = check_core_field_walked(state, world, host, expr, safe, base, read, name, span)
 	// **A path of fields a `null` test proved is read as the `T`** (ADR-382).
 	if !safe {
@@ -1311,7 +1315,7 @@ fn check_core_places_a_field_given[H: CheckHost](
 	let mut made_here = false
 	if init.value != null {
 		let made: ref Expr = init.value ?? return Ty::Unknown
-		made_here = check_simd_wanted(world, made, expected) != null
+		made_here = check_core_call_wanted(world, made, expected) != null
 	}
 	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {
 		state.flow.lambda_expected = expected
@@ -3220,7 +3224,11 @@ fn check_core_index[H: CheckHost](
 ) -> Ty sync {
 	let writing = state.flow.writing_index
 	state.flow.writing_index = false
-	let first = check_core_expr(state, world, host, base, span)
+	let mut first = check_core_expr(state, world, host, base, span)
+	// **A choice an element is read off is lent** (ADR-views-v5 D5, #5761).
+	if !writing && is_a_choice(base) {
+		first = state.lent_choice_read(world, base, true) ?? first
+	}
 	let said = state.flow.unknown_said
 	let key = check_core_expr(state, world, host, index, span)
 	// **An open number in the brackets is no reason the read has no type**

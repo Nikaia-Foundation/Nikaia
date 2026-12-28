@@ -1,0 +1,44 @@
+// `-> Self` in an `impl` is the type it is for, as `other: Self` is (Part I
+// 4.7, #1448): a caller of `A::of(3)` reads an `A`, a generic type's its
+// arguments with it, and a part of the result is one too.
+struct A {
+	n: i64,
+}
+
+impl A {
+	fn of(n: i64) -> Self {
+		return A { n: n }
+	}
+
+	fn next(ref self) -> Self {
+		return A { n: self.n + 1 }
+	}
+
+	fn maybe(n: i64) -> Self? {
+		return if n > 0 { A { n: n } } else { null }
+	}
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+impl Shelf[T] {
+	fn holding(keep x: T) -> Self {
+		return Shelf { items: [x] }
+	}
+
+	fn count(ref self) -> i64 {
+		return self.items.len()
+	}
+}
+
+fn main() throws {
+	let a = A::of(3)
+	println(a.n)
+	println(a.next().n)
+	println(A::maybe(5)?.n ?? 0)
+	println(A::maybe(-5)?.n ?? 0)
+	let s: Shelf[i64] = Shelf::holding(3)
+	println(s.count())
+}

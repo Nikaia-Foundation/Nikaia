@@ -1,0 +1,54 @@
+// **A `let` over a choice of places points into each of them** (ADR-views-v5
+// D5, #5761): a change of one while the name is still used is `NK2305`.
+
+struct Q { s: String }
+
+struct Pair { a: Q, b: Q, many: Vec[Q], few: Vec[Q] }
+
+impl Pair {
+	fn swap(mut self, first: bool) -> i64 {
+		let one = if first { self.a } else { self.b }
+		self.b = Q { s: "new" }
+		return one.s.bytes.len()
+	}
+
+	// So does the head of a `for`.
+	fn walk(mut self, first: bool) -> i64 {
+		let mut n = 0
+		for x in (if first { self.many } else { self.few }) {
+			self.few.push(Q { s: "new" })
+			n += x.s.bytes.len()
+		}
+		return n
+	}
+}
+
+fn main() throws {
+	let mut v = [Q { s: "a" }, Q { s: "b" }]
+	let x = if v.len() > 1 { v[1] } else { v[0] }
+	v.push(Q { s: "c" })
+	println(x.s)
+	let mut words: Vec[String] = [f"{1}", f"{2}"]
+	let word = match words.len() { 1 => words[0], else => "none" }
+	words.push(f"{3}")
+	println(word)
+	// Not used after it, it stops nothing.
+	let y = if v.len() > 1 { v[1] } else { v[0] }
+	println(y.s)
+	v.push(Q { s: "d" })
+	let mut p = Pair { a: Q { s: "a" }, b: Q { s: "b" }, many: [], few: [] }
+	println(p.swap(false) + p.walk(true))
+	// What is read off a choice points into its places too, and what holds it.
+	let mut ws: Vec[String] = [f"{1}", f"{2}"]
+	let cut = (if v.len() > 1 { ws[1] } else { ws[0] }).trim()
+	ws.push(f"{4}")
+	println(cut)
+	let mut own = [Q { s: "a" }, Q { s: "b" }]
+	let mut held: Vec[ref Q] = []
+	for i in 0..<2 {
+		let one = if i == 0 { own[1] } else { own[0] }
+		held.push(one)
+	}
+	own.clear()
+	println(held.len())
+}

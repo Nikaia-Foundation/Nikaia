@@ -658,6 +658,9 @@ pub struct CheckFacts {
 	/// **The method a call resolves to by its receiver's type** (#842), by the
 	/// receiver's node, as the ledger keys it (`Holder::put`).
 	pub method_callees: collections::BTreeMap[i64, String],
+	/// **The trait's function a call on a type parameter goes to** (#5871), by
+	/// the callee's node: `C::empty()` of `[C: Made]` goes to `Made::empty`.
+	pub bound_calls: collections::BTreeMap[i64, String],
 	/// **The struct a field is read from** (#1573), by the node of the
 	/// field's base: the prover carries outside data through `Type.field`.
 	pub field_owners: collections::BTreeMap[i64, String],
@@ -2015,6 +2018,19 @@ pub struct CheckFacts {
 	pub lent_list_reads: collections::BTreeSet[i64],
 	/// **An arm that reads an element or a field off a place, lent** (#613).
 	pub lent_reads: collections::BTreeSet[i64],
+	/// **An arm's own value beside places that are lent** (ADR-views-v5 D5,
+	/// #5761): moved out of the arm into a value of its own and lent,
+	/// `&{ e.names }`, which lives as long as what the choice is bound to.
+	pub moved_reads: collections::BTreeSet[i64],
+	/// The text places of `lent_reads` that meet a text view inside an option
+	/// (#5761), where Rust turns no `&String` into a `&str`.
+	pub lent_texts: collections::BTreeSet[i64],
+	/// The head of a `for` whose arms are put into one value (`lent_arm_leaves`,
+	/// #5761): walked as the view of what it holds, `&*if … { … }`.
+	pub lent_heads: collections::BTreeSet[i64],
+	/// The places a `let mut` over a choice is a changing view of (ADR-views-v5
+	/// D18, #5761), one for each arm: lent `&mut` where they stand.
+	pub mut_arm_reads: collections::BTreeSet[i64],
 	/// **A `T?` place handed back into a `ref T?` result** (#1486): written
 	/// `.as_ref()`, the option of a view, not `&` before it.
 	pub lent_option_results: collections::BTreeSet[i64],
@@ -2336,6 +2352,7 @@ impl CheckFacts {
 			std_receivers: collections::BTreeMap(),
 			wide_calls: collections::BTreeMap(),
 			method_callees: collections::BTreeMap(),
+			bound_calls: collections::BTreeMap(),
 			field_owners: collections::BTreeMap(),
 			outside: ProverOutside::nothing(),
 			declared: collections::BTreeMap(),
@@ -2731,6 +2748,10 @@ impl CheckFacts {
 			kept_byte_fields: collections::BTreeSet(),
 			lent_list_reads: collections::BTreeSet(),
 			lent_reads: collections::BTreeSet(),
+			moved_reads: collections::BTreeSet(),
+			lent_texts: collections::BTreeSet(),
+			lent_heads: collections::BTreeSet(),
+			mut_arm_reads: collections::BTreeSet(),
 			lent_option_results: collections::BTreeSet(),
 			text_option_results: collections::BTreeSet(),
 			run_option_results: collections::BTreeSet(),

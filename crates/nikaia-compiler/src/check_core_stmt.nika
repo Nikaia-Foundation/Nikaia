@@ -2666,7 +2666,10 @@ fn check_core_stmt_let[H: CheckHost](
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
-	if ty != null && (check_core_stmt_expects_a_lambda(value) || check_simd_a_call(world, value)) {
+	if ty != null
+		&& (check_core_stmt_expects_a_lambda(value)
+			|| check_simd_a_call(world, value)
+			|| check_core_call_asks_its_place(world, value)) {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		state.flow.lambda_expected = written_ty(world.words, world.here.aliases, t)
 	}
@@ -3037,18 +3040,34 @@ fn check_core_stmt_let[H: CheckHost](
 			world,
 			value,
 		))
-	// **A `let` over a choice of places, one read through something lent, is
-	// a view of the place it comes to** (ADR-views-v5 D5, #4322): each arm is
-	// lent where it stands, and nothing is handed over.
-	let lent_choice = over_part == 0
-		&& !mutable
+	// **A `let` over a choice of places, one that cannot be moved out of, is
+	// a view of the place it comes to** (ADR-views-v5 D5, #4322, #5761): each
+	// arm is lent where it stands, and nothing is handed over. **A `let mut`
+	// over places that may change is a changing view of one** (D18); over a
+	// place that may not, it reads (`NK1138`, `NK1139` where it is changed).
+	let same_type = ty == null || (!found.is_a_view() && found == match ty {
+		null => Ty::Unknown,
+		written => written_ty(world.words, world.here.aliases, written),
+	})
+	let choosing = over_part == 0
 		&& !bytes_view
-		&& ty == null
+		&& !lent_by_arms
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& found != a_string_type()
-		&& found != Ty::Nullable(a_string_type())
-		&& state.lent_choice_of_places(world, value, found)
+		&& is_a_choice(value)
+		&& same_type
+	let kept_name = choosing && state.flow.kept_names.contains(world.words.resolve(names[0]))
+	let changing_choice = choosing
+		&& mutable
+		&& ty == null
+		&& !kept_name
+		&& state.changing_choice_bound(world, value)
+	let chosen_view: Ty? = if choosing && !changing_choice {
+		state.lent_choice_bound(world, value, kept_name)
+	} else {
+		null
+	}
+	let lent_choice = chosen_view != null || changing_choice
 	if lent_choice || lent_by_arms {
 		check_core_stmt_lent_names(state, world, names)
 	}
@@ -3235,6 +3254,11 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	let name: String = f"{world.words.resolve(names[0])}"
 	state.nameable(name, span, "a `let`")
+	// A choice of text and `null`.
+	let chosen_or_null = !mutable
+		&& !moved_out
+		&& is_a_choice(value)
+		&& found == Ty::Nullable(a_string_type())
 	let mut bound = Ty::Unknown
 	if ty != null {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
@@ -3315,6 +3339,20 @@ fn check_core_stmt_let[H: CheckHost](
 			&& state.takes_away(world, found) {
 			bound = check_core_stmt_viewed(bound)
 		}
+		// So is one over a choice of places (#5761), which is lent arm by arm:
+		// the type of its own that it writes is not the one it has below.
+		let chosen_text: Ty? = if choosing && chosen_view == null && !mutable
+			&& found == a_string_type() {
+			state.lent_arms_bound(world, value)
+		} else {
+			null
+		}
+		if chosen_view != null || chosen_text != null {
+			bound = chosen_view ?? chosen_text ?? bound
+			state.facts.run_typed_lets.insert(span.start as i64)
+		}
+	} else if chosen_view != null {
+		bound = chosen_view ?? found.clone()
 	} else if mutable && state.flow.mixed_text.contains(name) && found.is_a_view() && check_core_stmt_literal(value) != null {
 		// **A `let mut` of a literal that is later given views and text of its
 		// own holds `EitherText`** (ADR-text-representation-v2 D13, D14, #840): the literal is
@@ -3357,10 +3395,17 @@ fn check_core_stmt_let[H: CheckHost](
 						&& shape.len() == 0 {
 						bound = state.a_view_beside_made_arms(world, value) ?? found.clone()
 					}
+				} else if chosen_or_null {
+					// **Text beside `null` is lent as text alone is** (#5761).
+					bound = state.lent_arms_bound(world, value) ?? found.clone()
 				} else if found == a_string_type() {
 					// **Taken out, the text is the name's own** (ADR-views-v5 D23,
 					// #1994): no view of the place it came from.
-					let lent: Ty? = if moved_out { null } else {
+					// Nor is a choice the name grows, which needs text of its own.
+					let grows = mutable
+						&& is_a_choice(value)
+						&& state.flow.grown_text.contains(name)
+					let lent: Ty? = if moved_out || grows { null } else {
 						state.lent_arms_bound(world, value)
 					}
 					let none_lent = lent == null
@@ -3421,7 +3466,6 @@ fn check_core_stmt_let[H: CheckHost](
 					// is, so it is typed the view the emitter writes.
 					// Where handing it over was refused already (`NK2106`), that one
 					// refusal stands.
-					// So is one over a choice of places (#4322, `lent_choice`).
 					let lent_place = !mutable
 						&& !moved_out
 						&& !handing_refused
@@ -3430,7 +3474,7 @@ fn check_core_stmt_let[H: CheckHost](
 						&& over_a_place
 						&& check_core_let_is_lent(state, span.start as i64)
 						&& (view_home || state.takes_away(world, found))
-					if lent_place || lent_choice {
+					if lent_place {
 						match found {
 							Ty::Named { name: n, args: a, view: v } => {
 								if !v {
@@ -3453,6 +3497,13 @@ fn check_core_stmt_let[H: CheckHost](
 					let viewed = state.facts.copied_reads.insert(id_of(value) as i64)
 				}
 			}
+	if !lent_choice
+		&& !lent_by_arms
+		&& !ignored
+		&& !bytes_view
+		&& state.findings.len() as i64 == findings_before {
+		state.arms_left_in_place(world, value, span)
+	}
 	// **A proved name bound whole by a `let` that owns its value is given
 	// up** (ADR-382, #888), as one handed back by `return` is: the arm of
 	// `let s: String = if b != null { b } else { … }` is `b.unwrap()`. A
@@ -4364,7 +4415,7 @@ fn check_core_stmt_let[H: CheckHost](
 		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)
 	}
 	// **A name bound again is the new `let`'s**: lent only where this one is.
-	if !named_lent && !check_core_let_is_lent(state, span.start as i64) {
+	if !named_lent && !lent_choice && !check_core_let_is_lent(state, span.start as i64) {
 		state.a_lent_let_rebound(local.name)
 	}
 	state.bind_local(local)
@@ -4427,6 +4478,24 @@ fn check_core_stmt_a_read_only_view(
 		|| !cut && !state.takes_away(world, unviewed_type(local.ty)) {
 		return
 	}
+	// **A choice is a view of each place it may come to** (#5761): the first
+	// that may not be changed is the one a change would reach.
+	if is_a_choice(value) {
+		for leaf in state.value_leaves(world, value) {
+			if state.facts.lent_reads.contains(node_key(leaf)) {
+				check_core_stmt_a_read_only_place(
+					state,
+					world,
+					leaf,
+					name.clone(),
+					id,
+					false,
+					check_core_stmt_a_choice_word(value),
+				)
+			}
+		}
+		return
+	}
 	let root = state.rooted_at(world, value) ?? return
 	let whole = cut || check_core_stmt_a_name(value)
 	if whole {
@@ -4436,6 +4505,32 @@ fn check_core_stmt_a_read_only_view(
 	} else if !check_core_let_is_lent(state, span.start as i64) {
 		return
 	}
+	check_core_stmt_a_read_only_place(state, world, value, name, id, whole, "")
+}
+
+/// The word a choice begins with.
+fn check_core_stmt_a_choice_word(value: ref Expr) -> String {
+	return match value {
+		Expr::Match { .. } => "match",
+		else => "if",
+	}
+}
+
+/// The place `value` names, noted as what the binding `id` is a read-only view
+/// of; `chosen` is the word of the choice it is one arm of, or empty.
+fn check_core_stmt_a_read_only_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	name: String,
+	id: i64,
+	whole: bool,
+	chosen: String,
+) sync {
+	if state.flow.read_only_views.contains_key(id) {
+		return
+	}
+	let root = state.rooted_at(world, value) ?? return
 	let place: String = arith_shown(written_expression(world.words, value))
 	let owner = state.binding_view(root) ?? return
 	// A view of a view: what the first may not change, the second may not.
@@ -4453,7 +4548,11 @@ fn check_core_stmt_a_read_only_view(
 			fixed: fixed ?? return,
 			name: name,
 			place: place.clone(),
-			copy: f"{place}.clone()",
+			copy: match chosen {
+				"if" => f"if … {{ {place}.clone() }} else {{ … }}",
+				"match" => f"match … {{ … => {place}.clone(), … }}",
+				else => f"{place}.clone()",
+			},
 			whole: whole,
 			part: false,
 		},
@@ -5360,7 +5459,7 @@ fn check_core_stmt_assign[H: CheckHost](
 		state.parts_a_view_keeps(world, into, value)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
-	if op == null && check_simd_wanted(world, value, into) != null {
+	if op == null && check_core_call_wanted(world, value, into) != null {
 		state.flow.lambda_expected = into.clone()
 	}
 	if op == null {
@@ -6701,7 +6800,12 @@ fn check_core_stmt_for[H: CheckHost](
 	// first use that types them clears it.
 	let walked_empty = check_core_stmt_an_empty_list_walked(state, world, iter)
 	let typed_empty = check_core_stmt_an_empty_list_typed(state, world, iter)
-	let written = check_core_expr(state, world, host, iter, span)
+	let mut written = check_core_expr(state, world, host, iter, span)
+	// **A choice a `for` walks is lent** (ADR-views-v5 D5, #5761).
+	if !mutable && is_a_choice(iter) {
+		written = state.lent_choice_read(world, iter, false) ?? written
+		state.a_head_of_arms(world, iter)
+	}
 	// **The element a `for` walks is lent to its body** (Part I 3.3, #4924),
 	// as a variable or a field is.
 	match iter {
@@ -7871,7 +7975,7 @@ fn check_core_stmt[H: CheckHost](
 					&& check_core_stmt_expects_a_lambda(expr) {
 					wanted.clone()
 				} else {
-					check_simd_wanted(world, expr, state.expected)
+					check_core_call_wanted(world, expr, state.expected)
 				}
 				// **Code it hands back is of that type and kept**, as a
 				// `return`'s is (Part I 5.3, #4910, #5056, #5427).

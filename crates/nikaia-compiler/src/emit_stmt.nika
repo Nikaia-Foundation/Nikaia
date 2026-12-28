@@ -4182,7 +4182,12 @@ impl EmitState {
 			let timed = self.emit_catch_is_a_timed_read(iter)
 			// **A timed step of `io::byte_lines()` fails one of three ways**
 			// (ADR-byte-lines-v1 D4), which only a sum holding all three takes.
-			let byte_walk = (call_callee_name(world.words, world.aliases, iter) ?? "")
+			let byte_walk = (call_callee_name(
+				world.words,
+				world.aliases,
+				self.facts.bound_calls,
+				iter,
+			) ?? "")
 				== "io::byte_lines"
 			if name != "_" && (timed || self.facts.boxed_step_loops.contains(at)) {
 				let own = self.sum_in(scope) ?? ""

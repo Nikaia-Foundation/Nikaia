@@ -1810,7 +1810,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
     let untyped_null = if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arm| { check_core_flow_types_nothing(&arm.pattern) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { check_core_stmt_an_untyped_null(&state, world, value) } else { (-1, (String::new(), Span { start: 0u32, end: 0u32 })) };
-    let on = check_core_expr(state, world, host, value, span);
+    let mut on = check_core_expr(state, world, host, value, span);
+    if is_a_choice(value) { on = nikaia_std::index::or(state.lent_choice_read(world, value, false), || on.into()); }
     if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
     state.flow.read_a_map = outer_read || state.flow.read_a_map;
     let subject = check_core_flow_variable(world, value);
@@ -1931,7 +1932,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_variant_matched_on_a_nullable(world, &over, value, arms, span);
     state.a_null_arm_on_a_plain_value(world, &over, value, arms, span);
     state.a_pattern_of_another_type(world, &over, value, arms, span);
-    if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); } ::core::mem::drop(on);
+    if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
     let code: Option<Ty> = if any { check_core_code_met(state, world, expr, &answered) } else { None };
     let met = if code.is_some() { nikaia_std::index::or(code, || Ty::Unknown) } else if any && agree { seen } else if !any && !arms.is_empty() { Ty::Never } else { check_core_flow_meet(state, world, expr, &answered, span) };
     if state.facts.walk.on { check_steps_joined(state, arms_seen, &met); }

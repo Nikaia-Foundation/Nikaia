@@ -419,6 +419,7 @@ pub struct CheckFlow {
     pub made_element_reads: collections::BTreeSet<i64>,
     pub text_bytes_reads: collections::BTreeSet<i64>,
     pub lent_name_reads: collections::BTreeSet<i64>,
+    pub lent_root_reads: collections::BTreeSet<i64>,
     pub lent_part_leaves: collections::BTreeSet<i64>,
     pub lent_copy_reads: collections::BTreeSet<i64>,
     pub lent_value_reads: collections::BTreeMap<i64, Ty>,

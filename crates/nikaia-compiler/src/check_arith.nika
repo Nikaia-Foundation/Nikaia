@@ -897,8 +897,13 @@ impl CheckState {
 			self.flow.unknown_said += 1
 			return
 		}
-		let shown = arith_shown(written_expression(world.words, expr))
 		self.flow.unknown_said += 1
+		// **A function no bound of a type parameter declares** (#5871) is
+		// refused as such a method is.
+		if self.a_function_of_a_parameter(world, expr, span) {
+			return
+		}
+		let shown = arith_shown(written_expression(world.words, expr))
 		self.findings.push(check_refusal(
 			"NK1245",
 			span,
@@ -906,6 +911,32 @@ impl CheckState {
 			["What is not known is not checked, so a type nothing can tell is refused rather than left to the language below."],
 			"Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one.",
 		))
+	}
+
+	/// `NK1126` for `C::f(…)` of a type parameter `C`; whether it was said.
+	fn a_function_of_a_parameter(
+		ref mut self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		span: ref Span,
+	) -> bool sync {
+		let segments = match expr {
+			Expr::Call { func, .. } => match func {
+				Expr::Path(parts, _) => parts,
+				else => return false,
+			},
+			else => return false,
+		}
+		if segments.len() != 2 {
+			return false
+		}
+		let parameter: String = f"{world.words.resolve(segments.first() ?? return false)}"
+		let member: String = f"{world.words.resolve(segments.last() ?? return false)}"
+		if !self.type_parameters.contains_key(parameter) {
+			return false
+		}
+		self.nothing_says_what_a_parameter_can_do(parameter, "function", member, span)
+		return true
 	}
 
 	/// **`NK1245`: a type written with its generics, then called**
