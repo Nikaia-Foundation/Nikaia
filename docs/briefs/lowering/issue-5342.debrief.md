@@ -1,0 +1,4 @@
+Fact: Self-hosting | When hand-written `nikaia-std` Rust starts to use a new item of `runtime/*.nika`, run `lower-std` before editing that Rust, since until the item is lowered `std` does not compile and every build and test in the shared checkout fails (E0432, 2026-12-28, 3a25eedd).
+Fact: Tests and the gate | `nikaia run F.nika` reported no type errors in a `test` block that `lower-std` then refused with NK1102, so try a new `test` block with `nikaia test` before the build cycle (2026-12-28, 3a25eedd).
+Fact: Tests and the gate | One runtime file's test blocks run with `nikaia test --std --filter run_config`; the name without `--filter` is refused as an unexpected argument.
+Fact: Core | A full `pre-push.nika` with compiler sources staged runs the 1432 expectation tests and did not finish within 580 s, so run it in the background (2026-12-28, 3a25eedd).

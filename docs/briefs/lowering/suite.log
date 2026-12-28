@@ -1,0 +1,24 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 434 files counted
+  crates/nikaia-compiler/src/proofs_answers.nika NK1308: 19, the census says 18
+    crates/nikaia-compiler/src/proofs_answers.nika:575  NK1308  `t` reaches the path `fs::open` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_ask_as`, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:592  NK1308  `t` reaches the path `fs::open` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_ask_as`, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:1471  NK1308  `dir` reaches the path `fs::create_dir` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:1472  NK1308  `dir` reaches the path `fs::open` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2186  NK1308  `dir.join(name)` reaches the path `fs::read_to_string` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2197  NK1308  `root.join(PROOFS_FILE)` reaches the path `fs::read_to_string` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2198  NK1308  `root.join(PROOFS_LONG_DIR)` reaches the path `fs::read_dir` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_long_files`, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2242  NK1308  `root` reaches the path `fs::read_to_string` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_book_read`, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2242  NK1308  `root` reaches the path `fs::read_dir` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_book_read`, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2331  NK1308  `dir` reaches the path `fs::create_dir` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2340  NK1308  `dir` reaches the path `fs::read_dir` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2345  NK1308  `dir.join(name)` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2349  NK1308  `dir` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2358  NK1308  `root.join(PROOFS_FILE)` reaches the path `fs::read_to_string` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2363  NK1308  `dir` reaches the path `fs::read_dir` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2368  NK1308  `dir.join(name)` reaches the path `fs::read_to_string` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2384  NK1308  `root` reaches the path `fs::read_to_string` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_book_read`, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2384  NK1308  `root` reaches the path `fs::read_dir` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_book_read`, and it comes from outside the program.
+    crates/nikaia-compiler/src/proofs_answers.nika:2473  NK1308  `t` reaches the path `fs::open` opens under `fs::Root::Anywhere`, which may name any file, through `proofs_test_ask_two`, and it comes from outside the program.
+fix each new warning; never add it to the census
