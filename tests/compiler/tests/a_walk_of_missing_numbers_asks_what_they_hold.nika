@@ -1,0 +1,19 @@
+//! A lambda whose value is a `T?` of an open number walks `T?`s of that
+//! number, typed by what the walk is used as (ADR-285 D24, #5391).
+fn main() throws {
+	let s = 3
+	let ys: Vec[i64?] = [1, 2].iter().map(fn(_) { s.checked_add(4) }).collect()
+	println(ys.len())
+	let t = 3
+	let z = t.abs()
+	let zs: Vec[i64?] = [1, 2].iter().map(fn(x) { if x > 1 { t } else { null } }).collect()
+	println(f"{zs.len()} {z}")
+	let u = 3
+	let y: u64 = 1
+	for o in [1, 2].iter().map(fn(_) { u.checked_add(4) }) {
+		println(o ?? y)
+	}
+	let v = 3
+	let n: u64 = [1, 2].iter().map(fn(_) { v.checked_add(4) }).filter_map(fn(x) { x }).sum()
+	println(n)
+}

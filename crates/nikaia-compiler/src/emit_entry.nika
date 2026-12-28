@@ -528,7 +528,7 @@ pub fn emit_entry_counts_outside(own: ref Ledger) -> bool {
 fn main_exits(own: ref Ledger) -> bool {
 	let contract = own.functions.get("main") ?? return false
 	for error in contract.fails_with {
-		if error == "process::Exit" || error == "supervisor::Handed" || error == "?" {
+		if error == "process::Exit" || error == "?" {
 			return true
 		}
 	}

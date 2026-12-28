@@ -298,7 +298,8 @@ fn view_ends_readers(
 					else => continue,
 				}
 				let found = state.binding(holder) ?? continue
-				if check_core_ty_holds_a_seq(found.ty)
+				// A list of views (`Vec[ref T]`) keeps what it was given out of the holder.
+				if (check_core_ty_holds_a_seq(found.ty) || holds_a_view(found.ty))
 					&& args.iter().any(fn(arg) {
 						view_ends_expr_reads(state, world, arg, readers)
 					}) {

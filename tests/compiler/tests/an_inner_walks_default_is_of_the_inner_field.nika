@@ -1,0 +1,27 @@
+// Known defect: `q.default` in an inner walk is typed as the outer field's type (#5826)
+
+struct In {
+	a: i64 = 4,
+}
+
+struct Out {
+	one: In,
+}
+
+fn show[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					let d = q.default ?? 0
+					println(d)
+				}
+			},
+			else => println(p.name),
+		}
+	}
+}
+
+fn main() throws {
+	show(Out { one: In { a: 1 } })
+}

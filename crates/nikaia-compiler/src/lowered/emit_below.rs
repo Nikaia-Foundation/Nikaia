@@ -481,6 +481,10 @@ impl EmitState {
         false
     }
     pub fn branch_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, value: &Expr) -> bool {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -498,9 +502,9 @@ impl EmitState {
             Expr::Throw(_, _) => { return true; },
             Expr::Block(block, _) => { return self.emit_block_can_fail(world, statement, block); },
             Expr::AsyncGroup(block, _, _, _, _) => { return self.emit_block_can_fail(world, statement, block); },
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.branch_can_fail(world, statement, inner); },
-            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return self.branch_can_fail(world, statement, inner); },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.branch_can_fail(world, statement, expr); },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner; },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
             Expr::Binary { lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 return self.branch_can_fail(world, statement, lhs) || self.branch_can_fail(world, statement, rhs);
@@ -509,8 +513,8 @@ impl EmitState {
                 let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
                 return self.branch_can_fail(world, statement, value) || self.branch_can_fail(world, statement, fallback);
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return self.branch_can_fail(world, statement, base); },
-            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return self.branch_can_fail(world, statement, base); },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
+            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 return self.branch_can_fail(world, statement, base) || self.branch_can_fail(world, statement, index);
@@ -531,7 +535,7 @@ impl EmitState {
             Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { if self.branch_can_fail(world, statement, &arm.value) || self.emit_block_can_fail(world, statement, &arm.body) { return true; } } },
             Expr::Unsafe(block, _) => { return self.emit_block_can_fail(world, statement, block); },
             Expr::Return(given, _) => { let given = nikaia_std::boxed::open(given); return self.emit_maybe_can_fail(world, statement, (given).as_ref()); },
-            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.branch_can_fail(world, statement, expr); },
+            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr; },
             Expr::Range { start, end, .. } => {
                 let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
                 return self.branch_can_fail(world, statement, start) || self.branch_can_fail(world, statement, end);
@@ -558,6 +562,12 @@ impl EmitState {
             _ => { },
         }
         false
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
+        }
     }
 }
 
