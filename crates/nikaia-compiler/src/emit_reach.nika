@@ -76,22 +76,36 @@ fn pausing_edges(
 	let mut graph: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for item in items {
 		match item.node {
-			Item::Fn { name, body, .. } => {
+			Item::Fn { name, generics, body, .. } => {
 				let held = name ?? continue
 				graph.insert(
 					words.resolve(held).clone(),
-					reach_edges_of(words, aliases, index.keys, index.by_last, body),
+					reach_edges_of(
+						words,
+						aliases,
+						index.keys,
+						index.by_last,
+						reach_parameters(words, [generics]),
+						body,
+					),
 				)
 			},
-			Item::Impl { target, methods, .. } => {
+			Item::Impl { target, methods, generics: outer, bounds, .. } => {
 				let owner = words.resolve(target.name).clone()
 				for method in methods {
 					match method.node {
-						Item::Fn { name, body, .. } => {
+						Item::Fn { name, generics, body, .. } => {
 							let own = reach_method_name(words, name)
 							graph.insert(
 								f"{owner}::{own}",
-								reach_edges_of(words, aliases, index.keys, index.by_last, body),
+								reach_edges_of(
+									words,
+									aliases,
+									index.keys,
+									index.by_last,
+									reach_parameters(words, [outer, bounds, generics]),
+									body,
+								),
 							)
 						},
 						else => {},
@@ -165,11 +179,26 @@ fn reach_last_segment(key: String) -> String {
 	return last
 }
 
+/// The names of the type parameters these lists declare.
+fn reach_parameters(
+	words: ref winnow_grammar::InternerContext,
+	lists: Vec[ref Vec[GenericParam]],
+) -> collections::BTreeSet[String] {
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	for list in lists {
+		for generic in list {
+			found.insert(words.resolve(generic.name).clone())
+		}
+	}
+	return found
+}
+
 fn reach_edges_of(
 	words: ref winnow_grammar::InternerContext,
 	aliases: ref collections::BTreeMap[String, String],
 	pausing: ref collections::BTreeSet[String],
 	by_last: ref collections::BTreeMap[String, Vec[String]],
+	parameters: ref collections::BTreeSet[String],
 	body: ref Block,
 ) -> collections::BTreeSet[String] {
 	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
@@ -189,7 +218,14 @@ fn reach_edges_of(
 						for segment in segments {
 							joined.push(words.resolve(segment).clone())
 						}
-						reach_note(aliases, pausing, by_last, joined.join("::"), out)
+						// **`C::f()` of a type parameter's bound** (#5871) goes
+						// to a type nothing names here, as a method does.
+						let of_a_parameter = joined.len() == 2
+							&& parameters.contains(joined.first() ?? "")
+						let called = if of_a_parameter { (joined.last() ?? "").clone() } else {
+							joined.join("::")
+						}
+						reach_note(aliases, pausing, by_last, called, out)
 					},
 					else => {},
 				}
@@ -258,29 +294,43 @@ fn code_cycle_edges(
 	let mut graph: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for item in items {
 		match item.node {
-			Item::Fn { name, body, .. } => {
+			Item::Fn { name, generics, body, .. } => {
 				let held = name ?? continue
 				let fn_name = words.resolve(held).clone()
 				if index.keys.contains(fn_name) {
 					graph.insert(
 						fn_name,
-						reach_edges_of(words, aliases, index.keys, index.by_last, body),
+						reach_edges_of(
+							words,
+							aliases,
+							index.keys,
+							index.by_last,
+							reach_parameters(words, [generics]),
+							body,
+						),
 					)
 				}
 			},
-			Item::Impl { trait_name, target, methods, .. } => {
+			Item::Impl { trait_name, target, methods, generics: outer, bounds, .. } => {
 				if trait_name != null {
 					continue
 				}
 				let owner = words.resolve(target.name).clone()
 				for method in methods {
 					match method.node {
-						Item::Fn { name, body, .. } => {
+						Item::Fn { name, generics, body, .. } => {
 							let method_key = f"{owner}::{reach_method_name(words, name)}"
 							if index.keys.contains(method_key) {
 								graph.insert(
 									method_key,
-									reach_edges_of(words, aliases, index.keys, index.by_last, body),
+									reach_edges_of(
+										words,
+										aliases,
+										index.keys,
+										index.by_last,
+										reach_parameters(words, [outer, bounds, generics]),
+										body,
+									),
 								)
 							}
 						},

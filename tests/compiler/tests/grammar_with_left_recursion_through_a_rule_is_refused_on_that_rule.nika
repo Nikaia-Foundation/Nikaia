@@ -1,0 +1,17 @@
+// A grammar is checked by the generator the compiler calls (#3925), not by a
+// macro in rustc: what it refuses is an error of the compiler, on the rule its
+// words name.
+struct Unrelated {
+	size: i64,
+}
+
+grammar Ring {
+	entry rule top -> i64 = d:a eof -> { d }
+	rule a -> i64 = d:b "x" -> { d }
+		| "y" -> { 1 }
+	rule b -> i64 = d:a "z" -> { d }
+}
+
+fn main() throws {
+	println(Unrelated { size: Ring::top("yzx") }.size)
+}

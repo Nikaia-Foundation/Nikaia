@@ -1,0 +1,161 @@
+error[NK1139]: You're changing `b`, but it wasn't declared as mutable.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:14:6
+    |
+ 13 | 	let b = 0
+    |      - declared here without `mut`
+ 14 | 	(a, b) = two()
+    |      ^ changed here
+    |
+    = help: Add `mut` where it's declared: `let mut b`.
+error[NK1283]: A tuple on the left of `=` takes 2 parts apart, but the value is a tuple of 3.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:21:2
+    |
+ 21 | 	(a, b) = (1, 2, 3)
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.
+    = help: Write as many positions as the tuple has parts; `_` drops one.
+error[NK1283]: A tuple on the left of `=` takes 2 parts apart, but the value is a number.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:22:2
+    |
+ 22 | 	((a, b), _) = (5, 6)
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.
+    = help: Write as many positions as the tuple has parts; `_` drops one.
+error[NK1283]: A tuple on the left of `=` takes 2 parts apart, but the value is a number.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:23:2
+    |
+ 23 | 	(a, b) = 5
+    |  ^^^^^^^^^^
+    |
+    = note: A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.
+    = help: Write as many positions as the tuple has parts; `_` drops one.
+error[NK1283]: A `let` takes 2 parts apart, but the value is a number.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:28:2
+    |
+ 28 | 	let (a, b) = 5
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: A tuple pattern names one part of a tuple each, so the value has to be a tuple of exactly that many.
+    = help: Bind one name and read the value from it, or write as many names as the tuple has parts.
+error[NK1105]: You're assigning a view of a `String` to something that holds `i64`.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:35:6
+    |
+ 35 | 	(a, b) = (1, "two")
+    |      ^
+    |
+    = help: Make it an `i64`.
+error[NK1191]: You can't use `+` on a tuple.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:42:2
+    |
+ 42 | 	(a, b) += (1, 2)
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: Only `=` takes a tuple on its left, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).
+    = help: Write one `+=` for each part, each on its own line.
+error[NK1191]: You can't use `<<` on a tuple.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:43:2
+    |
+ 43 | 	(a, b) <<= (1, 2)
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: Only `=` takes a tuple on its left, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).
+    = help: Write one `<<=` for each part, each on its own line.
+error[NK1191]: You can't use `+` on a tuple.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:45:2
+    |
+ 45 | 	t += (1, 2)
+    |  ^^^^^^^^^^^
+    |
+    = note: Operators belong to numbers, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).
+    = help: Change the parts one by one, as in `t.0 += 1`.
+error[NK1191]: You can't use `*` on a tuple.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:46:2
+    |
+ 46 | 	t *= 2
+    |  ^^^^^^
+    |
+    = note: Operators belong to numbers, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).
+    = help: Change the parts one by one, as in `t.0 *= 1`.
+error[NK1191]: You can't use `+` on a tuple.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:52:2
+    |
+ 52 | 	let sum = t + t
+    |  ^^^^^^^^^^^^^^^
+    |
+    = note: Operators belong to numbers, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).
+    = help: Compute with the parts, as in `t.0 + 1`.
+error[NK1191]: You can't use `-` on `(i64, i64)`.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:53:2
+    |
+ 53 | 	let less = -t
+    |  ^^^^^^^^^^^^^
+    |
+    = note: `-` negates a number.
+error[NK1432]: What stands on the left of `=` is no place, so nothing can be assigned to it.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:59:2
+    |
+ 59 | 	3 = a
+    |  ^
+    |
+    = note: An assignment changes what a place holds, and a call or a literal gives a value that no place holds.
+    = help: Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.
+error[NK1432]: What stands on the left of `=` is no place, so nothing can be assigned to it.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:60:2
+    |
+ 60 | 	two() = 5
+    |  ^^^^^
+    |
+    = note: An assignment changes what a place holds, and a call or a literal gives a value that no place holds.
+    = help: Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.
+error[NK1432]: What stands on the left of `+=` is no place, so nothing can be assigned to it.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:61:2
+    |
+ 61 | 	two() += 5
+    |  ^^^^^
+    |
+    = note: An assignment changes what a place holds, and a call or a literal gives a value that no place holds.
+    = help: Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.
+error[NK1432]: What stands on the left of `=` is no place, so nothing can be assigned to it.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:62:3
+    |
+ 62 | 	(a + 1) = 5
+    |   ^^^^^
+    |
+    = note: An assignment changes what a place holds, and a call or a literal gives a value that no place holds.
+    = help: Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.
+error[NK1432]: What stands on the left of `=` is no place, so nothing can be assigned to it.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:63:6
+    |
+ 63 | 	(a, 3) = two()
+    |      ^
+    |
+    = note: An assignment changes what a place holds, and a call or a literal gives a value that no place holds.
+    = help: Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.
+error[NK1432]: What stands on the left of `=` is no place, so nothing can be assigned to it.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:64:7
+    |
+ 64 | 	((a, two()), _) = (two(), 5)
+    |       ^^^^^
+    |
+    = note: An assignment changes what a place holds, and a call or a literal gives a value that no place holds.
+    = help: Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.
+error[NK1432]: What stands on the left of `=` is no place, so nothing can be assigned to it.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:70:2
+    |
+ 70 | 	p?.x = 5
+    |  ^^^^
+    |
+    = note: An assignment changes what a place holds, and a call or a literal gives a value that no place holds.
+    = help: Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.
+error[NK2105]: You're using `t.1`, but `t` was taken apart by an assignment.
+   --> tests/a_tuple_assignment_that_does_not_fit_is_refused.nika:80:2
+    |
+ 80 | 	return n + xs.len() + t.1.len()
+    |  ^
+    |
+    = note: `t` is a `(i64, Vec[i64])`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `t.clone()`.
+19 type errors

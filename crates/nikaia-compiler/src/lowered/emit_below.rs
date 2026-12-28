@@ -488,7 +488,7 @@ impl EmitState {
         match value {
             Expr::Call { func, args, config, .. } => {
                 let func = nikaia_std::boxed::open(func);
-                return call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
+                return call_can_fail(world.words, world.aliases, &self.facts.bound_calls, &self.own_contracts, world.library, &self.described, func) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config);
             },
             Expr::MethodCall { receiver, method, args, config, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -594,6 +594,18 @@ impl EmitState {
         if chosen == "HashMap" { return Some(String::from("HashMap::<_, _>::default")); }
         if chosen != name { return Some(format!("{}::default", chosen)); }
         None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub fn seeded_maker(&self, walk: &EmitWalk, owner: &str, called: &str, made: String) -> String {
+        let own = match self.seeds.makers.get(nikaia_std::index::as_text(&(format!("{}::{}", emit_seeds_last(owner), called)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return made };
+        if walk.unpinned { return made; }
+        let hasher = if self.trusted_input { "nikaia_std::hash::Fast" } else { "nikaia_std::hash::Keyed" };
+        let mut fills: Vec<&'static str> = vec![];
+        for _ in 0..own { fills.push("_"); }
+        for _ in 0..self.seeds.arity(owner) { fills.push(hasher); }
+        let at = match nikaia_std::text::rfind(&made, &"::") { Some(__nikaia_value) => __nikaia_value, None => return made };
+        format!("{}::<{}>::{}", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&made, 0, __nikaia_at) } }, nikaia_std::block::Text::from(fills.join(", ")), { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&made, __nikaia_at) } })
     }
     pub fn module_constructor(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, trusting: bool, unpinned: bool, name: &str) -> String { nikaia_std::index::or(self.map_constructor(trusting, unpinned, name), || self.path(world, trusting, unpinned, &vec![nikaia_std::block::Text::from(name.to_string()), String::from("new")]).into()) }
     pub(crate) fn written_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, crossings: bool, trusting: bool, name: &str, count: &Count) -> String {

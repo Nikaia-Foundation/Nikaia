@@ -1,0 +1,19 @@
+// One caller hands `0` where the loop starts at `from - 1`: `1 <= from` does
+// not hold at every call, so it is no fact and `items[k]` keeps its check
+// (ADR-prover-found-facts-v1 D11, #5956).
+use std::text
+
+fn past(items: ref Vec[i64], from: i64) -> i64 {
+	let mut seen = 0
+	for k in from - 1..<items.len() {
+		seen = seen ^ items[k]
+	}
+	return seen
+}
+
+fn main() throws {
+	println(f"{past([1, 2, 4], 1)}")
+	if (text::parse_i64("none") ?? 0) > 0 {
+		println(f"{past([1, 2, 4], 0)}")
+	}
+}

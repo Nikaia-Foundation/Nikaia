@@ -367,6 +367,20 @@ impl<T> List<T> {
         Where::of(self.items().as_ptr(), self.capacity())
     }
 
+    /// How many elements it holds. The slice has the same method, but behind
+    /// [`Deref`], where a program's trait of that name on its `Vec` would be
+    /// found before it (#3932).
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.items().len()
+    }
+
+    /// Whether it holds none, its own for [`len`](List::len)'s reason.
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.items().is_empty()
+    }
+
     /// How many elements it has room for.
     #[inline]
     pub fn capacity(&self) -> usize {

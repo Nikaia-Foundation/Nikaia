@@ -399,6 +399,8 @@ struct BufferWalk {
 	/// emitter's `emit_core_hold_chain_base` holds. Each is a buffer of its
 	/// own, a `Source::Copy` filed under `held@<node>`.
 	held_bases: collections::BTreeSet[i64],
+	/// The values bound first that view a buffer of another source (#5604).
+	held_views: collections::BTreeSet[(i64, String)],
 	result_carries: bool,
 	last_seen: collections::BTreeMap[String, Local],
 	/// A `let` of a struct of its own a call handed back, and its type.
@@ -2493,6 +2495,7 @@ fn walked_body(
 		captured: collections::BTreeMap(),
 		statement: 0,
 		held_bases: collections::BTreeSet(),
+		held_views: collections::BTreeSet(),
 		result_carries: carries,
 		last_seen: collections::BTreeMap(),
 		holders: collections::BTreeMap(),
@@ -5461,6 +5464,13 @@ fn struct_made_by(
 
 // The struct of its own, holding text of its own, that `named` hands back.
 fn struct_answered_by(named: String, ask: ref BufferAsk) -> String? {
+	return struct_answered(named, false, ask)
+}
+
+// The struct holding text of its own that `named` answers: handed back as a
+// value, or `lent` as `ref Tree`, a view of a struct another holds and none
+// of its own (#5604).
+fn struct_answered(named: String, lent: bool, ask: ref BufferAsk) -> String? {
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
 	if takes_a_keep(contract) {
 		return null
@@ -5471,7 +5481,7 @@ fn struct_answered_by(named: String, ask: ref BufferAsk) -> String? {
 		return null
 	}
 	let name = match result {
-		Ty::Named { name, args, .. } => match args.is_empty() {
+		Ty::Named { name, args, view } => match view == lent && args.is_empty() {
 			true => name.clone(),
 			false => return null,
 		},
@@ -5526,6 +5536,11 @@ fn std_chain_type(
 		},
 		else => return null,
 	}
+	return std_type_answered(named, ask)
+}
+
+// The type of `std` that its function `named` hands back.
+fn std_type_answered(named: String, ask: ref BufferAsk) -> String? {
 	let contract = ask.library.functions[named] ?? return null
 	let signature = contract.signature ?? return null
 	let result = signature.result ?? return null
@@ -5554,21 +5569,89 @@ fn struct_made(
 	}
 	return match value {
 		Expr::MethodCall { receiver, method, .. } => {
-			let of = match receiver {
-				Expr::Variable(name, _) => {
-					let named = ask.names.resolve(name)
-					let holds = match local_of(named, walk) {
-						null => null,
-						local => walk.holders[local.at]?.clone(),
-					}
-					holds ?? written_type_of(named, ask, walk) ?? return null
-				},
-				else => struct_made(receiver, ask, unaliased, walk) ?? return null,
-			}
+			let of = struct_called_on(receiver, ask, unaliased, walk) ?? return null
 			struct_answered_by(f"{of}::{ask.names.resolve(method)}", ask)
 		},
 		else => null,
 	}
+}
+
+// The struct a method is called on: one a name holds or views, one made in the
+// call, or one a call lends (#5604), `t.me().copy()`.
+fn struct_called_on(
+	receiver: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	return match receiver {
+		Expr::Variable(name, _) => {
+			let named = ask.names.resolve(name)
+			let holds = match local_of(named, walk) {
+				null => null,
+				local => walk.holders[local.at]?.clone() ?? walk.structs[local.at]?.clone(),
+			}
+			holds ?? written_type_of(named, ask, walk)
+		},
+		Expr::MethodCall { .. } => chain_called_on(receiver, ask, unaliased, walk).1,
+		else => struct_made(receiver, ask, unaliased, walk)
+			?? struct_lent(receiver, ask, unaliased, walk),
+	}
+}
+
+// What a chain of calls is a value of: its type of `std` (`std_chain_type`) and
+// the struct its next method is called on (`struct_called_on`). **Both in one
+// walk**: each asked for anew at every link, a chain costs the square of its
+// length, or twice as much with every link.
+fn chain_called_on(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> (String?, String?) {
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => {
+			let before = chain_called_on(receiver, ask, unaliased, walk)
+			let called = ask.names.resolve(method)
+			let mut of_std: String? = null
+			let mut made: String? = null
+			let std_type = before.0
+			if std_type != null {
+				of_std = std_type_answered(f"{std_type}::{called}", ask)
+				made = struct_answered_by(f"{std_type}::{called}", ask)
+			}
+			let of = before.1
+			if made == null && of != null {
+				made = struct_answered_by(f"{of}::{called}", ask)
+					?? struct_answered(f"{of}::{called}", true, ask)
+			}
+			(of_std, made)
+		},
+		else => (
+			std_chain_type(value, ask, unaliased),
+			struct_called_on(value, ask, unaliased, walk),
+		),
+	}
+}
+
+// The struct a call hands on as a view, `same(t)` or `t.me()` declared
+// `-> ref Tree` (#5604): it says which methods the result has, and is no
+// struct a keep could take.
+fn struct_lent(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	let named = match value {
+		Expr::Call { func, .. } => written_callee(ask.names, func, unaliased) ?? return null,
+		Expr::MethodCall { receiver, method, .. } => {
+			let of = struct_called_on(receiver, ask, unaliased, walk) ?? return null
+			f"{of}::{ask.names.resolve(method)}"
+		},
+		else => return null,
+	}
+	return struct_answered(named, true, ask)
 }
 
 // **A list this frame makes of structs that hold text of their own** (#3891):
@@ -7348,6 +7431,9 @@ fn origins_of(
 		let mut out = origins_of(expr, ask, holes_of, unaliased, walk)
 		walk.held_bases.insert(node)
 		let id = (walk.statement, f"held@{node}")
+		if !out.is_empty() {
+			walk.held_views.insert(id.clone())
+		}
 		if !walk.sources.contains_key(id) {
 			let source = Source::Copy {
 				at: walk.statement,
@@ -7558,6 +7644,7 @@ fn struct_named_by(
 				else => null,
 			}
 		}
+		Expr::MethodCall { .. } => struct_lent(value, ask, unaliased, walk),
 		else => null,
 	}
 }
@@ -9060,45 +9147,19 @@ fn decide(
 	if body.stmts.len() > 0 {
 		first = body.stmts[0].span.start as i64
 	}
-	let mut plan = BufferPlan {
-		key: key,
-		first: first,
-		takes_keep: false,
-		frame_keep: false,
-		task_keep: false,
-		local_keeps: collections::BTreeSet(),
-		puts: collections::BTreeMap(),
-		calls: collections::BTreeMap(),
-		tethered: collections::BTreeMap(),
-		element_keepers: collections::BTreeSet(),
-		struct_keepers: collections::BTreeSet(),
-		widths: collections::BTreeMap(),
-		keeper_structs: collections::BTreeMap(),
-		held_locals: collections::BTreeSet(),
-		holds: collections::BTreeMap(),
-		escapes: [],
-		refusals: [],
-		reputs: collections::BTreeMap(),
-		opaque_puts: collections::BTreeSet(),
-		given_up: collections::BTreeSet(),
-		optional_puts: collections::BTreeSet(),
-		late_puts: collections::BTreeMap(),
-		part_puts: [],
-		places: collections::BTreeMap(),
-		placed: collections::BTreeSet(),
-		plain_parts: collections::BTreeSet(),
-		field_places: collections::BTreeMap(),
-		reput_places: collections::BTreeMap(),
-		streams: [],
-		kept_walks: collections::BTreeMap(),
-		reads: collections::BTreeSet(),
-		either_puts: walk.either_puts.clone(),
-		made_structs: walk.made_structs.clone(),
-		count: Count::Atomic,
-		count_why: null,
-	}
-	for (id, found) in walk.sources {
-		decide_source(id.clone(), found.source, found.path, body, walk, ask, holes_of, plan)
+	let nobody: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut plan = decide_sources(key.clone(), first, nobody, nobody, body, walk, ask, holes_of)
+	// **Every view a keeper holds is held, or none is** (D4, #5604): a view put
+	// beside a loop into what is held one buffer at a time gets its buffer's
+	// own keep too; where one cannot, the frame's keep has them all.
+	if a_view_beside_the_held(walk, plan) {
+		let held = plan.element_keepers.clone()
+		plan = decide_sources(key.clone(), first, held, nobody, body, walk, ask, holes_of)
+		if a_view_beside_the_held(walk, plan) {
+			let mut framed = held
+			framed.extend(plan.element_keepers.clone())
+			plan = decide_sources(key, first, nobody, framed, body, walk, ask, holes_of)
+		}
 	}
 	// **A kept buffer assigned again goes into the same keep** (#293).
 	for (statement, bound) in walk.reassigned {
@@ -9160,6 +9221,98 @@ fn decide(
 	}
 	element_refusals(walk, ask, plan)
 	return plan
+}
+
+// Where each source of the body lives. `joined` names the keepers that hold one
+// buffer at a time whether or not a loop drops what they hold, and `framed`
+// those that never do.
+fn decide_sources(
+	key: String,
+	first: i64,
+	joined: ref collections::BTreeSet[String],
+	framed: ref collections::BTreeSet[String],
+	body: ref Block,
+	walk: ref BufferWalk,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> BufferPlan {
+	let mut plan = BufferPlan {
+		key: key,
+		first: first,
+		takes_keep: false,
+		frame_keep: false,
+		task_keep: false,
+		local_keeps: collections::BTreeSet(),
+		puts: collections::BTreeMap(),
+		calls: collections::BTreeMap(),
+		tethered: collections::BTreeMap(),
+		element_keepers: collections::BTreeSet(),
+		struct_keepers: collections::BTreeSet(),
+		widths: collections::BTreeMap(),
+		keeper_structs: collections::BTreeMap(),
+		held_locals: collections::BTreeSet(),
+		holds: collections::BTreeMap(),
+		escapes: [],
+		refusals: [],
+		reputs: collections::BTreeMap(),
+		opaque_puts: collections::BTreeSet(),
+		given_up: collections::BTreeSet(),
+		optional_puts: collections::BTreeSet(),
+		late_puts: collections::BTreeMap(),
+		part_puts: [],
+		places: collections::BTreeMap(),
+		placed: collections::BTreeSet(),
+		plain_parts: collections::BTreeSet(),
+		field_places: collections::BTreeMap(),
+		reput_places: collections::BTreeMap(),
+		streams: [],
+		kept_walks: collections::BTreeMap(),
+		reads: collections::BTreeSet(),
+		either_puts: walk.either_puts.clone(),
+		made_structs: walk.made_structs.clone(),
+		count: Count::Atomic,
+		count_why: null,
+	}
+	for (id, found) in walk.sources {
+		decide_source(
+			id.clone(),
+			found.source,
+			found.path,
+			joined,
+			framed,
+			body,
+			walk,
+			ask,
+			holes_of,
+			plan,
+		)
+	}
+	return plan
+}
+
+// Whether a keeper that holds one buffer at a time is given a view of a buffer
+// that is not held so: two kinds of value in one place (#5604).
+fn a_view_beside_the_held(walk: ref BufferWalk, plan: ref BufferPlan) -> bool {
+	let mut held: collections::BTreeSet[(String, i64)] = collections::BTreeSet()
+	for (place, by_arg) in plan.holds {
+		for (arg, _) in by_arg {
+			held.insert((place.1.clone(), arg))
+		}
+	}
+	for (place, puts) in walk.puts_into {
+		if walk.copied_into.contains(place) {
+			continue
+		}
+		for (arg, origins) in puts.by_arg {
+			if origins.is_empty() || !held.contains((place.1.clone(), arg)) {
+				continue
+			}
+			if !(plan.holds[place]?.contains_key(arg) ?? false) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 fn struct_of_views_maybe(written: ref Type?, ask: ref BufferAsk) -> bool {
@@ -9245,6 +9398,8 @@ fn decide_source(
 	id: (i64, String),
 	source: ref Source,
 	path: ref Vec[(i64, bool)],
+	joined: ref collections::BTreeSet[String],
+	framed: ref collections::BTreeSet[String],
 	body: ref Block,
 	walk: ref BufferWalk,
 	ask: ref BufferAsk,
@@ -9338,16 +9493,32 @@ fn decide_source(
 	// `m.insert(a, b)`) holds its views past the turn, so the buffer is the
 	// frame's, as where no keeper sheds (QA of #2858).
 	let mut shedding: Vec[String] = []
+	let mut dropped = false
 	for keeper in outer {
+		if framed.contains(keeper) {
+			continue
+		}
 		// A name assigned whole holds its last value alone, and one that is no
 		// text is held by no handle: its buffers are the frame's (#5179).
 		let a_name = not_text && assigned_whole(keeper, walk)
-		if sheds_across(keeper, path, walk) && !walk.lent_mut.contains(keeper) && !a_name {
+		let drops = sheds_across(keeper, path, walk) && !walk.lent_mut.contains(keeper) && !a_name
+		dropped = dropped || drops
+		if drops || joined.contains(keeper) {
 			shedding.push(keeper.clone())
 		}
 	}
-	if bound_first && shedding.len() > 0 {
-		return
+	// **A value bound first that is read past its turn is held** (D4, #5604):
+	// `kept = text(i).trim()` read after the loop. For the turn alone it is the
+	// plain borrow of the binding.
+	if bound_first && dropped {
+		let mut past = false
+		for keeper in outer {
+			let turned = given_for_the_turn(keeper, id.0, body, false, ask, holes_of)
+			past = past || turned != Turned::Only
+		}
+		if !past {
+			return
+		}
 	}
 	if task && leaves {
 		plan.refusals.push(source_refusal(
@@ -9375,6 +9546,12 @@ fn decide_source(
 		&& !in_a_struct
 		&& shedding.len() == outer.len()
 		&& all_held(id, shedding, walk)
+	// **A value bound first that views another buffer has no text to hold**
+	// (#5604): `tag(made(i)).trim()` views what `made` made, which has a keep
+	// of its own, and a view put in there would borrow from the keep it is in.
+	if bound_first && per_buffer && walk.held_views.contains(id) {
+		return
+	}
 	let mut keep = KeepAt::Frame
 	if task {
 		keep = KeepAt::Task
@@ -9445,8 +9622,13 @@ fn decide_source(
 		Source::Argument { at, callee, index, .. } => {
 			plan.calls.insert((at, f"{callee}#{index}"), keep)
 		}
+		// A receiver bound first for the views cut from it (`held@<node>`,
+		// decided before it, as the sources are in order) is in the keep by
+		// then, and is not put there again (#5604).
 		Source::Receiver { at, node, .. } => {
-			plan.calls.insert((at, f"self@{node}"), keep)
+			if !plan.calls.contains_key((at, f"held@{node}")) {
+				plan.calls.insert((at, f"self@{node}"), keep)
+			}
 		}
 		// Filed as it was found: `clone@<node>` for a copy, `held@<node>`
 		// for a call bound first (#1922).
@@ -9507,7 +9689,12 @@ fn given_for_the_turn(
 		let stmt = block.stmts[k]
 		let mut found = Turned::Elsewhere
 		if stmt.span.start as i64 == at {
-			found = given_first(name, block, k + 1, ask, holes_of)
+			// Assigned where the value is made: the value is bound just before.
+			found = if gives_whole(stmt.node, name, ask, holes_of) {
+				Turned::Here
+			} else {
+				given_first(name, block, k + 1, ask, holes_of)
+			}
 		} else {
 			let loops = match stmt.node {
 				Stmt::For { .. } => true,
@@ -9569,6 +9756,25 @@ fn given_for_the_turn(
 	return Turned::Elsewhere
 }
 
+// Whether a statement assigns `name` whole, by a value that does not read it.
+fn gives_whole(
+	stmt: ref Stmt,
+	name: String,
+	ask: ref BufferAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> bool {
+	return match stmt {
+		Stmt::Assign { target, op, value } => {
+			let whole = op == null && match target {
+				Expr::Variable(given, _) => ask.names.resolve(given) == name,
+				else => false,
+			}
+			whole && !buffer_names_in(value, name, ask, holes_of)
+		}
+		else => false,
+	}
+}
+
 // Whether the first statement from `from` on that names `name` gives it a
 // struct of views and copies alone, which nothing is dropped with.
 fn given_first(
@@ -9587,16 +9793,12 @@ fn given_first(
 			continue
 		}
 		return match stmt.node {
-			Stmt::Assign { target, op, value } => {
-				let whole = op == null && match target {
-					Expr::Variable(given, _) => ask.names.resolve(given) == name,
-					else => false,
-				}
+			Stmt::Assign { value, .. } => {
 				let views = match value {
 					Expr::StructLit { name: of, .. } => only_views(ask.names.resolve(of), ask),
 					else => false,
 				}
-				if whole && views && !buffer_names_in(value, name, ask, holes_of) {
+				if views && gives_whole(stmt.node, name, ask, holes_of) {
 					Turned::Here
 				} else {
 					Turned::Kept

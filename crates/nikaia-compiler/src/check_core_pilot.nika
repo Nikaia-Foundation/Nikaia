@@ -1204,6 +1204,25 @@ fn check_core_turn_here(state: ref CheckState) -> CheckUnrolling? {
 	return place.turn?.clone()
 }
 
+/// **What the emitter finds a node of the turn under way by** (#5884): the
+/// node and the turn's name, `null` outside of a turn.
+fn check_core_turn_key(state: ref CheckState, node: i64) -> String? {
+	return match check_core_turn_here(state) {
+		turn => f"{node} {check_turn_named(turn)}",
+		null => null,
+	}
+}
+
+/// **Whether the `let` at `start` is a view of its place** (`lent_lets`), in
+/// the turn under way where there is one (#5884).
+fn check_core_let_is_lent(state: ref CheckState, start: i64) -> bool {
+	let plain = state.facts.lent_lets.contains(start)
+	return match check_core_turn_key(state, start) {
+		key => state.facts.turn_lent_lets.get(key) ?? plain,
+		null => plain,
+	}
+}
+
 /// **The type whose fields an inner loop walks**, as written: that of a field
 /// (`check_core_inner_type`), and in a loop inside another one over the same
 /// `T::fields` or `f.params` the one both walk, for each has turns of its own;
@@ -1237,7 +1256,7 @@ fn check_core_walked_turns(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	iter: ref Expr,
-	headed: ref String,
+	headed: String,
 ) -> String {
 	if !check_core_outer_walk(world, iter) || headed.ends_with("::functions") {
 		return ""
@@ -2553,7 +2572,7 @@ fn check_reflect_held(
 /// it is not known, `null` where it is the function's own type.
 fn check_reflect_stands_for(
 	state: ref CheckState,
-	held: ref String?,
+	held: String?,
 	case: String,
 	nth: i64,
 ) -> String? {

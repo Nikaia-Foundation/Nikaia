@@ -1,0 +1,12 @@
+// Known defect: a pausing step over a list literal in the chain is an internal compiler error (#5715)
+//
+// The literal lives as long as the walk that pauses over it, as it does for a
+// walk that does not pause (ADR-chain-loop-v2 D6).
+
+fn main() throws {
+	let g = fn(x: i64) { x + 1 }
+	let ys = [1, 2].iter().map(fn(y) { g(y) }).collect()
+	println(ys.len())
+	let h: fn(i64) -> i64 = g
+	println(h(1))
+}

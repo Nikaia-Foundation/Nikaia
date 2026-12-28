@@ -748,6 +748,21 @@ pub(crate) fn check_core_turn_here(state: &CheckState) -> Option<CheckUnrolling>
     }
 }
 
+pub(crate) fn check_core_turn_key(state: &CheckState, node: i64) -> Option<String> {
+    match check_core_turn_here(state) {
+        Some(ref turn) => Some(format!("{} {}", node, check_turn_named(turn))),
+        None => None,
+    }
+}
+
+pub(crate) fn check_core_let_is_lent(state: &CheckState, start: i64) -> bool {
+    let plain = state.facts.lent_lets.contains(&start);
+    match check_core_turn_key(state, start) {
+        Some(ref key) => nikaia_std::index::or(state.facts.turn_lent_lets.get(nikaia_std::index::as_text(&key)), || plain),
+        None => plain,
+    }
+}
+
 pub(crate) fn check_core_inner_walk(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr, walked: &str) -> Option<String> {
     let on = check_core_inner_type(state, world, iter);
     if on.is_some() { return std::convert::identity(on); }

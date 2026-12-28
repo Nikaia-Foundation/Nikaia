@@ -1173,10 +1173,15 @@ pub(crate) fn grammar_types_put_expr(expr: &Expr, bound: &collections::BTreeMap<
     copy
 }
 
-#[inline(always)]
 pub(crate) fn grammar_types_put_exprs(exprs: &[Expr], bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Vec<Expr> {
     let mut out: Vec<Expr> = vec![];
     out.reserve(exprs.iter().size_hint().0); for expr in exprs.iter() { out.push(grammar_types_put_expr(expr, bound, words, &mut *intern)); }
+    out
+}
+
+pub(crate) fn grammar_types_put_options(options: &[ConfigArg], bound: &collections::BTreeMap<String, Type>, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Vec<ConfigArg> {
+    let mut out: Vec<ConfigArg> = vec![];
+    out.reserve(options.iter().size_hint().0); for one in options.iter() { out.push(ConfigArg { name: one.name, value: grammar_types_put_expr(&one.value, bound, words, &mut *intern) }); }
     out
 }
 
@@ -1258,8 +1263,20 @@ pub(crate) fn grammar_types_patterns(parts: &[Spanned<Pattern>], bound: &collect
     out
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn grammar_types_handed(name: winnow_grammar::Symbol, generics: &[Type], bound: &collections::BTreeMap<String, Type>, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> (winnow_grammar::Symbol, Vec<Type>) {
+    let mut types: Vec<Type> = vec![];
+    types.reserve(generics.iter().size_hint().0); for ty in generics.iter() { types.push(grammar_types_put(ty, bound, words)); }
+    let called = words.resolve(name);
+    if !generic.contains_key(nikaia_std::index::as_text(&called)) || types.is_empty() { return (name, types); }
+    let copied = intern(&grammar_types_copy_name(words, called, &types));
+    let mut path = work.path.copy_owned();
+    path.push(grammar_types_called(words, called, &types));
+    work.queue.push(GrammarTypesWanted { call: GrammarTypesCall { owner, rule: name, types, function: false }, from: work.from, path });
+    (copied, vec![])
+}
+
 pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collections::BTreeMap<String, Type>, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> Spanned<Pattern> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     let mut copy = pattern.clone();
     match &pattern.node {
         Pattern::Seq(parts) => { copy.node = Pattern::Seq(grammar_types_patterns(parts, bound, generic, owner, words, &mut &mut *intern, work)); },
@@ -1296,19 +1313,17 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
         },
         Pattern::Call { name, generics, args, config } => {
             let name = *name;
-            let mut config2: Vec<ConfigArg> = vec![];
-            config2.reserve(config.iter().size_hint().0); for one in config.iter() { config2.push(ConfigArg { name: one.name, value: grammar_types_put_expr(&one.value, bound, words, &mut &mut *intern) }); }
-            let values = grammar_types_put_exprs(args, bound, words, &mut &mut *intern);
-            let mut types: Vec<Type> = vec![];
-            types.reserve(generics.iter().size_hint().0); for ty in generics.iter() { types.push(grammar_types_put(ty, bound, words)); }
-            let called = words.resolve(name);
-            if generic.contains_key(nikaia_std::index::as_text(&called)) && !types.is_empty() {
-                let copied = __keep_frame.put(grammar_types_copy_name(words, called, &types));
-                let mut path = work.path.copy_owned();
-                path.push(grammar_types_called(words, called, &types));
-                work.queue.push(GrammarTypesWanted { call: GrammarTypesCall { owner, rule: name, types, function: false }, from: work.from, path });
-                copy.node = Pattern::Call { name: intern(copied), generics: vec![], args: values, config: config2 };
-            } else { copy.node = Pattern::Call { name, generics: types, args: values, config: config2 }; }
+            let (rule, types) = grammar_types_handed(name, generics, bound, generic, owner, words, &mut &mut *intern, work);
+            copy.node = Pattern::Call { name: rule, generics: types, args: grammar_types_put_exprs(args, bound, words, &mut &mut *intern), config: grammar_types_put_options(config, bound, words, &mut &mut *intern) };
+        },
+        Pattern::Fold(spec) => {
+            let (rule, types) = grammar_types_handed(spec.rule, &spec.generics, bound, generic, owner, words, &mut &mut *intern, work);
+            let mut merge: Option<Expr> = None;
+            match &spec.merge {
+                Some(one) => { merge = Some(grammar_types_put_expr(one, bound, words, &mut &mut *intern)); },
+                None => { },
+            }
+            copy.node = Pattern::Fold(FoldSpec { parallel: spec.parallel, rule, generics: types, args: grammar_types_put_exprs(&spec.args, bound, words, &mut &mut *intern), options: grammar_types_put_options(&spec.options, bound, words, &mut &mut *intern), init: grammar_types_put_expr(&spec.init, bound, words, &mut &mut *intern), step: grammar_types_put_expr(&spec.step, bound, words, &mut &mut *intern), merge, config: grammar_types_put_options(&spec.config, bound, words, &mut &mut *intern) });
         },
         Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span.clone()), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
@@ -1332,17 +1347,8 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
         },
         Pattern::Ref { name, generics, args, config } => {
             let name = *name;
-            let mut types: Vec<Type> = vec![];
-            types.reserve(generics.iter().size_hint().0); for ty in generics.iter() { types.push(grammar_types_put(ty, bound, words)); }
-            let parts = grammar_types_patterns(args, bound, generic, owner, words, &mut &mut *intern, work);
-            let called = words.resolve(name);
-            if generic.contains_key(nikaia_std::index::as_text(&called)) && !types.is_empty() {
-                let copied = __keep_frame.put(grammar_types_copy_name(words, called, &types));
-                let mut path = work.path.copy_owned();
-                path.push(grammar_types_called(words, called, &types));
-                work.queue.push(GrammarTypesWanted { call: GrammarTypesCall { owner, rule: name, types, function: false }, from: work.from, path });
-                copy.node = Pattern::Ref { name: intern(copied), generics: vec![], args: parts, config: config.copy_owned() };
-            } else { copy.node = Pattern::Ref { name, generics: types, args: parts, config: config.copy_owned() }; }
+            let (rule, types) = grammar_types_handed(name, generics, bound, generic, owner, words, &mut &mut *intern, work);
+            copy.node = Pattern::Ref { name: rule, generics: types, args: grammar_types_patterns(args, bound, generic, owner, words, &mut &mut *intern, work), config: config.copy_owned() };
         },
         _ => { },
     }

@@ -5,7 +5,7 @@
 #[allow(unused_imports)]
 use logic::{SvTh as _};
 
-pub const WALK_VERSION: &str = "98.0";
+pub const WALK_VERSION: &str = "98.3";
 
 pub fn bounds_walk_recorded(recorded: &str) -> String { format!("v {}\n{}", WALK_VERSION, recorded) }
 
@@ -427,7 +427,7 @@ pub(crate) fn bf_set(out: &mut String, tag: &str, set: &collections::BTreeSet<St
 
 pub(crate) fn bf_numbers_of(words: &[String], from: i64) -> Option<collections::BTreeSet<i64>> {
     let mut out: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    for at in from..words.len() as i64 { out.insert(match text::parse_i64((&words[nikaia_std::index::at(at)])) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    for at in from..words.len() as i64 { out.insert(match text::parse_i64(unsafe { nikaia_std::proven::read(&words, (at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
     Some(out)
 }
 

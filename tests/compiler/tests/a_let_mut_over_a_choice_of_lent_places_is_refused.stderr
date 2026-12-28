@@ -1,0 +1,33 @@
+error[NK1138]: You're changing `r` through `v`, but `r` wasn't declared as mutable.
+  --> tests/a_let_mut_over_a_choice_of_lent_places_is_refused.nika:7:2
+   |
+ 5 | fn put(r: Vec[Vec[i64]], k: i64) -> i64 {
+   |        - declared here without `mut`
+   ...
+ 7 | 	v.push(1)
+   |  ^ changed here, by `push`
+   |
+   = note: `v` is a view of `r[0]`, so a change through it would reach `r` (ADR-views-v5 D18).
+   = note: A parameter declared `mut r` is changed in place, so the caller sees the change too.
+   = help: Write `mut r` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = if … { r[0].clone() } else { … }`.
+error[NK1139]: You're changing `kept` through `one`, but `kept` wasn't declared as mutable.
+   --> tests/a_let_mut_over_a_choice_of_lent_places_is_refused.nika:19:2
+    |
+ 13 | 	let kept = [[1], [2]]
+    |      ---- declared here without `mut`
+    ...
+ 19 | 	one.push(4)
+    |  ^^^ changed here, by `push`
+    |
+    = note: `one` is a view of `kept[1]`, so a change through it would reach `kept` (ADR-views-v5 D18).
+    = help: Add `mut` where it's declared: `let mut kept`. If `kept` should stay as it was, change a copy instead: `let mut one = match … { … => kept[1].clone(), … }`.
+error[NK1139]: You're changing `fixed`, but it wasn't declared as mutable.
+   --> tests/a_let_mut_over_a_choice_of_lent_places_is_refused.nika:21:24
+    |
+ 20 | 	let fixed = [[1], [2]]
+    |      ----- declared here without `mut`
+ 21 | 	(if open.len() == 1 { fixed[0] } else { fixed[1] }).push(4)
+    |                        ^^^^^ changed here
+    |
+    = help: Add `mut` where it's declared: `let mut fixed`.
+3 type errors
