@@ -1,0 +1,10 @@
+error[NK1102]: `q.of` expects a value of type `Point`, but you're passing `Other`.
+  --> tests/a_walked_field_is_read_out_of_its_own_struct.nika:5:36
+   |
+ 5 | 	for q in T::fields { println(q.of(o)) }
+   |                                    ^
+   |
+   = note: `q` goes through the fields of `Point`, and `q.of(value)` reads one of them out of `value`.
+   = note: This happened while going through `T::fields` for `Point`, at the field `a`.
+   = help: Pass a value of type `Point`.
+1 type error

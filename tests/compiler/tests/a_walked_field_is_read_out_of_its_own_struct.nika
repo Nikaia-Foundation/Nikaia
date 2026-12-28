@@ -1,0 +1,9 @@
+// Known defect: the argument of `of` is not checked against the walked struct (#5885)
+struct Point { a: i64, b: String }
+struct Other { c: i64 }
+fn show[T: Struct](_value: T, o: Other) throws {
+	for q in T::fields { println(q.of(o)) }
+}
+fn main() throws {
+	show(Point { a: 1, b: "x" }, Other { c: 2 })
+}

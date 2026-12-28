@@ -6,13 +6,13 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn a_field_that_owns_memory(&mut self, bound: &str, field: &str, held: &str, holder: &str, span: &Span) {
         let carries = field.contains("::");
-        let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = field, __nikaia_f2 = held, __nikaia_f3 = holder] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}.{}` is a `{}`, which {} can't hold.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
+        let mut message: String = format!("`{}.{}` is a `{}`, which {} can't hold.", bound, field, held, holder);
         let mut note: String = String::from("A value computed at build time can't own memory, so every field has to be one that doesn't.");
-        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 162 + nikaia_std::block::room(__nikaia_f0), "Declare `{}` with a fixed-size type (`Array[T, N]` instead of a `Vec`, `&str` instead of a `String`), or build it while the program runs instead of in a `comptime`.", __nikaia_f0);
+        let mut help: String = format!("Declare `{}` with a fixed-size type (`Array[T, N]` instead of a `Vec`, `&str` instead of a `String`), or build it while the program runs instead of in a `comptime`.", field);
         if carries {
-            message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = held, __nikaia_f2 = holder] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` carries a `{}`, which {} can't hold.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            message = format!("`{}` carries a `{}`, which {} can't hold.", field, held, holder);
             note = String::from("A value computed at build time can't own memory. Another variant of the same `enum` may be fine.");
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 175 + nikaia_std::block::room(__nikaia_f0), "Declare what `{}` carries with a fixed-size type (`Array[T, N]` instead of a `Vec`, `&str` instead of a `String`), or build it while the program runs instead of in a `comptime`.", __nikaia_f0);
+            help = format!("Declare what `{}` carries with a fixed-size type (`Array[T, N]` instead of a `Vec`, `&str` instead of a `String`), or build it while the program runs instead of in a `comptime`.", field);
         }
         self.findings.push(check_refusal("NK1167", span, message, vec![note], Some(help)));
     }
@@ -31,28 +31,28 @@ impl CheckState {
                 }
                 owns = String::from("a `Vec`");
                 fixed = "`Array[T, N]`";
-                way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = element, __nikaia_f1 = items.len() as i64, __nikaia_f2 = counted(items.len() as i64, "element")] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "Declare it as `Array[{}, {}]`: the build computed {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+                way_out = format!("Declare it as `Array[{}, {}]`: the build computed {}.", element, items.len() as i64, counted(items.len() as i64, "element"));
             },
             _ => { },
         }
-        self.findings.push(check_refusal("NK1167", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = held.shown(), __nikaia_f2 = holder] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a `{}`, which {} can't hold.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(&owns), __nikaia_f1 = fixed] 82 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} allocates memory, and a value computed at build time can't. It can hold {} instead.", __nikaia_f0, __nikaia_f1)], Some(way_out)));
+        self.findings.push(check_refusal("NK1167", span, format!("`{}` is a `{}`, which {} can't hold.", bound, held.shown(), holder), vec![format!("{} allocates memory, and a value computed at build time can't. It can hold {} instead.", capitalised(&owns), fixed)], Some(way_out)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_list_whose_elements_disagree(&mut self, first_kind: &str, first: &Ty, other_kind: &str, other: &Ty, span: &Span) {
         let mut one = nikaia_std::block::Text::from(first_kind.to_string());
         let first_text = first.shown();
-        if first_text != "?" && !first_text.is_empty() { one = if first_text == other.shown() { spoken(first, Some(other)) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first_text] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) }; }
+        if first_text != "?" && !first_text.is_empty() { one = if first_text == other.shown() { spoken(first, Some(other)) } else { format!("`{}`", first_text) }; }
         let other_text = other.text();
         let mut two = nikaia_std::block::Text::from(other_kind.to_string());
         if !other.is_open() && !other_text.is_empty() { two = spoken(other, Some(first)); }
-        self.findings.push(check_refusal("NK1154", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = two] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This list mixes {} and {}, but a list holds one type.", __nikaia_f0, __nikaia_f1), vec![String::from("The first element with a known type sets the type for the rest.")], Some(String::from("Convert the element that doesn't fit, or use two lists."))));
+        self.findings.push(check_refusal("NK1154", span, format!("This list mixes {} and {}, but a list holds one type.", one, two), vec![String::from("The first element with a known type sets the type for the rest.")], Some(String::from("Convert the element that doesn't fit, or use two lists."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_made_value_among_views(&mut self, made: &Ty, span: &Span) {
         let name = made.text();
-        self.findings.push(check_refusal("NK1154", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 103 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This list is declared to hold views of `{}`, but one element is a `{}` made here, which nothing else holds.", __nikaia_f0, __nikaia_f1), vec![String::from("A view needs a value that lives on beside the list.")], Some(String::from("Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`."))));
+        self.findings.push(check_refusal("NK1154", span, format!("This list is declared to hold views of `{}`, but one element is a `{}` made here, which nothing else holds.", name, name), vec![String::from("A view needs a value that lives on beside the list.")], Some(String::from("Bind the value to a name with `let` first and put that name in the list, or declare the list without `ref`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -74,16 +74,16 @@ impl CheckState {
         let is_set = a_set_type(&made_as);
         let what = if is_map { "a map" } else if is_set { "a set" } else { "an empty list" };
         let short = if is_map { "map" } else if is_set { "set" } else { "list" };
-        let bare = if is_map { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = made_as] 26 + nikaia_std::block::room(__nikaia_f0), "collections::{}[String, i64]", __nikaia_f0) } else if is_set { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = made_as] 18 + nikaia_std::block::room(__nikaia_f0), "collections::{}[i64]", __nikaia_f0) } else { String::from("Vec[i64]") };
-        let empty = if is_map || is_set { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = made_as] 15 + nikaia_std::block::room(__nikaia_f0), "collections::{}()", __nikaia_f0) } else { String::from("[]") };
-        let listed = if hull == "" { nikaia_std::either_text::either(&bare) } else { nikaia_std::either_text::either(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hull, __nikaia_f1 = bare] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1)) };
-        let made = if hull == "" { empty } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hull, __nikaia_f1 = empty] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1) };
+        let bare = if is_map { format!("collections::{}[String, i64]", made_as) } else if is_set { format!("collections::{}[i64]", made_as) } else { String::from("Vec[i64]") };
+        let empty = if is_map || is_set { format!("collections::{}()", made_as) } else { String::from("[]") };
+        let listed = if hull == "" { nikaia_std::either_text::either(&bare) } else { nikaia_std::either_text::either(format!("{}[{}]", hull, bare)) };
+        let made = if hull == "" { empty } else { format!("{}({})", hull, empty) };
         let meant = if is_map { "the types you mean" } else { "the element type you mean" };
         let first = if is_map { "entry" } else { "element" };
         let note: String = if is_map { String::from("A map gets its key and value types from what is written into it, and nothing is written into it here.") } else if is_set { String::from("A set gets its element type from what is put into it or looked up in it, and nothing here says one.") } else { String::from("An empty list gets its element type from how it's used, and it isn't used here.") };
         if self.flow.taken_apart.contains(&(span.start as i64)) {
-            let part = if name == "_" { String::from("The part `_` drops") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) };
-            self.findings.push(check_refusal("NK1153", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = what] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} is {}, and nothing says what it holds.", __nikaia_f0, __nikaia_f1), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = short, __nikaia_f1 = first, __nikaia_f2 = bare, __nikaia_f3 = meant, __nikaia_f4 = short] 107 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "Give the {} a first {}, or bind the tuple to one name and write its type on that `let`, with `{}` (or {}) for the {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4))));
+            let part = if name == "_" { String::from("The part `_` drops") } else { format!("`{}`", name) };
+            self.findings.push(check_refusal("NK1153", span, format!("{} is {}, and nothing says what it holds.", part, what), vec![note], Some(format!("Give the {} a first {}, or bind the tuple to one name and write its type on that `let`, with `{}` (or {}) for the {}.", short, first, bare, meant, short))));
             return;
         }
         let whole: String = match nikaia_std::text::find_first(&name, &".") {
@@ -91,11 +91,11 @@ impl CheckState {
             Some(dot) => nikaia_std::block::Text::from(name.before(dot.start).to_string()),
         };
         if whole != "" {
-            self.findings.push(check_refusal("NK1153", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = is_one, __nikaia_f2 = what] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` {} {}, and nothing says what it holds.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whole, __nikaia_f1 = listed, __nikaia_f2 = meant, __nikaia_f3 = name, __nikaia_f4 = short, __nikaia_f5 = first] 79 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "Write the type of `{}` on its `let`, with `{}` (or {}) for `{}`, or give the {} a first {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5))));
+            self.findings.push(check_refusal("NK1153", span, format!("`{}` {} {}, and nothing says what it holds.", name, is_one, what), vec![note], Some(format!("Write the type of `{}` on its `let`, with `{}` (or {}) for `{}`, or give the {} a first {}.", whole, listed, meant, name, short, first))));
             return;
         }
-        let instead = if hull != "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = short, __nikaia_f1 = first] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "give the {} a first {}", __nikaia_f0, __nikaia_f1) } else if is_map { String::from("write a first entry into it") } else { String::from("give it a first element") };
-        self.findings.push(check_refusal("NK1153", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = is_one, __nikaia_f2 = what] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` {} {}, and nothing says what it holds.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = listed, __nikaia_f2 = made, __nikaia_f3 = instead] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Write the type, `let {}: {} = {}`, or {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3))));
+        let instead = if hull != "" { format!("give the {} a first {}", short, first) } else if is_map { String::from("write a first entry into it") } else { String::from("give it a first element") };
+        self.findings.push(check_refusal("NK1153", span, format!("`{}` {} {}, and nothing says what it holds.", name, is_one, what), vec![note], Some(format!("Write the type, `let {}: {} = {}`, or {}.", name, listed, made, instead))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -105,27 +105,27 @@ impl CheckState {
             None => None,
         }, || "".into());
         let is_one = if hull == "" { "is" } else { "holds" };
-        let typed = if hull == "" { String::from("String?") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hull] 9 + nikaia_std::block::room(__nikaia_f0), "{}[String?]", __nikaia_f0) };
-        let made = if hull == "" { String::from("null") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hull] 6 + nikaia_std::block::room(__nikaia_f0), "{}(null)", __nikaia_f0) };
+        let typed = if hull == "" { String::from("String?") } else { format!("{}[String?]", hull) };
+        let made = if hull == "" { String::from("null") } else { format!("{}(null)", hull) };
         let note: String = String::from("`null` has no type of its own. It gets one from how it's used, and nothing here says one.");
         if self.flow.taken_apart.contains(&(span.start as i64)) {
-            let part = if name == "_" { String::from("The part `_` drops") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0) };
-            self.findings.push(check_refusal("NK1342", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part, __nikaia_f1 = is_one] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {} `null`, and nothing says what type it can hold.", __nikaia_f0, __nikaia_f1), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = typed] 87 + nikaia_std::block::room(__nikaia_f0), "Bind the tuple to one name and write its type on that `let`, such as `{}` for the `null`.", __nikaia_f0))));
+            let part = if name == "_" { String::from("The part `_` drops") } else { format!("`{}`", name) };
+            self.findings.push(check_refusal("NK1342", span, format!("{} {} `null`, and nothing says what type it can hold.", part, is_one), vec![note], Some(format!("Bind the tuple to one name and write its type on that `let`, such as `{}` for the `null`.", typed))));
             return;
         }
         let whole: String = match nikaia_std::text::find_first(&name, &".") {
             None => String::from(""),
             Some(dot) => nikaia_std::block::Text::from(name.before(dot.start).to_string()),
         };
-        let help = if whole != "" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = whole, __nikaia_f1 = typed, __nikaia_f2 = name] 53 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write the type of `{}` on its `let`, such as `{}` for `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = typed, __nikaia_f2 = made] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Write the type, such as `let {}: {} = {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2) };
-        self.findings.push(check_refusal("NK1342", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = is_one] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` {} `null`, and nothing says what type it can hold.", __nikaia_f0, __nikaia_f1), vec![note], Some(help)));
+        let help = if whole != "" { format!("Write the type of `{}` on its `let`, such as `{}` for `{}`.", whole, typed, name) } else { format!("Write the type, such as `let {}: {} = {}`.", name, typed, made) };
+        self.findings.push(check_refusal("NK1342", span, format!("`{}` {} `null`, and nothing says what type it can hold.", name, is_one), vec![note], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_constructor_written_as_new(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, span: &Span) {
         let ty = match name.strip_suffix("::new") { Some(__nikaia_value) => __nikaia_value, None => return };
         if !world.own.functions.contains_key(nikaia_std::index::as_text(&name)) && !world.library.functions.contains_key(nikaia_std::index::as_text(&name)) { return; }
-        self.findings.push(check_refusal("NK1149", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = ty, __nikaia_f2 = ty] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Make a `{}` with `{}(…)`, not `{}::new`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("In Nikaia a type's constructor has no name: it's called as the type itself.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = ty] 64 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{}(…)`, or just `{}` where you pass the constructor itself.", __nikaia_f0, __nikaia_f1))));
+        self.findings.push(check_refusal("NK1149", span, format!("Make a `{}` with `{}(…)`, not `{}::new`.", ty, ty, ty), vec![String::from("In Nikaia a type's constructor has no name: it's called as the type itself.")], Some(format!("Write `{}(…)`, or just `{}` where you pass the constructor itself.", ty, ty))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -133,9 +133,9 @@ impl CheckState {
         let mut bound: &'static str = "Struct";
         if member == "variants" { bound = "Enum"; }
         let what = if member == "functions" { "A struct's functions" } else { "A type's fields and variants" };
-        let mut note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = bound, __nikaia_f2 = member] 109 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} are reached through a bound, not by the type's name: `fn describe[T: {}](value: T)`, and then `T::{}` inside it.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
-        if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = ty, __nikaia_f2 = member, __nikaia_f3 = ty, __nikaia_f4 = bound] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{} are reached through a bound: `{}::{}` needs `[{}: {}]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4); }
-        self.findings.push(check_refusal("NK1171", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member, __nikaia_f2 = bound] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You can't reach `{}::{}` directly: it's reached through a type parameter bound by `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = member] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `fn describe[T: {}](value: T)`, and use `T::{}` inside it.", __nikaia_f0, __nikaia_f1))));
+        let mut note: String = format!("{} are reached through a bound, not by the type's name: `fn describe[T: {}](value: T)`, and then `T::{}` inside it.", what, bound, member);
+        if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) { note = format!("{} are reached through a bound: `{}::{}` needs `[{}: {}]`.", what, ty, member, ty, bound); }
+        self.findings.push(check_refusal("NK1171", span, format!("You can't reach `{}::{}` directly: it's reached through a type parameter bound by `{}`.", ty, member, bound), vec![note], Some(format!("Write `fn describe[T: {}](value: T)`, and use `T::{}` inside it.", bound, member))));
     }
     pub(crate) fn bound_by_shapes_alone(&self, ty: &str) -> bool {
         let bounds = match self.type_parameters.get(nikaia_std::index::as_text(&ty)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -148,19 +148,19 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
-        let mut title: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member] 83 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't reach `{}::{}` directly: it's reached through a type parameter bound by `Fn`.", __nikaia_f0, __nikaia_f1); #[allow(clippy::redundant_locals)] let bounds = bounds;
-        let mut note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member, __nikaia_f2 = ty] 88 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "A function's parameters and its result are reached through a bound: `{}::{}` needs `[{}: Fn]`.", __nikaia_f0, __nikaia_f1, __nikaia_f2); #[allow(clippy::redundant_locals)] let bounds = bounds;
-        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 58 + nikaia_std::block::room(__nikaia_f0), "Write `fn describe[F: Fn](f: F)`, and use `F::{}` inside it.", __nikaia_f0); #[allow(clippy::redundant_locals)] let bounds = bounds;
+        let mut title: String = format!("You can't reach `{}::{}` directly: it's reached through a type parameter bound by `Fn`.", ty, member); #[allow(clippy::redundant_locals)] let bounds = bounds;
+        let mut note: String = format!("A function's parameters and its result are reached through a bound: `{}::{}` needs `[{}: Fn]`.", ty, member, ty); #[allow(clippy::redundant_locals)] let bounds = bounds;
+        let mut help: String = format!("Write `fn describe[F: Fn](f: F)`, and use `F::{}` inside it.", member); #[allow(clippy::redundant_locals)] let bounds = bounds;
         if nikaia_std::list::contains(&bounds, &"Fn") && member == "params" {
-            title = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 48 + nikaia_std::block::room(__nikaia_f0), "`{}::params` isn't a value: only a `for` walks it.", __nikaia_f0);
+            title = format!("`{}::params` isn't a value: only a `for` walks it.", ty);
             note = String::from("The parameters are walked while building, one turn for each.");
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 34 + nikaia_std::block::room(__nikaia_f0), "Write `for p in {}::params {{ … }}`.", __nikaia_f0);
+            help = format!("Write `for p in {}::params {{ … }}`.", ty);
         } else if nikaia_std::list::contains(&bounds, &"Fn") || nikaia_std::list::contains(&bounds, &"$Fn") && member == "result" {
-            title = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 61 + nikaia_std::block::room(__nikaia_f0), "`{}::result` isn't a value: it's the type the function returns.", __nikaia_f0);
+            title = format!("`{}::result` isn't a value: it's the type the function returns.", ty);
             note = String::from("A type can be asked for its name and its kind, and can stand where a type argument does.");
-            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = ty] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Ask it: `{}::result::name`, or `match {}::result::kind {{ … }}`.", __nikaia_f0, __nikaia_f1);
+            help = format!("Ask it: `{}::result::name`, or `match {}::result::kind {{ … }}`.", ty, ty);
         } else if nikaia_std::list::contains(&bounds, &"$Fn") {
-            title = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty] 69 + nikaia_std::block::room(__nikaia_f0), "You can't reach `{}::params` here: a function type names no parameters.", __nikaia_f0);
+            title = format!("You can't reach `{}::params` here: a function type names no parameters.", ty);
             note = String::from("A `Fn(…)` arm is handed the type alone, `fn(i64) -> bool`. The names belong to a function that is passed on.");
             help = nikaia_std::block::Text::from("Take the function itself: `fn describe[F: Fn](f: F)`, and use `F::params` inside it.");
         } ::core::mem::drop(bounds);
@@ -170,13 +170,13 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn an_ignored_value_that_ends(&mut self, ty: &Ty, span: &Span) {
         let shown = ty.shown();
-        let mut warned: CheckFinding = check_refusal("NK1144", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 55 + nikaia_std::block::room(__nikaia_f0), "`let _ = …` ignores this `{}`, so it ends on this line.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 131 + nikaia_std::block::room(__nikaia_f0), "A `{}` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.", __nikaia_f0)], Some(String::from("Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.")));
+        let mut warned: CheckFinding = check_refusal("NK1144", span, format!("`let _ = …` ignores this `{}`, so it ends on this line.", shown), vec![format!("A `{}` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.", shown)], Some(String::from("Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.")));
         warned.severity = CheckSeverity::Warning;
         self.findings.push(warned);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_field_written_twice(&mut self, ty: &str, field: &str, span: &Span) { self.findings.push(check_refusal("NK1172", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = field] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You're setting `{}.{}` twice.", __nikaia_f0, __nikaia_f1), vec![String::from("Each field gets its value once; Nikaia won't silently pick one of the two.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 25 + nikaia_std::block::room(__nikaia_f0), "Remove one of the two `{}`.", __nikaia_f0)))); }
+    pub(crate) fn a_field_written_twice(&mut self, ty: &str, field: &str, span: &Span) { self.findings.push(check_refusal("NK1172", span, format!("You're setting `{}.{}` twice.", ty, field), vec![String::from("Each field gets its value once; Nikaia won't silently pick one of the two.")], Some(format!("Remove one of the two `{}`.", field)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn names_declared_once(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) {
@@ -192,9 +192,9 @@ impl CheckState {
                 let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
                 for variant in variants.iter() {
                     let written = nikaia_std::block::Text::from(world.words.resolve(variant.name).to_string());
-                    if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1317", &variant.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = written] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}::{}` is declared twice.", __nikaia_f0, __nikaia_f1), vec![String::from("Each variant of an enum is declared once; a value or a `match` arm could not tell which of the two is meant.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 51 + nikaia_std::block::room(__nikaia_f0), "Remove one of the two `{}`, or give one another name.", __nikaia_f0)))); }
+                    if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1317", &variant.span, format!("`{}::{}` is declared twice.", owner, written), vec![String::from("Each variant of an enum is declared once; a value or a `match` arm could not tell which of the two is meant.")], Some(format!("Remove one of the two `{}`, or give one another name.", written)))); }
                     match &variant.fields {
-                        VariantFields::Named(fields) => { self.fields_declared_once(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = written] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), fields); },
+                        VariantFields::Named(fields) => { self.fields_declared_once(world, &format!("{}::{}", owner, written), fields); },
                         _ => { },
                     }
                     seen.insert(written);
@@ -210,43 +210,61 @@ impl CheckState {
         let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
         for field in fields.iter() {
             let written = nikaia_std::block::Text::from(world.words.resolve(field.name).to_string());
-            if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1315", &field.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = written] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}.{}` is declared twice.", __nikaia_f0, __nikaia_f1), vec![String::from("Each field is declared once; a literal or a read could not tell which of the two is meant.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 51 + nikaia_std::block::room(__nikaia_f0), "Remove one of the two `{}`, or give one another name.", __nikaia_f0)))); }
+            if seen.contains(nikaia_std::index::as_text(&written)) { self.findings.push(check_refusal("NK1315", &field.span, format!("`{}.{}` is declared twice.", owner, written), vec![String::from("Each field is declared once; a literal or a read could not tell which of the two is meant.")], Some(format!("Remove one of the two `{}`, or give one another name.", written)))); }
             seen.insert(written);
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_copy_the_source_did_not_write(&mut self, name: &str, want: &str, span: &Span) { self.findings.push(check_refusal("NK1183", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = want, __nikaia_f2 = want] 62 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a view of a `{}`, but this `let` declares a `{}` of its own.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = want] 156 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A `for` lends each element, so `{}` points at an element the collection still owns. A `{}` of its own would be a copy, and Nikaia never copies behind your back.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 105 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Remove the type: `let … = {}` keeps the view, which reads the same. If you want a copy, write `{}.clone()`.", __nikaia_f0, __nikaia_f1)))); }
+    pub(crate) fn a_copy_the_source_did_not_write(&mut self, name: &str, want: &str, span: &Span) { self.findings.push(check_refusal("NK1183", span, format!("`{}` is a view of a `{}`, but this `let` declares a `{}` of its own.", name, want, want), vec![format!("A `for` lends each element, so `{}` points at an element the collection still owns. A `{}` of its own would be a copy, and Nikaia never copies behind your back.", name, want)], Some(format!("Remove the type: `let … = {}` keeps the view, which reads the same. If you want a copy, write `{}.clone()`.", name, name)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_reflected_variant_has_two_members(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 39 + nikaia_std::block::room(__nikaia_f0), "A variant from `T::variants` has no `{}`.", __nikaia_f0), vec![String::from("A variant from `T::variants` has `.name`, its name as text, `.is(value)`, whether a value is that variant, and `.attribute(X)` and `.attributes(X)`, what its attributes say.")], Some(String::from("Use `.name`, `.is(value)`, `.attribute(X)` or `.attributes(X)`. To read what a variant carries, use a `match`.")))); }
+    pub(crate) fn a_reflected_variant_has_two_members(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A variant from `T::variants` has no `{}`.", member), vec![String::from("A variant from `T::variants` has `.name`, its name as text, `.is(value)`, whether a value is that variant, and `.attribute(X)` and `.attributes(X)`, what its attributes say.")], Some(String::from("Use `.name`, `.is(value)`, `.attribute(X)` or `.attributes(X)`. To read what a variant carries, use a `match`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_kind_kept_at_run_time(&mut self, written: &str, span: &Span) { self.findings.push(check_refusal("NK1231", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 67 + nikaia_std::block::room(__nikaia_f0), "`{}` is a `meta::Type`, which exists only while the program is built.", __nikaia_f0), vec![String::from("A `meta::Type` carries types, and the running program holds no types: it cannot be kept in a value or handed to code that runs then.")], Some(String::from("Decide it while building: compare it, `T::kind == meta::Type::I64`, or print `T::name`.")))); }
+    pub(crate) fn a_kind_kept_at_run_time(&mut self, written: &str, span: &Span) { self.findings.push(check_refusal("NK1231", span, format!("`{}` is a `meta::Type`, which exists only while the program is built.", written), vec![String::from("A `meta::Type` carries types, and the running program holds no types: it cannot be kept in a value or handed to code that runs then.")], Some(String::from("Decide it while building: compare it, `T::kind == meta::Type::I64`, or print `T::name`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_kind_arm_names_no_case(&mut self, written: &str, span: &Span) { self.findings.push(check_refusal("NK1171", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 38 + nikaia_std::block::room(__nikaia_f0), "`meta::Type` has no variant called `{}`.", __nikaia_f0), vec![String::from("`meta::Type` is `I64`, `I32`, `U8`, `U64`, `U32`, `F64`, `Bool`, `Text`, `Bytes`, `Scalar`, `Maybe(A)`, `List(A)`, `Map(K, V)`, `Array(A, N)`, `Tuple(parts)`, `Struct(T)`, `Enum(T)`, `Fn(F)` or `Opaque(T)`.")], Some(String::from("Name one of its cases, or `else`.")))); }
+    pub(crate) fn a_kind_arm_names_no_case(&mut self, written: &str, span: &Span) { self.findings.push(check_refusal("NK1171", span, format!("`meta::Type` has no variant called `{}`.", written), vec![String::from("`meta::Type` is `I64`, `I32`, `U8`, `U64`, `U32`, `F64`, `Bool`, `Text`, `Bytes`, `Scalar`, `Maybe(A)`, `List(A)`, `Map(K, V)`, `Array(A, N)`, `Tuple(parts)`, `Struct(T)`, `Enum(T)`, `Fn(F)` or `Opaque(T)`.")], Some(String::from("Name one of its cases, or `else`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_reflected_field_has_two_members(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 35 + nikaia_std::block::room(__nikaia_f0), "A field from `T::fields` has no `{}`.", __nikaia_f0), vec![String::from("A field from `T::fields` has `.name`, its name as text, `.of(value)`, what that field holds in a value, `.default`, its default as a `T?`, `.ty`, its type, `.doc`, its documentation, and `.attribute(X)` and `.attributes(X)`, what its attributes say.")], Some(String::from("Use `.name`, `.of(value)`, `.default`, `.ty::kind`, `.ty::name`, `.doc`, `.attribute(X)` or `.attributes(X)`.")))); }
+    pub(crate) fn a_reflected_field_has_two_members(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A field from `T::fields` has no `{}`.", member), vec![String::from("A field from `T::fields` has `.name`, its name as text, `.of(value)`, what that field holds in a value, `.default`, its default as a `T?`, `.ty`, its type, `.doc`, its documentation, and `.attribute(X)` and `.attributes(X)`, what its attributes say.")], Some(String::from("Use `.name`, `.of(value)`, `.default`, `.ty::kind`, `.ty::name`, `.doc`, `.attribute(X)` or `.attributes(X)`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_reflected_parameter_has_no_value(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 39 + nikaia_std::block::room(__nikaia_f0), "A parameter from `F::params` has no `{}`.", __nikaia_f0), vec![String::from("A parameter from `F::params` has `.name`, its name as text, `.ty`, its type, `.default`, its default as a `T?`, and `.attribute(X)` and `.attributes(X)`, what its attributes say. It holds no value until the function is called.")], Some(String::from("Use `.name`, `.ty::kind`, `.ty::name`, `.default`, `.attribute(X)` or `.attributes(X)`.")))); }
+    pub(crate) fn a_field_is_read_out_of_one_value(&mut self, field: &str, given: i64, span: &Span) { self.findings.push(check_refusal("NK1101", span, format!("`{}.of` takes 1 argument, but you passed {}.", field, given), vec![format!("`{}.of(value)` is what the field `{}` holds in `value`.", field, field)], Some(String::from("Pass the one value to read the field out of.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_listed_function_has_no_member(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 41 + nikaia_std::block::room(__nikaia_f0), "A function from `S::functions` has no `{}`.", __nikaia_f0), vec![String::from("A function from `S::functions` has `.name`, its name as text, `.doc`, its documentation, `.params`, its parameters after `self`, `.result`, the type it returns, `.changes`, whether it writes to anything but the program's output, `.attribute(X)` and `.attributes(X)`, what its attributes say, and `.call(service) fn(p) { … }`, which calls it.")], Some(String::from("Use `.name`, `.doc`, `.params`, `.result::kind`, `.result::name`, `.changes`, `.attribute(X)`, `.attributes(X)` or `.call(…)`.")))); }
+    pub(crate) fn a_field_is_read_out_of_its_struct(&mut self, field: &str, turn: &CheckUnrolling, held: &Ty, span: &Span) {
+        let nullable = match held {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.shown() == turn.on },
+            _ => false,
+        };
+        let shown: String = match held {
+            Ty::Nullable(inner) if { let inner = nikaia_std::boxed::peek(&inner); inner.is_unknown() } => { let inner = nikaia_std::boxed::open(inner); String::from("null") },
+            _ => held.shown(),
+        };
+        let mut help = format!("Pass a value of type `{}`.", turn.on);
+        if nullable { help = String::from("Handle the `null` first, with `??`, `if` or `match`, and pass the value it leaves."); } else if turn.walks == "$inner" { help = format!("Pass a value of type `{}`. To go through what another field holds, read that field first, as in `{}.of(outer.of(value))`.", turn.on, field); }
+        self.findings.push(check_refusal("NK1102", span, format!("`{}.of` expects a value of type `{}`, but you're passing `{}`.", field, turn.on, shown), vec![format!("`{}` goes through the fields of `{}`, and `{}.of(value)` reads one of them out of `value`.", field, turn.on, field)], Some(help)));
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_listed_function_is_not_called(&mut self, key: &str, why: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 42 + nikaia_std::block::room(__nikaia_f0), "`{}` can't be called through `S::functions`.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 19 + nikaia_std::block::room(__nikaia_f0), "It is listed, but {}.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = type_last_segment(key)] 69 + nikaia_std::block::room(__nikaia_f0), "Call `{}` by its name, or declare it without `pub`, so it isn't listed.", __nikaia_f0)))); }
+    pub(crate) fn a_reflected_parameter_has_no_value(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A parameter from `F::params` has no `{}`.", member), vec![String::from("A parameter from `F::params` has `.name`, its name as text, `.ty`, its type, `.default`, its default as a `T?`, and `.attribute(X)` and `.attributes(X)`, what its attributes say. It holds no value until the function is called.")], Some(String::from("Use `.name`, `.ty::kind`, `.ty::name`, `.default`, `.attribute(X)` or `.attributes(X)`.")))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_listed_function_has_no_member(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A function from `S::functions` has no `{}`.", member), vec![String::from("A function from `S::functions` has `.name`, its name as text, `.doc`, its documentation, `.params`, its parameters after `self`, `.result`, the type it returns, `.changes`, whether it writes to anything but the program's output, `.attribute(X)` and `.attributes(X)`, what its attributes say, and `.call(service) fn(p) { … }`, which calls it.")], Some(String::from("Use `.name`, `.doc`, `.params`, `.result::kind`, `.result::name`, `.changes`, `.attribute(X)`, `.attributes(X)` or `.call(…)`.")))); }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_listed_function_is_not_called(&mut self, key: &str, why: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("`{}` can't be called through `S::functions`.", key), vec![format!("It is listed, but {}.", why)], Some(format!("Call `{}` by its name, or declare it without `pub`, so it isn't listed.", type_last_segment(key))))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_listed_call_is_written_so(&mut self, span: &Span) { self.findings.push(check_refusal("NK1180", span, String::from("A function from `S::functions` is called with its value and a lambda that gives each argument."), vec![String::from("The lambda takes one parameter of the function, one of `f.params`, and gives the value to pass for it.")], Some(String::from("Write `f.call(service) fn(p) { … }`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_listed_call_on_another_type(&mut self, key: &str, on: &str, given: &Ty, span: &Span) { self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key, __nikaia_f1 = on, __nikaia_f2 = given.text()] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is called on a value of type `{}`, and this one is `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("`S::functions` lists the functions of `S`, so each is called on a value of `S`.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on] 24 + nikaia_std::block::room(__nikaia_f0), "Pass a value of type `{}`.", __nikaia_f0)))); }
+    pub(crate) fn a_listed_call_on_another_type(&mut self, key: &str, on: &str, given: &Ty, span: &Span) { self.findings.push(check_refusal("NK1102", span, format!("`{}` is called on a value of type `{}`, and this one is `{}`.", key, on, given.text()), vec![String::from("`S::functions` lists the functions of `S`, so each is called on a value of `S`.")], Some(format!("Pass a value of type `{}`.", on)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_listed_call_gives_another_type(&mut self, key: &str, param: &str, wanted: &Ty, given: &Ty, span: &Span) { self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param, __nikaia_f1 = key, __nikaia_f2 = wanted.text(), __nikaia_f3 = given.text()] 65 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "The parameter `{}` of `{}` is a `{}`, and the lambda gives a `{}` for it.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![String::from("The lambda of `f.call(…)` gives the value of each parameter in turn, so its type is the parameter's, `p.ty`.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = wanted.text(), __nikaia_f1 = param] 94 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Give a `{}` for `{}`: a function called as `read[p.ty](…)` can give each parameter its own type.", __nikaia_f0, __nikaia_f1)))); }
+    pub(crate) fn a_listed_call_gives_another_type(&mut self, key: &str, param: &str, wanted: &Ty, given: &Ty, span: &Span) { self.findings.push(check_refusal("NK1102", span, format!("The parameter `{}` of `{}` is a `{}`, and the lambda gives a `{}` for it.", param, key, wanted.text(), given.text()), vec![String::from("The lambda of `f.call(…)` gives the value of each parameter in turn, so its type is the parameter's, `p.ty`.")], Some(format!("Give a `{}` for `{}`: a function called as `read[p.ty](…)` can give each parameter its own type.", wanted.text(), param)))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_result_type_as_a_value(&mut self, span: &Span) { self.findings.push(check_refusal("NK1230", span, String::from("`.result` of a function from `S::functions` is a type, not a value."), vec![String::from("It is the type the function returns, and a type is asked what it is with `::`.")], Some(String::from("Ask it: `f.result::kind` or `f.result::name`.")))); }
@@ -255,7 +273,7 @@ impl CheckState {
     pub(crate) fn a_field_type_as_a_value(&mut self, span: &Span) { self.findings.push(check_refusal("NK1230", span, String::from("`.ty` of a field from `T::fields` is a type, not a value."), vec![String::from("A reflected field's `.ty` is the field's type, and a type is asked what it is with `::`.")], Some(String::from("Ask it: `field.ty::kind`, `field.ty::name`, or `field.ty::fields` where it is a struct.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_field_type_has_no_member(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 28 + nikaia_std::block::room(__nikaia_f0), "A field's `.ty` has no `::{}`.", __nikaia_f0), vec![String::from("A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.")], Some(String::from("Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.")))); }
+    pub(crate) fn a_field_type_has_no_member(&mut self, member: &str, span: &Span) { self.findings.push(check_refusal("NK1180", span, format!("A field's `.ty` has no `::{}`.", member), vec![String::from("A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.")], Some(String::from("Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.")))); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_path_after_a_value(&mut self, written: &str, span: &Span) {
@@ -263,19 +281,19 @@ impl CheckState {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || nikaia_std::block::Text::from(written.to_string()).into());
-        self.findings.push(check_refusal("NK1181", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = head, __nikaia_f2 = head] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`.{}` is written under `.{}`, but `.{}` is a value, not a type.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A name in front of `::` has to be a type; after a `.`, only a field's `.ty` from `T::fields` is one.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head] 78 + nikaia_std::block::room(__nikaia_f0), "Read the field with `.{}`, or ask a reflected field's type with `field.ty::…`.", __nikaia_f0))));
+        self.findings.push(check_refusal("NK1181", span, format!("`.{}` is written under `.{}`, but `.{}` is a value, not a type.", written, head, head), vec![String::from("A name in front of `::` has to be a type; after a `.`, only a field's `.ty` from `T::fields` is one.")], Some(format!("Read the field with `.{}`, or ask a reflected field's type with `field.ty::…`.", head))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_run_this_body_owns(&mut self, owner: &str, field: &str, held: &str, span: &Span) {
         let known = held != "?";
         let mut owned: String = String::from("a value this body owns");
-        let mut way_out: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 122 + nikaia_std::block::room(__nikaia_f0), "Declare `{}` as `Vec[T]`, which is what parsing builds. If you need a view, run the grammar in a `comptime` declared `&[T]`.", __nikaia_f0);
+        let mut way_out: String = format!("Declare `{}` as `Vec[T]`, which is what parsing builds. If you need a view, run the grammar in a `comptime` declared `&[T]`.", field);
         if known {
-            owned = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held] 19 + nikaia_std::block::room(__nikaia_f0), "a `{}` this body owns", __nikaia_f0);
-            way_out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = held] 127 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Declare `{}` as `{}` if the program builds it while it runs, or fill it from a `comptime`, whose values are built into the program.", __nikaia_f0, __nikaia_f1);
+            owned = format!("a `{}` this body owns", held);
+            way_out = format!("Declare `{}` as `{}` if the program builds it while it runs, or fill it from a `comptime`, whose values are built into the program.", field, held);
         }
-        self.findings.push(check_refusal("NK1179", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field, __nikaia_f2 = owned] 57 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}.{}` only views a list something else keeps, but this is {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A view points at values something else keeps, and a value built on this line is gone when the line ends."), String::from("Passing a list to a parameter lends it automatically; a field doesn't.")], Some(way_out)));
+        self.findings.push(check_refusal("NK1179", span, format!("`{}.{}` only views a list something else keeps, but this is {}.", owner, field, owned), vec![String::from("A view points at values something else keeps, and a value built on this line is gone when the line ends."), String::from("Passing a list to a parameter lends it automatically; a field doesn't.")], Some(way_out)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

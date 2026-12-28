@@ -1511,6 +1511,11 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
     };
     let mut found_its_arm = false;
     let held_before = state.flow.held_types.copy_owned();
+    let walked_before = state.flow.walked_types.copy_owned();
+    let walked_type: Option<String> = match walked_before.get(nikaia_std::index::as_text(&subject)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
     let bound_before: collections::BTreeMap<String, String> = state.flow.turn_bindings.copy_owned();
     let made = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = subject] 5 + nikaia_std::block::room(__nikaia_f0), "$new {}", __nikaia_f0);
     let made_before: Option<String> = match state.walks_fields.get(nikaia_std::index::as_text(&made)) {
@@ -1557,7 +1562,13 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (nth, name) = __nikaia_item; 
             if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { continue; }
             match check_reflect_stands_for(&state, (held_type).as_deref(), &case, nth as i64) {
-                None => { state.flow.held_types.remove(nikaia_std::index::as_text(&name)); },
+                None => {
+                    state.flow.held_types.remove(nikaia_std::index::as_text(&name));
+                    match walked_type {
+                        None => { },
+                        Some(ref own) => { Some(state.flow.walked_types.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(own.to_string()))); },
+                    }
+                },
                 Some(ref one) => { state.flow.held_types.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(one.to_string())); },
             }
             held.push_in((nikaia_std::block::Text::from(name.to_string()), match state.type_parameters.get(nikaia_std::index::as_text(&name)) {
@@ -1614,6 +1625,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             state.walks_fields.remove(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one.0] 6 + nikaia_std::block::room(__nikaia_f0), "$kind {}", __nikaia_f0))));
             state.flow.turn_bindings = bound_before.copy_owned();
             state.flow.held_types = held_before.copy_owned();
+            state.flow.walked_types = walked_before.copy_owned();
             match &one.1 {
                 None => { state.type_parameters.remove(nikaia_std::index::as_text(&one.0)); },
                 Some(before) => { state.type_parameters.insert(nikaia_std::block::Text::from(one.0.to_string()), before.copy_owned()); },
