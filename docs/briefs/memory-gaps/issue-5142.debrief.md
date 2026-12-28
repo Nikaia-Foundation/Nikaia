@@ -1,0 +1,2 @@
+Fact: Checker and views | a read or taking matches only where both have the same binding, so look a dotted path's binding up by `a_root_segment(path)`; `binding_view("v.b")` gives null and the read silently matches nothing (2026-12-28, 6502ed5a49)
+Fact: Core | `scripts/pre-push.nika` runs the warnings census itself when compiler `.nika` files are staged and took over 10 minutes, so run it in the background and skip a separate `warnings.nika` run (2026-12-28, 6502ed5a49)

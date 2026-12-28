@@ -1,0 +1,2 @@
+Fact: Core | `nikaia lower FILE` writes the `.rs`, `nikaia.contracts` and `nikaia.derived` beside FILE, and in `examples/` git ignores them so a plain `git status` does not show them, so copy FILE to the scratchpad first (2026-12-27, 998eb7b607)
+Fact: Core | With a changed `.nika` of the compiler staged, `scripts/pre-push.nika` runs all 1364 expectation tests and took more than 590 s once, so run it in the background without a short timeout (2026-12-27, 998eb7b607)
