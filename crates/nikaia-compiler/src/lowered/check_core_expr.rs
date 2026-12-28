@@ -227,6 +227,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
         }, || CheckGuarded::nothing());
         escaped.fallible = escaped.fallible || found.fallible;
         escaped.unanswered = escaped.unanswered || found.unanswered;
+        escaped.unnamed_fatal = escaped.unnamed_fatal || found.unnamed_fatal;
         escaped.thrown.extend(found.thrown);
         state.flow.escaped = Some(escaped);
         return ty;
@@ -236,6 +237,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
             let mut merged = outer.clone();
             merged.fallible = merged.fallible || found.fallible;
             merged.unanswered = merged.unanswered || found.unanswered;
+            merged.unnamed_fatal = merged.unnamed_fatal || found.unnamed_fatal;
             merged.thrown.extend(found.thrown);
             state.flow.guarded = Some(merged);
         },
@@ -1042,8 +1044,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_60628 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_60628);
+        let __keep_60769 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_60769);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

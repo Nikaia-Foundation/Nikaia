@@ -344,10 +344,14 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn check_arguments_a_comptime(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, given: Option<&Expr>) -> bool {
+        let mut given = given;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: Option<&Expr> = '__nikaia_again: { return {
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
         match value {
             Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); match op {
-                UnaryOp::Ref => self.check_arguments_a_comptime(world, Some(expr)),
+                UnaryOp::Ref => break '__nikaia_again Some(expr),
                 _ => false,
             } },
             Expr::Variable(symbol, _) => {
@@ -356,6 +360,12 @@ impl CheckState {
                 self.facts.comptime_names.contains(nikaia_std::index::as_text(&name)) && !(self.frame_holding(&name) > 0 && self.binding(&name).and_then(|__nikaia_it| __nikaia_it.built).is_none())
             },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                given = __nikaia_next;
+            }
         }
     }
 }

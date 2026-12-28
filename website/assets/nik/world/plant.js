@@ -6,6 +6,7 @@
    a machine x runs along the track, y up and z towards the eye; the track runs
    at z = 0, the machine stands behind it, the lists lie in front. */
 import { SCALE, FENCE, PITCH } from './network.js'
+import { bent } from './terrace.js'
 import { outline } from './ground.js'
 import { labels, sheetOf } from './labels.js'
 import { monitors } from './monitor.js'
@@ -15,6 +16,7 @@ import { trains } from './trains.js'
 export const LEVEL = .625
 const YELLOW = [.93, .6, .05], ORANGE = [.93, .27, .04], TEAL = [.03, .36, .42], INK = [.05, .05, .06], RED = [.8, .05, .05], PALE = [.9, .88, .82], BLUE = [.05, .3, .75], GREEN = [.08, .55, .2]
 const list = (t) => /^(ref )?(mut )?(Vec|Array|String|Bytes|Seq|str)/.test(t || '')
+export const ARMS = { stencil: [.84, 1.72, -.78], strip: [2.42, 1.72, -.78] }
 export const opName = { '&&': 'and', '||': 'or', '*': '×', '/': '÷', '<=': '≤', '>=': '≥', '!=': '≠', '==': '=' }
 export const shown = (n) => n == null ? '' : n.kind === 'LitNull' ? 'nothing' : n.kind === 'LitStr' ? `"${n.value ?? n.name ?? ''}"` : String(n.value ?? n.name ?? '').replace(/^'(.+)'$/, '$1')
 
@@ -39,11 +41,11 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   const signs = sheetOf(THREE, written(text.map), small ? 60 : 1500), moving = sheetOf(THREE, written(live.map), 420)
   signs.mesh.renderOrder = 1; moving.mesh.renderOrder = 2
   group.add(signs.mesh, moving.mesh)
-  const M4 = THREE.Matrix4, base = (s, dx = 0, dy = 0, dz = 0) => { const [x, z] = s.net.at(s.x + dx, s.z + dz); return new M4().makeTranslation(x, LEVEL + dy * SCALE, z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }
+  const M4 = THREE.Matrix4, base = (s, dx = 0, dy = 0, dz = 0) => { const [x, z] = s.net.at(s.x + dx, s.z + dz); return new M4().makeTranslation(x, LEVEL + s.net.y(s.z + dz) + dy * SCALE, z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }
   /** A sign: middle in the frame of the machine, width, words, style, how far it leans back. */
   const sign = (net, x, y, z, w, words, kind = 'sign', lean = .25, narrow = false) => {
     const [X, Z] = net.at(x, z), h = (narrow ? w : w / 2) / 2 * SCALE
-    signs.put([X, LEVEL + y * SCALE, Z], [w / 2 * SCALE, 0, 0], [0, h * Math.cos(lean), -h * Math.sin(lean)], Array.isArray(words) ? words : text.cell(words, kind, true, narrow))
+    signs.put([X, LEVEL + net.y(z) + y * SCALE, Z], [w / 2 * SCALE, 0, 0], [0, h * Math.cos(lean), -h * Math.sin(lean)], Array.isArray(words) ? words : text.cell(words, kind, true, narrow))
   }
   const on = (s, x, y, z, ...rest) => sign(s.net, s.x + x, y, s.z + z, ...rest)
   const many = (build, places) => { if (!places.length) return null; const m = make.many(build, places); m.frustumCulled = false; group.add(m); return m }
@@ -57,6 +59,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   // A length comes from the crab: a small mark says so.
   const measures = (n) => n?.name === 'len' || !!n?.kids?.some(measures)
   let rackBoard;
+  const pole = (s, x) => s.box(x, .04, -.84, .3, .08, .3, IRON).post(x, .08, -.84, .05, .04, 1.72, PALE, 12).ball(x, 1.84, -.84, .07, GOLD)
   const KIND = {
     // Takes over the count a list carries: a shaft that couples to it and a window for the number.
     gauge: { build: (s) => { s.box(0, .5, -.95, 1.5, 1, .5, TEAL).box(0, 1.03, -.95, 1.6, .07, .56, STEEL).box(0, .74, -.69, 1, .46, .04, INK); for (const x of [-.6, .6]) s.ball(x, .74, -.68, .05, GOLD); s.box(0, .74, -.72, 1.12, .56, .03, GOLD) },
@@ -70,16 +73,16 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
       signs: (s) => on(s, 0, 2.3, -.1, 1.5, 'must hold', 'name', .15) },
     coupler: { build: (s) => { s.box(0, .35, -.85, 1.7, .7, .45, TEAL).box(0, .74, -.85, 1.8, .07, .5, STEEL); s.box(-.55, .95, -.6, .5, .16, .16, ORANGE).box(.55, .95, -.6, .5, .16, .16, ORANGE).box(-.32, .85, -.6, .1, .32, .16, IRON).box(.32, 1.02, -.6, .1, .32, .16, IRON) },
       signs: (s) => { on(s, -.2, .37, -.61, 1.1, 'push', 'name'); on(s, .62, .4, -.6, .55, '', 'crab') } },
-    stencil: { build: (s) => { legs(s, 1.1, .55); s.box(0, 1.25, -.86, 1.36, 1.06, .12, BLUE).box(0, .66, -.8, 1.5, .1, .24, STEEL) },
+    stencil: { build: (s) => { legs(s, 1.1, .55); pole(s, .84); s.box(0, 1.25, -.86, 1.36, 1.06, .12, BLUE).box(0, .66, -.8, 1.5, .1, .24, STEEL) },
       signs: (s, n) => { const lit = n.kids.find((k) => k.kind.startsWith('Lit')), t = lit ? shown(lit) || ' ' : opName[n.name]; on(s, 0, 1.27, -.79, t.length > 1 ? 1.24 : .9, t, 'hole', 0, t.length < 2); if (n.name === '!=') on(s, 0, .38, -.76, .9, 'not', 'name') } },
-    strip: { build: (s) => { for (const x of [-2, 2]) s.box(x, .5, -.85, .12, 1, .12, TEAL).box(x, .04, -.85, .3, .08, .3, IRON); s.box(0, 1.02, -.86, 4.7, .6, .12, BLUE).box(0, .68, -.8, 4.7, .1, .2, STEEL); for (let i = 0; i < 11; i++) s.box(-1.4 + i * .28, .78, -.78, .03, .1, .04, PALE) },
+    strip: { build: (s) => { pole(s, 2.42); for (const x of [-2, 2]) s.box(x, .5, -.85, .12, 1, .12, TEAL).box(x, .04, -.85, .3, .08, .3, IRON); s.box(0, 1.02, -.86, 4.7, .6, .12, BLUE).box(0, .68, -.8, 4.7, .1, .2, STEEL); for (let i = 0; i < 11; i++) s.box(-1.4 + i * .28, .78, -.78, .03, .1, .04, PALE) },
       signs: (s, n) => { const two = n.name === '&&', a = two ? n.kids[0].kids[1] : n.kids[1], down = !two && n.name.startsWith('<')
         if (two || !down) on(s, -1.95, 1.04, -.78, .55, shown(a), 'hole', 0, true)
         if (two || down) on(s, 1.95, 1.04, -.78, .55, shown(two ? n.kids[1].kids[1] : a), 'hole', 0, true)
         on(s, 0, .34, -.78, 1.5, two ? 'between' : down ? 'up to' : 'from', 'name') } },
     scales: { build: (s) => { s.box(0, .08, -.8, 1.1, .16, .5, WOOD).post(0, .16, -.8, .09, .06, 1.25, GOLD, 14).ball(0, 1.46, -.8, .11, GOLD) }, signs: (s, n) => on(s, 0, .5, -.66, .8, opName[n.name] || n.name) },
-    counter: { build: (s) => { s.box(0, .55, -.88, 1.8, 1.1, .5, TEAL).box(0, 1.13, -.88, 1.9, .07, .56, STEEL).box(0, .8, -.62, 1.3, .5, .05, INK); for (const x of [-.62, .62]) s.post(x, 1.16, -.88, .2, .13, .26, ORANGE, 14) },
-      signs: (s, n) => on(s, 0, .3, -.6, .66, opName[n.name] || n.name) },
+    counter: { build: (s) => { s.box(0, .55, -.88, 1.8, 1.1, .5, TEAL).box(0, 1.13, -.88, 1.9, .07, .56, STEEL).box(0, .8, -.62, 1.3, .5, .05, INK).box(0, 1.6, -.98, 1.7, .9, .08, TEAL).box(0, 2.07, -.95, 1.8, .06, .2, STEEL); for (const x of [-.62, .62]) s.post(x, 2.1, -.9, .13, .2, .26, ORANGE, 14) },
+      signs: (s, n) => on(s, 0, 2.28, -.86, .56, opName[n.name] || n.name) },
     barrier: { build: (s) => { s.box(0, .75, -.72, .2, 1.5, .2, PALE).box(0, .06, -.72, .5, .12, .4, IRON) }, signs: (s, n) => on(s, 0, 1.72, -.68, .85, opName[n.name], 'name') },
     hoop: { build: (s) => { for (const z of [-.72, .72]) s.box(0, .8, z, .16, 1.6, .16, STONE).box(0, .05, z, .4, .1, .4, STONE); s.box(0, 1.66, 0, .2, .16, 1.75, GOLD) },
       signs: (s, n) => { on(s, 0, 1.85, .9, 1.3, String(n.type || n.name || '').replace(/^ref /, '').slice(0, 10), 'sign', .15); if (n.name && n.kind === 'FnArg') on(s, 0, .3, .82, .9, n.name, 'name') } },
@@ -96,8 +99,8 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
     stepper: { build: (s) => rackBoard(s), signs: (s, n) => on(s, -.55, .3, -.7, 1.3, `each ${n.name || ''}`.trim(), 'name') },
     leave: { build: (s) => s.post(0, 0, -.8, .08, .06, 1.2, WOOD, 12).box(0, .04, -.8, .4, .08, .4, STONE), signs: (s, n) => on(s, .1, 1.1, -.7, 1.4, { Return: 'home', Break: 'out', Continue: 'again' }[n.kind], 'home', .1) },
     // The switch: a leaf on an axle, yes on one side and no on the other. It turns every answer over.
-    flip: { build: (s) => { legs(s, 1.15, .62); s.box(0, .1, -.85, 1.24, .2, .4, TEAL).box(0, 1.1, -.85, 1.3, .07, .07, STEEL); for (const x of [-.62, .62]) s.ball(x, 1.1, -.85, .1, GOLD) },
-      signs: (s) => on(s, 0, .38, -.6, .9, 'not', 'name') },
+    flip: { build: (s) => { s.box(0, .3, -.86, 1.5, .6, .4, TEAL).box(0, .62, -.86, 1.6, .06, .46, STEEL).post(-.12, .64, -.72, .1, .06, .5, GOLD, 12).ball(-.12, 1.17, -.72, .09, GOLD); s.box(.5, 1.2, -.98, .62, 1.2, .06, STEEL); for (const x of [.2, .8]) s.box(x, 1.45, -.86, .06, 1.7, .3, TEAL); s.box(.5, 1.33, -.76, .56, .26, .05, TEAL).box(.5, 1.95, -.76, .56, .3, .05, TEAL).box(.5, 2.3, -.86, .72, .08, .36, STEEL) },
+      signs: (s) => on(s, 0, .34, -.63, .9, 'not', 'name') },
     // Points with a spare: what comes full goes straight on, for an empty one the spare lies ready beside the track.
     spare: { build: (s) => { s.box(-.8, .08, -.75, .7, .16, .5, IRON).post(-.8, .16, -.75, .06, .05, 1.1, IRON, 12); s.box(.65, .2, -.95, 1.1, .4, .7, WOOD).box(.65, .43, -.95, 1.2, .06, .8, PLANK); s.box(.65, .47, -.62, 1.2, .1, .06, WOOD) },
       signs: (s, n) => { const k = n.kids[1], home = k.kind === 'Return'; on(s, -.8, .42, -.48, .9, 'if empty'); on(s, .65, home ? .8 : .24, -.56, home ? 1 : .8, home ? 'home' : 'spare', home ? 'home' : 'name', home ? .1 : .25) } },
@@ -167,12 +170,21 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   mover('bar', 'barrier', at(0, .72, -.6), (s) => { for (let i = 0; i < 5; i++) s.box(0, 0, .16 + i * .28, .1, .13, .28, i % 2 ? PALE : RED); s.ball(0, 0, 0, .13, IRON) })
   mover('arrow', 'points', at(0, 1.42, -.72), (s) => { s.box(0, 0, 0, .7, .16, .08, GOLD); for (let i = 0; i < 5; i++) s.box(.4 + i * .06, 0, 0, .06, .44 - i * .09, .08, GOLD) })
   mover('turn', 'spare', at(-.8, 1.42, -.72), (s) => { s.box(0, 0, 0, .7, .16, .08, GOLD); for (let i = 0; i < 5; i++) s.box(.4 + i * .06, 0, 0, .06, .44 - i * .09, .08, GOLD) })
-  mover('leaf', 'flip', at(0, 1.1, -.85), (s) => s.box(0, .26, .05, .86, .5, .05, GREEN).box(0, .26, 0, .92, .56, .05, STEEL).box(0, .26, -.05, .86, .5, .05, RED))
+  const cogwheel = (teeth, r, thick, tone) => (s) => { flat(s, (t) => t.post(0, 0, -thick / 2, r * .86, r * .86, thick, tone, 24).post(0, 0, -thick * .7, r * .22, r * .22, thick * 1.4, IRON, 12)); for (let i = 0; i < teeth; i++) { const a = i * Math.PI * 2 / teeth; s.box(Math.sin(a) * r * .95, Math.cos(a) * r * .95, 0, r * Math.min(.3, 2.2 / teeth), r * .3, thick, tone, undefined, undefined, -a) } s.box(0, r * .5, thick * .55, r * .13, r * .5, .02, INK) }
+  // The switch that turns an answer over is a rocker with a cup on one side and a slide on the
+  // other. Behind the window the slide shows green; a yes in the cup is heavy and lifts it to red.
+  mover('rocker', 'flip', at(-.12, 1.17, -.66), (s) => { s.box(.04, 0, 0, 1.28, .07, .08, GOLD).post(-.56, .03, 0, .2, .27, .1, ORANGE, 18).box(-.56, .02, 0, .1, .08, .1, IRON); flat(s, (t) => t.post(0, 0, -.06, .1, .1, .14, IRON, 14)) })
+  mover('slide', 'flip', at(.5, 1.63, -.84), (s) => s.box(0, 0, 0, .5, .32, .05, GREEN).box(0, -.32, 0, .5, .32, .05, RED).box(0, -.47, .1, .08, .08, .22, IRON))
+  // An arm as on a railway: up is yes, level is no.
+  const arm = (s) => s.box(.24, 0, 0, .5, .13, .05, RED).box(.42, 0, .03, .07, .13, .02, PALE).ball(0, 0, .02, .07, IRON)
+  mover('arm', 'stencil', at(...ARMS.stencil), arm); mover('armB', 'strip', at(...ARMS.strip), arm)
+  // The counter turns three wheels: one for each number, and the one between them for the sum.
+  mover('wheelL', 'counter', at(-.52, 1.55, -.8), cogwheel(8, .24, .1, ORANGE)); mover('wheelR', 'counter', at(.52, 1.55, -.8), cogwheel(8, .24, .1, ORANGE)); mover('wheelM', 'counter', at(0, 1.55, -.8), cogwheel(10, .3, .1, GOLD))
+  mover('stamp', 'card', at(0, .86, -.42), (s) => s.post(0, .05, 0, .06, .06, .5, IRON, 12).box(0, 0, 0, .7, .1, .42, STEEL).box(0, .08, 0, .5, .08, .3, ORANGE))
   mover('wheel', 'crank', at(0, .82, -.55), (s) => { for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; s.ball(Math.sin(a) * .36, Math.cos(a) * .36, 0, .06, ORANGE) } for (const a of [0, Math.PI / 3, -Math.PI / 3]) s.box(0, 0, 0, .05, .7, .05, ORANGE, undefined, undefined, a); s.box(0, .36, .12, .07, .07, .26, WOOD) })
   // A yes falls on this plate, and its weight pushes the rod.
   mover('pedal', 'points', PEDAL(at, 0), (s) => s.box(0, 0, 0, .66, .07, .42, ORANGE).box(0, .06, .2, .66, .1, .04, IRON).box(0, -.22, 0, .1, .4, .1, IRON))
   // The gear a new list rides over: every block turns it one tooth on.
-  const cogwheel = (teeth, r, thick, tone) => (s) => { flat(s, (t) => t.post(0, 0, -thick / 2, r * .86, r * .86, thick, tone, 24).post(0, 0, -thick * .7, r * .22, r * .22, thick * 1.4, IRON, 12)); for (let i = 0; i < teeth; i++) { const a = i * Math.PI * 2 / teeth; s.box(Math.sin(a) * r * .95, Math.cos(a) * r * .95, 0, r * Math.min(.3, 2.2 / teeth), r * .3, thick, tone, undefined, undefined, -a) } s.box(0, r * .5, thick * .55, r * .13, r * .5, .02, INK) }
   mover('cog', 'siding', at(...COG), cogwheel(8, .27, .1, GOLD))
   // Gears that roll beside a list that stands in its yard: one block, one tooth.
   const rollers = many(cogwheel(5, ROLL, .12, GOLD), Array.from({ length: 16 }, () => new M4())); rollers.count = 0
@@ -217,10 +229,19 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
       face([p(-1, -1, y1), p(-1, 1, y1), p(1, 1, y1), p(1, -1, y1)], tone)
       for (const s of [-1, 1]) face([p(-1, s, y0), p(1, s, y0), p(1, s, y1), p(-1, s, y1)], tone.map((v) => v * .85), [-uz * s, 0, ux * s])
     }
+    // Over the ramps the rails lean with the ground; the posts stay upright.
     const run = ([ax, az], [bx, bz]) => {
-      const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l, n = Math.max(1, Math.round(l / pitch))
-      for (const h of [.10, .19]) slab((ax + bx) / 2, (az + bz) / 2, ux, uz, l / 2, .012, y + h, y + h + .035, PALEWOOD)
-      for (let i = 0; i < n; i++) { const X = ax + (bx - ax) * i / n, Z = az + (bz - az) * i / n; slab(X, Z, ux, uz, .035, .03, y, y + .28, DARKWOOD); slab(X, Z, uz, ux, .03, .035, y, y + .28, DARKWOOD) }
+      const l = Math.hypot(bx - ax, bz - az), ux = (bx - ax) / l, uz = (bz - az) / l, n = Math.max(1, Math.round(l / pitch)), up = (z) => net.y(net.in(0, z)[1])
+      const cuts = (net.bends || []).map((q) => net.at(0, q)[1]).filter((q) => (q - az) * (q - bz) < -1e-6).sort((p, q) => (p - q) * (bz > az ? 1 : -1)), marks = [az, ...cuts, bz]
+      for (let i = 1; i < marks.length; i++) {
+        const [q, r] = [marks[i - 1], marks[i]], [p, o] = marks.length === 2 ? [ax, bx] : [ax, ax], h0 = up(q) + y, h1 = up(r) + y
+        for (const h of [.10, .19]) {
+          const top = [h0 + h + .035, h1 + h + .035], low = [h0 + h, h1 + h], w = .012, at_ = (e, s, v) => [(e ? o : p) - uz * s * w, v[e], (e ? r : q) + ux * s * w]
+          face([at_(0, -1, top), at_(0, 1, top), at_(1, 1, top), at_(1, -1, top)], PALEWOOD)
+          for (const s of [-1, 1]) face([at_(0, s, low), at_(1, s, low), at_(1, s, top), at_(0, s, top)], PALEWOOD.map((v) => v * .85), [-uz * s, 0, ux * s])
+        }
+      }
+      for (let i = 0; i < n; i++) { const X = ax + (bx - ax) * i / n, Z = az + (bz - az) * i / n, g = y + up(Z); slab(X, Z, ux, uz, .035, .03, g, g + .28, DARKWOOD); slab(X, Z, uz, ux, .03, .035, g, g + .28, DARKWOOD) }
     }
     run([x0, z + GATE_S * SCALE], [x0, z1]); run([x0, z1], [x1, z1]); run([x1, z1], [x1, z0]); run([x1, z0], [x0, z0]); run([x0, z0], [x0, z - GATE_N * SCALE])
   }
@@ -230,20 +251,20 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   const hinged = (net, t) => t.kind === 'case' && !!keyOf(net, t) && net.tracks.some((q) => q.kind === 'case' && q.yes && !q.lost && q.node === t.node)
   for (const net of all) for (const t of net.tracks) {
     if (t.lost) continue
-    const line = rounded(cutTo(t.pts, t.shared ? (t.shared - 1) * .5 : Infinity), .5).map(([x, z]) => net.at(x, z)), tone = TIE[t.kind] || TIE.main
+    const line = bent(net, rounded(cutTo(t.pts, t.shared ? (t.shared - 1) * .5 : Infinity), .5)).map(([x, z]) => [...net.at(x, z), LEVEL + net.y(z)]), tone = TIE[t.kind] || TIE.main
     // Where the points can be set the first piece is not laid: the tongue lies there.
     const open = hinged(net, t) ? TONGUE * SCALE : 0
     let run = 0, tie = 0, arrow = 1.2
     for (let i = 1; i < line.length; i++) {
-      const [ax, az] = line[i - 1], [bx, bz] = line[i], l = Math.hypot(bx - ax, bz - az)
+      const [ax, az, ay] = line[i - 1], [bx, bz, by] = line[i], l = Math.hypot(bx - ax, bz - az), hang = (by - ay) / l
       if (l < 1e-4) continue
       const ux = (bx - ax) / l, uz = (bz - az) / l, nx = -uz, nz = ux
-      const strip = (a, b, off, wide, y, tone) => { const p = (k, s) => [ax + ux * k + nx * (off + s * wide), LEVEL + y, az + uz * k + nz * (off + s * wide)]; face([p(a, -1), p(a, 1), p(b, 1), p(b, -1)], tone) }
+      const strip = (a, b, off, wide, y, tone) => { const p = (k, s) => [ax + ux * k + nx * (off + s * wide), ay + hang * k + y, az + uz * k + nz * (off + s * wide)]; face([p(a, -1), p(a, 1), p(b, 1), p(b, -1)], tone) }
       // The heap of gravel: flat under the sleepers, sloping to the ground at both sides.
-      { const k = H.at.length / 3, up = LEVEL + Y - .004; for (const [x, z] of [[ax, az], [bx, bz]]) for (const [o, y, n] of [[-.36, .597, -.8], [-.25, up, -.3], [.25, up, .3], [.36, .597, .8]]) { H.at.push(x + nx * o, y, z + nz * o); H.no.push(nx * n, 1, nz * n) } for (const q of [0, 1, 2]) H.ix.push(k + q, k + q + 1, k + q + 4, k + q + 1, k + q + 5, k + q + 4) }
-      for (const e of [-.16, .16]) { const f = Math.max(0, open - run); if (f >= l) continue; strip(f, l, e, .022, Y + .03, [.75, .78, .8]); const o = e + .022, fx = ax + ux * f, fz = az + uz * f; face([[fx + nx * o, LEVEL + Y + .03, fz + nz * o], [fx + nx * o, LEVEL + Y, fz + nz * o], [bx + nx * o, LEVEL + Y, bz + nz * o], [bx + nx * o, LEVEL + Y + .03, bz + nz * o]], [.35, .36, .38], [nx, 0, nz]) }
+      { const k = H.at.length / 3, up = Y - .004; for (const [x, z, h] of [[ax, az, ay], [bx, bz, by]]) for (const [o, y, n] of [[-.36, -.028, -.8], [-.25, up, -.3], [.25, up, .3], [.36, -.028, .8]]) { H.at.push(x + nx * o, h + y, z + nz * o); H.no.push(nx * n - ux * hang, 1, nz * n - uz * hang) } for (const q of [0, 1, 2]) H.ix.push(k + q, k + q + 1, k + q + 4, k + q + 1, k + q + 5, k + q + 4) }
+      for (const e of [-.16, .16]) { const f = Math.max(0, open - run); if (f >= l) continue; strip(f, l, e, .022, Y + .03, [.75, .78, .8]); const o = e + .022, fx = ax + ux * f, fz = az + uz * f, fy = ay + hang * f + Y; face([[fx + nx * o, fy + .03, fz + nz * o], [fx + nx * o, fy, fz + nz * o], [bx + nx * o, by + Y, bz + nz * o], [bx + nx * o, by + Y + .03, bz + nz * o]], [.35, .36, .38], [nx, 0, nz]) }
       for (; tie < run + l; tie += .25) strip(tie - run - .04, tie - run + .04, 0, .22, Y + .012, tone)
-      for (; arrow < run + l; arrow += 2.6) { const k = arrow - run, p = (a, s) => [ax + ux * (k + a) + nx * s, LEVEL + Y + .034, az + uz * (k + a) + nz * s]; for (const e of [-1, 1]) { const q = [p(.1, 0), p(.02, 0), p(-.08, e * .12), p(0, e * .12)]; face(e > 0 ? q : q.reverse(), [.95, .93, .85]) } }
+      for (; arrow < run + l; arrow += 2.6) { const k = arrow - run, p = (a, s) => [ax + ux * (k + a) + nx * s, ay + hang * (k + a) + Y + .034, az + uz * (k + a) + nz * s]; for (const e of [-1, 1]) { const q = [p(.1, 0), p(.02, 0), p(-.08, e * .12), p(0, e * .12)]; face(e > 0 ? q : q.reverse(), [.95, .93, .85]) } }
       run += l
     }
   }
@@ -256,7 +277,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
     const PART = 8, EACH = PART * 2 + 6, parts = new THREE.InstancedMesh(cube(THREE), new THREE.MeshStandardMaterial({ roughness: .45 }), chains.size * EACH), M = new M4(), X = new THREE.Vector3(), U = new THREE.Vector3(), W = new THREE.Vector3(), C = new THREE.Color()
     parts.frustumCulled = false; parts.userData.casts = true; group.add(parts)
     // A straight piece between two places on the plain, in the frame of the function.
-    const piece = (i, net, a, b, y, wide, high) => { const [ax, az] = net.at(...a), [bx, bz] = net.at(...b), l = Math.hypot(bx - ax, bz - az) || 1e-4; X.set(bx - ax, 0, bz - az); W.set(-(bz - az) / l * wide * SCALE, 0, (bx - ax) / l * wide * SCALE); U.set(0, high * SCALE, 0); M.makeBasis(X, U, W).setPosition((ax + bx) / 2, LEVEL + y * SCALE, (az + bz) / 2); parts.setMatrixAt(i, M) }
+    const piece = (i, net, a, b, y, wide, high) => { const [ax, az] = net.at(...a), [bx, bz] = net.at(...b), l = Math.hypot(bx - ax, bz - az) || 1e-4; X.set(bx - ax, 0, bz - az); W.set(-(bz - az) / l * wide * SCALE, 0, (bx - ax) / l * wide * SCALE); U.set(0, high * SCALE, 0); M.makeBasis(X, U, W).setPosition((ax + bx) / 2, LEVEL + net.y((a[1] + b[1]) / 2) + y * SCALE, (az + bz) / 2); parts.setMatrixAt(i, M) }
     let nth = 0
     for (const [s, t] of chains) {
       const from = nth++ * EACH, [x0, z0] = t.pts[0], bent = along(rounded(t.pts, .5), TONGUE, PART)
@@ -307,17 +328,17 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
   const posts = [], beds = []
   for (const net of all) {
     for (const t of net.tracks) if (t.kind === 'case') { const [x, z] = t.pts[0]; if (t.yes) sign(net, x - 1, .35, z + 1.15, .8, 'yes', 'yes', .5); else sign(net, x + 1.5, .35, z - .95, .8, 'no', 'no', .5) }
-    for (const y of net.yards) y.lists.forEach((name, i) => { const mid = net.at(y.x + (y.dir ?? 1) * y.w / 2, y.z + i * y.step); beds.push(new M4().makeTranslation(mid[0], LEVEL, mid[1]).scale(new THREE.Vector3(Math.max(y.w, 3.4) * SCALE, SCALE, 1.1 * .56 * SCALE))); sign(net, y.x - .1, .14, y.z + i * y.step, 1.1, name, 'name', 1.25) })
+    for (const y of net.yards) y.lists.forEach((name, i) => { const mid = net.at(y.x + (y.dir ?? 1) * y.w / 2, y.z + i * y.step); beds.push(new M4().makeTranslation(mid[0], LEVEL + net.y(y.z + i * y.step), mid[1]).scale(new THREE.Vector3(Math.max(y.w, 3.4) * SCALE, SCALE, 1.1 * .56 * SCALE))); sign(net, y.x - .1, .14, y.z + i * y.step, 1.1, name, 'name', 1.25) })
     { const [X, Z] = net.at(FENCE - AWAY, net.gate[1] + MID), w = 1.2 * SCALE, h = w / 2, c = Math.cos(TURN), s = Math.sin(TURN), o = .1 * SCALE
-      signs.put([X - s * o, LEVEL + 4.42 * SCALE, Z + c * o], [w * c, 0, w * s], [0, h, 0], text.cell(net.name, 'word')); posts.push([net, FENCE, net.gate[1]]) }
+      signs.put([X - s * o, LEVEL + net.y(net.gate[1]) + 4.42 * SCALE, Z + c * o], [w * c, 0, w * s], [0, h, 0], text.cell(net.name, 'word')); posts.push([net, FENCE, net.gate[1]]) }
   }
-  many(garden, posts.map(([net, x, z]) => { const [X, Z] = net.at(x, z); return new M4().makeTranslation(X, LEVEL, Z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }))
+  many(garden, posts.map(([net, x, z]) => { const [X, Z] = net.at(x, z); return new M4().makeTranslation(X, LEVEL + net.y(z), Z).scale(new THREE.Vector3(SCALE, SCALE, SCALE)) }))
   // The small screen beside the gate: how many of the checks in here are passed.
   // High enough that the first sign on the track stands below its lines.
   const HIGH = 1.95
-  const told = all.filter((net) => rows?.get(net.name)?.length).map((net) => ({ name: net.name, rows: rows.get(net.name), x: net.at(-1.1, 0)[0], z: outline(net).z0 + .12 * SCALE }))
-  many((s) => { for (const x of [-1.1, 1.1]) s.box(x, (HIGH - .8) / 2, 0, .16, HIGH - .8, .16, WOOD); s.box(0, HIGH, 0, 2.7, 1.74, .16, DARK).box(0, HIGH + .93, .08, 2.86, .12, .4, WOOD) }, told.map((m) => new M4().makeTranslation(m.x, LEVEL, m.z).scale(new THREE.Vector3(SCALE, SCALE, SCALE))))
-  const screens = monitors(THREE, told.map((m) => ({ ...m, y: LEVEL + HIGH * SCALE, z: m.z + .09 * SCALE, w: 2.52 * SCALE, h: 1.575 * SCALE })), small); group.add(screens.mesh)
+  const told = all.filter((net) => rows?.get(net.name)?.length).map((net) => ({ name: net.name, rows: rows.get(net.name), x: net.at(-1.1, 0)[0], z: outline(net).z0 + .12 * SCALE, up: net.y(0) }))
+  many((s) => { for (const x of [-1.1, 1.1]) s.box(x, (HIGH - .8) / 2, 0, .16, HIGH - .8, .16, WOOD); s.box(0, HIGH, 0, 2.7, 1.74, .16, DARK).box(0, HIGH + .93, .08, 2.86, .12, .4, WOOD) }, told.map((m) => new M4().makeTranslation(m.x, LEVEL + m.up, m.z).scale(new THREE.Vector3(SCALE, SCALE, SCALE))))
+  const screens = monitors(THREE, told.map((m) => ({ ...m, y: LEVEL + m.up + HIGH * SCALE, z: m.z + .09 * SCALE, w: 2.52 * SCALE, h: 1.575 * SCALE })), small); group.add(screens.mesh)
   // Each list has a bed of its own to lie on.
   many((s) => { s.box(0, .02, 0, 1, .04, 1, WOOD).box(0, .05, 0, .985, .03, .86, STONE) }, beds)
   const written_ = signs.done()
@@ -336,7 +357,7 @@ export function plant(THREE, { make, forms, settled, contracts, checks, small, b
 
   /** Which machine lies under a point of the plain. */
   const find = (x, z) => {
-    for (const net of all) { const a = (x - net.ox) / SCALE, b = (z - net.oz) / SCALE; for (const s of net.slots) if (Math.abs(a - s.x) < s.w / 2 + .1 && b > s.z - 1.6 && b < s.z + .9) return s }
+    for (const net of all) { const [a, b] = net.in(x, z); for (const s of net.slots) if (Math.abs(a - s.x) < s.w / 2 + .1 && b > s.z - 1.6 && b < s.z + .9) return s }
     return null
   }
   return { group, grow, screens, slots, by, movers, racked, unrack, throw_, rollers, cars, cranes: lift, aim, lamp, text, live, moving, signs, sign, find, base, at, proved, open, refused, nets, written: written_, contract: (s) => s.contract }

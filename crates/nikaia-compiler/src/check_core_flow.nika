@@ -2027,8 +2027,43 @@ fn check_core_flow_open_names(
 				if here != null {
 					check_core_flow_open_names(state, world, part, here ?? return, frame)
 				} else {
-					check_core_flow_open_name(world, part, numbers.get(place) ?? -1, frame)
+					check_core_flow_open_part(state, world, part, numbers.get(place) ?? -1, frame)
 				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// **A part of a tuple of open numbers, and of one inside it** (#5243):
+/// `match p { ((a, b), c) => … }`.
+fn check_core_flow_open_part(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	number: i64,
+	mut frame: Vec[CheckLocal],
+) sync {
+	let inner = state.open_nest_of(number)
+	if inner.len() == 0 {
+		check_core_flow_open_name(world, pattern, number, frame)
+		return
+	}
+	match pattern {
+		MatchPattern::Path(_) => {
+			let name = pattern_names(world, pattern).first()?.clone() ?? return
+			for local in frame {
+				if local.name == name {
+					state.flow.open_parts.insert(local.id, inner.clone())
+				}
+			}
+		},
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() > 0 || parts.iter().any(fn(part) { pattern_is_rest(part) }) {
+				return
+			}
+			for (part, one) in parts.iter().zip(inner.iter()) {
+				check_core_flow_open_part(state, world, part, one, frame)
 			}
 		},
 		else => {},
@@ -3482,6 +3517,45 @@ fn check_core_flow_handler_text(
 	return state.text_literal(world, answers, tail, true)
 }
 
+/// Whether `expr` is a call of `std`'s `supervisor::run`.
+fn check_core_flow_supervised(world: ref CheckWorld, expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::Call { func, .. } => match func {
+			Expr::Path(segments, _) => {
+				world.here.unaliased(note_joined(world, segments)) == SUPERVISED
+					&& !world.own.functions.contains_key(SUPERVISED)
+			},
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// Whether the guarded half hands back a view of a word that is copied where
+/// it is read (`copies_as_a_view`): a number, a `bool`, a `char`, and a number
+/// still open where it is the variable a method of the program hands back.
+fn check_core_flow_hands_back_a_word(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	guarded: ref Expr,
+	answers: ref Ty,
+) -> bool sync {
+	if copies_as_a_view(answers) {
+		return true
+	}
+	if !answers.is_open() {
+		return false
+	}
+	return match guarded {
+		Expr::MethodCall { receiver, .. } => {
+			let key = state.facts.method_callees.get(node_key(receiver)) ?? return false
+			let contract = world.own.functions.get(key) ?? return false
+			check_core_call_hands_back_a_variable(contract)
+		},
+		else => false,
+	}
+}
+
 /// Whether a handler of type `value` hands back `null` beside a guarded
 /// `answers` that is known and not `T?` (#884): `null`, or a `T?` of the
 /// guarded type.
@@ -3731,6 +3805,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 					merged.fallible = merged.fallible || met.fallible
 					merged.unanswered = merged.unanswered || met.unanswered
 					merged.thrown.extend(met.thrown.clone())
+					merged.unnamed_fatal = merged.unnamed_fatal || met.unnamed_fatal
 					state.flow.guarded = merged
 				},
 				null => {},
@@ -3746,7 +3821,12 @@ fn check_core_flow_try_catch[H: CheckHost](
 	)
 	if task_set != null {
 		let set: collections::BTreeSet[String] = task_set?.clone() ?? collections::BTreeSet()
-		held = CheckGuarded { fallible: set.len() > 0, unanswered: set.contains("?"), thrown: set }
+		held = CheckGuarded {
+			fallible: set.len() > 0,
+			unanswered: set.contains("?"),
+			thrown: set,
+			unnamed_fatal: false,
+		}
 	}
 	// **A nested `catch` fails the enclosing one only by what passes it**
 	// (Part I 7.1, ADR-308, #1641): its handler is walked under the
@@ -3763,8 +3843,25 @@ fn check_core_flow_try_catch[H: CheckHost](
 	if lambda_outer != null {
 		check_core_flow_lambda_caught(state, lambda_outer ?? false)
 	}
-	let guarded: CheckGuarded = held ?? CheckGuarded::nothing()
+	let mut guarded: CheckGuarded = held ?? CheckGuarded::nothing()
 	state.a_fatal_error_passes(world, guarded, handler, span, node_key(guarded_expr))
+	// **A child's fatal error the handler does not name is none of its own**
+	// (ADR-351 D5, ADR-345 D2): over `supervisor::run` itself, `error` is
+	// `supervisor::Escalated` and what the handler names.
+	let supervised = check_core_flow_supervised(world, guarded_expr)
+	if supervised {
+		for error in state.facts.fatal_passing.get(node_key(guarded_expr))?.clone() ?? [] {
+			guarded.thrown.remove(error)
+		}
+		// One nobody can name may be a type the handler names.
+		if guarded.unnamed_fatal {
+			for error in fatal_named(handler, world.words) {
+				if check_is_fatal(world.own, error) || check_is_fatal(world.library, error) {
+					guarded.thrown.insert(error)
+				}
+			}
+		}
+	}
 	let caught = check_core_flow_caught_type(guarded)
 	// **A pending binding named in it** (ADR-async-v7 D22): its task's
 	// failure arrives before the statement, where this `catch` is not.
@@ -3794,7 +3891,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 		}
 	}
 	let guarded_at = id_of(guarded_expr) as i64
-	match state.flow.unrolling {
+	match check_core_turn_here(state) {
 		turn => {
 			state.facts.turn_errors.insert(f"{guarded_at} {check_turn_named(turn)}", single)
 		},
@@ -3823,8 +3920,12 @@ fn check_core_flow_try_catch[H: CheckHost](
 			open = true
 		}
 	}
-	let arriving = state.several_arrive(world, guarded_expr) || open
-	let one: Ty? = state.the_one_error(world, guarded_expr)
+	let arriving = state.several_arrive(world, guarded_expr)
+		|| open
+		|| supervised && guarded.thrown.len() > 1
+	let one: Ty? = if supervised && guarded.thrown.len() != 1 { null } else {
+		state.the_one_error(world, guarded_expr)
+	}
 	let several = state.flow.caught_several
 	state.flow.caught_several = arriving
 	let single: Ty? = state.flow.caught_one?.clone()
@@ -3979,6 +4080,15 @@ fn check_core_flow_try_catch[H: CheckHost](
 	if !state.block_leaves(world, handler) && a_plain_str_view(answers) && a_plain_string(value) {
 		state.facts.owned_catches.insert(node_key(guarded_expr))
 		return value
+	}
+	// **A view of a copied word is read at the `catch`** (ADR-views-v5 D12,
+	// #5002): `s.id(3) catch { 4 }` over `fn id[T](ref self, v: T) -> T` is
+	// the number, as the block's value is.
+	if !state.block_leaves(world, handler)
+		&& !copies_as_a_view(value)
+		&& check_core_flow_hands_back_a_word(state, world, guarded_expr, answers) {
+		state.facts.owned_catches.insert(node_key(guarded_expr))
+		return unviewed_type(answers)
 	}
 	// **A guarded value that never arrives** (ADR-never-v1): `t.join()` of a
 	// task that only panics is `never`, so the only value the `catch` hands

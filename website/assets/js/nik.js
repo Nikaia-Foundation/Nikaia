@@ -6,7 +6,7 @@
 
 const LAND = {
   file: "world/world",
-  parts: ["bridges", "check", "cranes", "evaluate", "film", "ground", "labels", "landmarks", "meadow", "monitor", "network", "parts", "plant", "play", "run", "shapes", "story", "stuff", "sunlight", "terrain", "trains", "trees", "ways", "weight", "world"].map((name) => `world/${name}`).concat("nik-parts"),
+  parts: ["bridges", "check", "cranes", "evaluate", "film", "ground", "labels", "landmarks", "meadow", "monitor", "network", "parts", "plant", "play", "range", "run", "shapes", "story", "stuff", "sunlight", "terrain", "trains", "trees", "ways", "weight", "world"].map((name) => `world/${name}`).concat("nik-parts"),
   wait: "The mountains are growing",
   name: "3D landscape",
 };

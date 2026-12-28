@@ -1553,7 +1553,8 @@ fn check_core_stmt_a_view_copies(
 fn check_core_stmt_unknown_list_levels(ty: ref Ty) -> i64 sync {
 	return match ty {
 		Ty::Named { name, args, .. } => {
-			if name != "Vec" || args.len() != 1 {
+			// A run, `Array[T]` of no length, is a cut of a list (#5509).
+			if (name != "Vec" && name != ARRAY) || args.len() != 1 {
 				return 0
 			}
 			if args[0].is_open() {
@@ -3706,6 +3707,14 @@ fn check_core_stmt_let[H: CheckHost](
 						)
 						state.open_number_given(world, at, part, span)
 						any = true
+					} else if a_tuple(open_part_type(bound, i, parts.len())) {
+						// **A tuple inside it has its own** (#5243).
+						let mut inner = state.open_tuple_of(world, part)
+						if inner.len() == 0 {
+							inner = state.open_tuples_in(world, [part], f"{name}.{i}", span)
+						}
+						at = state.open_nested(inner)
+						any = any || at != -1
 					} else {
 						// **A part that is a `T?` of an open number is that
 						// number** (#4986): `(s.checked_add(4), 1)`.
@@ -7291,8 +7300,13 @@ fn check_core_stmt_for[H: CheckHost](
 	}
 	// **A walk of an open number binds that number** (ADR-285 D34, D1): `for y
 	// in xs.iter().map(fn(x) { x + 1 }) { t += y }` types it by `t`.
-	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() && walked == null {
+	// **So does one of the `T?`s that hold it** (#5391).
+	if bindings.len() == 1
+		&& frame.len() > 0
+		&& number_option_inside(frame[0].ty).is_open()
+		&& walked == null {
 		let stepped = state.flow.open_walks[state.walk_node(world, iter)]
+			?? state.open_options_of(world, iter)
 		if stepped != null {
 			frame[0].open_number = state.open_root(stepped ?? 0)
 		}
@@ -7324,7 +7338,8 @@ fn check_core_stmt_for[H: CheckHost](
 	}
 	// **A walk over tuples written in numbers binds each part's open number**
 	// (ADR-285 D34, #4950), or, under one name, the tuple of them.
-	if shape.len() == 0 {
+	// **And each part of a tuple inside one** (#5243).
+	if frame.len() > 0 {
 		let mut tuples = state.open_pairs_of(world, iter)
 		match iter {
 			Expr::ListLit { items, .. } => {
@@ -7332,6 +7347,7 @@ fn check_core_stmt_for[H: CheckHost](
 			},
 			else => {},
 		}
+		tuples = state.open_shape_parts(tuples, shape)
 		if bindings.len() == 1 && frame.len() == 1 && tuples.len() > 0 {
 			if a_tuple(frame[0].ty.unseen()) {
 				state.flow.open_parts.insert(frame[0].id, tuples)
@@ -7776,13 +7792,30 @@ fn check_core_stmt[H: CheckHost](
 			// a turn of another one to leave it alone (#4711).
 			let headed = check_core_walk_headed(state, world, iter)
 			let before = state.flow.turn_bindings.clone()
-			if headed != "" {
-				for name in bindings {
-					state.flow.turn_bindings.insert(
-						world.words.resolve(name).clone(),
-						headed.clone(),
-					)
-				}
+			let turns_before = state.flow.inner_turns.clone()
+			let open_before = state.flow.turns_open.clone()
+			let place_before: CheckInnerPlace? = state.flow.inner_loop?.clone()
+			let names: Vec[String] = bindings.iter().map(fn(name) {
+				world.words.resolve(name).clone()
+			}).collect()
+			let turned = check_core_walked_turns(state, world, iter, headed)
+			match check_core_inner_walk(state, world, iter, turned) {
+				null => {
+					if turned != "" {
+						state.flow.turns_open.insert(turned.clone())
+					}
+					for name in names {
+						if headed == "" {
+							state.flow.turn_bindings.remove(name)
+						} else {
+							state.flow.turn_bindings.insert(name.clone(), headed.clone())
+						}
+					}
+					if place_before != null && check_core_outer_walk(world, iter) {
+						state.flow.inner_loop = place_before.clone() with { left: true }
+					}
+				},
+				on => check_core_inner_enter(state, names, iter, on.clone()),
 			}
 			let walked = check_core_stmt_for(
 				state,
@@ -7800,6 +7833,9 @@ fn check_core_stmt[H: CheckHost](
 				span,
 			)
 			state.flow.turn_bindings = before
+			state.flow.inner_turns = turns_before
+			state.flow.turns_open = open_before
+			state.flow.inner_loop = place_before
 			walked
 		},
 		Stmt::Return(value) => check_core_stmt_return(state, world, host, value, span),

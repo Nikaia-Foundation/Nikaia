@@ -1,0 +1,62 @@
+// A function whose `catch` over `supervisor::run` named its only child's fatal
+// type still had to say `throws` (#5518).
+//
+// `run` fails with `supervisor::Escalated` and the fatal members of its
+// children's sets, themselves (ADR-351 D5, Part II 12.8): a handler that names
+// each takes them all, and one no child throws is not asked for. A child in a
+// list under a name, one that is a named function and one whose body calls
+// a method count alike.
+use std::process
+use std::supervisor
+
+enum Doom { Over(i64) }
+
+impl Error for Doom {
+	fn message(ref self) -> String {
+		return "doom"
+	}
+}
+
+impl Fatal for Doom {}
+
+struct Worker {
+	n: i64,
+}
+
+impl Worker {
+	fn run(ref self) throws {
+		throw Doom::Over(self.n)
+	}
+}
+
+fn work() throws {
+	throw process::Exit(3)
+}
+
+fn quiet() {
+	supervisor::run([supervisor::child(fn { work() })]) catch {
+		process::Exit(_) => {}
+		Doom::Over(_) => {}
+		else => {}
+	}
+}
+
+fn below() throws {
+	let w = Worker { n: 5 }
+	let children = [supervisor::child(fn { w.run() })]
+	supervisor::run(children)
+}
+
+fn main() throws {
+	quiet()
+	supervisor::run([supervisor::child(work)]) catch {
+		supervisor::Escalated { message } => println(message)
+		process::Exit(code) => println(f"exit {code}")
+		Doom::Over(n) => println(f"doom {n}")
+	}
+	below() catch {
+		supervisor::Escalated { message } => println(message)
+		process::Exit(code) => println(f"exit {code}")
+		Doom::Over(n) => println(f"doom {n}")
+	}
+}

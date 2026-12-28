@@ -1696,12 +1696,16 @@ pub(crate) fn text_source_word(value: Option<&Expr>, ask: &TierAsk<'_, '_, '_, '
 }
 
 pub(crate) fn tier_return(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Match { value: subject, arms, .. } => {
             let subject = nikaia_std::boxed::open(subject);
             if hands_subject_on(arms, ask) {
                 for arm in arms.iter() { if tier_a_jump(&arm.body) { tier_expr(&arm.body, ask, walk); } }
-                tier_return(subject, ask, walk);
+                break '__nikaia_again subject;
                 return;
             }
         },
@@ -1711,6 +1715,12 @@ pub(crate) fn tier_return(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
     let kinds = tier_expr(value, ask, walk);
     walk.tail_back = false;
     flow_result(value, &kinds, ask, walk);
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn hands_subject_on(arms: &[MatchArm], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool { subject_handed(arms, false, ask) }
@@ -1805,21 +1815,25 @@ pub(crate) fn coalesce_beside(value: &Expr, to: &str, ask: &TierAsk<'_, '_, '_, 
 pub(crate) fn tier_a_jump(value: &Expr) -> bool { matches!(value, Expr::Return(_, _) | Expr::Break(_) | Expr::Continue(_)) }
 
 pub(crate) fn read_through(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk, out: &mut Vec<String>) {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Coalesce { value: first, fallback, .. } => {
             let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
             read_through(first, ask, walk, out);
-            read_through(fallback, ask, walk, out);
+            break '__nikaia_again fallback;
             return;
         },
         Expr::Try(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
-            read_through(inner, ask, walk, out);
+            break '__nikaia_again inner;
             return;
         },
         Expr::Async(inner, _, _, _, _) => {
             let inner = nikaia_std::boxed::open(inner);
-            read_through(inner, ask, walk, out);
+            break '__nikaia_again inner;
             return;
         },
         Expr::Variable(name, _) => {
@@ -1834,6 +1848,12 @@ pub(crate) fn read_through(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '
     }
     let source = match source_of(value, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return };
     if plain_string(ask.names, &source.ty) { out.push(seen(&source.owner, &no_path(), walk)); }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn element_word(iter: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<String> {
@@ -2662,7 +2682,7 @@ pub(crate) fn kept_unseen(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
             let base = nikaia_std::boxed::open(base);
             let whole = source_of(base, ask, walk);
             if container_source((whole).as_ref(), ask) {
-                kept_unseen(base, ask, walk);
+                break '__nikaia_again base;
                 return;
             }
             let mut sources: Vec<String> = vec![];

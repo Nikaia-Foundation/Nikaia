@@ -2720,6 +2720,30 @@ details.study-card {
   overflow-wrap: anywhere;
 }
 
+#nik-try {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+
+#nik-try[hidden] {
+  display: none;
+}
+
+#nik-try span {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.nik #nik-try button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid currentColor;
+}
+
 .nik #nik-shut {
   position: absolute;
   top: 4px;

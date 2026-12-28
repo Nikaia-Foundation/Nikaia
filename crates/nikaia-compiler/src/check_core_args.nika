@@ -1413,6 +1413,7 @@ fn check_core_arguments_bound[H: CheckHost](
 			// A type, read by the call itself (ADR-type-kinds-v1 D1).
 			out.push(Ty::Unknown)
 		} else if check_core_args_is_lambda(arg, expected, at) {
+			state.open_argument_params(world, callee, patterns, args, at, span)
 			out.push(check_core_args_lambda(
 				state,
 				world,
@@ -2649,6 +2650,7 @@ fn check_core_a_called_field[H: CheckHost](
 			}
 			if fails {
 				state.flow.fallible_methods.insert(id_of(receiver) as i64)
+				state.the_lambda_fails()
 			}
 			return result?.clone() ?? Ty::Named { name: "()", args: [], view: false }
 		}
