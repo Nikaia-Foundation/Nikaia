@@ -1001,6 +1001,13 @@ fn field_key(literal: ref Expr, fields: ref Vec[FieldInit], init: ref FieldInit)
 		}
 		at += 1
 	}
+	return field_place_key(literal, at)
+}
+
+/// The key of what stands at place `at` of `literal` and has no node: the
+/// shorthand's own place, and after the written fields of a `with` those its
+/// operand gives (ADR-118 D3).
+fn field_place_key(literal: ref Expr, at: i64) -> i64 sync {
 	return node_key(literal).wrapping_mul(65536).wrapping_add(at).wrapping_neg().wrapping_sub(1)
 }
 
@@ -1761,6 +1768,10 @@ pub enum Repeat {
 pub struct FoldSpec {
 	pub parallel: bool,
 	pub rule: winnow_grammar::Symbol,
+	/// The types the rule is given, `fold(Item[T], ..)` (Part II 10.7,
+	/// ADR-grammar-typed-read-v2 D1); empty once its copy is made
+	/// (`grammar_types.nika`).
+	pub generics: Vec[Type],
 	/// The values the rule is called with, `fold(Item(2), ..)` (Part II
 	/// 10.7, #3282); empty for a bare name.
 	pub args: Vec[Expr],

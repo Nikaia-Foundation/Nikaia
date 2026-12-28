@@ -741,7 +741,7 @@ pub async fn project_tests_promote_known(root: &std::path::Path, programs: &[Pro
     }
     if !done.is_empty() {
         let left = (match project_tests_known(root).await { __nikaia_result => __nikaia_result? });
-        let left_issues: Vec<(String, Vec<i64>)> = (async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(left.iter()); fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async |program| { (nikaia_std::block::Text::from(program.name.to_string()), project_tests_issues_of(program).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out }).await;
+        let left_issues: Vec<(String, Vec<i64>)> = (async { match ::core::iter::IntoIterator::into_iter(left.iter()) { mut __nikaia_sequence => { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async |program| { (nikaia_std::block::Text::from(program.name.to_string()), project_tests_issues_of(program).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out } } }).await;
         (match nikaia_std::io::println(format_args!("\nissues:")) { __nikaia_result => __nikaia_result? });
         for issue in done.iter() {
             let issue = *issue;
@@ -791,7 +791,7 @@ pub(crate) async fn project_tests_written(path: &std::path::Path) -> Option<Byte
 pub async fn project_tests_output_outcome(output: &OutputTest, own: &std::path::Path, code: i64, stdout: Bytes, stderr: String) -> ProjectTestsOutcome {
     let ended_well = code == 0;
     let stopped = project_tests_stopped(code);
-    let files: Vec<(String, Option<Bytes>)> = (async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(output.files.iter()); fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async move |file| { (nikaia_std::block::Text::from(file.0.to_string()), project_tests_written(&nikaia_std::fs::path::join(&(own), std::path::Path::new(&(file.0)))).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out }).await;
+    let files: Vec<(String, Option<Bytes>)> = (async { match ::core::iter::IntoIterator::into_iter(output.files.iter()) { mut __nikaia_sequence => { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } let mut __nikaia_out = nikaia_std::block::List::new(); loop { let __nikaia_item = match __nikaia_sequence.next() { None => break, Some(__nikaia_item) => Ok::<_, ::core::convert::Infallible>(__nikaia_item) }; let __nikaia_item = match __nikaia_item { Ok(__nikaia_view) => Ok(__nikaia_apply(__nikaia_view, async move |file| { (nikaia_std::block::Text::from(file.0.to_string()), project_tests_written(&nikaia_std::fs::path::join(&(own), std::path::Path::new(&(file.0)))).await) }).await), Err(__nikaia_error) => Err(__nikaia_error) }; let __nikaia_view = match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }; __nikaia_out.push(__nikaia_view); } __nikaia_out } } }).await;
     let printed_right = match &output.stdout {
         None => true,
         Some(want) => *want == stdout,
@@ -799,9 +799,9 @@ pub async fn project_tests_output_outcome(output: &OutputTest, own: &std::path::
     let ended_right = match &output.stops {
         None => ended_well && match &output.stderr {
             None => true,
-            Some(want) => *want == stderr.as_bytes(),
+            Some(want) => want == stderr.as_bytes(),
         },
-        Some(want) => stopped && *want == stderr.as_bytes(),
+        Some(want) => stopped && want == stderr.as_bytes(),
     };
     let wrote_right = (nikaia_std::range::span(0, output.files.len() as i64)).all(|at| { project_tests_wrote(&files, &output.files, at) });
     ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right && wrote_right, stdout, stderr, files, bounds: vec![], unordered: String::from("") }
@@ -822,7 +822,7 @@ pub(crate) fn project_tests_refused_outcome(program: &ProgramTest, stderr: &str)
     };
     let passed = !broken && program.stops.is_none() && match &program.stderr {
         None => false,
-        Some(want) => *want == shown.as_bytes(),
+        Some(want) => want == shown.as_bytes(),
     };
     ProjectTestsOutcome { ended_well: false, stopped: false, passed, stdout: Bytes(vec![]), stderr: shown, files: vec![], bounds: vec![], unordered: String::from("") }
 }
@@ -840,9 +840,9 @@ pub(crate) fn project_tests_ran_outcome(program: &ProgramTest, code: i64, stdout
             Some(want) => !is_refusal(match want.text() {
                 Ok(value) => value,
                 Err(_error) => { "" },
-            }) && *want == said.as_bytes(),
+            }) && want == said.as_bytes(),
         },
-        Some(want) => stopped && *want == said.as_bytes(),
+        Some(want) => stopped && want == said.as_bytes(),
     };
     ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right, stdout, stderr: said, files: vec![], bounds: vec![], unordered: String::from("") }
 }
@@ -907,7 +907,7 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
     };
     let err_differs = match want_err {
         None => false,
-        Some(ref want) => *want != said.as_bytes(),
+        Some(ref want) => want != said.as_bytes(),
     };
     if !out_differs && !err_differs { return Ok(outcome); } ::core::mem::drop(outcome);
     let listed = host.explained(&vec![String::from("--order-free")], entry, own, main)?.text_lossy();

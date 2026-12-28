@@ -254,6 +254,7 @@ impl EmitState {
 							unsafe_depth: 0,
 							checks: [],
 							postfix_at: -1,
+							warned: [],
 						},
 						if copied_out { how + 64 } else { how },
 						false,
@@ -1290,7 +1291,7 @@ impl EmitState {
 				let qualified = unaliased_in(world.aliases, path.join("::"))
 				let constructor = f"{qualified}::new"
 				if self.own_contracts.functions.contains_key(constructor) {
-					out.push(constructor)
+					out.push(self.seeded_maker(walk, qualified, "new", constructor))
 					return
 				}
 				if path.len() == 2 && world.library.functions.contains_key(constructor) {
@@ -1305,7 +1306,13 @@ impl EmitState {
 					out.push(f"{module}::{made}")
 					return
 				}
-				out.push(self.path(world, walk.trusting, walk.unpinned, path))
+				let made = self.path(world, walk.trusting, walk.unpinned, path)
+				let last = path.len() - 1
+				if last > 0 {
+					out.push(self.seeded_maker(walk, path[last - 1], path[last], made))
+				} else {
+					out.push(made)
+				}
 			},
 			// **A block over a grammar of this program is the value its entry
 			// computed while the program was built** (#518), recorded under
@@ -2315,7 +2322,8 @@ impl EmitState {
 			if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
 				return
 			}
-			out.push(self.path(world, walk.trusting, walk.unpinned, [text.clone(), "new"]))
+			let made = self.path(world, walk.trusting, walk.unpinned, [text.clone(), "new"])
+			out.push(self.seeded_maker(walk, text, "new", made))
 			return
 		}
 		if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {

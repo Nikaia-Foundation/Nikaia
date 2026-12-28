@@ -137,7 +137,7 @@ impl EmitState {
                     let name = *name;
                     let copied_out = self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at);
                     out.push(&before);
-                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1 }, if copied_out { how + 64 } else { how }, false);
+                    self.emit_expr_narrowed(out, &EmitOut { buf: emit_text(world, name), entries: vec![], unsafe_depth: 0, checks: vec![], postfix_at: -1, warned: vec![] }, if copied_out { how + 64 } else { how }, false);
                     out.push(&after);
                     return Ok(());
                 },
@@ -633,7 +633,7 @@ impl EmitState {
                 let qualified = unaliased_in(world.aliases, &nikaia_std::block::Text::from(path.join("::")));
                 let constructor = format!("{}::new", qualified);
                 if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
-                    out.push(&constructor);
+                    out.push(&self.seeded_maker(&walk, &qualified, "new", constructor));
                     return Ok(());
                 }
                 if path.len() == 2 && world.library.functions.contains_key(nikaia_std::index::as_text(&constructor)) {
@@ -643,7 +643,9 @@ impl EmitState {
                     out.push(&format!("{}::{}", module, made));
                     return Ok(());
                 }
-                out.push(&self.path(world, walk.trusting, walk.unpinned, &path));
+                let made = self.path(world, walk.trusting, walk.unpinned, &path);
+                let last = unsafe { nikaia_std::proven::sub::<i64>(path.len() as i64, 1) };
+                if last > 0 { out.push(&self.seeded_maker(&walk, unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::sub::<i64>(last, 1)) as usize) }, unsafe { nikaia_std::proven::read(&path, (last) as usize) }, made)); } else { out.push(&made); }
             },
             Expr::Dsl { target, package, context, content, .. } => {
                 let context = *context; let package = *package; let target = *target;
@@ -894,7 +896,8 @@ impl EmitState {
         }
         if self.constructs_by_name(world, &text) {
             if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
-            out.push(&self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(text.to_string()), String::from("new")]));
+            let made = self.path(world, walk.trusting, walk.unpinned, &vec![nikaia_std::block::Text::from(text.to_string()), String::from("new")]);
+            out.push(&self.seeded_maker(&walk, &text, "new", made));
             return Ok(());
         }
         if self.emit_expr_kept_function(world, walk, out, host, node, depth, &flow, scope)? { return Ok(()); }

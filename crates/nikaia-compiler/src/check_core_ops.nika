@@ -284,9 +284,10 @@ fn check_core_ops_index(value: ref Expr) -> bool sync {
 	}
 }
 
-/// A list, a map, a set, a `text::Pos`, or a `struct` or an `enum` this unit declares.
+/// A list, a map, a set, a tuple, a `text::Pos`, or a `struct` or an `enum` this unit declares.
 fn check_core_ops_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	return is_a_collection_type(ty)
+		|| is_a_tuple_type(ty)
 		|| declared_with_no_arithmetic(world.here, ty) != null
 		|| is_a_text_position(ty)
 }
@@ -1876,7 +1877,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 	)
 	// **What stands in for a function value is of its type** (#4910).
 	check_core_code_wanted(state, world, fallback, check_core_ops_inside(left))
+	state.may_be_passed_by()
 	let mut other = check_core_expr(state, world, host, fallback, span)
+	state.flow.passed_by.pop()
 	state.flow.lambda_expected = null
 	other = check_core_code_kept(
 		state,

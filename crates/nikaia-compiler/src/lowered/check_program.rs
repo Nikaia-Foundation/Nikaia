@@ -126,7 +126,9 @@ pub(crate) fn check_program_program<H: CheckHost>(state: &mut CheckState, world:
                 }
                 let inherent = trait_name.is_none() && target.generics.is_empty();
                 let head = impl_head_bounds(generics, bounds);
+                state.inside_a_trait_s_impl = trait_name.is_some();
                 check_program_impl(state, world, host, generics, target, methods, &head, inherent);
+                state.inside_a_trait_s_impl = false;
                 state.inside_a_drop = false;
             },
             Item::Test { body, .. } => { check_program_body(state, world, host, body); },

@@ -3015,6 +3015,7 @@ fn keep_receiver(
 				names.push(interner.resolve(ident).clone())
 			} else {
 				literal = walk.literals[interner.resolve(ident)]?.clone()
+				keep_a_part_taken_whole(receiver, method, interner, context, own, library, walk)
 			}
 			for one in keeps_viewed_of(receiver, interner, context, own, library, walk) {
 				viewed.push(one)
@@ -3075,6 +3076,35 @@ fn keep_receiver(
 	let taken = if a_literal { ours.whole } else { ours.hit || theirs.hit }
 	if fails_closed || taken {
 		walk.uses.kept.extend(viewed)
+	}
+}
+
+/// **What an arm bound of a parameter is a part of it** (ADR-views-v5 D1): a
+/// method that takes the part whole (`Tree::List(items) => items.drain()`)
+/// takes the parameter apart, as `b.xs.drain()` does for a field. Only where
+/// the part's type is known and an entry of that type takes it.
+fn keep_a_part_taken_whole(
+	receiver: ref Expr,
+	method: String,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	mut walk: KeepsWalk,
+) {
+	let root = field_root(receiver, interner) ?? return
+	let aliased = walk.aliases[root]?.clone() ?? return
+	let owner = keeps_field_owner(receiver, method, interner, context, own, library, walk)
+		?? return
+	let ours = receiver_taken_in(own, context.own_methods, method, owner)
+	let theirs = receiver_taken_in(library, context.library_methods, method, owner)
+	if !ours.whole && !theirs.whole {
+		return
+	}
+	for one in aliased {
+		if one != "self" && !context.lent.contains(one) {
+			walk.uses.kept.insert(one.clone())
+		}
 	}
 }
 

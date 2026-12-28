@@ -342,7 +342,10 @@ impl CheckState {
         let symbol = arith_symbol(&op);
         let left_collection = is_a_collection_type(left);
         if !left_collection && !is_a_collection_type(right) {
-            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_text_position(left) || is_a_text_position(right) {
+            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_tuple_type(left) || is_a_tuple_type(right) {
+                let help: String = if compound { format!("Change the parts one by one, as in `t.0 {}= 1`.", symbol) } else { format!("Compute with the parts, as in `t.0 {} 1`.", symbol) };
+                self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on a tuple.", symbol), vec![String::from("Operators belong to numbers, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).")], Some(help)));
+            } else if is_a_text_position(left) || is_a_text_position(right) {
                 let kind = if is_a_text_position(left) { text_position_kind(left) } else { text_position_kind(right) };
                 let note: String = String::from("A `text::Pos` is a boundary in one text, not a number, and takes no arithmetic; a `text::Match`'s `start` and `end` are two (ADR-text-positions-v3 D1, D2).");
                 let help: String = String::from("Cut the text there with `before`, `after` or `between`; the bytes before it are `t.before(p).bytes.len()`.");
@@ -391,7 +394,7 @@ impl CheckState {
     pub(crate) fn a_unary_operator_on_the_wrong_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, negation: bool, found: &Ty, span: &Span) {
         if found.is_open() { return; }
         let seen = found.unseen();
-        let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
+        let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || is_a_tuple_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
         let front: String = if negation { String::from("neg") } else { String::from("not") };
         if library_type_without(world.library, &front, &seen, &Ty::Unknown, true).is_some() { wrong = true; }
         if negation && is_a_bool_type(&seen) { wrong = true; }

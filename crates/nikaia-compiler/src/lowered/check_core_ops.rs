@@ -149,7 +149,7 @@ pub(crate) fn check_core_ops_index(value: &Expr) -> bool { matches!(value, Expr:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_has_no_arithmetic(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { is_a_collection_type(ty) || declared_with_no_arithmetic(&world.here, ty).is_some() || is_a_text_position(ty) }
+pub(crate) fn check_core_ops_has_no_arithmetic(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { is_a_collection_type(ty) || is_a_tuple_type(ty) || declared_with_no_arithmetic(&world.here, ty).is_some() || is_a_text_position(ty) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1142,7 +1142,9 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     check_core_call_placed(state, fallback, Some(&check_core_ops_inside(&left)));
     state.flow.lambda_expected = check_core_call_wanted(world, fallback, Some(&check_core_ops_inside(&left)));
     check_core_code_wanted(state, world, fallback, &check_core_ops_inside(&left));
+    state.may_be_passed_by();
     let mut other = check_core_expr(state, world, host, fallback, span);
+    state.flow.passed_by.pop();
     state.flow.lambda_expected = None;
     other = check_core_code_kept(state, world, host, fallback, &other, &check_core_ops_inside(&left), span);
     state.flow.lending_let = false;

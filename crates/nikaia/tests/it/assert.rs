@@ -494,14 +494,16 @@ fn the_owners_program_with_a_parameter_is_proved_through_the_bodies() {
     assert_eq!(
         report
             .lines()
-            .take(5)
+            .take(7)
             .map(|l| format!("{l}\n"))
             .collect::<String>(),
-        "asserts in owners_main.nika: 4 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 1; proved 3 (proved 2, preconditions proved at every call 1)\n\
+        "asserts in owners_main.nika: 4 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 1; proved 3 (proved 2, preconditions proved at every call 1); derived from the callers 2\n\
          \x20 owners_main.nika:2  assert(a > 0)  precondition of `main`, checked where the words arrive\n\
          \x20 owners_main.nika:5  assert(c == 1)  proved\n\
          \x20 owners_main.nika:6  assert(b > 40)  proved\n\
-         \x20 owners_main.nika:10  assert(whole > 0)  precondition of `positive`: proved at every call the compiler sees; any other reaches the entry that checks it\n"
+         \x20 owners_main.nika:10  assert(whole > 0)  precondition of `positive`: proved at every call the compiler sees; any other reaches the entry that checks it\n\
+         \x20 owners_main.nika  derived  example: 0 <= a, proved at the calls on lines 3\n\
+         \x20 owners_main.nika  derived  positive: 0 <= whole, proved at the calls on lines 15\n"
     );
     let fifty = source.replace("assert(b>40)", "assert(b>50)");
     let report = asserts_report("owners_fifty", &fifty);

@@ -54,7 +54,8 @@
 // `expectations` (#3590: 1ac00d832 only guarded `host.eprint(notes)` for
 // test programs, and four expectations that still held the note went red on
 // CI), when a staged path is a compiler source (`crates/nikaia/src/`,
-// `crates/nikaia-compiler/src/`, `crates/nikaia-std/src/`), runs every test of tests/compiler that expects
+// `crates/nikaia-compiler/src/`, `crates/nikaia-std/src/`,
+// `packages/parser-generator/runtime/`), runs every test of tests/compiler that expects
 // compiler output, the copy's `.stderr` (empty or not) and `.stops`, with
 // the repository's built compiler (`nikaia test --filter NAME` each, from
 // the copy): a change can remove, suppress or reroute output without its
@@ -223,7 +224,7 @@ fn changed_since(rev: String) -> Vec[String] throws {
 // Whether a path is a compiler source: of the compiler's Rust, its `.nika`
 // and their lowered output, or the `std` a test program links.
 fn expectations_source(path: String) -> bool {
-    return path.starts_with("crates/nikaia/src/") || path.starts_with("crates/nikaia-compiler/src/") || path.starts_with("crates/nikaia-std/src/")
+    return path.starts_with("crates/nikaia/src/") || path.starts_with("crates/nikaia-compiler/src/") || path.starts_with("crates/nikaia-std/src/") || path.starts_with("packages/parser-generator/runtime/")
 }
 
 // The test programs of the copy's tests/compiler whose expected compiler

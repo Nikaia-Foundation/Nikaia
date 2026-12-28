@@ -1760,7 +1760,7 @@ impl CheckState {
             at = check_span_at(world, whole, span);
             if what == "returns" && self.comptime_text_handed_back(world, want, whole) { return; }
             if what == "returns" && !want.is_a_view() { self.elements_handed_back(world, found, want, whole, keeper, span, &mut *message); }
-            if found.is_open() { arms = self.arms_to_ask(world, whole); }
+            if found.is_open() || self.an_arm_collects_a_misfit(world, whole) { arms = self.arms_to_ask(world, whole); }
         }
         if arms.is_empty() {
             self.expect_kept_moved(world, found, want, value, keeper, span, &at, what, &mut *message);

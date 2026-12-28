@@ -557,6 +557,10 @@ pub struct CheckFacts {
 	pub stored_handles: collections::BTreeSet[i64],
 	/// `P { a }` over such a name, by the struct literal and the field.
 	pub stored_handle_fields: collections::BTreeSet[(i64, String)],
+	/// **The fields a `with` does not name that hold a handle or a function
+	/// value** (ADR-118 D3, ADR-312 D1), by the `with`: the lowering
+	/// duplicates those still in `stored_handle_fields`, and moves the rest.
+	pub with_handles: collections::BTreeMap[i64, Vec[String]],
 	/// **A text name assigned whole to another and read again afterwards**
 	/// (Part I: the assigned value is its own, #3983): `before = prev`, by
 	/// the read's id. Where both names hold their text with a handle the
@@ -839,6 +843,22 @@ pub struct CheckFacts {
 	/// (`f.call(…)`, ADR-function-reflection-v1 D3), so each has its own
 	/// error, `""` where the turn throws none or several.
 	pub turn_errors: collections::BTreeMap[String, String],
+	/// **How a print writes its argument in one turn of an unrolled `for`**
+	/// (#5884), by the argument's node and the turn (`check_turn_named`):
+	/// `"path"`, `"bytes"` or `"text"` for what `path_holes`, `printed_bytes`
+	/// and `printed_text` say outside of one, `""` for any other value. One
+	/// print of `q.of(value)` is of a number in one turn and of text in the next.
+	pub turn_prints: collections::BTreeMap[String, String],
+	/// **The holes of an `f"…"` that hold a file's name, in one turn** (#5884),
+	/// as `path_holes` has them: kept for each turn, all `false` where the
+	/// turn puts none in.
+	pub turn_path_holes: collections::BTreeMap[String, Vec[bool]],
+	/// The turns in which an `f"…"` is one of `text_formats` (#5884).
+	pub turn_text_formats: collections::BTreeSet[String],
+	/// **Whether a `let` over a place is a view of it in one turn** (#5884), by
+	/// its start and the turn, as `lent_lets` says outside of one: a field that
+	/// moves is lent, one that copies is read.
+	pub turn_lent_lets: collections::BTreeMap[String, bool],
 	/// **The `join`s under a `catch`** (D22, #2808), by their receiver's
 	/// node: the handle hands its task's failure over (`handing()`).
 	pub handed_joins: collections::BTreeSet[i64],
@@ -2309,6 +2329,7 @@ impl CheckFacts {
 			kept_fn_fields: collections::BTreeSet(),
 			stored_handles: collections::BTreeSet(),
 			stored_handle_fields: collections::BTreeSet(),
+			with_handles: collections::BTreeMap(),
 			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),
@@ -2390,6 +2411,10 @@ impl CheckFacts {
 			crashing_fallbacks: collections::BTreeSet(),
 			caught_errors: collections::BTreeMap(),
 			turn_errors: collections::BTreeMap(),
+			turn_prints: collections::BTreeMap(),
+			turn_path_holes: collections::BTreeMap(),
+			turn_text_formats: collections::BTreeSet(),
+			turn_lent_lets: collections::BTreeMap(),
 			handed_joins: collections::BTreeSet(),
 			timed_handed_joins: collections::BTreeSet(),
 			async_shared: collections::BTreeSet(),

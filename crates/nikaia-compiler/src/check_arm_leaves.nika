@@ -2909,7 +2909,9 @@ impl CheckState {
 			if what == "returns" && !want.is_a_view() {
 				self.elements_handed_back(world, found, want, whole, keeper, span, message)
 			}
-			if found.is_open() {
+			// **An arm whose `collect()` does not fit is refused there**
+			// (ADR-collections-v4 D35, #4830), also where the arms agree.
+			if found.is_open() || self.an_arm_collects_a_misfit(world, whole) {
 				arms = self.arms_to_ask(world, whole)
 			}
 		}

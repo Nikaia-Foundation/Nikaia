@@ -1,0 +1,66 @@
+// A `pub` struct that keeps a map in a private field declares a hidden
+// parameter for the map's hasher (ADR-010 D9). Its constructor, and any
+// function of the type that is handed no map, names the hasher at the call,
+// as a call of a free function does (#3932).
+
+use std::collections
+
+pub struct Names {
+	numbers: collections::HashMap[String, i64],
+}
+
+impl Names {
+	pub fn new() -> Names {
+		return Names { numbers: collections::HashMap() }
+	}
+
+	pub fn with_first(name: String) -> Names {
+		let mut made = Names()
+		made.add(name)
+		return made
+	}
+
+	pub fn add(mut self, name: String) {
+		let next = self.numbers.len()
+		self.numbers.insert(name.clone(), next)
+	}
+
+	pub fn len(self) -> i64 {
+		return self.numbers.len()
+	}
+}
+
+/// The type's own parameter comes before the hidden one.
+pub struct Both[T] {
+	pub one: T,
+	names: collections::HashMap[String, i64],
+}
+
+impl Both[T] {
+	pub fn new(keep one: T) -> Both[T] {
+		return Both { one: one, names: collections::HashMap() }
+	}
+
+	pub fn count(self) -> i64 {
+		return self.names.len()
+	}
+}
+
+struct Holder {
+	names: Names,
+}
+
+fn main() throws {
+	let mut a = Names()
+	a.add("a")
+	a.add("b")
+	println(f"{a.len()}")
+	let b = Names::with_first("x")
+	println(f"{b.len()}")
+	let typed: Names = Names()
+	println(f"{typed.len()}")
+	let held = Holder { names: Names() }
+	println(f"{held.names.len()}")
+	let both = Both("one")
+	println(f"{both.one} {both.count()}")
+}

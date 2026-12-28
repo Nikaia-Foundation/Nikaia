@@ -1,0 +1,120 @@
+// A view that an inner block gives a variable of a block around it does not
+// hold what it views where no way out of the block reads it: the variable is
+// given another value first, only the other way reads it, or the block's own
+// binding of that name is meant (#5446).
+
+struct Tree {
+	name: String,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn make(n: i64) -> Tree {
+	Tree { name: f"b{n}" }
+}
+
+fn given_anew(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	if kept.is_empty() {
+		let t = make(2)
+		v = View { t: t }
+		println(v.t.name)
+		kept.push(t)
+	}
+	if kept.len() == 1 {
+		v = View { t: first }
+	} else {
+		v = View { t: first }
+	}
+	println(f"given anew {v.t.name}")
+}
+
+fn given_anew_each_turn(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	for i in 0..<3 {
+		match i {
+			0 => { v = View { t: first } }
+			2 => { return }
+			else => { v = View { t: first } }
+		}
+		println(f"turn {v.t.name}")
+		let t = make(i)
+		v = View { t: t }
+		kept.push(t)
+	}
+}
+
+fn endless(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	let mut n = 0
+	while true {
+		v = View { t: first }
+		n += 1
+		if n == 3 {
+			break
+		}
+		let t = make(n)
+		v = View { t: t }
+		println(f"endless {v.t.name}")
+		kept.push(t)
+	}
+	println(f"endless {v.t.name}")
+}
+
+fn left_by_break(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	for i in 0..<2 {
+		println(f"left {v.t.name}")
+		let t = make(i)
+		v = View { t: t }
+		kept.push(t)
+		if i == 0 {
+			break
+		} else {
+			return
+		}
+	}
+}
+
+fn read_the_other_way(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let mut v = View { t: first }
+	if kept.is_empty() {
+		let t = make(2)
+		v = View { t: t }
+		kept.push(t)
+	} else {
+		println(f"other {v.t.name}")
+	}
+}
+
+fn a_name_of_its_own(mut kept: Vec[Tree]) throws {
+	let first = make(1)
+	let v = View { t: first }
+	if !kept.is_empty() {
+		let t = make(3)
+		let mut v = View { t: first }
+		println(f"inner {v.t.name}")
+		v = View { t: t }
+		println(f"inner {v.t.name}")
+		kept.push(t)
+	}
+	println(f"outer {v.t.name}")
+}
+
+fn main() throws {
+	let mut kept: Vec[Tree] = []
+	given_anew(kept)
+	given_anew_each_turn(kept)
+	endless(kept)
+	left_by_break(kept)
+	read_the_other_way(kept)
+	a_name_of_its_own(kept)
+	println(f"{kept.len()}")
+}

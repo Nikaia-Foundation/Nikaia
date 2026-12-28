@@ -1,0 +1,100 @@
+// A view of a text made in a loop is kept where the name is read past the
+// turn (#5604, ADR-tether-v1 D4): `kept = text(i).trim()` views a text no name
+// holds, bound for the turn alone. Read after the loop, or in a turn that did
+// not assign it, it holds the text; read in its own turn alone, it borrows it.
+struct Tree {
+	name: String,
+}
+
+impl Tree {
+	fn label(self) -> String {
+		return self.name
+	}
+}
+
+fn made(i: i64) -> Tree {
+	return Tree { name: f" l{i} ".clone() }
+}
+
+fn text(n: i64) -> String {
+	return f" t{n} ".clone()
+}
+
+fn first(t: String) -> String {
+	return t
+}
+
+fn after_the_loop() throws {
+	let mut kept = "x"
+	for i in 0..<3 {
+		kept = text(i).trim()
+	}
+	println(kept)
+}
+
+fn before_the_next(n: i64) throws {
+	let mut kept = "x"
+	for i in 0..<n {
+		println(kept)
+		kept = text(i).trim()
+	}
+}
+
+fn some_turns(n: i64) throws {
+	let mut kept = "x"
+	for i in 0..<n {
+		if i % 2 == 0 {
+			kept = text(i).trim()
+		}
+		println(kept)
+	}
+}
+
+fn a_while(n: i64) throws {
+	let mut kept = "x"
+	let mut i = 0
+	while i < n {
+		kept = made(i).label().trim()
+		i += 1
+	}
+	println(kept)
+}
+
+fn nested(n: i64) throws {
+	let mut kept = "x"
+	for i in 0..<n {
+		for j in 0..<2 {
+			kept = text(i * 10 + j).trim()
+		}
+		println(kept)
+	}
+}
+
+// What `first` hands back views the text already kept.
+fn handed_through(n: i64) throws {
+	let mut kept = "x"
+	let mut twice = "y"
+	for i in 0..<n {
+		kept = first(text(i)).trim()
+		twice = first(first(text(i)).trim()).trim()
+	}
+	println(f"{kept} {twice}")
+}
+
+fn the_turn_alone(n: i64) throws {
+	let mut kept = "x"
+	for i in 0..<n {
+		kept = text(i).trim()
+		println(kept)
+	}
+}
+
+fn main() throws {
+	after_the_loop()
+	before_the_next(3)
+	some_turns(3)
+	a_while(3)
+	nested(2)
+	handed_through(3)
+	the_turn_alone(2)
+}

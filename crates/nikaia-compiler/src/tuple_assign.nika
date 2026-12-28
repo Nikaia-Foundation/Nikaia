@@ -1,0 +1,129 @@
+// crates/nikaia-compiler/src/tuple_assign.nika
+//
+// **A tuple on the left of `=`** (ADR-tuple-assignment-v1 D1, D2, D5, Part I
+// 2.1): `(a, (b, _)) = v` is `let (t1, (t2, _)) = v`, `a = t1`, `b = t2`. The
+// grammar reads each place as a call of the name its part is bound to, which
+// no program can write, and the numbering pass (`node_numbers.nika`) puts the
+// plain statements where the one stood, before anything is numbered. So no
+// pass after it meets a tuple as a target.
+
+use std::node_id
+use std::winnow_grammar
+
+/// The name of the part whose place starts at the byte `start`. No `NAME` takes
+/// the `·`, and Rust's names do.
+pub fn tuple_part_name(start: i64) -> String {
+	return f"__nikaia_part·{start}"
+}
+
+/// Whether a name of a `let` is one the rewrite gave a part.
+pub fn is_a_tuple_part(name: String) -> bool {
+	return name.starts_with("__nikaia_part·")
+}
+
+/// What a finding calls the `let` of a tuple on the left of `=`.
+pub comptime TUPLE_ASSIGNED: ref String = "A tuple on the left of `=`"
+
+/// A position that is a place, with the name its part is bound to.
+pub fn tuple_part(name: winnow_grammar::Symbol, place: Expr) -> Expr {
+	return Expr::Call {
+		func: Expr::Variable(name, node_id::NodeId::parsed()),
+		args: [place],
+		config: [],
+		id: node_id::NodeId::parsed(),
+	}
+}
+
+/// Whether the statement assigns to a tuple the grammar read as one of parts.
+/// A compound assignment to a tuple is not taken apart: `NK1191` refuses it.
+pub fn assigns_a_tuple(stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Assign { target, op, .. } => match target {
+			Expr::Tuple(_, _) => op == null,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// The statements `(a, b) = v` is, in the order they run. The `let` keeps the
+/// statement's own span and comment, each assignment has its target's span.
+pub fn tuple_assignment(written: Spanned[Stmt]) -> Vec[Spanned[Stmt]] {
+	let span = written.span
+	return match written.node {
+		Stmt::Assign { target, value, .. } => {
+			let mut names: Vec[winnow_grammar::Symbol] = []
+			let mut shape: Vec[i64] = []
+			let mut places: Vec[Spanned[Stmt]] = []
+			tuple_positions(target, span, names, shape, places)
+			let (flat, nested) = flat_shape((names, shape))
+			let mut out = [
+				Spanned {
+					node: Stmt::Let {
+						names: flat,
+						shape: nested,
+						mutable: false,
+						mut_names: [],
+						deep: false,
+						ty: null,
+						value: value,
+					},
+					span: written.span,
+					doc: written.doc,
+					attributes: written.attributes,
+				},
+			]
+			out.extend(places)
+			out
+		},
+		other => [Spanned {
+			node: other,
+			span: written.span,
+			doc: written.doc,
+			attributes: written.attributes,
+		}],
+	}
+}
+
+/// The names and the shape of the `let`, and one assignment per place, of the
+/// positions of `target`, from left to right.
+fn tuple_positions(
+	target: Expr,
+	whole: ref Span,
+	mut names: Vec[winnow_grammar::Symbol],
+	mut shape: Vec[i64],
+	mut places: Vec[Spanned[Stmt]],
+) {
+	match target {
+		Expr::Tuple(items, _) => {
+			shape.push(items.len() as i64)
+			for item in items.drain() {
+				tuple_positions(item, whole, names, shape, places)
+			}
+		},
+		Expr::Call { func, args, .. } => {
+			shape.push(0)
+			match func {
+				Expr::Variable(name, _) => {
+					names.push(name)
+					for place in args.drain() {
+						let (start, end) = pg_read_at(place) ?? (whole.start, whole.end)
+						let part = Expr::Variable(name, node_id::NodeId::parsed().at(start, end))
+						places.push(Spanned {
+							node: Stmt::Assign { target: place, op: null, value: part },
+							span: Span { start: start, end: end },
+							doc: null,
+							attributes: [],
+						})
+					}
+				},
+				else => { },
+			}
+		},
+		Expr::Variable(name, _) => {
+			shape.push(0)
+			names.push(name)
+		},
+		else => { },
+	}
+}

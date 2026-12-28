@@ -1,0 +1,258 @@
+// packages/parser-generator/runtime/intern_cache.nika
+//
+// **A lookup cache in front of the interner** (#3932, step 1 of #3931):
+// winnow-grammar's `winnow-grammar-rt/src/intern_cache.rs`, item for item.
+//
+// A parse interns the same few words over and over, and each time the interner
+// takes its lock and looks the text up. The cache skips both. It is a cache and
+// nothing else: a miss goes to the interner, which alone says what a `Symbol`
+// is, so the cache can fail to help but not give a wrong symbol.
+//
+// Rust's cache also leaves its table with the interner for the next cache. This
+// one does not yet: a shared value that starts empty has room for 64 KB
+// (ADR-327 D5), and a table takes up to 2 MB.
+
+/// One slot.
+pub struct InternSlot {
+	/// The first eight bytes of the text, the first one lowest, zeros after
+	/// the end of a shorter text.
+	head: u64,
+	/// The last eight bytes of a text longer than eight, zero for a shorter
+	/// one. Of nine to sixteen bytes the two words hold every one.
+	tail: u64,
+	/// The text's length in bytes. Up to sixteen bytes the three together are
+	/// the text, so a hit there compares nothing else.
+	len: i64,
+	/// The symbol's number plus one; zero is an empty slot.
+	sym: i64,
+}
+
+/// 512 slots: right for an identifier stream, where a few words are hot. A
+/// caller whose parse sees hundreds of distinct keys says so (`size_for`).
+comptime DEFAULT_BITS: i64 = 9
+/// The smallest table, 64 slots, and the largest, 65536: beyond it a table fits
+/// in no processor cache, and a hit costs what a miss would have.
+comptime MIN_BITS: i64 = 6
+comptime MAX_BITS: i64 = 16
+
+/// **The cache**: one slot for each place a text can fall on. A text that falls
+/// on another's slot takes it, and the one displaced is interned again.
+pub struct InternCache {
+	/// `1 << bits` slots, or none before the first word and after `rebind`.
+	slots: Vec[InternSlot],
+	/// The interner the slots' numbers belong to.
+	interner: InternerContext?,
+	bits: i64,
+}
+
+/// The first and the last eight bytes of a text, as a slot holds them.
+fn cache_key(bytes: Bytes) -> (u64, u64) sync {
+	let len = bytes.len()
+	if len > 8 {
+		return (bytes.u64_le(0), bytes.u64_le(len - 8))
+	}
+	let head = bytes.iter().enumerate().fold(
+		0,
+		fn(head: u64, (at, byte)) { head | ((byte as u64) << (at * 8)) },
+	)
+	return (head, 0)
+}
+
+impl InternCache {
+	pub fn new() -> InternCache sync {
+		return InternCache { slots: [], interner: null, bits: DEFAULT_BITS }
+	}
+
+	/// An empty cache of the same size: the pieces of a parallel parse are where
+	/// the keys are.
+	pub fn clone(self) -> InternCache sync {
+		return InternCache { slots: [], interner: null, bits: self.bits }
+	}
+
+	/// **Sizes the table for `keys` distinct texts**: twice as many slots,
+	/// rounded up to a power of two, within the bounds. Another size empties it.
+	pub fn size_for(mut self, keys: i64) sync {
+		let wanted = keys.saturating_mul(2).max(1)
+		let doublings: i64 = 64 - (wanted - 1).leading_zeros()
+		let bits = doublings.clamp(MIN_BITS, MAX_BITS)
+		if bits != self.bits {
+			self.slots = []
+			self.bits = bits
+		}
+	}
+
+	/// The slot a key falls on.
+	fn index(self, head: u64, tail: u64) -> i64 sync {
+		let tag = head ^ tail.rotate_left(31)
+		return (tag.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> (64 - self.bits)) as i64
+	}
+
+	/// **Sets the cache to `interner`.** Where that is another one than before,
+	/// the table is dropped, as its numbers mean nothing there.
+	pub fn rebind(mut self, interner: InternerContext) sync {
+		let bound = self.interner?.is(interner) ?? false
+		if !bound {
+			self.slots = []
+			self.interner = interner.clone()
+		}
+	}
+
+	/// The table for the first word, so a grammar that interns nothing pays for
+	/// none.
+	fn fill(mut self, interner: InternerContext) sync {
+		self.slots = self.empty_table()
+		self.interner = interner.clone()
+	}
+
+	fn empty_table(self) -> Vec[InternSlot] sync {
+		return (0..<(1 << self.bits)).map fn(_) {
+			InternSlot { head: 0, tail: 0, len: 0, sym: 0 }
+		}.collect()
+	}
+
+	/// **The symbol of `bytes` where the cache has it**, or null, and then the
+	/// caller makes the text and interns that.
+	pub fn lookup_bytes(mut self, interner: InternerContext, bytes: Bytes) -> Symbol? sync {
+		if self.slots.is_empty() {
+			self.fill(interner)
+		}
+		let (head, tail) = cache_key(bytes)
+		return self.held(interner, self.index(head, tail), head, tail, bytes)
+	}
+
+	/// The symbol slot `at` holds, where its text is `bytes`. Beyond sixteen
+	/// bytes two texts can share a key, so the text itself is compared.
+	fn held(
+		self,
+		interner: InternerContext,
+		at: i64,
+		head: u64,
+		tail: u64,
+		bytes: Bytes,
+	) -> Symbol? sync {
+		let slot = self.slots[at]
+		if slot.sym == 0 || slot.head != head || slot.tail != tail || slot.len != bytes.len() {
+			return null
+		}
+		let symbol = Symbol::from_index((slot.sym - 1).truncating_u32())
+		if slot.len <= 16 || interner.resolve(symbol).bytes == bytes {
+			return symbol
+		}
+		return null
+	}
+
+	/// **The symbol of `text`**, from the cache or else from the interner.
+	pub fn intern(mut self, interner: InternerContext, text: String) -> Symbol sync {
+		if self.slots.is_empty() {
+			self.fill(interner)
+		}
+		let bytes = text.bytes
+		let (head, tail) = cache_key(bytes)
+		let at = self.index(head, tail)
+		let held = self.held(interner, at, head, tail, bytes)
+		if held != null {
+			return held
+		}
+		let symbol = interner.intern_string(text)
+		self.slots[at] = InternSlot {
+			head: head,
+			tail: tail,
+			len: bytes.len(),
+			sym: symbol.index() + 1,
+		}
+		return symbol
+	}
+}
+
+test "every size agrees with the interner" {
+	let words: Vec[String] = (0..<500).map fn(i) { f"station_{i}" }.collect()
+	for keys in [0, 1, 8, 413, 100_000] {
+		let interner = InternerContext()
+		let mut cache = InternCache()
+		cache.size_for(keys)
+		cache.rebind(interner)
+		for word in words {
+			let through_cache = cache.intern(interner, word)
+			// And again, which is the path the cache is for.
+			let again = cache.intern(interner, word)
+			let straight = interner.intern_string(word)
+			assert(through_cache == straight; message: f"{word} at {keys}")
+			assert(again == straight; message: f"{word} again at {keys}")
+		}
+	}
+}
+
+test "the table is sized from the key count" {
+	for (keys, bits) in [(0, MIN_BITS), (413, 10), (512, 10), (513, 11), (i64::MAX, MAX_BITS)] {
+		let mut cache = InternCache()
+		cache.size_for(keys)
+		assert(cache.bits == bits; message: f"{keys} keys: {cache.bits}")
+	}
+}
+
+test "a clone is empty and keeps its size" {
+	let interner = InternerContext()
+	let mut cache = InternCache()
+	cache.size_for(5_000)
+	cache.rebind(interner)
+	cache.intern(interner, "Hamburg")
+	let copy = cache.clone()
+	assert(copy.slots.is_empty(); message: "a clone carries no entries")
+	assert(copy.bits == cache.bits; message: "a clone keeps the size")
+	assert(copy.bits == 14; message: f"{copy.bits}")
+}
+
+// Up to sixteen bytes the key is the text. Beyond, two texts can share one: the
+// same first eight bytes, the same last eight, the same length.
+test "a shared key is verified" {
+	let interner = InternerContext()
+	let mut cache = InternCache()
+	cache.rebind(interner)
+	let short_a = cache.intern(interner, "stationX_station")
+	let short_b = cache.intern(interner, "stationY_station")
+	assert(short_a != short_b; message: "sixteen bytes")
+	let a = cache.intern(interner, "station_X_station")
+	let b = cache.intern(interner, "station_Y_station")
+	assert(a != b; message: "seventeen bytes")
+	let a_again = cache.intern(interner, "station_X_station")
+	let b_again = cache.intern(interner, "station_Y_station")
+	assert(a_again == a; message: "the first again")
+	assert(b_again == b; message: "the second again")
+}
+
+// Another interner's numbers would be wrong symbols, not slow ones.
+test "a table never reaches another interner" {
+	let a = InternerContext()
+	let b = InternerContext()
+	b.intern_string("padding, so that the numbers differ")
+	let in_a = intern_once(a, "Hamburg")
+	let mut cache = InternCache()
+	cache.rebind(b)
+	let in_b = cache.intern(b, "Hamburg")
+	let straight = b.intern_string("Hamburg")
+	assert(in_b == straight; message: "the symbol is b's")
+	assert(in_a != in_b; message: "the numbers differ")
+	cache.rebind(a)
+	let back_in_a = cache.intern(a, "Hamburg")
+	assert(back_in_a == in_a; message: "and a's symbol is a's")
+}
+
+test "resizing empties and the cache refills" {
+	let interner = InternerContext()
+	let mut cache = InternCache()
+	cache.rebind(interner)
+	let before = cache.intern(interner, "Hamburg")
+	assert(!cache.slots.is_empty(); message: "the first word fills it")
+	cache.size_for(413)
+	assert(cache.slots.is_empty(); message: "a resize empties the table")
+	let after = cache.intern(interner, "Hamburg")
+	assert(after == before; message: "the same symbol")
+	assert(cache.slots.len() == 1024; message: f"{cache.slots.len()} slots")
+}
+
+/// Interns through a cache that is gone at the end.
+fn intern_once(interner: InternerContext, text: String) -> Symbol {
+	let mut cache = InternCache()
+	cache.rebind(interner)
+	return cache.intern(interner, text)
+}

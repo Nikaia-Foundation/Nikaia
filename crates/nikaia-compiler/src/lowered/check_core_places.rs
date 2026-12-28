@@ -787,6 +787,7 @@ pub(crate) fn check_core_places_a_field_given<H: CheckHost>(state: &mut CheckSta
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         state.parts_a_view_keeps(world, &field_ty, v);
+        state.collects_in_arms_wanted(world, v, &field_ty);
     }
     let mut given = check_core_places_given(state, world, host, (init.value).as_ref(), key, &field, span);
     state.flow.lambda_expected = None;
@@ -985,6 +986,7 @@ pub(crate) fn check_core_with<H: CheckHost>(state: &mut CheckState, world: &Chec
         let key = field_key(expr, fields, init);
         check_core_places_a_with_field(state, world, host, expr, &name, &declared, init, key, &mut seen, span);
     }
+    state.a_with_hands_over_the_rest(world, expr, base, &found, &declared, &seen, span);
     let kept_views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |held| { !seen.contains(nikaia_std::index::as_text(&held.name)) && (state.copy_holds_a_view(&held.ty) || either_field(&world.here, &name, &held.name) || a_mixed_field_of_the_ledger(world, &name, &held.name)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     let of_views = match found {
         Ty::Named { ref args, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { state.copy_holds_a_view(arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }),

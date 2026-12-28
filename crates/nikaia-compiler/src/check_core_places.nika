@@ -1333,6 +1333,7 @@ fn check_core_places_a_field_given[H: CheckHost](
 	if init.value != null {
 		let v: ref Expr = init.value ?? return Ty::Unknown
 		state.parts_a_view_keeps(world, field_ty, v)
+		state.collects_in_arms_wanted(world, v, field_ty)
 	}
 	let mut given = check_core_places_given(state, world, host, init.value, key, field, span)
 	state.flow.lambda_expected = null
@@ -1675,6 +1676,7 @@ fn check_core_with[H: CheckHost](
 			span,
 		)
 	}
+	state.a_with_hands_over_the_rest(world, expr, base, found, declared, seen, span)
 	// **Where every field that holds a view is named, the copy views nothing
 	// its base does** (#5208): the base's other fields are values of their own.
 	let kept_views = declared.iter().any(fn(held) {

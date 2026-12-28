@@ -285,7 +285,7 @@ impl EmitState {
         let only_in_tests = emit_fn_only_in_tests(world.words, &written.attributes);
         let test_gate = if only_in_tests { "#[cfg(test)]\n" } else { "" };
         match &written.node {
-            Item::Grammar(def) => { self.emit_grammar(world, walk, out, host, def)?; },
+            Item::Grammar(def) => { self.emit_grammar(world, walk, out, host, def, at as i64)?; },
             Item::Enum { name, variants, is_public, is_extern } => {
                 let is_extern = *is_extern; let is_public = *is_public; let name = *name;
                 out.push(test_gate);
