@@ -1,0 +1,91 @@
+// **A list the option of a read is put into holds options of views** (#5256):
+// it goes where a `Vec[ref T?]` is declared, its walks hand the options, text
+// in them is `ref String`, and a number is the value the read copies out.
+use std::collections
+
+struct S { t: Vec[i64] }
+
+fn s(n: i64) -> S {
+	return S { t: [n] }
+}
+
+fn made() -> String {
+	let mut g = String()
+	g.push_str("x")
+	return g
+}
+
+fn read(all: ref Vec[S]) -> Vec[ref S?] {
+	return [all.get(0), all.get(9)]
+}
+
+fn size(s: ref S?) -> i64 {
+	return match s {
+		null => 0,
+		held => held.t.len(),
+	}
+}
+
+fn lambdas(all: ref Vec[S]) -> bool {
+	let l = read(all)
+	let b: S? = s(1)
+	return l.iter().any(fn(x) { x == b })
+		&& l.iter().filter(fn(x) { x == b }).map(fn(x) { size(x) }).sum() == 1
+		&& l.iter().cloned().collect() == l
+}
+
+fn pushed(all: ref Vec[S]) -> bool {
+	let mut l = Vec()
+	l.push(all.get(0))
+	for one in all {
+		l.push(one)
+	}
+	let b: S? = s(1)
+	let c: S? = s(1)
+	return l == [b, c]
+}
+
+fn chosen(all: ref Vec[S]) -> bool {
+	let l = [if all.len() > 0 { all.get(0) } else { null }]
+	let p = (match all.len() { 0 => null, else => all.first() }, 1)
+	let b: S? = s(1)
+	let c: S? = s(1)
+	return l == [b] && p == (c, 1)
+}
+
+fn count(l: ref Vec[ref String?]) -> i64 {
+	return l.len()
+}
+
+fn texts(all: ref Vec[String], m: ref collections::HashMap[i64, String]) -> bool {
+	let mut l = [all.get(0), m[1]]
+	l.push(m.get(1))
+	let mut k: Vec[ref String?] = []
+	k.push(all.get(0))
+	let own: String? = made()
+	let row = [[all.get(0)]]
+	return count(l) == 3 && count(k) == 1 && k.contains("x") && l.contains("x") && row == [[own]]
+}
+
+fn numbers(all: ref Vec[i64], m: ref collections::HashMap[i64, i64]) -> i64 {
+	let l: Vec[i64?] = [all.get(0), m.get(1), m[1], all.get(9)]
+	let mut k = []
+	k.push(m.get(1))
+	let mut c = if l.contains(1) && k == [l[1]] { 100 } else { 0 }
+	for x in l {
+		c += x ?? 10
+	}
+	return c
+}
+
+fn main() throws {
+	let mut t: collections::HashMap[i64, String] = collections::HashMap()
+	t.insert(1, made())
+	let mut n: collections::HashMap[i64, i64] = collections::HashMap()
+	n.insert(1, 5)
+	println(lambdas([s(1)]))
+	println(pushed([s(1)]))
+	println(chosen([s(1)]))
+	println(texts([made()], t))
+	println(numbers([1], n))
+}

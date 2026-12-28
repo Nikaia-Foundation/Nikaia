@@ -636,7 +636,7 @@ pub(crate) fn walker_rust_words(rust: &WalkerRust) -> Option<collections::BTreeS
                 if steps == 0 { continue; }
                 let mut every = walker_meant(rust, &name, &before, item.file);
                 for was in others.iter() {
-                    every.extend(nikaia_std::index::or(match *nikaia_std::index::get(&rust.named, was) {
+                    every.extend_from_slice(&nikaia_std::index::or(match *nikaia_std::index::get(&rust.named, was) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into()));

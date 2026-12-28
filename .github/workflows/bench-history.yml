@@ -58,8 +58,9 @@ name: bench-history
 #
 # Then the counts of the home page's last section (#3658), each a row of
 # the day in its own suite: `leading` (`tools/bench-history.nika leading`,
-# of the game's problems and 1BRC in the run, per CPU level those where a
-# safe Nikaia program runs fewer instructions than the fastest Rust one),
+# per family of benchmarks in the run, the game's problems, 1BRC, VCF, the
+# solver's logics and YAML's inputs, those where a safe Nikaia program runs
+# fewer instructions than the fastest program of the opposing side),
 # `proved` (`lower-std --bounds --asserts` over the compiler package,
 # summed by `scripts/proved.nika`, as the driver counts it: the indexes and
 # arithmetic steps proved) and `self-hosted` (`tools/self-hosting.nika`,

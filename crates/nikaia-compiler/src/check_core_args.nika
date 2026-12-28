@@ -2179,7 +2179,7 @@ fn check_core_list_literal[H: CheckHost](
 	let mut agreed: Ty = Ty::Unknown
 	let mut has_kind = false
 	let mut first_kind: String = ""
-	let mut first_written: String = ""
+	let mut first_known: Ty = Ty::Unknown
 	let mut said = false
 	let declared: Ty? = state.flow.lambda_expected?.clone()
 	state.flow.lambda_expected = null
@@ -2238,8 +2238,8 @@ fn check_core_list_literal[H: CheckHost](
 			at += 1
 			continue
 		}
-		let handed = check_core_stmt_lent_in(state, world, item, walked[at])
-		state.hands_over(world, item, handed, "put into a list", span)
+		check_core_stmt_text_part(state, world, item, walked[at])
+		state.hands_over(world, item, walked[at], "put into a list", span)
 		check_core_places_store_handle(state, world, item, walked[at])
 		check_core_places_store_run(state, item, walked[at])
 		if check_core_places_a_handle(walked[at]) {
@@ -2368,10 +2368,10 @@ fn check_core_list_literal[H: CheckHost](
 				has_kind = true
 				first_kind = kind
 				// An open number has no width yet: it is named by its kind.
-				first_written = if found.is_open() { "" } else { found.shown() }
+				first_known = if found.is_open() { Ty::Unknown } else { found.clone() }
 			} else if first_kind != kind && !said {
 				said = true
-				state.a_list_whose_elements_disagree(first_kind, first_written, kind, found, span)
+				state.a_list_whose_elements_disagree(first_kind, first_known, kind, found, span)
 			}
 		}
 		if found.is_open() {
@@ -2402,7 +2402,7 @@ fn check_core_list_literal[H: CheckHost](
 			said = true
 			let first = agreed.clone()
 			let kind: String = (element_kind(item, first) ?? "a value").clone()
-			state.a_list_whose_elements_disagree(kind, first.shown(), "a value", found, span)
+			state.a_list_whose_elements_disagree(kind, first, "a value", found, span)
 		}
 		agreed = check_core_args_known_parts(agreed, found)
 	}
@@ -2433,7 +2433,7 @@ fn check_core_list_literal[H: CheckHost](
 			let first: Ty = float ?? Ty::Unknown
 			state.a_list_whose_elements_disagree(
 				"a float",
-				first.shown(),
+				first,
 				"an integer",
 				Ty::Unknown,
 				span,

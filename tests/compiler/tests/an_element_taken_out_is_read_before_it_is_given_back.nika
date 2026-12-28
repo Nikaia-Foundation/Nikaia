@@ -1,0 +1,132 @@
+// Known defect: An element of a list in a `mut` place taken out by a keeper is read again before it is given back and gives the stand-in (#5552)
+//
+// ADR-views-v5 D20, D33: what stands in a place while its part is out is not
+// observable, so each read of `w` that may reach the element is NK2105, as a
+// read of a field taken out is.
+struct Item {
+	name: String,
+	size: i64,
+}
+
+struct Shelf {
+	items: Vec[String],
+	all: Vec[String],
+	label: String,
+}
+
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn store_sized(keep s: String, n: i64, mut all: Vec[String]) {
+	all.push(s)
+	all.push(f"{n}")
+}
+
+fn store_item(keep one: Item, mut all: Vec[Item]) {
+	all.push(one)
+}
+
+fn total(w: ref Vec[String]) -> i64 {
+	let mut sum = 0
+	for s in w {
+		sum += s.bytes.len()
+	}
+	return sum
+}
+
+fn read_again(mut w: Vec[String], mut all: Vec[String]) {
+	store(w[0], all)
+	let n = w[0].bytes.len()
+	w[0] = f"x{n}"
+}
+
+fn read_whole(mut w: Vec[String], mut all: Vec[String]) {
+	store(w[0], all)
+	let n = total(w)
+	w[0] = f"x{n}"
+}
+
+fn read_by_a_name(mut w: Vec[String], mut all: Vec[String], i: i64, j: i64) {
+	store(w[i], all)
+	let n = w[j].bytes.len()
+	w[i] = f"x{n}"
+}
+
+fn read_in_the_same_call(mut w: Vec[String], mut all: Vec[String]) {
+	store_sized(w[0], w[0].bytes.len(), all)
+	w[0] = "x"
+}
+
+fn read_by_what_gives_back(mut w: Vec[String], mut all: Vec[String]) {
+	store(w[0], all)
+	w[0] = f"x{w[0]}"
+}
+
+fn added_to(mut w: Vec[String], mut all: Vec[String]) {
+	store(w[0], all)
+	w[0] += "x"
+}
+
+fn taken_twice(mut w: Vec[String], mut all: Vec[String]) {
+	store(w[0], all)
+	store(w[0], all)
+	w[0] = "x"
+}
+
+fn taken_each_turn(mut w: Vec[String], mut all: Vec[String]) {
+	for _ in 0..<2 {
+		store(w[0], all)
+	}
+	w[0] = "x"
+}
+
+fn a_field_of_it(mut w: Vec[Item], mut all: Vec[Item]) {
+	store_item(w[0], all)
+	let n = w[0].size
+	w[0] = Item { name: "x", size: n }
+}
+
+fn a_field_of_it_written(mut w: Vec[Item], mut all: Vec[Item]) {
+	store_item(w[0], all)
+	w[0].size = 3
+	w[0] = Item { name: "x", size: 1 }
+}
+
+fn a_field_read_by_what_gives_it_back(mut shelf: Shelf, mut all: Vec[String]) {
+	store(shelf.label, all)
+	shelf.label = f"x{shelf.label}"
+}
+
+impl Shelf {
+	fn stash(mut self, i: i64) {
+		store(self.items[i], self.all)
+		let n = self.items[i].bytes.len()
+		self.items[i] = f"x{n}"
+	}
+}
+
+fn main() throws {
+	let one = 1
+	let mut all: Vec[String] = []
+	let mut w: Vec[String] = [f"k{one}", f"mm{one}"]
+	read_again(w, all)
+	read_whole(w, all)
+	read_by_a_name(w, all, 0, one)
+	read_in_the_same_call(w, all)
+	read_by_what_gives_back(w, all)
+	added_to(w, all)
+	taken_twice(w, all)
+	taken_each_turn(w, all)
+	let mut items = [Item { name: f"i{one}", size: 1 }]
+	let mut held: Vec[Item] = []
+	a_field_of_it(items, held)
+	a_field_of_it_written(items, held)
+	let mut shelf = Shelf { items: [f"s{one}"], all: [], label: f"l{one}" }
+	a_field_read_by_what_gives_it_back(shelf, all)
+	shelf.stash(0)
+	println(f"{all.len()} {held.len()} {items.len()} {shelf.all.len()}")
+	for one in all {
+		println(one)
+	}
+}

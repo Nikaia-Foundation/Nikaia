@@ -1312,11 +1312,11 @@ impl EmitState {
 		let boxed_in = boxed_here && walk.here_block && boxed_built != "new"
 		// **Into a box the arm took apart** (ADR-views-v5 D36, #577).
 		let reused = if boxed_here && walk.owned_tree {
-			self.facts.tree_slots.get(node_key(arg)) ?? -1
+			(self.facts.tree_boxes.get(node_key(arg)) ?? "").clone()
 		} else {
-			-1
+			""
 		}
-		if reused >= 0 {
+		if reused != "" {
 			out.push("{ let __nikaia_fresh = ")
 		} else if boxed_in {
 			out.push(f"nikaia_std::block::Boxed::{boxed_built}_in{boxed_end}(")
@@ -1846,15 +1846,10 @@ impl EmitState {
 			// so it cannot disagree with the type the position was lowered to.
 			out.push(".clone()")
 		}
-		if reused >= 0 && constant {
-			let place = if boxed_built == "turned" { "Turn" } else if boxed_built == "placed" {
-				"Block"
-			} else {
-				"Outside"
-			}
-			out.push(f"; __nikaia_part{reused}.refilled(__nikaia_fresh, nikaia_std::block::place::{place}) }}")
-		} else if reused >= 0 {
-			out.push(f"; *__nikaia_part{reused} = __nikaia_fresh; __nikaia_part{reused} }}")
+		if reused != "" && constant {
+			out.push(f"; {emit_box_refilled(reused, boxed_built)} }}")
+		} else if reused != "" {
+			out.push(f"; *{reused} = __nikaia_fresh; {reused} }}")
 		} else if boxed_in {
 			out.push(", __here)")
 		} else if boxed_here {

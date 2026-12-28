@@ -63,21 +63,21 @@ impl CheckState {
                     let leaves = self.block_exits(world, block) || self.block_leaves(world, block);
                     if !leaves {
                         let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        out.extend(self.choice_nodes(world, tail));
+                        out.extend_from_slice(&self.choice_nodes(world, tail));
                     }
                 }
             },
             Expr::Match { arms, .. } => {
                 out.push(node_key(value));
-                for arm in arms.iter() { if !self.leaves(world, &arm.body) { out.extend(self.choice_nodes(world, &arm.body)); } }
+                for arm in arms.iter() { if !self.leaves(world, &arm.body) { out.extend_from_slice(&self.choice_nodes(world, &arm.body)); } }
             },
             Expr::Block(block, _) => {
                 let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return out };
-                out.extend(self.choice_nodes(world, tail));
+                out.extend_from_slice(&self.choice_nodes(world, tail));
             },
             Expr::AsyncGroup(block, _, _, _, _) => {
                 let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return out };
-                out.extend(self.choice_nodes(world, tail));
+                out.extend_from_slice(&self.choice_nodes(world, tail));
             },
             _ => { },
         }
@@ -799,7 +799,7 @@ impl CheckState {
             self.hands_over_what_ended(world, value, ty, to, span, nikaia_std::index::or(ended, || -1));
             return;
         }
-        if self.an_element_taken_out(world, value, ty, to, span) || self.an_element_given_away(world, value, ty, to, span) { return; }
+        if self.an_element_taken_out(world, value, ty, to, span, read_at) || self.an_element_given_away(world, value, ty, to, span) { return; }
         check_core_ops_a_boxed_move(&mut *self, world, value, ty);
         let at = match self.flow.read_index.get(&(node_key(value), read_at)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
         if !a_name_or_a_field(value) { return; }

@@ -578,12 +578,15 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 			// brackets** (#1044): `view_of` holds the read as written.
 			let of = check_core_leaves_list_of_a_read(list)
 			if of != null {
+				// Read one way or another, the name is what is copied (#5109).
+				let chosen = state.flow.chosen_elements.contains(local.id)
+				let copy = if chosen { written.clone() } else { f"{list}?" }
 				check_core_leaves_an_element_read_given_away(
 					state,
 					written,
 					of ?? "",
 					list,
-					f"{list}?",
+					copy,
 					false,
 					null,
 					span,
@@ -2969,6 +2972,12 @@ fn check_core_returns[H: CheckHost](
 			// own, so nothing is copied out (#1711).
 			if !read_off_a_loan {
 				state.a_map_read_kept(world, found, expected, given, span)
+				// Text handed back is asked by the result's tier (NK1104).
+				let text = is_text_type(expected)
+					|| is_text_type(check_core_ops_inside(expected))
+				if !refused && !text {
+					state.a_jump_read_kept(world, expected, given, span)
+				}
 			}
 			state.a_proved_list_lent(expected, value)
 			let how = check_widened_slot(state, world, host, found, expected, value, span)
