@@ -1,0 +1,17 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 667
+STOP-HOOK watch 2026-12-28T09:07:57Z: emptied in /root, written 959 s ago, container up 986 s
+STOP-HOOK start 2026-12-28T09:07:57Z: emptied in /root, written 0 s ago, container up 986 s
+BACKUP 786076a5 and docs/briefs/modules pushed to drive-backup/modules
+SKIPPED #6135 waits for #6134
+SKIPPED #6136 waits for #6135
+SKIPPED #6137 waits for #6136
+SKIPPED #6138 waits for #6137
+QUEUED-FLAG +#6134
+CHECK 786076a5 started: merged with develop, the short checks, docs/briefs/modules/check.log
+BINS 786076a5dec5 made
+builder done 909005fb report /home/user/Nikaia/docs/briefs/modules/issue-6134.report.md cost 12.5535172 turns 194
+FOUND issue-6134: Found: a type of a package beneath a dependency is unknown to the program that uses the dependency, on the old compiler with plain path dep...
+FOUND issue-6134: Found: running tests or programs that use the official packages rewrites the checked-in `packages/{db,json,nkpkg,toml}/nikaia.lock`: `-tool...
+FILED #6148 issue-6134
+FILED #6149 issue-6134
