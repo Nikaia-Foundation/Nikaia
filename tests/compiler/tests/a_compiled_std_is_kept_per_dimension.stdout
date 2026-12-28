@@ -1,0 +1,7 @@
+in the cache's rlib tree: true
+unchanged build, same directory: true
+opt-level = 3, a directory of its own: true
+--cpu x86-64-v2, a directory of its own: true
+--cpu x86-64-v3, a directory of its own: true
+--cpu native, a directory of its own: true
+wasm32-unknown, a directory of its own: true

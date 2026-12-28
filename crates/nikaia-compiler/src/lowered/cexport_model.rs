@@ -840,3 +840,21 @@ pub(crate) fn cx_errno(target: &str, name: &str) -> i64 {
     if wasi { 25 } else { 84 }
 }
 
+pub(crate) fn cx_test_numbers(error: &'static str, target: &'static str) -> Vec<i64> { cx_std_codes(error, target).iter().map(|code| { code.number }).collect::<Vec<_>>() }
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match (&(cx_test_numbers("io::IoError", "x86_64-linux")), &(vec![2, 13, 84, 1000, 1001]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"io::IoError\", \"x86_64-linux\") == [2, 13, 84, 1000, 1001])", None, &[("cx_test_numbers(\"io::IoError\", \"x86_64-linux\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[2, 13, 84, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(cx_test_numbers("io::IoError", "aarch64-linux")), &(vec![2, 13, 84, 1000, 1001]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"io::IoError\", \"aarch64-linux\") == [2, 13, 84, 1000, 1001])", None, &[("cx_test_numbers(\"io::IoError\", \"aarch64-linux\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[2, 13, 84, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(cx_test_numbers("io::IoError", "wasm32-unknown")), &(vec![44, 2, 25, 1000, 1001]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"io::IoError\", \"wasm32-unknown\") == [44, 2, 25, 1000, 1001])", None, &[("cx_test_numbers(\"io::IoError\", \"wasm32-unknown\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[44, 2, 25, 1000, 1001]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(cx_test_numbers("task::Crashed", "x86_64-linux")), &(vec![1100]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cx_test_numbers(\"task::Crashed\", \"x86_64-linux\") == [1100])", None, &[("cx_test_numbers(\"task::Crashed\", \"x86_64-linux\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[1100]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    if !(cx_std_codes("ConfigError", "x86_64-linux").is_empty()) { nikaia_std::abort::assertion_failed("assert(cx_std_codes(\"ConfigError\", \"x86_64-linux\").is_empty())", None, &[]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn cexport_model_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("cexport_model::std_codes_are_the_target_s_errno_or_fixed", __nikaia_test_0),
+    ]
+}

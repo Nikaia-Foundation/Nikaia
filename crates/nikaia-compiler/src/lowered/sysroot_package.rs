@@ -385,11 +385,21 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut unwinds: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    unwinds.insert(String::from("panic"), String::from("unwind"));
+    let mut aborts: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    aborts.insert(String::from("panic"), String::from("abort"));
+    match (&(sysroot_package_render(&unwinds)), &(sysroot_package_render(&aborts)), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) != (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(sysroot_package_render(unwinds) != sysroot_package_render(aborts))", None, &[("sysroot_package_render(unwinds)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("sysroot_package_render(aborts)", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn sysroot_package_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("sysroot_package::an_empty_package_is_a_failure_in_the_result_not_a_stop", __nikaia_test_0),
         ("sysroot_package::a_dependency_lowered_elsewhere_is_its_crate_under_its_name_with_no_files", __nikaia_test_1),
+        ("sysroot_package::the_panic_strategy_is_part_of_the_codegen_dimension", __nikaia_test_2),
     ]
 }

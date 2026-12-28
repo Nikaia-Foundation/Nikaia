@@ -860,6 +860,19 @@ pub(crate) fn __nikaia_test_17() -> Result<(), std::boxed::Box<dyn std::error::E
     Ok(())
 }
 
+pub(crate) fn __nikaia_test_18() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let items = vec![manifest_test_table(String::from("dependencies"), String::from(""), false), manifest_test_word(String::from("dependencies"), String::from("http_server"), String::from(""), String::from("1.2"))];
+    let manifest = match manifest_parse(&items) {
+        Ok(value) => value,
+        Err(_error) => {
+            if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
+            return Ok(());
+        },
+    };
+    match (&(nikaia_std::index::or((*nikaia_std::index::get(&manifest.dependencies, "http_server")).as_ref().and_then(|__nikaia_it| __nikaia_it.cargo.as_deref()), || "")), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "{ package = \"nikaia_http_server\", version = \"1.2\" }") { nikaia_std::abort::assertion_failed("assert((manifest.dependencies[\"http_server\"]?.cargo ?? \"\") == \"{ package = \\\"nikaia_http_server\\\", version = \\\"1.2\\\" }\")", None, &[("manifest.dependencies[\"http_server\"]?.cargo ?? \"\"", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn manifest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
@@ -882,5 +895,6 @@ pub(crate) fn manifest_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), s
         ("manifest::a_withdrawn_key_is_refused_saying_what_replaced_it", __nikaia_test_15),
         ("manifest::a_non_string_reaches_the_switch_that_can_explain_it", __nikaia_test_16),
         ("manifest::user_parallelism_is_refused_naming_user_pool", __nikaia_test_17),
+        ("manifest::a_package_by_version_is_renamed_for_cargo", __nikaia_test_18),
     ]
 }
