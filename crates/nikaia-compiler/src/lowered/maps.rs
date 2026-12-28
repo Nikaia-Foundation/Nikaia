@@ -1229,7 +1229,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                     for i in 0..bindings.len() as i64 {
                         let found = if i == unsafe { nikaia_std::proven::sub::<i64>(bindings.len() as i64, 1) } { element.copy_owned() } else { vec![] };
                         self.name_holds(mp_text(self.words, *unsafe { nikaia_std::proven::read(&bindings, (i) as usize) }), &found);
-                    } ::core::mem::drop(element);
+                    }
                     self.joins_block(body, own, false);
                     match handler {
                         Some(caught) => { self.joins_block(caught, own, false); },

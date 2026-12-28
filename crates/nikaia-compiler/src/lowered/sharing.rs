@@ -491,7 +491,7 @@ impl Slots {
             let root = self.class_of(&one.key);
             forced_roots.insert(root);
             if one.fallback.is_some() { floor.insert(root); }
-        } ::core::mem::drop(forced);
+        }
         let held = self.held_roots();
         let not_a_word = self.roots_not_a_word();
         let mut kinds: collections::BTreeMap<i64, Count> = collections::BTreeMap::new();
@@ -576,7 +576,7 @@ impl Slots {
                     self.join(&edge.from, &edge.to);
                     changed = true;
                 } else { kept.push(edge.clone()); }
-            } ::core::mem::drop(edges);
+            }
             self.edges = kept;
         }
         if self.edges.is_empty() { return out; }

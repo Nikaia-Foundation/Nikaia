@@ -1029,7 +1029,7 @@ impl CheckState {
         loop {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
             let __nikaia_next: &Expr = '__nikaia_again: { return {
-        if check_reflect_a_field(ty) { return; }
+        if check_reflect_a_field(ty) || check_core_ops_a_fields_default(self, world, value) { return; }
         let a_text = is_text_type(ty) || match ty {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); is_text_type(inner) },
             _ => false,
@@ -1636,7 +1636,7 @@ impl CheckState {
                 if refused { continue; }
             }
             self.expect_kept_moved(world, &ty, want, Some(arm), keeper, span, &here, what, &mut *message);
-        } ::core::mem::drop(arms);
+        }
         if mixed && a_view {
             let whole = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             let nullable = matches!(want, Ty::Nullable(_));

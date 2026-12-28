@@ -189,12 +189,16 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_map_read_assigned(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, into: &Ty, value: &Expr, span: &Span) {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 if self.leaves(world, fallback) { self.a_read_past_a_jump_kept(world, into, read, span); } else if check_core_stmt_elements_read(self, world, fallback) > 0 {
                     self.a_read_past_a_jump_kept(world, into, read, span);
-                    self.a_map_read_assigned(world, into, fallback, span);
+                    break '__nikaia_again fallback;
                 }
             },
             Expr::Match { value: read, arms, .. } => {
@@ -212,6 +216,12 @@ impl CheckState {
             },
             Expr::Block(block, _) => { for tail in block_tail(block) { self.a_map_read_assigned(world, into, tail, &check_span_at(world, tail, span)); } },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -625,10 +625,7 @@ pub(crate) fn check_core_keep_copy(state: &mut CheckState, name: String, call: i
         return;
     }
     if call >= 0 {
-        let turn: Option<CheckUnrolling> = match state.flow.unrolling.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        };
+        let turn: Option<CheckUnrolling> = check_core_turn_here(&state);
         if turn.is_some() { state.facts.turn_calls.insert(format!("{} {}", call, check_turn_named(turn.as_ref().unwrap())), check_specialised(&name, &on)); ::core::mem::drop(turn); } else { ::core::mem::drop(turn); }
         state.facts.unrolled_calls.insert(call, check_specialised(&name, &on));
         state.facts.open_copies.remove(&call);
