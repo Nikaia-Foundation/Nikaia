@@ -4863,6 +4863,7 @@ pub(crate) fn bounding_lin<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
                 if facts.ints.contains(nikaia_std::index::as_text(&text)) && (bounding_leaves(fallback) || bounding_present(&walk, facts, text)) { return Some(walk.arena.var(text)); }
             },
             Expr::MethodCall { .. } => { if bounding_leaves(fallback) { return break '__nikaia_again held; } },
+            Expr::Call { .. } => { if bounding_leaves(fallback) { return break '__nikaia_again held; } },
             _ => { },
         }; },
         Expr::MethodCall { receiver, method, args, .. } => {
