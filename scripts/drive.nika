@@ -3283,6 +3283,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		if beside.len() > 0 { process::command("sleep", ["1"]).run() }
 	}
 	for k in killed {
+		drive_log(f"LOCAL {k.title}")
 		let out = drive_step_alone(k.title, k.command)
 		drive_beside_over(late, k.name, k.title, out.ok, out.stdout, k.began)
 	}
@@ -3513,6 +3514,7 @@ fn drive_beside_judged(
 		let mut b = beside.remove(i)
 		let (ok, said) = drive_step_end(b.name.clone(), b.step)
 		if !ok && (drive_oom_count() > b.ooms || drive_killed(said)) {
+			drive_log(f"LOCAL {b.title} killed by the kernel beside the other steps: runs again alone")
 			killed.push(DriveKilled {
 				name: b.name,
 				title: b.title.clone(),
