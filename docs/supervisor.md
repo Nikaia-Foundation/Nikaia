@@ -1297,6 +1297,10 @@ own driver run:
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
   way through a program as JSON, for the website's landscape. It raises no
   version (`--no-bump`).
+* **Modules lane, `docs/briefs/modules/`**: the issues labelled `modules`:
+  the directories of a project as packages and `mod`s of its one crate, cycles
+  between them and `[directories]` in the manifest (ADR-286 D37-D40, #538). It
+  raises no version (`--no-bump`).
 * **At least one active session runs the improvement lane and at least one the
   bug lane** (owner, 2026-11-15). A session that starts while neither runs takes
   one of them first.
