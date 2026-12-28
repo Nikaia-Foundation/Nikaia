@@ -1,0 +1,88 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/prover/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+running 2828 tests
+i................... 20/2828
+assert::the_owners_program_with_a_parameter_is_proved_through_the_bodies --- FAILED
+....................................................................................... 108/2828
+...................................................test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+.................................... 195/2828
+....................................................................................... 282/2828
+....................................................................................... 369/2828
+....................................................................................... 456/2828
+....................................................................................... 543/2828
+....................................................................................... 630/2828
+....................................................................................... 717/2828
+............................................................iii........................ 804/2828
+.............................................ii........................................ 891/2828
+....................................................................................... 978/2828
+....................................................................................... 1065/2828
+....................................................................................... 1152/2828
+....................................................................................... 1239/2828
+......................................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+................. 1326/2828
+.................................................................................iiiii. 1413/2828
+...................................................................................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+.... 1500/2828
+....................................................................................... 1587/2828
+.....................................................................i................. 1674/2828
+....................................................................................... 1761/2828
+....................................................................................... 1848/2828
+....................................................................................... 1935/2828
+....................................................................................... 2022/2828
+....................................................................................... 2109/2828
+....................................................................................... 2196/2828
+......................................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+................................. 2283/2828
+....................................................................................... 2370/2828
+....................................................................................... 2457/2828
+....................................................................................... 2544/2828
+....................................................................................... 2631/2828
+....................................................................................... 2718/2828
+....................................................................................... 2805/2828
+.......................
+failures:
+
+---- assert::the_owners_program_with_a_parameter_is_proved_through_the_bodies stdout ----
+
+thread 'assert::the_owners_program_with_a_parameter_is_proved_through_the_bodies' (26850) panicked at crates/nikaia/tests/it/assert.rs:494:5:
+assertion `left == right` failed
+  left: "asserts in owners_main.nika: 4 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 1; proved 3 (proved 2, preconditions proved at every call 1); derived from the callers 2\n  owners_main.nika:2  assert(a > 0)  precondition of `main`, checked where the words arrive\n  owners_main.nika:5  assert(c == 1)  proved\n  owners_main.nika:6  assert(b > 40)  proved\n  owners_main.nika:10  assert(whole > 0)  precondition of `positive`: proved at every call the compiler sees; any other reaches the entry that checks it\n"
+ right: "asserts in owners_main.nika: 4 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 1; proved 3 (proved 2, preconditions proved at every call 1)\n  owners_main.nika:2  assert(a > 0)  precondition of `main`, checked where the words arrive\n  owners_main.nika:5  assert(c == 1)  proved\n  owners_main.nika:6  assert(b > 40)  proved\n  owners_main.nika:10  assert(whole > 0)  precondition of `positive`: proved at every call the compiler sees; any other reaches the entry that checks it\n"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    assert::the_owners_program_with_a_parameter_is_proved_through_the_bodies
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 480.39s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+c7d036c37d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+d6a97c0faf A position a number is taken from a parameter for is bounded below by its callers (Fixes #5956)
+c4f0dd45ec A known defect: a position a number is taken from a parameter for keeps its check (#5956)
+887319a4e8 A number added before a parameter is bounded as one added after it (Fixes #5955)
+96fcc91f1f A known defect: a number added before a parameter keeps the check one after it loses (#5955)
+76391efa79 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c08055add5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+6394480bcb A parameter a loop over an index starts at is derived at or above zero (Fixes #5220)
+464c1012b5 Merge develop (0.0.1854) into the prover lane
+f37d88ad63 An `assert` is proved by what a function of another file is found to return
+f42f1c5ea6 Tests: a list literal handed to a call has the length of its elements (Fixes #5219)
+e337aed916 Test: a match arm's guard on a length proves the indexes inside a lambda
+
+Briefs and reports of this batch (docs/briefs/prover/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/prover/issue-5955.md
+/home/user/Nikaia/docs/briefs/prover/issue-5955.report.md
+/home/user/Nikaia/docs/briefs/prover/issue-5956.md
+/home/user/Nikaia/docs/briefs/prover/issue-5956.report.md

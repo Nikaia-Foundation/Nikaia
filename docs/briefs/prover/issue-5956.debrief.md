@@ -1,0 +1,1 @@
+Fact: Probes | after a `WALK_VERSION` raise of `y` only, a program the old compiler already checked can keep its old `--bounds` report from the walk cache; set `NIKAIA_FRESH_WALKS=1` for old-against-new comparisons and for `nikaia test --known` (2026-12-27, d6a97c0f)
