@@ -1513,6 +1513,13 @@ pub fn ledger_declared_package(
 		names
 	}).collect()
 	declare_items(units, borrowing, elsewhere, ledger)
+	ledger_before_its_calls(ledger)
+}
+
+/// **`ledger` as it stands before any call is followed**: each function doing
+/// nothing its calls would add, where the rounds over the packages of a cycle
+/// start (ADR-286 D39).
+pub fn ledger_before_its_calls(mut ledger: Ledger) {
 	for (_, mut contract) in ledger.functions {
 		if contract.sync_claim == Sync::No {
 			contract.sync_claim = Sync::Inferred

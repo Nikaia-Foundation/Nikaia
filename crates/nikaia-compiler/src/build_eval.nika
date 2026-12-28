@@ -169,10 +169,13 @@ fn bt_expr[H: BtHost](
 			}
 			let ty = units[state.unit].text(path[0])
 			let variant = units[state.unit].text(path[1])
-			if !bt_variant_of(units, state.unit, ty, variant) {
-				throw BtRefusal::Unevaluable
+			if bt_variant_of(units, state.unit, ty, variant) {
+				return BuildValue::Variant { ty: ty, variant: variant, payload: [] }
 			}
-			BuildValue::Variant { ty: ty, variant: variant, payload: [] }
+			// **A constant of another package** (Part I 9.2), as `http::LIMIT`.
+			let said = units[state.unit].unaliased(f"{ty}::{variant}")
+			let (package, name) = said.split_once("::") ?? throw BtRefusal::Unevaluable
+			bt_constant(package, name, host, units, state)
 		},
 		Expr::Variable(symbol, _) => bt_variable(symbol, host, units, state),
 		Expr::Unary { .. } => bt_unary_expr(expr, host, units, state),
@@ -260,16 +263,42 @@ fn bt_variable[H: BtHost](
 	mut state: BtState,
 ) -> BuildValue sync throws {
 	let name = units[state.unit].text(symbol)
+	return bt_constant(bt_package(units, state.unit), name, host, units, state)
+}
+
+/// The package file `at` belongs to: `""` for the program's own files.
+fn bt_package(units: ref Vec[ParsedView], at: i64) -> String {
+	return units[at].package?.clone() ?? ""
+}
+
+/// **What `name` of `package` comes to**, as the file being read names it.
+fn bt_constant[H: BtHost](
+	package: String,
+	name: String,
+	host: ref H,
+	units: ref Vec[ParsedView],
+	mut state: BtState,
+) -> BuildValue sync throws {
+	let reader = bt_package(units, state.unit)
+	let home = bt_package(units, 0)
 	// **The checking file's scope**, which holds what the walk above this one
-	// has already worked out.
-	let known = host.known(name)
+	// has already worked out: its package's names as they are, and another's
+	// under the package's.
+	let whole = if package == home { name.clone() } else { f"{package}::{name}" }
+	let known = host.known(whole)
 	if known != null {
-		return known ?? BuildValue::Bool(false)
+		return bt_seen_from(
+			known ?? BuildValue::Bool(false),
+			home,
+			reader,
+			bt_declared_in(units, home),
+		)
 	}
 	// …and otherwise the **item**, read from the file that wrote it. A constant
 	// is an item, so it is visible wherever its file is - which is what makes
 	// a forward reference a program.
-	return bt_constant_item(name, host, units, state)
+	let came = bt_constant_item(package, name, whole, host, units, state)
+	return bt_seen_from(came, package, reader, bt_declared_in(units, package))
 }
 
 fn bt_unary_expr[H: BtHost](
@@ -463,7 +492,12 @@ fn bt_call_expr[H: BtHost](
 			if !theirs {
 				return came
 			}
-			bt_named_with(came, package, bt_declared_in(units, package))
+			bt_seen_from(
+				came,
+				package,
+				bt_package(units, state.unit),
+				bt_declared_in(units, package),
+			)
 		},
 		Expr::Variable(symbol, _) => {
 			let name = units[state.unit].text(symbol)
@@ -659,21 +693,26 @@ fn bt_flush[H: BtHost](chunk: String, mut out: String, host: ref H) sync throws 
 /// **And the ring is refused by name.** `comptime A = B` beside `comptime B = A`
 /// has no base case to reach, so it is not the call depth that catches it - the
 /// stack of names being worked out is, and it can say which ones.
+///
+/// `whole` is the name as the checked file writes it, by which a ring says it.
 fn bt_constant_item[H: BtHost](
+	package: String,
 	name: String,
+	whole: String,
 	host: ref H,
 	units: ref Vec[ParsedView],
 	mut state: BtState,
 ) -> BuildValue sync throws {
 	for held in state.resolving {
-		if held == name {
+		if held == whole {
 			let mut ring = state.resolving.clone()
-			ring.push(name.clone())
+			ring.push(whole.clone())
 			throw BtRefusal::Circular { ring: ring }
 		}
 	}
-	let (at, value) = bt_constant_of(units, state.unit, name) ?? throw BtRefusal::Unevaluable
-	state.resolving.push(name.clone())
+	let (at, value) = bt_constant_of(units, state.unit, package, name)
+		?? throw BtRefusal::Unevaluable
+	state.resolving.push(whole.clone())
 	// The initialiser is read in the file that wrote it: its names are that
 	// file's (Part I 9.1).
 	let from = state.unit
@@ -692,11 +731,19 @@ fn bt_reach(units: ref Vec[ParsedView], unit: i64) -> Vec[i64] {
 	return [unit].iter().chain(1..<units.len() as i64).collect()
 }
 
-/// **The `comptime` item `name`**, in the first file in reach that declares
-/// it: that file's place in `units`, and its initialiser. A name declared in
-/// one file of a package is visible in every other (Part I 9.1).
-fn bt_constant_of(units: ref Vec[ParsedView], unit: i64, name: String) -> (i64, Expr)? {
+/// **The `comptime` item `name`** of `package`, in the first file in reach
+/// that declares it: that file's place in `units`, and its initialiser. A name
+/// declared in one file of a package is visible in every other (Part I 9.1).
+fn bt_constant_of(
+	units: ref Vec[ParsedView],
+	unit: i64,
+	package: String,
+	name: String,
+) -> (i64, Expr)? {
 	for at in bt_reach(units, unit) {
+		if bt_package(units, at) != package {
+			continue
+		}
 		let value = bt_comptime_in(units[at], name) ?? continue
 		return (at, value)
 	}
@@ -780,32 +827,46 @@ fn bt_declared_in(units: ref Vec[ParsedView], package: String) -> collections::B
 	return declared
 }
 
-/// **A value of a package's grammar as another package names it**: a type the
-/// package declares, `Tag` in its own files, is `package::Tag` here
-/// (Part I 9.2).
+/// **A value as `package` names it, as `reader` names it**: a type `package`
+/// declares, `Tag` in its own files, is `package::Tag` in another's
+/// (Part I 9.2), and one of `reader`'s is the name `reader` itself writes.
+/// `declared` are the names `package` declares.
+pub fn bt_seen_from(
+	value: ref BuildValue,
+	package: String,
+	reader: String,
+	declared: ref collections::BTreeSet[String],
+) -> BuildValue sync {
+	if package == reader {
+		return value.clone()
+	}
+	return bt_named_with(value, package, reader, declared)
+}
+
 fn bt_named_with(
 	value: ref BuildValue,
 	package: String,
+	reader: String,
 	declared: ref collections::BTreeSet[String],
 ) -> BuildValue sync {
 	return match value {
-		BuildValue::List(items) => BuildValue::List(bt_all_named_with(items, package, declared)),
-		BuildValue::Tuple(items) => BuildValue::Tuple(bt_all_named_with(items, package, declared)),
+		BuildValue::List(items) => BuildValue::List(bt_all_named_with(items, package, reader, declared)),
+		BuildValue::Tuple(items) => BuildValue::Tuple(bt_all_named_with(items, package, reader, declared)),
 		BuildValue::Variant { ty, variant, payload } => BuildValue::Variant {
-			ty: bt_name_with(ty, package, declared),
+			ty: bt_name_with(ty, package, reader, declared),
 			variant: variant.clone(),
-			payload: bt_all_named_with(payload, package, declared),
+			payload: bt_all_named_with(payload, package, reader, declared),
 		},
 		BuildValue::Struct { name, fields } => {
 			let mut held: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
 			for (field, inner) in fields {
-				held.insert(field.clone(), bt_named_with(inner, package, declared))
+				held.insert(field.clone(), bt_named_with(inner, package, reader, declared))
 			}
-			BuildValue::Struct { name: bt_name_with(name, package, declared), fields: held }
+			BuildValue::Struct { name: bt_name_with(name, package, reader, declared), fields: held }
 		},
 		BuildValue::Constant { constructor, parts } => BuildValue::Constant {
 			constructor: constructor.clone(),
-			parts: bt_all_named_with(parts, package, declared),
+			parts: bt_all_named_with(parts, package, reader, declared),
 		},
 		else => value.clone(),
 	}
@@ -814,20 +875,22 @@ fn bt_named_with(
 fn bt_name_with(
 	name: String,
 	package: String,
+	reader: String,
 	declared: ref collections::BTreeSet[String],
 ) -> String {
 	if declared.contains(name) {
 		return f"{package}::{name}"
 	}
-	return name.clone()
+	return (name.strip_prefix(f"{reader}::") ?? name).clone()
 }
 
 fn bt_all_named_with(
 	values: ref Vec[BuildValue],
 	package: String,
+	reader: String,
 	declared: ref collections::BTreeSet[String],
 ) -> Vec[BuildValue] sync {
-	return values.iter().map(fn(value) { bt_named_with(value, package, declared) }).collect()
+	return values.iter().map(fn(value) { bt_named_with(value, package, reader, declared) }).collect()
 }
 
 /// What the entry rule `rule` of the grammar `which` in file `file` hands

@@ -1,0 +1,15 @@
+use model as m
+
+pub comptime B: i64 = m::BASE + 1
+pub comptime C: i64 = m::add(B, m::A)
+pub comptime MINE: m::Mode = m::MODE
+comptime A: i64 = 100
+
+pub fn twice(n: i64) -> i64 sync {
+	return m::add(n, n) + A
+}
+
+pub fn odd(n: i64) -> bool sync {
+	if n == 0 { return false }
+	return m::even(n - 1)
+}

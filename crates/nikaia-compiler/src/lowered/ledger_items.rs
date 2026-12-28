@@ -802,6 +802,10 @@ pub fn ledger_declared_package(ledger: &mut Ledger, units: &[ParsedView<'_, '_, 
         names
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     declare_items(units, &borrowing, elsewhere, ledger);
+    ledger_before_its_calls(ledger);
+}
+
+pub fn ledger_before_its_calls(ledger: &mut Ledger) {
     for contract in ledger.functions.values_mut() {
         if (*contract).sync_claim == Sync::No { (*contract).sync_claim = Sync::Inferred; }
         (*contract).fails_with = vec![];

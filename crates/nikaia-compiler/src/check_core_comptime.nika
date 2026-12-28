@@ -1022,7 +1022,7 @@ fn check_core_comptime_can_fail(
 		return false
 	}
 	let (grammars, _) = host_grammars_and_enums(world)
-	let runs = host_runs_a_grammar(world, value, grammars)
+	let runs = host_runs_a_grammar(world.here, value, grammars)
 	if runs && met.thrown.iter().all(fn(error) { a_grammar_error(error) }) {
 		return false
 	}
