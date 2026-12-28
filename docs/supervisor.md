@@ -775,6 +775,12 @@ What the owner expects from such a round:
     the first changed more than the index's `LOWERED_DIGEST` line (#2154), then
     the badges and the ledgers; `MERGE timing build <n>s, round 1 build <n>s,
     lower-std <n>s, ..., total <n>s` logs each step.
+    A lane's own compiler is built with the declarations (`std.contracts`) of
+    the whole batch first, with its own only when that does not build.
+  * **`target/ledger-target` is one tree's**, `target/ledger-tree`: Cargo
+    takes a library another checkout built there as fresh. The driver makes
+    that tree's sources new when `nikaia.d` names another's; a red build by
+    hand leaves no such trace, so never build into it by hand.
   * **Both sides raised the prover's walk version** (`WALK_VERSION` in
     `bounds_proven.nika`): where that line is the only conflict in a source,
     the driver's merges of `develop` and the integrator's `--queue-merge` set
