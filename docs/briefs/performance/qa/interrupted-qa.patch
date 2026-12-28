@@ -1,0 +1,141 @@
+diff --git a/crates/nikaia-compiler/src/lowered.rs b/crates/nikaia-compiler/src/lowered.rs
+index fe40a6356b..4c53164ec1 100644
+--- a/crates/nikaia-compiler/src/lowered.rs
++++ b/crates/nikaia-compiler/src/lowered.rs
+@@ -4207,4 +4207,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
+ /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
+ /// beside this index, and the index above this line. Compiled into the same
+ /// crate as the code it names, it is the compiler's identity for its caches.
+-pub const LOWERED_DIGEST: &str = "e277c22421fe5436c04d1b7e9ae2090426f9f0ca7782e67fe171bf0e1090f8b1";
++pub const LOWERED_DIGEST: &str = "f3822a0cdc00aa98fc694650777484ee54ab1bad4c410c8b95090069e34679fb";
+diff --git a/crates/nikaia-compiler/src/lowered/proofs_answers.rs b/crates/nikaia-compiler/src/lowered/proofs_answers.rs
+index db5640b72e..5681532a0e 100644
+--- a/crates/nikaia-compiler/src/lowered/proofs_answers.rs
++++ b/crates/nikaia-compiler/src/lowered/proofs_answers.rs
+@@ -417,8 +417,9 @@ pub(crate) fn proofs_trace_adopted(t: &mut ProofsThread, texts: &[String]) -> bo
+         let held = trace.is_some() && (proofs_book_holds_trace(book, nikaia_std::index::or(trace.as_deref(), || "")) || book.traced.contains(nikaia_std::index::or(trace.as_deref(), || "")));
+         adopted = trace.is_none() || held && (!book.search_unproved || missing == 0);
+         if !adopted && !book.locked { return false; }
+-        if trace.is_some() && (adopted || held) { book.traced.insert(nikaia_std::index::or(trace, || "".into())); }
++        if trace.is_some() && (adopted || held) { book.traced.insert(nikaia_std::index::or(trace.clone(), || "".into())); }
+     };
++    if std::env::var("QADBG").is_ok() { let ks: Vec<String> = texts.iter().map(|x| t.trail.get(nikaia_std::index::as_text(&x)).map(|k| format!("{k}")).unwrap_or("-".into())).collect(); eprintln!("QA adopt {} {:?} missing={missing} {:?} n={} {}", adopted, proofs_here(&t), trace, texts.len(), ks.join(" ")); }
+     if !adopted {
+         let place = proofs_here(&t);
+         let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
+@@ -434,6 +435,7 @@ pub(crate) fn proofs_trace_write(t: &mut ProofsThread, texts: &[String]) {
+     proofs_keep_written(t, texts);
+     proofs_trail_proved(t);
+     let trace = match proofs_trace_of(&t, texts) { Some(__nikaia_value) => __nikaia_value, None => return };
++    if std::env::var("QADBG").is_ok() { let ks: Vec<String> = texts.iter().map(|x| t.trail.get(nikaia_std::index::as_text(&x)).map(|k| format!("{k}")).unwrap_or("-".into())).collect(); eprintln!("QA write {:?} {trace} n={} {}", proofs_here(&t), texts.len(), ks.join(" ")); }
+     let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return };
+     book.traced.insert(trace);
+ }
+@@ -534,6 +536,7 @@ pub(crate) fn proofs_unsearched(t: &mut ProofsThread, key: &str, walk: bool, loc
+     if locked || !search {
+         if locked && !walk {
+             let place = proofs_here(&t);
++            if std::env::var("QADBG").is_ok() { eprintln!("QA direct {key} {:?}", place); }
+             let book = match t.book.as_mut() { Some(__nikaia_value) => __nikaia_value, None => return true };
+             book.searched += 1;
+             book.searched_at.insert(place);
+@@ -571,6 +574,7 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
+         locked = book.locked;
+         recorded = proofs_book_entry(book, key);
+     };
++    if std::env::var("QADBG").is_ok() && ["D1yYW8","XEBmwHMC","WZNHg:Uw","udr{8:z7","n=]J:VXP","]Y3qK-O!","L!QKNU48"].iter().any(|p| key.starts_with(p)) { eprintln!("QK ask {key} walk={walk} search={search} rec={} locked={locked}", match &recorded { None => "none".to_string(), Some(ProofsEntry::Unknown(s)) => format!("unk {s}"), Some(ProofsEntry::Proved(_)) => "proved".into(), Some(ProofsEntry::ProvedLog(_)) => "log".into(), Some(ProofsEntry::Refuted(_)) => "ref".into() }); }
+     if recorded.is_some() {
+         let held = nikaia_std::index::or(match recorded.as_ref() {
+             Some(__nikaia_it) => Some(__nikaia_it.clone()),
+@@ -578,27 +582,32 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
+         }, || ProofsEntry::Unknown(String::from("")));
+         let asked = proofs_read(normal, &held);
+         if asked.is_some() {
++            if std::env::var("QADBG").is_ok() && ["D1yYW8","XEBmwHMC","WZNHg:Uw","udr{8:z7","n=]J:VXP","]Y3qK-O!","L!QKNU48"].iter().any(|p| key.starts_with(p)) { eprintln!("QK read ok {key}"); }
+             logic::sv_count("book.entry");
+             t.known.insert(nikaia_std::block::Text::from(written.to_string()), ProofsKnown { key: nikaia_std::block::Text::from(key.to_string()), entry: held.clone(), asked: asked.as_ref().unwrap().clone() });
+             proofs_dump(normal, asked.as_ref().unwrap());
+             proofs_remember(t, key, asked.as_ref().unwrap(), Option::as_ref(&recorded));
+             return asked.unwrap();
+         }
+-        if locked {
+-            match held {
+-                ProofsEntry::Unknown(_) => { return ProofsAsked::Unknown; },
+-                _ => { },
+-            }
+-        }
+     }
+     {
+         let cheap = proofs_cheap(t, normal, key);
+         if cheap.is_some() {
+             if walk { t.trail.remove(nikaia_std::index::as_text(&written)); }
++            if std::env::var("QADBG").is_ok() && ["D1yYW8","XEBmwHMC","WZNHg:Uw","udr{8:z7","n=]J:VXP","]Y3qK-O!","L!QKNU48"].iter().any(|p| key.starts_with(p)) { eprintln!("QK cheap {key} walk={walk}"); }
+             logic::sv_count("book.cheap");
+             return nikaia_std::index::or(cheap, || ProofsAsked::Unknown);
+         }
+     };
++    if locked {
++        match nikaia_std::index::or(match recorded.as_ref() {
++            Some(__nikaia_it) => Some(__nikaia_it.clone()),
++            None => None,
++        }, || ProofsEntry::Proved(String::from(""))) {
++            ProofsEntry::Unknown(_) => { return ProofsAsked::Unknown; },
++            _ => { },
++        }
++    }
+     if recorded.is_none() {
+         if (t.unrecorded.len() as i64) >= PROOFS_UNRECORDED { t.unrecorded.clear(); }
+         t.unrecorded.insert(nikaia_std::block::Text::from(written.to_string()), nikaia_std::block::Text::from(key.to_string()));
+@@ -613,6 +622,7 @@ pub(crate) async fn proofs_ask_normal(t: &mut ProofsThread, written: &str, norma
+ pub(crate) async fn proofs_searched(t: &mut ProofsThread, written: &str, normal: &logic::LgNormal, key: &str) -> ProofsAsked {
+     logic::sv_count("book.search");
+     let found = proofs_search(normal, key).await;
++    if std::env::var("QADBG").is_ok() && ["D1yYW8","XEBmwHMC","WZNHg:Uw","udr{8:z7","n=]J:VXP","]Y3qK-O!","L!QKNU48"].iter().any(|p| key.starts_with(p)) { eprintln!("QK searched {key} -> {}", match &found.asked { ProofsAsked::Proved => "proved", ProofsAsked::Refuted(_) => "ref", ProofsAsked::Unknown => "unk", _ => "rej" }); }
+     proofs_dump(normal, &found.asked);
+     proofs_remember(t, key, &found.asked, (found.entry).as_ref());
+     let entry = match found.entry.as_ref() {
+diff --git a/crates/nikaia-compiler/src/proofs_answers.nika b/crates/nikaia-compiler/src/proofs_answers.nika
+index e022f2f217..ac7a9a06e8 100644
+--- a/crates/nikaia-compiler/src/proofs_answers.nika
++++ b/crates/nikaia-compiler/src/proofs_answers.nika
+@@ -947,14 +947,6 @@ fn proofs_ask_normal(
+ 			proofs_remember(t, key, asked, recorded)
+ 			return asked
+ 		}
+-		// Under `--locked` an unknown an older solver recorded is used as it
+-		// is (D22): it is searched again only where the book may change (D21).
+-		if locked {
+-			match held {
+-				ProofsEntry::Unknown(_) => return ProofsAsked::Unknown
+-				else => {}
+-			}
+-		}
+ 	}
+ 	{
+ 		// The cheap tier first (ADR-prover-graph-v1 D6 as amended, #4428),
+@@ -971,6 +963,16 @@ fn proofs_ask_normal(
+ 			return cheap ?? ProofsAsked::Unknown
+ 		}
+ 	}
++	// Under `--locked` an unknown an older solver recorded is used as it
++	// is (D22): it is searched again only where the book may change (D21).
++	// Only what the cheap tier leaves: that one decides it in every other
++	// build, and a `--locked` walk answered otherwise takes another path.
++	if locked {
++		match recorded?.clone() ?? ProofsEntry::Proved("") {
++			ProofsEntry::Unknown(_) => return ProofsAsked::Unknown
++			else => {}
++		}
++	}
+ 	if recorded == null {
+ 		// Asked again unsearched, it is not normalised again (#3096).
+ 		if t.unrecorded.len() >= PROOFS_UNRECORDED {
+@@ -1018,7 +1020,7 @@ fn proofs_searched(
+ 		book.entries.remove(key)
+ 		if book.beneath.entries.contains_key(key) {
+ 			book.dropped.insert(key.clone())
+-	}
++		}
+ 	}
+ 	return found.asked
+ }
