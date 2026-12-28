@@ -1,0 +1,7 @@
+// A cut from the start does not say whether it includes its end when it is
+// written `xs[..b]` (`NK1434`, ADR-patterns-v1 D29).
+fn main() {
+	let xs = [1, 2, 3, 4]
+	let cut = xs[..2]
+	println(f"{cut.len()}")
+}

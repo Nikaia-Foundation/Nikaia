@@ -4186,9 +4186,9 @@ grammar! {
         // which is the reading a `for` head wants and the only one that is ever
         // useful.
         //
-        // **`..` includes its end and `..<` does not**, until #5963 is built,
-        // which takes `..=` and refuses the bare `..`
-        // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29),
+        // **`..=` includes its end and `..<` does not**, and a bare `a..b` is
+        // refused (`NK1434`,
+        // [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29),
         // which is one spelling per meaning across the whole language: a `for`,
         // a slice and a pattern read the same two operators the same way.
         // Kotlin and Swift are the precedent and both read `..<` as *up to, not
@@ -4211,10 +4211,13 @@ grammar! {
         // `..<` and `..=` before the bare `..`: a PEG keeps the first
         // alternative that matches, so `..` would take the two dots of either
         // and leave the third character stranded.
+        // The `peek` leaves `xs[a..]` its `..`.
         rule range_tail -> (bool, Expr) =
             "..<" e:or_expr -> { (false, e) }
           | "..=" e:or_expr -> { (true, e) }
-          | ".." e:or_expr -> { (true, e) }
+          | ".." peek(or_expr) => fail(
+                "NK1434: a range that doesn't say whether it includes its end"
+            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
 
         // **Every operator level folds a head and its steps, each step with the
         // byte its right operand ends at** (#5042): the node the fold builds
@@ -4476,13 +4479,9 @@ grammar! {
                     inclusive: true, id: NodeId::parsed()
                 })
             }
-          | same_line "[" ".." end:or_expr "]" -> {
-                Postfix::Index(Expr::Range {
-                    start: nikaia_std::block::Boxed::new(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }),
-                    end: nikaia_std::block::Boxed::new(end),
-                    inclusive: true, id: NodeId::parsed()
-                })
-            }
+          | same_line "[" ".." peek(or_expr) => fail(
+                "NK1434: a range that doesn't say whether it includes its end"
+            ) -> { Postfix::Index(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
           | same_line "[" start:or_expr ".." "]" -> {
                 Postfix::IndexFrom(start, _state.intern("len"))
             }
@@ -4877,7 +4876,9 @@ grammar! {
         rule head_range_tail -> (bool, Expr) =
             "..<" e:head_or -> { (false, e) }
           | "..=" e:head_or -> { (true, e) }
-          | ".." e:head_or -> { (true, e) }
+          | ".." peek(head_or) => fail(
+                "NK1434: a range that doesn't say whether it includes its end"
+            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
 
         // **Neither connective can begin a block**, which is the whole of why
         // they are safe here: the brace problem is about what may stand
@@ -5405,7 +5406,9 @@ grammar! {
         rule pattern_range_tail -> (bool, Expr) =
             "..<" e:pattern_lit -> { (false, e) }
           | "..=" e:pattern_lit -> { (true, e) }
-          | ".." e:pattern_lit -> { (true, e) }
+          | ".." peek(pattern_lit) => fail(
+                "NK1434: a range that doesn't say whether it includes its end"
+            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
 
         rule match_alternative -> MatchPattern =
             KW_ELSE -> { MatchPattern::Otherwise }

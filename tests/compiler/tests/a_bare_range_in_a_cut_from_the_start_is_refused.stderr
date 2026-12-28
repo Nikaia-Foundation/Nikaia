@@ -1,0 +1,7 @@
+error[NK1434]: `..2` doesn't say whether it includes `2`.
+  --> tests/a_bare_range_in_a_cut_from_the_start_is_refused.nika:5:15
+   |
+ 5 | 	let cut = xs[..2]
+   |               ^^
+   |
+   = help: Write `..=2` to include it, or `..<2` to stop before it.

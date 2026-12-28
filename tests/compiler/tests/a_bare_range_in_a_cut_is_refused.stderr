@@ -1,0 +1,7 @@
+error[NK1434]: `0..xs.len() - 1` doesn't say whether it includes `xs.len() - 1`.
+  --> tests/a_bare_range_in_a_cut_is_refused.nika:6:16
+   |
+ 6 | 	let cut = xs[0..xs.len() - 1]
+   |                ^^
+   |
+   = help: Write `0..=xs.len() - 1` to include it, or `0..<xs.len() - 1` to stop before it.

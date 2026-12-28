@@ -788,7 +788,7 @@ fn check_core_method_changes(
 	}
 	// **An element a call changes is a place** (0.0.250, #526), and so is
 	// a part of a list (ADR-views-v5 D11, #1209): `v[2..<4].sort()` sorts
-	// `v[2..4]` itself.
+	// `v[2..=4]` itself.
 	if an_element_beneath(receiver) || check_core_method_a_part(receiver) {
 		state.facts.changed_elements.insert(id_of(receiver) as i64)
 	}
@@ -1961,7 +1961,7 @@ fn check_core_method_called[H: CheckHost](
 	// **`filter` is handed a reference to the item** (ADR-231 D2), and so
 	// are its kin's (`binds_hands_a_view`).
 	// An item that is an open number copies (#594), and so does a range's
-	// item, a number or a `char` (#2103): `(1..3).filter(fn(x) { x > 1 })`.
+	// item, a number or a `char` (#2103): `(1..=3).filter(fn(x) { x > 1 })`.
 	let a_range = match receiver {
 		Expr::Range { .. } => true,
 		else => false,

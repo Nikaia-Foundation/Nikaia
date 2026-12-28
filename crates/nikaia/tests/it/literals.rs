@@ -561,14 +561,14 @@ fn no_text_form(source: &str) -> nikaia::testing::check::Finding {
     found.into_iter().next().expect("one finding")
 }
 
-/// **A range in a hole is refused here, not by `rustc`** (#638). `[0..5]` is
+/// **A range in a hole is refused here, not by `rustc`** (#638). `[0..=5]` is
 /// a list holding one range, so `xs[0]` is that range, and the language below
 /// said *`Through<{integer}>` doesn't implement `std::fmt::Display`*.
 #[test]
 fn a_range_in_a_hole_is_refused() {
     let found = no_text_form(
         "fn main() throws {\n\
-         \x20   let xs = [0..5]\n\
+         \x20   let xs = [0..=5]\n\
          \x20   let d = xs[0]\n\
          \x20   println(f\"{d}\")\n\
          }\n",

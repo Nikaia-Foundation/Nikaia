@@ -1,0 +1,5 @@
+// A bare range in the hole of an f-string is refused at its place in the file
+// (`NK1434`, ADR-patterns-v1 D29).
+fn main() {
+	println(f"one {(0..3).sum()} two")
+}

@@ -203,7 +203,7 @@ fn a_for_over_a_range_is_evaluated() {
     );
 }
 
-/// **`..` and `..<` are different loops**
+/// **`..=` and `..<` are different loops**
 /// ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28), and the
 /// evaluator reads the end the same way the emitter does rather than assuming
 /// one.
@@ -211,7 +211,7 @@ fn a_for_over_a_range_is_evaluated() {
 fn an_inclusive_range_counts_one_further() {
     let source = "fn total(n: i64) -> i64 {\n\
                   \x20   let mut t = 0\n\
-                  \x20   for i in 0..n { t += i }\n\
+                  \x20   for i in 0..=n { t += i }\n\
                   \x20   return t\n\
                   }\n\
                   comptime TEN = total(4)\n\

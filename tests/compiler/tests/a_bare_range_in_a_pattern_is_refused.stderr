@@ -1,0 +1,7 @@
+error[NK1434]: `'a'..'z'` doesn't say whether it includes `'z'`.
+   --> tests/a_bare_range_in_a_pattern_is_refused.nika:11:6
+    |
+ 11 | 		'a'..'z' if said == "one" => "letter",
+    |      ^^
+    |
+    = help: Write `'a'..='z'` to include it, or `'a'..<'z'` to stop before it.

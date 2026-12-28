@@ -1,0 +1,7 @@
+error[NK1434]: `0..3` doesn't say whether it includes `3`.
+  --> tests/a_bare_range_as_a_value_is_refused.nika:4:11
+   |
+ 4 | 	let r = 0..3 // the numbers
+   |           ^^
+   |
+   = help: Write `0..=3` to include it, or `0..<3` to stop before it.

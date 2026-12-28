@@ -1288,7 +1288,7 @@ fn check_function_leaving_in(block: ref Block, mut out: Vec[ref Expr]) {
 	}
 }
 
-/// **The text a cut is cut from** (ADR-text-representation-v2 D32, #1589): `line[a..b]`
+/// **The text a cut is cut from** (ADR-text-representation-v2 D32, #1589): `line[a..<b]`
 /// of a name. A `let mut` that grows such a cut is given `line`'s text, which
 /// it then changes. A trim (`line.trim()`, `line.trim_end()`) is a cut too:
 /// its result lies inside `line` as well.

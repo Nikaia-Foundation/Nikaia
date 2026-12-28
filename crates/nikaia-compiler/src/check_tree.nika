@@ -1295,7 +1295,7 @@ fn check_tree_expr(mut walk: CheckTreeWalk, up: ref CheckTreeParent, role: Strin
 			}
 		},
 		Expr::Range { start, end, inclusive, .. } => {
-			let dots = if inclusive { ".." } else { "..<" }
+			let dots = if inclusive { "..=" } else { "..<" }
 			let here = walk.expr(up, role, expr, "Range", dots, null, null)
 			check_tree_expr(walk, here, "start", start)
 			check_tree_expr(walk, here, "end", end)

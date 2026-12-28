@@ -708,7 +708,7 @@ pub(crate) fn check_tree_expr<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         },
         Expr::Range { start, end, inclusive, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end); let inclusive = *inclusive;
-            let dots: String = if inclusive { String::from("..") } else { String::from("..<") };
+            let dots: String = if inclusive { String::from("..=") } else { String::from("..<") };
             let here = walk.expr(up, role, expr, "Range", Some(&dots), None, None);
             check_tree_expr(walk, &here, "start", start);
             check_tree_expr(walk, &here, "end", end);

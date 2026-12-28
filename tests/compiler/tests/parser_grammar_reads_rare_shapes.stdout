@@ -12,7 +12,7 @@ fs[(a[b], c[d], e)](1) => the same tree
 fs[a[b] ?? c](1) => the same tree
 fs[(a + b)](1) => the same tree
 q.a?.b(1)?.c.d.1 => the same tree
-q[..3][..<4][1..][2] => the same tree
+q[..=3][..<4][1..][2] => the same tree
 let a = 1; let b = 2; /* c */ g(); return 3 if a; return => the same tree
 let (a, (b, mut c)) = q => the same tree
 async(within: d, deferred) fn { a } => the same tree

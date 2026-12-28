@@ -1,0 +1,8 @@
+// The help of `NK1434` writes the ends `a` and `b` where the program's own are
+// long (ADR-patterns-v1 D29).
+fn main() {
+	let names = ["one", "two"]
+	for i in 0..names.iter().map(fn(name) { name.scalars.count() }).max() ?? 0 {
+		println(f"{i}")
+	}
+}

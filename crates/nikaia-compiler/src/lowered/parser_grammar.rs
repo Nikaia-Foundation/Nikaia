@@ -2184,8 +2184,8 @@ grammar! {
             -> { (false, e) }
           | "..=" e:or_expr
             -> { (true, e) }
-          | ".." e:or_expr
-            -> { (true, e) }
+          | ".." peek(or_expr) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
 
         rule or_expr -> Expr =
             (e:or_expr_bare) @ range
@@ -2512,8 +2512,8 @@ grammar! {
             -> { Postfix::Index(pg_from_zero(end, false)) }
           | __nikaia_same_line "[" "..=" end:or_expr "]"
             -> { Postfix::Index(pg_from_zero(end, true)) }
-          | __nikaia_same_line "[" ".." end:or_expr "]"
-            -> { Postfix::Index(pg_from_zero(end, true)) }
+          | __nikaia_same_line "[" ".." peek(or_expr) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { Postfix::Index(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | __nikaia_same_line "[" start:or_expr ".." "]"
             -> { Postfix::IndexFrom(start, _state.intern(::core::convert::AsRef::<str>::as_ref(&("len")))) }
           | __nikaia_same_line "[" index:expr "]"
@@ -2750,8 +2750,8 @@ grammar! {
             -> { (false, e) }
           | "..=" e:head_or
             -> { (true, e) }
-          | ".." e:head_or
-            -> { (true, e) }
+          | ".." peek(head_or) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
 
         rule head_or -> Expr =
             (e:head_or_bare) @ range
@@ -3322,8 +3322,8 @@ grammar! {
             -> { (false, e) }
           | "..=" e:pattern_lit
             -> { (true, e) }
-          | ".." e:pattern_lit
-            -> { (true, e) }
+          | ".." peek(pattern_lit) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
 
         rule pattern_fields -> Vec<PatternField> =
             head:pattern_field tail:pattern_field_tail*
@@ -5788,8 +5788,8 @@ grammar! {
             -> { (false, e) }
           | "..=" e:or_expr
             -> { (true, e) }
-          | ".." e:or_expr
-            -> { (true, e) }
+          | ".." peek(or_expr) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
 
         rule or_expr -> Expr =
             (e:or_expr_bare) @ range
@@ -6116,8 +6116,8 @@ grammar! {
             -> { Postfix::Index(pg_from_zero(end, false)) }
           | __nikaia_same_line "[" "..=" end:or_expr "]"
             -> { Postfix::Index(pg_from_zero(end, true)) }
-          | __nikaia_same_line "[" ".." end:or_expr "]"
-            -> { Postfix::Index(pg_from_zero(end, true)) }
+          | __nikaia_same_line "[" ".." peek(or_expr) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { Postfix::Index(Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
           | __nikaia_same_line "[" start:or_expr ".." "]"
             -> { Postfix::IndexFrom(start, _state.intern(::core::convert::AsRef::<str>::as_ref(&("len")))) }
           | __nikaia_same_line "[" index:expr "]"
@@ -6354,8 +6354,8 @@ grammar! {
             -> { (false, e) }
           | "..=" e:head_or
             -> { (true, e) }
-          | ".." e:head_or
-            -> { (true, e) }
+          | ".." peek(head_or) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
 
         rule head_or -> Expr =
             (e:head_or_bare) @ range
@@ -6926,8 +6926,8 @@ grammar! {
             -> { (false, e) }
           | "..=" e:pattern_lit
             -> { (true, e) }
-          | ".." e:pattern_lit
-            -> { (true, e) }
+          | ".." peek(pattern_lit) => fail("NK1434: a range that doesn't say whether it includes its end")
+            -> { (true, Expr::LitInt { value: 0u64, negative: false, id: node_id::NodeId::parsed() }) }
 
         rule pattern_fields -> Vec<PatternField> =
             head:pattern_field tail:pattern_field_tail*

@@ -1,0 +1,8 @@
+// A bare range in the head of a `for` does not say whether it includes its
+// end (`NK1434`, ADR-patterns-v1 D29).
+fn main() {
+	let n = 3
+	for i in 0..n - 1 {
+		println(f"{i}")
+	}
+}

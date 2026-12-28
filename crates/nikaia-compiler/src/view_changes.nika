@@ -6490,7 +6490,7 @@ fn vc_let(
 	}
 	// **A changed cut takes its source's text only where no other view of
 	// it is still read** (ADR-text-representation-v2 D32, #2243): `let mut rest =
-	// line[m..]` gives `rest` the buffer of `line`, so a `head = line[..m]`
+	// line[m..]` gives `rest` the buffer of `line`, so a `head = line[..<m]`
 	// read afterwards would read text that is gone. Refused at the cut, as a
 	// hand-over is (ADR-views-v5 D9).
 	if ask.cut_gives.contains(node_key(value)) {

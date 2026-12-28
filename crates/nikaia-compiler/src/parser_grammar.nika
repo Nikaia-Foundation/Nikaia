@@ -28,6 +28,8 @@
 //   says its code alone, at the byte the finding points at:
 //   `parse_findings_coded` holds the words. The cut before it makes it the
 //   refusal, whatever another reading of the text reached.
+// * A bare range `a..b` (`NK1434`) is a `fail` of both grammars, read by
+//   `parse_findings_parse_error`, which writes the program's own ends.
 // * An action cannot read a symbol's text, so a name built from parts takes
 //   them as text (`text(NAME)`) and interns the whole (D22).
 
@@ -2023,8 +2025,9 @@ grammar ParserGrammar {
 		p
 	}
 
-	// `..` includes its end and `..<` does not; `..=` is refused in words until
-	// #5963 is built, which takes `..=` and refuses the bare `..` (ADR-patterns-v1 D28, D29). It binds looser than every operator below.
+	// `..=` includes its end and `..<` does not; a bare `a..b` is refused
+	// (`NK1434`, ADR-patterns-v1 D28, D29), which the `peek` tells from the `..`
+	// of `xs[a..]`. A range binds looser than every operator below.
 	rule range_expr -> Expr = range:span(e:range_expr_bare) -> { pg_at(e, range) }
 
 	rule range_expr_bare -> Expr =
@@ -2043,7 +2046,9 @@ grammar ParserGrammar {
 	rule range_tail -> (bool, Expr) =
 		"..<" e:or_expr -> { (false, e) }
 		| "..=" e:or_expr -> { (true, e) }
-		| ".." e:or_expr -> { (true, e) }
+		| ".." peek(or_expr) => fail("NK1434: a range that doesn't say whether it includes its end") -> {
+			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
+		}
 
 	// **Every operator level folds a head and its steps, each step with the
 	// byte its right operand ends at** (#5042): the node the fold builds for it
@@ -2235,7 +2240,9 @@ grammar ParserGrammar {
 		| "?." name:SEGMENT -> { Postfix::SafeField(name) }
 		| same_line "[" "..<" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, false)) }
 		| same_line "[" "..=" end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true)) }
-		| same_line "[" ".." end:or_expr "]" -> { Postfix::Index(pg_from_zero(end, true)) }
+		| same_line "[" ".." peek(or_expr) => fail("NK1434: a range that doesn't say whether it includes its end") -> {
+			Postfix::Index(Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
+		}
 		| same_line "[" start:or_expr ".." "]" -> { Postfix::IndexFrom(start, intern("len")) }
 		| same_line "[" index:expr "]" -> { Postfix::Index(index) }
 		| "." index:digits -> { Postfix::Field(intern(index)) }
@@ -2453,7 +2460,9 @@ grammar ParserGrammar {
 	rule head_range_tail -> (bool, Expr) =
 		"..<" e:head_or -> { (false, e) }
 		| "..=" e:head_or -> { (true, e) }
-		| ".." e:head_or -> { (true, e) }
+		| ".." peek(head_or) => fail("NK1434: a range that doesn't say whether it includes its end") -> {
+			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
+		}
 
 	rule head_or -> Expr = range:span(e:head_or_bare) -> { pg_at(e, range) }
 
@@ -2892,7 +2901,9 @@ grammar ParserGrammar {
 	rule pattern_range_tail -> (bool, Expr) =
 		"..<" e:pattern_lit -> { (false, e) }
 		| "..=" e:pattern_lit -> { (true, e) }
-		| ".." e:pattern_lit -> { (true, e) }
+		| ".." peek(pattern_lit) => fail("NK1434: a range that doesn't say whether it includes its end") -> {
+			(true, Expr::LitInt { value: 0, negative: false, id: node_id::NodeId::parsed() })
+		}
 
 	rule pattern_fields -> Vec[PatternField] = head:pattern_field tail:pattern_field_tail
 		* -> { pg_cons(head, tail) }

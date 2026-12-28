@@ -38,7 +38,10 @@ pub(crate) fn parse_findings_reading(reading: ParseReading, source: &str) -> Fin
     parse_findings_at(at, reading.word, reading.message, reading.notes, reading.help)
 }
 
-pub fn parse_findings_parse_error(error: &Failure, source: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Finding { parse_findings_reading(a_parse_error(error, source, &mut *stops_at), source) }
+pub fn parse_findings_parse_error(error: &Failure, source: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Finding {
+    if error.message == BARE_RANGE { return parse_findings_bare_range(error.offset, source); }
+    parse_findings_reading(a_parse_error(error, source, &mut *stops_at), source)
+}
 
 pub fn parse_findings_failure(error: &Failure, source: &str, stops_at: &mut impl ::core::ops::FnMut(&str) -> i64) -> Finding {
     let unclosed = match unclosed_block_comment(error, source) { Some(__nikaia_value) => __nikaia_value, None => return parse_findings_parse_error(error, source, &mut *stops_at) };
@@ -105,6 +108,120 @@ pub fn parse_findings_misplaced_async(at: i64, word: &str) -> Finding {
 pub fn parse_findings_one_task_limit(at: i64) -> Finding {
     let span = Span { start: u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(at + 5).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
     Finding { code: String::from("NK2112"), span, message: String::from("`limit:` stands on a form that starts one task."), notes: vec![String::from("`limit: n` says how many tasks of one form run at once, and this form starts only one.")], help: Some(String::from("Remove `limit:`, or write it on the `async { … }` around the tasks it should hold back.")), warning: false, labels: vec![CheckLabel { span, word: String::from("limit"), text: String::from(""), main: true }] }
+}
+
+pub(crate) const BARE_RANGE: &str = "NK1434: a range that doesn't say whether it includes its end";
+
+pub(crate) const BEFORE_A_RANGE: [&str; 9] = ["in", "return", "if", "while", "match", "else", "throw", "let", "mut"];
+
+pub(crate) const BARE_RANGE_WRITTEN: i64 = 40;
+
+pub(crate) fn parse_findings_bare_range(offset: i64, source: &str) -> Finding {
+    let c: Vec<scalar> = nikaia_std::list::scalars(source.chars());
+    let after = offset.min(c.len() as i64);
+    let mut behind = after;
+    while behind > 0 && (*unsafe { nikaia_std::proven::read(&c, (nikaia_std::proven::sub::<i64>(behind, 1)) as usize) }).is_whitespace() { behind = unsafe { nikaia_std::proven::sub::<i64>(behind, 1) }; }
+    let at = if behind >= 2 { unsafe { nikaia_std::proven::sub::<i64>(behind, 2) } } else { 0 };
+    let start = range_low_end(&last_line_to(&c, at));
+    let known = start.is_some();
+    let mut low = nikaia_std::index::or(start, || "".into());
+    let mut high = range_high_end(&slice(&c, after, c.len() as i64));
+    let mut message = format!("`{}..{}` doesn't say whether it includes `{}`.", low, high, high);
+    if !known || high.is_empty() || (low.chars().count() as i64).max(high.chars().count() as i64) > BARE_RANGE_WRITTEN {
+        low = String::from("a");
+        high = String::from("b");
+        message = String::from("This range doesn't say whether it includes its end.");
+    }
+    let mut finding = parse_findings_reading(ParseReading { at, word: String::from(".."), message, notes: vec![], help: Some(format!("Write `{}..={}` to include it, or `{}..<{}` to stop before it.", low, high, low, high)) }, source);
+    finding.code = String::from("NK1434");
+    finding
+}
+
+pub(crate) fn range_low_end(line: &str) -> Option<String> {
+    #[allow(unused_mut)] let mut outside: Vec<String> = vec![];
+    let mut end: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut outside = outside;
+    let mut quote: Option<scalar> = None;
+    let mut escaped = false;
+    let mut last = ' ';
+    for ch in line.chars() {
+        if quote.is_some() {
+            end.push(ch);
+            if escaped { escaped = false; } else if ch == '\\' { escaped = true; } else if ch == quote.unwrap() { quote = None; }
+            last = ch;
+            continue;
+        }
+        if last == '=' && ch != '=' && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec!["==", "!=", "<=", ">="].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |op| { end.ends_with(::core::convert::AsRef::<str>::as_ref(op)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            range_passed(&mut outside, &end);
+            end = String::from("");
+        }
+        match ch {
+            '(' | '[' | '{' => {
+                end.push(ch);
+                outside.push(end);
+                end = String::from("");
+            },
+            ')' | ']' | '}' => { end = format!("{}{}{}", nikaia_std::index::or(outside.pop(), || "".into()), end, ch); },
+            ',' | ';' | '|' => {
+                end.push(ch);
+                range_passed(&mut outside, &end);
+                end = String::from("");
+            },
+            ' ' => {
+                end.push(ch);
+                let word = nikaia_std::index::or(end.trim().split(' ').last(), || "");
+                if word.ends_with(':') || nikaia_std::list::contains(&BEFORE_A_RANGE, &word) {
+                    range_passed(&mut outside, &end);
+                    end = String::from("");
+                }
+            },
+            _ => {
+                if ch == '"' || ch == '\'' { quote = Some(ch); }
+                if !(last == '=' && ch == '>') { end.push(ch); }
+            },
+        }
+        last = ch;
+    }
+    if quote.is_some() {
+        let (_, hole) = match end.rsplit_once('{') { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return range_low_end(hole);
+    }
+    Some(nikaia_std::block::Text::from(end.trim().to_string()))
+}
+
+pub(crate) fn range_passed(outside: &mut Vec<String>, text: &str) {
+    let open = match outside.pop() { Some(__nikaia_value) => __nikaia_value, None => return };
+    outside.push(format!("{}{}", open, text));
+}
+
+pub(crate) fn range_high_end(rest: &str) -> String {
+    let mut end: String = String::from("");
+    let mut depth = 0;
+    let mut quote: Option<scalar> = None;
+    let mut escaped = false;
+    for ch in rest.chars() {
+        if ch == '\n' { break; }
+        if quote.is_some() {
+            if escaped { escaped = false; } else if ch == '\\' { escaped = true; } else if ch == quote.unwrap() { quote = None; }
+            end.push(ch);
+            continue;
+        }
+        match ch {
+            '"' | '\'' => { quote = Some(ch); },
+            '(' | '[' => { depth += 1; },
+            ')' | ']' => {
+                if depth == 0 { break; }
+                depth -= 1;
+            },
+            ',' | ';' | '|' | '{' | '}' | '=' => { if depth == 0 { break; } },
+            _ => { },
+        }
+        end.push(ch);
+    }
+    for stop in ["//", "/*", " if ", " else ", " catch "] {
+        let at = match nikaia_std::text::find_first(&end, &stop) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        end = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&end, 0, __nikaia_at) } }.to_string());
+    }
+    nikaia_std::block::Text::from(end.trim().to_string())
 }
 
 pub fn parse_findings_refusal(finding: Finding, source: &str) -> ParseFindingsRefusal {

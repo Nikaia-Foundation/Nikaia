@@ -1,0 +1,7 @@
+error[NK1434]: This range doesn't say whether it includes its end.
+  --> tests/a_bare_range_with_long_ends_is_refused.nika:5:12
+   |
+ 5 | 	for i in 0..names.iter().map(fn(name) { name.scalars.count() }).max() ?? 0 {
+   |            ^^
+   |
+   = help: Write `a..=b` to include it, or `a..<b` to stop before it.

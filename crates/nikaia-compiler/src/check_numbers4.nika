@@ -577,7 +577,7 @@ impl CheckState {
 	}
 
 	/// **A list collected from a walk of an open number holds that number**
-	/// (ADR-285 D34, #3519): `(0..9).collect()` is a list of the range's
+	/// (ADR-285 D34, #3519): `(0..=9).collect()` is a list of the range's
 	/// number, as `[0, 1]` is of its literals', so a walk of it copies its
 	/// items.
 	fn open_collected(ref self, world: ref CheckWorld, expr: ref Expr) -> i64? sync {
@@ -1731,7 +1731,7 @@ impl CheckState {
 		return match receiver {
 			Expr::Variable(name, _) => self.open_items_named(world, name),
 			// **So are a list's collected in place** (#3519):
-			// `(0..9).collect().par_iter()`.
+			// `(0..=9).collect().par_iter()`.
 			Expr::MethodCall { .. } => self.open_collected(world, receiver),
 			// **And a cut's, an element's and a field's that is such a list**
 			// (#5509): `xs[0..<2].iter()`, `grid[0].iter()`.

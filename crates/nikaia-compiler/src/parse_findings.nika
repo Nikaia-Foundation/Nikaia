@@ -81,6 +81,9 @@ pub fn parse_findings_parse_error(
 	source: String,
 	stops_at: fn(ref String) -> i64 sync,
 ) -> Finding {
+	if error.message == BARE_RANGE {
+		return parse_findings_bare_range(error.offset, source)
+	}
 	return parse_findings_reading(a_parse_error(error, source, stops_at), source)
 }
 
@@ -223,6 +226,179 @@ pub fn parse_findings_one_task_limit(at: i64) -> Finding {
 		warning: false,
 		labels: [CheckLabel { span: span, word: "limit", text: "", main: true }],
 	}
+}
+
+/// What both grammars `fail` with behind the two dots of a bare `a..b`.
+comptime BARE_RANGE: ref String = "NK1434: a range that doesn't say whether it includes its end"
+
+/// The words an expression may stand behind.
+comptime BEFORE_A_RANGE: Array[ref String, 9] = [
+	"in",
+	"return",
+	"if",
+	"while",
+	"match",
+	"else",
+	"throw",
+	"let",
+	"mut",
+]
+
+/// The longest end of a range the refusal writes out.
+comptime BARE_RANGE_WRITTEN: i64 = 40
+
+/// **A bare `a..b` is refused** (`NK1434`, ADR-patterns-v1 D29), and the help
+/// writes both forms with the program's own ends. `offset` is the character
+/// behind the two dots, or the end's first one. Ends that are long are written
+/// `a` and `b`.
+fn parse_findings_bare_range(offset: i64, source: String) -> Finding {
+	let c: Vec[scalar] = source.scalars.collect()
+	let after = offset.min(c.len())
+	// The end may stand on the next line.
+	let mut behind = after
+	while behind > 0 && c[behind - 1].is_whitespace() { behind -= 1 }
+	let at = if behind >= 2 { behind - 2 } else { 0 }
+	let start = range_low_end(last_line_to(c, at))
+	let known = start != null
+	let mut low = start ?? ""
+	let mut high = range_high_end(slice(c, after, c.len()))
+	let mut message = f"`{low}..{high}` doesn't say whether it includes `{high}`."
+	if !known
+		|| high.is_empty()
+		|| low.scalars.count().max(high.scalars.count()) > BARE_RANGE_WRITTEN {
+		low = "a"
+		high = "b"
+		message = "This range doesn't say whether it includes its end."
+	}
+	let mut finding = parse_findings_reading(
+		ParseReading {
+			at: at,
+			word: "..",
+			message: message,
+			notes: [],
+			help: f"Write `{low}..={high}` to include it, or `{low}..<{high}` to stop before it.",
+		},
+		source,
+	)
+	finding.code = "NK1434"
+	return finding
+}
+
+/// The expression `line` ends with, a range's lower end: what stands behind the
+/// last opened bracket, separator or word that goes before a value. Inside an
+/// f-string it is read from the hole's `{`; nothing where that is not found.
+fn range_low_end(line: String) -> String? {
+	let mut outside: Vec[String] = []
+	let mut end = ""
+	let mut quote: scalar? = null
+	let mut escaped = false
+	let mut last = ' '
+	for ch in line.scalars {
+		if quote != null {
+			end.push(ch)
+			if escaped {
+				escaped = false
+			} else if ch == '\\' {
+				escaped = true
+			} else if ch == quote {
+				quote = null
+			}
+			last = ch
+			continue
+		}
+		// One `=` assigns, and `=>` opens an arm; the `=` of a comparison is
+		// part of the expression.
+		if last == '='
+			&& ch != '='
+			&& !["==", "!=", "<=", ">="].iter().any(fn(op) { end.ends_with(op) }) {
+			range_passed(outside, end)
+			end = ""
+		}
+		match ch {
+			'(' | '[' | '{' => {
+				end.push(ch)
+				outside.push(end)
+				end = ""
+			},
+			')' | ']' | '}' => end = f"{outside.pop() ?? ""}{end}{ch}",
+			',' | ';' | '|' => {
+				end.push(ch)
+				range_passed(outside, end)
+				end = ""
+			},
+			' ' => {
+				end.push(ch)
+				let word = end.trim().split(" ").last() ?? ""
+				if word.ends_with(":") || BEFORE_A_RANGE.contains(word) {
+					range_passed(outside, end)
+					end = ""
+				}
+			},
+			else => {
+				if ch == '"' || ch == '\'' {
+					quote = ch
+				}
+				if !(last == '=' && ch == '>') {
+					end.push(ch)
+				}
+			},
+		}
+		last = ch
+	}
+	if quote != null {
+		let (_, hole) = end.rsplit_once("{") ?? return null
+		return range_low_end(hole)
+	}
+	return end.trim().clone()
+}
+
+/// `text` is no part of the end being read, but of the bracket around it where
+/// one is open: kept with it, and the reading starts again.
+fn range_passed(mut outside: Vec[String], text: String) {
+	let open = outside.pop() ?? return
+	outside.push(f"{open}{text}")
+}
+
+/// The expression `rest` starts with, a range's upper end: up to the bracket
+/// that closes around it, a separator, a body or the end of the line.
+fn range_high_end(rest: String) -> String {
+	let mut end = ""
+	let mut depth = 0
+	let mut quote: scalar? = null
+	let mut escaped = false
+	for ch in rest.scalars {
+		if ch == '\n' { break }
+		if quote != null {
+			if escaped {
+				escaped = false
+			} else if ch == '\\' {
+				escaped = true
+			} else if ch == quote {
+				quote = null
+			}
+			end.push(ch)
+			continue
+		}
+		match ch {
+			'"' | '\'' => quote = ch,
+			'(' | '[' => depth += 1,
+			')' | ']' => {
+				if depth == 0 { break }
+				depth -= 1
+			},
+			',' | ';' | '|' | '{' | '}' | '=' => {
+				if depth == 0 { break }
+			},
+			else => { },
+		}
+		end.push(ch)
+	}
+	// A comment, a guard or a word that goes on behind the range ends it too.
+	for stop in ["//", "/*", " if ", " else ", " catch "] {
+		let at = end.find(stop) ?? continue
+		end = end.before(at.start).clone()
+	}
+	return end.trim().clone()
 }
 
 /// **The refusal a parse error travels as**: the finding, and the line with

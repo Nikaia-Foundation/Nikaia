@@ -734,7 +734,7 @@ pub(crate) fn copy_run_view_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
             let parts: Vec<String> = site.split(',').map(|p| { nikaia_std::block::Text::from(p.to_string()) }).collect::<Vec<_>>();
             let a = copy_run_end_written(world, args, (&parts[1]), x);
             let b = copy_run_end_written(world, args, (&parts[2]), x);
-            let range = if *(&parts[3]) == "incl" { ".." } else { "..<" };
+            let range = if *(&parts[3]) == "incl" { "..=" } else { "..<" };
             return format!("{}[{}{}{}]", x, a, range, b);
         },
         _ => return nikaia_std::block::Text::from(x.to_string()),
