@@ -2227,6 +2227,7 @@ pub(crate) fn renamed_path(name: &str, renames: &collections::BTreeMap<String, S
             let package = between(&c, 0, at);
             if renames.contains_key(nikaia_std::index::as_text(&package)) {
                 let ours = nikaia_std::index::or(*nikaia_std::index::get(&renames, &package), || "");
+                if ours.is_empty() { return between(&c, unsafe { nikaia_std::proven::add::<i64>(at, 2) }, c.len() as i64); }
                 let rest = between(&c, at, c.len() as i64);
                 return format!("{}{}", ours, rest);
             }

@@ -4235,7 +4235,7 @@ pub mod emit_program {
 }
 pub mod emit_reach {
     #[allow(unused_imports)]
-    pub use super::{ReachIndex};
+    pub use super::{ReachIndex, ReachPlace, reach_across};
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
@@ -4360,7 +4360,7 @@ pub mod ledger_defaults {
 }
 pub mod ledger_items {
     #[allow(unused_imports)]
-    pub use super::{types_this_file_declares, impl_parameters, impl_declared_parameters, impl_head_bounds, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, a_grammar_entry, a_stream_entry, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_infer_package, UnitPreconditions};
+    pub use super::{types_this_file_declares, impl_parameters, impl_declared_parameters, impl_head_bounds, a_literal, literal_of, PublishedEnsures, ComputedAt, grammar_error_short, grammar_error_qualified, a_grammar_error, a_grammar_entry, a_stream_entry, ledger_declared_functions, attribute_values, ledger_items_stored, LedgerDerives, LedgerInferHost, ledger_declared_package, ledger_infer_package, UnitPreconditions};
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
@@ -4873,4 +4873,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "da44499d6b289e962a164cdb15914802b8dd38bd16dab463009b2f29583a1d67";
+pub const LOWERED_DIGEST: &str = "f819f912d7bd46f82990bac99272f5eec84e4f138f017fbed8139cb869e3032b";

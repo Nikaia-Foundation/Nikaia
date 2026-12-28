@@ -1305,7 +1305,8 @@ fn lower_package_in_book(
         }
         // **The package's call graphs, worked out once** (#1279): they are
         // the same for every file, read over all of them against `own`.
-        let graphs = nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, &own);
+        let graphs =
+            nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, &own, None);
         timer.lap("graphs");
         // **Each file's declarations and the package's tables, by name**
         // (#1909): a file's key reads what its text names of them

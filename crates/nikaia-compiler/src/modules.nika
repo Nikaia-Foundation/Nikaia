@@ -666,6 +666,11 @@ pub fn contracts_as_promised(
 /// rather than a worse one derived here from half the graph. That order
 /// is the whole of why this is two passes over the groups and not one:
 /// the program's own groups are the caller's, after this.
+///
+/// **Directories that use one another in a cycle are inferred together**
+/// (ADR-286 D39, `cycle_ledgers`), as no order puts one before the other:
+/// `cycles` holds the others of each one's cycle, by its word, and `declared`
+/// gives the ledger a group starts from, of its files out of `views`.
 pub fn dependency_ledgers(
 	mut library: Ledger,
 	mut contracts: Ledger,
@@ -675,6 +680,9 @@ pub fn dependency_ledgers(
 	reaches: ref collections::BTreeMap[String, collections::BTreeSet[String]],
 	their_renames: ref collections::BTreeMap[String, collections::BTreeMap[String, String]],
 	inside: ref collections::BTreeSet[String],
+	cycles: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	views: ref Vec[ParsedView],
+	declared: fn(ref Array[ParsedView], ref Ledger) -> Ledger sync,
 	package_ledger: fn(ref String, i64, i64, ref Ledger) -> Ledger sync,
 ) -> ModulesTheirLedgers {
 	// **And the described crates' answers**:
@@ -686,10 +694,22 @@ pub fn dependency_ledgers(
 	// collision, as in `project::Foreign::library`.
 	described_into(library, described)
 	let mut plain: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
+	let mut together: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
 	for (from, to) in groups(packages) {
 		let package = packages[from]?.clone() ?? continue
 		let module: String? = package.clone()
-		let own = package_ledger(package, from, to, library)
+		let partners = cycles[package]?.clone() ?? collections::BTreeSet()
+		if !partners.is_empty() && !together.contains_key(package) {
+			let members: Vec[(String, i64, i64)] = groups(packages).iter().filter_map(fn(group) {
+				let name = packages[group.0]?.clone() ?? return null
+				if name != package && !partners.contains(name) {
+					return null
+				}
+				(name, group.0, group.1)
+			}).collect()
+			together.extend(cycle_ledgers(members, library, views, declared, package_ledger))
+		}
+		let own = together.remove(package) ?? package_ledger(package, from, to, library)
 		// **The program's own inference reads the dependency as promised**
 		// (ADR-288 D28): a call into it that only the inference calls `sync`
 		// makes the caller *may pause*. `contracts` keeps the entry as it
@@ -715,28 +735,116 @@ pub fn dependency_ledgers(
 		let renamed = their_renames[package]?.clone() ?? collections::BTreeMap()
 		as_its_own.insert(
 			package.clone(),
-			modules_reaching(package, own, plain, words, renamed, true),
+			modules_reaching(package, own, plain, words, renamed, inside, true),
 		)
 		// A directory of the project is lowered here too, against what the
 		// packages it reaches are and not what they promise (ADR-288 D3).
 		if inside.contains(package) {
 			lowered.insert(
 				package.clone(),
-				modules_reaching(package, own, plain, words, renamed, false),
+				modules_reaching(package, own, plain, words, renamed, inside, false),
 			)
 		}
 	}
 	return ModulesTheirLedgers { as_its_own: as_its_own, lowered: lowered }
 }
 
+/// **The ledgers of the directories of one cycle, by their words** (ADR-286
+/// D39). Each is inferred against `library` and what the others came to so
+/// far, starting from what they declare, until none changes: every derived
+/// column is a fixpoint over the calls, and going round the packages reaches
+/// the one it has where all of them are one package. The others are read as
+/// they are and not as they promise, for the same reason.
+fn cycle_ledgers(
+	members: ref Vec[(String, i64, i64)],
+	library: ref Ledger,
+	views: ref Vec[ParsedView],
+	declared: fn(ref Array[ParsedView], ref Ledger) -> Ledger sync,
+	package_ledger: fn(ref String, i64, i64, ref Ledger) -> Ledger sync,
+) -> collections::BTreeMap[String, Ledger] {
+	let mut found: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
+	let mut units: Vec[ParsedView] = []
+	for (package, from, to) in members {
+		let theirs = views[from..<to]
+		found.insert(package.clone(), declared(theirs, library))
+		units.extend(theirs.iter().cloned())
+	}
+	let deep = reach_across(units, found)
+	// **A type that holds another directory's view holds it too**: the start
+	// is declared again beside the others until each says so.
+	let mut changed = true
+	while changed {
+		changed = false
+		for (package, from, to) in members {
+			let start = declared(
+				views[from..<to],
+				cycle_library(package, library, found, deep),
+			)
+			let before = found.remove(package) ?? continue
+			changed = changed || before != start
+			found.insert(package.clone(), start)
+		}
+	}
+	// Each column only grows or only shrinks from its start, so this ends.
+	changed = true
+	while changed {
+		changed = false
+		for (package, from, to) in members {
+			let reached = cycle_library(package, library, found, deep)
+			let now = package_ledger(package, from, to, reached)
+			let before = found.remove(package) ?? continue
+			changed = changed || before != now
+			found.insert(package.clone(), now)
+		}
+	}
+	return found
+}
+
+/// What `package` of a cycle is inferred against: `library` and each other
+/// one of `found`, its functions of `deep` marked as reaching a recursion,
+/// with `package`'s own types under the names it writes.
+fn cycle_library(
+	package: String,
+	library: ref Ledger,
+	found: ref collections::BTreeMap[String, Ledger],
+	deep: ref collections::BTreeSet[String],
+) -> Ledger {
+	let mut out = library.clone()
+	let home = own_word(package)
+	for (other, ledger) in found {
+		if other != package {
+			absorb_into(out, other.clone(), home, ledger)
+		}
+	}
+	for key in deep {
+		let mut entry = out.functions[key]?.clone() ?? continue
+		if !entry.reaches.contains(RECURSION_STACK) {
+			entry.reaches.push(RECURSION_STACK.clone())
+			out.functions.insert(key.clone(), entry)
+		}
+	}
+	return out
+}
+
+/// What reads `package::Name` as the `Name` that `package` itself writes
+/// (`absorb_into`).
+fn own_word(package: String) -> collections::BTreeMap[String, String] {
+	let mut home: collections::BTreeMap[String, String] = collections::BTreeMap()
+	home.insert(package.clone(), "")
+	return home
+}
+
 /// The ledger of `package`, with that of each other package its `words` name
-/// under its own word for it: as it is `promised`, or as it is.
+/// under its own word for it: as it is `promised`, or as it is. One directory
+/// of the project (`inside`) that names a type of another's hands it back
+/// under the name its own package writes (ADR-286 D39).
 fn modules_reaching(
 	package: String,
 	own: ref Ledger,
 	plain: ref collections::BTreeMap[String, Ledger],
 	words: ref collections::BTreeSet[String],
 	renamed: ref collections::BTreeMap[String, String],
+	inside: ref collections::BTreeSet[String],
 	promised: bool,
 ) -> Ledger {
 	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -748,13 +856,15 @@ fn modules_reaching(
 		}
 		let theirs = plain[ours] ?? continue
 		let module: String? = word.clone()
+		let both = inside.contains(package) && inside.contains(ours)
+		let home = if both { own_word(package) } else { none.clone() }
 		if !promised {
-			absorb_into(out, module, none, theirs)
+			absorb_into(out, module, home, theirs)
 			continue
 		}
 		let mut offered = theirs.clone()
 		as_promised(offered, fn(key) { !promised_by_its_trait(theirs, key) })
-		absorb_into(out, module, none, offered)
+		absorb_into(out, module, home, offered)
 	}
 	return out
 }
@@ -2197,12 +2307,13 @@ pub struct ModulesProgramParts {
 }
 
 /// **The program's ledgers, the dependencies first and its own package last**
-/// (ADR-100 D5). Unit `at` belongs to `packages[at]` (`null` for the
-/// program's own) under `renames[at]`; `reaches` and `their_renames` are each
-/// dependency's words and renames, by its name. `over_std` says the manifest
-/// describes `std` over what it ships.
+/// (ADR-100 D5). Unit `at` reads as `views[at]` and belongs to `packages[at]`
+/// (`null` for the program's own) under `renames[at]`; `reaches` and
+/// `their_renames` are each dependency's words and renames, by its name.
+/// `over_std` says the manifest describes `std` over what it ships.
 pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLedgerHost](
 	host: ref H,
+	views: ref Vec[ParsedView],
 	described: ref Ledger,
 	dependencies: ref Vec[ProjectMembersDependency],
 	packages: ref Vec[String?],
@@ -2223,6 +2334,9 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 	let inside: collections::BTreeSet[String] = dependencies.iter().filter(fn(one) {
 		one.inside
 	}).map(fn(one) { one.name.clone() }).collect()
+	let cycles: collections::BTreeMap[String, collections::BTreeSet[String]] = dependencies.iter().map(fn(one) {
+		(one.name.clone(), one.cycle.clone())
+	}).collect()
 	let theirs = dependency_ledgers(
 		library,
 		contracts,
@@ -2232,6 +2346,13 @@ pub fn modules_program_of[P: EmitHolesHost, H: ModulesProgramHost[P] + ModulesLe
 		reaches,
 		their_renames,
 		inside,
+		cycles,
+		views,
+		fn(files, reached) {
+			let mut start = host.empty_ledger()
+			ledger_declared_package(start, files, reached)
+			start
+		},
 		fn(package, from, to, reached) {
 			if inside.contains(package) {
 				let beside: Vec[i64] = (0..<packages.len()).filter(fn(at) {

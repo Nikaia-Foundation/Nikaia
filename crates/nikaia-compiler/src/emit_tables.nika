@@ -589,7 +589,7 @@ pub fn emit_tables_lent_elsewhere(ledger: ref Ledger) -> collections::BTreeSet[S
 /// `enum` of a second that holds a struct of a third. `elsewhere` are the
 /// other packages' types that hold one (`emit_tables_lent_elsewhere`).
 pub fn emit_tables_package_borrowing(
-	units: ref Vec[ParsedView],
+	units: ref Array[ParsedView],
 	elsewhere: ref collections::BTreeSet[String],
 ) -> collections::BTreeSet[String] {
 	let mut found: collections::BTreeSet[String] = elsewhere.clone()

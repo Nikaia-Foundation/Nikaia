@@ -650,7 +650,7 @@ pub struct ComputedAt {
 /// uses. It hands back the defaults it could not write as a
 /// literal, to be computed once the entries exist (ADR-option-default-v1 D1).
 fn declare_items(
-	units: ref Vec[ParsedView],
+	units: ref Array[ParsedView],
 	borrowing: ref Vec[collections::BTreeSet[String]],
 	elsewhere: collections::BTreeSet[String],
 	mut ledger: Ledger,
@@ -1488,6 +1488,38 @@ fn ledger_lands_first[H: LedgerInferHost](mut ledger: Ledger, units: i64, host: 
 			let mut own = ledger.functions[key] ?? continue
 			own.lands = contract.lands.clone()
 		}
+	}
+}
+
+/// **What a package declares, before any body is read** (ADR-286 D39), into
+/// `ledger`, which holds the header: the ledger the inference of a cycle of
+/// packages starts from. Each derived column stands at the start of its
+/// fixpoint, not at the "nobody knows" a reader of one package is told: every
+/// function is `sync` until a body pauses, and none fails, panics or reaches
+/// a resource until a body does.
+pub fn ledger_declared_package(
+	mut ledger: Ledger,
+	units: ref Array[ParsedView],
+	library: ref Ledger,
+) {
+	let elsewhere = emit_tables_lent_elsewhere(library)
+	let package = emit_tables_package_borrowing(units, elsewhere)
+	let borrowing: Vec[collections::BTreeSet[String]] = units.iter().map(fn(unit) {
+		let names: collections::BTreeSet[String] = emit_tables_borrowing_structs_beside(
+			unit.words,
+			unit.items,
+			package,
+		).iter().map(fn(name) { unit.text(name) }).collect()
+		names
+	}).collect()
+	declare_items(units, borrowing, elsewhere, ledger)
+	for (_, mut contract) in ledger.functions {
+		if contract.sync_claim == Sync::No {
+			contract.sync_claim = Sync::Inferred
+		}
+		contract.fails_with = []
+		contract.panics = Panics::No
+		contract.touches_known = true
 	}
 }
 

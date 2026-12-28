@@ -1157,6 +1157,7 @@ impl Program {
         };
         let parts = collecting::modules_program_of(
             &host,
+            &units.iter().map(|u| u.parsed.view()).collect::<Vec<_>>(),
             described,
             dependencies,
             &packages_of(&units),
@@ -1738,7 +1739,11 @@ impl OnceTables {
         crate::emit::PackageTables {
             graphs: Some(tables.graphs.get_or_init(|| {
                 let views: Vec<_> = beside.iter().map(|file| file.view()).collect();
-                nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, own)
+                nikaia_compiler::emit_contracts::emit_contracts_package_graphs(
+                    &views,
+                    own,
+                    package.filter(|_| unit.inside).map(|name| &**name),
+                )
             })),
             seeds: Some(self.seeds(beside, program)),
             own_methods: Some(own_methods),

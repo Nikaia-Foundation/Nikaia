@@ -3684,7 +3684,8 @@ fn renamed_name(name: String, renames: ref collections::BTreeMap[String, String]
 	return renamed_path(name, renames)
 }
 
-// The package before the first `::`, renamed where the map has it.
+// The package before the first `::`, renamed where the map has it, or gone
+// where the map says it is the reader's own (ADR-286 D39).
 fn renamed_path(name: String, renames: ref collections::BTreeMap[String, String]) -> String {
 	let c: Vec[scalar] = name.scalars.collect()
 	for at in 0..<c.len() {
@@ -3692,6 +3693,9 @@ fn renamed_path(name: String, renames: ref collections::BTreeMap[String, String]
 			let package = between(c, 0, at)
 			if renames.contains_key(package) {
 				let ours = renames[package] ?? ""
+				if ours.is_empty() {
+					return between(c, at + 2, c.len())
+				}
 				let rest = between(c, at, c.len())
 				return f"{ours}{rest}"
 			}

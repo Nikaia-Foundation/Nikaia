@@ -285,8 +285,8 @@ fn project_members_words(
 
 /// **The directory packages of a project as this build reads them** (ADR-286
 /// D37, D38), a package after the ones it names, so that its ledger is
-/// inferred against theirs; two that name each other keep the order of the
-/// directory. Each reaches what the project reaches and the other
+/// inferred against theirs; those that use one another in a cycle (D39) stand
+/// beside each other, in the order of the directory. Each reaches what the project reaches and the other
 /// directories, under the words the project uses, so nothing is renamed.
 /// `named` holds the words of the build's other packages.
 fn project_members_inside[H: ProjectMembersHost](
@@ -319,27 +319,80 @@ fn project_members_inside[H: ProjectMembersHost](
 		left.push((path, dir, used))
 	}
 	let mut out: Vec[ProjectMembersDependency] = []
-	while !left.is_empty() {
-		// The first that names none of the others left, or the first of all
-		// where they name each other.
-		let ready = left.iter().position(fn(pair) {
-			!left.iter().any(fn(other) { other.0 != pair.0 && pair.2.contains(other.0) })
-		}) ?? 0
-		let (path, dir, _) = left.remove(ready)
-		let (name, module) = called.remove(path) ?? continue
-		let mut reachable = words.clone()
-		reachable.remove(name)
-		out.push(ProjectMembersDependency {
-			name: name,
-			written: path,
-			module: module,
-			root: dir,
-			reachable: reachable,
-			renames: collections::BTreeMap(),
-			lowered: null,
-			beneath: false,
-			inside: true,
-		})
+	for cycle in project_members_in_order(left) {
+		let named: collections::BTreeSet[String] = cycle.iter().filter_map(fn((path, _)) {
+			called.get(path)?.0?.clone()
+		}).collect()
+		for (path, dir) in cycle {
+			let (name, module) = called.remove(path) ?? continue
+			let mut reachable = words.clone()
+			reachable.remove(name)
+			let mut partners = named.clone()
+			partners.remove(name)
+			out.push(ProjectMembersDependency {
+				name: name,
+				written: path,
+				module: module,
+				root: dir,
+				reachable: reachable,
+				renames: collections::BTreeMap(),
+				lowered: null,
+				beneath: false,
+				inside: true,
+				cycle: partners,
+			})
+		}
+	}
+	return out
+}
+
+/// **The directories in the order they are inferred** (ADR-286 D39): each
+/// group after the groups it names. A group is one directory, or the ones
+/// that use one another in a cycle, which no order can put one after the
+/// other. `left` holds each one's path, its directory and what it names.
+fn project_members_in_order(
+	left: ref Vec[(String, fs::Path, collections::BTreeSet[String])],
+) -> Vec[Vec[(String, fs::Path)]] {
+	// What each one leads to, through the others too.
+	let mut leads: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for (path, _, used) in left {
+		leads.insert(path.clone(), used.clone())
+	}
+	let mut grew = true
+	while grew {
+		grew = false
+		for (path, _, _) in left {
+			let mut all: collections::BTreeSet[String] = leads.get(path)?.clone() ?? continue
+			let before = all.len()
+			for next in all.clone() {
+				all.extend(leads.get(next)?.clone() ?? continue)
+			}
+			if all.len() != before {
+				grew = true
+				leads.insert(path.clone(), all)
+			}
+		}
+	}
+	let to: fn(ref String, ref String) -> bool sync = fn(from, other) {
+		leads.get(from)?.contains(other) ?? false
+	}
+	let mut placed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut out: Vec[Vec[(String, fs::Path)]] = []
+	while placed.len() < left.len() {
+		// The first that leads only to what is placed and to what leads back.
+		let (first, _, _) = left.iter().find(fn((path, _, _)) {
+			!placed.contains(path) && left.iter().all(fn((other, _, _)) {
+				placed.contains(other) || !to(path, other) || to(other, path)
+			})
+		}) ?? break
+		let mut group: Vec[(String, fs::Path)] = []
+		for (path, dir, _) in left {
+			if path == first || (to(first, path) && to(path, first)) {
+				group.push((path.clone(), dir.clone()))
+			}
+		}
+		placed.extend(group.iter().map(fn((path, _)) { path.clone() }))
+		out.push(group)
 	}
 	return out
 }
@@ -450,6 +503,10 @@ pub struct ProjectMembersDependency {
 	/// itself holds its files, and it is no member of the build but a `mod`
 	/// of the project's own crate (D38).
 	pub inside: bool,
+	/// The words of the directories it uses in a cycle (ADR-286 D39), whose
+	/// ledgers are inferred together with its own; empty for every other
+	/// package.
+	pub cycle: collections::BTreeSet[String],
 }
 
 /// **The packages a project depends on by path**
@@ -560,6 +617,7 @@ fn project_members_packages_in[H: ProjectMembersHost](
 			lowered: project_members_lowered_crate(manifest, name),
 			beneath: false,
 			inside: false,
+			cycle: collections::BTreeSet(),
 		})
 	}
 	out.extend(beneath)
@@ -634,6 +692,7 @@ fn project_members_beneath[H: ProjectMembersHost](
 			lowered: crates.get(word)?.clone(),
 			beneath: true,
 			inside: false,
+			cycle: collections::BTreeSet(),
 		})
 	}
 	return out

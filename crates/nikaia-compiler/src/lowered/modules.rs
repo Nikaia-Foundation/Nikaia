@@ -324,16 +324,32 @@ pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, described: &Ledger, packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, inside: &collections::BTreeSet<String>, package_ledger: &mut impl ::core::ops::FnMut(&str, i64, i64, &Ledger) -> Ledger) -> ModulesTheirLedgers {
+pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, described: &Ledger, packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, inside: &collections::BTreeSet<String>, cycles: &collections::BTreeMap<String, collections::BTreeSet<String>>, views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], declared: &mut impl ::core::ops::FnMut(&[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], &Ledger) -> Ledger, package_ledger: &mut impl ::core::ops::FnMut(&str, i64, i64, &Ledger) -> Ledger) -> ModulesTheirLedgers {
     described_into(library, described);
     let mut plain: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
+    let mut together: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     for (from, to) in groups(packages) {
         let package = match match (&packages[nikaia_std::index::at(from)]) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
         let module: Option<String> = Some(nikaia_std::block::Text::from(package.to_string()));
-        let own = package_ledger(&package, from, to, &library);
+        let partners = nikaia_std::index::or(match *nikaia_std::index::get(&cycles, &package) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || collections::BTreeSet::new().into());
+        if !partners.is_empty() && !together.contains_key(nikaia_std::index::as_text(&package)) {
+            let members: Vec<(String, i64, i64)> = groups(packages).iter().filter_map(|group| {
+                let name = match match (&packages[nikaia_std::index::at(group.0)]) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if name != package && !partners.contains(nikaia_std::index::as_text(&name)) { return None; }
+                Some((name, group.0, group.1))
+            }).collect::<Vec<_>>();
+            together.extend(cycle_ledgers(&members, &library, views, &mut *declared, &mut *package_ledger));
+        }
+        let own = nikaia_std::index::or(together.remove(nikaia_std::index::as_text(&package)), || package_ledger(&package, from, to, &library).into());
         let mut promised = own.clone();
         as_promised(&mut promised, &mut |key| { !promised_by_its_trait(&own, key) });
         absorb_into(library, (module).as_deref(), (&renames[nikaia_std::index::at(from)]), &promised);
@@ -351,14 +367,74 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || collections::BTreeMap::new().into());
-        as_its_own.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, true));
-        if inside.contains(nikaia_std::index::as_text(&package)) { lowered.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, false)); }
+        as_its_own.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, inside, true));
+        if inside.contains(nikaia_std::index::as_text(&package)) { lowered.insert(nikaia_std::block::Text::from(package.to_string()), modules_reaching(package, own, &plain, &words, &renamed, inside, false)); }
     }
     ModulesTheirLedgers { as_its_own, lowered }
 }
 
+pub(crate) fn cycle_ledgers(members: &[(String, i64, i64)], library: &Ledger, views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], declared: &mut impl ::core::ops::FnMut(&[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], &Ledger) -> Ledger, package_ledger: &mut impl ::core::ops::FnMut(&str, i64, i64, &Ledger) -> Ledger) -> collections::BTreeMap<String, Ledger> {
+    let mut found: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
+    let mut units: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![];
+    for (package, from, to) in members.iter() {
+        let from = *from;let to = *to;
+        let theirs = &nikaia_std::index::get(&views, nikaia_std::index::part(from..to));
+        found.insert(nikaia_std::block::Text::from(package.to_string()), declared(theirs, library));
+        units.extend(theirs.iter().cloned());
+    }
+    let deep = reach_across(&units, &found);
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (package, from, to) in members.iter() {
+            let from = *from;let to = *to;
+            let start = declared(nikaia_std::index::get(&views, nikaia_std::index::part(from..to)), &cycle_library(package, library, &found, &deep));
+            let before = match found.remove(nikaia_std::index::as_text(&package)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            changed = changed || before != start;
+            found.insert(nikaia_std::block::Text::from(package.to_string()), start);
+        }
+    }
+    changed = true;
+    while changed {
+        changed = false;
+        for (package, from, to) in members.iter() {
+            let from = *from;let to = *to;
+            let reached = cycle_library(package, library, &found, &deep);
+            let now = package_ledger(package, from, to, &reached);
+            let before = match found.remove(nikaia_std::index::as_text(&package)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            changed = changed || before != now;
+            found.insert(nikaia_std::block::Text::from(package.to_string()), now);
+        }
+    }
+    found
+}
+
 #[inline(always)]
-pub(crate) fn modules_reaching(package: &str, own: &Ledger, plain: &collections::BTreeMap<String, Ledger>, words: &collections::BTreeSet<String>, renamed: &collections::BTreeMap<String, String>, promised: bool) -> Ledger {
+pub(crate) fn cycle_library(package: &str, library: &Ledger, found: &collections::BTreeMap<String, Ledger>, deep: &collections::BTreeSet<String>) -> Ledger {
+    let mut out = library.clone();
+    let home = own_word(package);
+    for (other, ledger) in found.iter() { if other != package { absorb_into(&mut out, Some(&nikaia_std::block::Text::from(other.to_string())), &home, ledger); } }
+    for key in deep.iter() {
+        let mut entry = match match *nikaia_std::index::get(&out.functions, key) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !nikaia_std::list::contains(&entry.reaches, &RECURSION_STACK) {
+            entry.reaches.push(nikaia_std::block::Text::from(RECURSION_STACK.to_string()));
+            out.functions.insert(nikaia_std::block::Text::from(key.to_string()), entry);
+        }
+    }
+    out
+}
+
+pub(crate) fn own_word(package: &str) -> collections::BTreeMap<String, String> {
+    let mut home: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    home.insert(nikaia_std::block::Text::from(package.to_string()), String::from(""));
+    home
+}
+
+#[inline(always)]
+pub(crate) fn modules_reaching(package: &str, own: &Ledger, plain: &collections::BTreeMap<String, Ledger>, words: &collections::BTreeSet<String>, renamed: &collections::BTreeMap<String, String>, inside: &collections::BTreeSet<String>, promised: bool) -> Ledger {
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let mut out = own.clone();
     for word in words.iter() {
@@ -366,13 +442,15 @@ pub(crate) fn modules_reaching(package: &str, own: &Ledger, plain: &collections:
         if ours == package { continue; }
         let theirs = match *nikaia_std::index::get(&plain, &ours) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let module: Option<String> = Some(nikaia_std::block::Text::from(word.to_string()));
+        let both = inside.contains(nikaia_std::index::as_text(&package)) && inside.contains(nikaia_std::index::as_text(&ours));
+        let home = if both { own_word(package) } else { none.copy_owned() };
         if !promised {
-            absorb_into(&mut out, (module).as_deref(), &none, theirs);
+            absorb_into(&mut out, (module).as_deref(), &home, theirs);
             continue;
         }
         let mut offered = theirs.clone();
         as_promised(&mut offered, &mut |key| { !promised_by_its_trait(theirs, key) });
-        absorb_into(&mut out, (module).as_deref(), &none, &offered);
+        absorb_into(&mut out, (module).as_deref(), &home, &offered);
     }
     out
 }
@@ -1194,12 +1272,17 @@ impl nikaia_std::block::DeepSize for ModulesProgramParts {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, described: &Ledger, dependencies: &[ProjectMembersDependency], packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, over_std: bool) -> ModulesProgramParts {
+pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], described: &Ledger, dependencies: &[ProjectMembersDependency], packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, over_std: bool) -> ModulesProgramParts {
     let mut contracts = host.empty_ledger();
     let mut library = host.library().clone();
     let none: Vec<i64> = vec![];
     let inside: collections::BTreeSet<String> = dependencies.iter().filter(|&one| { one.inside }).map(|one| { nikaia_std::block::Text::from(one.name.to_string()) }).collect();
-    let theirs = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &inside, &mut |package, from, to, reached| {
+    let cycles: collections::BTreeMap<String, collections::BTreeSet<String>> = dependencies.iter().map(|one| { (nikaia_std::block::Text::from(one.name.to_string()), one.cycle.copy_owned()) }).collect();
+    let theirs = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &inside, &cycles, views, &mut |files, reached| {
+        let mut start = host.empty_ledger();
+        ledger_declared_package(&mut start, files, reached);
+        start
+    }, &mut |package, from, to, reached| {
         if inside.contains(nikaia_std::index::as_text(&package)) {
             let beside: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..packages.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, move |&at| { (at < from || at >= to) && (*unsafe { nikaia_std::proven::read(&packages, (at) as usize) }).is_some() }) { continue; } __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             modules_package_ledger(host, dependencies, Some(package), from, to, &beside, reached).0
