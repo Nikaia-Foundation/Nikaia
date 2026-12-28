@@ -520,9 +520,8 @@ impl<'a> compiler::CheckWalkedPasses for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a
     // this was written - see `contracts::sync`.
     fn proved(&self, facts: &compiler::CheckFacts) -> compiler::CheckWalkedProved {
         let comptimes = compiler::prove_comptimes_of(&self.parsed.program, &self.parsed.interner, &facts.comptime_values, &facts.whole_lets, &facts.method_callees, &facts.field_owners, &facts.outside, &facts.zero_divisors, &facts.arithmetic, &facts.divisions, &facts.unfit_numbers, &facts.map_indices, compiler::prove_failures(facts));
-        let ledgers = vec![self.own, self.library];
         let claims: collections::BTreeSet<(i64, i64)> = facts.claims.keys().cloned().collect();
-        let proved = prove::prove(self.parsed, self.own, self.library, &claims, &comptimes, self.reads.build_time_dir().somewhere(), |call, callee, args| { self.run_for_a_claim(call, callee, args, &comptimes.by_name) }, || { bounds_found_walked(self.parsed, self.beside, facts, &ledgers).returns });
+        let proved = prove::prove(self.parsed, self.own, self.library, &claims, &comptimes, self.reads.build_time_dir().somewhere(), |call, callee, args| { self.run_for_a_claim(call, callee, args, &comptimes.by_name) }, || { bounds_related(self.parsed, self.beside, facts, self.own, self.library) });
         compiler::CheckWalkedProved { findings: proved.findings, held: proved.held, entries: proved.entries, reaches: proved.reaches, published: proved.published, std_claims: proved.std_claims, outside: proved.outside, summaries: proved.summaries, raw_paths: proved.raw_paths }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

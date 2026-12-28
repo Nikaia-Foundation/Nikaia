@@ -6,3 +6,6 @@ Cargo's lock is the record: true
 without it: 0, recorded: true
 in --help: true
 updated: 0, the project still recorded: true
+a library updated: 0, no crates recorded: true
+its memchr set back: 2.5.0
+updated: 0, its memchr is the newest: true, the library recorded: true

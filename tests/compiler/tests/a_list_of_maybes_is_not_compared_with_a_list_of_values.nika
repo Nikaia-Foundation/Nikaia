@@ -1,0 +1,61 @@
+// Known defect: a list of `T?` compared with a list of `T` is accepted and then NK1343 (#5107)
+// A `T?` is compared with nothing but `null` or another `T?` (Part I 2.3), so
+// neither is a part of a list, a tuple or a type's argument.
+
+struct S { n: i64 }
+
+struct Held[T] { v: T }
+
+fn made(n: i64) -> S? {
+	if n > 0 {
+		return S { n: n }
+	}
+	return null
+}
+
+fn text(n: i64) -> String? {
+	if n > 0 {
+		return f"{n}"
+	}
+	return null
+}
+
+fn lists(a: i64?, b: i64) throws {
+	println([a] == [1])
+	println([1] == [a])
+	println([a] != [b])
+	println([a] < [b])
+	println([[a]] == [[b]])
+	println([1, null] == [1, b])
+	let s = 3
+	println([a] == [s])
+	let fixed: Array[i64, 1] = [1]
+	println([a] == fixed)
+}
+
+fn parts(a: i64?, b: i64) throws {
+	println((a, 1) == (b, 1))
+	println((a, b) == (1, a))
+	println(Held { v: a } == Held { v: b })
+}
+
+fn structs_and_text() throws {
+	println([made(1)] == [S { n: 1 }])
+	println([text(1)] == ["1"])
+}
+
+fn lent(x: ref Array[i64?], y: ref Array[i64]) -> bool {
+	return x == y
+}
+
+fn both_maybe(m: Vec[i64?]?, n: Vec[i64]?) -> bool {
+	return m == n
+}
+
+fn main() throws {
+	lists(1, 1)
+	parts(1, 1)
+	structs_and_text()
+	println(lent([1], [1]))
+	println(both_maybe([1], [1]))
+}

@@ -2153,7 +2153,7 @@ pub(crate) fn check_function_handed_to_a_walk(file: &ParsedView<'_, '_, '_, '_, 
                     }, || "".into()) },
                     _ => String::from(""),
                 };
-                for callee in check_walk_names(&called) {
+                for callee in check_walk_names(called) {
                     if holder == "" || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(callee)), ::core::convert::AsRef::<str>::as_ref(&(holder)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).is_some() }) {
                         check_function_handed_by(file, given, &callee, typed, held, walks, &mut through);
                         check_function_handed_by_receiver(file, receiver, &callee, held, walks, &mut through);

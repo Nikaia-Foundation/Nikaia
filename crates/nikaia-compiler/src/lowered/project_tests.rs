@@ -1189,7 +1189,7 @@ pub(crate) async fn project_tests_taken<H: ProjectTestsProgramHost>(host: &H, pr
     let mut found: collections::BTreeMap<String, ProjectTestsOutcome> = collections::BTreeMap::new();
     for program in programs.iter() {
         let key = match keys.get(nikaia_std::index::as_text(&program.name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let run = match project_test_runs_kept(&project_tests_run_file(runs, setting, &program.name), &key).await { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let run = match project_test_runs_kept(&project_tests_run_file(runs, setting, &program.name), key).await { Some(__nikaia_value) => __nikaia_value, None => continue };
         let entry = project_tests_shared_entry(shared, &program.name);
         let written = format!("tests/{}.nika", program.name);
         let warned = match project_test_runs_read(&project_batch_warned(&entry)).await { Some(__nikaia_value) => __nikaia_value, None => continue };

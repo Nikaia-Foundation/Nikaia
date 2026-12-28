@@ -98,6 +98,14 @@ pub fn bounds_add_taken(
 	parsed.bounds.state.update(fn(mut state) { state.across.taken = taken.clone() })
 }
 
+/// Hands the same source parsed again what the other files' functions are
+/// found to return: `parsed` is not walked for a proof itself, but its claims
+/// are asked with them (#4985).
+pub fn bounds_hand_returns(walked: ref Parsed, parsed: ref Parsed) sync {
+	let returns = bounds_across_of(walked).returns
+	parsed.bounds.state.update(fn(mut state) { state.across.returns = returns.clone() })
+}
+
 /// The [`Across`] `parsed` was handed, for a walk: the lock is not held
 /// while it runs.
 fn bounds_across_of(parsed: ref Parsed) -> Across sync {
@@ -789,8 +797,25 @@ pub fn bounds_found_or_kept(
 	}
 }
 
+/// **What the claims `parsed` leaves open are asked again with** (#4841,
+/// #4985, ADR-prover-found-facts-v1 D8): what its own functions are found to
+/// return, walked here, and what the package's other files' were found to
+/// before any file was checked ([`Across`]).
+pub fn bounds_related(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> compiler::ProveRelated sync {
+	return compiler::ProveRelated {
+		here: bounds_found_walked(parsed, beside, facts, [own, library]).returns,
+		beside: bounds_across_of(parsed).returns,
+	}
+}
+
 /// [`bounds_found_or_kept`]'s walks, handed the package whole.
-pub fn bounds_found_walked(
+fn bounds_found_walked(
 	parsed: ref Parsed,
 	beside: ref Vec[ref Parsed],
 	facts: ref compiler::CheckFacts,

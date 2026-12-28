@@ -377,6 +377,12 @@ impl EmitState {
             out.push(&if opened { emit_run_opening() } else { emit_run_whole() });
             return Ok(());
         }
+        if self.facts.lent_text_parts.contains(&node_key(node)) {
+            out.push("::core::convert::AsRef::<str>::as_ref(&*");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")");
+            return Ok(());
+        }
         if self.facts.list_views_slotted.contains(&node_key(node)) {
             out.take_lend();
             out.push("&(");
@@ -574,7 +580,7 @@ impl EmitState {
                     out.push("nikaia_std::index::shrunk(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)?;
                     out.push(")");
-                } else if self.facts.boxes_opened_at.contains(&at) {
+                } else if self.facts.tree_opens.contains_key(&at) { out.push(nikaia_std::index::or(self.facts.tree_opens.get(&at), || "")); } else if self.facts.boxes_opened_at.contains(&at) {
                     out.push("nikaia_std::boxed::open(");
                     self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)?;
                     out.push(")");
