@@ -5607,6 +5607,7 @@ pub fn keeps_infer(
 		}
 	}
 	keeps_by_value(ledger, units, library)
+	keeps_lent_as_the_trait(ledger, impls_of, library)
 	keeps_copies_whole(ledger, units)
 	keeps_copies_run(ledger, units)
 	keeps_rebuilds(ledger, units)
@@ -5949,6 +5950,49 @@ fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref L
 	for (key, by_value) in found {
 		let mut contract = ledger.functions[key] ?? continue
 		contract.by_value = by_value.clone()
+	}
+}
+
+/// **The copying parameters each `impl` lends because its trait does**
+/// (ADR-generic-traits-v1 D9, ADR-associated-types-v1 D7, #5941), for
+/// `lends_with`: `put(ref self, x: T)` of `trait Store[T]` is `x: &T` whatever
+/// `T` is, so `put(ref self, x: i64)` of `impl Store[i64] for Shelf` is `x:
+/// &i64`. A type that moves is lent by the rule every parameter has.
+fn keeps_lent_as_the_trait(
+	mut ledger: Ledger,
+	impls_of: ref collections::BTreeMap[String, collections::BTreeSet[String]],
+	library: ref Ledger,
+) {
+	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (at_trait, impls) in impls_of {
+		let theirs = ledger.functions.get(at_trait) ?? library.functions.get(at_trait) ?? continue
+		// A described Rust trait's method is written from its Rust signature.
+		if !theirs.rust_signature.is_empty() {
+			continue
+		}
+		for key in impls {
+			let ours = ledger.functions.get(key) ?? continue
+			let signature = ours.signature ?? continue
+			let mut lent: Vec[String] = []
+			for (at, (name, ty)) in signature.params.iter().enumerate() {
+				if name == "self"
+					|| signature.mutable.contains(name)
+					|| ours.keeps.contains(name)
+					|| moves(ty) {
+					continue
+				}
+				if lends_in_own(theirs, at, [library]) && !lends_in_own(ours, at, [library]) {
+					lent.push(name.clone())
+				}
+			}
+			if !lent.is_empty() {
+				found.insert(key.clone(), lent)
+			}
+		}
+	}
+	for (key, lent) in found {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.lends = lent.clone()
 	}
 }
 

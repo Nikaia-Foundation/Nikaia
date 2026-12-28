@@ -425,6 +425,11 @@ impl CheckState {
 		if self.frame_holding(name) != first {
 			return false
 		}
+		// **One lent as its trait lends it is the value in the body** (#5941):
+		// the lowering reads `x: &i64` once, before the first statement.
+		if lent_and_read_first(contract, name) {
+			return false
+		}
 		return lends_in_own(contract, at, [world.library])
 	}
 

@@ -468,7 +468,7 @@ fn tail_adds_taken(
 		return false
 	}
 	// It is written once, with one body, and takes no text of either kind.
-	if contract.sharing.len() > 0 || contract.mixed.len() > 0
+	if contract.sharing.len() > 0 || contract.mixed.len() > 0 || contract.lends.len() > 0
 		|| facts.value_copies.keys().any(fn(copy) { copy.0 == function.key })
 		|| facts.field_copies.keys().any(fn(copy) { copy.0 == function.key }) {
 		return false

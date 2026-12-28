@@ -62,6 +62,12 @@ fn emit_tail_name(param: String) -> String {
 	return (named.strip_prefix("mut ") ?? named).clone()
 }
 
+/// The name of a parameter as the source has it, `r#in: i64` as `in`.
+fn emit_tail_plain_name(param: String) -> String {
+	let named = emit_tail_name(param)
+	return if named.starts_with("r#") { named.replace("r#", "") } else { named }
+}
+
 /// The type of a parameter, its lifetimes left to Rust: each turn's value may
 /// come from another place than the last one's.
 fn emit_tail_type(param: String) -> String {
@@ -170,7 +176,15 @@ impl EmitState {
 			return EmitTailLoop::nothing()
 		}
 		let mut planned = EmitTailLoop::nothing()
-		planned.params = params.clone()
+		// **A number lent as its trait lends it is read before the first turn**
+		// (#5941), so the turns take it by value.
+		planned.params = params.iter().map(fn(param) {
+			if self.emit_fn_lent_copy(key, emit_tail_plain_name(param)) {
+				param.replace(": &", ": ")
+			} else {
+				param.clone()
+			}
+		}).collect()
 		planned.recv = recv
 		if returned.contains("either_text") {
 			planned.typed = returned.clone()
@@ -530,6 +544,11 @@ impl EmitState {
 				continue
 			}
 			if i >= 0 && i < args.len() {
+				// Lent at a call, by value in a turn (`emit_tail_planned`).
+				let again = method_callee?.clone() ?? callee.clone()
+				if self.emit_fn_lent_copy(again, emit_tail_plain_name(param)) {
+					one.push("*")
+				}
 				self.emit_core_argument(
 					world,
 					walk,

@@ -2872,6 +2872,7 @@ pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, 
         }, pos_from: signature.pos_from.copy_owned(), comptime_params: signature.comptime_params.copy_owned() });
     }
     keeps_by_value(ledger, units, library);
+    keeps_lent_as_the_trait(ledger, &impls_of, library);
     keeps_copies_whole(ledger, units);
     keeps_copies_run(ledger, units);
     keeps_rebuilds(ledger, units);
@@ -3053,6 +3054,29 @@ pub(crate) fn keeps_by_value(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_
     for (key, by_value) in found.iter() {
         let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         contract.by_value = by_value.copy_owned();
+    }
+}
+
+pub(crate) fn keeps_lent_as_the_trait(ledger: &mut Ledger, impls_of: &collections::BTreeMap<String, collections::BTreeSet<String>>, library: &Ledger) {
+    let mut found: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+    for (at_trait, impls) in impls_of.iter() {
+        let theirs = match ledger.functions.get(nikaia_std::index::as_text(&at_trait)) { Some(__nikaia_value) => __nikaia_value, None => match library.functions.get(nikaia_std::index::as_text(&at_trait)) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+        if !theirs.rust_signature.is_empty() { continue; }
+        for key in impls.iter() {
+            let ours = match ledger.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let signature = match ours.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut lent: Vec<String> = vec![];
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, (name, ty)) = __nikaia_item; 
+                if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&("self")) || nikaia_std::list::contains(&signature.mutable, &name) || nikaia_std::list::contains(&ours.keeps, &name) || moves(&ty) { continue; }
+                if lends_in_own(theirs, at, &vec![library]) && !lends_in_own(ours, at, &vec![library]) { lent.push(nikaia_std::block::Text::from(name.to_string())); }
+            } } } }
+            if !lent.is_empty() { found.insert(nikaia_std::block::Text::from(key.to_string()), lent); }
+        }
+    }
+    for (key, lent) in found.iter() {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.functions, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.lends = lent.copy_owned();
     }
 }
 
