@@ -1,0 +1,22 @@
+error[NK1180]: A field's `.ty` has no `::fields`.
+   --> tests/three_nested_field_walks_need_a_struct_at_each_level.nika:28:4
+    |
+ 28 | 			for r in q.ty::fields {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.
+    = note: This happened while going through `T::fields` for `Out`, at the field `one`.
+    = note: The loop inside it was going through the fields of `In`, at the field `n`.
+    = help: Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.
+error[NK1180]: A field's `.ty` has no `::fields`.
+   --> tests/three_nested_field_walks_need_a_struct_at_each_level.nika:39:5
+    |
+ 39 | 				for s in r.ty::fields {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A reflected field's `.ty` is its type: it answers `::kind`, `::name`, `::doc`, and `::fields` where it is a struct.
+    = note: This happened while going through `T::fields` for `Top`, at the field `m`.
+    = note: The loop inside it was going through the fields of `Mid`, at the field `b`.
+    = note: The loop inside it was going through the fields of `Deep`, at the field `z`.
+    = help: Use `.ty::kind`, `.ty::name`, `.ty::doc` or `.ty::fields`.
+2 type errors

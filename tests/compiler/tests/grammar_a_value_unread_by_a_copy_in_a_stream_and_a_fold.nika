@@ -1,0 +1,36 @@
+// A value only other arms of `match T::kind` read is not unused in a `@stream`
+// entry, one that emits, or an entry whose other arm hands it to a fold (#5753).
+
+grammar S {
+	@stream entry rule items[T](lax: bool; deep: bool = false) -> T = Item[T](lax; deep: deep)*
+	@stream entry rule sent[T](lax: bool) -> T = "#" Send[T](lax)* eof
+	entry rule total[T](lax: bool) -> i64 = match T::kind {
+		Bool => n:fold(Num(lax), 0, fn(n, v) { n + v }) eof -> { n }
+		I64 => n:dec[i64](digit+) eof -> { n }
+	}
+	rule Num(lax: bool) -> i64 = d:dec[i64](digit+) ";" -> { if lax { d } else { 0 } }
+	rule Item[T](lax: bool; deep: bool = false) -> T = match T::kind {
+		I64 => d:dec[i64](digit+) ";" -> { d }
+		Bool => if(lax && !deep) "t;" -> { true }
+	}
+	rule Send[T](lax: bool) = match T::kind {
+		I64 => d:dec[i64](digit+) ";" -> { emit d }
+		Bool => "t;" -> { emit lax }
+	}
+}
+
+fn main() throws {
+	println(f"{S::total[bool]("1;2;", true)} {S::total[i64]("9", true)}")
+	for n in S::items[i64]("1;2;", true) {
+		println(f"{n}")
+	}
+	for b in S::items[bool]("t;t;", true) {
+		println(f"{b}")
+	}
+	for n in S::sent[i64]("#3;4;", true) {
+		println(f"{n}")
+	}
+	for b in S::sent[bool]("#t;", true) {
+		println(f"{b}")
+	}
+}

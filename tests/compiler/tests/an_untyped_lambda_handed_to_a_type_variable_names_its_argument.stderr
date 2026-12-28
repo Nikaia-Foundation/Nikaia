@@ -1,0 +1,46 @@
+error[NK1245]: The compiler can't tell what type `x` is.
+   --> tests/an_untyped_lambda_handed_to_a_type_variable_names_its_argument.nika:20:5
+    |
+ 20 |     let g = fn(x) { x }
+    |     ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `x` is an argument of the lambda `g`, and no use of `g` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type of `g`, such as `let g: fn(i64) -> i64 = …`.
+error[NK1245]: The compiler can't tell what type `n` is.
+   --> tests/an_untyped_lambda_handed_to_a_type_variable_names_its_argument.nika:27:5
+    |
+ 27 |     let g = fn(n, s) { n }
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `n` is an argument of the lambda `g`, and no use of `g` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type of `g`, such as `let g: fn(i64, String) -> i64 = …`.
+error[NK1245]: The compiler can't tell what type `x` is.
+   --> tests/an_untyped_lambda_handed_to_a_type_variable_names_its_argument.nika:33:5
+    |
+ 33 |     let g = fn(x) { x }
+    |     ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `x` is an argument of the lambda `k`, and no use of `k` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type of `k`, such as `let k: fn(i64) -> i64 = …`.
+error[NK1245]: The compiler can't tell what type `x` is.
+   --> tests/an_untyped_lambda_handed_to_a_type_variable_names_its_argument.nika:40:5
+    |
+ 40 |     let g = fn(x) { x }
+    |     ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `x` is an argument of the lambda `g`, and no use of `g` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type of `g`, such as `let g: fn(i64) -> i64 = …`.
+error[NK1245]: The compiler can't tell what type `x` is.
+   --> tests/an_untyped_lambda_handed_to_a_type_variable_names_its_argument.nika:46:5
+    |
+ 46 |     let g = fn(x) { x }
+    |     ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `x` is an argument of the lambda `g`, and no use of `g` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).
+    = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+    = help: Write the type of `g`, such as `let g: fn(i64) -> i64 = …`.
+5 type errors

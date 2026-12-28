@@ -887,6 +887,34 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         out.push(&format!("{}}}", close));
         Ok(())
     }
+    pub(crate) fn emit_error_arms(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm]) -> Vec<MatchArm> {
+        let mut split: Vec<MatchArm> = vec![];
+        for arm in arms.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            let alternatives: Vec<MatchPattern> = match &arm.pattern {
+                MatchPattern::Or(all) => all.copy_owned(),
+                _ => {
+                    split.push(arm.clone());
+                    continue;
+                },
+            };
+            let mut homes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            homes.reserve_in(alternatives.iter().size_hint().0, nikaia_std::block::place::Block); for alternative in alternatives.iter() { homes.push_in(nikaia_std::index::or(member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, alternative), || "".into()), nikaia_std::block::place::Block); }
+            let mut done: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+            for home in homes.iter() {
+                if nikaia_std::list::contains(&done, &home) { continue; }
+                done.push_in(nikaia_std::block::Text::from(home.to_string()), nikaia_std::block::place::Block);
+                let mut mine: Vec<MatchPattern> = vec![];
+                for (alternative, at) in alternatives.iter().zip(homes.iter()) { if ::core::convert::AsRef::<str>::as_ref(&(at)) == ::core::convert::AsRef::<str>::as_ref(&(home)) { mine.push(alternative.clone()); } }
+                let only = if mine.len() == 1 { mine.pop() } else { None };
+                split.push(MatchArm { pattern: nikaia_std::index::or(only, || MatchPattern::Or(mine)), guard: match arm.guard.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, body: arm.body.clone() });
+            }
+        }
+        split
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -1068,11 +1096,12 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            let split = self.emit_error_arms(world, arms);
             if sum == "" {
-                self.emit_core_match_over_a_box(world, walk, out, host, arms, depth, flow, scope)?;
+                self.emit_core_match_over_a_box(world, walk, out, host, &split, depth, flow, scope)?;
                 return Ok(());
             }
-            self.emit_core_match_over_a_sum(world, walk, out, host, &sum, arms, depth, flow, scope)?;
+            self.emit_core_match_over_a_sum(world, walk, out, host, &sum, &split, depth, flow, scope)?;
             return Ok(());
         }
         if self.splits_an_alternative(world, arms) {
@@ -1391,7 +1420,6 @@ impl EmitState {
     }
 }
 
-#[inline(always)]
 pub(crate) fn emit_pattern_names_whole(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, member: &str) -> bool {
     match pattern {
         MatchPattern::Path(path) => {
@@ -1402,6 +1430,7 @@ pub(crate) fn emit_pattern_names_whole(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
             }
             return whole.join("::") == member;
         },
+        MatchPattern::Or(alternatives) => { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match alternatives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |alternative| { emit_pattern_names_whole(world, alternative, member) }) { __nikaia_found = true; break; } } __nikaia_found } } }); },
         _ => { },
     }
     false

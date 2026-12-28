@@ -1,0 +1,111 @@
+// #4879: a self call that has to check the callee's precondition, a million
+// deep: with another receiver, with `mut` arguments that change places, and in
+// a copy for a `comptime` value. The check stands in the loop: the last call
+// breaks the precondition and stops the program.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn source() -> String {
+	return "// Not known to the compiler: the callee's precondition stays to be checked.
+fn opaque(n: i64) -> i64 {
+	if n > 1000000000 {
+		return 2
+	}
+	return 1
+}
+
+struct Side {
+	n: i64,
+}
+
+impl Side {
+	fn far(ref self, other: ref Side, n: i64, k: i64) -> i64 {
+		assert(n >= k)
+		if n == k {
+			return self.n
+		}
+		return other.far(self, n - opaque(n), k)
+	}
+
+	fn sink(keep self, n: i64) -> i64 {
+		assert(n >= self.n)
+		if n == 1000000 {
+			return self.n
+		}
+		let next = Side { n: self.n + opaque(n) }
+		return next.sink(n + opaque(n))
+	}
+}
+
+fn fill(mut out: Vec[i64], n: i64, k: i64) {
+	assert(n >= k)
+	if n > k {
+		out.push(n)
+		fill(out, n - opaque(n), k)
+		return
+	}
+}
+
+fn turned(mut a: Vec[i64], mut b: Vec[i64], n: i64) -> i64 {
+	assert(n >= 0)
+	if n == 0 {
+		return a.len()
+	}
+	a.push(n)
+	return turned(b, a, n - opaque(n))
+}
+
+fn copied(comptime step: i64, n: i64) -> i64 {
+	assert(n >= 0)
+	if n == 0 {
+		return step
+	}
+	return copied(step, n - opaque(n) * step)
+}
+
+fn main() throws {
+	let deep = 1000000
+	println(Side { n: 1 }.far(Side { n: 2 }, deep + 1, 0))
+	println(Side { n: 0 }.sink(0))
+	let mut a: Vec[i64] = []
+	let mut b: Vec[i64] = []
+	fill(a, deep, 0)
+	println(a.len())
+	println(turned(a, b, deep))
+	println(b.len())
+	println(copied(1, deep))
+	println(copied(3, deep))
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"checked\"\nversion = \"0.1.0\"\n\n[build]\nunproved-claims = \"warn\"\n",
+	)
+	fs::write("src/main.nika", tmp, source())
+	let ran = process::command(toolchain(), ["run"]).dir(tmp.path().to_text()).env(
+		"RUST_BACKTRACE",
+		"0",
+	).run()
+	print(ran.stdout)
+	println(f"exit {ran.code}")
+	for line in ran.stderr.lines() {
+		if line.contains("the program stopped") {
+			println(line.split("/").last() ?? "")
+		}
+	}
+}

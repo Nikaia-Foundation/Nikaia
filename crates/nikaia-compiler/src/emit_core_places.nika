@@ -118,11 +118,12 @@ impl EmitState {
 	) -> String {
 		let found = self.field_contract(world, owner, field)
 		let contract = found ?? return "None"
-		if contract.default != "" {
-			let nullable = Ty::Nullable(contract.ty.clone())
-			return held_literal(contract.default, nullable)
+		// The type the checker gives it: text of its own, and one `T?`.
+		let held = check_core_places_default_held(contract.ty)
+		if contract.default == "" || a_written_absence(contract.default) {
+			return f"None::<{self.copy_type_spelled(held)}>"
 		}
-		return f"None::<{self.copy_type_spelled(contract.ty)}>"
+		return held_literal(contract.default, Ty::Nullable(held))
 	}
 
 	/// **A value into a field both kinds of text flow into** (ADR-text-representation-v2 D14),
@@ -589,8 +590,8 @@ impl EmitState {
 			} else if opening == null
 				&& self.facts.lent_fields.contains(node_key(item))
 				&& !self.facts.some_tails.contains(node_key(item)) {
-				out.push("&")
-			}
+					out.push("&")
+				}
 			self.emit_expr(world, walk, out, host, item, depth, flow, scope)
 			if opened != "" {
 				out.push(f"){opened}")

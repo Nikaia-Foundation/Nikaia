@@ -119,16 +119,26 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn names_something_here(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::Variable(name, _) => { let name = *name; self.names_a_binding_or_a_function(world, world.words.resolve(name)) },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.names_something_here(world, base) },
-            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.names_something_here(world, receiver) },
-            Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); self.names_something_here(world, receiver) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
+            Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
             Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); self.names_something_here(world, func) || self.any_names_something(world, args) },
             Expr::Path(segments, _) => self.names_a_function_by_path(world, segments),
             Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); self.names_something_here(world, lhs) || self.names_something_here(world, rhs) },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.names_something_here(world, expr) },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

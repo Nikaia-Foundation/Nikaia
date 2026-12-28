@@ -2,6 +2,7 @@
 // line in the world one can ride along.
 import { rounded, LEVEL } from "./plant.js";
 import { SCALE } from "./network.js";
+import { bent } from "./terrace.js";
 const JUMP = { return: 1, end: 1, break: 1, continue: 1 };
 
 /** The tracks of one network as a graph; they are only ridden the way they point. */
@@ -66,4 +67,4 @@ export class Line {
   }
   cut(s0, s1, make) { const out = [this.at(s0, make())]; for (let i = 0; i < this.p.length; i++) if (this.l[i] > s0 + 1e-3 && this.l[i] < s1 - 1e-3) out.push(this.p[i]); if (s1 > s0) out.push(this.at(s1, make())); return out; }
 }
-export const inWorld = (THREE, net, pts, y = 0.05, r = 0.5) => (pts.length > 2 ? rounded(pts, r) : pts).map(([x, z]) => { const [X, Z] = net.at(x, z); return new THREE.Vector3(X, LEVEL + y, Z); });
+export const inWorld = (THREE, net, pts, y = 0.05, r = 0.5) => bent(net, pts.length > 2 ? rounded(pts, r) : pts).map(([x, z]) => { const [X, Z] = net.at(x, z); return new THREE.Vector3(X, LEVEL + net.y(z) + y, Z); });

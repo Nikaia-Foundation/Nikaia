@@ -418,33 +418,46 @@ export function networks(functions, long) {
 /** Puts the networks on one plain: the largest in the middle, the others in the
     order of the code in a column on each side. In the world one step of a
     network is SCALE long. */
+import { outline } from "./ground.js"
+import { profile, rise, RIM } from "./terrace.js"
 export const SCALE = .5
 
 export function settle(functions) {
   const own = (n) => Object.hasOwn(functions, n), names = Object.keys(functions), size = (n) => Object.keys(functions[n].nodes).length
   const main = names.reduce((a, b) => (size(b) > size(a) ? b : a)), many = size(main) > 200
   const nets = Object.fromEntries(names.map((n) => [n, network(n, functions[n], own, n === main && many ? 110 : 60)]))
+  // A large program is a hillside: every function gets its side view.
+  for (const n of names) { const N = nets[n]; N.side = profile(N, SCALE, many); N.deep = N.side.to(N.h); N.bends = many ? N.side.bends : [] }
   // A few functions stand below each other, as they do in the file.
   if (names.length > 1 && names.length < 5) {
-    const all = names.map((n) => nets[n]), gap = 3, high = all.reduce((k, N) => k + N.h * SCALE + gap, -gap), wide = Math.max(...all.map((N) => N.w)) * SCALE
+    const all = names.map((n) => nets[n]), gap = 3, high = all.reduce((k, N) => k + N.deep + gap, -gap), wide = Math.max(...all.map((N) => N.w)) * SCALE
     let z = -high / 2
-    for (const N of all) { N.ox = -wide / 2; N.oz = z; z += N.h * SCALE + gap }
+    for (const N of all) { N.ox = -wide / 2; N.oz = z; z += N.deep + gap }
     return finish()
   }
   const others = names.filter((n) => n !== main), half = Math.ceil(others.length / 2), M = nets[main], Q = SCALE
-  M.ox = -M.w * Q / 2; M.oz = -M.h * Q / 2
-  const SIDE = 4, LANE = 5.5
+  M.ox = -M.w * Q / 2; M.oz = -M.deep / 2
+  const SIDE = many ? 7.5 : 4, LANE = 5.5
   for (const [side, list] of [[-1, others.slice(0, half)], [1, others.slice(half)]]) {
-    const wide = Math.max(0, ...list.map((n) => nets[n].w)) * Q, free = M.h * Q - list.reduce((s, n) => s + nets[n].h * Q, 0)
-    const gap = Math.max(3, Math.min(9, free / Math.max(1, list.length))), all = list.reduce((s, n) => s + nets[n].h * Q + gap, -gap)
+    const wide = Math.max(0, ...list.map((n) => nets[n].w)) * Q, free = M.deep - list.reduce((s, n) => s + nets[n].deep, 0)
+    const gap = Math.max(3, Math.min(many ? 16 : 9, free / Math.max(1, list.length))), all = list.reduce((s, n) => s + nets[n].deep + gap, -gap)
     let z = -all / 2
-    for (const n of list) { const N = nets[n]; N.ox = side < 0 ? M.ox - SIDE - LANE - wide : -M.ox + LANE + SIDE; N.oz = z; z += N.h * Q + gap }
+    for (const n of list) { const N = nets[n]; N.ox = side < 0 ? M.ox - SIDE - LANE - wide : -M.ox + LANE + SIDE; N.oz = z; z += N.deep + gap; if (many) N.foot = Math.max(0, M.side.y(M.side.back((N.oz + N.deep / 2) - M.oz)) - N.side.y(N.side.back(N.deep / 2)) - 2.5) }
   }
   return finish()
   function finish() {
   const Q = SCALE
   let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9
-  for (const n of names) { const N = nets[n]; N.at = (x, z) => [N.ox + x * Q, N.oz + z * Q]; x0 = Math.min(x0, N.ox - 6); x1 = Math.max(x1, N.ox + N.w * Q + 3); z0 = Math.min(z0, N.oz - 2); z1 = Math.max(z1, N.oz + N.h * Q + 2) }
-  return { nets, main, plain: { x0, x1, z0, z1 } }
+  for (const n of names) {
+    const N = nets[n]; N.foot ??= 0
+    N.at = (x, z) => [N.ox + x * Q, N.oz + N.side.to(z)]
+    // Over the plain, and back from the land into the function.
+    N.y = (z) => N.foot + N.side.y(z)
+    N.in = (X, Z) => [(X - N.ox) / Q, N.side.back(Z - N.oz)]
+    x0 = Math.min(x0, N.ox - 6); x1 = Math.max(x1, N.ox + N.w * Q + 3); z0 = Math.min(z0, N.oz - 2); z1 = Math.max(z1, N.oz + N.deep + 2)
+  }
+  const decks = many ? names.map((n) => { const N = nets[n], o = outline(N); return { x0: o.x0 - RIM.west, x1: o.x1 + RIM.east, z0: o.z0 - RIM.north, z1: o.z1 + RIM.south, line: N.side.line.map(([, z, y]) => [N.oz + z, N.foot + y]) } }) : []
+  const top = Math.max(0, ...decks.flatMap((d) => d.line.map((p) => p[1])))
+  return { nets, main, lift: (x, z) => (decks.length ? rise(decks, x, z) : 0), plain: { x0, x1, z0, z1, decks, top } }
   }
 }

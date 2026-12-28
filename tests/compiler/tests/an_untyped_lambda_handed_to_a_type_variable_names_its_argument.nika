@@ -1,0 +1,56 @@
+// Known defect: a lambda without parameter types bound by an untyped `let` and pushed into a list of code is NK1343 (#5713)
+//
+// Only a parameter or a field written as a function type says what such a
+// lambda is given (Part I 5.3, ADR-lambdas-v2 D5). One declared as a type
+// variable does not, also where the call binds it to a function type, so
+// `NK1245` names the argument at the `let`, once. It reached the language
+// below, which refused it as an internal error (NK1343).
+use std::collections
+
+struct Box[T] { xs: Vec[T] }
+
+impl Box[T] {
+    fn put(mut self, keep x: T) { self.xs.push(x) }
+}
+
+fn both[T](keep a: T, keep b: T) -> Vec[T] { [a, b] }
+
+fn pushed() {
+    let mut hs: Vec[fn(i64) -> i64] = []
+    let g = fn(x) { x }
+    hs.push(g)
+    hs.push(g)
+}
+
+fn inserted() {
+    let mut hs: collections::BTreeMap[i64, fn(i64, String) -> i64] = collections::BTreeMap()
+    let g = fn(n, s) { n }
+    if hs.is_empty() { hs.insert(1, g) }
+}
+
+fn by_a_second_name() {
+    let mut hs: Vec[fn(i64) -> i64] = []
+    let g = fn(x) { x }
+    let k = g
+    hs.push(k)
+}
+
+fn to_an_own_method() {
+    let mut hs: Box[fn(i64) -> i64] = Box { xs: [] }
+    let g = fn(x) { x }
+    hs.put(g)
+}
+
+fn beside_a_kept_one() {
+    let k: fn(i64) -> i64 = fn(x) { x }
+    let g = fn(x) { x }
+    let hs = both(k, g)
+}
+
+fn main() {
+    pushed()
+    inserted()
+    by_a_second_name()
+    to_an_own_method()
+    beside_a_kept_one()
+}

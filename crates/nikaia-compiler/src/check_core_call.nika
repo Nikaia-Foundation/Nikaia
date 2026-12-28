@@ -432,6 +432,7 @@ fn check_core_call_kept[H: CheckHost](
 	state.a_call_that_may_pause(name, !is_sync, false, span)
 	if fails {
 		state.a_failure_leaves()
+		state.the_lambda_fails()
 	}
 	if state.current != null {
 		let current: String = state.current?.clone() ?? ""
@@ -891,6 +892,10 @@ fn check_core_call_set_into(
 		set.extend(settled.clone())
 		return
 	}
+	if name == SUPERVISED && !world.own.functions.contains_key(name) {
+		set.extend(throws_supervised(world.own, world.library))
+		return
+	}
 	if world.own.functions.contains_key(name) {
 		let own = world.own.functions[name] ?? return
 		set.extend(own.fails_with.clone())
@@ -1206,6 +1211,11 @@ fn check_core_call_unresolved[H: CheckHost](
 					contract.fails_with = set.clone()
 					state.may_fail_here(world, host, key, contract, span)
 				}
+				// **So does the lambda it stands in** (#5438), whoever calls
+				// the function: the call hands back a `Result` by its type.
+				if can_throw {
+					state.the_lambda_fails()
+				}
 				return result?.clone() ?? Ty::Named { name: "()", args: [], view: false }
 			}
 			else => {}
@@ -1403,7 +1413,20 @@ fn check_core_call_described[H: CheckHost](
 		)
 	}
 	// **A caller replaces `from(p)` with what it passed** (ADR-351 D4).
-	let given = check_core_call_from_given(state, world, host, contract, args)
+	let mut given = check_core_call_from_given(state, world, host, contract, args)
+	// **A supervisor fails with its children's fatal errors too** (ADR-351
+	// D5).
+	if key == SUPERVISED && !world.own.functions.contains_key(key) {
+		given.fails_with = throws_supervised(world.own, world.library)
+		// An error nobody can name arrives only where it is fatal, and then no
+		// handler names it.
+		if state.flow.guarded != null && given.fails_with.contains("?") {
+			given.fails_with.retain(fn(error) { error != "?" })
+			let mut guarded = state.flow.guarded?.clone() ?? CheckGuarded::nothing()
+			guarded.unnamed_fatal = true
+			state.flow.guarded = guarded
+		}
+	}
 	state.may_fail_here(world, host, key, given, span)
 	check_core_call_from_newly(state, world, host, contract, args, span)
 	state.a_call_that_may_pause_on(
@@ -2336,7 +2359,9 @@ fn check_core_call_named_call[H: CheckHost](
 	}
 	// **A parameter of code is a place, given what every caller hands it**
 	// (ADR-351 D1, D4).
+	// **So is the body of a supervisor's child** (ADR-351 D5, #5518).
 	let feeds = declared_here && check_core_call_takes_code(callee)
+		|| key == "supervisor::child" && have && !declared_here
 	if feeds {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
