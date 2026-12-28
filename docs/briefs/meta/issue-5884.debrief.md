@@ -1,0 +1,2 @@
+Fact: Core | After `git add`, `git status --short` shows a test moved out of `known/` as a rename with the old path first, so name the new files yourself for `scripts/commit.nika` (seen 2026-12-27 at bfe94d9b).
+Fact: self-hosting rules | A checker fact kept by node alone is shared by all turns of `for q in T::fields`; keep it under `check_core_turn_key` and read it in the emitter with `turn_key`, which know only the innermost walk (2026-12-27, bfe94d9b).
