@@ -1,0 +1,2 @@
+Fact: Core | a new `x += 1` on a counter in a compiler `.nika` is one more unproved overflow site and turns `scripts/unproved.nika -- --check` red, so write `x = x.saturating_add(1)` before the first build cycle (2026-12-27, cc77429700)
+Fact: Tests and the gate | with the driver's check running beside it, `pre-push.nika -- --only warnings` took 8 minutes and clippy 5, so give the build cycle, the tests and the gate a background run each, not one shared hour (2026-12-27, cc77429700)
