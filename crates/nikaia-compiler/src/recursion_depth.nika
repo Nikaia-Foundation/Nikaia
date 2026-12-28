@@ -426,13 +426,19 @@ fn depth_call_fits(
 	facts: ref CheckFacts,
 	call: ref TailCall,
 ) -> bool {
-	if call.loops.iter().any(fn(opened) { facts.turn_loops.contains(opened) }) {
+	if !call.leaves && call.loops.iter().any(fn(opened) { facts.turn_loops.contains(opened) }) {
 		return false
 	}
 	let method = function.params.len() > 0 && function.params[0] == "self"
 	let mut answers = call.args.clone()
 	if method {
 		answers.insert(0, call.receiver)
+	}
+	// **On another receiver a copy for `comptime? self` calls another copy.**
+	if method
+		&& call.receiver != TAIL_SAME
+		&& facts.value_copies.keys().any(fn(copy) { copy.0 == function.key }) {
+		return false
 	}
 	let signature = contract.signature?.clone() ?? Signature::empty()
 	for k in 0..<answers.len() {
@@ -444,12 +450,16 @@ fn depth_call_fits(
 			return false
 		}
 		for (name, ty) in signature.params {
-			if name == function.params[k] && check_core_stmt_holds_code(ty) {
+			if name != function.params[k] {
+				continue
+			}
+			// A view of what the turn made has to live on, too.
+			if check_core_stmt_holds_code(ty) || ty.is_a_view() && answers[k] >= TAIL_MADE {
 				return false
 			}
 		}
 		// Made in the turn before, it can only be handed on by value.
-		if answers[k] == TAIL_MADE
+		if (answers[k] == TAIL_MADE || answers[k] == TAIL_PARTS)
 			&& !rec_plain_type(function.types.get(k) ?? return false)
 			&& !contract.keeps.contains(function.params[k])
 			&& !contract.by_value.contains(function.params[k]) {

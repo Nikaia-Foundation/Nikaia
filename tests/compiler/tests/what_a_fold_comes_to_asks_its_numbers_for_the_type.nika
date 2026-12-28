@@ -1,0 +1,20 @@
+//! `fold`'s start value, what its step hands back and what it comes to are
+//! one open number, typed by a use of any (ADR-285 D1, D2, #5165).
+fn main() throws {
+	let xs = [1, 2, 3]
+	let n: u64 = xs.iter().map(fn(_) { 3000000000 }).fold(0, fn(a, b) { a + b })
+	println(n)
+	println(xs.iter().fold(0, fn(a, b) { a.max(b) }))
+	println(xs.iter().fold(0, fn(a, b) { a - b }).abs())
+	let start: u64 = 5
+	println([4, 5].iter().fold(start, fn(a, b) { a + b }))
+	let pair = [6, 7].iter().fold((0, 0), fn(a, b) { (a.0 + b, a.1 + 1) })
+	let total: u64 = pair.0
+	println(f"{total} {pair.1}")
+	let across: u64 = xs.par_iter().map(fn(_) { 3000000000 }).fold(
+		fn() { 0 },
+		fn(a, b) { a + b },
+		fn(a, b) { a + b },
+	)
+	println(across)
+}

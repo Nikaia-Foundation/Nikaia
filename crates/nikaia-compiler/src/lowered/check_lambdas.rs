@@ -81,6 +81,10 @@ pub(crate) fn outside_in_maybe(words: &winnow_grammar::InternerContext, expr: Op
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Expr, raw: bool, own: &[String], out: &mut collections::BTreeSet<String>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => { let name = *name; outside_name(words.resolve(name), own, out); },
         Expr::Closure { params, body, .. } => {
@@ -125,7 +129,7 @@ pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Ex
             let body = nikaia_std::boxed::open(body); let within = nikaia_std::boxed::open(within); let admission = nikaia_std::boxed::open(admission);
             outside_in_maybe(words, (within).as_ref(), raw, own, out);
             outside_in_maybe(words, (admission).as_ref(), raw, own, out);
-            outside_in_expr(words, body, raw, own, out);
+            break '__nikaia_again body;
             return;
         },
         Expr::Async(_, _, within, admission, limit) => {
@@ -160,6 +164,12 @@ pub(crate) fn outside_in_expr(words: &winnow_grammar::InternerContext, expr: &Ex
     for block in blocks.iter() {
         let block = *block;
         outside_in_block(words, block, raw, own, out);
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

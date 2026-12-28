@@ -52,7 +52,24 @@ pub(crate) fn check_core_places_bound(bound: &collections::BTreeMap<String, Ty>,
 
 pub(crate) fn check_core_places_unrolled_default(unrolling: Option<&CheckUnrolling>) -> Ty {
     let u: &CheckUnrolling = match unrolling { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-    Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(u.field.ty.clone()))
+    Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(check_core_places_default_held(&u.field.ty)))
+}
+
+pub(crate) fn check_core_places_default_held(field: &Ty) -> Ty {
+    let mut field = field;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match field {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        _ => if is_text_type(field) { unviewed_type(field) } else { field.clone() },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            field = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn check_core_places_offered(name: &str) -> bool { name == "i32" || name == "i64" || name == "u8" || name == "u32" || name == "u64" || name == "f32" || name == "f64" || name == "bool" || name == "char" || name == "scalar" || name == "String" || name == "str" }

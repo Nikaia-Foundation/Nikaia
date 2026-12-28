@@ -276,25 +276,28 @@ pub fn parse_type(s: &mut Stream) -> Result<Vec<Tok>, nikaia_std::error::Thrown<
 }
 
 pub(crate) fn type_at(s: &mut Stream) -> Result<(), nikaia_std::error::Thrown<GrammarError>> {
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: () = '__nikaia_again: { return {
     if s.is_empty() { return Err(nikaia_std::error::throwing(s.error(String::from("expected one of: `for`, parentheses, `fn`, `unsafe`, `extern`, identifier, `::`, `<`, `dyn`, square brackets, `*`, `&`, `!`, `impl`, `_`, lifetime")), &"type_at")); }
     if s.peek_punct("&&") {
         s.pos += 2;
         lifetime_opt(s);
         if s.peek_word(0, "mut") { s.pos += 1; }
-        type_at(s)?;
+        break '__nikaia_again;
         return Ok(());
     }
     if s.peek_punct("&") {
         s.pos += 1;
         lifetime_opt(s);
         if s.peek_word(0, "mut") { s.pos += 1; }
-        type_at(s)?;
+        break '__nikaia_again;
         return Ok(());
     }
     if s.peek_punct("*") {
         s.pos += 1;
         if s.peek_word(0, "const") || s.peek_word(0, "mut") { s.pos += 1; }
-        type_at(s)?;
+        break '__nikaia_again;
         return Ok(());
     }
     if s.peek_group("(") || s.peek_group("[") {
@@ -310,7 +313,7 @@ pub(crate) fn type_at(s: &mut Stream) -> Result<(), nikaia_std::error::Thrown<Gr
         s.pos += 1;
         if s.peek_punct("->") {
             s.pos += 2;
-            type_at(s)?;
+            break '__nikaia_again;
         }
         return Ok(());
     }
@@ -322,6 +325,11 @@ pub(crate) fn type_at(s: &mut Stream) -> Result<(), nikaia_std::error::Thrown<Gr
     if s.peek_punct("<") { skip_angles(s)?; }
     path_type(s)?;
     Ok(())
+} };
+        #[allow(unused_assignments)]
+        {
+        }
+    }
 }
 
 pub(crate) fn lifetime_opt(s: &mut Stream) { if s.peek_punct("'") { s.pos += 2; } }

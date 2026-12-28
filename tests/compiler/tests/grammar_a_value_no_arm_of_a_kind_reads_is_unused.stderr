@@ -1,0 +1,7 @@
+warning: Unused variable: `never`.
+  --> tests/grammar_a_value_no_arm_of_a_kind_reads_is_unused.nika:5:2
+   |
+ 5 | 	entry rule read[T](lax: bool, never: bool) -> T = match T::kind {
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = help: Read it, remove it, or ignore the value with `_`.

@@ -211,6 +211,10 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0
         all
     }
     pub(crate) fn element(&self, p: &ModelPattern, trivia_skipped: bool) -> Start {
+        let mut p = p;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &ModelPattern = '__nikaia_again: { return {
         match p {
             ModelPattern::Lit(_, lit) => literal_start(lit),
             ModelPattern::RuleCall(_, path, generics, args) => {
@@ -247,12 +251,18 @@ impl<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed> FirstBytes<__S0
                 let start = self.element(inner, trivia_skipped);
                 if min == 0 { start.optional() } else { start }
             },
-            ModelPattern::Plus(inner) => { let inner = nikaia_std::boxed::open(inner); self.element(inner, trivia_skipped) },
-            ModelPattern::SpanBinding(inner, _) => { let inner = nikaia_std::boxed::open(inner); self.element(inner, trivia_skipped) },
+            ModelPattern::Plus(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+            ModelPattern::SpanBinding(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             ModelPattern::Peek(inner, _) => { let inner = nikaia_std::boxed::open(inner); self.element(inner, trivia_skipped).peeked() },
             ModelPattern::Not(_) => start_transparent(),
             ModelPattern::Guard(_, _) => start_transparent(),
             _ => start_unknown(),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                p = __nikaia_next;
+            }
         }
     }
     pub(crate) fn known(&self, name: &str) -> RuleStarts {

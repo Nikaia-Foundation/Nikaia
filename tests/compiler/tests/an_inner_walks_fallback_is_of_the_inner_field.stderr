@@ -1,0 +1,11 @@
+error[NK1103]: The fallback of this `??` is `bool`, but the left side holds `i64`.
+   --> tests/an_inner_walks_fallback_is_of_the_inner_field.nika:16:6
+    |
+ 16 | 					println(q.default ?? false)
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `a ?? b` is one value, so the fallback is of the type the left side holds (Part I 3.5).
+    = note: This happened while going through `T::fields` for `Out`, at the field `one`.
+    = note: The loop inside it was going through the fields of `In`, at the field `a`.
+    = help: Write an `i64` as the fallback.
+1 type error

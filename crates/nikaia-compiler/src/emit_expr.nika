@@ -819,6 +819,17 @@ impl EmitState {
 		return flow.breaks_to >= 0 && self.emit_call_fails(world, node)
 	}
 
+	/// **Whether the call `node` is written as its `Result`**, with no `?`: a
+	/// `catch` guards it (#5002), so what is read at the call is read inside.
+	fn emit_expr_stays_a_result(
+		ref self,
+		world: ref EmitWorld,
+		node: ref Expr,
+		flow: EmitFlow,
+	) -> bool {
+		return (flow.caught || flow.breaks_to >= 0) && self.emit_call_fails(world, node)
+	}
+
 	/// The end of a call that leaves to the labelled block the `catch` opened
 	/// (`emit_core_try_catch`) with its error. `held` says the failure is a box
 	/// no later pause may hold (`emit_call_holds_a_box`, #5286): the call's
@@ -858,7 +869,10 @@ impl EmitState {
 						out.push("&")
 					}
 					let copied = self.facts.copied_method_results.contains(at)
-					if copied {
+					let inside = copied
+						&& flow.breaks_to < 0
+						&& self.emit_expr_stays_a_result(world, node, flow)
+					if copied && !inside {
 						out.push("::core::clone::Clone::clone(")
 					}
 					let outer = out.postfix_at
@@ -881,7 +895,9 @@ impl EmitState {
 					)
 					walk.calling = outer_call
 					out.postfix_at = outer
-					if copied {
+					if inside {
+						out.push(".map(::core::clone::Clone::clone)")
+					} else if copied {
 						out.push(")")
 					}
 					if self.facts.never_values.contains(at) {
@@ -1387,14 +1403,17 @@ impl EmitState {
 				// D4): `.absurd()` turns the `nikaia_std::Never` it hands back
 				// into Rust's `!`.
 				let never = self.facts.never_values.contains(node_key(node))
-				if copied {
+				let inside = copied && self.emit_expr_stays_a_result(world, node, flow)
+				if copied && !inside {
 					out.push("::core::clone::Clone::clone(")
 				}
 				let outer_call = walk.calling
 				walk.calling = at
 				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
 				walk.calling = outer_call
-				if copied {
+				if inside {
+					out.push(".map(::core::clone::Clone::clone)")
+				} else if copied {
 					out.push(")")
 				}
 				if never {

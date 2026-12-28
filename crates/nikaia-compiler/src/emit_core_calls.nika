@@ -2672,6 +2672,11 @@ impl EmitState {
 				opened = self.dependency_sum_opened(world, f"{name}::new")
 			}
 			out.push(opened)
+			// **What a supervisor stopped with is the error itself** (ADR-351
+			// D5): `Escalated`, or a child's fatal one, in the box.
+			if name == SUPERVISED && !self.own_contracts.functions.contains_key(name) {
+				out.push(".map_err(nikaia_std::supervisor::Stopped::itself)")
+			}
 		}
 		// ADR-023 D8: `throws` propagates on its own, so a call to something that
 		// can fail is where the failure leaves - and in the language below that
@@ -2748,6 +2753,32 @@ impl EmitState {
 			}
 		}
 		return false
+	}
+
+	/// **What a `par_iter` walk's lambda sent from its worker is the box
+	/// again** (#5438), in every element the end of the walk gathered: the
+	/// lambda is the end's own, `for_each`'s, or a step's below it, whose set
+	/// the walk's type carries.
+	fn emit_call_taken_back(
+		ref self,
+		world: ref EmitWorld,
+		on_node: i64,
+		args: ref Vec[Expr],
+	) -> String {
+		let below = self.facts.failing_item_receivers.get(on_node)
+		let crossed = args.iter().any(fn(arg) {
+			let thrown = self.facts.failing_through_lambdas.get(node_key(arg)) ?? return false
+			self.emit_walk_crosses(world, node_key(arg), thrown)
+		})
+			|| (match below {
+				null => false,
+				set => self.channel_of(world, set, true, "'_", "'_", false)
+					== "std::boxed::Box<dyn std::error::Error>",
+			})
+		if !crossed {
+			return ""
+		}
+		return f".into_iter().map(|one| one.map_err({emit_caught_crossing()}::back)).collect::<Vec<_>>()"
 	}
 
 	/// What such a call's future comes to, as its box writes it: a `Result`
@@ -5896,7 +5927,9 @@ impl EmitState {
 			out.push(" }")
 		}
 		if kept_each {
-			out.push(".collect::<Vec<_>>())")
+			out.push(f".collect::<Vec<_>>(){self.emit_call_taken_back(world, on_node, args)})")
+		} else if kept_collect && !kept_paused {
+			out.push(f"{self.emit_call_taken_back(world, on_node, args)})")
 		} else if kept_collect || kept_each_paused {
 			out.push(")")
 		}
@@ -9910,6 +9943,19 @@ impl EmitState {
 				}
 				return
 			}
+		}
+		// **`std`'s own error says what it displays** (Part I 7.1, #5517),
+		// and `full()` is the long form.
+		if self.facts.library_error_words.contains(node_key(receiver)) {
+			let text = name == "message"
+			out.push(if text && self.on_block_types() {
+				"nikaia_std::block::Text::from(("
+			} else if text { "(" } else { "nikaia_std::error::Full::full(&(" })
+			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+			out.push(if !text { "))" } else if self.on_block_types() { ").to_string())" } else {
+				").to_string()"
+			})
+			return
 		}
 		// **`x.rotate_left(n)` turns by `n` modulo the width** (#776), and
 		// **`x.wrapping_shl(n)` shifts by `n` modulo the width** (#765): any

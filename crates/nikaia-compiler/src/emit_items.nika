@@ -237,6 +237,22 @@ fn member_of(
 	own: ref Ledger,
 	pattern: ref MatchPattern,
 ) -> String? {
+	// **Alternatives of one error are that error's** (#5516): `Two::A |
+	// Two::B`. An arm over several was split before (`emit_error_arms`).
+	match pattern {
+		MatchPattern::Or(alternatives) => {
+			let mut one: String? = null
+			for alternative in alternatives {
+				let named = member_of(words, declared, library, own, alternative) ?? return null
+				if (one ?? named) != named {
+					return null
+				}
+				one = named
+			}
+			return one
+		},
+		else => {},
+	}
 	let path = match_path(pattern) ?? return null
 	if path.len() == 1 {
 		let bare = words.resolve(path[0]).clone()

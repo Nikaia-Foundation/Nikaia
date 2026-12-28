@@ -1,0 +1,33 @@
+//! Each part of a tuple inside a tuple written in numbers is an open number
+//! (ADR-285 D3, D34, #5243), under a nested pattern, by its place and in a
+//! walk of pairs of pairs.
+fn main() throws {
+	let ps = [((1, 2), 3), ((3, 4), 5)]
+	println(f"{ps.iter().map(fn(((a, b), c)) { a * b * c }).sum()}")
+	let xs = [1, 2]
+	println(f"{xs.iter().zip(xs.iter()).zip(xs.iter()).map(fn(((a, b), c)) { a * b * c }).sum()}")
+	println(xs.iter().zip(xs.iter()).enumerate().map(fn((_, (a, b))) { a * b }).sum())
+	println(xs.iter().map(fn(x) { ((x, 1), 2) }).map(fn(((a, b), c)) { a + b + c }).sum())
+	let deep = [(1, (2, (3, 4)))]
+	println(deep.iter().map(fn((a, (b, (c, d)))) { a * b * c * d }).sum())
+	let n: u64 = deep[0].1.1.0
+	println(n)
+	let p = ((1, 2), 3)
+	let ((a, b), c) = p
+	let wide: u64 = a
+	let byte: u8 = c
+	println(f"{wide} {b.abs()} {byte}")
+	let q = p.0
+	println(q.1.abs())
+	let pairs = [(5, 6), (7, 8)]
+	let nested = [((9, 1), 2), (pairs[0], 3)]
+	println(nested.iter().map(fn(((a, _), c)) { a * c }).sum())
+	let mut total: u64 = 0
+	for ((a, b), c) in ps {
+		total += a * b * c
+	}
+	println(total)
+	match p {
+		((_, a), _) => println(a.abs()),
+	}
+}

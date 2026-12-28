@@ -1,0 +1,68 @@
+// A `catch` over a generic function that hands back its argument failed in
+// the lowered code for a number (#5002).
+//
+// What it hands back is a view of the argument, read at the call (ADR-views-v5
+// D12), under a `catch` as outside one: a number written out, a typed one, an
+// optional one and text; of a function, of one that fails in several ways, in
+// a guarded block, and of a method.
+struct Err {
+	message: String,
+}
+
+impl Error for Err {
+	fn message(self) -> String {
+		return self.message
+	}
+}
+
+fn plain[T](said: String, v: T) -> T throws {
+	if said == "" {
+		throw Err { message: "empty" }
+	}
+	return v
+}
+
+fn loud[T](said: String, v: T) -> T throws {
+	println(f"loud {said}")
+	if said == "" {
+		throw Err { message: "empty" }
+	}
+	return v
+}
+
+struct S {
+	n: i64,
+}
+
+impl S {
+	fn id[T](ref self, v: T) -> T throws {
+		if self.n == 0 {
+			throw Err { message: "none" }
+		}
+		return v
+	}
+}
+
+fn main() throws {
+	let b = plain("", 3) catch {
+		println("caught")
+		4
+	}
+	println(b)
+	println(plain("a", 3.5) catch { 4.5 })
+	let x: i32 = 7
+	let y: i32 = plain("a", x) catch { 9 }
+	println(y)
+	println(loud("", 3) catch {
+		Err { message } => message.bytes.len()
+		else => 6
+	})
+	let o: i64? = 3
+	println((plain("a", o) catch { null }) ?? 8)
+	println(plain("", "x") catch { "y" })
+	println({ plain("a", 5) + plain("b", 6) } catch { 8 })
+	plain("", 3) catch { println("dropped") }
+	println(S { n: 0 }.id(3) catch { 4 })
+	let word = S { n: 1 }.id(true) catch { false }
+	println(word)
+}
