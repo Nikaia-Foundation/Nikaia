@@ -113,7 +113,7 @@ of this section is C's five questions.
 ```nika
 match level {          // level: u8
 	0 => "off",
-	1..254 => "dim",
+	1..=254 => "dim",
 	255 => "full",     // complete?
 }
 match c {              // c: char
@@ -129,7 +129,7 @@ match c {              // c: char
   complete the type where they span all of it; text and floating-point numbers
   never. The first `match` is complete. (Rust.)
 * **C1c — As C1b, and a range that is written is checked against the type**:
-  `0..300` over a `u8` is refused as a range the type cannot hold.
+  `0..=300` over a `u8` is refused as a range the type cannot hold.
 
 | | D1 | D2 | D3 | D4 | If it is wrong |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -314,7 +314,7 @@ bare name cover everything.
   ones.
 * `true` and `false` cover a `bool` together.
 * Integer and character literals and ranges cover their values, and together
-  complete the type where they span all of it (`0..255` over a `u8`). (C1b)
+  complete the type where they span all of it (`0..=255` over a `u8`). (C1b)
 * Text and floating-point literals cover themselves; only a name, `_` or
   `else` completes those types.
 * A list pattern (ADR-patterns-v1 D46) covers the lengths it takes: `[]` the empty

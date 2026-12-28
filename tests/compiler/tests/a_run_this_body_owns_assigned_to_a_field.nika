@@ -4,7 +4,7 @@ struct Cursor { run: ref Array[i64] }
 
 fn main() throws {
 	let v = [1, 2, 3]
-	let mut at = Cursor { run: v[0..0] }
+	let mut at = Cursor { run: v[0..=0] }
 	at.run = v
 	println(f"{at.run.len()} {v.len()}")
 }

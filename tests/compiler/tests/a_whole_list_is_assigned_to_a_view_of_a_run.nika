@@ -23,7 +23,7 @@ impl Bag {
 
 fn plain() throws {
 	let v = [1, 2, 3]
-	let mut q: ref Array[i64] = v[0..0]
+	let mut q: ref Array[i64] = v[0..=0]
 	if v.len() > 2 {
 		q = v
 	}
@@ -41,7 +41,7 @@ fn plain() throws {
 
 fn parts() throws {
 	let bag = Bag { name: "bag", items: ["x", "y"], more: ["z"] }
-	let mut q: ref Array[String] = bag.items[0..0]
+	let mut q: ref Array[String] = bag.items[0..=0]
 	q = bag.items
 	let mut may: ref Array[String]? = null
 	may = bag.more
@@ -74,7 +74,7 @@ fn chosen() throws {
 	let v = [1, 2, 3]
 	let w = [4]
 	let first: ref Array[i64] = if v.len() > 5 { v } else { w }
-	let mut q: ref Array[i64] = v[0..0]
+	let mut q: ref Array[i64] = v[0..=0]
 	q = if v.len() > 2 { v } else { w }
 	let mut may: ref Array[i64]? = null
 	may = match w.len() {
@@ -119,7 +119,7 @@ fn proved() throws {
 /// A `mut` parameter is looked at, and changed once the views are done.
 fn grow(mut v: Vec[i64]) -> i64 {
 	let q: ref Array[i64] = v
-	let mut r: ref Array[i64] = v[0..0]
+	let mut r: ref Array[i64] = v[0..=0]
 	r = v
 	let n = q.len() + r.len()
 	v.push(n)

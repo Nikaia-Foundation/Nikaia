@@ -35,7 +35,7 @@ fn mixed(n: i64) -> String {
 
 fn text(s: String) -> String {
 	return match s {
-		"a".."f" => "text",
+		"a"..="f" => "text",
 		else => "other",
 	}
 }

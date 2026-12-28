@@ -147,10 +147,10 @@ pub fn is_identifier(part: String) -> bool sync {
     let mut first = true
     for c in part.scalars {
         let fits = match c {
-            'a'..'z' => true,
-            'A'..'Z' => true,
+            'a'..='z' => true,
+            'A'..='Z' => true,
             '_' => true,
-            '0'..'9' => !first,
+            '0'..='9' => !first,
             else => false,
         }
         if !fits {

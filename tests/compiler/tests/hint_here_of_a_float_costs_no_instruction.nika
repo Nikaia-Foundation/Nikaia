@@ -27,7 +27,7 @@ fn main() throws {
 	fs::write(
 		"src/main.nika",
 		tmp,
-		"use std::hint\n\n@inline(never)\nfn plain64(x: f64, y: f64) -> f64 sync {\n\tlet z = x * y\n\treturn z\n}\n\n@inline(never)\nfn hinted64(x: f64, y: f64) -> f64 sync {\n\tlet z = x * y\n\thint::here(z)\n\treturn z\n}\n\n@inline(never)\nfn plain32(x: f32, y: f32) -> f32 sync {\n\tlet z = x * y\n\treturn z\n}\n\n@inline(never)\nfn hinted32(x: f32, y: f32) -> f32 sync {\n\tlet z = x * y\n\thint::here(z)\n\treturn z\n}\n\nfn main() throws {\n\tfor n in 1..3 {\n\t\tlet x = n as f64\n\t\tlet y = n as f32\n\t\tprintln(f\"{plain64(x, x)} {hinted64(x, x)} {plain32(y, y)} {hinted32(y, y)}\")\n\t}\n}\n",
+		"use std::hint\n\n@inline(never)\nfn plain64(x: f64, y: f64) -> f64 sync {\n\tlet z = x * y\n\treturn z\n}\n\n@inline(never)\nfn hinted64(x: f64, y: f64) -> f64 sync {\n\tlet z = x * y\n\thint::here(z)\n\treturn z\n}\n\n@inline(never)\nfn plain32(x: f32, y: f32) -> f32 sync {\n\tlet z = x * y\n\treturn z\n}\n\n@inline(never)\nfn hinted32(x: f32, y: f32) -> f32 sync {\n\tlet z = x * y\n\thint::here(z)\n\treturn z\n}\n\nfn main() throws {\n\tfor n in 1..=3 {\n\t\tlet x = n as f64\n\t\tlet y = n as f32\n\t\tprintln(f\"{plain64(x, x)} {hinted64(x, x)} {plain32(y, y)} {hinted32(y, y)}\")\n\t}\n}\n",
 	)
 	let built = process::command("sh", ["-c", f"{toolchain()} build 2>&1"]).dir(dir).run()
 	if built.code != 0 {

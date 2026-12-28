@@ -7,7 +7,7 @@ fn of_a_list(b: ref Vec[i64]) -> i64 {
 		let value = b[i..<i + 2]
 		n += value.len()
 		n += value.clone().len()
-		n += b[i..i + 2].len()
+		n += b[i..=i + 2].len()
 		n += b[i..<b.len()].len()
 		i += 1
 	}
@@ -22,7 +22,7 @@ fn of_bytes(b: ref Bytes) -> i64 {
 		let value = b[i..<i + 2]
 		id = value.clone()
 		n += value.len() + id.len()
-		n += b[i..i + 2].clone().len()
+		n += b[i..=i + 2].clone().len()
 		let rest = b[i..<b.len()]
 		n += rest.len()
 		i += 1

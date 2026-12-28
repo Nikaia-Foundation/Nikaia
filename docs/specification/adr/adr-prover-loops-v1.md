@@ -279,7 +279,7 @@ map, a set or another collection with a length has a turn count `t` the
 program cannot name: at the start of each turn `0 <= t < len`, where `len` is
 the collection's length where the loop is reached (a `for` cannot change what
 it walks), and `t` grows by one at each end of a turn, a `continue` included.
-A `for` over `a..b` has `t < b - a` and its binding equal to `a + t`. A
+A `for` over `a..<b` has `t < b - a` and its binding equal to `a + t`. A
 `while` has no turn count of its own; a name the loop grows by exactly 1 on
 every path of a turn stands in for it (`i - i@`). For each whole-number name
 `n` the loop changes only by adding constants of one sign, at most `k` in

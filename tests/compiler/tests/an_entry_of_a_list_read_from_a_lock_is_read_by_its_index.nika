@@ -13,7 +13,7 @@ fn main() throws {
     let names: SharedMut[Vec[String]] = SharedMut(start)
     let read = names.get()
     println(read[1])
-    let part = seen[0..1]
+    let part = seen[0..=1]
     println(f"{part.len()}")
     let ages: SharedMut[collections::HashMap[String, i64]] = SharedMut(collections::HashMap())
     let kept = ages.get()
