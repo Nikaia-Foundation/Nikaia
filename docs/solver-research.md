@@ -1860,8 +1860,9 @@ LymphoSAT's archive holds no licence of its own: its ideas may be described,
 its code not taken. From kissat and Tactix we may take code
 as well as ideas: a file that closely follows one of them names it, the commit
 and its copyright line in its head comment, and the full licence text stands
-in `packages/logic/NOTICE`. From the others we take ideas only. So far one
-file follows one of them: `sv_subsume.nika`, after Tactix (#4437).
+in `packages/logic/NOTICE`. From the others we take ideas only. So far two
+files follow Tactix that closely: `sv_subsume.nika` (#4437), and in `sv_sat.nika`
+which learned clauses a reduction keeps (section 7.12, #5683).
 
 ### 8.4 What we take
 

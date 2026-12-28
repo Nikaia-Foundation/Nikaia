@@ -6,8 +6,9 @@
 // proof log with the hints `sv_check.nika` replays it by.
 //
 // * **Clauses** live in one `u32` arena, each a header of three words - its
-//   size, `glue << 2 | deleted << 1 | learned`, its entry in the log - and
-//   its literals; a clause is named by the place of its header. The first two
+//   size, `glue << 7 | uses << 2 | deleted << 1 | learned` (`uses` the
+//   reductions it still counts as used), its entry in the log - and its
+//   literals; a clause is named by the place of its header. The first two
 //   literals are the watched ones. Since the arena mixes header words with
 //   literals, no found bound holds for its values, and a literal read out of
 //   it (`assign`'s `l`, through `propagate`, `analyze` and `add_lemma`)
@@ -36,10 +37,14 @@
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
 //   (Luby restarts in large units, target phases, rephasing, one kind of it
 //   the local walk of `sv_probsat.nika`) taking turns.
-// * **The clause database** is reduced by glue (the number of decision
-//   levels of a learned clause, at its learning): at a restart once enough
-//   conflicts passed, half of the learned clauses of glue above two go, the
-//   worst glue first, and the arena is compacted once half of it is dead.
+// * **The clause database** is reduced at a restart, after 1000 conflicts
+//   times the square root of the reductions so far: a learned clause that
+//   analysis reads is marked as used and its glue (the number of decision
+//   levels of its literals) lowered where it now spans fewer; the clauses
+//   used of late stay, and of the others the worst three quarters by glue,
+//   then size, go. The arena is compacted once half of it is dead. This
+//   follows `src/rules/reduce/reduce.cpp` of Tactix, commit 5634f677b6,
+//   Copyright (c) 2026 Haoze Wu, MIT (`NOTICE`, #5683).
 // * **Inprocessing** (`sv_inproc.nika`): at a restart, at growing intervals,
 //   a round simplifies the clauses at level zero.
 // * **The log**: a literal fixed at level zero has a unit clause in the log -
@@ -91,6 +96,10 @@ pub struct SvSatStats {
 	mode_switches: i64,
 	stable_restarts: i64,
 	rephases: i64,
+	/// The learned clauses whose glue fell when analysis read them again,
+	/// and the clauses the reductions kept because they were in use (#5683).
+	promoted: i64,
+	in_use: i64,
 }
 
 /// One entry of a watch list: the clause watching the literal and its
@@ -176,6 +185,20 @@ pub struct SvSat {
 	/// next one.
 	reduce_first: i64,
 	reduce_step: i64,
+	/// Whether the next reduction is due after `reduce_first` conflicts times
+	/// the square root of the reductions so far, not after `reduce_step` more
+	/// each time (#5683).
+	reduce_root: bool,
+	/// How many of a hundred of the learned clauses not in use a reduction
+	/// deletes (#5683).
+	reduce_cut: i64,
+	/// How often analysis read a learned clause of each glue (the last count
+	/// holds every glue above), the focused mode's 128 counts before the
+	/// stable mode's.
+	used_glue: Vec[i64],
+	/// Per level: the last count of levels (`stamp`) that met it.
+	stamps: Vec[i64],
+	stamp: i64,
 	/// The conflicts of one Luby unit between restarts (`sv_smt.nika`'s
 	/// search).
 	restart_unit: i64,
@@ -298,6 +321,94 @@ fn sv_sat_minimize_depth() -> i64 {
 	return 1000
 }
 
+/// How many counts of glue one mode has in `SvSat.used_glue` (Tactix's
+/// `MAX_GLUE_USED`, plus one).
+fn sv_sat_glues() -> i64 {
+	return 128
+}
+
+/// What one step of a learned clause's use is in its header's second word,
+/// and the most it counts (`31`, as in kissat): the bits 2 to 6, below the
+/// glue.
+fn sv_use_step() -> u32 {
+	return 4
+}
+
+fn sv_use_most() -> u32 {
+	return 124
+}
+
+/// The glue in the second word `info` of a clause's header.
+fn sv_glue_of(info: u32) -> i64 {
+	return (info >> 7) as i64
+}
+
+/// The glue `glue` as the bits of a header's second word.
+fn sv_glue_bits(glue: i64) -> u32 {
+	return (glue as u32) << 7
+}
+
+/// How many levels the literals `lits` stand on now, counted up to `most`:
+/// each level met takes the mark `stamp`, which no earlier count used.
+fn sv_levels(
+	lits: ref Array[u32],
+	vars: ref Array[SvVar],
+	mut stamps: Array[i64],
+	stamp: i64,
+	most: i64,
+) -> i64 {
+	let mut count = 0
+	for q in lits {
+		let level = vars[sv_sat_var(q)].level as i64
+		if stamps[level] != stamp {
+			stamps[level] = stamp
+			count += 1
+			if count >= most {
+				break
+			}
+		}
+	}
+	return count
+}
+
+/// The first glue whose counts, added up from glue zero in the 128 counts
+/// from `at` on, reach `share` per mille of all of them; `none` where they
+/// are all zero.
+fn sv_glue_reaching(counts: ref Vec[i64], at: i64, share: i64, none: i64) -> i64 {
+	let mut total: i64 = 0
+	for g in 0..<sv_sat_glues() {
+		total += counts[at + g]
+	}
+	if total == 0 {
+		return none
+	}
+	let want = total * share / 1000
+	let mut sum: i64 = 0
+	for g in 0..<sv_sat_glues() {
+		sum += counts[at + g]
+		if sum >= want {
+			return g
+		}
+	}
+	return sv_sat_glues() - 1
+}
+
+/// The square root of `n >= 0`, rounded down (Newton's steps from above).
+fn sv_sat_root(n: i64) -> i64 {
+	if n < 2 {
+		return n
+	}
+	let mut x = n / 2 + 1
+	while true {
+		let y = (x + n / x) / 2
+		if y >= x {
+			break
+		}
+		x = y
+	}
+	return x
+}
+
 /// No place on the trail: `SvSat.low` of a level the clause has no literal of.
 fn sv_sat_no_place() -> u32 {
 	return 4294967295
@@ -395,13 +506,20 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 			mode_switches: 0,
 			stable_restarts: 0,
 			rephases: 0,
+			promoted: 0,
+			in_use: 0,
 			defined: 0,
 			replaced: 0,
 			added: 0,
 		},
 		refuted: false,
-		reduce_first: 2000,
+		reduce_first: 1000,
 		reduce_step: 300,
+		reduce_root: true,
+		reduce_cut: 75,
+		used_glue: [],
+		stamps: [0],
+		stamp: 0,
 		restart_unit: 100,
 		minimize: true,
 		stable: false,
@@ -465,6 +583,9 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		inproc: sv_inproc(),
 		walk: sv_probsat(),
 	}
+	for _ in 0..<2 * sv_sat_glues() {
+		s.used_glue.push(0)
+	}
 	let mut v: u32 = 0
 	while v < vars {
 		s.watches.add()
@@ -483,6 +604,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.seen.push(false)
 		s.poison.push(false)
 		s.low.push(sv_sat_no_place())
+		s.stamps.push(0)
 		s.block.push(false)
 		s.heap_insert(v)
 		v += 1
@@ -1026,8 +1148,9 @@ impl SvSat {
 		let c = self.arena.len() as u32
 		let size = lits.len() as u32
 		self.arena.push(size)
-		let flag: u32 = if learned { 1 } else { 0 }
-		self.arena.push(((glue as u32) << 2) | flag)
+		// A learned clause starts as one used just now.
+		let flag: u32 = if learned { sv_use_most() | 1 } else { 0 }
+		self.arena.push(sv_glue_bits(glue) | flag)
 		self.arena.push(id)
 		for l in lits {
 			self.arena.push(l)
@@ -1190,6 +1313,37 @@ impl SvSat {
 		return conflict
 	}
 
+	/// Marks the clause `c` of the arena, whose literals are all assigned, as
+	/// used now where it is a learned one, lowers its glue where its literals
+	/// stand on fewer levels than at its learning, and counts the glue it has
+	/// then for the mode (Tactix's `mark_used`, after kissat).
+	fn mark_used(ref mut self, c: i64) {
+		let info = self.arena[c + 1]
+		if (info & 3) != 1 {
+			return
+		}
+		let mut glue = sv_glue_of(info)
+		if glue > 1 {
+			let size = self.arena[c] as i64
+			self.stamp += 1
+			let now = sv_levels(
+				self.arena[c + 3..<c + 3 + size],
+				self.vars[0..<self.vars.len()],
+				self.stamps[0..<self.stamps.len()],
+				self.stamp,
+				glue,
+			)
+			if now < glue {
+				glue = now
+				self.stats.promoted += 1
+			}
+		}
+		self.arena[c + 1] = sv_glue_bits(glue) | sv_use_most() | 1
+		let last = sv_sat_glues() - 1
+		let at = if glue < last { glue } else { last }
+		self.used_glue[if self.stable { sv_sat_glues() + at } else { at }] += 1
+	}
+
 	/// First-UIP analysis of the conflicting clause `conflict`.
 	fn analyze(ref mut self, conflict: i64) -> SvLearned {
 		let current = self.decision_level()
@@ -1206,6 +1360,7 @@ impl SvSat {
 		self.met.truncate(0)
 		while true {
 			self.work.chain.push(self.clause_id(c))
+			self.mark_used(c)
 			let size = self.arena[c] as i64
 			path += sv_resolve(
 				self.arena[c + 3..<c + 3 + size],
@@ -1995,36 +2150,55 @@ impl SvSat {
 		return null
 	}
 
-	/// Halves the learned clauses of glue above two, the worst glue (then
-	/// the oldest) first; compacts the arena once half of it is dead.
-	/// Called at level zero, where no clause is a reason analysis reads.
+	/// Deletes learned clauses that are not in use, after Tactix's `reduce`
+	/// (kissat's): a clause of a glue up to the first tier stays while it was
+	/// used within 31 reductions, one up to the second tier while it was used
+	/// within two; of the rest, ranked by glue, then size, then age, the worst
+	/// `reduce_cut` of a hundred go. The tiers are the glues that half and
+	/// nine tenths of the uses in the mode stay within. Compacts the arena
+	/// once half of it is dead. Called at level zero, where no clause is a
+	/// reason analysis reads.
 	fn reduce(ref mut self) {
 		self.xor_purge()
 		self.stats.reductions += 1
-		self.next_reduce = self.stats.conflicts + self.reduce_first + self.stats.reductions
-			* self.reduce_step
-		// Each learned clause as `glue << 32 | 2^32 - 1 - name`, sorted: the
-		// last ones go first.
+		self.next_reduce = self.stats.conflicts + if self.reduce_root {
+			self.reduce_first * sv_sat_root(self.stats.reductions * 1000000) / 1000
+		} else {
+			self.reduce_first + self.stats.reductions * self.reduce_step
+		}
+		let from = if self.stable { sv_sat_glues() } else { 0 }
+		let tier1 = sv_glue_reaching(self.used_glue, from, 500, 2)
+		let tier2 = sv_glue_reaching(self.used_glue, from, 900, 6)
+		// Each candidate as `glue << 48 | size << 32 | 2^32 - 1 - name`, the
+		// glue and the size at most 2^15 - 1 and 2^16 - 1, sorted: the last
+		// ones go first.
 		let mut keys: Vec[i64] = []
 		for c in self.learnts {
-			let glue = (self.arena[c as i64 + 1] >> 2) as i64
-			keys.push(glue * 4294967296 + (4294967295 - c as i64))
+			let at = c as i64
+			let info = self.arena[at + 1]
+			let glue = sv_glue_of(info)
+			let used = info & sv_use_most()
+			if used > 0 {
+				self.arena[at + 1] = info - sv_use_step()
+			}
+			if (glue <= tier1 && used > 0)
+				|| (glue <= tier2 && used >= sv_use_most() - sv_use_step()) {
+				self.stats.in_use += 1
+				continue
+			}
+			let size = self.arena[at] as i64
+			let g = if glue < 32767 { glue } else { 32767 }
+			let n = if size < 65535 { size } else { 65535 }
+			keys.push((g * 65536 + n) * 4294967296 + (4294967295 - at))
 		}
 		keys.sort()
-		let mut going = keys.len() / 2
-		let mut at = keys.len() - 1
-		while at >= 0 && going > 0 {
-			let key = keys[at]
-			at -= 1
-			if key / 4294967296 <= 2 {
-				break
-			}
+		let going = keys.len() * self.reduce_cut / 100
+		for key in keys.iter().rev().take(going) {
 			let c = 4294967295 - key % 4294967296
 			self.arena[c + 1] = self.arena[c + 1] | 2
 			self.wasted += self.arena[c] as i64 + 3
 			self.book.log.delete(self.clause_id(c))
 			self.stats.deleted += 1
-			going -= 1
 		}
 		if self.pb.cuts {
 			self.pb_reduce()
@@ -2487,19 +2661,21 @@ test "a satisfiable random 3-SAT instance's model holds on every clause" {
 	assert(out == expected.join("\n") + "\n")
 }
 
-test "pigeonhole 6-into-5 reduced and compacted on the way is still accepted" {
-	let six = sv_sat_test_pigeons(6, 5)
-	let made = sv_sat_of(six)
+test "pigeonhole 7-into-6 reduced and compacted on the way is still accepted" {
+	let seven = sv_sat_test_pigeons(7, 6)
+	let made = sv_sat_of(seven)
 	assert(made != null)
 	let mut small = made ?? return
 	small.reduce_first = 20
-	small.reduce_step = 10
-	let out = sv_sat_test_run("pigeonhole 6-into-5, reduced and compacted", six, small, 1000000)
+	small.reduce_cut = 100
+	// An inprocessing round squeezes the arena too, uncounted.
+	small.inproc.on = false
+	let out = sv_sat_test_run("pigeonhole 7-into-6, reduced and compacted", seven, small, 1000000)
 	let expected = [
-		"pigeonhole 6-into-5, reduced and compacted: unsat",
-		"  work: decisions 495, propagations 3274, conflicts 240, learned 262, deleted 139, restarts 37, reductions 5, compactions 3, mode switches 0, stable restarts 0, rephases 0",
-		"  log: 482 steps, longest hint chain 24",
-		"  sv_check: accepted (482 steps)",
+		"pigeonhole 7-into-6, reduced and compacted: unsat",
+		"  work: decisions 4100, propagations 21251, conflicts 1091, learned 1118, deleted 610, restarts 354, reductions 19, compactions 1, mode switches 1, stable restarts 1, rephases 0",
+		"  log: 1861 steps, longest hint chain 36",
+		"  sv_check: accepted (1861 steps)",
 	]
 	assert(out == expected.join("\n") + "\n")
 }
