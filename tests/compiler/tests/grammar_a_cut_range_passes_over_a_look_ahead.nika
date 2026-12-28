@@ -28,7 +28,7 @@ fn bytes(text: String) -> Bytes {
 fn main() throws {
 	println(f"absent: {Ahead::absent(bytes("ab   ."))}")
 	let mut words = "ab"
-	for i in 1..9 {
+	for i in 1..<10 {
 		words = f"{words}  c"
 		println(f"first, {i} ahead: {Ahead::first(bytes(f"{words} ."))}")
 		println(f"later, {i} ahead: {Ahead::later(bytes(f"1 2 3 4 {words} ."))}")
