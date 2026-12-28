@@ -176,9 +176,9 @@ pub(crate) fn sv_xor_table_row(table: &mut Vec<u64>, to: i64, from: i64, src: &[
 #[inline(always)]
 pub(crate) fn sv_xor_add_words4(dst: &mut Vec<u64>, at: i64, table: &[u64], f: &[i64], lo: i64, hi: i64) {
     let a = *unsafe { nikaia_std::proven::read(&f, (0) as usize) };
-    let b = *(&f[1]);
-    let c = *(&f[2]);
-    let d = *(&f[3]);
+    let b = *unsafe { nikaia_std::proven::read(&f, (1) as usize) };
+    let c = *unsafe { nikaia_std::proven::read(&f, (2) as usize) };
+    let d = *unsafe { nikaia_std::proven::read(&f, (3) as usize) };
     let mut x = lo;
     while x < hi {
         { let __nikaia_stored = *(&dst[nikaia_std::index::at(at + x)]) ^ *(&table[nikaia_std::index::at(a + x)]) ^ *(&table[nikaia_std::index::at(b + x)]) ^ *(&table[nikaia_std::index::at(c + x)]) ^ *(&table[nikaia_std::index::at(d + x)]); unsafe { nikaia_std::proven::write(&mut *dst, (at + x) as usize, __nikaia_stored) }; }

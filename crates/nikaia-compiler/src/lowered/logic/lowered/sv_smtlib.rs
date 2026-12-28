@@ -1010,7 +1010,7 @@ impl SvSmtReader {
     }
     #[inline(always)]
     pub(crate) fn declare_fun(&mut self, command: &LgSexp, items: &[LgSexp]) -> Option<SvReadWhy> {
-        let params = match (*(&items[2])).clone() {
+        let params = match (*unsafe { nikaia_std::proven::read(&items, (2) as usize) }).clone() {
             LgSexp::List(inside) => inside,
             LgSexp::Atom(_) => { return Some(SvReadWhy::Unsupported(lg_show(command))); },
         };
