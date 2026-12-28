@@ -288,7 +288,9 @@ fn project_members_packages_in[H: ProjectMembersHost](
 		// a run - and a note a reader meets three times reads as three problems.
 		// The driver is the one that reports (ADR-005 D7's shape: the work happens
 		// where it happens, the saying happens once).
-		if announce && dependency.has_build {
+		// **Not of an official package a `use` took in** (ADR-338 D3): the
+		// program names no manifest it could change.
+		if announce && dependency.has_build && manifest.keys.contains(name) {
 			eprintln(f"note: `{name}`'s own `[build]` is ignored: a package is built with the settings of the program that uses it.")
 		}
 
