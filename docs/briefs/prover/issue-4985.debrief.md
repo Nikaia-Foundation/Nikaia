@@ -1,0 +1,2 @@
+Fact: Core | A change to `prove_run.nika`, `prove_kept.nika`, `prover_walk.nika` or `bounds_run.nika` needs `WALK_VERSION` in `bounds_proven.nika` raised (`y` if it only proves more, else `x`), so raise it before the first build; pre-push's `walk-version` is red otherwise (2026-12-27, f37d88ad).
+Fact: Core | The `test` blocks inside the compiler's own `.nika` files run with `target/fast/nikaia test --std --filter NAME`, not with `cargo test -p nikaia-compiler`, which showed no tests for them (2026-12-27, f37d88ad).

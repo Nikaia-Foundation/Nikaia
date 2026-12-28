@@ -1,0 +1,9 @@
+fn main() throws {
+	let mut held = [4, 5, 6]
+	let xs = [0, 1]
+	let mut read = xs.iter().map(fn(x) { held.len() + x })
+	for r in read {
+		held.push(r)
+	}
+	println(f"{held.len()}")
+}

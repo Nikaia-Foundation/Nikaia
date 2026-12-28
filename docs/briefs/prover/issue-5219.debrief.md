@@ -1,0 +1,2 @@
+Fact: Prover | The length of an argument that is no path (a list literal, a cut, an `Array[T, N]`) at a call comes from `bounding_extend_count`, called in `bounding_derived_side` of `bounds_walk.nika` (since e4a42125d7, 2026-12-26)
+Fact: Prover | A `.bounds` test whose only call hands a literal list too short for a fixed index is refused with NK1207, so it needs a `.stderr` or a call that is not always out of bounds (e337aed916, 2026-12-27)

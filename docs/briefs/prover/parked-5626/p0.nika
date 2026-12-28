@@ -1,0 +1,10 @@
+fn plain(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn main() throws {
+	let mut held = [4, 5, 6]
+	let read = [0, 1].iter().map(fn(x) { plain(held, 1).wrapping_add(x) })
+	held.clear()
+	println(f"{read.sum()}")
+}
