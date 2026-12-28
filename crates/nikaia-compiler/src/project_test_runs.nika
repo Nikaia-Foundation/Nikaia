@@ -621,8 +621,8 @@ pub fn project_test_runs_base(
 
 /// **What of its surroundings a program's run reads by itself**, whatever it
 /// names: the variables of `std` and the runtime's own configuration, the file
-/// its variable names and the one in the directory the program runs in, the
-/// package's `root`. Null where that directory is not one the operator chose
+/// its variable names and the one `nikaia test` hands it, beside the
+/// `nikaia.toml` in the package's `root` (ADR-303 D5). Null where that directory is not one the operator chose
 /// (`project_test_runs_config`): no run is taken there.
 fn project_test_runs_around(root: ref fs::Path) -> String? {
 	let own = project_test_runs_config(root) ?? return null

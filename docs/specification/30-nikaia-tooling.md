@@ -303,7 +303,9 @@ io-method = "auto"
 cleanup-deadline = "30s"
 ```
 
-The file has these four keys and no other. No key sets how many tasks run at once: admission decides (Part II, Chapter 12). Any other key fails, as under `[build]`. *Decided, not built yet:* two keys for the `http` package's file bodies (17.1), `send-file` (`auto` by default, pinnable to `never` or to a size) and `static-cache` (`0` disables it) ([ADR-http-body-v1](adr/adr-http-body-v1.md) D3, D8). The file is read from the working directory. `NIKAIA_RUNTIME_CONFIG` names a file outright. Without a file, the defaults above apply.
+The file has these four keys and no other. No key sets how many tasks run at once: admission decides (Part II, Chapter 12). Any other key fails, as under `[build]`. *Decided, not built yet:* two keys for the `http` package's file bodies (17.1), `send-file` (`auto` by default, pinnable to `never` or to a size) and `static-cache` (`0` disables it) ([ADR-http-body-v1](adr/adr-http-body-v1.md) D3, D8).
+
+The file is the one beside the program's executable. Under `nikaia run` and `nikaia test` it is the one beside the package's `nikaia.toml`, or beside the `.nika` file for a file outside a package. A file in the working directory is not read. `NIKAIA_RUNTIME_CONFIG` names a file outright and wins over both. Without a file, the defaults above apply ([ADR-303](adr/adr-303.md) D5).
 
 A build option is not runtime configuration: `target` changes what the program means and stays in `nikaia.toml`. `user-pool` changes no verdict and no byte a program prints, only how many threads share its work. *Note (2026-12-01): the build option `user-parallelism` that stood beside `target` here is removed by [ADR-threads-v3](adr/adr-threads-v3.md).*
 
