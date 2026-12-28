@@ -1,0 +1,12 @@
+1. **What cost the most:** running `nikaia test --both-settings --project tests/compiler` myself. It wrote 16 GB to `/root/.cache/nikaia/test-places/<hash>`, filled the disk, and every command then failed with "Disk full". Finding and deleting that directory cost about 6 turns. I then rebuilt a narrower check by hand: 313 programs run one by one, with the 53 failures re-run on `$NIKAIA_OLD`.
+2. **What I looked up:** how a text `+` is emitted (`concat::plus` in `emit_core_flow.nika`, and its `impl Plus<&str> for &str` in `concat.rs`), and what `Kinds.still` means. Both would have settled the issue's "suspected" cause in one step.
+3. **Checks:** the issue's probe on the binary built from HEAD, the new test on `$NIKAIA_OLD`, the lower-std cycle plus a second lower-std for the fixpoint, `it text_tiers::`, clippy on nikaia-std with the compiler feature, and pre-push. Wasted: the full tests/compiler run (it never finished and filled the disk). The 313-program scratch run was a costly stand-in that only partly covers what the driver runs anyway.
+4. **Biggest saving:** builder.md should say plainly that `nikaia test --project tests/compiler` (the whole project) is the driver's job and needs over 16 GB in `~/.cache/nikaia/test-places`. A builder runs only its new test as a scratch copy (`nikaia run`) plus the touched `it` filters.
+5. **What the issue lacked:**
+   - `knowledge: Checker and views | every text `+` lowers to `nikaia_std::concat::plus`, which takes `&str` or `String` on either side, so no tier rule needs an owned operand for `+`.`
+   - Otherwise the issue was complete: its probe, its suspected function and its cause were all right.
+6. **Traps:**
+   - `Fact: Core | `nikaia test --project tests/compiler` keeps its build in `/root/.cache/nikaia/test-places/<hash>` (16 GB on 2026-11-30, HEAD 4876d4b21), which `NIKAIA_CACHE_LIMIT` does not prune; never run the whole project as a builder, and delete that directory if the disk fills.`
+   - `Fact: Core | `nikaia test` has no name filter for project tests (`--filter` only selects the compiler's own `test` blocks); run one program as a scratch copy with `nikaia run` and compare its `.stdout`.`
+7. **Next builder in this area:**
+   - `Fact: Checker and views | a tier rule in `text_tiers.nika` `tier_expr` that calls `kept_unseen` on an operand demotes a whole declared container through `demote_inside`; check that the lowering really needs owned text before adding such a rule (5415d85f1, 2026-11-30).`
