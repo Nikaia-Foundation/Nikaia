@@ -1,0 +1,1 @@
+Fact: Core | To find which unproved sites are new, run `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error` (about 2.5 minutes, 2026-12-28, 5c312a2b) on the tree and on a `git archive origin/develop` copy in the scratchpad, and compare the sites by function and expression, not by line.
