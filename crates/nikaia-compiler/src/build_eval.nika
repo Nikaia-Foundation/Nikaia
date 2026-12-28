@@ -268,7 +268,8 @@ fn bt_variable[H: BtHost](
 
 /// The package file `at` belongs to: `""` for the program's own files.
 fn bt_package(units: ref Vec[ParsedView], at: i64) -> String {
-	return units[at].package?.clone() ?? ""
+	let file = units.get(at) ?? return ""
+	return file.package?.clone() ?? ""
 }
 
 /// **What `name` of `package` comes to**, as the file being read names it.

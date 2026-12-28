@@ -188,7 +188,8 @@ pub(crate) fn bt_variable<H: BtHost>(symbol: winnow_grammar::Symbol, host: &H, u
 }
 
 pub(crate) fn bt_package(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64) -> String {
-    nikaia_std::index::or(match (&units[nikaia_std::index::at(at)]).package.as_ref() {
+    let file = match units.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    nikaia_std::index::or(match file.package.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into())

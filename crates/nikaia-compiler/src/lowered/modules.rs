@@ -340,10 +340,8 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
         }, || collections::BTreeSet::new().into());
         if !partners.is_empty() && !together.contains_key(nikaia_std::index::as_text(&package)) {
             let members: Vec<(String, i64, i64)> = groups(packages).iter().filter_map(|group| {
-                let name = match match (&packages[nikaia_std::index::at(group.0)]) {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                    None => None,
-                } { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let held = match nikaia_std::index::flat(packages.get::<usize>(nikaia_std::count::of(group.0))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let name = nikaia_std::block::Text::from(held.to_string());
                 if name != package && !partners.contains(nikaia_std::index::as_text(&name)) { return None; }
                 Some((name, group.0, group.1))
             }).collect::<Vec<_>>();
@@ -1488,6 +1486,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
     }
     let mut open: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for at in modules_emitted_order(packages, modules) {
+        if at < 0 || at >= packages.len() as i64 { continue; }
         let module = nikaia_std::index::or(modules.get::<usize>(nikaia_std::count::of(at)), || "");
         let mut steps: Vec<String> = vec![];
         if !module.is_empty() { steps.extend(module.split("::").map(|step| { nikaia_std::block::Text::from(step.to_string()) })); }
@@ -1502,7 +1501,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
                 { use ::core::fmt::Write as _; let _ = rust.write_fmt(format_args!("pub mod {} {{\n", escaped_name(step))); };
             } } } }
             open = steps;
-            rust.push_str(&modules_directory_opened(host, nikaia_std::index::or((&packages[nikaia_std::index::at(at)]), || ""), module, &directories));
+            rust.push_str(&modules_directory_opened(host, nikaia_std::index::or(unsafe { nikaia_std::proven::read(&packages, (at) as usize) }, || ""), module, &directories));
         }
         let begin = rust.as_bytes().len() as i64;
         let mut body = nikaia_std::index::or(ahead.remove(&at), || host.emit_unit(at, &provenance, at == 0).into());
@@ -1512,7 +1511,7 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
                 None => None,
             }, || String::new().into());
             if body.refused_at.is_some() && at < shown.len() as i64 && at < sources.len() as i64 {
-                let line = host.render_refusal(&error, nikaia_std::index::or(body.refused_at, || 0), (&shown[nikaia_std::index::at(at)]), *unsafe { nikaia_std::proven::read(&sources, (at) as usize) });
+                let line = host.render_refusal(&error, nikaia_std::index::or(body.refused_at, || 0), unsafe { nikaia_std::proven::read(&shown, (at) as usize) }, *unsafe { nikaia_std::proven::read(&sources, (at) as usize) });
                 host.fail(at, Some(&line));
                 return Err(nikaia_std::error::throwing(ModulesRefusal::Refused(line), &"modules_emit_reading"));
             }
@@ -1524,9 +1523,9 @@ pub fn modules_emit_reading<H: ModulesEmitHost>(host: &H, packages: &[Option<Str
         emit_out_checks_placed(&mut body.checks, begin);
         entries.extend(body.entries.into_iter());
         checks.extend(body.checks.into_iter());
-        if at < shown.len() as i64 && at < sources.len() as i64 { for warned in body.warned.iter() { warnings.push_str(&host.render_warning(&warned.message, warned.at, (&shown[nikaia_std::index::at(at)]), *unsafe { nikaia_std::proven::read(&sources, (at) as usize) })); } }
+        if at < shown.len() as i64 && at < sources.len() as i64 { for warned in body.warned.iter() { warnings.push_str(&host.render_warning(&warned.message, warned.at, unsafe { nikaia_std::proven::read(&shown, (at) as usize) }, *unsafe { nikaia_std::proven::read(&sources, (at) as usize) })); } }
         for (name, said) in std::mem::take(&mut body.published).into_iter() {
-            published.insert(modules_qualify((match (&packages[nikaia_std::index::at(at)]) {
+            published.insert(modules_qualify((match unsafe { nikaia_std::proven::read(&packages, (at) as usize) } {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }).as_deref(), &name), said);

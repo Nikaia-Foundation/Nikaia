@@ -701,7 +701,8 @@ pub fn dependency_ledgers(
 		let partners = cycles[package]?.clone() ?? collections::BTreeSet()
 		if !partners.is_empty() && !together.contains_key(package) {
 			let members: Vec[(String, i64, i64)] = groups(packages).iter().filter_map(fn(group) {
-				let name = packages[group.0]?.clone() ?? return null
+				let held = packages.get(group.0) ?? return null
+				let name = held.clone()
 				if name != package && !partners.contains(name) {
 					return null
 				}
@@ -2728,6 +2729,10 @@ pub fn modules_emit_reading[H: ModulesEmitHost](
 	// The `mod`s open at this point, the outermost first.
 	let mut open: Vec[String] = []
 	for at in modules_emitted_order(packages, modules) {
+		// The order names units of `packages`, and only those.
+		if at < 0 || at >= packages.len() {
+			continue
+		}
 		// **A directory of the project is a `mod` of its crate** (ADR-286
 		// D38), in the `mod` of the directory it is in: its units follow each
 		// other, so it opens with its first, and one that only holds
