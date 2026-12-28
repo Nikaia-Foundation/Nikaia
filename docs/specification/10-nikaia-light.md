@@ -3464,6 +3464,13 @@ walk.at = P {..}; visit(walk); walk.at = outer` copies nothing. In a loop,
 such a part is given back before the turn ends, and a refusal that comes from
 the taking names the line that keeps the name.
 
+An **element** taken out by its index, `store(w[i], all)`, is given back under
+the same index, `w[i] = …`: the same number, or the same name while nothing has
+changed it, neither an assignment nor a call that takes it `mut`. Until then the
+list may be read only where another element is meant for sure: another number,
+or the name with a number other than 0 added or taken off, `w[i + 1]`. Any other
+index may be the one taken, so a read by it is `NK2105`.
+
 **Fields, elements and local bindings are views where the code makes them
 so** (D5). `let s = totals[name]` and `let n = config.name` over a place are
 views, and so is an arm of their value; taking the value out is written
@@ -3510,7 +3517,9 @@ or a lambda, the next turn's hand-over of what is already gone; a lambda that
 runs at most once has no next turn (5.4 D). A loop may hand a name or a part
 over each turn where every path from one hand-over to the next gives it a new
 value: one given under an `if` without an `else`, past a `continue`, or in an
-inner loop that may not run is not enough. A second use in the **same**
+inner loop that may not run is not enough. Where that is missing for a part
+taken out of a `mut` place, the turn leaves the place without it, which is
+`NK2108` (6.5) instead. A second use in the **same**
 statement is refused too. **A use of a name that keeps a lambda is a use of what
 the lambda borrows** (6.6): `held` may not be handed over by `let u = held`
 between `let f = fn(x: i64) { held.len() + x }` and a later `f(1)`, and the

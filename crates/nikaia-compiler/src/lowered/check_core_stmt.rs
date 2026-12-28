@@ -3100,7 +3100,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     let element = state.an_element_path(world, target, false);
     if path.is_none() && element.is_some() {
         let written: String = nikaia_std::block::Text::from(nikaia_std::index::or(element.as_deref(), || "").to_string());
-        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned(), index: state.binding_id(&the_index_of_an_element(&written)) });
+        state.gives.push(CheckGive { path: nikaia_std::block::Text::from(written.to_string()), binding: state.binding_id(&a_root_segment(&written)), at: span.start as i64, choices: state.branch.copy_owned(), index: state.an_index_read(&the_index_of_an_element(&written)) });
     }
     let shared = check_core_stmt_shared(&state, world, target);
     state.a_change_through_a_reading_pointer(world, target, span);
@@ -4518,9 +4518,10 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },
         Stmt::Assign { target, op, value, .. } => {
             let changes_from = state.flow.changes_bound.len() as i64;
+            let given = state.gives.len() as i64;
             let assigned = check_core_stmt_assign(state, world, host, target, (op).as_ref(), value, span);
             state.lanes_assigned(world, target, (op).as_ref(), value, changes_from);
-            state.an_assignment_made(world, target, op.is_none());
+            state.an_assignment_made(world, target, op.is_none(), given);
             assigned
         },
         Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),

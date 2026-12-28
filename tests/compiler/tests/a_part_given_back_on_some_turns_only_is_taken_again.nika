@@ -1,8 +1,8 @@
 // Known defect: a part given back in a loop only under a condition counts as given back every turn (#5890)
 //
 // ADR-views-v5 D20, D23: what stands in a place while its part is out is not
-// observable, so a turn that may find the part still out is NK2105, whichever
-// path of the turn before left it out. So is a whole name, and a sequence is
+// observable, so a turn that may leave the part out is NK2108, whichever path
+// of it does. A whole name handed over again is NK2105, and a sequence is
 // NK2702.
 struct P {
 	s: String,

@@ -882,6 +882,7 @@ impl CheckState {
 			seq: self.read_seq,
 			binding: binding,
 			element: null,
+			index: null,
 			target: false,
 		})
 		if binding != null && self.flow.place_clones.len() > 0 {
