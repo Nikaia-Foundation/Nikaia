@@ -1874,9 +1874,33 @@ grammar ParserGrammar {
 
 	rule ident_tail -> winnow_grammar::Symbol = "," n:NAME -> { n }
 
-	rule assign_stmt -> Stmt = target:postfix_expr op:assign_op value:expr -> {
-		Stmt::Assign { target: target, op: op, value: value }
-	}
+	rule assign_stmt -> Stmt =
+		target:target_tuple "=" value:expr -> {
+			Stmt::Assign { target: target, op: null, value: value }
+		}
+		| target:postfix_expr op:assign_op value:expr -> {
+			Stmt::Assign { target: target, op: op, value: value }
+		}
+
+	// **A tuple on the left of `=`** (ADR-tuple-assignment-v1 D2): each
+	// position is a place, `_` or a tuple of these. The numbering pass writes
+	// the assignments out (`tuple_assign.nika`).
+	rule target_tuple -> Expr =
+		"(" head:target_part tail:target_tail+ ","? ")" -> {
+			let parts = pg_cons(head, tail)
+			Expr::Tuple(parts, node_id::NodeId::parsed())
+		}
+		| "(" t:target_tuple ")" -> { t }
+
+	rule target_tail -> Expr = "," p:target_part -> { p }
+
+	rule target_part -> Expr =
+		t:target_tuple -> { t }
+		| UNDERSCORE -> { Expr::Variable(intern("_"), node_id::NodeId::parsed()) }
+		| range:span(e:expr) -> {
+			let name = intern(tuple_part_name(range.start as i64))
+			tuple_part(name, pg_at(e, range))
+		}
 
 	// The compound forms first, the bare `=` last.
 	rule assign_op -> BinaryOp? =

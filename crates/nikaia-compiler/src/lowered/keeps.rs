@@ -1359,6 +1359,7 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 };
+                keep_a_part_taken_whole(receiver, method, interner, context, own, library, walk);
             }
             for one in keeps_viewed_of(receiver, interner, context, own, library, &walk) { viewed.push(one); }
         },
@@ -1383,6 +1384,20 @@ pub(crate) fn keep_receiver(receiver: &Expr, method: &str, interner: &winnow_gra
     if fails_closed || ours.hit || theirs.hit { for name in names.iter() { if !keeps_a_refused_change(name, (owner).as_deref(), &ours, &theirs, context) { walk.uses.kept.insert(nikaia_std::block::Text::from(name.to_string())); } } }
     let taken = if a_literal { ours.whole } else { ours.hit || theirs.hit };
     if fails_closed || taken { walk.uses.kept.extend(viewed); }
+}
+
+#[inline(always)]
+pub(crate) fn keep_a_part_taken_whole(receiver: &Expr, method: &str, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
+    let root = match field_root(receiver, interner) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let aliased = match match *nikaia_std::index::get(&walk.aliases, &root) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return };
+    let owner = match keeps_field_owner(receiver, method, interner, context, own, library, &walk) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let ours = receiver_taken_in(own, context.own_methods, method, Some(&owner));
+    let theirs = receiver_taken_in(library, context.library_methods, method, Some(&owner));
+    if !ours.whole && !theirs.whole { return; }
+    for one in aliased.iter() { if one != "self" && !context.lent.contains(nikaia_std::index::as_text(&one)) { walk.uses.kept.insert(nikaia_std::block::Text::from(one.to_string())); } }
 }
 
 pub(crate) fn keeps_literal_owner(literal: Option<&str>, method: &str, own: &Ledger) -> Option<String> {

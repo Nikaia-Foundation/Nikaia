@@ -3578,6 +3578,17 @@ mod trust_lowered {
 pub use trust_lowered::*;
 
 #[allow(unsafe_code)]
+mod tuple_assign_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/tuple_assign.rs");
+}
+#[allow(unused_imports)]
+pub use tuple_assign_lowered::*;
+
+#[allow(unsafe_code)]
 mod ty_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4214,7 +4225,7 @@ pub mod emit_reach {
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_tail_calls, emit_seeds_branches, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
+    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_tail_calls, emit_seeds_branches, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_last, emit_seeds_open, emit_seeds_write};
 }
 pub mod emit_state {
     #[allow(unused_imports)]
@@ -4641,7 +4652,7 @@ pub mod sync {
 }
 pub mod sysroot_cache {
     #[allow(unused_imports)]
-    pub use super::{SysrootHost, sysroot_std_dir, sysroot_tools_dir, sysroot_runtime_dir, sysroot_nikaia_dir, sysroot_toolchain_packages, sysroot_std_modules, sysroot_tool_modules, sysroot_nika_in, sysroot_cpu_levels, sysroot_native_cpu, SysrootDeclared, SysrootNames, sysroot_declared, sysroot_names, sysroot_named_key, sysroot_committed, sysroot_inlined, sysroot_contains, sysroot_drift, sysroot_proofs_drift, sysroot_stale, sysroot_pack, sysroot_unpack, sysroot_lowered_key, sysroot_lowered_get, sysroot_lowered_put, sysroot_seed_var, sysroot_seed_handed, sysroot_rlib_seeded, SysrootKeptLedger, sysroot_ledger_text, sysroot_ledger_read, SysrootPhases, sysroot_phases_from_env};
+    pub use super::{SysrootHost, sysroot_std_dir, sysroot_tools_dir, sysroot_runtime_dir, sysroot_nikaia_dir, sysroot_parser_runtime_dir, sysroot_toolchain_packages, sysroot_std_modules, sysroot_tool_modules, sysroot_nika_in, sysroot_cpu_levels, sysroot_native_cpu, SysrootDeclared, SysrootNames, sysroot_declared, sysroot_names, sysroot_named_key, sysroot_committed, sysroot_inlined, sysroot_contains, sysroot_drift, sysroot_proofs_drift, sysroot_stale, sysroot_pack, sysroot_unpack, sysroot_lowered_key, sysroot_lowered_get, sysroot_lowered_put, sysroot_seed_var, sysroot_seed_handed, sysroot_rlib_seeded, SysrootKeptLedger, sysroot_ledger_text, sysroot_ledger_read, SysrootPhases, sysroot_phases_from_env};
 }
 pub mod sysroot_package {
     #[allow(unused_imports)]
@@ -4707,6 +4718,10 @@ pub mod tree_build {
 pub mod trust {
     #[allow(unused_imports)]
     pub use super::{Wrote, spelled, Reason, covered_by, root_dir, root_position, covered_call, trust_key_of, trusted_help, trust_sources, trust_lines, read_by_operator, first_literal, SourceCall, source_calls, mark_trusted, main_parameters_source, takes_the_command_line, Place, render, render_allowed, render_trust, MapPlan, trusted_maps, EscapePlan, EscapedCall, no_escapes, escaped_sinks, render_escapes};
+}
+pub mod tuple_assign {
+    #[allow(unused_imports)]
+    pub use super::{tuple_part_name, is_a_tuple_part, TUPLE_ASSIGNED, tuple_part, assigns_a_tuple, tuple_assignment};
 }
 pub mod ty {
     #[allow(unused_imports)]

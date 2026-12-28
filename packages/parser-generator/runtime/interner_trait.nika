@@ -1,0 +1,18 @@
+// packages/parser-generator/runtime/interner_trait.nika
+//
+// **What the engine needs of an interner** (#3932, step 1 of #3931):
+// winnow-grammar's `winnow-grammar-rt/src/interner_trait.rs` without its
+// `InternerOf`, whose method hands out a changeable view of a part of the
+// state (`-> ref mut T`, refused as NK1158).
+/// **What a grammar's `ident` and `intern(…)` need of an interner**: text in, a
+/// `Symbol` out, and a way back.
+pub trait Interner {
+	/// The symbol for `text`, a new one where the interner has not seen it.
+	fn intern(mut self, text: String) -> Symbol sync
+
+	/// The text a symbol stands for.
+	fn resolve(self, symbol: Symbol) -> ref String sync
+
+	/// The symbol for `bytes`.
+	fn lookup_bytes(mut self, bytes: Bytes) -> Symbol? sync
+}

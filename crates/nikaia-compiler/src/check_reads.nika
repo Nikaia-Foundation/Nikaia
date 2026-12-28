@@ -580,6 +580,8 @@ impl CheckState {
 	/// `Vec` compared a `&List` with `*held`). So is a `T?` proved set that is
 	/// read lent, and a name an arm binds out of a `get` (#3399: `a == b` of a
 	/// lent `a: E` and `b: E?` past `b == null` compared `*a` with a `&E`).
+	/// Nor is a text's `.bytes`, the `&[u8]` over its buffer (#3932): `s.bytes
+	/// == b` with a lent `b: Bytes` compared a `&[u8]` with `*b`.
 	fn a_side_is_a_value(ref self, world: ref CheckWorld, side: ref Expr, ty: ref Ty) -> bool sync {
 		return !ty.is_open()
 			&& !ty.is_a_view()
@@ -589,6 +591,7 @@ impl CheckState {
 			&& !self.a_narrowed_read_lent(side)
 			&& !self.a_lent_arm_part(world, side)
 			&& !self.a_read_option(side, ty)
+			&& !self.facts.text_bytes.contains(id_of(side) as i64)
 	}
 
 	/// Whether `side` is the option a container's read hands back, which holds

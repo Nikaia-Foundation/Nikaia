@@ -662,18 +662,10 @@ pub fn dependency_ledgers(
 	// the check reads `contracts/<crate>.contracts`
 	// beside `std`, so the program's own `sync` inference does too, or a
 	// function that only calls a described `sync` entry is inferred to pause
-	// and a `sync` caller is refused (`NK2202`). `std` wins a collision, as
-	// in `project::Foreign::library`.
-	for (name, contract) in described.functions {
-		if !library.functions.contains_key(name) {
-			library.functions.insert(name.clone(), contract.clone())
-		}
-	}
-	for (name, contract) in described.types {
-		if !library.types.contains_key(name) {
-			library.types.insert(name.clone(), contract.clone())
-		}
-	}
+	// and a `sync` caller is refused (`NK2202`). A described Rust trait is
+	// one of them: the method of a bound is looked up in it. `std` wins a
+	// collision, as in `project::Foreign::library`.
+	described_into(library, described)
 	let mut plain: collections::BTreeMap[String, Ledger] = collections::BTreeMap()
 	for (from, to) in groups(packages) {
 		let package = packages[from]?.clone() ?? continue

@@ -799,9 +799,9 @@ pub async fn project_tests_output_outcome(output: &OutputTest, own: &std::path::
     let ended_right = match &output.stops {
         None => ended_well && match &output.stderr {
             None => true,
-            Some(want) => *want == stderr.as_bytes(),
+            Some(want) => want == stderr.as_bytes(),
         },
-        Some(want) => stopped && *want == stderr.as_bytes(),
+        Some(want) => stopped && want == stderr.as_bytes(),
     };
     let wrote_right = (nikaia_std::range::span(0, output.files.len() as i64)).all(|at| { project_tests_wrote(&files, &output.files, at) });
     ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right && wrote_right, stdout, stderr, files, bounds: vec![], unordered: String::from("") }
@@ -822,7 +822,7 @@ pub(crate) fn project_tests_refused_outcome(program: &ProgramTest, stderr: &str)
     };
     let passed = !broken && program.stops.is_none() && match &program.stderr {
         None => false,
-        Some(want) => *want == shown.as_bytes(),
+        Some(want) => want == shown.as_bytes(),
     };
     ProjectTestsOutcome { ended_well: false, stopped: false, passed, stdout: Bytes(vec![]), stderr: shown, files: vec![], bounds: vec![], unordered: String::from("") }
 }
@@ -840,9 +840,9 @@ pub(crate) fn project_tests_ran_outcome(program: &ProgramTest, code: i64, stdout
             Some(want) => !is_refusal(match want.text() {
                 Ok(value) => value,
                 Err(_error) => { "" },
-            }) && *want == said.as_bytes(),
+            }) && want == said.as_bytes(),
         },
-        Some(want) => stopped && *want == said.as_bytes(),
+        Some(want) => stopped && want == said.as_bytes(),
     };
     ProjectTestsOutcome { ended_well, stopped, passed: ended_right && printed_right, stdout, stderr: said, files: vec![], bounds: vec![], unordered: String::from("") }
 }
@@ -907,7 +907,7 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
     };
     let err_differs = match want_err {
         None => false,
-        Some(ref want) => *want != said.as_bytes(),
+        Some(ref want) => want != said.as_bytes(),
     };
     if !out_differs && !err_differs { return Ok(outcome); } ::core::mem::drop(outcome);
     let listed = host.explained(&vec![String::from("--order-free")], entry, own, main)?.text_lossy();

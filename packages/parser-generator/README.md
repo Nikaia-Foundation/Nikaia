@@ -5,9 +5,10 @@ parser engine every grammar of Nikaia is lowered to: its reader, its checks
 and its code generator. It reads a `grammar! { }` block of winnow-grammar's
 notation and writes the Rust that winnow-grammar's `grammar!` macro writes
 for it, token for token, or refuses the grammar with the macro's message.
-The runtime that the generated parsers call is not here: it goes into
-`nikaia-std` (#3931). The compiler and the tools take this package by path;
-std does not need it.
+The runtime that the generated parsers call is in `runtime/`: a package of
+its own, which `lower-std` lowers and `nikaia-std` compiles as its module
+`parser_runtime` (#3931). The compiler and the tools take the generator by
+path; std does not need it.
 
 It was written as a port of the macro (keywan-ghadami/winnow-grammar#85, at
 831e1c2), moved here by #4133 and brought up to winnow-grammar 6dfda8e by

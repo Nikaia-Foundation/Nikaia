@@ -319,8 +319,7 @@ pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<
 
 #[allow(clippy::too_many_arguments)]
 pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, described: &Ledger, packages: &[Option<String>], renames: &[collections::BTreeMap<String, String>], reaches: &collections::BTreeMap<String, collections::BTreeSet<String>>, their_renames: &collections::BTreeMap<String, collections::BTreeMap<String, String>>, package_ledger: &mut impl ::core::ops::FnMut(&str, i64, i64) -> Ledger) -> collections::BTreeMap<String, Ledger> {
-    for (name, contract) in described.functions.iter() { if !library.functions.contains_key(nikaia_std::index::as_text(&name)) { library.functions.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
-    for (name, contract) in described.types.iter() { if !library.types.contains_key(nikaia_std::index::as_text(&name)) { library.types.insert(nikaia_std::block::Text::from(name.to_string()), contract.clone()); } }
+    described_into(library, described);
     let mut plain: collections::BTreeMap<String, Ledger> = collections::BTreeMap::new();
     for (from, to) in groups(packages) {
         let package = match match (&packages[nikaia_std::index::at(from)]) {

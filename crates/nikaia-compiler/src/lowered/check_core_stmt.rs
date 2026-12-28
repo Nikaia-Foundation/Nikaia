@@ -1251,7 +1251,31 @@ pub(crate) fn check_core_stmt_wraps_into_nullable<H: CheckHost>(state: &mut Chec
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_has_no_arithmetic(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { is_a_collection_type(ty) || declared_with_no_arithmetic(&world.here, ty).is_some() || is_a_text_position(ty) }
+pub(crate) fn check_core_stmt_has_no_arithmetic(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool { is_a_collection_type(ty) || is_a_tuple_type(ty) || declared_with_no_arithmetic(&world.here, ty).is_some() || is_a_text_position(ty) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_bound_to(names: &[String]) -> String {
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { is_a_tuple_part(n) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return String::from("taken apart by an assignment"); }
+    format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(names.join("`, `")))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_no_place(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, op: Option<&BinaryOp>, span: &Span) -> bool {
+    if check_arm_is_a_place(target) { return false; }
+    let sign: String = match op {
+        None => String::from(""),
+        Some(written) => binary_op(&written.clone()),
+    };
+    let of_a_tuple = matches!(target, Expr::Tuple(_, _));
+    if of_a_tuple && sign != "" {
+        state.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on a tuple.", sign), vec![String::from("Only `=` takes a tuple on its left, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).")], Some(format!("Write one `{}=` for each part, each on its own line.", sign))));
+        return true;
+    }
+    state.findings.push(check_refusal("NK1432", &check_span_at(world, target, span), format!("What stands on the left of `{}=` is no place, so nothing can be assigned to it.", sign), vec![String::from("An assignment changes what a place holds, and a call or a literal gives a value that no place holds.")], Some(String::from("Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part."))));
+    true
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -2028,14 +2052,14 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let lent_choice = chosen_view.is_some() || changing_choice;
     if lent_choice || lent_by_arms { check_core_stmt_lent_names(state, world, names); }
     if seen_through || element_view == 1 || over_a_walked_tuple || over_a_lent_part { check_core_stmt_lent_let(state, world, names, span); } else if lent_choice || lent_by_arms { } else if over_part == 1 && state.takes_away(world, &found) { } else if over_part == 2 && state.takes_away(world, &found) {
-        let to = format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(bound_names.join("`, `")));
+        let to = check_core_stmt_bound_to(&bound_names);
         let before = state.findings.len() as i64;
         state.hands_over(world, value, &found, &to, span);
         moved_out = state.facts.taken_parts.contains_key(&node_key(value));
         handing_refused = (state.findings.len() as i64) > before;
         if !moved_out && !handing_refused { check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound"); }
     } else if any_named && !bytes_view && !lent_cut && !viewed_struct_field && !(ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && (state.a_lent_text_place(world, value, &found) || found == a_string_type() && state.a_place_of_a_lent_let(world, value))) {
-        let to = format!("bound to `{}` by a `let`", nikaia_std::block::Text::from(bound_names.join("`, `")));
+        let to = check_core_stmt_bound_to(&bound_names);
         let before = state.findings.len() as i64;
         state.hands_over(world, value, &found, &to, span);
         let owned_root = check_core_stmt_a_part_of_an_owned_parameter(&state, world, value) || mutable && check_core_stmt_a_part_of_an_unchanged_let(&state, world, value) || mutable && names.len() == 1 && state.flow.kept_names.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) && check_core_stmt_a_part_of_an_owned_let_mut(&state, world, value);
@@ -3128,6 +3152,11 @@ pub(crate) fn check_core_stmt_owns_whole(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, target: &Expr, op: Option<&BinaryOp>, value: &Expr, span: &Span) -> Ty {
+    if check_core_stmt_no_place(state, world, target, op, span) {
+        let left = check_core_expr(state, world, host, target, span); ::core::mem::drop(left);
+        let right = check_core_expr(state, world, host, value, span);
+        return check_core_stmt_unit();
+    }
     let code_keys: Vec<String> = if op.is_none() { check_core_places_code_keys(&state, world, target) } else { vec![] };
     let path = state.place_path(world, target);
     if path.is_some() {

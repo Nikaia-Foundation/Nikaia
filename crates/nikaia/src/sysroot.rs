@@ -124,7 +124,8 @@ impl Sysroot {
     }
 
     /// The toolchain's packages `lower-std` lowers (`sysroot_toolchain_packages`):
-    /// the compiler's, the run-time one and `crates/nikaia`'s (ADR-294 D23).
+    /// the compiler's, the run-time one, the parser runtime (#3931) and
+    /// `crates/nikaia`'s (ADR-294 D23).
     pub fn toolchain_packages(&self) -> Vec<PathBuf> {
         sysroot_cache::sysroot_toolchain_packages(&self.root)
     }

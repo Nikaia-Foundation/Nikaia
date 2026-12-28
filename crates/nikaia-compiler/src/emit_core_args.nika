@@ -6335,7 +6335,8 @@ impl EmitState {
 			return true
 		}
 		if self.declares_a_struct(text) {
-			out.push(f"{text}::new(")
+			out.push(self.seeded_maker(walk, text, "new", f"{text}::new"))
+			out.push("(")
 			let takes = self.takes_a_handle(world, f"{text}::new")
 			self.emit_core_args(world, walk, out, host, text, args, takes, depth, flow, scope)
 			self.emit_arg_options(
@@ -6605,7 +6606,8 @@ impl EmitState {
 		let qualified = unaliased_in(world.aliases, emit_arg_joined(world, segments))
 		let key = f"{qualified}::new"
 		if self.own_contracts.functions.contains_key(key) {
-			out.push(f"{qualified}::new(")
+			out.push(self.seeded_maker(walk, qualified, "new", f"{qualified}::new"))
+			out.push("(")
 			let takes = self.takes_a_handle(world, key)
 			self.emit_core_args(world, walk, out, host, key, args, takes, depth, flow, scope)
 			self.emit_arg_options(

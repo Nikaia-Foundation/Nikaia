@@ -1791,11 +1791,62 @@ fn check_core_stmt_wraps_into_nullable[H: CheckHost](
 	}
 }
 
-/// A list, a map, a set, or a `struct` or an `enum` this unit declares.
+/// A list, a map, a set, a tuple, or a `struct` or an `enum` this unit declares.
 fn check_core_stmt_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool sync {
 	return is_a_collection_type(ty)
+		|| is_a_tuple_type(ty)
 		|| declared_with_no_arithmetic(world.here, ty) != null
 		|| is_a_text_position(ty)
+}
+
+/// Where a `let` takes its value, as a finding says it. The parts of a tuple
+/// on the left of `=` have names no program wrote, so none is shown.
+fn check_core_stmt_bound_to(names: ref Vec[String]) -> String sync {
+	if names.iter().any fn(n) { is_a_tuple_part(n) } {
+		return "taken apart by an assignment"
+	}
+	return f"bound to `{names.join("`, `")}` by a `let`"
+}
+
+/// **What is no place is refused where it stands** (ADR-tuple-assignment-v1
+/// D3, D4): `NK1191` for a compound assignment to a tuple written out, and
+/// `NK1432` for a call, a literal or any other value on the left of `=`.
+fn check_core_stmt_no_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	span: ref Span,
+) -> bool sync {
+	if check_arm_is_a_place(target) {
+		return false
+	}
+	let sign: String = match op {
+		null => "",
+		written => binary_op(written.clone()),
+	}
+	let of_a_tuple = match target {
+		Expr::Tuple(_, _) => true,
+		else => false,
+	}
+	if of_a_tuple && sign != "" {
+		state.findings.push(check_refusal(
+			"NK1191",
+			span,
+			f"You can't use `{sign}` on a tuple.",
+			["Only `=` takes a tuple on its left, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3)."],
+			f"Write one `{sign}=` for each part, each on its own line.",
+		))
+		return true
+	}
+	state.findings.push(check_refusal(
+		"NK1432",
+		check_span_at(world, target, span),
+		f"What stands on the left of `{sign}=` is no place, so nothing can be assigned to it.",
+		["An assignment changes what a place holds, and a call or a literal gives a value that no place holds."],
+		"Write a name, a field like `p.x` or an element like `xs[i]` there, or `_` in a tuple to drop the part.",
+	))
+	return true
 }
 
 /// A name, a field or an element: what a `let` views where it is.
@@ -3083,7 +3134,7 @@ fn check_core_stmt_let[H: CheckHost](
 		// place holds its empty value or a stand-in until an assignment
 		// gives the part back (`NK2108` asks that one does). The name owns
 		// what it holds, so it is no view of the place.
-		let to = f"bound to `{bound_names.join("`, `")}` by a `let`"
+		let to = check_core_stmt_bound_to(bound_names)
 		let before = state.findings.len()
 		state.hands_over(world, value, found, to, span)
 		moved_out = state.facts.taken_parts.contains_key(node_key(value))
@@ -3105,7 +3156,7 @@ fn check_core_stmt_let[H: CheckHost](
 				// A plain `let` over a `String` read through a `ref` parameter is a
 				// view of it (Part I 6.5, #839), bound so below; so is one read off a
 				// `let` over a place or a `for`'s element (#1991).
-				let to = f"bound to `{bound_names.join("`, `")}` by a `let`"
+				let to = check_core_stmt_bound_to(bound_names)
 				let before = state.findings.len()
 				state.hands_over(world, value, found, to, span)
 				// **A `let mut` over a part of a `let` the function may not change
@@ -5297,6 +5348,12 @@ fn check_core_stmt_assign[H: CheckHost](
 	value: ref Expr,
 	span: ref Span,
 ) -> Ty sync {
+	// Both sides are still read, so what they name counts as used.
+	if check_core_stmt_no_place(state, world, target, op, span) {
+		let left = check_core_expr(state, world, host, target, span)
+		let right = check_core_expr(state, world, host, value, span)
+		return check_core_stmt_unit()
+	}
 	// **Code assigned meets what the place holds** (ADR-351 D3).
 	let code_keys: Vec[String] = if op == null {
 		check_core_places_code_keys(state, world, target)

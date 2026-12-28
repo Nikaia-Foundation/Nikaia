@@ -2003,8 +2003,35 @@ grammar! {
             -> { n }
 
         rule assign_stmt -> Stmt =
-            target:postfix_expr op:assign_op value:expr
+            target:target_tuple "=" value:expr
+            -> { Stmt::Assign { target, op: None, value } }
+          | target:postfix_expr op:assign_op value:expr
             -> { Stmt::Assign { target, op, value } }
+
+        rule target_tuple -> Expr =
+            "(" head:target_part tail:target_tail+ ","? ")"
+            -> {
+                let parts = pg_cons(head, tail);
+                Expr::Tuple(parts, node_id::NodeId::parsed())
+            }
+          | "(" t:target_tuple ")"
+            -> { t }
+
+        rule target_tail -> Expr =
+            "," p:target_part
+            -> { p }
+
+        rule target_part -> Expr =
+            t:target_tuple
+            -> { t }
+          | UNDERSCORE
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), node_id::NodeId::parsed()) }
+          | (e:expr) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let name = _state.intern(::core::convert::AsRef::<str>::as_ref(&(tuple_part_name(range.start as i64))));
+                tuple_part(name, pg_at(e, range))
+            }
 
         rule assign_op -> Option<BinaryOp> =
             "+="
@@ -5596,8 +5623,35 @@ grammar! {
             -> { n }
 
         rule assign_stmt -> Stmt =
-            target:postfix_expr op:assign_op value:expr
+            target:target_tuple "=" value:expr
+            -> { Stmt::Assign { target, op: None, value } }
+          | target:postfix_expr op:assign_op value:expr
             -> { Stmt::Assign { target, op, value } }
+
+        rule target_tuple -> Expr =
+            "(" head:target_part tail:target_tail+ ","? ")"
+            -> {
+                let parts = pg_cons(head, tail);
+                Expr::Tuple(parts, node_id::NodeId::parsed())
+            }
+          | "(" t:target_tuple ")"
+            -> { t }
+
+        rule target_tail -> Expr =
+            "," p:target_part
+            -> { p }
+
+        rule target_part -> Expr =
+            t:target_tuple
+            -> { t }
+          | UNDERSCORE
+            -> { Expr::Variable(_state.intern(::core::convert::AsRef::<str>::as_ref(&("_"))), node_id::NodeId::parsed()) }
+          | (e:expr) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                let name = _state.intern(::core::convert::AsRef::<str>::as_ref(&(tuple_part_name(range.start as i64))));
+                tuple_part(name, pg_at(e, range))
+            }
 
         rule assign_op -> Option<BinaryOp> =
             "+="
