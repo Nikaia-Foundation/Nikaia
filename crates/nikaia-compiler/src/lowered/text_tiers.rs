@@ -6237,7 +6237,7 @@ pub(crate) fn late_literal_nodes(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_,
                 Expr::Variable(from, _) => {
                     let from = *from;
                     let key = nikaia_std::index::or(late_key(&nikaia_std::block::Text::from(ask.names.resolve(from).to_string()), late), || "".into());
-                    out.extend(nikaia_std::index::or(match *nikaia_std::index::get(&late.literal_parts, &key) {
+                    out.extend_from_slice(&nikaia_std::index::or(match *nikaia_std::index::get(&late.literal_parts, &key) {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || vec![].into()));

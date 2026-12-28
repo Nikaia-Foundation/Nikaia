@@ -810,6 +810,29 @@ this is, by the analysis of D34; a live view of the variable is a later read.
 Every other call takes the lent one, and so does a call whose callee is not
 known when it is compiled: through a function value or a trait object.
 
+**A function that takes its tree by value has one version, and it reuses the
+boxes too** (#4983). Where an arm puts a part of the tree into its result as
+it is, the parameter is kept (D2), so there is no lent version and no call to
+choose:
+
+```nika
+fn grow(t: T, d: i64) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => if d == 0 { T::Node(l, v, r) } else { T::Node(grow(l, d - 1), v + 1, r) },
+	}
+}
+```
+
+`grow(l, d - 1)` takes the value out of the box of `l`, and its result goes
+into that box; on the other way through the arm `l` goes back box and all.
+The rules are the owned version's: a box is filled only where nothing reads
+the part any more, a function that may pause makes new boxes, and so does one
+whose tree has a view or a cleanup in it. A tree handed over by value is built
+outside the task's block (ADR-327 D9, D17), so its boxes live at least as long
+as any result; a result that goes without its walk (ADR-327 D18) takes none of
+them.
+
 **No program can tell**, as in D35. Nothing is refused and nothing is warned
 about for the version a call takes, and no copy is inserted to reach the
 owned one. Two functions therefore have no owned version: one whose result

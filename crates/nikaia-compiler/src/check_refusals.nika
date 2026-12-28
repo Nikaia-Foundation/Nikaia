@@ -42,6 +42,7 @@ impl CheckState {
 		let first = a_known_maybe(left) && a_known_value(right)
 		let second = a_known_maybe(right) && a_known_value(left)
 		if !first && !second {
+			self.a_maybe_inside_compared_with_a_value(left, right, span)
 			return
 		}
 		let mut maybe = left.clone()
@@ -56,6 +57,28 @@ impl CheckState {
 			spoken_in(f"This compares `{maybe.text()}` with `{value.text()}`.", maybe, value),
 			["A `T?` is a type of its own (Part I 2.3): it is read with `??` or `?.`, and compared with nothing but `null` or another `T?`."],
 			"Say what an absent value compares as, `(x ?? fallback) == y`, or ask `x != null` first.",
+		))
+	}
+
+	/// ...and a part of a list, a tuple or a type's argument that is a `T?`
+	/// beside one that is a `T` (#5107): `[a] == [1]` compares each part as
+	/// `a == 1` does.
+	fn a_maybe_inside_compared_with_a_value(
+		ref mut self,
+		left: ref Ty,
+		right: ref Ty,
+		span: ref Span,
+	) sync {
+		if !check_overflow_widens_inside(left, right)
+			&& !check_overflow_widens_inside(right, left) {
+			return
+		}
+		self.findings.push(check_refusal(
+			"NK1102",
+			span,
+			spoken_in(f"This compares `{left.text()}` with `{right.text()}`.", left, right),
+			["A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`."],
+			"Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`.",
 		))
 	}
 

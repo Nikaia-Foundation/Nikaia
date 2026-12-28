@@ -847,6 +847,8 @@ fn landed_reads_judged(
 					choices: read.choices.clone(),
 					seq: read.seq,
 					binding: one.onto,
+					element: null,
+					target: false,
 				})
 			} else if ended != null {
 				state.flow.landed_ends.insert(index, (ended ?? continue).clone())

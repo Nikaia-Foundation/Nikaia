@@ -1,0 +1,64 @@
+// Known defect: A list of a `mut` place assigned whole does not give back the element taken out of it (#5552)
+//
+// ADR-views-v5 D18, D33: the part, or the whole it is a part of, gives it
+// back; another element and the length are read while it is out.
+struct Shelf {
+	items: Vec[String],
+	other: Vec[String],
+	count: i64,
+}
+
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn store_sized(keep s: String, n: i64, mut all: Vec[String]) {
+	all.push(f"{n}")
+	all.push(s)
+}
+
+fn sized_store(n: i64, keep s: String, mut all: Vec[String]) {
+	all.push(f"{n}")
+	all.push(s)
+}
+
+fn with_its_list(mut shelf: Shelf, mut all: Vec[String]) {
+	store(shelf.items[0], all)
+	let n = shelf.other[0].bytes.len() + shelf.count
+	shelf.items = [f"new{n}"]
+	all.push(shelf.items[0].clone())
+}
+
+fn another_element(mut w: Vec[String], mut all: Vec[String]) {
+	store(w[0], all)
+	let n = w[1].bytes.len() + w.len()
+	w[1] = "other"
+	w[0] = f"x{n}"
+}
+
+fn in_one_call(mut w: Vec[String], mut all: Vec[String]) {
+	store_sized(w[0], w.len(), all)
+	w[0] = "y"
+	sized_store(w[0].bytes.len(), w[0], all)
+	w[0] = "z"
+}
+
+fn each_turn(mut w: Vec[String], mut all: Vec[String]) {
+	for i in 0..<w.len() {
+		store(w[i], all)
+		w[i] = f"t{i}"
+	}
+}
+
+fn main() throws {
+	let one = 1
+	let mut all: Vec[String] = []
+	let mut shelf = Shelf { items: [f"k{one}"], other: [f"o{one}"], count: 1 }
+	with_its_list(shelf, all)
+	let mut w: Vec[String] = [f"a{one}", f"bbb{one}"]
+	another_element(w, all)
+	in_one_call(w, all)
+	each_turn(w, all)
+	println(all.join(" "))
+	println(f"{shelf.items[0]} {w.join(" ")}")
+}

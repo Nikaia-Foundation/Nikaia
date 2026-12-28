@@ -121,6 +121,17 @@ build is red
 
 exit 1, steps run: 1
 clippy compiles at once: 1
+== clippy and a check of unproved killed once
+CHECK green
+LOCAL GREEN cargo clippy --all-targets
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check
+LOCAL cargo clippy --all-targets
+LOCAL cargo clippy --all-targets
+LOCAL cargo clippy --all-targets killed by the kernel beside the other steps: runs again alone
+LOCAL nikaia run scripts/unproved.nika -- --check
+LOCAL nikaia run scripts/unproved.nika -- --check
+LOCAL nikaia run scripts/unproved.nika -- --check killed by the kernel beside the other steps: runs again alone
+exit 0, steps run: 17
 == notes.nika: check-adr-refs
 == tests/samples/a.nika: check-adr-refs interpret
 == crates/nikaia-std/a.rs: check-adr-refs fmt interpret page-examples logic-sound workspace clippy wasm32

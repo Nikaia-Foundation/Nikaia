@@ -430,8 +430,10 @@ The subdomain serves two things, both static files:
   as licence.
 
 There is no search server, and the subdomain runs on any static host.
-`nikaia search` on the command line reads the index directly. The website
-links to the subdomain.
+A static host lists no directory, so `/index/packages.toml` names every
+package with its description and the newest version offered, and `nikaia
+search` on the command line reads that one file, or the index files where it
+is given a checkout. The website links to the subdomain.
 
 ### D14 — Names.
 

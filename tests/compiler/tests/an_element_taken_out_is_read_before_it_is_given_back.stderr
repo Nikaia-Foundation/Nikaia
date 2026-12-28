@@ -1,0 +1,109 @@
+error[NK2105]: You're using `w[0]` again, but it was passed to `store`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:40:2
+    |
+ 40 | 	let n = w[0].bytes.len()
+    |  ^
+    |
+    = note: `w[0]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: You're using `w`, but `w[0]` was passed to `store`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:46:2
+    |
+ 46 | 	let n = total(w)
+    |  ^
+    |
+    = note: `w[0]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: You're using `w[j]`, but `w[i]` was passed to `store`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:52:2
+    |
+ 52 | 	let n = w[j].bytes.len()
+    |  ^
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+error[NK2105]: You're using `w[0]` again, but it was passed to `store_sized`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:57:2
+    |
+ 57 | 	store_sized(w[0], w[0].bytes.len(), all)
+    |  ^
+    |
+    = note: `w[0]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: You're using `w[0]` again, but it was passed to `store`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:63:2
+    |
+ 63 | 	w[0] = f"x{w[0]}"
+    |  ^
+    |
+    = note: `w[0]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: You're using `w[0]` again, but it was passed to `store`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:68:2
+    |
+ 68 | 	w[0] += "x"
+    |  ^
+    |
+    = note: `w[0]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: You're using `w[0]` again, but it was passed to `store`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:73:2
+    |
+ 73 | 	store(w[0], all)
+    |  ^
+    |
+    = note: `w[0]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: `w[0]` is passed to `store`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:79:3
+    |
+ 79 | 		store(w[0], all)
+    |   ^^^^^^^^^^^^^^^^
+    |
+    = note: `w[0]` is a `String`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `w[0].clone()`.
+error[NK2105]: You're using `w[0]` again, but it was passed to `store_item`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:86:2
+    |
+ 86 | 	let n = w[0].size
+    |  ^
+    |
+    = note: `w[0]` is an `Item`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: You're using `w[0]` again, but it was passed to `store_item`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:92:2
+    |
+ 92 | 	w[0].size = 3
+    |  ^
+    |
+    = note: `w[0]` is an `Item`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[0].clone()`.
+error[NK2105]: You're using `shelf.label` again, but it was passed to `store`, which keeps it.
+   --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:98:2
+    |
+ 98 | 	shelf.label = f"x{shelf.label}"
+    |  ^
+    |
+    = note: `shelf.label` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `shelf.label.clone()`.
+error[NK2105]: You're using `self.items[i]` again, but it was passed to `store`, which keeps it.
+    --> tests/an_element_taken_out_is_read_before_it_is_given_back.nika:104:3
+     |
+ 104 | 		let n = self.items[i].bytes.len()
+     |   ^
+     |
+     = note: `self.items[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `self.items[i].clone()`.
+

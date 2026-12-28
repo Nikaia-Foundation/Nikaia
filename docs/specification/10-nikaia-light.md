@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1857 (Draft)
+**Version:** 0.0.1858 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -3378,7 +3378,8 @@ not marked `keep` is refused with `NK2302`, with a help that adds the word,
 and a `keep` on a parameter the body never keeps is a warning, `NK1334`. The
 ledger records each parameter's `keep` (6.7). A function that rebuilds a lent
 list or tree may write its result into the argument's memory where the call is
-the argument's last use; no program can tell, and nothing is written for it
+the argument's last use, and one that keeps its tree may do so at every call;
+no program can tell, and nothing is written for it
 ([ADR-views-v5](adr/adr-views-v5.md) D36).
 
 **The receiver follows the same rule**: `self` is lent, `mut self` is changed
