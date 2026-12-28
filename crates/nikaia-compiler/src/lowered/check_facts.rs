@@ -726,6 +726,7 @@ pub struct CheckFacts {
     pub cut_gives: collections::BTreeSet<i64>,
     pub given_names: collections::BTreeSet<i64>,
     pub lent_cut_names: collections::BTreeSet<i64>,
+    pub lent_bytes_fields: collections::BTreeSet<i64>,
     pub shrunk_leaves: collections::BTreeSet<i64>,
     pub pushed_cuts: collections::BTreeSet<i64>,
     pub text_scalars: collections::BTreeSet<i64>,
