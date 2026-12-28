@@ -164,9 +164,9 @@ exit 0, steps run: 32, on origin: checked-at/24.12 <checked package <Merge queue
 PACKAGE-WAITS: 1 marked, not enough for a package yet: four@checked
 exit 3, steps run: 0, on origin: checked-at/24.12 <checked package <Merge queue/three into develop> <beside 1>> checked-at/four <checked lane <lane four> <beside 1>> checked/24.12 <Merge queue/three into develop> checked/four <lane four> queue/24.12 <Merge queue/three into develop>
 == collect: three marked states
-PACKAGE-COLLECT 24.12-3: five@checked four@checked six@checked
-QUEUE-MERGED five <lane five>: 0 reports
+PACKAGE-COLLECT 24.12-3: four@checked five@checked six@checked
 QUEUE-MERGED four <lane four>: 0 reports
+QUEUE-MERGED five <lane five>: 0 reports
 QUEUE-MERGED six <lane six>: 0 reports
 PACKAGE 24.12-3 <package 24.12-3: regenerate the expected output, the logic ledgers and the badges>: the whole check
 PACKAGE <package 24.12-3: regenerate the expected output, the logic ledgers and the badges> green, the whole check

@@ -247,14 +247,18 @@ fn main() throws {
 	sh(work, "git rm -q packages/logic-sound/a; git commit -q -m 'a package file deleted'")
 	package(bench, "a file of a package deleted beside it", ["--no-push", "24.12-2"])
 
-	// The marked states: too few, then enough.
+	// The marked states: too few, then enough. Each mark has a second of its
+	// own, as the one marked first is taken first.
 	let mark = "mark() { sha=$(git rev-parse origin/queue/$1); at=$(git commit-tree -m \"checked lane $sha $(git rev-parse origin/develop)\" $(git hash-object -t tree -w /dev/null)); git push -q -f origin $sha:refs/heads/checked/$1 $at:refs/heads/checked-at/$1; }"
 	sh(
 		work,
-		f"{lane}; {mark}; git checkout -q -B package origin/develop; for l in four five six; do lane $l docs/$l $l; done; git fetch -q origin; mark four",
+		f"{lane}; {mark}; git checkout -q -B package origin/develop; for l in four five six; do lane $l docs/$l $l; done; git fetch -q origin; GIT_COMMITTER_DATE=\"@$(($(date +%s) - 60)) +0000\" mark four",
 	)
 	package(bench, "collect: one marked state", ["--no-push", "--collect", "24.12-3"])
-	sh(work, f"{mark}; mark five; mark six")
+	sh(
+		work,
+		f"{mark}; GIT_COMMITTER_DATE=\"@$(($(date +%s) - 40)) +0000\" mark five; GIT_COMMITTER_DATE=\"@$(($(date +%s) - 20)) +0000\" mark six",
+	)
 	package(bench, "collect: three marked states", ["--no-push", "--collect", "24.12-3"])
 	println(sh(work, "ls docs | tr '\\n' ' '"))
 
