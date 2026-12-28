@@ -709,10 +709,12 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
     rec_handed(walk, args, words, stored, around);
 }
 
+pub(crate) fn rec_tier_wrap(method: &str) -> bool { matches!(method, "into_either" | "into_either_maybe" | "either_items" | "either_keys" | "either_values" | "either_pairs") }
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receiver: Option<&Expr>, args: &[Expr], words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
     walk.by_name = walk.by_name.saturating_add(1);
-    let mut met = around.elsewhere.contains(nikaia_std::index::as_text(&method)) || method == "clone";
+    let mut met = around.elsewhere.contains(nikaia_std::index::as_text(&method)) || method == "clone" || rec_tier_wrap(method);
     for key in nikaia_std::index::or(match around.named.get(nikaia_std::index::as_text(&method)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
