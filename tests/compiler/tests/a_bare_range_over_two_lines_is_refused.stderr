@@ -1,7 +1,0 @@
-error[NK1434]: `1..3` doesn't say whether it includes `3`.
-  --> tests/a_bare_range_over_two_lines_is_refused.nika:4:12
-   |
- 4 | 	let r = 1 ..
-   |            ^^
-   |
-   = help: Write `1..=3` to include it, or `1..<3` to stop before it.

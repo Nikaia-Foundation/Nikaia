@@ -6761,7 +6761,7 @@ fn prover_pattern_fact(
 				?? return null
 			arena.equal(v, l)
 		},
-		MatchPattern::Range { start, end, inclusive } => {
+		MatchPattern::Range { start, end, inclusive, .. } => {
 			let v = number ?? return null
 			let low = lin_term(start, words, fn(name) { false }, fn(name) { null }, arena.nodes)
 				?? return null

@@ -3035,7 +3035,7 @@ pub(crate) fn prover_pattern_fact(arena: &mut logic::TermArena, pattern: &MatchP
             let l = match lin_term(lit, words, &mut |name| { false }, &mut |name| { None }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some(arena.equal(v, l))
         },
-        MatchPattern::Range { start, end, inclusive } => {
+        MatchPattern::Range { start, end, inclusive, .. } => {
             let inclusive = *inclusive;
             let v = match number { Some(__nikaia_value) => __nikaia_value, None => return None };
             let low = match lin_term(start, words, &mut |name| { false }, &mut |name| { None }, &mut arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };

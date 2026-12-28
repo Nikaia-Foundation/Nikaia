@@ -1,7 +1,0 @@
-error[NK1434]: `0..n - 1` doesn't say whether it includes `n - 1`.
-  --> tests/a_bare_range_in_a_for_head_is_refused.nika:5:12
-   |
- 5 | 	for i in 0..n - 1 {
-   |            ^^
-   |
-   = help: Write `0..=n - 1` to include it, or `0..<n - 1` to stop before it.

@@ -117,7 +117,7 @@ pub fn fold_postfix(base: Expr, start: u32, tail: Vec<(Postfix, u32)>) -> Expr {
             Postfix::Method(method, args, config) => Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method, types: vec![], args, config, id },
             Postfix::TypedMethod(method, types, args, config) => Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method, types, args, config, id },
             Postfix::Index(index) => Expr::Index { base: nikaia_std::block::Boxed::new(recv), index: nikaia_std::block::Boxed::new(index), id },
-            Postfix::IndexFrom(start, len) => Expr::Index { base: nikaia_std::block::Boxed::new(recv.clone()), index: nikaia_std::block::Boxed::new(Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method: len, types: vec![], args: vec![], config: vec![], id: node_id::NodeId::parsed() }), inclusive: false, id: node_id::NodeId::parsed() }), id },
+            Postfix::IndexFrom(start, len) => Expr::Index { base: nikaia_std::block::Boxed::new(recv.clone()), index: nikaia_std::block::Boxed::new(Expr::Range { start: nikaia_std::block::Boxed::new(start), end: nikaia_std::block::Boxed::new(Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(recv), method: len, types: vec![], args: vec![], config: vec![], id: node_id::NodeId::parsed() }), inclusive: false, dots: None, id: node_id::NodeId::parsed() }), id },
             Postfix::With(fields, at) => Expr::With { base: nikaia_std::block::Boxed::new(recv), fields, at, id },
         }; __nikaia_value };
     }

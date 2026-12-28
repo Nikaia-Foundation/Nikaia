@@ -2813,7 +2813,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1431` | a parameter of `main` whose name starts with `_`: the command line and the help show the name, and an option's flag would be `---name` (Part I 5.5). |
 | `NK1432` | the left side of `=` or of a compound assignment is no place: `3 = a`, `two() = 5`, and the `3` in `(a, 3) = two()`. A place is a name, a field or an element, and in a tuple a position may be `_` (Part I 2.1, [ADR-tuple-assignment-v1](adr/adr-tuple-assignment-v1.md) D4). |
 | `NK1433` | a range in a pattern that holds no value, `9..=5`, whose arm could never be taken, or one whose ends are not two numbers or two characters; the help turns the ends round ([ADR-patterns-v1](adr/adr-patterns-v1.md) D28). |
-| `NK1434` | a range that does not say whether it includes its end, `a..b`, in a `for`, a cut, a value or a pattern; the help writes both forms, `a..=b` with the end and `a..<b` without it ([ADR-patterns-v1](adr/adr-patterns-v1.md) D29). |
+| `NK1434` | (**warning**) a range that does not say whether it includes its end, `a..b`, in a `for`, a cut, a value or a pattern: it includes it, and `nikaia fix --only NK1434` writes `a..=b`; the help names `a..<b` for a range that stops before it ([ADR-patterns-v1](adr/adr-patterns-v1.md) D29). |
 
 **`NK21xx`: Running at once, and capture.**
 

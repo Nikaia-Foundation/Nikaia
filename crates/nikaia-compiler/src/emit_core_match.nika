@@ -659,7 +659,7 @@ impl EmitState {
 				}
 			},
 			// `..<` is the language below's `..` (ADR-patterns-v1 D28).
-			MatchPattern::Range { start, end, inclusive } => {
+			MatchPattern::Range { start, end, inclusive, .. } => {
 				self.emit_expr(world, walk, out, host, start, depth, flow, scope)
 				out.push(if inclusive { "..=" } else { ".." })
 				self.emit_expr(world, walk, out, host, end, depth, flow, scope)

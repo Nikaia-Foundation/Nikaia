@@ -956,7 +956,7 @@ pub(crate) fn check_tree_pattern<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &C
             let here = walk.pattern(up, role, "Or", None, None);
             check_tree_patterns(walk, &here, "items", parts);
         },
-        MatchPattern::Range { start, end, inclusive } => {
+        MatchPattern::Range { start, end, inclusive, .. } => {
             let inclusive = *inclusive;
             let dots: String = if inclusive { String::from("..=") } else { String::from("..<") };
             let here = walk.pattern(up, role, "Range", Some(&dots), None);

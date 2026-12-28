@@ -9,11 +9,12 @@ pub struct NodeNumbersItems {
     pub weights: Vec<(i64, bool)>,
     pub spreads: Vec<(i64, SpreadCall)>,
     pub spread_left: bool,
+    pub bare_ranges: Vec<u32>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for NodeNumbersItems {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left)
+        nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.bare_ranges)
     }
 }
 
@@ -57,28 +58,29 @@ pub(crate) struct NodeNumbersState {
     pub(crate) spreads: Vec<(i64, SpreadCall)>,
     pub(crate) spread_left: bool,
     pub(crate) written: i64,
+    pub(crate) bare_ranges: Vec<u32>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for NodeNumbersState {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.written)
+        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.self_word) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.bare_ranges)
     }
 }
 
 pub fn node_numbers_items(source: &str, items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, self_word: Option<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
-    let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1 };
+    let mut st = NodeNumbersState { source: nikaia_std::block::Text::from(source.to_string()), next: first, spans: vec![], again: false, pairs: vec![], weight_words, weights: vec![], self_word, owner: None, plan, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
     let numbered = numbers_items(items, &mut st);
-    NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left }
+    NodeNumbersItems { items: numbered, spans: st.spans, next: st.next, weights: st.weights, spreads: st.spreads, spread_left: st.spread_left, bare_ranges: st.bare_ranges }
 }
 
 pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
-    let mut st = NodeNumbersState { source: String::from(""), next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
+    let mut st = NodeNumbersState { source: String::from(""), next: first, spans: vec![], again: false, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
     let numbered = numbers_expr(expr, &mut st);
     NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
 }
 
 pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
-    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
     let numbered = numbers_alts(alts, &mut st);
     NodeNumbersAgain { alts: numbered, pairs: st.pairs }
 }
@@ -96,7 +98,7 @@ impl nikaia_std::block::DeepSize for NodeNumbersItemAgain {
 }
 
 pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
-    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1 };
+    let mut st = NodeNumbersState { source: String::from(""), next: 0u32, spans: vec![], again: true, pairs: vec![], weight_words: vec![], weights: vec![], self_word: None, owner: None, plan: None, spreads: vec![], spread_left: false, written: -1, bare_ranges: vec![] };
     let numbered = numbers_item(item, &mut st);
     NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
 }
@@ -490,10 +492,11 @@ pub(crate) fn numbers_match_pattern(pattern: MatchPattern, st: &mut NodeNumbersS
             return MatchPattern::Named { path, fields: fields2, rest };
         },
         MatchPattern::Or(parts) => { return MatchPattern::Or(numbers_match_patterns(parts, st)); },
-        MatchPattern::Range { start, end, inclusive } => {
+        MatchPattern::Range { start, end, inclusive, dots } => {
+            if dots.is_some() { st.bare_ranges.push(dots.unwrap()); }
             let start2 = numbers_expr(start, st);
             let end2 = numbers_expr(end, st);
-            return MatchPattern::Range { start: start2, end: end2, inclusive };
+            return MatchPattern::Range { start: start2, end: end2, inclusive, dots: None };
         },
         other => { return other; },
     }
@@ -658,12 +661,13 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             }
             return Expr::Match { value: nikaia_std::block::Boxed::new(value2), arms: arms2, id: id2 };
         },
-        Expr::Range { start, end, inclusive, id } => {
+        Expr::Range { start, end, inclusive, dots, id } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+            if dots.is_some() { st.bare_ranges.push(dots.unwrap()); }
             let id2 = numbers_id(id, st);
             let start2 = numbers_expr(start, st);
             let end2 = numbers_expr(end, st);
-            return Expr::Range { start: nikaia_std::block::Boxed::new(start2), end: nikaia_std::block::Boxed::new(end2), inclusive, id: id2 };
+            return Expr::Range { start: nikaia_std::block::Boxed::new(start2), end: nikaia_std::block::Boxed::new(end2), inclusive, dots: None, id: id2 };
         },
         Expr::Tuple(items, id) => {
             let id2 = numbers_id(id, st);

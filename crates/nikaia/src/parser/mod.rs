@@ -477,6 +477,7 @@ impl Parsed {
             program: ast::Program {
                 items,
                 set_aside: self.program.set_aside.clone(),
+                bare_ranges: self.program.bare_ranges.clone(),
             },
             interner: self.interner.clone(),
             aliases: self.aliases.clone(),
@@ -876,6 +877,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
     let program = ast::Program {
         items: numbered.items,
         set_aside: program.set_aside,
+        bare_ranges: numbered.bare_ranges,
     };
     let after_ids = numbered.next;
     let expr_spans = numbered
@@ -1583,7 +1585,7 @@ grammar! {
         pub rule program -> Program =
             items:item*
             -> {
-                Program { items, set_aside: Vec::new() }
+                Program { items, set_aside: Vec::new(), bare_ranges: Vec::new() }
             }
 
         // Comments are whitespace, and `WS` is the only place that can be said:
@@ -4213,7 +4215,7 @@ grammar! {
         // useful.
         //
         // **`..=` includes its end and `..<` does not**, and a bare `a..b` is
-        // refused (`NK1434`,
+        // `a..=b` and warned of (`NK1434`,
         // [ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29),
         // which is one spelling per meaning across the whole language: a `for`,
         // a slice and a pattern read the same two operators the same way.
@@ -4225,10 +4227,10 @@ grammar! {
         rule range_expr_bare -> Expr =
             start:or_expr end:range_tail? -> {
                 match end {
-                    Some((inclusive, end)) => Expr::Range {
+                    Some((inclusive, dots, end)) => Expr::Range {
                         start: nikaia_std::block::Boxed::new(start),
                         end: nikaia_std::block::Boxed::new(end),
-                        inclusive, id: NodeId::parsed()
+                        inclusive, dots, id: NodeId::parsed()
                     },
                     None => start,
                 }
@@ -4237,13 +4239,12 @@ grammar! {
         // `..<` and `..=` before the bare `..`: a PEG keeps the first
         // alternative that matches, so `..` would take the two dots of either
         // and leave the third character stranded.
-        // The `peek` leaves `xs[a..]` its `..`.
-        rule range_tail -> (bool, Expr) =
-            "..<" e:or_expr -> { (false, e) }
-          | "..=" e:or_expr -> { (true, e) }
-          | ".." peek(or_expr) => fail(
-                "NK1434: a range that doesn't say whether it includes its end"
-            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
+        rule range_tail -> (bool, Option<u32>, Expr) =
+            "..<" e:or_expr -> { (false, None, e) }
+          | "..=" e:or_expr -> { (true, None, e) }
+          | dots:bare_dots e:or_expr -> { (true, Some(dots), e) }
+
+        rule bare_dots -> u32 @= ".." -> { _state.user().cut(_span).start }
 
         // **Every operator level folds a head and its steps, each step with the
         // byte its right operand ends at** (#5042): the node the fold builds
@@ -4495,19 +4496,23 @@ grammar! {
                 Postfix::Index(Expr::Range {
                     start: nikaia_std::block::Boxed::new(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }),
                     end: nikaia_std::block::Boxed::new(end),
-                    inclusive: false, id: NodeId::parsed()
+                    inclusive: false, dots: None, id: NodeId::parsed()
                 })
             }
           | same_line "[" "..=" end:or_expr "]" -> {
                 Postfix::Index(Expr::Range {
                     start: nikaia_std::block::Boxed::new(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }),
                     end: nikaia_std::block::Boxed::new(end),
-                    inclusive: true, id: NodeId::parsed()
+                    inclusive: true, dots: None, id: NodeId::parsed()
                 })
             }
-          | same_line "[" ".." peek(or_expr) => fail(
-                "NK1434: a range that doesn't say whether it includes its end"
-            ) -> { Postfix::Index(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
+          | same_line "[" dots:bare_dots end:or_expr "]" -> {
+                Postfix::Index(Expr::Range {
+                    start: nikaia_std::block::Boxed::new(Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }),
+                    end: nikaia_std::block::Boxed::new(end),
+                    inclusive: true, dots: Some(dots), id: NodeId::parsed()
+                })
+            }
           | same_line "[" start:or_expr ".." "]" -> {
                 Postfix::IndexFrom(start, _state.intern("len"))
             }
@@ -4887,10 +4892,10 @@ grammar! {
         rule head_range_bare -> Expr =
             start:head_or end:head_range_tail? -> {
                 match end {
-                    Some((inclusive, end)) => Expr::Range {
+                    Some((inclusive, dots, end)) => Expr::Range {
                         start: nikaia_std::block::Boxed::new(start),
                         end: nikaia_std::block::Boxed::new(end),
-                        inclusive, id: NodeId::parsed()
+                        inclusive, dots, id: NodeId::parsed()
                     },
                     None => start,
                 }
@@ -4899,12 +4904,10 @@ grammar! {
         // The head chain's copy of `range_tail`, and the same three
         // alternatives in the same order
         // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D28, D29).
-        rule head_range_tail -> (bool, Expr) =
-            "..<" e:head_or -> { (false, e) }
-          | "..=" e:head_or -> { (true, e) }
-          | ".." peek(head_or) => fail(
-                "NK1434: a range that doesn't say whether it includes its end"
-            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
+        rule head_range_tail -> (bool, Option<u32>, Expr) =
+            "..<" e:head_or -> { (false, None, e) }
+          | "..=" e:head_or -> { (true, None, e) }
+          | dots:bare_dots e:head_or -> { (true, Some(dots), e) }
 
         // **Neither connective can begin a block**, which is the whole of why
         // they are safe here: the brace problem is about what may stand
@@ -5429,12 +5432,10 @@ grammar! {
 
         rule match_or_tail -> MatchPattern = "|" p:match_alternative -> { p }
 
-        rule pattern_range_tail -> (bool, Expr) =
-            "..<" e:pattern_lit -> { (false, e) }
-          | "..=" e:pattern_lit -> { (true, e) }
-          | ".." peek(pattern_lit) => fail(
-                "NK1434: a range that doesn't say whether it includes its end"
-            ) -> { (true, Expr::LitInt { value: 0, negative: false, id: NodeId::parsed() }) }
+        rule pattern_range_tail -> (bool, Option<u32>, Expr) =
+            "..<" e:pattern_lit -> { (false, None, e) }
+          | "..=" e:pattern_lit -> { (true, None, e) }
+          | dots:bare_dots e:pattern_lit -> { (true, Some(dots), e) }
 
         rule match_alternative -> MatchPattern =
             KW_ELSE -> { MatchPattern::Otherwise }
@@ -5446,8 +5447,8 @@ grammar! {
           // **A range before a bare literal**, or the literal takes the start
           // and leaves the two dots stranded (ADR-patterns-v1 D28).
           | start:pattern_lit end:pattern_range_tail -> {
-                let (inclusive, end) = end;
-                MatchPattern::Range { start, end, inclusive }
+                let (inclusive, dots, end) = end;
+                MatchPattern::Range { start, end, inclusive, dots }
             }
           // **`null` is a pattern over a `T?`**
           // ([ADR-patterns-v1](../../../../docs/specification/adr/adr-patterns-v1.md) D37): the

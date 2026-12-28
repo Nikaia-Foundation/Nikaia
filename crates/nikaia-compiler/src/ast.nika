@@ -100,6 +100,9 @@ pub struct Program {
 	/// could break (ADR-prover-loops-v1 D18), so a build proves what
 	/// `lower-std` and `nikaia test` prove.
 	pub set_aside: Vec[Spanned[Item]],
+	/// **Where the two dots of each bare range `a..b` stand**, in the order
+	/// written: the checker warns of each (`NK1434`, ADR-patterns-v1 D29).
+	pub bare_ranges: Vec[u32],
 }
 
 /// Top-Level Konstrukte (außerhalb von Funktionen)
@@ -496,6 +499,10 @@ pub enum Expr {
 		end: Expr,
 		/// `..=`, which includes its end.
 		inclusive: bool,
+		/// **Where the two dots of a bare `a..b` stand**, from the grammar to the
+		/// numbering, which moves the place to `Program::bare_ranges`; null for
+		/// `..=` and `..<` (ADR-patterns-v1 D29).
+		dots: u32?,
 		id: node_id::NodeId,
 	},
 
@@ -1313,6 +1320,10 @@ pub enum MatchPattern {
 		end: Expr,
 		/// `..=`, which includes its end.
 		inclusive: bool,
+		/// **Where the two dots of a bare `a..b` stand**, from the grammar to the
+		/// numbering, which moves the place to `Program::bare_ranges`; null for
+		/// `..=` and `..<` (ADR-patterns-v1 D29).
+		dots: u32?,
 	},
 }
 

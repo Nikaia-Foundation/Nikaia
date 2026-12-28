@@ -1004,10 +1004,12 @@ test "the per-function tether entry gives the whole-package column" {
 	let weights: collections::BTreeMap[i64, bool] = collections::BTreeMap()
 	let origin = source_nowhere()
 	let spreads: collections::BTreeMap[i64, SpreadCall] = collections::BTreeMap()
+	let bare_ranges: Vec[u32] = []
 	let units: Vec[ParsedView] = [ParsedView {
 		words: words,
 		aliases: aliases,
 		items: items,
+		bare_ranges: bare_ranges,
 		package: null,
 		spans: spans,
 		viewed_arms: arms,

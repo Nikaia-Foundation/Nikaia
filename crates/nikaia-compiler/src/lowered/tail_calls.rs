@@ -134,7 +134,7 @@ pub(crate) fn tail_has_its_own(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_own_method_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &str, name: &str) -> bool {
+pub(crate) fn tail_own_method_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, base: &str, name: &str) -> bool {
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| {
         match &item.node {
             Item::Impl { trait_name: None, target, methods, .. } => {

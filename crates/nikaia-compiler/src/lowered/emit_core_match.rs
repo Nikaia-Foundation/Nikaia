@@ -355,7 +355,7 @@ impl EmitState {
                     n = self.emit_core_pattern_written(world, walk, out, host, alternative, wild, lent_key, collect, n, depth, flow, scope)?;
                 }
             },
-            MatchPattern::Range { start, end, inclusive } => {
+            MatchPattern::Range { start, end, inclusive, .. } => {
                 let inclusive = *inclusive;
                 self.emit_expr(world, walk, out, host, start, depth, flow, scope)?;
                 out.push(&if inclusive { String::from("..=") } else { String::from("..") });

@@ -1352,9 +1352,9 @@ for i in 0..<5 {
 ```
 
 **`a..=b` includes its end and `a..<b` excludes it.** The spelling is the same
-in a `for`, in a slice, as a value and in a pattern. A bare `a..b` does not say
-which it means and is refused, naming both
-([ADR-patterns-v1](adr/adr-patterns-v1.md) D28, D29, `NK1434`). A range is an
+in a `for`, in a slice, as a value and in a pattern. A bare `a..b`
+includes its end as `a..=b` does, and is warned of for not saying so; `nikaia fix`
+writes the `=` ([ADR-patterns-v1](adr/adr-patterns-v1.md) D28, D29, `NK1434`). A range is an
 ordinary expression: it may be given a name, passed, or indexed with. A range
 binds **looser than every operator in it**, so `0..<n - 1` is a range ending
 below `n - 1`, not a range with something subtracted from it.

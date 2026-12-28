@@ -1,7 +1,0 @@
-error[NK1434]: `0..3` doesn't say whether it includes `3`.
-  --> tests/a_bare_range_in_a_hole_is_refused.nika:4:19
-   |
- 4 | 	println(f"one {(0..3).sum()} two")
-   |                   ^^
-   |
-   = help: Write `0..=3` to include it, or `0..<3` to stop before it.

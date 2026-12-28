@@ -179,7 +179,7 @@ Paths: `probe`, `reproduce`, `fails-before`, `develop`
 * Nikaia has no `loop` or `|x|` closures and declares mutables with `let mut`; write probes with `while true` and `fn(x) { … }`. (issue-1261)
 * Calling code stored in a struct field with an owned `String` argument (`h.f(g)`) is a rustc error on `develop`; avoid it in probes until it is fixed. (issue-1264)
 * A move probe needs a callee that keeps its argument (`all.push(x)` into a list declared outside the loop), or the checker lends the parameter and no move happens. (issue-1366)
-* Nikaia's `a..=b` includes `b`, a bare `a..b` is refused (`NK1434`); use `0..<n` for n turns. (issue-1366)
+* Nikaia's `a..=b` includes `b`, a bare `a..b` includes it too and is warned of (`NK1434`); use `0..<n` for n turns. (issue-1366)
 * Run the issue's probe on develop first: a probe made only of Copy fields can pass there and hide the defect. (issue-1342)
 * `nikaia check` accepts `HashMap[String, i64]`'s `insert(5, 7)` (std method arguments are not checked against bound types), so a probe that passes `check` can still fail in rustc; always `run` it. (issue-1345)
 * An owned `String` in a probe is `let mut g = String()` plus `g.push_str("…")` or a `fn` returning `String`; `.to_string()`/`.clone()` on a literal is NK1301 and `String::new()` is NK1149. (issue-1356)
