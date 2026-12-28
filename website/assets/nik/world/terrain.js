@@ -392,7 +392,7 @@ void main(){
   grass=mix(grass,grass*vec3(1.25,.92,.62),smoothstep(.55,.75,fine)*.45);
 
   // Grass holds on where it is not too steep, soil and scree lie between.
-  float hold=steep+(mid-.5)*.20+(rk.b-.5)*.16+max(0.,vW.y-snowLine*.62)*.028;
+  float hold=steep+(mid-.5)*.20+(rk.b-.5)*.16+max(0.,vW.y-(snowLine-4.))*.028;
   float bare=smoothstep(.15,.21,hold), scree=smoothstep(.085,.15,hold)*(1.-bare);
   vec3 soil=mix(rockDark,meadowDry,.45)*vec3(.92,.80,.66)*(.5+.9*tf.a);
   vec3 c=mix(mix(grass,soil,scree*.75),stone,bare);
