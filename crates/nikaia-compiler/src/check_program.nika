@@ -521,6 +521,9 @@ fn check_program_inner_note(place: ref CheckUnrolling) -> String {
 		let function = place.on.replace("()", "")
 		return f"The loop inside it was going through the parameters of `{function}`, at the parameter `{place.field.name}`."
 	}
+	if place.walks.ends_with("::functions") {
+		return f"The loop inside it was going through the functions of `{place.on}`, at the function `{place.field.name}`."
+	}
 	return f"The loop inside it was going through the fields of `{place.on}`, at the field `{place.field.name}`."
 }
 
@@ -603,7 +606,13 @@ fn check_program_turns[H: CheckHost](
 		for (at, place) in places {
 			state.flow.inner_at.insert(at, place.clone())
 		}
+		// The copy a function that takes a field has for it is one turn as a
+		// whole (`emit_program_field_copies`).
+		if check_core_takes_a_field(world, name) {
+			state.flow.loop_turns.push(CheckLoopPlace { at: -1, named: check_turn_named(turn) })
+		}
 		check_program_walk_copy(state, world, host, home, item, span)
+		state.flow.loop_turns.clear()
 		state.flow.unrolling = outer
 		state.flow.walked_types = outer_types
 		state.flow.inner_at.clear()
@@ -625,9 +634,7 @@ fn check_program_turns[H: CheckHost](
 				further.push((
 					inner_loop.at,
 					CheckUnrolling {
-						walks: if check_functions_is_params(inner_loop.on) { "$params" } else {
-							"$inner"
-						},
+						walks: inner_loop.walks.clone(),
 						on: inner_loop.on.clone(),
 						field: one.clone(),
 						inner: null,

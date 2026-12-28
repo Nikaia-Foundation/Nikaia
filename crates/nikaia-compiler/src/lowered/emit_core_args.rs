@@ -2813,7 +2813,8 @@ impl EmitState {
         false
     }
     pub(crate) fn copy_called(&self, walk: &EmitWalk, node: i64) -> Option<String> {
-        let here = self.facts.turn_calls.get(nikaia_std::index::as_text(&(format!("{} {}", node, self.turn_named(walk)))));
+        let key = self.turn_key(walk, node, &mut |key| { self.facts.turn_calls.contains_key(nikaia_std::index::as_text(&key)) });
+        let here = self.facts.turn_calls.get(nikaia_std::index::as_text(&key));
         if here.is_some() {
             return match here {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),

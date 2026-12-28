@@ -3891,9 +3891,13 @@ fn check_core_flow_try_catch[H: CheckHost](
 		}
 	}
 	let guarded_at = id_of(guarded_expr) as i64
-	match check_core_turn_here(state) {
-		turn => {
-			state.facts.turn_errors.insert(f"{guarded_at} {check_turn_named(turn)}", single)
+	match check_core_turn_key(state, guarded_at) {
+		key => {
+			// A listed function is walked once for itself and once for each of
+			// its parameters, and each walk meets errors of its own: only one
+			// they all name is the turn's.
+			let agreed = (state.facts.turn_errors.get(key) ?? single) == single
+			state.facts.turn_errors.insert(key, if agreed { single } else { "" })
 		},
 		null => {
 			if single != "" {

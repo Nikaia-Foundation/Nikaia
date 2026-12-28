@@ -410,8 +410,12 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         };
         let here = nikaia_std::index::or(check_core_turn_of(&state, nikaia_std::index::or(local.as_deref(), || "")), || here.into());
         if local.is_some() && (here.walks == "$params" || here.walks.ends_with("::functions")) {
-            ::core::mem::drop(walked); let named = nikaia_std::index::or(local, || "".into());
-            state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads more of `{}` than a `comptime` can: in a loop over `{}`, that is `.name` of a function and of its parameters, and `.changes`.", named, nikaia_std::index::or(state.flow.unrolling.as_ref().map(|__nikaia_it| __nikaia_it.walks.as_str()), || ""))], Some(format!("Write `let {} = …` to compute it while the program runs.", bound))));
+            let named = nikaia_std::index::or(local, || "".into());
+            let list = nikaia_std::index::or(match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.flow.turns_open.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&one| { one.ends_with("::functions") }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) {
+                Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                None => None,
+            }, || here.walks.into());
+            state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads more of `{}` than a `comptime` can: in a loop over `{}`, that is `.name` of a function and of its parameters, and `.changes`.", named, list)], Some(format!("Write `let {} = …` to compute it while the program runs.", bound)))); ::core::mem::drop(walked);
             waits_for_a_turn = true;
         } else if local.is_some() && here.on.starts_with("fn(") {
             ::core::mem::drop(walked); let named = nikaia_std::index::or(local, || "".into());

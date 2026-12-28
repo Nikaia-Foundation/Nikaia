@@ -573,10 +573,8 @@ fn check_core_method_a_listed_call[H: CheckHost](
 		return Ty::Unknown
 	}
 	let service = check_core_expr(state, world, host, args[0], span)
-	let turn: CheckUnrolling? = check_core_turn_of(
-		state,
-		check_core_local_named(world, receiver),
-	)
+	let called = check_core_local_named(world, receiver)
+	let mut turn: CheckUnrolling? = check_core_turn_of(state, called)
 	let given = match args[1] {
 		Expr::Closure { params, mutable, body, .. } if params.len() == 1 => {
 			let bound = state.lambda_parameter(
@@ -588,11 +586,34 @@ fn check_core_method_a_listed_call[H: CheckHost](
 			)
 			state.scope.push([bound])
 			let before = state.flow.turn_bindings.clone()
-			state.flow.turn_bindings.insert(world.words.resolve(params[0]).clone(), "$params")
+			let turns_before = state.flow.inner_turns.clone()
+			let loops_before = state.flow.loop_turns.clone()
+			let field = world.words.resolve(params[0]).clone()
+			// **The lambda goes through the parameters as a loop does**: of a
+			// function an inner loop stands at, it is an inner one too.
+			if (before.get(called)?.clone() ?? "") == "$inner" {
+				let on = match turn {
+					here => check_functions_params(here.on, here.field.name),
+					null => "",
+				}
+				check_core_inner_enter(state, [field.clone()], node_key(args[1]), "$params", on)
+				let param = state.flow.inner_turns.get(field)?.field?.clone()
+				match turn {
+					here => {
+						turn = here.clone() with { inner: param }
+					},
+					null => {},
+				}
+			} else {
+				state.flow.turn_bindings.insert(field.clone(), "$params")
+				check_core_loop_enter(state, field)
+			}
 			let outer = check_core_lambda_enter(state)
 			let walked = check_core_block(state, world, host, body)
 			let ty = check_core_lambda_leave(state, outer, walked, body)
 			state.flow.turn_bindings = before
+			state.flow.inner_turns = turns_before
+			state.flow.loop_turns = loops_before
 			state.scope.pop()
 			ty
 		},

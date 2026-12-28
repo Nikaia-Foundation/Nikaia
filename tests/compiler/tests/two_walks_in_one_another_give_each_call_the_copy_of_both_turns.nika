@@ -1,0 +1,155 @@
+// **A loop over one list inside a loop over another has turns of both**
+// (#5886): a call in the inner loop on what the outer one reads goes to the
+// copy for the outer turn, whatever the two loops list.
+
+struct C {
+	n: i64,
+	m: i64,
+}
+
+struct A {
+	c: C,
+}
+
+struct B {
+	c: C,
+	d: i64,
+}
+
+struct Out {
+	x: A,
+	y: B,
+}
+
+impl Out {
+	pub fn go(ref self, a: i64) -> i64 {
+		return a
+	}
+
+	pub fn stay(ref self, a: i64, b: i64) -> bool {
+		return a > b
+	}
+}
+
+pub struct Low {
+	id: i64,
+}
+
+impl Error for Low {
+	fn message(self) -> String {
+		return f"low {self.id}"
+	}
+}
+
+struct Desk {
+	x: A,
+	y: B,
+}
+
+impl Desk {
+	pub fn failing(ref self, a: String) -> String throws {
+		throw Low { id: a.bytes.len() }
+	}
+
+	pub fn plain(ref self, a: String) -> String {
+		return a
+	}
+}
+
+struct Two {
+	n: i64,
+	s: String,
+}
+
+fn count[T: Struct](_value: T) -> i64 {
+	let mut n = 0
+	for _ in T::fields {
+		n += 1
+	}
+	return n
+}
+
+fn kind[T](_value: ref T) -> String {
+	return match T::kind {
+		Struct(_) => "a struct",
+		Text => "a text",
+		else => "another",
+	}
+}
+
+fn same[T: Struct](value: T) throws {
+	for p in T::fields {
+		for q in T::fields {
+			println(f"{p.name}.{q.name} {count(p.of(value))} {count(q.of(value))}")
+		}
+	}
+}
+
+fn two_types[T: Struct, U: Struct](value: T, other: U) throws {
+	for p in T::fields {
+		for q in U::fields {
+			let read = q.of(other)
+			println(f"{p.name}.{q.name} {count(p.of(value))} {kind(read)}")
+			println(read)
+		}
+	}
+}
+
+fn three_deep[T: Struct, U: Struct](value: T, other: U) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in U::fields {
+					for r in s::fields {
+						println(f"{p.name}.{q.name}.{r.name} {count(p.of(value))}")
+						println(q.of(other))
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+fn functions_in_fields[T: Struct](value: T) throws {
+	for p in T::fields {
+		for f in T::functions {
+			println(f"{p.name}.{f.name} {count(p.of(value))}")
+		}
+	}
+}
+
+fn fields_in_functions[T: Struct](value: T) throws {
+	for f in T::functions {
+		for p in T::fields {
+			println(f"{f.name}.{p.name} {count(p.of(value))} {f.result::name}")
+			for q in f.params {
+				println(f"{f.name}.{p.name}.{q.name} {count(p.of(value))}")
+			}
+		}
+	}
+}
+
+fn calls_in_fields[T: Struct](value: T) throws {
+	for p in T::fields {
+		for f in T::functions {
+			let out = f.call(value) fn(q) { f"{q.name} {count(p.of(value))}" } catch {
+				error.message()
+			}
+			println(f"{p.name}.{f.name}: {out}")
+		}
+	}
+}
+
+fn main() throws {
+	let out = Out { x: A { c: C { n: 1, m: 2 } }, y: B { c: C { n: 3, m: 4 }, d: 5 } }
+	same(out)
+	two_types(out, Two { n: 1, s: "word" })
+	three_deep(out, Two { n: 1, s: "word" })
+	functions_in_fields(out)
+	fields_in_functions(out)
+	calls_in_fields(Desk {
+		x: A { c: C { n: 1, m: 2 } },
+		y: B { c: C { n: 3, m: 4 }, d: 5 },
+	})
+}

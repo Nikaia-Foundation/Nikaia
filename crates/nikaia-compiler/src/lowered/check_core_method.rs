@@ -378,17 +378,43 @@ pub(crate) fn check_core_method_a_listed_call<H: CheckHost>(state: &mut CheckSta
         return Ty::Unknown;
     }
     let service = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
-    let turn: Option<CheckUnrolling> = check_core_turn_of(&state, &check_core_local_named(world, receiver));
+    let called = check_core_local_named(world, receiver);
+    let mut turn: Option<CheckUnrolling> = check_core_turn_of(&state, &called);
     let given = match unsafe { nikaia_std::proven::read(&args, (1) as usize) } {
         Expr::Closure { params, mutable, body, .. } if params.len() == 1 => {
             let bound = state.lambda_parameter(world, *unsafe { nikaia_std::proven::read(&params, (0) as usize) }, mutable, check_core_method_named("meta::Field"), span);
             state.scope.push(vec![bound]);
             let before = state.flow.turn_bindings.copy_owned();
-            state.flow.turn_bindings.insert(nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string()), String::from("$params"));
+            let turns_before = state.flow.inner_turns.copy_owned();
+            let loops_before = state.flow.loop_turns.copy_owned();
+            let field = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&params, (0) as usize) }).to_string());
+            if nikaia_std::index::or(match before.get(nikaia_std::index::as_text(&called)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || "".into()) == "$inner" {
+                let on = match turn {
+                    Some(ref here) => check_functions_params(&here.on, &here.field.name),
+                    None => String::from(""),
+                };
+                check_core_inner_enter(state, &vec![nikaia_std::block::Text::from(field.to_string())], node_key(unsafe { nikaia_std::proven::read(&args, (1) as usize) }), String::from("$params"), on);
+                let param = match state.flow.inner_turns.get(nikaia_std::index::as_text(&field)).map(|__nikaia_it| &__nikaia_it.field) {
+                    Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                    None => None,
+                };
+                match turn {
+                    Some(ref here) => { turn = Some(CheckUnrolling { inner: param, ..here.clone() }); },
+                    None => { },
+                }
+            } else {
+                state.flow.turn_bindings.insert(nikaia_std::block::Text::from(field.to_string()), String::from("$params"));
+                check_core_loop_enter(state, &field);
+            }
             let outer = check_core_lambda_enter(state);
             let walked = check_core_block(state, world, host, body);
             let ty = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
             state.flow.turn_bindings = before;
+            state.flow.inner_turns = turns_before;
+            state.flow.loop_turns = loops_before;
             state.scope.pop();
             ty
         },
@@ -401,7 +427,7 @@ pub(crate) fn check_core_method_a_listed_call<H: CheckHost>(state: &mut CheckSta
     let at = node_key(unsafe { nikaia_std::proven::read(&args, (1) as usize) });
     state.facts.listed_calls.insert(at, returns || nikaia_std::index::or(state.facts.listed_calls.get(&at), || false));
     if turn.is_none() {
-        if state.flow.unrolling.is_none() { check_core_call_on_reached(state, None); }
+        ::core::mem::drop(given); if state.flow.unrolling.is_none() { check_core_call_on_reached(state, None); }
         return Ty::Unknown;
     }
     let here = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };

@@ -355,6 +355,7 @@ pub(crate) fn check_program_inner_note(place: &CheckUnrolling) -> String {
         let function = nikaia_std::block::Text::from(place.on.replace("()", ""));
         return format!("The loop inside it was going through the parameters of `{}`, at the parameter `{}`.", function, place.field.name);
     }
+    if place.walks.ends_with("::functions") { return format!("The loop inside it was going through the functions of `{}`, at the function `{}`.", place.on, place.field.name); }
     format!("The loop inside it was going through the fields of `{}`, at the field `{}`.", place.on, place.field.name)
 }
 
@@ -414,7 +415,9 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             let at = *at;
             state.flow.inner_at.insert(at, place.clone());
         }
+        if check_core_takes_a_field(world, name) { state.flow.loop_turns.push(CheckLoopPlace { at: -1, named: check_turn_named(&turn) }); }
         check_program_walk_copy(state, world, host, home, &item, span);
+        state.flow.loop_turns.clear();
         state.flow.unrolling = outer;
         state.flow.walked_types = outer_types;
         state.flow.inner_at.clear();
@@ -429,7 +432,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
             each.reverse();
             for one in each.iter() {
                 let mut further = places.copy_owned();
-                further.push((inner_loop.at, CheckUnrolling { walks: if check_functions_is_params(&inner_loop.on) { String::from("$params") } else { String::from("$inner") }, on: nikaia_std::block::Text::from(inner_loop.on.to_string()), field: one.clone(), inner: None }));
+                further.push((inner_loop.at, CheckUnrolling { walks: nikaia_std::block::Text::from(inner_loop.walks.to_string()), on: nikaia_std::block::Text::from(inner_loop.on.to_string()), field: one.clone(), inner: None }));
                 waiting.push_in((turn.clone(), further), nikaia_std::block::place::Block);
             }
         }

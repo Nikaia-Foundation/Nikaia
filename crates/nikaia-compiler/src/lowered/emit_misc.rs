@@ -327,25 +327,28 @@ impl EmitState {
             _ => None,
         }
     }
-    pub(crate) fn turn_named(&self, walk: &EmitWalk) -> String {
-        let at = match walk.at_field.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-        format!("{} {}", nikaia_std::index::or(walk.field_owners.get(nikaia_std::index::as_text(&at.first)), || ""), at.second)
-    }
-    pub(crate) fn turn_key(&self, walk: &EmitWalk, node: i64) -> String {
-        let turn = self.turn_named(walk);
-        if turn == "" { String::from("") } else { format!("{} {}", node, turn) }
+    pub(crate) fn turn_key(&self, walk: &EmitWalk, node: i64, held: &mut impl ::core::ops::FnMut(&str) -> bool) -> String {
+        let mut turns = walk.turns.copy_owned();
+        while !turns.is_empty() {
+            let key = format!("{} {}", node, check_turns_named(&turns));
+            if held(&key) { return key; }
+            turns.remove(0);
+        }
+        String::from("")
     }
     pub(crate) fn path_names(&self, walk: &EmitWalk, node: i64) -> Vec<bool> {
-        let names = match self.facts.turn_path_holes.get(nikaia_std::index::as_text(&(self.turn_key(walk, node)))) { Some(__nikaia_value) => __nikaia_value, None => match self.facts.path_holes.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return vec![] } };
+        let key = self.turn_key(walk, node, &mut |key| { self.facts.turn_path_holes.contains_key(nikaia_std::index::as_text(&key)) });
+        let names = match self.facts.turn_path_holes.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match self.facts.path_holes.get(&node) { Some(__nikaia_value) => __nikaia_value, None => return vec![] } };
         if names.contains(&true) { names.copy_owned() } else { vec![] }
     }
     pub(crate) fn all_text_holes(&self, walk: &EmitWalk, node: i64) -> bool {
-        let key = self.turn_key(walk, node);
-        if self.facts.turn_path_holes.contains_key(nikaia_std::index::as_text(&key)) { return self.facts.turn_text_formats.contains(nikaia_std::index::as_text(&key)); }
+        let key = self.turn_key(walk, node, &mut |key| { self.facts.turn_path_holes.contains_key(nikaia_std::index::as_text(&key)) });
+        if key != "" { return self.facts.turn_text_formats.contains(nikaia_std::index::as_text(&key)); }
         self.facts.text_formats.contains(&node)
     }
     pub(crate) fn printed_as(&self, walk: &EmitWalk, node: i64) -> String {
-        match self.facts.turn_prints.get(nikaia_std::index::as_text(&(self.turn_key(walk, node)))) {
+        let key = self.turn_key(walk, node, &mut |key| { self.facts.turn_prints.contains_key(nikaia_std::index::as_text(&key)) });
+        match self.facts.turn_prints.get(nikaia_std::index::as_text(&key)) {
             Some(said) => { return nikaia_std::block::Text::from(said.to_string()); },
             None => { },
         }
@@ -353,7 +356,10 @@ impl EmitState {
         if self.facts.printed_bytes.contains(&node) { return String::from("bytes"); }
         if self.facts.printed_text.contains(&node) { String::from("text") } else { String::from("") }
     }
-    pub(crate) fn let_is_lent(&self, walk: &EmitWalk, start: i64) -> bool { nikaia_std::index::or(self.facts.turn_lent_lets.get(nikaia_std::index::as_text(&(self.turn_key(walk, start)))), || self.facts.lent_lets.contains(&start).into()) }
+    pub(crate) fn let_is_lent(&self, walk: &EmitWalk, start: i64) -> bool {
+        let key = self.turn_key(walk, start, &mut |key| { self.facts.turn_lent_lets.contains_key(nikaia_std::index::as_text(&key)) });
+        nikaia_std::index::or(self.facts.turn_lent_lets.get(nikaia_std::index::as_text(&key)), || self.facts.lent_lets.contains(&start).into())
+    }
     pub(crate) fn enclosing_shape_walk(&self, on: &str) -> Option<String> {
         for key in self.facts.unrolled.keys() { if key.1 == on { return Some(nikaia_std::block::Text::from(key.0.to_string())); } }
         None

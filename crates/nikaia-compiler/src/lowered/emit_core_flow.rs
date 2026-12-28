@@ -1295,7 +1295,8 @@ impl EmitState {
         let mut opened_as: String = String::from("");
         let supervised = nikaia_std::index::or(self.caught_callee(world, guarded_expr), || "".into()) == SUPERVISED && self.fails_in_the_box(world, SUPERVISED);
         if caught && (nested || supervised) && !fallback && !fell_here && hold == "" {
-            let single = nikaia_std::index::or(self.facts.turn_errors.get(nikaia_std::index::as_text(&(format!("{} {}", at, self.turn_named(&walk))))), || nikaia_std::index::or(self.facts.caught_errors.get(&at), || ""));
+            let key = self.turn_key(&walk, at, &mut |key| { self.facts.turn_errors.contains_key(nikaia_std::index::as_text(&key)) });
+            let single = nikaia_std::index::or(self.facts.turn_errors.get(nikaia_std::index::as_text(&key)), || nikaia_std::index::or(self.facts.caught_errors.get(&at), || ""));
             if single != "" && !self.borrows_named(world, single) {
                 let kind = self.name_of_error(world, single);
                 if kind == 1 { opened_as = nikaia_std::block::Text::from(single.to_string()); } else if kind == 2 { opened_as = library_error_path(single, self.is_std); }
@@ -1846,8 +1847,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple131984| {
-        let (name, spelled) = __nikaia_tuple131984;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple132047| {
+        let (name, spelled) = __nikaia_tuple132047;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

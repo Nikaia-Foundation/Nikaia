@@ -62,10 +62,11 @@ pub(crate) fn check_functions_member(member: &str) -> String {
 }
 
 pub(crate) fn check_turn_named(turn: &CheckUnrolling) -> String {
-    if turn.inner.is_some() { return format!("{} {}", check_functions_params(&turn.on, &turn.field.name), nikaia_std::index::or(turn.inner.as_ref().map(|__nikaia_it| __nikaia_it.name.as_str()), || "")); }
     let listed = if turn.walks.ends_with("::functions") { "::functions" } else { "" };
     format!("{}{} {}", turn.on, listed, turn.field.name)
 }
+
+pub(crate) fn check_turns_named(turns: &[String]) -> String { nikaia_std::block::Text::from(turns.join(" > ")) }
 
 pub(crate) fn check_functions_listed(state: &CheckState, name: &str) -> Vec<String> {
     check_walk_names(&nikaia_std::index::or(match state.walks_fields.get(nikaia_std::index::as_text(&(format!("$functions {}", name)))) {

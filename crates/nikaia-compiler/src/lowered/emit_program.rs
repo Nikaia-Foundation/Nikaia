@@ -108,7 +108,7 @@ impl EmitState {
             for field in fields.iter() {
                 walk.specialising = Some(EmitPair { first: String::from(""), second: nikaia_std::block::Text::from(on.to_string()) });
                 walk.field_copy = Some(EmitPair { first: nikaia_std::block::Text::from(parameter.to_string()), second: nikaia_std::block::Text::from(field.name.to_string()) });
-                walk.at_field = Some(EmitPair { first: nikaia_std::block::Text::from(parameter.to_string()), second: nikaia_std::block::Text::from(field.name.to_string()) });
+                walk.turns = vec![format!("{} {}", on, field.name)];
                 walk.field_names.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(field.name.to_string()));
                 walk.field_types.insert(nikaia_std::block::Text::from(parameter.to_string()), check_reflect_written(&field.ty));
                 walk.field_owners.insert(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::Text::from(on.to_string()));
@@ -120,7 +120,7 @@ impl EmitState {
                 walk.field_names.remove(nikaia_std::index::as_text(&parameter));
                 walk.field_types.remove(nikaia_std::index::as_text(&parameter));
                 walk.field_owners.remove(nikaia_std::index::as_text(&parameter));
-                walk.at_field = None;
+                walk.turns = vec![];
                 walk.field_copy = None;
                 walk.specialising = None;
             }
