@@ -1,0 +1,116 @@
+error[NK1131]: You can't give away `v` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:14:2
+    |
+ 14 | 	q.push(v)
+    |  ^^^^^^^^^
+    |
+    = note: `all.last()` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `v.clone()` for a copy.
+error[NK1102]: `Vec::push` expects `value` to be an `S` of its own here, but you're passing a view of an `S`.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:14:2
+    |
+ 14 | 	q.push(v)
+    |  ^^^^^^^^^
+    |
+    = note: This is a view: it points into an `S` that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs an `S` of its own.
+    = help: Write `.clone()` to copy it here.
+error[NK1131]: You can't give away `v` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:24:2
+    |
+ 24 | 	q.push(v)
+    |  ^^^^^^^^^
+    |
+    = note: `all.first()` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `v.clone()` for a copy.
+error[NK1131]: You can't give away `v` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:34:2
+    |
+ 34 | 	q.push(v)
+    |  ^^^^^^^^^
+    |
+    = note: `all.get(0)` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `v.clone()` for a copy.
+error[NK1131]: You can't give away `v` here: it is an element of `all`, which keeps it.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:41:2
+    |
+ 41 | 	q.push(v)
+    |  ^^^^^^^^^
+    |
+    = note: `all.get(3)` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `v.clone()` for a copy.
+error[NK1102]: `Vec::push` expects `value` to be an `S` of its own here, but you're passing a view of an `S`.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:41:2
+    |
+ 41 | 	q.push(v)
+    |  ^^^^^^^^^
+    |
+    = note: This is a view: it points into an `S` that something else owns.
+    = note: `Vec::push` keeps its `value` after the call returns, so it needs an `S` of its own.
+    = help: Write `.clone()` to copy it here.
+error[NK1131]: You can't give away `v.t` here: it is part of an element of `all`, which keeps it.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:48:2
+    |
+ 48 | 	q.push(v.t)
+    |  ^^^^^^^^^^^
+    |
+    = note: `all.last()` reads an element `all` keeps, and what `all` keeps is lent, whether `all` is owned here or borrowed. Giving it away by value would take it out of `all`, and Nikaia never copies behind your back.
+    = help: Write `v.t.clone()` for a copy.
+error[NK2106]: `v.t` is passed to `push`, which keeps it, but `v` is only borrowed here.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:48:2
+    |
+ 48 | 	q.push(v.t)
+    |  ^^^^^^^^^^^
+    |
+    = note: `v` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
+    = note: Nikaia never makes a copy behind your back.
+    = help: Hand over a copy: `v.t.clone()`.
+error[NK1102]: This keeps an `S` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:53:32
+    |
+ 53 | 	let v: S = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+    |                                ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps an `S` of its own, and a list's `get` is a view of what the list keeps.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:53:64
+    |
+ 53 | 	let v: S = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+    |                                                                ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.get(i)?.clone()`.
+error[NK1102]: This keeps an `S` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:59:25
+    |
+ 59 | 	v = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+    |                         ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps an `S` of its own, and a list's `get` is a view of what the list keeps.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:59:57
+    |
+ 59 | 	v = if all.len() > 1 { all.last() ?? return 0 } else { all.get(0) ?? return 0 }
+    |                                                         ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.get(i)?.clone()`.
+error[NK1102]: This keeps an `S` of its own, and a list's `get` is a view of what the list keeps.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:65:2
+    |
+ 65 | 	q.push(all.get(0) ?? return [])
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.get(i)?.clone()`.
+error[NK1102]: This keeps an `S` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/an_element_read_past_a_jump_in_arms_is_its_lists.nika:70:2
+    |
+ 70 | 	let held = Held { one: all.first() ?? return 0 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+13 type errors

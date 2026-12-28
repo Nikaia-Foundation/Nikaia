@@ -2,7 +2,8 @@
 //
 // **The pages of packages.nikaia-lang.org** (#4613), written from a checkout of
 // the index: a start page with every package, a page for each, the index files
-// themselves under `/index/`, and the website's stylesheet.
+// themselves under `/index/` with the list of all packages, and the website's
+// stylesheet.
 //
 // The index is written by strangers. Every text of it goes through a template's
 // hole, which escapes it. An address in a link is no such hole (ADR-017 D3): it
@@ -30,6 +31,8 @@ fn pages(index: String, out: String) throws {
 	fs::create_dir("assets/css", to; recursive: true)
 	fs::copy_between(css, fs::Root::Dir(f"{tool}/../../website"), css, to)
 	fs::write("index.html", to, start_page(packages))
+	fs::create_dir("index", to; recursive: true)
+	fs::write("index/packages.toml", to, list_write(listed(packages)))
 	for file in packages {
 		let name = file.package.name
 		let first: String = name.scalars.take(2).collect()

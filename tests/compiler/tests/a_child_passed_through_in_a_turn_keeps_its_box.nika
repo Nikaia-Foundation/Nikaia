@@ -1,6 +1,7 @@
 // #4763 with ADR-327 D9, D18 (#3865): a box moved through keeps its place.
 // A tree built and rebuilt in a loop's turn passes its right children
-// through: the rebuild asks only for the boxes of the new spine, and the
+// through: the rebuild asks only for the new node's box, the spine works
+// in the old ones (#4983), and the
 // turn's end gives them all back, the ones moved through with them.
 use std::mem
 

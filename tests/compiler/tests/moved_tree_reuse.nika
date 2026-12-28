@@ -1,0 +1,204 @@
+// ADR-views-v5 D36 (#4983): a function that puts a part of its tree into the
+// result as it is takes the tree by value, and works in its boxes as an owned
+// version does. Counted: an arm makes no box where the ones it took apart are
+// enough. The totals are read after the old trees are gone.
+use std::mem
+
+enum T { Leaf, Node(T, i64, T) }
+
+fn build(d: i64) -> T {
+	if d == 0 { return T::Leaf }
+	return T::Node(build(d - 1), d, build(d - 1))
+}
+
+fn total(t: T) -> i64 {
+	return match t {
+		T::Leaf => 0,
+		T::Node(l, v, r) => total(l) + v + total(r),
+	}
+}
+
+fn shown(t: T) -> String {
+	return match t {
+		T::Leaf => ".",
+		T::Node(l, v, r) => f"({shown(l)}{v}{shown(r)})",
+	}
+}
+
+// Kept in one arm, rebuilt in the other, down to a leaf.
+fn right(t: T, d: i64) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => if d == 0 { T::Node(l, v, r) } else {
+			T::Node(l, v + 1, right(r, d - 1))
+		},
+	}
+}
+
+// Kept nowhere, so that the arm would open the box at once.
+fn left(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => T::Node(left(l), v + 1, r),
+	}
+}
+
+// The part's value is lent before, and rebuilt by a `let`.
+fn bound(t: T, d: i64) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => {
+			let s = total(l)
+			if d == 0 { return T::Node(r, s, l) }
+			let n = bound(l, d - 1)
+			T::Node(n, v + s, r)
+		},
+	}
+}
+
+fn inc(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => T::Node(inc(l), v + 1, inc(r)),
+	}
+}
+
+// One child goes to a function that lends its tree.
+fn mixed(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => T::Node(inc(l), v, r),
+	}
+}
+
+// Looked at and lent, twice over.
+fn weighed(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => T::Node(inc(l), v + total(l), r),
+	}
+}
+
+// The box of a child nobody wants, and of one the pattern looks into.
+fn dropped(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, _) => T::Node(l, v, T::Node(T::Leaf, 1, T::Leaf)),
+	}
+}
+
+fn turned(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(T::Node(a, x, b), v, r) => T::Node(a, x, T::Node(b, v, r)),
+		T::Node(l, v, r) => T::Node(l, v, r),
+	}
+}
+
+// A `return` inside the value that would fill the box puts it back whole.
+fn early(t: T, d: i64) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => {
+			let n = T::Node(T::Leaf, if d == 0 { return T::Node(l, 0, r) } else { v }, r)
+			T::Node(early(l, d - 1), v, n)
+		},
+	}
+}
+
+// A node taken apart whose parts go to another function gets new boxes.
+fn joined(l: T, v: i64, r: T) -> T {
+	return T::Node(l, v, r)
+}
+
+fn apart(t: T) -> T {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => joined(r, v, l),
+	}
+}
+
+enum Refused { Large }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return "too large" }
+}
+
+fn small(v: i64, most: i64) -> i64 throws {
+	if v > most { throw Refused::Large }
+	return v + 1
+}
+
+fn checked(t: T, most: i64) -> T throws {
+	return match t {
+		T::Leaf => T::Leaf,
+		T::Node(l, v, r) => T::Node(checked(l, most), small(v, most), r),
+	}
+}
+
+// The caller's tree ends with its turn, the result does not.
+fn gathered(n: i64) -> Vec[T] {
+	let mut out: Vec[T] = []
+	for i in 0..<n {
+		let t = build(i)
+		out.push(left(t))
+	}
+	return out
+}
+
+fn main() throws {
+	let a = build(8)
+	let mut start = mem::allocations()
+	let b = right(a, 5)
+	println(f"right: {mem::allocations() - start}")
+	println(total(b))
+	println(shown(right(build(3), 9)))
+
+	let c = build(8)
+	start = mem::allocations()
+	let d = left(c)
+	println(f"left: {mem::allocations() - start}")
+	println(total(d))
+
+	let e = build(8)
+	start = mem::allocations()
+	let f = bound(e, 4)
+	println(f"bound: {mem::allocations() - start}")
+	println(total(f))
+
+	let g = build(8)
+	start = mem::allocations()
+	let h = mixed(g)
+	println(f"mixed: {mem::allocations() - start}")
+	println(total(h))
+	println(shown(weighed(build(3))))
+
+	let i = build(8)
+	start = mem::allocations()
+	let j = dropped(i)
+	println(f"dropped: {mem::allocations() - start}")
+	println(total(j))
+
+	let k = build(8)
+	start = mem::allocations()
+	let l = turned(k)
+	println(f"turned: {mem::allocations() - start}")
+	println(total(l))
+	println(shown(turned(build(2))))
+
+	println(shown(early(build(3), 1)))
+	println(shown(early(build(3), 0)))
+	println(shown(apart(build(2))))
+
+	let m = build(8)
+	start = mem::allocations()
+	let n = checked(m, 8)
+	println(f"checked: {mem::allocations() - start}")
+	println(total(n))
+	let half = checked(build(4), 3) catch {
+		println("failed half way")
+		T::Leaf
+	}
+	println(total(half))
+	println(gathered(9).iter().map(fn(one) { total(one) }).sum())
+}

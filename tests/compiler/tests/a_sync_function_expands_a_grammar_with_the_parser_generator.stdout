@@ -1,0 +1,4 @@
+true
+true
+refused: Indirect left recursion detected (unsupported): a -> b -> a
+exit 0

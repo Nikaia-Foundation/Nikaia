@@ -1,14 +1,18 @@
 // tools/bench-history.nika's counts of the home page's bars (#3658).
 // `proved` turns `scripts/proved.nika`'s summary into the rows of the
-// indexes and arithmetic steps proved. `leading` counts, per CPU level, the
-// benchmarks where a safe Nikaia program runs fewer instructions than the
-// fastest Rust one: the game's problems at `x86-64-v3` (`speed` against
-// `rust`, a problem counted once whatever its unsafe program does), 1BRC at
-// `x86-64` over its cases `1` and `16` and at `x86-64-v3` over `16-v3`,
-// never by its unsafe program nor against the C++ entry; a run without 1BRC
-// rows is refused. `page` writes `progress.html` from a history whose
-// newest day lacks the proof count: that bar keeps its older day and
-// commit, the others show the newest, the levels in order.
+// indexes and arithmetic steps proved. `leading` counts, per family of
+// benchmarks, those where a safe Nikaia program runs fewer instructions than
+// the fastest program of the opposing side: the game's problems (`speed`
+// against `rust`, a problem counted once whatever its unsafe program does),
+// 1BRC once at `x86-64-v3` over `16-v3` (its cases `1` and `16` left out),
+// never by its unsafe program nor against the C++ entry, VCF against Rust and
+// bcftools, each logic of the solver against z3 and cvc5 (not `all`), and
+// each YAML input by its default build `nikaia` alone (an input with only a
+// `checks-off` row is not counted); a run without 1BRC rows is refused.
+// `page` writes `progress.html` from a history whose newest day lacks the
+// proof count: that bar keeps its older day and commit, the others show the
+// newest, the families in order, and an older day's rows per CPU level are
+// not drawn.
 use std::env
 use std::fs
 use std::process
@@ -51,6 +55,12 @@ fn main() throws {
 	brc.push_str("brc\t1\tfast.nika\t500\t1\nbrc\t1\tfast-unsafe.nika\t100\t1\nbrc\t1\tai2\t400\t1\n")
 	brc.push_str("brc\t16\tai2\t450\t1\nbrc\t16\thuman-lehuyduc\t10\t1\n")
 	brc.push_str("brc\t16-v3\tfast.nika\t300\t1\nbrc\t16-v3\tai2\t350\t1\nbrc\tsize\tsize:ai2\t1000\t0\n")
+	brc.push_str("vcf\tstats\tnikaia\t60\t1\nvcf\tstats\trust\t96\t1\nvcf\tstats\tbcftools\t1100\t1\n")
+	brc.push_str("solver\tQF_LIA\tours\t30\t0\nsolver\tQF_LIA\tz3\t20\t0\nsolver\tQF_LIA\tcvc5\t50\t0\n")
+	brc.push_str("solver\tQF_LRA\tours\t8\t0\nsolver\tQF_LRA\tz3\t9\t0\nsolver\tQF_LRA\tcvc5\t17\t0\n")
+	brc.push_str("solver\tall\tours\t10\t0\nsolver\tall\tz3\t14\t0\nsolver\tall\tcvc5\t18\t0\n")
+	brc.push_str("yaml-events\tsmall\tchecks-off\t50\t1\nyaml-events\tsmall\tlibyaml\t100\t1\n")
+	brc.push_str("yaml-load\tlarge\tnikaia\t50\t1\nyaml-load\tlarge\tchecks-off\t10\t1\nyaml-load\tlarge\tsaphyr\t60\t1\n")
 	fs::write("game.tsv", tmp, run.clone())
 	fs::write("run.tsv", tmp, f"{run}{brc}")
 	println("== leading")
@@ -64,7 +74,8 @@ fn main() throws {
 	history.push_str(f"{old}\tself-hosted\tcompiler\tlines\t219000\t239900\n")
 	history.push_str(f"{old}\tleading\tx86-64\tsafe\t1\t1\n")
 	history.push_str(f"{new}\tgame\tn-body\trust\t100\t1\n{new}\tgame\tn-body\tspeed\t90\t1\n")
-	history.push_str(f"{new}\tleading\tx86-64-v3\tsafe\t2\t3\n{new}\tleading\tx86-64\tsafe\t0\t1\n")
+	history.push_str(f"{new}\tleading\tsolver\tsafe\t1\t2\n{new}\tleading\tgame\tsafe\t1\t2\n")
+	history.push_str(f"{new}\tleading\tbrc\tsafe\t1\t1\n{new}\tleading\tvcf\tsafe\t1\t1\n")
 	history.push_str(f"{new}\tself-hosted\tcompiler\tlines\t219017\t239904\n")
 	fs::write("history.tsv", tmp, history)
 	fs::create_dir("out", tmp)

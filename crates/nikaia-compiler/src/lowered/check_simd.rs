@@ -489,7 +489,7 @@ impl CheckState {
         let left: Option<i64> = self.lanes_at_most_resting(world, a, &mut on_a);
         let right: Option<i64> = self.lanes_at_most_resting(world, b, &mut on_b);
         let least = match check_simd_least(left, right) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if right.is_some() && nikaia_std::index::or(right, || 0) == least { resting.extend(on_b); } else { resting.extend(on_a); }
+        if right.is_some() && nikaia_std::index::or(right, || 0) == least { resting.extend_from_slice(&on_b); } else { resting.extend_from_slice(&on_a); }
         Some(least)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

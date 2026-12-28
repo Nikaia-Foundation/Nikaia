@@ -1011,15 +1011,15 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
             out.push(rec_form(String::from("type"), k, k, nikaia_std::block::Text::from(name.to_string()), name, nikaia_std::block::Text::from(ty.to_string())));
             continue;
         }
-        if is_whole_number(&ty) {
+        if is_whole_number(ty) {
             numbers.push_in(k, nikaia_std::block::place::Block);
             out.push(rec_form(String::from("value"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
-        } else if !rec_plain_type(&ty) {
+        } else if !rec_plain_type(ty) {
             if ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("Vec")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str")) {
                 lists.push_in(k, nikaia_std::block::place::Block);
                 out.push(rec_form(String::from("length"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{}.len()", name)));
             }
-            if !rec_shared(&ty, own) {
+            if !rec_shared(ty, own) {
                 out.push(rec_form(String::from("inside"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string())));
                 out.push(rec_form(String::from("height"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
             }
@@ -1056,7 +1056,7 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
     for k in 0..function.params.len() as i64 {
         let ty = match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }).to_string());
-        if !nikaia_std::index::or(function.fixed.get::<usize>(nikaia_std::count::of(k)).copied(), || false) && !name.is_empty() && !is_whole_number(&ty) && !rec_plain_type(&ty) && !rec_shared(&ty, own) {
+        if !nikaia_std::index::or(function.fixed.get::<usize>(nikaia_std::count::of(k)).copied(), || false) && !name.is_empty() && !is_whole_number(ty) && !rec_plain_type(ty) && !rec_shared(ty, own) {
             out.push(rec_form(String::from("inside"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string())));
             out.push(rec_form(String::from("height"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
         }

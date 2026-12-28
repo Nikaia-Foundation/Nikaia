@@ -684,6 +684,15 @@ pub(crate) fn check_core_method_views_of_text(on: &Ty) -> bool {
     }
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_holds_viewed_options(on: &Ty) -> bool {
+    match nikaia_std::index::or(check_overflow_list_item(on), || Ty::Unknown) {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_method_text_receiver(on: &Ty) -> bool {
     match on {
         Ty::Named { name, args, .. } => args.is_empty() && (name == "String" || name == "str"),
@@ -1088,6 +1097,10 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             } else if name == "iter" && args.is_empty() && check_core_method_lists_views(&on) { state.facts.copied_walks.insert(id_of(expr) as i64); }
         },
         _ => { },
+    }
+    if (nikaia_std::index::or(resolved.as_deref(), || "") == "Vec::iter" || nikaia_std::index::or(resolved.as_deref(), || "") == "Array::iter") && check_core_method_holds_viewed_options(&on) {
+        state.facts.copied_walks.insert(id_of(expr) as i64);
+        state.flow.lent_walks.remove(&(id_of(expr) as i64));
     }
     let collected_walk = match receiver {
         Expr::MethodCall { receiver: inner, method, args: hand_args, .. } => {
