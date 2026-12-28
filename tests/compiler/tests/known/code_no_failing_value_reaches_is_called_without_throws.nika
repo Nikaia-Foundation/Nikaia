@@ -1,0 +1,71 @@
+// Known defect: a call of a `throws` function value in a function without `throws` is NK1343 (#5712)
+//
+// A place of code no failing value reaches cannot fail (Part I 7.1, ADR-351
+// D3), also where its type says `throws`: a call through it needs no `throws`
+// around it, and hands back the value.
+
+struct Holder {
+	run: fn(i64) -> i64 throws,
+}
+
+fn a_let() -> i64 {
+	let g: fn(i64) -> i64 throws = fn(x: i64) { x + 1 }
+	return g(4)
+}
+
+fn a_parameter(g: fn(i64) -> i64 throws) -> i64 { return g(4) }
+
+fn a_sync_parameter(g: fn(i64) -> i64 sync throws) -> i64 { return g(5) }
+
+fn a_field(h: Holder) -> i64 { return h.run(6) }
+
+fn an_optional_holder(h: Holder?) -> i64 { return h?.run(7) ?? 0 }
+
+fn kept(keep g: fn(i64) -> i64 throws) -> i64 {
+	let h = Holder { run: g }
+	return g(7) + h.run(8)
+}
+
+fn a_list() -> i64 {
+	let all: Vec[fn(i64) -> i64 throws] = [fn(x) { x + 1 }, fn(x) { x * 2 }]
+	let mut sum = 0
+	for g in all { sum += g(10) }
+	return sum
+}
+
+fn through_a_lambda(g: fn(i64) -> i64 throws) -> i64 {
+	let h = fn(x: i64) { g(x) }
+	return h(9)
+}
+
+fn joined(text: String, g: fn(String) -> String throws) -> String { return g(text) }
+
+fn an_option(g: fn(i64) -> i64? throws) -> i64 { return g(4) ?? 3 }
+
+fn nothing_back(g: fn(i64) throws) {
+	g(1)
+	if true { g(2) }
+}
+
+fn many(g: fn(i64) -> i64 throws) -> i64 {
+	g(1)
+	let x = g(2)
+	if g(3) > 1 { return x + g(4) * 2 }
+	return x
+}
+
+fn main() throws {
+	println(a_let())
+	println(a_parameter(fn(x) { x + 1 }))
+	println(a_sync_parameter(fn(x) { x + 1 }))
+	println(a_field(Holder { run: fn(x) { x + 1 } }))
+	println(an_optional_holder(Holder { run: fn(x) { x + 1 } }))
+	println(an_optional_holder(null))
+	println(kept(fn(x) { x + 1 }))
+	println(a_list())
+	println(through_a_lambda(fn(x) { x + 1 }))
+	println(joined("a", fn(x) { x + "b" }))
+	println(an_option(fn(x) { if x > 3 { null } else { x } }))
+	nothing_back(fn(x) { let _ = x })
+	println(many(fn(x) { x + 1 }))
+}
