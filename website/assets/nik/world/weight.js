@@ -8,6 +8,7 @@
 //
 // The loops come with the tree. How much a function builds is read by hand.
 import { fractal, NOISE, LEVEL } from "./terrain.js";
+import { deckAt, rise, under } from "./terrace.js";
 import { hewn, ROCKFACE } from "./landmarks.js";
 
 const RING = 2.9, SHORE = 13.2, STONES = 11;
@@ -45,13 +46,15 @@ export function carve(map, { half, n, step, height, near }) {
       }
     }
   };
-  // The plain of the networks: level, with a soft edge.
-  const { x0, x1, z0, z1 } = map.plain, soft = 7;
+  // The plain of the networks: level, or a hillside of terraces, with a soft edge.
+  const { x0, x1, z0, z1, decks = [] } = map.plain;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const x = i * step - half, z = j * step - half, o = Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, z0 - z, z - z1)), k = j * n + i;
+    const x = i * step - half, z = j * step - half, o = Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, z0 - z, z - z1)), k = j * n + i, deck = decks.length && deckAt(decks, x, z, step * 1.01);
+    // The terraces themselves are drawn finer (terrace.js); this land stays under them.
+    const up = !decks.length || o > 90 ? 0 : deck ? under(deck, z, step * 1.01) - .12 : rise(decks, x, z), soft = 7 + up * 1.5;
     if (o > soft) continue;
     const s = o / soft, keep = s * s * (3 - 2 * s);
-    height[k] = LEVEL + (height[k] - LEVEL) * keep;
+    height[k] = LEVEL + up + (height[k] - LEVEL - up) * keep;
   }
   for (const ring of map.rings) {
     const N = 48;

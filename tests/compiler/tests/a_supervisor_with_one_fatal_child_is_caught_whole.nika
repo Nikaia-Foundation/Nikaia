@@ -1,0 +1,12 @@
+// The probe of #5518: the only child throws `process::Exit`, the handler names
+// it, and nothing passes, so neither function says `throws` (ADR-351 D5).
+use std::process
+use std::supervisor
+fn work() throws { throw process::Exit(3) }
+fn quiet() {
+	supervisor::run([supervisor::child(fn { work() })]) catch {
+		process::Exit(_) => {}
+		else => {}
+	}
+}
+fn main() { quiet() }

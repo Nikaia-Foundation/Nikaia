@@ -980,7 +980,7 @@ pub(crate) fn prover_start(value: &Expr, tainted: &collections::BTreeSet<String>
             }
         },
         _ => { },
-    } ::core::mem::drop(path);
+    }
     if proof.reads_clean(&first, &state.outside.returning, words, &mut &mut *holes_of) && !from_outside(&first, tainted, words, library, state, &mut &mut *holes_of) { return Some(-1); }
     None
 }

@@ -1,0 +1,149 @@
+// A plain `catch` over a method call took a fatal error (#5515).
+//
+// A `catch` takes a fatal error only in an arm that names its type (ADR-345
+// D2), whatever is called: a method, one that fails in several ways, a field
+// that holds code, code under a name, a method handed code, a task's
+// `join`, and a `catch` in a lambda. The error reaches the next `catch` that
+// names it.
+enum Bad { No }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+impl Fatal for Bad {}
+
+struct Soft {
+	n: i64,
+}
+
+impl Error for Soft {
+	fn message(ref self) -> String {
+		return f"soft {self.n}"
+	}
+}
+
+struct S {
+	n: i64,
+}
+
+impl S {
+	fn go(ref self) -> i64 throws {
+		throw Bad::No
+	}
+
+	fn either(ref self) -> i64 throws {
+		if self.n == 0 {
+			throw Soft { n: 1 }
+		}
+		throw Bad::No
+	}
+
+	fn call(ref self, f: fn() -> i64 throws) -> i64 throws {
+		return f() + self.n
+	}
+}
+
+struct Job {
+	run: fn() -> i64 throws,
+}
+
+fn free() -> i64 throws {
+	throw Bad::No
+}
+
+fn method() -> i64 throws {
+	let s = S { n: 1 }
+	return s.go() catch { 7 }
+}
+
+fn several() -> i64 throws {
+	let soft = S { n: 0 }
+	println(soft.either() catch { 7 })
+	soft.either() catch { println(error.message()) }
+	let s = S { n: 1 }
+	return s.either() catch { 7 }
+}
+
+fn read() -> i64 throws {
+	let s = S { n: 1 }
+	return s.either() catch {
+		println(f"wrong {error.message()}")
+		7
+	}
+}
+
+fn field() -> i64 throws {
+	let job = Job { run: fn { free() } }
+	return job.run() catch { 7 }
+}
+
+fn named() -> i64 throws {
+	let f = free
+	return f() catch { 7 }
+}
+
+fn handed() -> i64 throws {
+	let s = S { n: 1 }
+	return s.call(fn { free() }) catch { 7 }
+}
+
+fn joined() -> i64 throws {
+	let h = async(handle) fn { free() }
+	println("beside")
+	return h.join() catch { 7 }
+}
+
+fn in_a_lambda() -> i64 throws {
+	let all = [1, 2].iter().map(fn(x) { (free() catch { 7 }) + x }).collect()
+	return all.len()
+}
+
+fn in_a_block() -> i64 throws {
+	let s = S { n: 1 }
+	return {
+		let n = s.go() catch { 7 }
+		println("wrong")
+		n
+	} catch { 8 }
+}
+
+fn main() throws {
+	println(method() catch { Bad::No => -1 })
+	println(several() catch {
+		Bad::No => -1
+		else => -2
+	})
+	println(read() catch {
+		Bad::No => -1
+		else => -2
+	})
+	println(field() catch {
+		Bad::No => -1
+		else => -2
+	})
+	println(named() catch {
+		Bad::No => -1
+		else => -2
+	})
+	println(handed() catch {
+		Bad::No => -1
+		else => -2
+	})
+	println(joined() catch {
+		Bad::No => -1
+		else => -2
+	})
+	println(in_a_lambda() catch {
+		Bad::No => -1
+		else => -2
+	})
+	println(in_a_block() catch {
+		Bad::No => -1
+		else => -2
+	})
+	// The one that names it takes it.
+	println(S { n: 1 }.go() catch { Bad::No => 9 })
+}

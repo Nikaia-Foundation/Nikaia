@@ -1071,7 +1071,7 @@ fn check_core_keep_copy(
 		return
 	}
 	if call >= 0 {
-		let turn: CheckUnrolling? = state.flow.unrolling?.clone()
+		let turn: CheckUnrolling? = check_core_turn_here(state)
 		if turn != null {
 			state.facts.turn_calls.insert(
 				f"{call} {check_turn_named(turn)}",
@@ -1167,6 +1167,10 @@ fn check_core_turn_of(state: ref CheckState, named: String) -> CheckUnrolling? {
 	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return null
 	let listed = turn.walks.ends_with("::functions")
 	let bound: String = state.flow.turn_bindings.get(named)?.clone() ?? ""
+	// The binding of an inner loop has a turn of its own.
+	if bound == "$inner" {
+		return state.flow.inner_turns.get(named)?.clone()
+	}
 	if bound == "" {
 		return if listed || turn.walks.ends_with("::result") { null } else { turn }
 	}
@@ -1187,6 +1191,155 @@ fn check_core_turn_of(state: ref CheckState, named: String) -> CheckUnrolling? {
 		return null
 	}
 	return turn
+}
+
+/// **The turn of the innermost loop around the walk**, which the emitter names
+/// a node's turn by (`EmitState::turn_named`); `null` in an inner loop this
+/// walk stands at no field of.
+fn check_core_turn_here(state: ref CheckState) -> CheckUnrolling? {
+	let place = state.flow.inner_loop ?? return state.flow.unrolling?.clone()
+	if place.left {
+		return state.flow.unrolling?.clone()
+	}
+	return place.turn?.clone()
+}
+
+/// **The type whose fields an inner loop walks**, as written: that of a field
+/// (`check_core_inner_type`), and in a loop inside another one over the same
+/// `T::fields` or `f.params` the one both walk, for each has turns of its own;
+/// `""` where no turn says it, `null` for any other loop.
+fn check_core_inner_walk(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+	walked: String,
+) -> String? {
+	let on = check_core_inner_type(state, world, iter)
+	if on != null {
+		return on
+	}
+	if !state.flow.turns_open.contains(walked) {
+		return null
+	}
+	if walked == "$params" {
+		let function = check_core_turn_of(state, check_core_base_named(world, iter))
+			?? return null
+		return check_functions_params(function.on, function.field.name)
+	}
+	let turn = state.flow.unrolling ?? return null
+	return if turn.walks == walked { turn.on.clone() } else { null }
+}
+
+/// What a loop goes through the turns of, as `CheckUnrolling.walks` names it:
+/// `headed` (`check_core_walk_headed`), or the one type parameter the function
+/// walks; `""` for any other loop, and for a list of functions.
+fn check_core_walked_turns(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	iter: ref Expr,
+	headed: ref String,
+) -> String {
+	if !check_core_outer_walk(world, iter) || headed.ends_with("::functions") {
+		return ""
+	}
+	if headed != "" {
+		return headed.clone()
+	}
+	let current: String = state.current?.clone() ?? ""
+	let names = check_walk_names(state.walks_fields.get(current)?.clone() ?? "")
+	return match iter {
+		Expr::Path(segments, _) if segments.len() == 2 => check_core_walk_owner(
+			state,
+			names,
+			world.words.resolve(segments[0]),
+		),
+		else => "",
+	}
+}
+
+/// **The type of a field, where a loop walks its fields**, as written
+/// (ADR-type-kinds-v1 D4, D5): `p.ty` of `for q in p.ty::fields`, and what `s`
+/// stands for in `for q in s::fields` where an arm of a `match` on
+/// `p.ty::kind` binds it; `""` where no turn says it, `null` for any other loop.
+fn check_core_inner_type(state: ref CheckState, world: ref CheckWorld, iter: ref Expr) -> String? {
+	return match iter {
+		Expr::Field { .. } if check_reflect_field_kind(
+			state,
+			world,
+			iter,
+			"ty::fields",
+		) => check_core_type_of_turn(state, check_core_base_named(world, iter)),
+		Expr::Path(segments, _) if segments.len() == 2 => state.flow.held_types
+			.get(world.words.resolve(segments[0]))
+			?.clone(),
+		else => null,
+	}
+}
+
+/// The type of the field `named` stands at in this turn, as written; `""`
+/// where it stands at none.
+fn check_core_type_of_turn(state: ref CheckState, named: String) -> String {
+	let turn = check_core_turn_of(state, named) ?? return ""
+	if turn.field.ty.is_unknown() {
+		return ""
+	}
+	return check_reflect_written(turn.field.ty)
+}
+
+/// Whether a loop goes through the turns of a type parameter of the function,
+/// `T::fields`, or of a listed function, `f.params`.
+fn check_core_outer_walk(world: ref CheckWorld, iter: ref Expr) -> bool {
+	let member: String = match iter {
+		Expr::Path(segments, _) if segments.len() > 1 => {
+			world.words.resolve(segments[segments.len() - 1]).clone()
+		},
+		Expr::Field { name, .. } => {
+			let written = world.words.resolve(name)
+			return written == "params"
+		},
+		else => return false,
+	}
+	return member == "fields"
+		|| member == "variants"
+		|| member == "params"
+		|| member == "functions"
+}
+
+/// **An inner loop is entered** (ADR-304 D8): its `names` stand at the field
+/// this walk of the body has for it, or at none, and then the loop is kept for
+/// the walks that do (`check_program_turns`).
+fn check_core_inner_enter(
+	mut state: CheckState,
+	names: ref Vec[String],
+	iter: ref Expr,
+	on: String,
+) sync {
+	let at = id_of(iter) as i64
+	let mut turn: CheckUnrolling? = null
+	if state.flow.unrolling != null && on != "" {
+		turn = state.flow.inner_at.get(at)?.clone()
+		if turn == null {
+			let within = state.flow.inner_loop?.at ?? -1
+			state.flow.inner_found.push(CheckInnerLoop {
+				at: at,
+				within: within,
+				on: on.clone(),
+				fields: state.facts.type_fields.get(on)?.clone() ?? [],
+			})
+		}
+	}
+	for name in names {
+		state.flow.turn_bindings.insert(name.clone(), "$inner")
+		match turn {
+			null => {
+				state.flow.inner_turns.remove(name)
+			},
+			here => {
+				state.flow.inner_turns.insert(name.clone(), here.clone())
+			},
+		}
+	}
+	state.flow.inner_loop = CheckInnerPlace { at: at, left: false, turn: turn }
 }
 
 /// The name `expr` is, `""` where it is none.
@@ -2175,6 +2328,15 @@ fn check_reflect_match[H: CheckHost](
 		f"$struct {subject}"
 	}
 	let struct_before: String? = state.walks_fields.get(as_struct)?.clone()
+	// **No arm is checked against a type it cannot be taken for**
+	// (ADR-type-kinds-v1 D4): where a turn says the type, only the arm it takes.
+	let held_type: String? = check_reflect_held(state, world, value)
+	let written: String = held_type?.clone() ?? ""
+	let taken: String = if written == "" { "" } else {
+		state.facts.type_kinds.get(written)?.clone() ?? "Opaque"
+	}
+	let mut found_its_arm = false
+	let held_before = state.flow.held_types.clone()
 	let bound_before: collections::BTreeMap[String, String] = state.flow.turn_bindings.clone()
 	let made = f"$new {subject}"
 	let made_before: String? = state.walks_fields.get(made)?.clone()
@@ -2209,6 +2371,12 @@ fn check_reflect_match[H: CheckHost](
 			state.a_kind_arm_names_no_case(written, span)
 			continue
 		}
+		if taken != "" {
+			if found_its_arm || (case != "" && case != taken) {
+				continue
+			}
+			found_its_arm = arm.guard == null
+		}
 		// The names stand for types in this arm, and a struct's is walked.
 		let mut bounds: Vec[String] = []
 		if case == "Struct" || case == "Enum" {
@@ -2218,9 +2386,17 @@ fn check_reflect_match[H: CheckHost](
 			bounds.push("$Fn")
 		}
 		let mut held: Vec[(String, Vec[String]?)] = []
-		for name in names {
+		for (nth, name) in names.iter().enumerate() {
 			if name == "_" {
 				continue
+			}
+			match check_reflect_stands_for(state, held_type, case, nth as i64) {
+				null => {
+					state.flow.held_types.remove(name)
+				},
+				one => {
+					state.flow.held_types.insert(name.clone(), one.clone())
+				},
 			}
 			held.push((name.clone(), state.type_parameters.get(name)?.clone()))
 			state.type_parameters.insert(name.clone(), bounds.clone())
@@ -2308,6 +2484,7 @@ fn check_reflect_match[H: CheckHost](
 		for one in held {
 			state.walks_fields.remove(f"$kind {one.0}")
 			state.flow.turn_bindings = bound_before.clone()
+			state.flow.held_types = held_before.clone()
 			match one.1 {
 				null => {
 					state.type_parameters.remove(one.0)
@@ -2340,6 +2517,59 @@ fn check_reflect_match[H: CheckHost](
 		check_steps_joined(state, types, met)
 	}
 	return met
+}
+
+/// **The type whose kind a `match` asks, where a turn holds it**, as written:
+/// `p.ty` of `p.ty::kind`, and what `s` stands for in `s::kind`; `""` where no
+/// turn says it, `null` for the function's own type, `T::kind`.
+fn check_reflect_held(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> String? sync {
+	return match value {
+		Expr::Field { .. } => {
+			let base = check_core_base_named(world, value)
+			let on = check_core_type_of_turn(state, base)
+			let turn: CheckUnrolling? = check_core_turn_of(state, base)
+			if on != "" && turn != null {
+				check_reflect_record(
+					state,
+					world,
+					check_reflect_plain(turn?.field?.ty?.clone() ?? Ty::Unknown),
+				)
+			}
+			on
+		},
+		Expr::Path(segments, _) if segments.len() == 2 => state.flow.held_types
+			.get(world.words.resolve(segments[0]))
+			?.clone(),
+		else => null,
+	}
+}
+
+/// **What the `nth` name of an arm `case` stands for**, where the `match` is
+/// on the kind of `held`: that part of the type, or the type itself; `""` where
+/// it is not known, `null` where it is the function's own type.
+fn check_reflect_stands_for(
+	state: ref CheckState,
+	held: ref String?,
+	case: String,
+	nth: i64,
+) -> String? {
+	match held {
+		null => {
+			let itself = case == "Struct" || case == "Enum" || case == "Fn" || case == "Opaque"
+			return if itself { null } else { "" }
+		},
+		on => {
+			if on == "" {
+				return ""
+			}
+			let parts = state.facts.type_parts.get(on) ?? return ""
+			return parts.get(nth)?.clone() ?? on.clone()
+		},
+	}
 }
 
 /// **The type a value of the matched type has in an arm of a `match` on a

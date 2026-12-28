@@ -1,0 +1,20 @@
+//! What `extend` or `chain` puts beside other items is of their type, as
+//! what a `push` puts there is (ADR-285 D2, #5166).
+use std::collections
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let mut v: Vec[u64] = []
+	v.extend(xs.iter().map(fn(_) { 3000000000 }))
+	println(f"{v[0]} {v.len()}")
+	v.extend(0..<2)
+	println(v.len())
+	let mut set: collections::HashSet[u64] = collections::HashSet()
+	set.extend(xs.iter().map(fn(_) { 3000000000 }))
+	println(set.len())
+	let mut open = [1]
+	open.extend([3000000000])
+	let last: u64 = open[1]
+	println(last)
+	println(xs.iter().chain(v.iter()).sum())
+}
