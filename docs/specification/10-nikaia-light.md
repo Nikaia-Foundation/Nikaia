@@ -2031,6 +2031,21 @@ let d = Done                   // Done::Only
 The long form stays valid. An enum with more than one variant takes the long
 form (`NK1252`).
 
+**An enum takes type parameters as a struct does** (4.6,
+[ADR-generic-enums-v1](adr/adr-generic-enums-v1.md)): in brackets after its
+name. The arguments of the variant that is built say what they are, and a
+parameter that variant does not name comes from the type the place declares.
+
+```nika
+enum Either[A, B] { First(A), Second(B) }
+
+let e: Either[i64, String] = Either::First(3)
+match e {
+    Either::First(n) => println(f"a number, {n}"),
+    Either::Second(s) => println(f"a text, {s}"),
+}
+```
+
 ### 4.5. Collections
 The standard library provides types for groups of values.
 
