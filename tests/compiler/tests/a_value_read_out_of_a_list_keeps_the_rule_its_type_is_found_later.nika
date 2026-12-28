@@ -1,0 +1,64 @@
+/// **A value read out of a list is walked again when its type's rules
+/// change** (#5221; ADR-prover-found-facts-v1 D11, #3454, and the values of
+/// #3974): `Row`'s `cols` and `ks` are as long as each other because
+/// `reduced`'s one caller, `kept`, hands two lists that are. `kept` takes a
+/// bound of `from` from `main`, so both are walked after `weight`, whose
+/// `row` is bound out of a list: `row.ks[i]` is proved once `Row`'s rule is
+/// found, as it is in `first_weight`.
+struct Row {
+	cols: Vec[i64],
+	ks: Vec[i64],
+}
+
+fn reduced(cols: Vec[i64], ks: Vec[i64]) -> Row {
+	return Row { cols: cols, ks: ks }
+}
+
+fn kept(xs: ref Vec[i64], from: i64) -> Row {
+	let mut cols: Vec[i64] = []
+	let mut ks: Vec[i64] = []
+	let mut i = from
+	while i < xs.len() {
+		cols.push(xs[i])
+		ks.push(xs[i] * 2)
+		i += 1
+	}
+	return reduced(cols, ks)
+}
+
+struct Table {
+	rows: Vec[Row],
+}
+
+impl Table {
+	fn weight(ref self) -> i64 {
+		let mut t = 0
+		for row in self.rows {
+			let mut i = 0
+			while i < row.cols.len() {
+				t += row.ks[i] % 100
+				i += 1
+			}
+		}
+		return t
+	}
+
+	fn first_weight(ref self) -> i64 {
+		if self.rows.len() == 0 {
+			return 0
+		}
+		let row = self.rows[0]
+		let mut t = 0
+		let mut i = 0
+		while i < row.cols.len() {
+			t += row.ks[i] % 100
+			i += 1
+		}
+		return t
+	}
+}
+
+fn main() throws {
+	let table = Table { rows: [kept([1, 2, 3], 0), kept([4, 5], 1)] }
+	println(f"{table.weight()} {table.first_weight()}")
+}
