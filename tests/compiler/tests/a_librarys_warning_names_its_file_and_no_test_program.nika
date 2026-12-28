@@ -4,6 +4,9 @@
 // empty `.stderr`; `own` pins its own warning, so the comparison is seen to
 // read what the build said. Eight programs make a batch, one is built alone,
 // and the library's `test` block is what makes `nikaia test` name the warning.
+// The last `test` takes the programs' last runs, which are kept in the cache:
+// it has one of its own with no limit, since a prune of the shared one removes
+// them between two of these commands.
 use std::env
 use std::fs
 use std::process
@@ -18,7 +21,11 @@ fn toolchain() -> String throws {
 /// names, and the verdicts.
 fn told(nikaia: String, dir: String, args: Vec[String]) throws {
 	println(f"{args.join(" ")}:")
-	let out = process::command(nikaia, args).dir(dir).run()
+	let out = process::command(nikaia, args)
+		.dir(dir)
+		.env("NIKAIA_CACHE_DIR", f"{dir}/cache")
+		.env("NIKAIA_CACHE_LIMIT", "0")
+		.run()
 	println(f"  exit {out.code}")
 	for line in f"{out.stderr}{out.stdout}".lines() {
 		let said = line.trim()
