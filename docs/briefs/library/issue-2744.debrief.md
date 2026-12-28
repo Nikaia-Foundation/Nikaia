@@ -1,0 +1,4 @@
+Fact: Core | A wait loop on `pgrep -f NAME` can match the agent's own process and never end; wait on the PID of the process you started.
+Fact: Moving Rust into Nikaia | Removing a `std` module that `runtime/lowered.rs` imports needs the module's Rust kept for the first `lower-std` and removed before the build, else `lower-std` stops with NK1127 (2026-12-28, 098646647b).
+Fact: Checker and views | A parameter a function hands back beside new text is lent where the result writes `from` it, or where the package itself passes it a view; without either it is still taken by value (2026-12-28, 292aacdfda).
+Fact: Packages | `benches/template.nika` at 2000 rows costs 3,751,653 instructions with `packages/html` against 2,891,466 with the Rust `std::html`, callgrind at opt-level 3 (2026-12-28, measured on the tree committed as 098646647b).
