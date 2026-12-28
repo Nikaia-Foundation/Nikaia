@@ -1902,6 +1902,12 @@ fn check_core_ops_coalesce[H: CheckHost](
 			state.number_asked(world, value, other, span, true)
 			if other.is_open() && state.number_shaped(world, fallback) {
 				state.open_number_given(world, number, fallback, span)
+			} else if check_core_ops_nullable(other) {
+				// **A fallback that is a `T?` of one too** is the same number:
+				// `xs.first() ?? ys.first() ?? 0`.
+				let mut both: Vec[i64] = [number]
+				both.extend(state.open_numbers_in(world, fallback))
+				state.open_numbers_joined(both)
 			}
 		}
 		let parts = state.open_tuple_of(world, value)

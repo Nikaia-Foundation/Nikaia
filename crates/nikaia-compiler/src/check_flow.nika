@@ -424,6 +424,9 @@ pub struct CheckFlow {
 	pub lambda_returns: Vec[Vec[CheckLambdaReturn]],
 	/// The `return`s of the lambda walked last.
 	pub last_lambda_returns: Vec[CheckLambdaReturn],
+	/// The `return`s of each lambda walked, by the lambda (#5116): what it
+	/// hands back beside its last value.
+	pub lambda_gives: collections::BTreeMap[i64, Vec[CheckLambdaReturn]],
 	/// **The view a `let`'s written type asks of its items** (#4365): `ref P`
 	/// of `let ps: Vec[ref P] = ...`, while its value is checked, for the
 	/// lambdas of the chain. A lambda takes it on entry and clears it.
@@ -690,6 +693,10 @@ pub struct CheckFlow {
 	/// **A tuple written in numbers** (#837): the binding and, per part, the
 	/// entry of `open_numbers` it is, or -1.
 	pub open_parts: collections::BTreeMap[i64, Vec[i64]],
+	/// **The tuples of open numbers inside another tuple** (#5243), each
+	/// part's entry of `open_numbers`: the part that is one names it by its
+	/// place here (`open_nested`), in every list of parts below and above.
+	pub open_nests: Vec[Vec[i64]],
 	/// **A list of tuples written in numbers** (#4950): the binding and, per
 	/// part, the entry of `open_numbers` that part of every tuple is, or -1.
 	pub open_tuple_lists: collections::BTreeMap[i64, Vec[i64]],
@@ -724,7 +731,8 @@ pub struct CheckFlow {
 	pub open_wides: collections::BTreeMap[i64, i64],
 	/// **A method of an open number that hands back the number's type inside a
 	/// `T?` or a tuple** (#4986), by the receiver: the entry of `open_numbers`
-	/// each part is, `-1` for a part that is none; one entry for a `T?`.
+	/// each part is, `-1` for a part that is none; one entry for a `T?`. So
+	/// is what a walk or a list hands back of its items (#5164).
 	pub open_answers: collections::BTreeMap[i64, Vec[i64]],
 	/// **The types an open number put in a parameter of a method of one does
 	/// not take from the signature** (#4986): the one the call is checked as,
@@ -737,6 +745,9 @@ pub struct CheckFlow {
 	/// **A walk whose items are an open number** (ADR-285 D34, #594), by the
 	/// call that makes it, and the entry of `open_numbers` it names.
 	pub open_walks: collections::BTreeMap[i64, i64],
+	/// **A walk whose items are a `T?` of an open number** (#5391), as
+	/// `open_walks`: `map(fn(x) { s.checked_add(4) })`.
+	pub open_option_walks: collections::BTreeMap[i64, i64],
 	/// **An item a walk of an open number hands back** (#931): `sum` of
 	/// `xs.iter()` with `xs = [1, 2, 3]`, by the call, and the entry of
 	/// `open_numbers` it is one of.
@@ -778,9 +789,10 @@ pub struct CheckFlow {
 	/// number, and whether as views of it.
 	pub walk_open: i64?,
 	pub walk_view: bool,
-	/// What it hands back is one of the walk's items itself, of this open
-	/// number (#931).
-	pub walk_item: i64?,
+	/// What it hands back is one of the walk's items itself, or what a lambda
+	/// or an argument gave it (#931, #5165), also inside a `T?` (#5164): the
+	/// open number it is, or one for each part of a tuple; `[]` for none.
+	pub walk_answer: Vec[i64],
 	/// **A walk whose items are lent** (#626), by the call that makes it: a
 	/// walk of views of a list's elements, and one that hands those on.
 	pub lent_walks: collections::BTreeSet[i64],
@@ -1218,6 +1230,8 @@ impl CheckFlow {
 			settled_methods: collections::BTreeSet(),
 			paused_args: Vec(),
 			lambda_tails: collections::BTreeMap(),
+			lambda_gives: collections::BTreeMap(),
+			open_option_walks: collections::BTreeMap(),
 			lambda_returns: Vec(),
 			last_lambda_returns: Vec(),
 			views_wanted: null,
@@ -1307,6 +1321,7 @@ impl CheckFlow {
 			open_levels: collections::BTreeMap(),
 			open_keys: collections::BTreeMap(),
 			open_parts: collections::BTreeMap(),
+			open_nests: [],
 			open_tuple_lists: collections::BTreeMap(),
 			open_fields: collections::BTreeMap(),
 			open_map_parts: collections::BTreeMap(),
@@ -1331,7 +1346,7 @@ impl CheckFlow {
 			walk_slices: null,
 			walk_open: null,
 			walk_view: false,
-			walk_item: null,
+			walk_answer: [],
 			lent_walks: collections::BTreeSet(),
 			walk_lent_tuples: collections::BTreeSet(),
 			lent_elements: collections::BTreeSet(),

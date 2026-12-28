@@ -466,11 +466,21 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn rebuilds_views_nothing(&self, ty: &Ty) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
             Ty::Named { name, args, view } => { let view = *view; !view && (copies_scalar_bytes(name) > 0 || name == "String" || name == "Vec" || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enum_payloads.contains_key(nikaia_std::index::as_text(&name))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { self.rebuilds_views_nothing(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && !self.copy_holds_a_view(ty) },
             Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { self.rebuilds_views_nothing(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.rebuilds_views_nothing(inner) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

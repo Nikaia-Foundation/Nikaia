@@ -1,0 +1,12 @@
+//! `max` of a walk hands back a `T?` of the walk's open number, so the type
+//! its value is put in is the number's (ADR-285 D2, #5164).
+fn main() throws {
+	let xs = [3000000000]
+	let n: u64 = xs.iter().map(fn(x) { x + 1 }).max() ?? 0
+	println(n)
+	let bytes = [7, 200]
+	let least: u8 = bytes.iter().min() ?? 0
+	println(least)
+	let found: u64 = xs.iter().find_map(fn(x) { if x > 1 { x } else { null } }) ?? 9
+	println(found)
+}

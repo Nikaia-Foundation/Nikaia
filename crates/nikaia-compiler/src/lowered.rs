@@ -4682,7 +4682,7 @@ pub mod threads {
 }
 pub mod throws {
     #[allow(unused_imports)]
-    pub use super::{AS_VALUE, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, error_type, Thrown, Contribution, raw_sink_error};
+    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, error_type, Thrown, Contribution, raw_sink_error};
 }
 pub mod tiers {}
 pub mod toml {
@@ -4836,4 +4836,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5252bc218eec2e0b30583de78d79e32893ea0b6adbcdc53483ede30a87ca2665";
+pub const LOWERED_DIGEST: &str = "853454e1a13a20044bb72a1435bc5be0904fc487eefd5dfe3f5e315790fba7bb";

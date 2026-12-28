@@ -227,6 +227,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn copy_views_within(&self, ty: &Ty, asked: &mut collections::BTreeSet<String>) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
             Ty::Named { view: true, .. } => return true,
             Ty::Pointed { .. } => return true,
@@ -248,8 +252,14 @@ impl CheckState {
                 for part in parts.iter() { if self.copy_views_within(part, asked) { return true; } }
                 return false;
             },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return self.copy_views_within(inner, asked) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             _ => return false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

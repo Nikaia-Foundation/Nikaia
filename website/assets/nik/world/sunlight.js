@@ -56,7 +56,7 @@ function shadows(THREE, shared, field, spots) {
 }
 
 export function sunlight(THREE, renderer, shared, map, field, light, spots) {
-  const { half, n, step, height, near } = field, data = new Float32Array(n * n * 4);
+  const { half, n, step, height, near } = field; let data = new Float32Array(n * n * 4), m = n;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     const at = j * n + i, x = i * step - half, z = j * step - half;
     let wet = 9;
@@ -74,12 +74,22 @@ export function sunlight(THREE, renderer, shared, map, field, light, spots) {
       if (off < 1 && u >= 0 && v >= 0 && u < n && v < n) data[(v * n + u) * 4 + 1] *= 0.55 + 0.45 * off;
     }
   }
+  // Where the land has terraces the picture is twice as fine, with the exact heights.
+  if (field.top) {
+    m = n * 2 - 1; const fine = new Float32Array(m * m * 4);
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) {
+      const a = ((j >> 1) * n + (i >> 1)) * 4, r = (i & 1) * 4, d = (j & 1) * n * 4, o = (j * m + i) * 4;
+      for (let k = 0; k < 4; k++) fine[o + k] = (data[a + k] + data[a + r + k] + data[a + d + k] + data[a + r + d + k]) / 4;
+      if (field.exact(i * step / 2 - half, j * step / 2 - half)) fine[o] = field.heightAt(i * step / 2 - half, j * step / 2 - half);
+    }
+    data = fine;
+  }
   // Half floats, because every phone can blend between them.
-  const land = new THREE.DataTexture(Uint16Array.from(data, THREE.DataUtils.toHalfFloat), n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  const land = new THREE.DataTexture(Uint16Array.from(data, THREE.DataUtils.toHalfFloat), m, m, THREE.RGBAFormat, THREE.HalfFloatType);
   land.minFilter = land.magFilter = THREE.LinearFilter;
   land.needsUpdate = true;
   // Texel centres lie on the corners of the ground, so the picture is one step wider.
-  shared.landWide.value = half * 2 + step;
+  shared.landWide.value = half * 2 + step * (n - 1) / (m - 1);
   shared.landMap.value = land;
   const wide = 2048, hills = new THREE.WebGLRenderTarget(wide, wide, { depthBuffer: false, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true, anisotropy: 4 });
   const plate = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: FULL, fragmentShader: BAKE, uniforms: { landMap: shared.landMap, toSun: shared.toSun, landWide: shared.landWide }, depthTest: false, depthWrite: false }));

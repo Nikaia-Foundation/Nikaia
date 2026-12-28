@@ -278,10 +278,11 @@ pub(crate) fn depth_loops(function: &RecFunction, facts: &CheckFacts, own: &Ledg
 }
 
 pub(crate) fn depth_call_fits(function: &RecFunction, contract: &FnContract, facts: &CheckFacts, call: &TailCall) -> bool {
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call.loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |opened| { facts.turn_loops.contains(&opened) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+    if !call.leaves && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match call.loops.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |opened| { facts.turn_loops.contains(&opened) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     let method = !function.params.is_empty() && *unsafe { nikaia_std::proven::read(&function.params, (0) as usize) } == "self";
     let mut answers = call.args.copy_owned();
     if method { answers.insert(0, call.receiver); }
+    if method && call.receiver != TAIL_SAME && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.value_copies.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |copy| { copy.0 == function.key }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
     let signature = nikaia_std::index::or(match contract.signature.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -289,8 +290,11 @@ pub(crate) fn depth_call_fits(function: &RecFunction, contract: &FnContract, fac
     for k in 0..answers.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&answers, (k) as usize) } == TAIL_SAME { continue; }
         if ((k) as usize) >= function.params.len() { return false; }
-        for (name, ty) in signature.params.iter() { if *name == *unsafe { nikaia_std::proven::read(&function.params, (k) as usize) } && check_core_stmt_holds_code(ty) { return false; } }
-        if *unsafe { nikaia_std::proven::read(&answers, (k) as usize) } == TAIL_MADE && !rec_plain_type(match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return false }) && !nikaia_std::list::contains(&contract.keeps, unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }) && !nikaia_std::list::contains(&contract.by_value, unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }) { return false; }
+        for (name, ty) in signature.params.iter() {
+            if *name != *unsafe { nikaia_std::proven::read(&function.params, (k) as usize) } { continue; }
+            if check_core_stmt_holds_code(ty) || ty.is_a_view() && *unsafe { nikaia_std::proven::read(&answers, (k) as usize) } >= TAIL_MADE { return false; }
+        }
+        if (*unsafe { nikaia_std::proven::read(&answers, (k) as usize) } == TAIL_MADE || *unsafe { nikaia_std::proven::read(&answers, (k) as usize) } == TAIL_PARTS) && !rec_plain_type(match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return false }) && !nikaia_std::list::contains(&contract.keeps, unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }) && !nikaia_std::list::contains(&contract.by_value, unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }) { return false; }
     }
     true
 }
