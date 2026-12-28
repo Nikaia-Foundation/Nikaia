@@ -2002,7 +2002,7 @@ pub(crate) fn bounding_put<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
         if !check || state == 1 || state == 2 {
             logic::sv_count("walk.shape");
             key.push(goal);
-            walk.answers.insert(key, if state == 0 { value + 3 } else { value });
+            walk.answers.insert(key, if state == 0 { value | 3 } else { value });
             return value / 4;
         }
     }

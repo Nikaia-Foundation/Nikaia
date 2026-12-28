@@ -3762,7 +3762,9 @@ fn bounding_put(
 		if !check || state == 1 || state == 2 {
 			logic::sv_count("walk.shape")
 			key.push(goal)
-			walk.answers.insert(key, if state == 0 { value + 3 } else { value })
+			// State 0 has the low two bits clear: `| 3` is the state 3, with
+			// nothing to overflow.
+			walk.answers.insert(key, if state == 0 { value | 3 } else { value })
 			return value / 4
 		}
 	}
