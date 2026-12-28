@@ -189,7 +189,7 @@ pub fn an(ty: &str) -> String {
     let spelled = two.len() > 1 && (*unsafe { nikaia_std::proven::read(&two, (1) as usize) }).is_ascii_digit();
     let vowel_sound = if two.is_empty() { false } else if spelled { "aefhilmnorsx".contains((*unsafe { nikaia_std::proven::read(&two, (0) as usize) }).to_ascii_lowercase()) } else { "aeio".contains((*unsafe { nikaia_std::proven::read(&two, (0) as usize) }).to_ascii_lowercase()) };
     let article = if vowel_sound { "an" } else { "a" };
-    format!("{} `{}`", article, ty)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = article, __nikaia_f1 = ty] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} `{}`", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) const SAMPLE: Interface = Interface { about: "Multiplies.\n", params: &[Param { default: "", kind: Kind::Subject, name: "a", pre: &["`a > 0`"], ty: "i64" }, Param { default: "", kind: Kind::Maybe, name: "b", pre: &[], ty: "i64?" }, Param { default: "", kind: Kind::Rest, name: "all", pre: &[], ty: "Vec[u8]" }, Param { default: "3", kind: Kind::Option, name: "max_depth", pre: &[], ty: "i32" }, Param { default: "false", kind: Kind::Flag, name: "be_loud", pre: &[], ty: "bool" }] };

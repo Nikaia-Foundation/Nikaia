@@ -6,6 +6,11 @@
 // (`rebuilds.nika`): `inc` lends `t`, `inc__owned` takes it by value, and an
 // arm of it puts what it builds into the boxes it took apart.
 //
+// **A tree is an `enum`, or a `struct` whose children are options of itself**
+// (#5019): `match t { null => …, n => Node { left: inc(n.left), … } }` over a
+// `Node?`. The arm holds the node as `n`, and a part of it is the field
+// `n.left`, whose box is filled where it stands and moved on into the new node.
+//
 // Three parts: what the body says (`rebuild_tree_shape`), which calls may
 // hand their tree over (`rebuild_trees_placed`), and what an arm of the owned
 // version does with each box it holds (`rebuild_plan`). The emitter reads the
@@ -26,8 +31,9 @@ use std::collections
 // --- What the body says ---
 
 /// **The tree `body` rebuilds** (D36): the parameter its one `match` is over,
-/// named nowhere else, of an enum of this file that holds itself, the
-/// function's result too, with an arm that builds such a node.
+/// named nowhere else, of an enum of this file that holds itself, or an option
+/// of such a struct, the function's result too, with an arm that builds such a
+/// node.
 fn rebuild_tree_shape(
 	view: ref ParsedView,
 	args: ref Vec[FnArg],
@@ -35,12 +41,18 @@ fn rebuild_tree_shape(
 	body: ref Block,
 ) -> String? sync {
 	let result = ret_type ?? return null
-	if body.stmts.len() != 1 || !rebuild_plain_written(result) {
+	if body.stmts.len() != 1 || !rebuild_bare_written(result) {
 		return null
 	}
 	let back = copy_run_handed_back(body.stmts[0].node) ?? return null
 	let parameter = match back {
-		Expr::Match { value, .. } => copy_run_variable(view.words, value),
+		Expr::Match { value, arms, .. } => {
+			// Every other arm is over the node inside.
+			if result.is_nullable && !shapes_has_a_null_arm(arms) {
+				return null
+			}
+			copy_run_variable(view.words, value)
+		},
 		else => return null,
 	}
 	let exprs = visited_in_block(body)
@@ -55,7 +67,9 @@ fn rebuild_tree_shape(
 			return null
 		}
 		if view.text(arg.name) == parameter {
-			taken = written == tree && rebuild_plain_written(arg.ty)
+			taken = written == tree
+				&& rebuild_bare_written(arg.ty)
+				&& arg.ty.is_nullable == result.is_nullable
 		}
 	}
 	if !taken || rebuild_stand_in(view, tree) == null {
@@ -64,7 +78,14 @@ fn rebuild_tree_shape(
 	for expr in exprs {
 		match expr {
 			Expr::Call { func, .. } => {
-				if rebuild_own_parts(view, tree, func).len() > 0 {
+				if !result.is_nullable && rebuild_own_parts(view, tree, func).len() > 0 {
+					return parameter
+				}
+			},
+			Expr::StructLit { name, .. } => {
+				if result.is_nullable
+					&& view.text(name) == tree
+					&& !rebuild_own_fields(view, tree).is_empty() {
 					return parameter
 				}
 			},
@@ -76,22 +97,32 @@ fn rebuild_tree_shape(
 
 /// Whether a type is written as a bare name: no view, no option, no arguments.
 fn rebuild_plain_written(ty: ref Type) -> bool sync {
+	return !ty.is_nullable && rebuild_bare_written(ty)
+}
+
+/// Whether a type is written as a bare name, or as an option of one.
+fn rebuild_bare_written(ty: ref Type) -> bool sync {
 	return !ty.is_view
-		&& !ty.is_nullable
 		&& !ty.is_tuple
 		&& !ty.is_slice
 		&& ty.code == null
 		&& ty.generics.is_empty()
 }
 
-/// The value left where a part of the enum `tree` is taken out; `null` where
-/// the file declares no such enum or no variant can stand in.
+/// The value left where a part of the enum `tree` is taken out, `None` for a
+/// struct's, which is an option; `null` where the file declares no such type or
+/// no variant can stand in.
 fn rebuild_stand_in(view: ref ParsedView, tree: String) -> String? sync {
 	for item in view.items {
 		match item.node {
 			Item::Enum { name, variants, .. } => {
 				if view.text(name) == tree {
 					return item_placeholder_of_enum(view, tree, variants)
+				}
+			},
+			Item::Struct { name, .. } => {
+				if view.text(name) == tree {
+					return "None"
 				}
 			},
 			else => {},
@@ -146,6 +177,74 @@ fn rebuild_own_parts_at(
 		}
 	}
 	return parts
+}
+
+/// The fields of the struct `tree` that are options of `tree` itself, in the
+/// order they are declared: `["left", "right"]`; none where it is no struct.
+fn rebuild_own_fields(view: ref ParsedView, tree: String) -> Vec[String] sync {
+	let mut own: Vec[String] = []
+	for item in view.items {
+		match item.node {
+			Item::Struct { name, fields, .. } => {
+				if view.text(name) != tree {
+					continue
+				}
+				for field in fields {
+					if view.text(field.ty.name) == tree
+						&& field.ty.is_nullable
+						&& rebuild_bare_written(field.ty) {
+						own.push(view.text(field.name))
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return own
+}
+
+/// Whether `expr` is the part `name` of an arm: a name the pattern binds, `l`,
+/// or a field of the node it binds, `n.left`.
+fn rebuild_is_part(
+	words: ref winnow_grammar::InternerContext,
+	expr: ref Expr,
+	name: String,
+) -> bool sync {
+	return match expr {
+		Expr::Variable(one, _) => words.resolve(one) == name,
+		Expr::Field { base, name: field, .. } => {
+			let node = copy_run_variable(words, base)
+			node != "" && f"{node}.{words.resolve(field)}" == name
+		},
+		else => false,
+	}
+}
+
+/// How often the expressions name the part `name` (`rebuild_is_part`).
+fn rebuild_mentions(
+	words: ref winnow_grammar::InternerContext,
+	exprs: ref Vec[ref Expr],
+	name: String,
+) -> i64 sync {
+	if !name.contains(".") {
+		return rebuilds_mentions_in(words, exprs, name)
+	}
+	return exprs.iter().filter(fn(expr) { rebuild_is_part(words, expr, name) }).count()
+}
+
+/// Whether the expressions name `node` only to read a field of it.
+fn rebuild_only_fields(
+	words: ref winnow_grammar::InternerContext,
+	exprs: ref Vec[ref Expr],
+	node: String,
+) -> bool sync {
+	let read = exprs.iter().filter(fn(expr) {
+		match expr {
+			Expr::Field { base, .. } => copy_run_variable(words, base) == node,
+			else => false,
+		}
+	}).count()
+	return rebuilds_mentions_in(words, exprs, node) == read
 }
 
 /// Whether the function rebuilds a tree, not a list.
@@ -535,6 +634,34 @@ fn rebuild_level(
 	owner: String,
 ) -> i64 sync {
 	match expr {
+		// A field left out takes its default, in a box outside.
+		Expr::StructLit { fields, .. } => {
+			let mut lives = if check_core_box_site(state, world, expr).is_empty() { 0 } else {
+				rebuild_site_level(state, expr)
+			}
+			for field in fields {
+				let part = match field.value {
+					null => if check_core_scalar_name(
+						state,
+						world,
+						owner,
+						f"{world.words.resolve(field.name)}",
+					) {
+						0
+					} else {
+						-1
+					},
+					given => rebuild_level(state, world, places, given, owner),
+				}
+				if part < 0 {
+					return -1
+				}
+				if part > lives {
+					lives = part
+				}
+			}
+			return lives
+		},
 		Expr::Call { func, args, config, .. } => {
 			let boxed = !check_core_box_site(state, world, expr).is_empty()
 			if !boxed && !check_core_a_variant(world, func) {
@@ -544,15 +671,7 @@ fn rebuild_level(
 			if !config.is_empty() {
 				return -1
 			}
-			let mut lives = 0
-			if boxed {
-				let key = check_core_box_site_key(expr)
-				if state.facts.placed_in_turn.contains(key) {
-					lives = 2
-				} else if state.facts.placed_in_block.contains(key) {
-					lives = 1
-				}
-			}
+			let mut lives = if boxed { rebuild_site_level(state, expr) } else { 0 }
 			for arg in args {
 				let part = rebuild_level(state, world, places, arg, owner)
 				if part < 0 {
@@ -588,6 +707,16 @@ fn rebuild_level(
 		Expr::LitNull(_) => return 0,
 		else => return -1,
 	}
+}
+
+/// Where the boxes of the site `expr` lie: 0 outside, 1 in the task's block, 2
+/// in a loop's turn.
+fn rebuild_site_level(state: ref CheckState, expr: ref Expr) -> i64 sync {
+	let key = check_core_box_site_key(expr)
+	if state.facts.placed_in_turn.contains(key) {
+		return 2
+	}
+	return if state.facts.placed_in_block.contains(key) { 1 } else { 0 }
 }
 
 // --- What an arm does with the boxes it holds ---
@@ -629,7 +758,8 @@ fn rebuild_plan(
 }
 
 /// A boxed part of an arm's pattern: its position, and the name the pattern
-/// gives it, "" for none.
+/// gives it, "" for none. Of a struct it is an own field: its position among
+/// `rebuild_own_fields`, and how the arm reads it, `n.left`.
 struct RebuildPart {
 	at: i64,
 	name: String,
@@ -754,6 +884,36 @@ fn rebuild_plan_arm(
 				}
 			}
 		},
+		// **The node of a struct** (#5019), whose own fields hold the boxes. What
+		// the arm reads of it whole could look into any of them.
+		MatchPattern::Path(one) => {
+			let own = rebuild_own_fields(world.here, tree)
+			let node = f"{world.words.resolve(one.first() ?? return)}"
+			if moved || own.is_empty() || !rebuild_only_fields(world.words, exprs, node) {
+				state.facts.reuse_arms.insert(
+					body,
+					if own.is_empty() { "the arm takes no box apart" } else {
+						f"`{node}` is used whole in the arm"
+					},
+				)
+				return
+			}
+			for (at, field) in own.iter().enumerate() {
+				let name = f"{node}.{field}"
+				if !rebuild_only_lent(state, world, exprs, name, []) {
+					kept = f"`{name}` is used whole in the arm"
+					continue
+				}
+				let mut part = RebuildPart::looked_into(at, name)
+				part.held = f"{escaped_name(node)}.{escaped_name(field)}"
+				parts.push(part)
+				for (read, callee) in rebuild_handed_on(state, world, places, key, exprs, name) {
+					if rebuild_last(world.words, arm.body, read, name) > 0 {
+						takes.push((read, at, callee))
+					}
+				}
+			}
+		},
 		else => {
 			state.facts.reuse_arms.insert(body, "the arm takes no box apart")
 			return
@@ -787,10 +947,8 @@ fn rebuild_plan_arm(
 	state.facts.tree_arms.insert(body, used.clone())
 	let constant = state.facts.constant_boxes.types.contains(tree)
 	for (node, at, callee) in takes {
-		state.facts.tree_takes.insert(
-			node,
-			rebuild_taken_out(f"__nikaia_part{at}", constant, stand_in),
-		)
+		let part = parts.iter().find(fn(one) { one.at == at }) ?? continue
+		state.facts.tree_takes.insert(node, rebuild_taken_out(part.held, constant, stand_in))
 		more.push(callee.clone())
 	}
 	for (node, at) in slots {
@@ -998,7 +1156,7 @@ fn rebuild_only_lent(
 		match expr {
 			Expr::Call { func, args, .. } => {
 				if !args.iter().any(fn(arg) {
-					check_core_is_the_name(world, arg, name) && !moved.contains(node_key(arg))
+					rebuild_is_part(world.words, arg, name) && !moved.contains(node_key(arg))
 				}) {
 					continue
 				}
@@ -1017,7 +1175,7 @@ fn rebuild_only_lent(
 					},
 				}
 				for arg in args {
-					if check_core_is_the_name(world, arg, name) && !moved.contains(node_key(arg)) {
+					if rebuild_is_part(world.words, arg, name) && !moved.contains(node_key(arg)) {
 						if !state.facts.lent_args.contains(node_key(arg)) {
 							return false
 						}
@@ -1028,7 +1186,7 @@ fn rebuild_only_lent(
 			else => {},
 		}
 	}
-	return rebuilds_mentions_in(world.words, exprs, name) == moved.len().wrapping_add(lent)
+	return rebuild_mentions(world.words, exprs, name) == moved.len().wrapping_add(lent)
 }
 
 /// The arguments `name` stands as in a call that may take the owned version
@@ -1048,7 +1206,7 @@ fn rebuild_handed_on(
 			Expr::Call { func, args, .. } => {
 				let callee = check_core_returned_callee(world, func) ?? continue
 				let at = rebuild_tree_at(state, world, places, callee)
-				if at < 0 || at >= args.len() || !check_core_is_the_name(world, args[at], name) {
+				if at < 0 || at >= args.len() || !rebuild_is_part(world.words, args[at], name) {
 					continue
 				}
 				if places.levels.get(callee) != places.levels.get(key)
@@ -1091,13 +1249,13 @@ fn rebuild_last(
 			if rebuild_last(words, cond, node, name) == 0 {
 				return 0
 			}
-			let within = rebuilds_mentions_in(words, visited_in_expr(cond), name)
-			return if rebuilds_mentions_in(words, seen, name) == within { 1 } else { 0 }
+			let within = rebuild_mentions(words, visited_in_expr(cond), name)
+			return if rebuild_mentions(words, seen, name) == within { 1 } else { 0 }
 		},
 		Expr::Match { value, arms, .. } => {
 			if rebuild_holds(visited_in_expr(value), node) {
-				let within = rebuilds_mentions_in(words, visited_in_expr(value), name)
-				if rebuilds_mentions_in(words, seen, name) != within {
+				let within = rebuild_mentions(words, visited_in_expr(value), name)
+				if rebuild_mentions(words, seen, name) != within {
 					return 0
 				}
 				return rebuild_last(words, value, node, name)
@@ -1117,7 +1275,7 @@ fn rebuild_last(
 			let given = value ?? return 0
 			return if rebuild_last(words, given, node, name) > 0 { 2 } else { 0 }
 		},
-		else => return if rebuilds_mentions_in(words, seen, name) == 1 { 1 } else { 0 },
+		else => return if rebuild_mentions(words, seen, name) == 1 { 1 } else { 0 },
 	}
 }
 
@@ -1141,11 +1299,11 @@ fn rebuild_last_in(
 				let given = value ?? return 0
 				if rebuild_last(words, given, node, name) > 0 { 2 } else { 0 }
 			},
-			else => if rebuilds_mentions_in(words, seen, name) == 1 { 1 } else { 0 },
+			else => if rebuild_mentions(words, seen, name) == 1 { 1 } else { 0 },
 		}
 		if last == 1 {
 			for later in at + 1..<count {
-				if rebuilds_names(words, block.stmts[later].node, name) {
+				if rebuild_mentions(words, visited_in_stmt(block.stmts[later].node), name) > 0 {
 					last = 0
 				}
 			}
@@ -1236,7 +1394,7 @@ fn rebuild_fill(
 	shut: ref collections::BTreeSet[i64],
 	mut slots: Vec[(i64, i64)],
 ) sync {
-	let mut open: Vec[ref Expr] = []
+	let mut open: Vec[(i64, Vec[ref Expr])] = []
 	rebuild_open_boxes(world, tree, exit, shut, open)
 	let whole = visited_in_expr(exit)
 	// Each part's value a call of the exit takes, where its box is free.
@@ -1248,52 +1406,79 @@ fn rebuild_fill(
 	}
 	let mut spent: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut filled: collections::BTreeSet[i64] = collections::BTreeSet()
-	for slot in open {
-		match slot {
-			Expr::Call { args, .. } => {
-				for (node, at) in taken {
-					if !spent.contains(at) && args.iter().any(fn(arg) { node_key(arg) == node }) {
-						if filled.insert(node_key(slot)) {
-							spent.insert(at)
-							slots.push((node_key(slot), at))
+	for (slot, within) in open {
+		for value in within {
+			if node_key(value) != slot {
+				continue
+			}
+			match value {
+				Expr::Call { args, .. } => {
+					for (node, at) in taken {
+						if !spent.contains(at)
+							&& args.iter().any(fn(arg) { node_key(arg) == node }) {
+							if filled.insert(slot) {
+								spent.insert(at)
+								slots.push((slot, at))
+							}
 						}
 					}
-				}
-			},
-			else => {},
+				},
+				else => {},
+			}
 		}
 	}
-	for slot in open {
-		if filled.contains(node_key(slot)) {
+	for (slot, within) in open {
+		if filled.contains(slot) {
 			continue
 		}
-		let within = visited_in_expr(slot)
 		for part in parts {
 			if spent.contains(part.at) || !part.stays(whole) {
 				continue
 			}
 			if part.name != ""
-				&& rebuilds_mentions_in(world.words, whole, part.name)
-				!= rebuilds_mentions_in(world.words, within, part.name) {
+				&& rebuild_mentions(world.words, whole, part.name)
+				!= rebuild_mentions(world.words, within, part.name) {
 				continue
 			}
 			spent.insert(part.at)
-			slots.push((node_key(slot), part.at))
+			slots.push((slot, part.at))
 			break
 		}
 	}
 }
 
 /// The parts of the node `expr` builds, and of the nodes written into it, that
-/// go into a box of the enum `tree`.
+/// go into a box of the type `tree`: each by its node, a field written by its
+/// name alone by its `field_key`, with what it is made of.
 fn rebuild_open_boxes(
 	world: ref CheckWorld,
 	tree: String,
 	expr: ref Expr,
 	shut: ref collections::BTreeSet[i64],
-	mut open: Vec[ref Expr],
+	mut open: Vec[(i64, Vec[ref Expr])],
 ) sync {
 	match expr {
+		Expr::StructLit { name, fields, .. } => {
+			if world.here.text(name) != tree {
+				return
+			}
+			let own = rebuild_own_fields(world.here, tree)
+			for field in fields {
+				if !own.contains(world.here.text(field.name)) {
+					continue
+				}
+				let key = field_key(expr, fields, field)
+				match field.value {
+					null => open.push((key, [])),
+					part => {
+						if !shut.contains(key) {
+							open.push((key, visited_in_expr(part)))
+							rebuild_open_boxes(world, tree, part, shut, open)
+						}
+					},
+				}
+			}
+		},
 		Expr::Call { func, args, config, .. } => {
 			if !config.is_empty() {
 				return
@@ -1303,7 +1488,7 @@ fn rebuild_open_boxes(
 				if shut.contains(node_key(part)) {
 					continue
 				}
-				open.push(args.get(at) ?? continue)
+				open.push((node_key(part), visited_in_expr(part)))
 				rebuild_open_boxes(world, tree, part, shut, open)
 			}
 		},
@@ -1347,6 +1532,14 @@ impl EmitState {
 		scope: ref EmitScope,
 	) sync throws {
 		let used = self.facts.tree_arms.get(node_key(arm.body)) ?? return
+		match arm.pattern {
+			MatchPattern::Path(one) => {
+				let node = emit_text(world, one.first() ?? return)
+				self.emit_owned_node(world, walk, out, host, value, node, arm, depth, flow, scope)
+				return
+			},
+			else => {},
+		}
 		let nests = self.emit_core_arm_pattern_written(
 			world,
 			walk,
@@ -1448,6 +1641,45 @@ impl EmitState {
 			host,
 			arm.pattern,
 			nests,
+			arm.body,
+			depth,
+			flow,
+			scope,
+			lead,
+		)
+		walk.owned_tree = outer
+		out.push(",\n")
+	}
+
+	/// **An arm that works in the boxes of a struct's fields** (#5019): it holds
+	/// the node by value under its own name, so each read of a field is written as
+	/// in the lent version, and a box is filled in its field and moved out of it.
+	fn emit_owned_node[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+		node: String,
+		arm: ref MatchArm,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		out.push("Some(_) => ")
+		let mut place = EmitOut::empty()
+		self.emit_expr(world, walk, place, host, value, depth, flow, scope)
+		let lead = f"let Some(mut {escaped_name(node)}) = {place.buf} else {{ unreachable!(\"the pattern matched it\") }}; "
+		let outer = walk.owned_tree
+		walk.owned_tree = true
+		self.emit_core_arm_body_led(
+			world,
+			walk,
+			out,
+			host,
+			arm.pattern,
+			0,
 			arm.body,
 			depth,
 			flow,

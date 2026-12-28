@@ -28,7 +28,7 @@ pub(crate) fn check_name_shown_hole(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
     let shown = match hole {
         Expr::Variable(_, _) => nikaia_std::block::Text::from(written.to_string()),
         Expr::Field { .. } => nikaia_std::block::Text::from(written.to_string()),
-        _ => format!("({})", written),
+        _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0),
     };
     (written, shown)
 }
@@ -163,6 +163,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_name_written_in_a_hole(&mut self, written: &str, shown: &str, span: &Span) { self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1201"), message: format!("You can't put the file name `{}` in an `f\"…\"` that is text.", written), notes: vec![String::from("A hole is written as its value's text, and a file name holds the platform's bytes, which need not be text. Here the `f\"…\"` is used as text.")], help: Some(format!("Write `{{{}.to_text()}}` to use it as text where it is text, or `{{{}.display()}}` to show it.", shown, shown)), labels: vec![], edit: None }); }
+    pub(crate) fn a_name_written_in_a_hole(&mut self, written: &str, shown: &str, span: &Span) { self.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1201"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 61 + nikaia_std::block::room(__nikaia_f0), "You can't put the file name `{}` in an `f\"…\"` that is text.", __nikaia_f0), notes: vec![String::from("A hole is written as its value's text, and a file name holds the platform's bytes, which need not be text. Here the `f\"…\"` is used as text.")], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = shown] 86 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `{{{}.to_text()}}` to use it as text where it is text, or `{{{}.display()}}` to show it.", __nikaia_f0, __nikaia_f1)), labels: vec![], edit: None }); }
 }
 

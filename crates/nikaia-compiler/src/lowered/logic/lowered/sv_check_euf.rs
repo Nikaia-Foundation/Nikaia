@@ -342,14 +342,14 @@ pub(crate) fn sv_euf_close(atoms: &[SvAtom], apps: &[SvApp], index: &mut SvEufIn
 }
 
 pub(crate) fn sv_check_euf(atoms: &[SvAtom], apps: &[SvApp], index: &mut SvEufIndex, columns: u32, lits: &[u32]) -> String {
-    if index.top_col >= columns as i64 { return format!("application column {} does not exist", index.top_col); }
-    if index.top_arg >= columns as i64 { return format!("argument column {} does not exist", index.top_arg); }
+    if index.top_col >= columns as i64 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index.top_col] 54, "application column {} does not exist", __nikaia_f0); }
+    if index.top_arg >= columns as i64 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = index.top_arg] 51, "argument column {} does not exist", __nikaia_f0); }
     let width = index.root.len() as i64;
     for l in lits.iter() {
         let l = *l;
         match sv_euf_sides(atoms, (l / 2u32) as i64) {
             None => { },
-            Some((x, y)) => { if (x as i64) >= width || (y as i64) >= width { return format!("equality column {} or {} does not exist", x, y); } },
+            Some((x, y)) => { if (x as i64) >= width || (y as i64) >= width { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = x, __nikaia_f1 = y] 75, "equality column {} or {} does not exist", __nikaia_f0, __nikaia_f1); } },
         }
     }
     let mut adds: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -442,7 +442,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let text = sv_log_text(&sv_euf_test_log(&two, 2u32).steps.list());
     let read = nikaia_std::index::or(sv_log_of(&text), || vec![].into());
     let v = sv_check(&two, &sv_steps_of(&read));
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("{}: {}\n", text, if v.ok { "accepted" } else { &v.reason })));
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text, __nikaia_f1 = if v.ok { String::from("accepted") } else { v.reason }] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}\n", __nikaia_f0, __nikaia_f1)));
     let expected = vec!["f(x) = f(y) from x = y: accepted (4 steps)", "g(f(x)) = g(f(y)) from x = y: accepted (4 steps)", "f(x) = y from x = y: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones", "without applications: rejected at step 2: euf clause: no equality of the clause follows by congruence from its negated ones", "sv:i0,i1,E1.4,l/0.1.2: accepted"];
     match (&(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(expected.join("\n")), "\n"))), ) { (__nikaia_right, ) => if !(out == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(out == expected.join(\"\\n\") + \"\\n\")", None, &[("out", (&&nikaia_std::abort::Operand(&(out))).shown()), ("expected.join(\"\\n\") + \"\\n\"", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     Ok(())
@@ -537,7 +537,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
     let clauses = nikaia_std::block::List::from_array_in([vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(4u32, false)], vec![sv_lit(0u32, true), sv_lit(1u32, true), sv_lit(2u32, false)], vec![sv_lit(1u32, true), sv_lit(0u32, true), sv_lit(3u32, false)], vec![sv_lit(1u32, true), sv_lit(4u32, false)]], nikaia_std::block::place::Block);
     out.reserve_in(clauses.iter().size_hint().0, nikaia_std::block::place::Block); for c in clauses.iter() {
         let why = sv_check_euf(&atoms, &apps, &mut index, 6u32, c);
-        out.push_in(format!("{} {}", if why == "" { "holds" } else { "refused" }, index.held.len() as i64), nikaia_std::block::place::Block);
+        out.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = if why == "" { "holds" } else { "refused" }, __nikaia_f1 = index.held.len() as i64] 21 + nikaia_std::block::room(__nikaia_f0), "{} {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
     }
     match (&(nikaia_std::block::Text::from(out.join(", "))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "holds 1, holds 2, holds 2, refused 1") { nikaia_std::abort::assertion_failed("assert(out.join(\", \") == \"holds 1, holds 2, holds 2, refused 1\")", None, &[("out.join(\", \")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())

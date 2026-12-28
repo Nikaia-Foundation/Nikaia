@@ -45,7 +45,7 @@ pub fn facts_key(pass_name: &str, pass_digest: &str, settings: &[String], unit: 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn facts_text(answers: &[FactsAnswer]) -> String {
-    let mut out = format!("{}\n", FACTS_FORM);
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = FACTS_FORM] 2 + nikaia_std::block::room(__nikaia_f0), "{}\n", __nikaia_f0);
     for held in answers.iter() {
         let lines = held.answer.split("\n").count() as i64;
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("answer {} {}\n", held.reads.len() as i64, lines)); };
@@ -228,7 +228,7 @@ pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_6() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut entry: String = String::from("");
-    for round in 0..10 { entry = facts_with(&entry, facts_test_reads(format!("{}", round), None), format!("round {}", round)); }
+    for round in 0..10 { entry = facts_with(&entry, facts_test_reads(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = round] 20, "{}", __nikaia_f0), None), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = round] 26, "round {}", __nikaia_f0)); }
     match (&(facts_test_taken(&entry, &facts_test_reads(String::from("9"), None))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "round 9") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(entry, facts_test_reads(\"9\", null)) == \"round 9\")", None, &[("facts_test_taken(entry, facts_test_reads(\"9\", null))", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(facts_test_taken(&entry, &facts_test_reads(String::from("2"), None))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "round 2") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(entry, facts_test_reads(\"2\", null)) == \"round 2\")", None, &[("facts_test_taken(entry, facts_test_reads(\"2\", null))", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     match (&(facts_test_taken(&entry, &facts_test_reads(String::from("1"), None))), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "nothing") { nikaia_std::abort::assertion_failed("assert(facts_test_taken(entry, facts_test_reads(\"1\", null)) == \"nothing\")", None, &[("facts_test_taken(entry, facts_test_reads(\"1\", null))", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };

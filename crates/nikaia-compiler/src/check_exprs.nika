@@ -172,6 +172,17 @@ impl CheckState {
 		))
 	}
 
+	/// An `f"…"` whose text is only read where it stands (`short_formats`,
+	/// #4772).
+	fn a_format_only_read(ref mut self, value: ref Expr) sync {
+		match value {
+			Expr::LitInterpolated { .. } => {
+				let noted = self.facts.short_formats.insert(id_of(value) as i64)
+			},
+			else => {},
+		}
+	}
+
 	/// `NK1201`: a list, map or set in an `f"…"` hole, which has no text form.
 	/// `spec` is the hole's format spec, where it has one.
 	fn a_collection_in_a_hole(

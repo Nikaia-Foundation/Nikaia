@@ -18,7 +18,7 @@ pub(crate) fn kind_a_bound_name(name: &str) -> bool { name == "steps" || name ==
 pub(crate) fn kind_unknown_bound_help(name: &str) -> String {
     let among: Vec<String> = vec![String::from("steps"), String::from("ram")];
     let near = match nearest_name(name, &among) { Some(__nikaia_value) => __nikaia_value, None => return String::from("Name `steps` or `ram`, like `comptime(steps: 50G) …`.") };
-    format!("Did you mean `{}`?", near)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = near] 16 + nikaia_std::block::room(__nikaia_f0), "Did you mean `{}`?", __nikaia_f0)
 }
 
 pub(crate) fn kind_bound_value(folded: Option<&CheckConstant>) -> Option<u64> {
@@ -199,7 +199,7 @@ impl CheckState {
         for bound in bounds.iter() {
             let name = nikaia_std::block::Text::from(world.words.resolve(bound.name).to_string());
             if !kind_a_bound_name(&name) {
-                self.findings.push(check_refusal("NK1109", span, format!("A `comptime` has no bound called `{}`.", name), vec![String::from("Its bounds are `steps` and `ram`.")], Some(kind_unknown_bound_help(&name))));
+                self.findings.push(check_refusal("NK1109", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 36 + nikaia_std::block::room(__nikaia_f0), "A `comptime` has no bound called `{}`.", __nikaia_f0), vec![String::from("Its bounds are `steps` and `ram`.")], Some(kind_unknown_bound_help(&name))));
                 refused = true;
                 continue;
             }
@@ -208,8 +208,8 @@ impl CheckState {
             if value.is_none() {
                 let mut help: String = String::from("Write a number of bytes, like `ram: 16Gi`.");
                 if name == "steps" { help = String::from("Write a number, like `steps: 50G`."); }
-                let mut message: String = format!("`{}` takes a whole number the build knows, and this is not one.", name);
-                if kind_not_above_zero((folded).as_ref()) { message = format!("`{}` takes a number above 0, and this one is not.", name); }
+                let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 61 + nikaia_std::block::room(__nikaia_f0), "`{}` takes a whole number the build knows, and this is not one.", __nikaia_f0);
+                if kind_not_above_zero((folded).as_ref()) { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 47 + nikaia_std::block::room(__nikaia_f0), "`{}` takes a number above 0, and this one is not.", __nikaia_f0); }
                 self.findings.push(check_refusal("NK1102", span, message, vec![], Some(help)));
                 refused = true;
                 continue;
@@ -249,7 +249,7 @@ impl CheckState {
         for param in params.iter() {
             let param = *param;
             let name = nikaia_std::block::Text::from(world.words.resolve(param).to_string());
-            if kind_an_update_only_replaces(world, &name, body) { self.findings.push(check_refusal("NK2207", span, format!("This `update` block replaces `{}` without reading it, which is what `set` is for.", name), vec![String::from("`update` is for changes that depend on the current value. Just storing a new value is what `set` does.")], Some(String::from("Use `set` if the value is computed outside, or use the old value here: `v += n`, `v.push(e)`, `if v > 100 { v = 0 }`.")))); }
+            if kind_an_update_only_replaces(world, &name, body) { self.findings.push(check_refusal("NK2207", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 79 + nikaia_std::block::room(__nikaia_f0), "This `update` block replaces `{}` without reading it, which is what `set` is for.", __nikaia_f0), vec![String::from("`update` is for changes that depend on the current value. Just storing a new value is what `set` does.")], Some(String::from("Use `set` if the value is computed outside, or use the old value here: `v += n`, `v.push(e)`, `if v > 100 { v = 0 }`.")))); }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -262,7 +262,7 @@ impl CheckState {
         }
         if !shapes_has_a_null_arm(arms) { return; }
         let written = written_expression(world.words, value);
-        self.findings.push(check_refusal("NK1256", span, format!("`{}` is a `{}`, which is never `null`, so a `null` arm can't match.", written, on.shown()), vec![format!("A `null` arm belongs to a `match` over a `T?`; `{}` always has a value.", written)], Some(String::from("Remove the `null` arm."))));
+        self.findings.push(check_refusal("NK1256", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = on.shown()] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is a `{}`, which is never `null`, so a `null` arm can't match.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 69 + nikaia_std::block::room(__nikaia_f0), "A `null` arm belongs to a `match` over a `T?`; `{}` always has a value.", __nikaia_f0)], Some(String::from("Remove the `null` arm."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -272,20 +272,20 @@ impl CheckState {
         let known = self.kind_of_the_matched(on);
         if known.is_some() {
             kind = nikaia_std::block::Text::from(nikaia_std::index::or(known.as_deref(), || "").to_string());
-            shown = format!("a `{}`", on.shown());
+            shown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown()] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0);
         } else {
             kind = match kind_of_a_literal(value) { Some(__nikaia_value) => __nikaia_value, None => return };
             shown = match &*kind {
                 "number" => String::from("a number"),
                 "text" => String::from("text"),
-                _ => format!("a `{}`", kind),
+                _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0),
             };
         }
         for arm in arms.iter() {
             if self.kind_a_misfit(world, &arm.pattern, &kind) {
                 let written = written_expression(world.words, value);
                 let pattern = written_pattern(world.words, &arm.pattern);
-                self.findings.push(check_refusal("NK1103", span, format!("`{}` is {}, so the pattern `{}` can't match it.", written, shown, pattern), vec![String::from("An arm's pattern is a value of the type the `match` is over.")], Some(String::from("Write a pattern of that type, or convert the value before the `match`."))));
+                self.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = shown, __nikaia_f2 = pattern] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {}, so the pattern `{}` can't match it.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("An arm's pattern is a value of the type the `match` is over.")], Some(String::from("Write a pattern of that type, or convert the value before the `match`."))));
                 return;
             }
         }
@@ -307,8 +307,8 @@ impl CheckState {
             let named = match self.a_type_named_whole(world, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => match if known { None } else { self.a_struct_pattern_names(world, &arm.pattern) } { Some(__nikaia_value) => __nikaia_value, None => continue } };
             if nikaia_std::list::contains(&members, &named) { continue; }
             let written = written_expression(world.words, value);
-            let shown = if members.len() == 1 { format!("a `{}`", *unsafe { nikaia_std::proven::read(&members, (0) as usize) }) } else { format!("one of `{}`", nikaia_std::block::Text::from(members.join("`, `"))) };
-            self.findings.push(check_refusal("NK1103", span, format!("`{}` is {}, so the pattern `{}` can't match it.", written, shown, named), vec![String::from("Over `error`, an arm's pattern names a type that can arrive at this `catch`, or one of its variants.")], Some(String::from("Name a type that can arrive, or `else => …` for the rest."))));
+            let shown = if members.len() == 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&members, (0) as usize) }] 4 + nikaia_std::block::room(__nikaia_f0), "a `{}`", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(members.join("`, `"))] 9 + nikaia_std::block::room(__nikaia_f0), "one of `{}`", __nikaia_f0) };
+            self.findings.push(check_refusal("NK1103", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = shown, __nikaia_f2 = named] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {}, so the pattern `{}` can't match it.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("Over `error`, an arm's pattern names a type that can arrive at this `catch`, or one of its variants.")], Some(String::from("Name a type that can arrive, or `else => …` for the rest."))));
             return;
         }
     }
@@ -397,11 +397,11 @@ impl CheckState {
             if which == "Some" && !some_seen {
                 some_seen = true;
                 let bound = kind_some_binding(world, &arm.pattern);
-                self.findings.push(check_refusal("NK2704", span, format!("`Some({})` is not a pattern of `{}`, a `{}`.", bound, written, on.shown()), vec![String::from("A `T?` has no `Some`: its value is the `T` itself, and its nothing is `null`.")], Some(format!("Write the name alone: `{} => …`, with `null => …` beside it.", bound))));
+                self.findings.push(check_refusal("NK2704", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound, __nikaia_f1 = written, __nikaia_f2 = on.shown()] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`Some({})` is not a pattern of `{}`, a `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A `T?` has no `Some`: its value is the `T` itself, and its nothing is `null`.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bound] 62 + nikaia_std::block::room(__nikaia_f0), "Write the name alone: `{} => …`, with `null => …` beside it.", __nikaia_f0))));
             }
             if which == "None" && !none_seen {
                 none_seen = true;
-                self.findings.push(check_refusal("NK2705", span, format!("`None` is not a pattern of `{}`, a `{}`.", written, on.shown()), vec![String::from("A `T?` has no `None`: its nothing is written `null`.")], Some(String::from("Write `null => …`."))));
+                self.findings.push(check_refusal("NK2705", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = on.shown()] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`None` is not a pattern of `{}`, a `{}`.", __nikaia_f0, __nikaia_f1), vec![String::from("A `T?` has no `None`: its nothing is written `null`.")], Some(String::from("Write `null => …`."))));
             }
         }
         some_seen || none_seen
@@ -414,9 +414,9 @@ impl CheckState {
         for arm in arms.iter() {
             let name = match self.kind_an_undeclared_call(world, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let written = written_expression(world.words, value);
-            let mut help: String = format!("Write the variant with its enum, `Type::{}(…)`, or a name alone to bind the value.", name);
+            let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 82 + nikaia_std::block::room(__nikaia_f0), "Write the variant with its enum, `Type::{}(…)`, or a name alone to bind the value.", __nikaia_f0);
             if nullable { help = String::from("Over a `T?`, a name alone binds the `T`: write `x => …`, with `null => …` beside it."); }
-            self.findings.push(check_refusal("NK1117", span, format!("Nothing declares `{}`, so `{}(…)` is no pattern of `{}`.", name, name, written), vec![String::from("A variant's pattern names its enum, `Message::Write(text)`; a bare name binds whatever is there.")], Some(help)));
+            self.findings.push(check_refusal("NK1117", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = written] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Nothing declares `{}`, so `{}(…)` is no pattern of `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![String::from("A variant's pattern names its enum, `Message::Write(text)`; a bare name binds whatever is there.")], Some(help)));
             return true;
         }
         false
@@ -494,8 +494,8 @@ impl CheckState {
                     MatchPattern::Literal(literal) => written_expression(world.words, literal),
                     _ => written_pattern(world.words, &arm.pattern),
                 };
-                let note = format!("`{}` is a `{}`: a `{}` or nothing, and a pattern of the `{}` says nothing about the nothing.", written, on.shown(), inner.shown(), inner.shown());
-                self.findings.push(check_refusal("NK1205", span, format!("`{}` may be `null`, so `{}` can't be matched on it directly.", written, variant), vec![note], Some(format!("Say what `null` stands for first: `let value = {} ?? …`, and `match value`.", written))));
+                let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = on.shown(), __nikaia_f2 = inner.shown(), __nikaia_f3 = inner.shown()] 84 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` is a `{}`: a `{}` or nothing, and a pattern of the `{}` says nothing about the nothing.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
+                self.findings.push(check_refusal("NK1205", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = variant] 56 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` may be `null`, so `{}` can't be matched on it directly.", __nikaia_f0, __nikaia_f1), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 75 + nikaia_std::block::room(__nikaia_f0), "Say what `null` stands for first: `let value = {} ?? …`, and `match value`.", __nikaia_f0))));
                 return;
             }
         }

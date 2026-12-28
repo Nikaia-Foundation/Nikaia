@@ -25,7 +25,7 @@ pub(crate) fn emit_type_contract(own: &Ledger, library: &Ledger, owner: &str) ->
             None => None,
         };
     }
-    let suffix = format!("::{}", owner);
+    let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
     for key in library.types.keys() {
         if ::core::convert::AsRef::<str>::as_ref(&(key)) == ::core::convert::AsRef::<str>::as_ref(&(owner)) || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) {
             let contract = match library.types.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -67,8 +67,8 @@ impl EmitState {
     }
     pub(crate) fn boxed_field_end(&self, owner: &str, field: &str) -> String { if self.is_constant_box_field(owner, field) { String::from("_or_constant") } else { String::from("") } }
     pub(crate) fn boxed_ty(&self, owner: &str, member: &str, lowered: String) -> String {
-        if self.is_constant_box(owner, member) { return format!("nikaia_std::block::Boxed<{}, true>", lowered); }
-        if self.is_boxed(owner, member) { return format!("nikaia_std::block::Boxed<{}>", lowered); }
+        if self.is_constant_box(owner, member) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lowered] 32 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::block::Boxed<{}, true>", __nikaia_f0); }
+        if self.is_boxed(owner, member) { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lowered] 26 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::block::Boxed<{}>", __nikaia_f0); }
         lowered
     }
     pub(crate) fn boxed_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], at: i64) -> bool {
@@ -163,7 +163,7 @@ impl EmitState {
     }
     pub(crate) fn takes_a_handle_at(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, func: &Expr) -> Vec<bool> {
         let name = match call_written_name(world.words, func) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-        if self.declares_a_struct(&name) { return self.takes_a_handle(world, &format!("{}::new", name)); }
+        if self.declares_a_struct(&name) { return self.takes_a_handle(world, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 5 + nikaia_std::block::room(__nikaia_f0), "{}::new", __nikaia_f0)); }
         self.takes_a_handle(world, &name)
     }
     pub(crate) fn takes_a_size(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, at: i64) -> bool {
@@ -227,7 +227,7 @@ impl EmitState {
                 if self.facts.hashes.contains(nikaia_std::index::as_text(&text)) { parts.push("Hash"); }
             }
         }
-        format!("#[derive({})]\n", nikaia_std::block::Text::from(parts.join(", ")))
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(parts.join(", "))] 13 + nikaia_std::block::room(__nikaia_f0), "#[derive({})]\n", __nikaia_f0)
     }
     pub(crate) fn field_contract(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> Option<FieldContract> {
         if check_functions_is_key(owner) {
@@ -246,7 +246,7 @@ impl EmitState {
         let mut out: Vec<String> = vec![];
         match self.phantoms.get(nikaia_std::index::as_text(&owner)) {
             None => { },
-            Some(hidden) => { out.reserve(hidden.iter().size_hint().0); for (field, _) in hidden.iter() { out.push(format!("{}: ::core::marker::PhantomData", field)); } },
+            Some(hidden) => { out.reserve(hidden.iter().size_hint().0); for (field, _) in hidden.iter() { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 29 + nikaia_std::block::room(__nikaia_f0), "{}: ::core::marker::PhantomData", __nikaia_f0)); } },
         }
         out
     }

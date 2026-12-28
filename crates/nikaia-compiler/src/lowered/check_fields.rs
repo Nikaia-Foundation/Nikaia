@@ -114,24 +114,24 @@ impl CheckState {
     pub(crate) fn reaches_through_a_plain_value(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, member: &str, method: bool, reach: &Expr, span: &Span) {
         if on.is_unknown() { return; }
         let mut what: &'static str = "field";
-        let mut plain: String = format!(".{}", member);
+        let mut plain: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 1 + nikaia_std::block::room(__nikaia_f0), ".{}", __nikaia_f0);
         if method {
             what = "method";
-            plain = format!(".{}(…)", member);
+            plain = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = member] 6 + nikaia_std::block::room(__nikaia_f0), ".{}(…)", __nikaia_f0);
         }
         let pieces = match receiver {
             Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); vec![written_expression(world.words, base), written_expression(world.words, index)] },
             _ => vec![],
         };
         if pieces.len() == 2 {
-            let message = format!("`{}` always has a value, so `?.` guards nothing.", written_expression(world.words, receiver));
+            let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(world.words, receiver)] 46 + nikaia_std::block::room(__nikaia_f0), "`{}` always has a value, so `?.` guards nothing.", __nikaia_f0);
             let note = "A list read never comes back empty: an index that does not fit stops the program, and `?.` only passes over a `null`.";
-            self.findings.push(check_refusal("NK1121", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Check the length first: `if {} < {}.len()`, then write `{}`.", *unsafe { nikaia_std::proven::read(&pieces, (1) as usize) }, *unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }, plain))));
+            self.findings.push(check_refusal("NK1121", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&pieces, (1) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }, __nikaia_f2 = plain] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Check the length first: `if {} < {}.len()`, then write `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
             return;
         }
         self.facts.plain_reaches.insert(fact_key(reach));
-        let note = format!("`?.` is for a value that may be missing: it reaches the {} when there's something there and gives `null` otherwise. A type without `?` always has a value, so this is the plain `{}`.", what, plain);
-        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1217"), message: format!("You don't need `?.` here: a `{}` is never absent.", on.shown()), notes: vec![note], help: Some(format!("Write `{}`.", plain)), labels: vec![], edit: None });
+        let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = what, __nikaia_f1 = plain] 177 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`?.` is for a value that may be missing: it reaches the {} when there's something there and gives `null` otherwise. A type without `?` always has a value, so this is the plain `{}`.", __nikaia_f0, __nikaia_f1);
+        self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1217"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown()] 47 + nikaia_std::block::room(__nikaia_f0), "You don't need `?.` here: a `{}` is never absent.", __nikaia_f0), notes: vec![note], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = plain] 9 + nikaia_std::block::room(__nikaia_f0), "Write `{}`.", __nikaia_f0)), labels: vec![], edit: None });
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -150,13 +150,13 @@ impl CheckState {
         };
         let index = pieces.len() == 2;
         if !index { self.facts.plain_reaches.insert(fact_key(coalesce)); }
-        let message = format!("`{}` always has a value, so `??` has nothing to replace.", shown); #[allow(clippy::redundant_locals)] let pieces = pieces;
+        let message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 54 + nikaia_std::block::room(__nikaia_f0), "`{}` always has a value, so `??` has nothing to replace.", __nikaia_f0); #[allow(clippy::redundant_locals)] let pieces = pieces;
         if index {
             let note = "A list read never comes back empty: an index that does not fit stops the program, and `??` only replaces a `null`.";
-            self.findings.push(check_refusal("NK1211", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(format!("Check the length first: `if {} < {}.len()`.", *unsafe { nikaia_std::proven::read(&pieces, (1) as usize) }, *unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }))));
+            self.findings.push(check_refusal("NK1211", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&pieces, (1) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&pieces, (0) as usize) }] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Check the length first: `if {} < {}.len()`.", __nikaia_f0, __nikaia_f1))));
             return false;
         }
-        let note = format!("`??` replaces a `null`, and a value of type `{}` is never `null`: only a type written with `?` can be.", seen.shown());
+        let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = seen.shown()] 100 + nikaia_std::block::room(__nikaia_f0), "`??` replaces a `null`, and a value of type `{}` is never `null`: only a type written with `?` can be.", __nikaia_f0);
         self.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1216"), message, notes: vec![note], help: Some(String::from("Remove `??` and what follows it.")), labels: vec![], edit: None });
         true
     }
@@ -177,9 +177,9 @@ impl CheckState {
         if names_a_copy { owned = Ty::Named { name: String::from("String"), args: vec![], view: false }; }
         let a_name = matches!(owned, Ty::Named { .. });
         if !a_name || !moves(&owned) || !self.takes_away(world, &owned) { return; }
-        let message = spoken_in(&format!("The two sides of `??` don't match: the left is a `{}`, the fallback a `{}`.", viewed.text(), owned.text()), viewed, Some(&owned));
+        let message = spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = viewed.text(), __nikaia_f1 = owned.text()] 71 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The two sides of `??` don't match: the left is a `{}`, the fallback a `{}`.", __nikaia_f0, __nikaia_f1), viewed, Some(&owned));
         let notes: Vec<String> = vec![String::from("A view and the value it points into are different types, and `??` has to give back one type."), String::from("Nikaia never makes a copy behind your back, so it can't make the two agree on its own.")];
-        let help = format!("Make the fallback a view too - a text literal already is one, so `?? \"…\"` works and costs nothing - or, if you need a `{}`, put the value in a name of its own first.", owned.shown()); #[allow(clippy::redundant_locals)] let notes = notes;
+        let help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owned.shown()] 167 + nikaia_std::block::room(__nikaia_f0), "Make the fallback a view too - a text literal already is one, so `?? \"…\"` works and costs nothing - or, if you need a `{}`, put the value in a name of its own first.", __nikaia_f0); #[allow(clippy::redundant_locals)] let notes = notes;
         self.findings.push(check_refusal("NK1185", span, message, notes, Some(help)));
     }
 }
@@ -319,15 +319,15 @@ impl CheckState {
                 let value = match local.constant { Some(__nikaia_value) => __nikaia_value, None => return };
                 if !self.open_comptimes.contains_key(&local.id) { return; }
                 let digits = integer_text(&value);
-                let mut written = format!("{}{}", digits, ty);
-                if value.negative { written = format!("({}{})", digits, ty); }
+                let mut written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = digits, __nikaia_f1 = ty] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
+                if value.negative { written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = digits, __nikaia_f1 = ty] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({}{})", __nikaia_f0, __nikaia_f1); }
                 let copy: Option<CheckValueCopy> = match self.flow.value_copy.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 };
                 if copy.is_some() {
                     let suffix = nikaia_std::block::Text::from(nikaia_std::index::or(copy.as_ref().map(|__nikaia_it| __nikaia_it.suffix.as_str()), || "").to_string());
-                    self.facts.copy_comptime_uses.insert(format!("{}:{}", fact_key(expr), suffix), written);
+                    self.facts.copy_comptime_uses.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fact_key(expr), __nikaia_f1 = suffix] 21 + nikaia_std::block::room(__nikaia_f1), "{}:{}", __nikaia_f0, __nikaia_f1), written);
                 } else { self.facts.comptime_uses.insert(fact_key(expr), written); }
                 self.facts.folded_comptimes.insert(nikaia_std::block::Text::from(world.words.resolve(name).to_string()));
             },
@@ -374,7 +374,7 @@ impl CheckState {
             } { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
             return contract.fields.copy_owned();
         }
-        let suffix = format!("::{}", name);
+        let suffix = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "::{}", __nikaia_f0);
         for (key, contract) in world.library.types.iter() { if key == name || key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return contract.fields.copy_owned(); } }
         vec![]
     }

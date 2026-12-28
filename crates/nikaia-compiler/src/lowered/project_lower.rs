@@ -158,7 +158,7 @@ pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bo
                     None => { },
                     Some(ref now) => {
                         let changed = host.changed_contracts(now, committed, &made.keepers, &made.theirs);
-                        moved = format!("{}{}", changed, moved);
+                        moved = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = changed, __nikaia_f1 = moved] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
                     },
                 }
             },
@@ -194,9 +194,9 @@ pub(crate) async fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<
     par_iter_column(&mut ledger, &sites);
     let (text, derived) = host.render(&ledger); #[allow(clippy::redundant_locals)] let theirs = theirs;
     for entry in host.unused_reads() {
-        let line = format!("warning: the allowlist names `{}` and nothing read it\n", entry);
+        let line = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 53 + nikaia_std::block::room(__nikaia_f0), "warning: the allowlist names `{}` and nothing read it\n", __nikaia_f0);
         host.eprint(&line);
-        warnings = format!("{}{}", warnings, line);
+        warnings = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = warnings, __nikaia_f1 = line] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1);
     }
     let made = ProjectLowerArtifacts { rust, ledger: text, derived, warnings, promise, lost, keepers, theirs };
     if host.proofs_settled() { host.record(&made); } else { host.record_once_proofs_written(&made); }
@@ -223,7 +223,7 @@ pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, uni
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
             if unit.dependency {
                 let source = host.unit_source(at as i64);
-                all = format!("{}{}\n{}\n// --- unit ---\n", all, unit.path, source);
+                all = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = all, __nikaia_f1 = unit.path, __nikaia_f2 = source] 21 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}\n{}\n// --- unit ---\n", __nikaia_f0, __nikaia_f1, __nikaia_f2);
             }
         } } } }
         digest = host.digest(&all);
@@ -233,7 +233,7 @@ pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, uni
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
         let shared = batch && unit.dependency;
-        let key = format!("{}\n{}", unit.path, digest);
+        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = unit.path, __nikaia_f1 = digest] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\n{}", __nikaia_f0, __nikaia_f1);
         let mut said: Option<UnitSaid> = None;
         if shared { said = host.batch_said(&key); }
         if said.is_none() {
@@ -243,7 +243,7 @@ pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, uni
         }
         match said {
             None => { },
-            Some(UnitSaid::Warned(ref text)) => { warnings = format!("{}{}", warnings, text); },
+            Some(UnitSaid::Warned(ref text)) => { warnings = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = warnings, __nikaia_f1 = text] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1); },
             Some(UnitSaid::Refused(text)) => { refused.push(text); },
         }
     } } } }

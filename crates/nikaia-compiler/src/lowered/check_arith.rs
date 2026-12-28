@@ -3,7 +3,7 @@
 
 pub(crate) fn arith_exit_code_outside(first: &Expr) -> Option<String> {
     match first {
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative && value > 0u64 { Some(format!("-{}", value)) } else if !negative && value > 255u64 { Some(format!("{}", value)) } else { None } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative && value > 0u64 { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "-{}", __nikaia_f0)) } else if !negative && value > 255u64 { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0)) } else { None } },
         Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); if *op == UnaryOp::Neg { arith_negated_literal(expr) } else { None } },
         _ => None,
     }
@@ -30,8 +30,8 @@ pub(crate) fn arith_env_name_fault<H: CheckHost>(host: &H, expr: &Expr) -> Optio
 pub(crate) fn arith_env_name_says(name: &str) -> Option<String> {
     if name == "" { return Some(String::from("An environment name is empty.")); }
     let shown = nikaia_std::block::Text::from(name.replace("\0", "\\0"));
-    if name.contains('=') { return Some(format!("The environment name `{}` holds `=`.", shown)); }
-    if name.contains("\0") { return Some(format!("The environment name `{}` holds a NUL.", shown)); }
+    if name.contains('=') { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 34 + nikaia_std::block::room(__nikaia_f0), "The environment name `{}` holds `=`.", __nikaia_f0)); }
+    if name.contains("\0") { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 36 + nikaia_std::block::room(__nikaia_f0), "The environment name `{}` holds a NUL.", __nikaia_f0)); }
     None
 }
 
@@ -52,12 +52,12 @@ pub(crate) fn arith_env_parts_fault<H: CheckHost>(host: &H, name: &Expr, value: 
     let text = match arith_env_literal(host, value) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if !text.contains("\0") { return None; }
     let label = nikaia_std::block::Text::from(nikaia_std::index::or(arith_env_literal(host, name), || "".into()).to_string());
-    Some(format!("The value of the environment variable `{}` holds a NUL.", label))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = label] 53 + nikaia_std::block::room(__nikaia_f0), "The value of the environment variable `{}` holds a NUL.", __nikaia_f0))
 }
 
 pub(crate) fn arith_negated_literal(expr: &Expr) -> Option<String> {
     match expr {
-        Expr::LitInt { value, .. } => { let value = *value; if value > 0u64 { Some(format!("-{}", value)) } else { None } },
+        Expr::LitInt { value, .. } => { let value = *value; if value > 0u64 { Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "-{}", __nikaia_f0)) } else { None } },
         _ => None,
     }
 }
@@ -67,7 +67,7 @@ impl CheckState {
         if key != "process::exit" || args.is_empty() { return; }
         let code = match arith_exit_code_outside(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return };
         let note: String = String::from("An exit status is one byte; the system would keep only part of it.");
-        self.findings.push(check_refusal("NK1116", span, format!("The exit code {} is not in 0..=255.", code), vec![note], Some(String::from("Give `process::exit` a code from 0 to 255."))));
+        self.findings.push(check_refusal("NK1116", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = code] 33 + nikaia_std::block::room(__nikaia_f0), "The exit code {} is not in 0..=255.", __nikaia_f0), vec![note], Some(String::from("Give `process::exit` a code from 0 to 255."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -135,7 +135,7 @@ impl CheckState {
                     _ => ">=",
                 };
             } else if *op == BinaryOp::Ne { symbol = "!="; }
-            self.findings.push(check_refusal("NK1248", at, format!("`{}` needs `{}: {}`.", symbol, name, needs), vec![format!("`{}` can be any type the caller picks, so it can only be compared where a bound says how.", name)], Some(format!("Write `[{}: {}]`.", name, needs))));
+            self.findings.push(check_refusal("NK1248", at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = name, __nikaia_f2 = needs] 14 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` needs `{}: {}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 87 + nikaia_std::block::room(__nikaia_f0), "`{}` can be any type the caller picks, so it can only be compared where a bound says how.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = needs] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `[{}: {}]`.", __nikaia_f0, __nikaia_f1))));
             return;
         }
     }
@@ -210,9 +210,9 @@ pub(crate) fn arith_library_listed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     for entry in contract.operators.iter() {
         let parts: Vec<&str> = entry.split(' ').collect::<Vec<_>>();
         if parts.len() == 4 && library_operator_resulting(&parts) {
-            let giving = format!("giving {} `{}`", an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (3) as usize) }), *unsafe { nikaia_std::proven::read(&parts, (3) as usize) });
-            said.push_in(format!("`{}` with {} `{}`, {}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, giving), nikaia_std::block::place::Block);
-        } else if parts.len() == 2 && a_number_name(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { said.push_in(format!("`{}` after a `{}`", *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }), nikaia_std::block::place::Block); } else if parts.len() == 2 { said.push_in(format!("`{}` with {} `{}`", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), nikaia_std::block::place::Block); } else if entry == "neg" { said.push_in(String::from("`-` in front"), nikaia_std::block::place::Block); } else if entry == "not" { said.push_in(String::from("`!` in front"), nikaia_std::block::place::Block); } else { said.push_in(format!("`{}`", entry), nikaia_std::block::place::Block); }
+            let giving = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (3) as usize) }), __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (3) as usize) }] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "giving {} `{}`", __nikaia_f0, __nikaia_f1);
+            said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, __nikaia_f1 = an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), __nikaia_f2 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, __nikaia_f3 = giving] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "`{}` with {} `{}`, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), nikaia_std::block::place::Block);
+        } else if parts.len() == 2 && a_number_name(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` after a `{}`", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); } else if parts.len() == 2 { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, __nikaia_f1 = an_or_a_named(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), __nikaia_f2 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }] 11 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` with {} `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::place::Block); } else if entry == "neg" { said.push_in(String::from("`-` in front"), nikaia_std::block::place::Block); } else if entry == "not" { said.push_in(String::from("`!` in front"), nikaia_std::block::place::Block); } else { said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
     }
     let mut out: String = String::from("");
     let mut at: i64 = 0;
@@ -227,7 +227,7 @@ pub(crate) fn arith_library_listed(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 pub(crate) fn arith_extend_text(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, compound: bool) -> String {
     if !compound { return String::from("a.extend(b)"); }
     match target {
-        Expr::Variable(bound, _) => { let bound = *bound; format!("{}.extend({})", world.words.resolve(bound), written_expression(world.words, value)) },
+        Expr::Variable(bound, _) => { let bound = *bound; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = world.words.resolve(bound), __nikaia_f1 = written_expression(world.words, value)] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.extend({})", __nikaia_f0, __nikaia_f1) },
         _ => String::from("a.extend(b)"),
     }
 }
@@ -342,22 +342,19 @@ impl CheckState {
         let symbol = arith_symbol(&op);
         let left_collection = is_a_collection_type(left);
         if !left_collection && !is_a_collection_type(right) {
-            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_tuple_type(left) || is_a_tuple_type(right) {
-                let help: String = if compound { format!("Change the parts one by one, as in `t.0 {}= 1`.", symbol) } else { format!("Compute with the parts, as in `t.0 {} 1`.", symbol) };
-                self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on a tuple.", symbol), vec![String::from("Operators belong to numbers, and a tuple has no arithmetic (ADR-tuple-assignment-v1 D3).")], Some(help)));
-            } else if is_a_text_position(left) || is_a_text_position(right) {
+            if declared_with_no_arithmetic(&world.here, left).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, left_expr, left, right_expr, right, 0, compound, span); } else if declared_with_no_arithmetic(&world.here, right).is_some() { self.arithmetic_on_a_declared_type(world, &symbol, right_expr, right, left_expr, left, 1, compound, span); } else if is_a_text_position(left) || is_a_text_position(right) {
                 let kind = if is_a_text_position(left) { text_position_kind(left) } else { text_position_kind(right) };
                 let note: String = String::from("A `text::Pos` is a boundary in one text, not a number, and takes no arithmetic; a `text::Match`'s `start` and `end` are two (ADR-text-positions-v3 D1, D2).");
                 let help: String = String::from("Cut the text there with `before`, `after` or `between`; the bytes before it are `t.before(p).bytes.len()`.");
-                self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on a `{}`.", symbol, kind), vec![note], Some(help)));
+                self.findings.push(check_refusal("NK1191", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = kind] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't use `{}` on a `{}`.", __nikaia_f0, __nikaia_f1), vec![note], Some(help)));
             } else if arith_library_refused(world, &op, left, right).is_some() {
                 let name = nikaia_std::index::or(arith_library_refused(world, &op, left, right), || "".into());
                 let listed = arith_library_listed(world, &name);
-                let mut note: String = format!("`{}` has no arithmetic: its ledger lists no operator, so it has none, as a `struct` of your own has none.", name);
-                if listed != "" { note = format!("`{}` has {}, as its ledger lists, and no other arithmetic.", name, listed); }
+                let mut note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 103 + nikaia_std::block::room(__nikaia_f0), "`{}` has no arithmetic: its ledger lists no operator, so it has none, as a `struct` of your own has none.", __nikaia_f0);
+                if listed != "" { note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = listed] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` has {}, as its ledger lists, and no other arithmetic.", __nikaia_f0, __nikaia_f1); }
                 let shown_left = left.shown();
                 let shown_right = right.shown();
-                self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` between `{}` and `{}`.", symbol, shown_left, shown_right), vec![note], None));
+                self.findings.push(check_refusal("NK1191", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = shown_left, __nikaia_f2 = shown_right] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You can't use `{}` between `{}` and `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![note], None));
             } else if text_or_bool_in_arithmetic(&op, left, right) {
                 let mut culprit = left.shown();
                 if is_text_type(&left.unseen()) { culprit = String::from("String"); } else if !is_a_bool_type(left) {
@@ -365,7 +362,7 @@ impl CheckState {
                     if is_text_type(&right.unseen()) { culprit = String::from("String"); }
                 }
                 let note: String = String::from("Operators belong to numbers, and `+` joins two texts; text and `bool` have no other arithmetic.");
-                self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on `{}`.", symbol, culprit), vec![note], None));
+                self.findings.push(check_refusal("NK1191", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = culprit] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't use `{}` on `{}`.", __nikaia_f0, __nikaia_f1), vec![note], None));
             }
             return;
         }
@@ -381,12 +378,12 @@ impl CheckState {
         }
         let joining = *op == BinaryOp::Add && is_a_list_type(left) && is_a_list_type(right);
         let extend = arith_extend_text(world, left_expr, right_expr, compound);
-        let mut message: String = format!("You can't use `{}` on `{}`.", symbol, side);
-        if side_is_a_list { message = format!("You can't use `{}` on a list.", symbol); }
-        let mut note: String = format!("Lists, maps and sets have no arithmetic. The other side is `{}`.", other);
+        let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = side] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't use `{}` on `{}`.", __nikaia_f0, __nikaia_f1);
+        if side_is_a_list { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol] 27 + nikaia_std::block::room(__nikaia_f0), "You can't use `{}` on a list.", __nikaia_f0); }
+        let mut note: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = other] 62 + nikaia_std::block::room(__nikaia_f0), "Lists, maps and sets have no arithmetic. The other side is `{}`.", __nikaia_f0);
         if joining { note = String::from("Lists have no operators: `+` doesn't join two lists."); } else if other_unknown { note = String::from("Lists, maps and sets have no arithmetic."); }
         let mut help: Option<String> = None;
-        if joining { help = Some(format!("To add one list's elements to the end of another, write `{}`.", extend)); }
+        if joining { help = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = extend] 59 + nikaia_std::block::room(__nikaia_f0), "To add one list's elements to the end of another, write `{}`.", __nikaia_f0)); }
         self.findings.push(check_refusal("NK1191", span, message, vec![note], help));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -394,7 +391,7 @@ impl CheckState {
     pub(crate) fn a_unary_operator_on_the_wrong_type(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, negation: bool, found: &Ty, span: &Span) {
         if found.is_open() { return; }
         let seen = found.unseen();
-        let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || is_a_tuple_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
+        let mut wrong = is_text_type(&seen) || is_a_collection_type(&seen) || declared_with_no_arithmetic(&world.here, &seen).is_some();
         let front: String = if negation { String::from("neg") } else { String::from("not") };
         if library_type_without(world.library, &front, &seen, &Ty::Unknown, true).is_some() { wrong = true; }
         if negation && is_a_bool_type(&seen) { wrong = true; }
@@ -409,7 +406,7 @@ impl CheckState {
         }
         let mut shown = seen.shown();
         if is_text_type(&seen) { shown = String::from("String"); }
-        self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on `{}`.", symbol, shown), vec![note], None));
+        self.findings.push(check_refusal("NK1191", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = shown] 23 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "You can't use `{}` on `{}`.", __nikaia_f0, __nikaia_f1), vec![note], None));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -426,20 +423,20 @@ impl CheckState {
         let mut field: Option<String> = None; #[allow(unused_mut, clippy::redundant_locals)] let mut numeric = numeric;
         if numeric.len() == 1 && declared_with_no_arithmetic(&world.here, other).is_none() {
             let bound = arith_a_variable(side, world);
-            if bound.is_some() { field = Some(format!("{}.{}", nikaia_std::index::or(bound.as_deref(), || ""), *unsafe { nikaia_std::proven::read(&numeric, (0) as usize) })); }
+            if bound.is_some() { field = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(bound.as_deref(), || ""), __nikaia_f1 = *unsafe { nikaia_std::proven::read(&numeric, (0) as usize) }] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); }
         }
-        let mut help: String = format!("Write a method that says what `{}` means for it.", symbol);
-        if kind == "struct" { help = format!("Do the arithmetic on one of its fields, or write a method that says what `{}` means for it.", symbol); }
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol] 46 + nikaia_std::block::room(__nikaia_f0), "Write a method that says what `{}` means for it.", __nikaia_f0);
+        if kind == "struct" { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol] 89 + nikaia_std::block::room(__nikaia_f0), "Do the arithmetic on one of its fields, or write a method that says what `{}` means for it.", __nikaia_f0); }
         if field.is_some() {
             let shown = nikaia_std::index::or(field, || "".into());
             let rhs = written_expression(world.words, other_side);
-            let mut line: String = format!("{} {} {}", shown, symbol, rhs);
-            if compound { line = format!("{} {}= {}", shown, symbol, rhs); } else if at != 0 { line = format!("{} {} {}", rhs, symbol, shown); }
-            help = format!("Did you mean a field, like `{}`?", line);
+            let mut line: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = symbol, __nikaia_f2 = rhs] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+            if compound { line = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = symbol, __nikaia_f2 = rhs] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {}= {}", __nikaia_f0, __nikaia_f1, __nikaia_f2); } else if at != 0 { line = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rhs, __nikaia_f1 = symbol, __nikaia_f2 = shown] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2); }
+            help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 30 + nikaia_std::block::room(__nikaia_f0), "Did you mean a field, like `{}`?", __nikaia_f0);
         }
         let article = an_or_a_named(&kind);
-        let notes: Vec<String> = vec![format!("`{}` is {} `{}`, and {} `{}` has no arithmetic: operators belong to numbers, and `+` to text as well.", name, article, kind, article, kind)];
-        self.findings.push(check_refusal("NK1191", span, format!("You can't use `{}` on {} `{}`.", symbol, an_or_a_named(&name), name), notes, Some(help)));
+        let notes: Vec<String> = vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = article, __nikaia_f2 = kind, __nikaia_f3 = article, __nikaia_f4 = kind] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "`{}` is {} `{}`, and {} `{}` has no arithmetic: operators belong to numbers, and `+` to text as well.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)];
+        self.findings.push(check_refusal("NK1191", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = an_or_a_named(&name), __nikaia_f2 = name] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "You can't use `{}` on {} `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes, Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -459,27 +456,9 @@ impl CheckState {
             self.flow.unknown_said += 1;
             return;
         }
-        self.flow.unknown_said += 1;
-        if self.a_function_of_a_parameter(world, expr, span) { return; }
         let shown = arith_shown(&written_expression(world.words, expr));
-        self.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}` is.", shown), vec![String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one."))));
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
-    pub(crate) fn a_function_of_a_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, span: &Span) -> bool {
-        let segments = match expr {
-            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
-                Expr::Path(parts, _) => parts,
-                _ => return false,
-            } },
-            _ => return false,
-        };
-        if segments.len() != 2 { return false; }
-        let parameter: String = format!("{}", world.words.resolve(match segments.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false }));
-        let member: String = format!("{}", world.words.resolve(match segments.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false }));
-        if !self.type_parameters.contains_key(nikaia_std::index::as_text(&parameter)) { return false; }
-        self.nothing_says_what_a_parameter_can_do(&parameter, "function", &member, span);
-        true
+        self.flow.unknown_said += 1;
+        self.findings.push(check_refusal("NK1245", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 40 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` is.", __nikaia_f0), vec![String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -490,9 +469,9 @@ impl CheckState {
             Expr::Tuple(parts, _) => { generics.reserve_in(parts.iter().size_hint().0, nikaia_std::block::place::Block); for part in parts.iter() { generics.push_in(written_expression(world.words, part), nikaia_std::block::place::Block); } },
             _ => { generics.push_in(written_expression(world.words, index), nikaia_std::block::place::Block); },
         }
-        let written = arith_shown(&format!("{}[{}]", named, nikaia_std::block::Text::from(generics.join(", "))));
+        let written = arith_shown(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = nikaia_std::block::Text::from(generics.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}[{}]", __nikaia_f0, __nikaia_f1));
         self.flow.unknown_said += 1;
-        self.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}()` is.", written), vec![format!("`{}` is a type, and a type written with its generics is not read as a call of its constructor.", named)], Some(format!("Write the type down on the `let` and call the constructor without them, such as `let x: {} = {}()`.", written, named))));
+        self.findings.push(check_refusal("NK1245", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 42 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}()` is.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 92 + nikaia_std::block::room(__nikaia_f0), "`{}` is a type, and a type written with its generics is not read as a call of its constructor.", __nikaia_f0)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = named] 95 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write the type down on the `let` and call the constructor without them, such as `let x: {} = {}()`.", __nikaia_f0, __nikaia_f1))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -584,7 +563,7 @@ impl CheckState {
         };
         let mut i = 0;
         for part in parts.iter() {
-            if format!("{}", i) == field { return part.is_open(); }
+            if nikaia_std::__nikaia_sized_format!([__nikaia_f0 = i] 20, "{}", __nikaia_f0) == field { return part.is_open(); }
             i += 1;
         }
         false
@@ -605,7 +584,7 @@ impl CheckState {
         if !self.flow.unknown_lambda_params.contains(&local.id) || self.number_shaped(world, base) || self.an_error_stands_at(span) { return; }
         let removed = self.flow.unknown_lambda_params.remove(&local.id);
         self.flow.unknown_said += 1;
-        self.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}` is.", name), vec![format!("`{}` is a lambda's parameter, and what it is handed has no known type, so a member of it can't be checked.", name), String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let m: collections::HashMap[String, T] = collections::HashMap()`."))));
+        self.findings.push(check_refusal("NK1245", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 40 + nikaia_std::block::room(__nikaia_f0), "The compiler can't tell what type `{}` is.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 104 + nikaia_std::block::room(__nikaia_f0), "`{}` is a lambda's parameter, and what it is handed has no known type, so a member of it can't be checked.", __nikaia_f0), String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let m: collections::HashMap[String, T] = collections::HashMap()`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

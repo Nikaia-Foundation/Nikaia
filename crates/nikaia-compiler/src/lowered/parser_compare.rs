@@ -121,10 +121,10 @@ pub fn parser_compare_files(files: &[(String, String)], parse: &mut impl ::core:
     for (path, source) in files.iter() {
         let words = winnow_grammar::InternerContext::new();
         let told = parser_compare_one(parse(source, &words), source, &words);
-        if told == "" { same += 1; } else if told == "refused" { refused += 1; } else { lines.push(format!("{}: {}", path, told)); }
+        if told == "" { same += 1; } else if told == "refused" { refused += 1; } else { lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = told] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1)); }
     }
     let differ = lines.len() as i64;
-    lines.push(format!("{} files with the same tree, {} refused by both, {} that differ", same, refused, differ));
+    lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = same, __nikaia_f1 = refused, __nikaia_f2 = differ] 117, "{} files with the same tree, {} refused by both, {} that differ", __nikaia_f0, __nikaia_f1, __nikaia_f2));
     lines
 }
 
@@ -133,29 +133,29 @@ pub(crate) fn parser_compare_one(rust: ParserCompareRust, source: &str, words: &
     let nikaia = match nikaia_std::grammar::parse_bytes_in(&*input, &words, ParserGrammarOverBytes::parse_program()) {
         Ok(value) => value,
         Err(error) => {
-            let refusal = match rust.refusal { Some(__nikaia_value) => __nikaia_value, None => return format!("only the Nikaia grammar refuses it: {}", pg_refused(&format!("{}", error))) };
+            let refusal = match rust.refusal { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pg_refused(&format!("{}", error))] 36 + nikaia_std::block::room(__nikaia_f0), "only the Nikaia grammar refuses it: {}", __nikaia_f0) };
             let one = format!("{:?}", refusal);
             let other = format!("{:?}", parse_findings_of(&error, source));
-            return if one == other { String::from("refused") } else { format!("the refusals differ\n  rust:   {}\n  nikaia: {}", one, other) };
+            return if one == other { String::from("refused") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = other] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the refusals differ\n  rust:   {}\n  nikaia: {}", __nikaia_f0, __nikaia_f1) };
         },
     };
     let one = match rust.program { Some(__nikaia_value) => __nikaia_value, None => return String::from("only the Rust grammar refuses it") };
     let a = node_numbers_items(source, one.items, 0u32, vec![], None, None);
     let b = node_numbers_items(source, nikaia.items, 0u32, vec![], None, None);
     let tree = parser_compare_text(&format!("{:?}", a.items), &format!("{:?}", b.items), source);
-    if tree != "" { return format!("the trees differ{}", tree); }
+    if tree != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tree] 16 + nikaia_std::block::room(__nikaia_f0), "the trees differ{}", __nikaia_f0); }
     let spans = parser_compare_text(&format!("{:?}", a.spans), &format!("{:?}", b.spans), source);
-    if spans != "" { return format!("the nodes' spans differ{}", spans); } ::core::mem::drop(a); ::core::mem::drop(b);
+    if spans != "" { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = spans] 23 + nikaia_std::block::room(__nikaia_f0), "the nodes' spans differ{}", __nikaia_f0); } ::core::mem::drop(a); ::core::mem::drop(b);
     let comments = match pg_comments(source) {
         Ok(value) => value,
         Err(error) => {
             let (error, __nikaia_site) = error.split();
-            return format!("the scan for comments stops: {}", pg_refused(&format!("{}", error)));
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = pg_refused(&format!("{}", error))] 29 + nikaia_std::block::room(__nikaia_f0), "the scan for comments stops: {}", __nikaia_f0);
         },
     };
     let first = format!("{:?}", rust.comments);
     let second = format!("{:?}", comments);
-    if first == second { String::from("") } else { format!("the comments differ\n  rust:   {}\n  nikaia: {}", first, second) }
+    if first == second { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = second] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the comments differ\n  rust:   {}\n  nikaia: {}", __nikaia_f0, __nikaia_f1) }
 }
 
 pub(crate) fn parser_compare_text(rust: &str, nikaia: &str, source: &str) -> String {
@@ -167,12 +167,12 @@ pub(crate) fn parser_compare_text(rust: &str, nikaia: &str, source: &str) -> Str
     for (one, other) in a.iter().zip(b.iter()) {
         if ::core::convert::AsRef::<str>::as_ref(&(one)) != ::core::convert::AsRef::<str>::as_ref(&(other)) && !parser_compare_same_end(one, other, source) {
             let after = if seen { previous } else { one };
-            return format!("\n  after:  {}\n  rust:   {}\n  nikaia: {}", after, one, other);
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = after, __nikaia_f1 = one, __nikaia_f2 = other] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "\n  after:  {}\n  rust:   {}\n  nikaia: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
         }
         previous = one;
         seen = true;
     }
-    if (a.len() as i64) == b.len() as i64 { String::from("") } else { format!(" in length: {} and {} ends", a.len() as i64, b.len() as i64) }
+    if (a.len() as i64) == b.len() as i64 { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a.len() as i64, __nikaia_f1 = b.len() as i64] 62, " in length: {} and {} ends", __nikaia_f0, __nikaia_f1) }
 }
 
 pub(crate) fn parser_compare_same_end(rust: &str, nikaia: &str, source: &str) -> bool {
@@ -196,7 +196,7 @@ pub(crate) fn parser_compare_number(text: &str) -> Option<(i64, String)> {
         digits += 1;
     }
     if digits == 0 { return None; }
-    Some((n, format!("{}", match text.strip_prefix(&*format!("{}", n)) { Some(__nikaia_value) => __nikaia_value, None => return None })))
+    Some((n, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = match text.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => return None }] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0)))
 }
 
 pub fn parser_compare_piece(files: &[(String, String)], piece: &str) -> Vec<String> {

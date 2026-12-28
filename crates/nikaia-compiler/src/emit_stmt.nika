@@ -1917,6 +1917,60 @@ impl EmitState {
 		}
 	}
 
+	/// **`s += f"…{x}…"` is formatted into `s`** (#4772), as `push_str` of one
+	/// is (#2382): `nikaia_std::block::append(&mut s, format_args!(…))`, or
+	/// `write_fmt_in` where the checker knows the place (ADR-327 D19). Not
+	/// where a hole reads `s`, or where `s` is put into a keep: there the text
+	/// is made first. Whether it was written.
+	fn emit_stmt_append_formatted[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		target: ref Expr,
+		value: ref Expr,
+		at: i64,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if !self.facts.appended_texts.contains(at)
+			|| !self.emit_formatted_into(world, walk, target, value)
+			|| self.emit_stmt_reput(walk, scope.function, at) != null
+			|| host.given_up_rebound(at) != null {
+			return false
+		}
+		let through = self.changes_in_place(world, scope.function, target)
+			&& !self.facts.narrowed_reads.contains_key(node_key(target))
+		let place = if through { "(*" } else { "(" }
+		let grown = self.on_block_types() && self.facts.grown_in_block.contains(node_key(target))
+		out.push(if grown { place } else { f"nikaia_std::block::append(&mut {place}" })
+		self.emit_expr(world, walk, out, host, target, depth, flow.place(), scope)
+		out.push(if grown { ").write_fmt_in(format_args!(" } else { "), format_args!(" })
+		match value {
+			Expr::LitInterpolated { parts, .. } => self.emit_core_format_string(
+				world,
+				walk,
+				out,
+				host,
+				parts,
+				depth,
+				flow,
+				scope,
+			),
+			else => {},
+		}
+		if grown {
+			let turn = self.facts.grown_in_turn.contains(node_key(target))
+			out.push(f"), nikaia_std::block::place::{if turn { "Turn" } else { "Block" }}")
+		} else {
+			out.push(")")
+		}
+		out.push(");")
+		return true
+	}
+
 	/// **The buffer whose place an assignment that puts it again binds
 	/// again** (ADR-tether-v1 D15, #2848): its `let`, where the plan names it.
 	fn emit_stmt_reput_place(ref self, walk: ref EmitWalk, function: String, at: i64) -> i64? {
@@ -2722,6 +2776,21 @@ impl EmitState {
 				flow,
 				scope,
 				at,
+			) {
+				return
+			}
+		if op != null
+			&& self.emit_stmt_append_formatted(
+				world,
+				walk,
+				out,
+				host,
+				target,
+				value,
+				at,
+				depth,
+				flow,
+				scope,
 			) {
 				return
 			}

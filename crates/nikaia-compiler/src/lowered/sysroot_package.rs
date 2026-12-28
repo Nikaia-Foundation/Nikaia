@@ -32,11 +32,11 @@ pub fn sysroot_package_every_refusal<H: SysrootPackageHost>(path: &str, source: 
         true => "",
         false => "s",
     }; #[allow(clippy::redundant_locals)] let shown = shown;
-    format!("{}\n{} refusal{} in {}", nikaia_std::block::Text::from(shown.join("\n")), n, s, path)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(shown.join("\n")), __nikaia_f1 = n, __nikaia_f2 = s, __nikaia_f3 = path] 34 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}\n{} refusal{} in {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)
 }
 
 pub fn sysroot_package_render(table: &collections::BTreeMap<String, String>) -> String {
-    let lines: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match table.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { format!("{}={}\n", entry.0, entry.1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let lines: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match table.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |entry| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry.0, __nikaia_f1 = entry.1] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}={}\n", __nikaia_f0, __nikaia_f1) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     nikaia_std::block::Text::from(lines.join(""))
 }
 
@@ -199,7 +199,7 @@ pub(crate) fn sysroot_package_raw_string(text: &str, at: i64) -> Option<i64> {
     None
 }
 
-pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, within_std: bool) -> String {
+pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> String {
     #[allow(unused_mut)] let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     names.reserve_in(unit.items.iter().size_hint().0, nikaia_std::block::place::Block); for item in unit.items.iter() {
         let name: String = match &item.node {
@@ -212,12 +212,12 @@ pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '
             _ => continue,
         };
         names.push_in(match is_reserved(&name) {
-            true => format!("r#{}", name),
+            true => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "r#{}", __nikaia_f0),
             false => name,
         }, nikaia_std::block::place::Block);
     }
     for hand in SYSROOT_PACKAGE_HAND_WRITTEN.iter() {
-        if within_std && hand.file == file {
+        if hand.file == file {
             names.reserve_in(hand.names.iter().size_hint().0, nikaia_std::block::place::Block); for word in hand.names.iter() {
                 let word = *word;
                 names.push_in(nikaia_std::block::Text::from(word.to_string()), nikaia_std::block::place::Block);
@@ -226,16 +226,17 @@ pub(crate) fn sysroot_package_facade(file: &str, unit: &ParsedView<'_, '_, '_, '
     }
     let module = file.trim_end_matches(".nika"); #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     match names.is_empty() {
-        true => format!("pub mod {} {{}}\n", module),
-        false => format!("pub mod {} {{\n    #[allow(unused_imports)]\n    pub use super::{{{}}};\n}}\n", module, nikaia_std::block::Text::from(names.join(", "))),
+        true => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module] 13 + nikaia_std::block::room(__nikaia_f0), "pub mod {} {{}}\n", __nikaia_f0),
+        false => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = module, __nikaia_f1 = nikaia_std::block::Text::from(names.join(", "))] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "pub mod {} {{\n    #[allow(unused_imports)]\n    pub use super::{{{}}};\n}}\n", __nikaia_f0, __nikaia_f1),
     }
 }
 
-pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], within_std: bool) -> Vec<(String, String)> {
+pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Vec<(String, String)> {
     #[allow(unused_mut)] let mut imports: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     #[allow(unused_mut)] let mut modules: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
     #[allow(unused_mut)] let mut facades: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports; #[allow(unused_mut, clippy::redundant_locals)] let mut modules = modules;
     let mut files: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports; #[allow(unused_mut, clippy::redundant_locals)] let mut modules = modules; #[allow(unused_mut, clippy::redundant_locals)] let mut facades = facades;
+    let mut has_grammar = false;
     for at in 0..names.len() as i64 {
         let name = unsafe { nikaia_std::proven::read(&names, (at) as usize) };
         let mut body: String = String::from("");
@@ -252,21 +253,24 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
             body.push_str("\n");
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
+        let file_grammar = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match (&views[(at) as usize]).items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item.node, Item::Grammar(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+        if file_grammar { has_grammar = true; }
         let block_names = match false {
             true => "",
             false => "    #[allow(unused_imports)]\n    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};\n",
         };
         let stem = name.trim_end_matches(".nika");
-        modules.push_in((nikaia_std::block::Text::from(stem.to_string()), format!("#[allow(unsafe_code)]\nmod {}_lowered {{\n    #[allow(unused_imports)]\n    use super::*;\n{}    include!(\"{}/{}.rs\");\n}}\n#[allow(unused_imports)]\npub use {}_lowered::*;\n\n", stem, block_names, SYSROOT_COMPILER_FILES, stem, stem)), nikaia_std::block::place::Block);
+        modules.push_in((nikaia_std::block::Text::from(stem.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stem, __nikaia_f1 = block_names, __nikaia_f2 = SYSROOT_COMPILER_FILES, __nikaia_f3 = stem, __nikaia_f4 = stem] 166 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "#[allow(unsafe_code)]\nmod {}_lowered {{\n    #[allow(unused_imports)]\n    use super::*;\n{}    include!(\"{}/{}.rs\");\n}}\n#[allow(unused_imports)]\npub use {}_lowered::*;\n\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)), nikaia_std::block::place::Block);
         let shown = sysroot_package_shared(body.trim_start_matches("\n"));
-        let text = format!("// Generated by the Nikaia bootstrap compiler (Stage 0).\n// Edit {} in the directory above, not this file.\n\n{}", name, shown);
-        files.push_in((format!("{}/{}.rs", SYSROOT_COMPILER_FILES, stem), text), nikaia_std::block::place::Block);
-        facades.push_in((nikaia_std::block::Text::from(stem.to_string()), sysroot_package_facade(name, (&views[(at) as usize]), within_std)), nikaia_std::block::place::Block);
+        let text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = shown] 109 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "// Generated by the Nikaia bootstrap compiler (Stage 0).\n// Edit {} in the directory above, not this file.\n\n{}", __nikaia_f0, __nikaia_f1);
+        files.push_in((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SYSROOT_COMPILER_FILES, __nikaia_f1 = stem] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}/{}.rs", __nikaia_f0, __nikaia_f1), text), nikaia_std::block::place::Block);
+        facades.push_in((nikaia_std::block::Text::from(stem.to_string()), sysroot_package_facade(name, unsafe { nikaia_std::proven::read(&views, (at) as usize) })), nikaia_std::block::place::Block);
     }
     modules.sort();
     facades.sort();
     files.sort();
     let mut rust: String = String::from("// Generated by the Nikaia bootstrap compiler (Stage 0).\n// Edit the .nika sources in this directory, not this file.\n\n"); #[allow(unused_mut, clippy::redundant_locals)] let mut imports = imports;
+    if has_grammar { rust.push_str("use winnow_grammar::grammar;\n"); }
     rust.push_str("#[allow(unused_imports)]\npub use nikaia_std::error::Full;\n");
     rust.push_str("#[allow(unused_imports)]\npub use nikaia_std::abort::panic;\n");
     rust.push_str("#[allow(unused_imports)]\nuse nikaia_std::bytes::Bytes;\n");
@@ -290,7 +294,7 @@ pub fn sysroot_package_assemble(names: &[String], lowered: &[String], views: &[P
     rust.push_str("\n");
     for (_, one) in modules.iter() { rust.push_str(one); }
     for (stem, one) in facades.iter() {
-        if nikaia_std::list::contains(&imports, &format!("use nikaia_std::{};", stem)) { continue; }
+        if nikaia_std::list::contains(&imports, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stem] 17 + nikaia_std::block::room(__nikaia_f0), "use nikaia_std::{};", __nikaia_f0)) { continue; }
         rust.push_str(one);
     }
     let mut package: Vec<(String, String)> = vec![(nikaia_std::block::Text::from(SYSROOT_COMPILER_PACKAGE.to_string()), rust)];
@@ -309,7 +313,7 @@ pub fn sysroot_package_with_dependencies(package: &[(String, String)], dependenc
     for (name, lowered) in elsewhere.iter() { { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("#[allow(unused_imports)]\npub use {} as {};\n", lowered, name)); }; }
     for (name, theirs) in dependencies.iter() {
         { use ::core::fmt::Write as _; let _ = index.write_fmt(format_args!("pub mod {} {{\n    #[allow(unused_imports)]\n    use super::{{{}}};\n    include!(\"{}/{}/{}\");\n}}\n", name, handed, SYSROOT_COMPILER_FILES, name, SYSROOT_COMPILER_PACKAGE)); };
-        files.reserve(theirs.iter().size_hint().0); for (file, text) in theirs.iter() { files.push((format!("{}/{}/{}", SYSROOT_COMPILER_FILES, name, file), nikaia_std::block::Text::from(text.to_string()))); }
+        files.reserve(theirs.iter().size_hint().0); for (file, text) in theirs.iter() { files.push((nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SYSROOT_COMPILER_FILES, __nikaia_f1 = name, __nikaia_f2 = file] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}/{}/{}", __nikaia_f0, __nikaia_f1, __nikaia_f2), nikaia_std::block::Text::from(text.to_string()))); }
     }
     files.sort();
     index.push_str(&sysroot_package_tests(&package, dependencies));
@@ -324,7 +328,7 @@ pub(crate) fn sysroot_package_tests(package: &[(String, String)], dependencies: 
     let mut calls: String = String::from("");
     for at in 1..package.len() as i64 {
         let path = &unsafe { nikaia_std::proven::read(&package, (at) as usize) }.0;
-        let stem = match path.strip_prefix(&*format!("{}/", SYSROOT_COMPILER_FILES)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let stem = match path.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = SYSROOT_COMPILER_FILES] 1 + nikaia_std::block::room(__nikaia_f0), "{}/", __nikaia_f0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let stem = match stem.strip_suffix(".rs") { Some(__nikaia_value) => __nikaia_value, None => continue };
         if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(unsafe { nikaia_std::proven::read(&package, (at) as usize) }.1)), ::core::convert::AsRef::<str>::as_ref(&(stem)), ) { (__nikaia_t, __nikaia_f1, ) => { let mut __nikaia_rest: &str = __nikaia_t; loop { match __nikaia_rest.find("fn ") { Some(__nikaia_i) => { if __nikaia_rest[__nikaia_i + "fn ".len()..].strip_prefix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_prefix("_nikaia_tests()")).is_some() { break true; } match __nikaia_rest[__nikaia_i..].chars().next() { Some(__nikaia_c) => __nikaia_rest = &__nikaia_rest[__nikaia_i + __nikaia_c.len_utf8()..], None => break false, } }, None => break false, } } } }) { { use ::core::fmt::Write as _; let _ = calls.write_fmt(format_args!("    all.extend({}_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));\n", stem)); }; }
     }

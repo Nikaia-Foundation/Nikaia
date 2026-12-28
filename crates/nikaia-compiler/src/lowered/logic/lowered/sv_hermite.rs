@@ -202,11 +202,11 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
         a += 1;
     }
     let got = theory.check(true, &limit, &mut book);
-    let counted = format!("{} splits, {} along the lattice, {} GCD conflicts", theory.splits, theory.hermites, theory.hermite_conflicts);
+    let counted = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = theory.splits, __nikaia_f1 = theory.hermites, __nikaia_f2 = theory.hermite_conflicts] 103, "{} splits, {} along the lattice, {} GCD conflicts", __nikaia_f0, __nikaia_f1, __nikaia_f2);
     let said = sv_simplex_test_said_by(&got);
     let clause = match got {
         SvChecked::Conflict(k) => k,
-        _ => { return format!("{}, {}", said, counted); },
+        _ => { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = counted] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}, {}", __nikaia_f0, __nikaia_f1); },
     };
     let mut hints: Vec<u32> = vec![];
     let mut c: u32 = 0u32;
@@ -232,8 +232,8 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
         }
     }
     let v = sv_check(&query, &sv_steps_of(&steps));
-    let verdict = if v.ok { String::from("accepted") } else { format!("rejected at step {}: {}", v.step, v.reason) };
-    format!("{}, {}, {}", said, counted, verdict)
+    let verdict = if v.ok { String::from("accepted") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = v.step, __nikaia_f1 = v.reason] 39 + nikaia_std::block::room(__nikaia_f1), "rejected at step {}: {}", __nikaia_f0, __nikaia_f1) };
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = counted, __nikaia_f2 = verdict] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}, {}, {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

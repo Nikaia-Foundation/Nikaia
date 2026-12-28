@@ -1397,6 +1397,11 @@ pub struct CheckFacts {
 	/// the ledger says which functions place (`throws_infer`), with the
 	/// question `blocked_lambdas` was answered by.
 	pub budgeted_lambdas: collections::BTreeSet[i64],
+	/// **A `par_iter` lambda looked as if it paused** (#4639): where a check
+	/// ran before the `sync` of this package's functions was worked out, a
+	/// call of one that never says so counts as a pause, so the lambda is not
+	/// among `budgeted_lambdas` and the unit is checked again.
+	pub paused_walks: bool,
 	/// A lambda where the function type hands back nothing (#1321): its
 	/// body's last value is dropped, as a named function's is that declares
 	/// no result.
@@ -1559,6 +1564,14 @@ pub struct CheckFacts {
 	/// spec, no bound names, every hole a `String` or a `str`. Compared with a
 	/// text, it is checked in place and never built.
 	pub text_formats: collections::BTreeSet[i64],
+	/// **The room each hole of an `f"…"` takes** (#4772), by the literal and
+	/// in the order written: the most bytes its value is written in, or one
+	/// of `HOLE_ROOM_TEXT`, `HOLE_ROOM_OPEN` and `HOLE_ROOM_NONE`.
+	pub format_rooms: collections::BTreeMap[i64, Vec[i64]],
+	/// **An `f"…"` whose text is only read where it stands** (#4772), by the
+	/// literal: appended to a text, or written to a file or a connection. A
+	/// short one is made on the stack.
+	pub short_formats: collections::BTreeSet[i64],
 	/// **`==` and `!=` of a text and a `text_formats` literal** (#2405), by
 	/// the operator's site: the lengths, then the parts, in place.
 	pub compared_formats: collections::BTreeSet[i64],
@@ -2564,6 +2577,7 @@ impl CheckFacts {
 			kept_failure_ends: collections::BTreeSet(),
 			blocked_lambdas: collections::BTreeSet(),
 			budgeted_lambdas: collections::BTreeSet(),
+			paused_walks: false,
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),
@@ -2611,6 +2625,8 @@ impl CheckFacts {
 			mixed_comparisons: collections::BTreeMap(),
 			path_holes: collections::BTreeMap(),
 			text_formats: collections::BTreeSet(),
+			format_rooms: collections::BTreeMap(),
+			short_formats: collections::BTreeSet(),
 			compared_formats: collections::BTreeSet(),
 			printed_bytes: collections::BTreeSet(),
 			printed_text: collections::BTreeSet(),

@@ -7,12 +7,11 @@ pub struct RecKeys {
     pub added: bool,
     pub number: bool,
     pub keys: Vec<Vec<RecPart>>,
-    pub missing: Vec<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RecKeys {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.added) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.missing)
+        nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.added) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.keys)
     }
 }
 
@@ -20,87 +19,11 @@ impl nikaia_std::block::DeepSize for RecKeys {
 pub(crate) struct PartsAbsent {
     pub(crate) slot: i64,
     pub(crate) path: String,
-    pub(crate) given: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for PartsAbsent {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.slot) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.given)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct PartsFact {
-    pub(crate) of: i64,
-    pub(crate) name: i64,
-    pub(crate) path: String,
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for PartsFact {
-    fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.of) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.path)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct PartsFacts {
-    pub(crate) comes: bool,
-    pub(crate) facts: Vec<PartsFact>,
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for PartsFacts {
-    fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.comes) + nikaia_std::__nikaia_deep_size!(self.facts)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct PartsTold {
-    pub(crate) no: PartsFacts,
-    pub(crate) yes: PartsFacts,
-    pub(crate) value: PartsFacts,
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for PartsTold {
-    fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.no) + nikaia_std::__nikaia_deep_size!(self.yes) + nikaia_std::__nikaia_deep_size!(self.value)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct PartsApart {
-    pub(crate) set: i64,
-    pub(crate) name: i64,
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for PartsApart {
-    fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.set) + nikaia_std::__nikaia_deep_size!(self.name)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct PartsEntry {
-    pub(crate) asked: bool,
-    pub(crate) apart: Vec<PartsApart>,
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for PartsEntry {
-    fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.apart)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct PartsBound {
-    pub(crate) seen: i64,
-    pub(crate) path: String,
-    pub(crate) given: bool,
-}
-#[automatically_derived]
-impl nikaia_std::block::DeepSize for PartsBound {
-    fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.given)
+        nikaia_std::__nikaia_deep_size!(self.slot) + nikaia_std::__nikaia_deep_size!(self.path)
     }
 }
 
@@ -114,12 +37,11 @@ pub(crate) struct PartsSeen {
     pub(crate) fresh: i64,
     pub(crate) keys: Vec<Vec<RecPart>>,
     pub(crate) absent: Vec<PartsAbsent>,
-    pub(crate) any: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for PartsSeen {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.fresh) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.absent) + nikaia_std::__nikaia_deep_size!(self.any)
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.fresh) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.absent)
     }
 }
 
@@ -158,7 +80,7 @@ pub(crate) fn seen_parameter(walk: &mut PartsWalk, param: i64, ty: &Type, own: &
     let element = words.resolve(of.name);
     let number = is_whole_number(element);
     if of.is_nullable || !number && element != "String" && element != "str" { return; }
-    walk.seen.push(PartsSeen { param, list: name == "Vec", number, lost: false, own: 0, fresh: -1, keys: vec![], absent: vec![], any: false });
+    walk.seen.push(PartsSeen { param, list: name == "Vec", number, lost: false, own: 0, fresh: -1, keys: vec![], absent: vec![] });
     walk.regions.push(PartsRegion { low: 0, added: false, lost: false });
 }
 
@@ -195,12 +117,12 @@ pub(crate) fn seen_path(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeM
             let name = *name;
             let slot = match env.get(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
             let held = match walk.slots.get::<usize>(nikaia_std::count::of(slot)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if held.grows { None } else { Some(PartsAbsent { slot, path: String::from(""), given: false }) }
+            if held.grows { None } else { Some(PartsAbsent { slot, path: String::from("") }) }
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let on = match seen_path(walk, base, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(PartsAbsent { slot: on.slot, path: format!("{}.{}", on.path, words.resolve(name)), given: false })
+            Some(PartsAbsent { slot: on.slot, path: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.path, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1) })
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -219,11 +141,8 @@ pub(crate) fn seen_path(walk: &PartsWalk, expr: &Expr, env: &collections::BTreeM
 
 pub(crate) fn seen_is_absent(absent: &[PartsAbsent], name: &PartsAbsent) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match absent.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.slot == name.slot && one.path == name.path }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
-pub(crate) fn seen_lacks(state: &PartsSeen, name: &PartsAbsent) -> bool { state.any || seen_is_absent(&state.absent, name) }
-
 pub(crate) fn seen_missing(walk: &mut PartsWalk, i: i64, name: PartsAbsent) {
     if i < 0 || i >= walk.seen.len() as i64 { return; }
-    if !name.given { (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).absent.retain(|one| { one.slot != name.slot || one.path != name.path }); } else if seen_is_absent(&unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.absent, &name) { return; }
     (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).absent.push(name);
 }
 
@@ -240,13 +159,12 @@ pub(crate) fn seen_add(walk: &mut PartsWalk, i: i64, name: Option<&PartsAbsent>,
         return;
     }
     if name.is_some() && unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.fresh < 0 {
-        if seen_lacks(unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }, match name { Some(__nikaia_value) => __nikaia_value, None => return }) {
+        if seen_is_absent(&unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.absent, match name { Some(__nikaia_value) => __nikaia_value, None => return }) {
             (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).fresh = unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.own;
             (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).keys = vec![key.copy_owned()];
         }
     }
     (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).absent = vec![];
-    (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).any = false;
     (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).own = unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.own.saturating_add(1);
     (*unsafe { nikaia_std::proven::slot(&mut walk.regions, (i) as usize) }).added = true;
     walk.additions = walk.additions.saturating_add(1);
@@ -281,17 +199,14 @@ pub(crate) fn seen_leave(walk: &mut PartsWalk, start: &[PartsSeen], outer: &[Par
         let inside = match walk.regions.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let before = match outer.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let mut state = (*unsafe { nikaia_std::proven::read(&start, (k) as usize) }).clone();
-        less = less || inside.lost && !state.lost || inside.low < state.own || inside.added && (state.any || !state.absent.is_empty());
+        less = less || inside.lost && !state.lost || inside.low < state.own || inside.added && !state.absent.is_empty();
         state.lost = state.lost || inside.lost;
         state.own = state.own.min(inside.low);
         if state.list && state.own <= state.fresh {
             state.fresh = -1;
             state.keys = vec![];
         }
-        if inside.added {
-            state.absent = vec![];
-            state.any = false;
-        }
+        if inside.added { state.absent = vec![]; }
         after.push(state);
         around.push(PartsRegion { low: before.low.min(inside.low), added: before.added || inside.added, lost: before.lost || inside.lost });
     }
@@ -312,16 +227,9 @@ pub(crate) fn seen_joined(one: &[PartsSeen], other: &[PartsSeen]) -> Vec<PartsSe
             state.fresh = -1;
             state.keys = vec![];
         }
-        state.any = a.any && b.any;
-        state.absent = if a.any { b.absent.copy_owned() } else if b.any { a.absent.copy_owned() } else { seen_both_lack(&a.absent, &b.absent) };
+        state.absent = a.absent.iter().filter(move |&name| { seen_is_absent(&b.absent, name) }).cloned().collect::<Vec<_>>();
         out.push(state);
     }
-    out
-}
-
-pub(crate) fn seen_both_lack(one: &[PartsAbsent], other: &[PartsAbsent]) -> Vec<PartsAbsent> {
-    let mut out: Vec<PartsAbsent> = vec![];
-    for name in one.iter() { for twin in other.iter() { if twin.slot == name.slot && twin.path == name.path { out.push(PartsAbsent { slot: name.slot, path: nikaia_std::block::Text::from(name.path.to_string()), given: name.given || twin.given }); } } }
     out
 }
 
@@ -362,7 +270,7 @@ pub(crate) fn seen_ends_in(expr: &Expr, jumps: bool) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
+pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: bool, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, facts: &CheckFacts, around: &PartsAround) {
     let mut cond = cond;
     let mut truth = truth;
     loop {
@@ -382,23 +290,10 @@ pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: b
                 _ => false,
             };
             if both {
-                seen_when(walk, lhs, truth, quiet, env, program, words, facts, own, library, around);
+                seen_when(walk, lhs, truth, quiet, env, words, facts, around);
                 break '__nikaia_again (rhs, truth);
-                return;
-            }
-            let same = match op {
-                BinaryOp::Eq => truth,
-                BinaryOp::Ne => !truth,
-                _ => false,
-            };
-            if same {
-                let left = match seen_path(&walk, lhs, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => return };
-                let right = match seen_path(&walk, rhs, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => return };
-                seen_equal(walk, &left, &right);
-                seen_equal(walk, &right, &left);
             }
         },
-        Expr::Call { .. } => { seen_answered(walk, cond, truth, quiet, env, program, words, facts, own, library, around); },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let i = seen_named(&walk, receiver, env, words);
@@ -406,10 +301,6 @@ pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: b
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "".into());
-            if around.index.contains_key(nikaia_std::index::as_text(&key)) {
-                seen_answered(walk, cond, truth, quiet, env, program, words, facts, own, library, around);
-                return;
-            }
             if i < 0 || i >= walk.seen.len() as i64 || !parts_of_std(&key, around) { return; }
             let called = words.resolve(method);
             let owner = seen_bare(&rec_owner(&key));
@@ -440,310 +331,6 @@ pub(crate) fn seen_when(walk: &mut PartsWalk, cond: &Expr, truth: bool, quiet: b
             truth = __nikaia_next.1;
         }
     }
-}
-
-pub(crate) fn seen_equal(walk: &mut PartsWalk, from: &PartsAbsent, to: &PartsAbsent) { for i in 0..walk.seen.len() as i64 { for one in unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.absent.copy_owned() { if one.slot == from.slot && one.path == from.path { seen_missing(walk, i, PartsAbsent { slot: to.slot, path: nikaia_std::block::Text::from(to.path.to_string()), given: one.given }); } } } }
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_callee(walk: &PartsWalk, expr: &Expr, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) -> Option<i64> {
-    match expr {
-        Expr::Call { func, .. } => {
-            let func = nikaia_std::boxed::open(func);
-            match func {
-                Expr::Variable(name, _) => { let name = *name; if walk.locals.contains(nikaia_std::index::as_text(&(words.resolve(name)))) { return None; }; },
-                _ => { },
-            }
-            match callee_of(words, expr, own, library, &program.items) {
-                None => None,
-                Some(Callee::Own(ref key)) => around.index.get(nikaia_std::index::as_text(&key)).copied(),
-                _ => None,
-            }
-        },
-        Expr::MethodCall { receiver, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            let key = match match facts.method_callees.get(&(id_of(receiver) as i64)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            } { Some(__nikaia_value) => __nikaia_value, None => return None };
-            around.index.get(nikaia_std::index::as_text(&key)).copied()
-        },
-        _ => None,
-    }
-}
-
-pub(crate) fn seen_argument(expr: &Expr, k: i64) -> Option<&Expr> {
-    if k < 0 { return None; }
-    match expr {
-        Expr::Call { args, .. } => {
-            let arg: &Expr = match args.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(arg);
-        },
-        Expr::MethodCall { receiver, args, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            if k == 0 { return Some(receiver); }
-            let arg: &Expr = match args.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(k, 1) })) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(arg);
-        },
-        _ => return None,
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_answered(walk: &mut PartsWalk, call: &Expr, truth: bool, quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
-    if !quiet { return; }
-    let at = match seen_callee(&walk, call, program, words, facts, own, library, around) { Some(__nikaia_value) => __nikaia_value, None => return };
-    let told = match around.told.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
-    seen_told(walk, call, if truth { &told.yes } else { &told.no }, env, words, around);
-}
-
-pub(crate) fn seen_told(walk: &mut PartsWalk, call: &Expr, told: &PartsFacts, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) -> Vec<PartsBound> {
-    let mut out: Vec<PartsBound> = vec![];
-    if !told.comes {
-        for i in 0..walk.seen.len() as i64 {
-            (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).any = true;
-            (*unsafe { nikaia_std::proven::slot(&mut walk.seen, (i) as usize) }).absent = vec![];
-        }
-        return out;
-    }
-    for fact in told.facts.iter() {
-        let i = seen_named(&walk, match seen_argument(call, fact.of) { Some(__nikaia_value) => __nikaia_value, None => continue }, env, words);
-        if i < 0 { continue; }
-        if fact.name < 0 {
-            out.push(PartsBound { seen: i, path: nikaia_std::block::Text::from(fact.path.to_string()), given: false });
-            continue;
-        }
-        let name = match seen_path(&walk, match seen_argument(call, fact.name) { Some(__nikaia_value) => __nikaia_value, None => continue }, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        seen_missing(walk, i, PartsAbsent { slot: name.slot, path: format!("{}{}", name.path, fact.path), given: false });
-    }
-    out
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_value(walk: &mut PartsWalk, expr: &Expr, quiet: bool, there: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) -> Vec<PartsBound> {
-    let mut expr = expr;
-    let mut there = there;
-    loop {
-        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
-        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
-    let mut out: Vec<PartsBound> = vec![];
-    if walk.seen.is_empty() { return out; }
-    match expr {
-        Expr::Coalesce { value, fallback, .. } => {
-            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            if !seen_ends_in(fallback, true) { return out; }
-            return break '__nikaia_again (value, true);
-        },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again (inner, there); },
-        _ => { },
-    }
-    let path = seen_path(&walk, expr, env, words, around);
-    if path.is_some() {
-        let on = match path { Some(__nikaia_value) => __nikaia_value, None => return out };
-        for i in 0..walk.seen.len() as i64 {
-            for one in unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.absent.iter() {
-                if one.slot == on.slot {
-                    let rest = match seen_rest(&one.path, &on.path) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    out.push(PartsBound { seen: i, path: rest, given: one.given });
-                }
-            }
-        }
-        return out;
-    }
-    if !quiet { return out; }
-    let at = match seen_callee(&walk, expr, program, words, facts, own, library, around) { Some(__nikaia_value) => __nikaia_value, None => return out };
-    let told = match around.told.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return out };
-    if there { return seen_told(walk, expr, &told.value, env, words, around); }
-    seen_told(walk, expr, &PartsFacts { comes: true, facts: told.value.facts.iter().filter(|&fact| { fact.name < 0 }).cloned().collect::<Vec<_>>() }, env, words, around)
-} };
-        #[allow(unused_assignments)]
-        {
-            expr = __nikaia_next.0;
-            there = __nikaia_next.1;
-        }
-    }
-}
-
-pub(crate) fn seen_rest(path: &str, on: &str) -> Option<String> {
-    let rest = match path.strip_prefix(::core::convert::AsRef::<str>::as_ref(on)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if rest.is_empty() || rest.starts_with('.') { Some(nikaia_std::block::Text::from(rest.to_string())) } else { None }
-}
-
-pub(crate) fn seen_bind(walk: &mut PartsWalk, slot: i64, found: &[PartsBound], made: bool) {
-    if made && slot >= 0 && slot < walk.slots.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut walk.slots, (slot) as usize) }).grows = false; }
-    for one in found.iter() { seen_missing(walk, one.seen, PartsAbsent { slot, path: nikaia_std::block::Text::from(one.path.to_string()), given: one.given }); }
-}
-
-pub(crate) fn seen_made(expr: &Expr, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger) -> bool {
-    let mut expr = expr;
-    loop {
-        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
-        let __nikaia_next: &Expr = '__nikaia_again: { return {
-    let key = match expr {
-        Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); return seen_ends_in(fallback, true) && seen_made(value, program, words, facts, own, library) },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
-        Expr::Call { .. } => match callee_of(words, expr, own, library, &program.items) {
-            None => return false,
-            Some(Callee::Own(ref name)) => nikaia_std::block::Text::from(name.to_string()),
-            _ => return false,
-        },
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); match match facts.method_callees.get(&(id_of(receiver) as i64)) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        } { Some(__nikaia_value) => __nikaia_value, None => return false } },
-        _ => return false,
-    };
-    let said = match own.functions.get(nikaia_std::index::as_text(&key)).and_then(|__nikaia_it| __nikaia_it.signature.as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    seen_type_owned(match said.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false }, own)
-} };
-        #[allow(unused_assignments)]
-        {
-            expr = __nikaia_next;
-        }
-    }
-}
-
-pub(crate) fn seen_type_owned(ty: &Ty, own: &Ledger) -> bool {
-    #[allow(unused_mut)] let mut todo: Vec<String> = vec![];
-    if !seen_type_named(ty, &mut todo) { return false; }
-    let mut met: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut todo = todo;
-    while !todo.is_empty() {
-        let one = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if !met.insert(nikaia_std::block::Text::from(one.to_string())) { continue; }
-        if is_whole_number(&one) || seen_keeps_names(&one) { continue; }
-        match &*one {
-            "String" => { continue; },
-            "str" => { continue; },
-            "bool" => { continue; },
-            "f64" => { continue; },
-            "f32" => { continue; },
-            "scalar" => { continue; },
-            _ => { },
-        }
-        let contract = match own.types.get(nikaia_std::index::as_text(&one)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        for field in contract.fields.iter() { if !seen_type_named(&field.ty, &mut todo) { return false; } }
-        for variant in contract.variants.iter() { for field in variant.holds.iter() { if !seen_type_named(&field.ty, &mut todo) { return false; } } }
-    }
-    true
-}
-
-pub(crate) fn seen_type_named(ty: &Ty, out: &mut Vec<String>) -> bool {
-    let mut ty = ty;
-    loop {
-        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
-        let __nikaia_next: &Ty = '__nikaia_again: { return {
-    match ty {
-        Ty::OpenInteger => return true,
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
-        Ty::Tuple(parts) => {
-            for part in parts.iter() { if !seen_type_named(part, out) { return false; } }
-            return true;
-        },
-        Ty::Named { name, args, view } => {
-            let view = *view;
-            if view && name != "str" && name != "String" { return false; }
-            out.push(nikaia_std::block::Text::from(name.to_string()));
-            for arg in args.iter() { if !seen_type_named(arg, out) { return false; } }
-            return true;
-        },
-        _ => return false,
-    }
-} };
-        #[allow(unused_assignments)]
-        {
-            ty = __nikaia_next;
-        }
-    }
-}
-
-pub(crate) fn seen_branches(expr: &Expr) -> bool {
-    match expr {
-        Expr::If { else_branch, .. } => else_branch.is_some(),
-        Expr::Match { .. } => true,
-        Expr::Block(_, _) => true,
-        _ => false,
-    }
-}
-
-pub(crate) fn seen_tail(walk: &mut PartsWalk, block: &Block) {
-    let last = match block.stmts.last() { Some(__nikaia_value) => __nikaia_value, None => return };
-    match &last.node {
-        Stmt::Expr(end) => { walk.tails.insert(node_key(end)); },
-        _ => { },
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn seen_tells(walk: &mut PartsWalk, expr: &Expr, given: &[RecPart], quiet: bool, env: &collections::BTreeMap<String, i64>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround) {
-    if walk.seen.is_empty() || walk.lambdas > 0 || parts_leaves(given) || seen_branches(expr) { return; }
-    let here = walk.seen.copy_owned();
-    let literal = match expr {
-        Expr::LitBool(value, _) => { let value = *value; if value { "true" } else { "false" } },
-        Expr::LitNull(_) => "null",
-        _ => "",
-    };
-    if literal != "true" {
-        seen_when(walk, expr, false, quiet, env, program, words, facts, own, library, around);
-        walk.told.no = seen_telling(&walk, &walk.told.no, &vec![]);
-        walk.seen = here.copy_owned();
-    }
-    if literal != "false" {
-        seen_when(walk, expr, true, quiet, env, program, words, facts, own, library, around);
-        walk.told.yes = seen_telling(&walk, &walk.told.yes, &vec![]);
-        walk.seen = here.copy_owned();
-    }
-    if literal != "null" {
-        let of = seen_value(walk, expr, quiet, true, env, program, words, facts, own, library, around);
-        walk.told.value = seen_telling(&walk, &walk.told.value, &of);
-        walk.seen = here;
-    }
-}
-
-pub(crate) fn seen_telling(walk: &PartsWalk, before: &PartsFacts, of: &[PartsBound]) -> PartsFacts {
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.seen.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |state| { state.any }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return before.clone(); }
-    let mut now: Vec<PartsFact> = vec![];
-    if walk.later == 0 {
-        for state in walk.seen.iter() { for name in state.absent.iter() { if !state.lost && !name.given && name.slot < walk.effects.len() as i64 { now.push(PartsFact { of: state.param, name: name.slot, path: nikaia_std::block::Text::from(name.path.to_string()) }); } } }
-        for one in of.iter() {
-            let state = match walk.seen.get::<usize>(nikaia_std::count::of(one.seen)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !state.lost && !one.given { now.push(PartsFact { of: state.param, name: -1, path: nikaia_std::block::Text::from(one.path.to_string()) }); }
-        }
-    }
-    seen_facts_joined(before, &PartsFacts { comes: true, facts: now })
-}
-
-pub(crate) fn seen_facts_joined(one: &PartsFacts, other: &PartsFacts) -> PartsFacts {
-    if !one.comes { return other.clone(); }
-    if !other.comes { return one.clone(); }
-    PartsFacts { comes: true, facts: one.facts.iter().filter(move |&fact| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match other.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |o| { o.of == fact.of && o.name == fact.name && o.path == fact.path }) { __nikaia_found = true; break; } } __nikaia_found } } }) }).cloned().collect::<Vec<_>>() }
-}
-
-pub(crate) fn seen_told_joined(one: &PartsTold, other: &PartsTold) -> PartsTold { PartsTold { no: seen_facts_joined(&one.no, &other.no), yes: seen_facts_joined(&one.yes, &other.yes), value: seen_facts_joined(&one.value, &other.value) } }
-
-pub(crate) fn seen_told_less(before: &PartsTold, now: &PartsTold) -> bool { seen_facts_less(&before.no, &now.no) || seen_facts_less(&before.yes, &now.yes) || seen_facts_less(&before.value, &now.value) }
-
-pub(crate) fn seen_facts_less(before: &PartsFacts, now: &PartsFacts) -> bool { before.comes != now.comes || (before.facts.len() as i64) != now.facts.len() as i64 }
-
-pub(crate) fn seen_told_start(comes: bool) -> PartsTold { PartsTold { no: PartsFacts { comes, facts: vec![] }, yes: PartsFacts { comes, facts: vec![] }, value: PartsFacts { comes, facts: vec![] } } }
-
-pub(crate) fn seen_entered(walk: &mut PartsWalk, entry: &PartsEntry) {
-    for i in 0..walk.seen.len() as i64 {
-        let set = unsafe { nikaia_std::proven::read(&walk.seen, (i) as usize) }.param;
-        for name in 0..walk.effects.len() as i64 { if name != set && (!entry.asked || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match entry.apart.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.set == set && one.name == name }) { __nikaia_found = true; break; } } __nikaia_found } } })) { seen_missing(walk, i, PartsAbsent { slot: name, path: String::from(""), given: true }); } }
-    }
-}
-
-pub(crate) fn seen_entry(entry: &PartsEntry, handed: &[RecHanded], count: i64) -> PartsEntry {
-    let mut apart: Vec<PartsApart> = vec![];
-    if (handed.len() as i64) == count {
-        for set in 0..handed.len() as i64 {
-            let keys = match unsafe { nikaia_std::proven::read(&handed, (set) as usize) }.seen.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-            for name in keys.missing.iter() {
-                let name = *name;
-                if name != set && (!entry.asked || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match entry.apart.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.set == set && one.name == name }) { __nikaia_found = true; break; } } __nikaia_found } } })) { apart.push(PartsApart { set, name }); }
-            }
-        }
-    }
-    PartsEntry { asked: true, apart }
 }
 
 pub(crate) fn seen_searched(walk: &mut PartsWalk, bindings: &[winnow_grammar::Symbol], iter: &Expr, body: &Block, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) {
@@ -786,20 +373,13 @@ pub(crate) fn seen_is_name(expr: &Expr, wanted: &str, words: &winnow_grammar::In
     }
 }
 
-pub(crate) fn seen_handed(walk: &PartsWalk, args: &[&Expr], handed: &mut Vec<RecHanded>, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext, around: &PartsAround) {
+pub(crate) fn seen_handed(walk: &PartsWalk, args: &[&Expr], handed: &mut Vec<RecHanded>, env: &collections::BTreeMap<String, i64>, words: &winnow_grammar::InternerContext) {
     if walk.seen.is_empty() || walk.later > 0 { return; }
     for k in 0..args.len() as i64 {
         let i = seen_named(walk, *unsafe { nikaia_std::proven::read(&args, (k) as usize) }, env, words);
         if i < 0 { continue; }
         let state = match walk.seen.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ((k) as usize) < handed.len() && !state.lost {
-            let mut missing: Vec<i64> = vec![];
-            for m in 0..args.len() as i64 {
-                let name = match seen_path(walk, *unsafe { nikaia_std::proven::read(&args, (m) as usize) }, env, words, around) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if seen_lacks(state, &name) { missing.push(m); }
-            }
-            (*unsafe { nikaia_std::proven::slot(&mut *handed, (k) as usize) }).seen = Some(RecKeys { of: state.param, added: state.fresh >= 0, number: state.number, keys: state.keys.copy_owned(), missing });
-        }
+        if ((k) as usize) < handed.len() && !state.lost { (*unsafe { nikaia_std::proven::slot(&mut *handed, (k) as usize) }).seen = Some(RecKeys { of: state.param, added: state.fresh >= 0, number: state.number, keys: state.keys.copy_owned() }); }
     }
 }
 
@@ -921,7 +501,7 @@ pub(crate) fn recursion_seen(graph: &mut RecGraph, own: &Ledger) {
                         for key in keys.keys.iter() { seen_feed(&mut met, step.from, key, &inside); }
                         continue;
                     }
-                    (*unsafe { nikaia_std::proven::slot(&mut now, (j) as usize) }).seen = Some(RecKeys { of: keys.of, added: false, number, keys: vec![], missing: vec![] });
+                    (*unsafe { nikaia_std::proven::slot(&mut now, (j) as usize) }).seen = Some(RecKeys { of: keys.of, added: false, number, keys: vec![] });
                     changed = true;
                 }
                 let site = match match graph.functions.get::<usize>(nikaia_std::count::of(step.from)).map(|__nikaia_it| &__nikaia_it.sites) {
@@ -1086,7 +666,7 @@ pub(crate) fn seen_from(graph: &RecGraph, member: i64) -> String {
     for k in nikaia_std::index::or(match graph.feeds.get::<usize>(nikaia_std::count::of(member)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    }, || vec![].into()) { names.push_in(format!("`{}`", match function.params.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }), nikaia_std::block::place::Block); }
-    if names.is_empty() { String::from("") } else { format!(", all from {}", nikaia_std::block::Text::from(names.join(" and "))) }
+    }, || vec![].into()) { names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = match function.params.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
+    if names.is_empty() { String::from("") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(names.join(" and "))] 11 + nikaia_std::block::room(__nikaia_f0), ", all from {}", __nikaia_f0) }
 }
 

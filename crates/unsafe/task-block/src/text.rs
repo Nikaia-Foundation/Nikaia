@@ -12,7 +12,7 @@ use crate::{Address, List, Place, Where};
 use std::borrow::Borrow;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::mem::ManuallyDrop;
+use std::mem::{ManuallyDrop, MaybeUninit};
 use std::ops::{Add, AddAssign, Deref, DerefMut, RangeBounds};
 
 /// **Text whose growth may be refused**: valid UTF-8 in a `Vec` of bytes,
@@ -1030,15 +1030,161 @@ pub fn join<S: Borrow<str>>(parts: &[S], between: &str, place: impl Place) -> Te
 }
 
 /// **`format!`, built at `place`**: `format(place, format_args!(...))`.
+/// Written on the stack first ([`Formatted`]), so the text is one allocation
+/// of its exact size; past [`SHORT`] bytes it is on the heap and grows
+/// (#4772).
 pub fn format(place: impl Place, args: fmt::Arguments<'_>) -> Text {
     match args.as_str() {
         Some(s) => Text::from_str_in(s, place),
-        None => {
-            let mut text = Text::new_in(place);
-            fmt::Write::write_fmt(&mut text, args)
-                .expect("a Display implementation returned an error unexpectedly");
-            text
+        None => Formatted::at(place, args).into_text(),
+    }
+}
+
+/// **[`format`] into a text with room for `room` bytes from the start**
+/// (#4772): one allocation where what is written fits, and `format`'s growth
+/// where it does not.
+#[inline]
+pub fn format_sized(place: impl Place, room: usize, args: fmt::Arguments<'_>) -> Text {
+    let mut text = Text::with_capacity_in(room, place);
+    fmt::Write::write_fmt(&mut text, args).expect(FAILED);
+    text
+}
+
+/// What a `Display` that fails stops the program with, as `std`'s `format!`.
+const FAILED: &str = "a Display implementation returned an error unexpectedly";
+
+/// How many bytes a [`Formatted`] holds on the stack.
+pub const SHORT: usize = 128;
+
+/// **Formatted text that is only read** (#4772): up to [`SHORT`] bytes in the
+/// value itself, with no allocation; a longer one is a [`Text`] at `P`.
+pub struct Formatted<P: Place = crate::place::Outside> {
+    /// The first `len` bytes are written, by whole `str`s.
+    short: [MaybeUninit<u8>; SHORT],
+    len: usize,
+    /// The whole text once it did not fit; `short` is not read then.
+    long: Option<Text>,
+    place: P,
+}
+
+impl Formatted {
+    /// `args`, formatted; a longer text is outside every block.
+    #[inline]
+    pub fn of(args: fmt::Arguments<'_>) -> Formatted {
+        Formatted::at(crate::place::Outside, args)
+    }
+}
+
+impl<P: Place> Formatted<P> {
+    /// `args`, formatted; a longer text is at `place`.
+    #[inline]
+    pub fn at(place: P, args: fmt::Arguments<'_>) -> Formatted<P> {
+        let mut formatted = Formatted {
+            short: [const { MaybeUninit::uninit() }; SHORT],
+            len: 0,
+            long: None,
+            place,
+        };
+        fmt::Write::write_fmt(&mut formatted, args).expect(FAILED);
+        formatted
+    }
+
+    /// The text as one of its own: a short one copied at its exact size.
+    #[inline]
+    pub fn into_text(self) -> Text {
+        match self.long {
+            Some(text) => text,
+            None => Text::from_str_in(self.as_str(), self.place),
         }
+    }
+
+    /// The text.
+    #[inline]
+    pub fn as_str(&self) -> &str {
+        match &self.long {
+            Some(text) => text,
+            // SAFETY: `write_str` wrote the first `len` bytes, each time a
+            // whole `str`, and `len` never passes `SHORT`.
+            None => unsafe {
+                std::str::from_utf8_unchecked(std::slice::from_raw_parts(
+                    self.short.as_ptr().cast::<u8>(),
+                    self.len,
+                ))
+            },
+        }
+    }
+
+    /// `s` where the stack has no room for it, or had none before.
+    #[cold]
+    #[inline(never)]
+    fn write_long(&mut self, s: &str) {
+        if let Some(text) = &mut self.long {
+            text.push_str(s);
+            return;
+        }
+        let mut text = Text::with_capacity_in((self.len + s.len()).max(2 * SHORT), self.place);
+        text.push_str(self.as_str());
+        text.push_str(s);
+        self.long = Some(text);
+    }
+}
+
+impl<P: Place> fmt::Write for Formatted<P> {
+    #[inline]
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        if self.long.is_some() || s.len() > SHORT - self.len {
+            self.write_long(s);
+            return Ok(());
+        }
+        // SAFETY: `s` fits after the first `len` bytes, and it cannot lie in
+        // `short`, which is lent `mut` here.
+        unsafe {
+            std::ptr::copy_nonoverlapping(
+                s.as_ptr(),
+                self.short.as_mut_ptr().cast::<u8>().add(self.len),
+                s.len(),
+            );
+        }
+        self.len += s.len();
+        Ok(())
+    }
+}
+
+impl<P: Place> Deref for Formatted<P> {
+    type Target = str;
+
+    #[inline]
+    fn deref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl<P: Place> AsRef<str> for Formatted<P> {
+    #[inline]
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+/// A formatted text names a file as a [`Text`] does.
+impl<P: Place> AsRef<std::ffi::OsStr> for Formatted<P> {
+    #[inline]
+    fn as_ref(&self) -> &std::ffi::OsStr {
+        self.as_str().as_ref()
+    }
+}
+
+impl<P: Place> AsRef<std::path::Path> for Formatted<P> {
+    #[inline]
+    fn as_ref(&self) -> &std::path::Path {
+        self.as_str().as_ref()
+    }
+}
+
+impl<P: Place> AsRef<[u8]> for Formatted<P> {
+    #[inline]
+    fn as_ref(&self) -> &[u8] {
+        self.as_str().as_bytes()
     }
 }
 
@@ -1164,5 +1310,38 @@ mod tests {
         assert_eq!(Text::bytes_of(&text), Some("Grüße".as_bytes()));
         assert_eq!(Text::bytes_of("Grüße"), None);
         assert_eq!(Text::bytes_of(&String::from("Grüße")), None);
+    }
+
+    #[test]
+    fn a_formatted_text_is_short_on_the_stack_and_long_on_the_heap() {
+        let block = Block::default();
+        let _in = enter(&block);
+        for n in [0, 1, SHORT - 1, SHORT, SHORT + 1, 3 * SHORT] {
+            let part = "ü".repeat(n / 2) + &"x".repeat(n % 2);
+            let short = Formatted::of(format_args!("{part}"));
+            assert_eq!(short.as_str(), part);
+            assert_eq!(short.long.is_some(), n > SHORT);
+            assert_eq!(AsRef::<[u8]>::as_ref(&short), part.as_bytes());
+            assert_eq!(short.into_text(), part);
+            // The text passes the end of the stack in the middle of its parts.
+            let both = format!("{n}-{part}-{part}");
+            let text = format(crate::place::Block, format_args!("{n}-{part}-{part}"));
+            assert_eq!(text, both);
+            assert!(!text.is_outside());
+        }
+    }
+
+    #[test]
+    fn a_sized_format_asks_once() {
+        let at = crate::place::Outside;
+        let (name, i) = ("name12", i64::MIN);
+        let before = crate::allocations();
+        let text = format_sized(at, name.len() + 21, format_args!("{name}-{i}"));
+        assert_eq!(text.capacity(), name.len() + 21);
+        assert!(crate::allocations() - before <= 1);
+        assert_eq!(text, format!("{name}-{i}"));
+        // Too little room still holds the text.
+        assert_eq!(format_sized(at, 1, format_args!("{name}-{i}")), text);
+        assert_eq!(format_sized(at, 0, format_args!("{}", "")), "");
     }
 }

@@ -111,12 +111,12 @@ pub(crate) fn named_steps_known(words: &winnow_grammar::InternerContext, intern:
                             let name = *name;
                             let named = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                             let given = named_steps_written((ret_type).as_ref());
-                            if receiver.is_none() && given.is_some() { known.returns.insert(format!("{}::{}", owner, words.resolve(named)), match given { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+                            if receiver.is_none() && given.is_some() { known.returns.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), match given { Some(__nikaia_value) => __nikaia_value, None => continue }); }
                             if named_steps_changes_one(args) || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { continue; }
                             let takes_self = receiver.is_some();
                             let count = if takes_self { unsafe { nikaia_std::proven::add::<i64>(args.len() as i64, 1) } } else { args.len() as i64 };
-                            known.methods.insert(format!("{}::{}", owner, words.resolve(named)), (count, takes_self));
-                            if ret_type.is_none() { known.in_place.insert(format!("{}::{}", owner, words.resolve(named))); }
+                            known.methods.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), (count, takes_self));
+                            if ret_type.is_none() { known.in_place.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(named)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
                         },
                         _ => { },
                     }

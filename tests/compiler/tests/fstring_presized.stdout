@@ -1,0 +1,18 @@
+text and number: 1000
+returned: 1000
+bool, scalar and view: 1000
+float and spec: 1000
+appended: 0
+184242 51560 6780
+a name longer than eight bytes-0
+0 false
+a name longer than eight bytes-1
+0.25 true
+a name longer than eight bytes-2
+0.5 false
+printed: 0
+written: 0
+432
+-9223372036854775808 18446744073709551615
+153 a name longer than eight bytesa name longer than eight bytesa name longer than eight bytesa name longer than eight bytesa name longer than eight bytes1.5
+1 1 2 a name longer than eight bytes

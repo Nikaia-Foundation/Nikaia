@@ -70,7 +70,7 @@ impl LgLoopVerdict {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn lg_primed(name: &str) -> String { format!("{}'", name) }
+pub fn lg_primed(name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "{}'", __nikaia_f0) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -180,14 +180,14 @@ pub fn lg_horn_write(arena: &mut TermArena, problem: &LgLoop) -> String {
     let mut after: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut sorts = sorts; #[allow(unused_mut, clippy::redundant_locals)] let mut bound = bound; #[allow(unused_mut, clippy::redundant_locals)] let mut at_head = at_head;
     for name in head.iter() {
         sorts.push("Int");
-        bound.push(format!("({} Int)", lg_symbol(name)));
+        bound.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_symbol(name)] 6 + nikaia_std::block::room(__nikaia_f0), "({} Int)", __nikaia_f0));
         at_head.push_in(lg_symbol(name), nikaia_std::block::place::Block);
         if primed_names.contains(nikaia_std::index::as_text(&(lg_primed(name)))) { after.push_in(lg_symbol(&lg_primed(name)), nikaia_std::block::place::Block); } else { after.push_in(lg_symbol(name), nikaia_std::block::place::Block); }
     }
     #[allow(unused_mut)] let mut with_primed = bound.copy_owned();
-    with_primed.reserve(problem.state.iter().size_hint().0); for name in problem.state.iter() { with_primed.push(format!("({} Int)", lg_symbol(&lg_primed(name)))); }
-    let inv_head = format!("(inv {})", nikaia_std::block::Text::from(at_head.join(" "))); #[allow(unused_mut, clippy::redundant_locals)] let mut with_primed = with_primed;
-    let inv_after = format!("(inv {})", nikaia_std::block::Text::from(after.join(" "))); #[allow(unused_mut, clippy::redundant_locals)] let mut with_primed = with_primed;
+    with_primed.reserve(problem.state.iter().size_hint().0); for name in problem.state.iter() { with_primed.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_symbol(&lg_primed(name))] 6 + nikaia_std::block::room(__nikaia_f0), "({} Int)", __nikaia_f0)); }
+    let inv_head = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(at_head.join(" "))] 6 + nikaia_std::block::room(__nikaia_f0), "(inv {})", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut with_primed = with_primed;
+    let inv_after = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(after.join(" "))] 6 + nikaia_std::block::room(__nikaia_f0), "(inv {})", __nikaia_f0); #[allow(unused_mut, clippy::redundant_locals)] let mut with_primed = with_primed;
     let mut out: String = String::from("(set-logic HORN)\n"); #[allow(unused_mut, clippy::redundant_locals)] let mut sorts = sorts; #[allow(unused_mut, clippy::redundant_locals)] let mut with_primed = with_primed;
     { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("(declare-fun inv ({}) Bool)\n", nikaia_std::block::Text::from(sorts.join(" ")))); };
     let mut entry_parts = problem.fixed.copy_owned();
@@ -223,6 +223,6 @@ pub(crate) fn lg_horn_and(arena: &TermArena, parts: &[i64], first: &str) -> Stri
     }
     if written.is_empty() { return String::from("true"); }
     if written.len() == 1 { return nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&written, (0) as usize) }).to_string()); }
-    format!("(and {})", nikaia_std::block::Text::from(written.join(" ")))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(written.join(" "))] 6 + nikaia_std::block::room(__nikaia_f0), "(and {})", __nikaia_f0)
 }
 

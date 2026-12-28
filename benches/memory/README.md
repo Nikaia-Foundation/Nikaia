@@ -19,9 +19,9 @@ resident memory in KB. Lower is better.
 | nqueens (13) | lists shared between branches | 9,630,241,797 / 48,978,900 / 209,056 | 4,837,873,115 / 4,675,089 / 161,348 | 4,612,099,349 / – / 97,876 | – ¹ |
 | rbtree (200000) | persistent tree updated in place | 974,808,375 / 13,595,929 / 14,176 | 271,211,105 / 200,006 / 12,804 | 268,093,358 / – / 11,220 | – ¹ |
 | rbtree-ck (4000) | old versions kept (sharing) | 333,380,176 / 3,380,354 / 101,688 | 26,541,545 / 91,383 / 12,800 | 6,908,891 / – / 11,276 | – ¹ |
-| wordfreq (1000000) | many small strings, hash map | 714,356,364 / 1,000,024 / 12,820 | 580,445,847 / 50,022 / 12,800 | | |
+| wordfreq (1000000) | many small strings, hash map | 661,393,921 / 1,000,023 / 13,084 | 580,445,847 / 50,022 / 12,800 | | |
 | buffers (2000) | large lists that grow and are dropped | 2,806,333,751 / 53,066 + 34,047 reallocs / 12,828 | 2,354,780,958 / 23 + 33 reallocs / 12,788 | | |
-| tasks (1000000) | values made in parallel tasks, sent back | 815,907,600 / ² / 12,976 | 866,948,302 / 1,001,265 / 27,812 | | |
+| tasks (1000000) | values made in parallel tasks, sent back | 641,512,644 / ² / 13,084 | 866,948,302 / 1,001,265 / 27,812 | | |
 
 **allocs**: Nikaia: `mem::allocations()` of the main thread at exit (its
 small-block allocator, `crates/unsafe/task-block`, is inlined, so callgrind
@@ -35,9 +35,11 @@ a copy of the tree at each insert. Their figures are left out until a port is
 shown to keep its values unique.
 
 ² tasks allocates in the worker threads, which `mem::allocations()` of the main
-thread does not count (1,074). callgrind counts 1,001,134 `__rust_alloc` and
-999,966 `__rust_realloc` calls in the workers: one allocation per label, as in
-Rust, and one growth per label (see below).
+thread does not count. callgrind counts 1,001,096 allocations and fewer than
+100 `__rust_realloc` calls: one allocation per label, as in Rust, since an
+f-string of texts and numbers is made at its size (#4772, 2026-12-28; before,
+999,966 `__rust_realloc` calls and 815,907,600 Ir). wordfreq was counted again
+with it.
 
 ## Where Nikaia stands
 
@@ -63,8 +65,6 @@ Rust, and one growth per label (see below).
     the boxes at the tree's last use (#577).
   * A list that grows past a page in a task block is copied whole at every
     growth (#4771): buffers, 24 % of its instructions in `memcpy`.
-  * An f-string's text is not sized ahead, so every f-string with a hole grows
-    once (a realloc per label) (#4772): tasks, wordfreq, buffers.
 * **Not explained yet**: cfold's peak (640 MB against Rust's 182 MB) with
   fewer instructions. Suspected: the task block keeps the pages of freed small
   blocks, or the churn of same-sized nodes fragments them; not traced.
