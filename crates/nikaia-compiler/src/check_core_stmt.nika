@@ -5394,7 +5394,7 @@ fn check_core_stmt_assign[H: CheckHost](
 			binding: state.binding_id(a_root_segment(written)),
 			at: span.start as i64,
 			choices: state.branch.clone(),
-			index: state.binding_id(the_index_of_an_element(written)),
+			index: state.an_index_read(the_index_of_an_element(written)),
 		})
 	}
 	// **D3**: an assignment into a parameter says `mut`.
@@ -7985,9 +7985,10 @@ fn check_core_stmt[H: CheckHost](
 		),
 		Stmt::Assign { target, op, value, .. } => {
 			let changes_from = state.flow.changes_bound.len() as i64
+			let given = state.gives.len() as i64
 			let assigned = check_core_stmt_assign(state, world, host, target, op, value, span)
 			state.lanes_assigned(world, target, op, value, changes_from)
-			state.an_assignment_made(world, target, op == null)
+			state.an_assignment_made(world, target, op == null, given)
 			assigned
 		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),

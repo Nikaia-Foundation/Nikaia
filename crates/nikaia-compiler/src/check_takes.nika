@@ -363,7 +363,7 @@ impl CheckState {
 		}
 		match how {
 			"break" => self.a_turn_event(CheckTurn::Break(in_loop)),
-			"continue" => self.a_turn_event(CheckTurn::Continue(in_loop)),
+			"continue" => self.a_turn_event(CheckTurn::Continue(in_loop, span.clone())),
 			"return" => self.a_turn_event(CheckTurn::Left),
 			"throw" => self.a_turn_event(CheckTurn::Left),
 			else => {},
@@ -442,7 +442,7 @@ impl CheckState {
 		let stand_in = self.a_part_taken_out(world, path, ty) ?? return false
 		let root = a_root_segment(path)
 		let mut taken = self.taken(path.clone(), ty.clone(), self.read_seq, to, span)
-		taken.index = self.binding_id(the_index_of_an_element(path))
+		taken.index = self.an_index_read(the_index_of_an_element(path))
 		// **Taken where it is read** (#5552), as a field is: a later argument
 		// of the same call that reads it finds it gone.
 		match self.read_of_a_list(value, read_at) {
@@ -452,13 +452,14 @@ impl CheckState {
 				read => {
 					taken.seq = read.seq
 					taken.choices = read.choices.clone()
+					taken.index = read.index?.clone()
 				},
 			},
 		}
-		self.handed.push(taken)
+		self.handed.push(taken.clone())
 		self.facts.taken_parts.insert(node_key(value), stand_in)
 		self.a_part_out(root, path, self.handed.len() as i64 - 1)
-		self.taken_inside_a_repeat(world, root, path, ty, to, span)
+		self.taken_inside_a_repeat(world, root, taken, CheckAgain::TakenOut, span)
 		return true
 	}
 
@@ -472,12 +473,52 @@ impl CheckState {
 	}
 
 	/// **An index reads one element of its list** (#5552): the read of the
-	/// list says which, where a literal or a name does.
+	/// list says which, where a literal does, a name, or a name and a number
+	/// other than 0 added or taken off (#5893).
 	fn an_element_read(ref mut self, world: ref CheckWorld, expr: ref Expr, span: ref Span) sync {
-		let element = self.an_element_path(world, expr, true)
+		let mut element = self.an_element_path(world, expr, true)
+		let mut name = the_index_of_an_element(element ?? "")
+		if element == null {
+			match self.an_element_beside(world, expr) {
+				null => {},
+				(path, counted_from) => {
+					element = path
+					name = counted_from
+				},
+			}
+		}
+		let index = self.an_index_read(name)
 		let at = self.read_of_a_list(expr, span.start as i64) ?? return
 		let mut read = self.reads_on_paths.get(at) ?? return
 		read.element = element
+		read.index = index
+	}
+
+	/// `w[i + 1]` as a place, and the `i` it counts from; `null` where the
+	/// index is no name with a number other than 0 added or taken off.
+	fn an_element_beside(
+		ref self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+	) -> (String, String)? sync {
+		return match expr {
+			Expr::Index { base, index, .. } if self.facts.list_indices.contains(node_key(base)) => {
+				let list = dotted_path(world, base) ?? return null
+				let name = a_name_counted_from(world, index) ?? return null
+				(f"{list}[{written_expression(world.words, index)}]", name)
+			},
+			else => null,
+		}
+	}
+
+	/// The variable `name` as an index reads it here; `null` where it is none.
+	fn an_index_read(ref self, name: String) -> CheckIndexed? sync {
+		let binding = self.binding_id(name) ?? return null
+		return CheckIndexed {
+			name: binding,
+			turn: self.flow.turns.len() as i64,
+			under: self.stands_under(),
+		}
 	}
 
 	/// **A list's length is no element of it** (#5552): `w.len()` is the same
@@ -504,20 +545,43 @@ impl CheckState {
 	/// **Whether the assignment `give` gives back what `taken` took** (#5552):
 	/// `w[i]` only where `i` is the same name and still holds the same number.
 	fn gives_it_back(ref self, give: ref CheckGive, taken: ref CheckTaken) -> bool sync {
-		if give.binding != taken.binding || !a_path_revives(give.path, taken.path) {
+		return give.binding == taken.binding
+			&& a_path_revives(give.path, taken.path)
+			&& self.the_same_element(
+				give.path,
+				give.index?.name,
+				taken,
+				give.index?.turn ?? 0,
+			)
+	}
+
+	/// **Whether `read` is of another element than `taken` for sure**
+	/// (#5893): `w[i + 1]` beside `w[i]`, while `i` holds the same number.
+	/// Where a loop or a lambda around the read, not around the taking, changes
+	/// `i`, a later turn of it may read the element taken.
+	fn another_element(ref self, read: ref CheckRead, taken: ref CheckTaken) -> bool sync {
+		let from = taken.index ?? return false
+		let at = read.index ?? return false
+		if at.name != from.name
+			|| (read.element ?? "") == taken.path
+			|| read.path != (the_list_of_an_element(taken.path) ?? "") {
 			return false
 		}
-		let index = the_index_of_an_element(give.path)
-		if index == "" || a_literal_index(index) {
-			return true
-		}
-		return give.index == taken.index
-			&& !self.written_at.iter().any(fn(written) {
-				written.0 == index
-					&& written.2 == (taken.index ?? -1)
-					&& written.1 >= taken.from
-					&& written.1 < give.at
+		return !self.an_index_changed(from.name, from.turn, at.turn)
+			&& !self.flow.turns.iter().any(fn(event) {
+				event.changes(from.name)
+					&& event.under.iter().any(fn(one) {
+						one.0 < 0 && at.under.contains(one) && !from.under.contains(one)
+					})
 			})
+	}
+
+	/// Whether the name `index` is changed between two places in `flow.turns`.
+	fn an_index_changed(ref self, index: i64, from: i64, to: i64) -> bool {
+		return self.flow.turns
+			.iter()
+			.enumerate()
+			.any(fn((at, event)) { at >= from && at < to && event.changes(index) })
 	}
 
 	/// **An element of a list given away where it cannot be taken out**
@@ -883,6 +947,7 @@ impl CheckState {
 			if read.binding == taken.binding
 				&& read.touches(taken.path)
 				&& !read.only_writes(taken.path)
+				&& !self.another_element(read, taken)
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
 				&& !self.flow.landed_reads.contains(at)
@@ -1100,6 +1165,7 @@ impl CheckState {
 			seq: self.read_seq,
 			binding: binding,
 			element: null,
+			index: null,
 			target: false,
 		})
 	}
@@ -1504,41 +1570,43 @@ impl CheckState {
 		}
 		let mut taken = self.taken(path.clone(), ty.clone(), seq, to, span)
 		taken.node = node
-		self.handed.push(taken)
+		self.handed.push(taken.clone())
+		let mut again = CheckAgain::HandedOver
 		if stand_in != null {
 			self.facts.taken_parts.insert(node, (stand_in ?? "").clone())
 			self.a_part_out(root, path, self.handed.len() as i64 - 1)
+			again = CheckAgain::TakenOut
 		}
-		self.taken_inside_a_repeat(world, root, path, ty, to, span)
+		self.taken_inside_a_repeat(world, root, taken, again, span)
 	}
 
-	/// `path`, a name or a part of `root`, handed over inside a loop or a
+	/// `taken`, a name or a part of `root`, handed over inside a loop or a
 	/// lambda `root` is declared outside of: said now, or held until the loop
-	/// has been seen.
+	/// has been seen, as a part taken out of a `mut` place always is: which way
+	/// out of the turn leaves it out is known there.
 	fn taken_inside_a_repeat(
 		ref mut self,
 		world: ref CheckWorld,
 		root: String,
-		path: String,
-		ty: ref Ty,
-		to: String,
+		taken: CheckTaken,
+		again: CheckAgain,
 		span: ref Span,
 	) sync {
 		let bound = self.frame_of(root)
 		if bound < 0 {
 			return
 		}
-		let around = self.around_a_repeat(bound, path)
+		let a_part = match again {
+			CheckAgain::TakenOut => true,
+			else => false,
+		}
+		let around = if a_part { -1 } else { self.around_a_repeat(bound, taken.path) }
 		if around < 0 {
-			let mut taken = self.taken(path.clone(), ty.clone(), self.read_seq, to, span)
-			if path.contains("[") {
-				taken.index = self.binding_id(the_index_of_an_element(path))
-			}
-			self.held_in_a_loop(bound, taken, CheckAgain::HandedOver)
+			self.held_in_a_loop(bound, taken, again)
 			return
 		}
 		let what = self.repeats[around].what.clone()
-		self.handed_over_again(world, what, path, ty, to, span, false)
+		self.handed_over_again(world, what, taken.path, taken.ty, taken.to, span, false)
 	}
 
 	/// `NK2105`: `path`, declared outside the `what` around it, handed over
@@ -1656,16 +1724,15 @@ impl CheckState {
 		for mut taking in ending.held.clone() {
 			let after = self.out_after_a_turn(ending.opened, taking)
 			if after.0
-				&& !self.back_between(
-					ending.begins,
-					taking.at,
-					taking.under,
-					taking.taken,
-					taking.at,
-				) {
-					self.a_next_turn_finds_it_gone(world, taking, ending.revives(taking.taken.path))
-					continue
-				}
+				&& !self.back_between(ending.begins, taking.at, taking.under, taking.taken) {
+				self.a_next_turn_finds_it_gone(
+					world,
+					taking,
+					after.2,
+					ending.revives(taking.taken.path),
+				)
+				continue
+			}
 			if !after.1 {
 				continue
 			}
@@ -1679,17 +1746,22 @@ impl CheckState {
 	}
 
 	/// Whether `taking` is still out where the next turn of the loop opened at
-	/// `ending` begins, and whether it is where the loop is left.
-	fn out_after_a_turn(ref self, ending: i64, taking: ref CheckHeldTaking) -> (bool, bool) {
-		let mut next = false
+	/// `ending` begins, and whether it is where the loop is left; with the
+	/// first `continue` that leaves it out, `null` where the turn's end does.
+	fn out_after_a_turn(
+		ref self,
+		ending: i64,
+		taking: ref CheckHeldTaking,
+	) -> (bool, bool, Span?) {
+		let mut next: Span? = null
 		let mut left = false
 		for (at, event) in self.flow.turns.iter().enumerate() {
 			if at < taking.out {
 				continue
 			}
-			let goes_on = match event.how {
-				CheckTurn::Continue(opened) if opened == ending => true,
-				CheckTurn::Break(opened) if opened == ending => false,
+			let goes_on: Span? = match event.how {
+				CheckTurn::Continue(opened, span) if opened == ending => span.clone(),
+				CheckTurn::Break(opened) if opened == ending => null,
 				else => continue,
 			}
 			if choices_apart(taking.under, event.under) {
@@ -1697,29 +1769,29 @@ impl CheckState {
 			}
 			let mut base = taking.under.clone()
 			base.extend(event.under.clone())
-			if !self.back_between(taking.out, at, base, taking.taken, taking.at) {
+			if !self.back_between(taking.out, at, base, taking.taken) {
 				left = true
-				next = next || goes_on
+				if next == null {
+					next = goes_on
+				}
 			}
 		}
 		let end = self.flow.turns.len() as i64
-		if !self.back_between(taking.out, end, taking.under, taking.taken, taking.at) {
-			return (true, true)
+		if !self.back_between(taking.out, end, taking.under, taking.taken) {
+			return (true, true, null)
 		}
-		return (next, left)
+		return (next != null, left, next)
 	}
 
 	/// **Whether every path that stands under `base` from `from` to `to`, two
 	/// places in `flow.turns`, gives `taken` back or leaves before `to`**
-	/// (#5890). `taken_at` is where it was taken: an element given back by a
-	/// name, `w[i]`, is that one only while `i` holds the same number.
+	/// (#5890).
 	fn back_between(
 		ref self,
 		from: i64,
 		to: i64,
 		base: ref Vec[(i64, i64)],
 		taken: ref CheckTaken,
-		taken_at: i64,
 	) -> bool {
 		let mut held: Vec[Vec[(i64, i64)]] = []
 		for (at, event) in self.flow.turns.iter().enumerate() {
@@ -1732,10 +1804,10 @@ impl CheckState {
 			let counts = match event.how {
 				CheckTurn::Given(path, binding, index) => binding == taken.binding
 					&& a_path_revives(path, taken.path)
-					&& self.the_same_element(path, index, taken, at, taken_at),
+					&& self.the_same_element(path, index, taken, at),
 				CheckTurn::Changed(_) => false,
 				CheckTurn::Endless(opened, begins) => begins >= from
-					&& self.back_at_every_break(opened, begins, at, event.under, taken, taken_at),
+					&& self.back_at_every_break(opened, begins, at, event.under, taken),
 				else => true,
 			}
 			if counts {
@@ -1754,7 +1826,6 @@ impl CheckState {
 		end: i64,
 		around: ref Vec[(i64, i64)],
 		taken: ref CheckTaken,
-		taken_at: i64,
 	) -> bool {
 		for (at, event) in self.flow.turns.iter().enumerate() {
 			if at < begins {
@@ -1772,57 +1843,46 @@ impl CheckState {
 			}
 			let mut base = around.clone()
 			base.extend(event.under.clone())
-			if !self.back_between(begins, at, base, taken, taken_at) {
+			if !self.back_between(begins, at, base, taken) {
 				return false
 			}
 		}
 		return true
 	}
 
-	/// Whether `path`, given a value at `given_at`, is the element `taken`
-	/// took at `taken_at`: under a name in the brackets, only where the name is
-	/// the same and nothing wrote it between the two.
+	/// Whether `path`, given a value at `given_at` in `flow.turns`, is the
+	/// element `taken` took: under a name in the brackets, only where the name
+	/// is the same and nothing changed it between the two (#5891).
 	fn the_same_element(
 		ref self,
 		path: String,
 		index: i64?,
 		taken: ref CheckTaken,
 		given_at: i64,
-		taken_at: i64,
 	) -> bool {
 		let name = the_index_of_an_element(path)
 		if name == "" || a_literal_index(name) {
 			return true
 		}
-		if index != taken.index {
+		// A `comptime` is no variable, and never changes.
+		let from = taken.index ?? return index == null
+		if from.name != (index ?? -1) {
 			return false
 		}
-		let low = if given_at < taken_at { given_at } else { taken_at }
-		let high = if given_at < taken_at { taken_at } else { given_at }
-		for (at, event) in self.flow.turns.iter().enumerate() {
-			if at < low {
-				continue
-			}
-			if at >= high {
-				break
-			}
-			let written = match event.how {
-				CheckTurn::Given(changed, binding, _) => changed == name && binding == index,
-				CheckTurn::Changed(binding) => binding == index,
-				else => false,
-			}
-			if written {
-				return false
-			}
+		return if given_at < from.turn {
+			!self.an_index_changed(from.name, given_at, from.turn)
+		} else {
+			!self.an_index_changed(from.name, from.turn, given_at)
 		}
-		return true
 	}
 
-	/// What a loop does about `taking`, which its next turn finds gone.
+	/// What a loop does about `taking`, which its next turn finds gone, past
+	/// the `continue` at `way`, or past the turn's end.
 	fn a_next_turn_finds_it_gone(
 		ref mut self,
 		world: ref CheckWorld,
 		taking: ref CheckHeldTaking,
+		way: ref Span?,
 		given: bool,
 	) sync {
 		let taken = taking.taken
@@ -1845,6 +1905,7 @@ impl CheckState {
 					)
 				}
 			},
+			CheckAgain::TakenOut => self.a_turn_leaves_a_part_out(world, taken, way, given),
 			CheckAgain::UsedUp => self.used_up_again("loop", taken.path, taken.ty, span),
 			CheckAgain::Beside(node) => {
 				self.facts.lent_concatenated.insert(node)
@@ -1853,6 +1914,98 @@ impl CheckState {
 				self.flow.pending_handles.retain(fn(one) { one.node != node || one.field != field })
 			},
 		}
+	}
+
+	/// **`NK2108`: a turn that can end with a part of a `mut` place still out**
+	/// (ADR-views-v5 D23): at the `continue` at `way`, or at the turn's end.
+	/// `given` where the loop gives it a new value on some paths.
+	fn a_turn_leaves_a_part_out(
+		ref mut self,
+		world: ref CheckWorld,
+		taken: ref CheckTaken,
+		way: ref Span?,
+		given: bool,
+	) sync {
+		let path = taken.path
+		let root = a_root_segment(path)
+		let mut named: String = f"`{root}`"
+		// Said here, it is not said again where the function is left.
+		let mut others: Vec[CheckPartOut] = []
+		for out in self.parts_out {
+			if out.part == path
+				&& out.binding == (taken.binding ?? -1)
+				&& (self.what_took(out)?.from ?? -1) == taken.from {
+				if out.view != "" {
+					named = f"`{root}`, {out.view},"
+				}
+			} else {
+				others.push(out.clone())
+			}
+		}
+		self.parts_out = others
+		let from = Span { start: taken.from as u32, end: taken.at as u32 }
+		let mut span = from
+		let mut message: String = f"A turn of this loop leaves {named} without `{path}`: it was taken out and not given back."
+		let mut labels = [CheckLabel {
+			span: from,
+			word: path.clone(),
+			text: "taken out here and not given back before the turn ends",
+			main: true,
+		}]
+		match way {
+			null => {},
+			at => {
+				span = at.clone()
+				message = f"This `continue` leaves {named} without `{path}`."
+				labels = [
+					CheckLabel {
+						span: at.clone(),
+						word: "continue",
+						text: "ends the turn with the part still out",
+						main: true,
+					},
+					CheckLabel {
+						span: from,
+						word: path.clone(),
+						text: f"taken out of `{root}` here",
+						main: false,
+					},
+				]
+			},
+		}
+		if self.findings.iter().any(fn(said) { said.span == span && said.message == message }) {
+			return
+		}
+		let mut notes: Vec[String] = [
+			f"`{root}` is declared outside the loop, so a part taken out of it is given back before the turn ends. `{path}` was {taken.to}, and the next turn would find it gone.",
+		]
+		if given {
+			let index = the_index_of_an_element(path)
+			notes.push(
+				if index == "" || a_literal_index(index) {
+					f"The loop gives `{path}` a new value, but not on every path to its next turn."
+				} else {
+					f"The loop gives `{path}` a new value, but not on every path to its next turn, or not while `{index}` holds the same number."
+				},
+			)
+		}
+		let back = f"Assign `{path}` before the turn ends"
+		self.findings.push(CheckFinding {
+			severity: CheckSeverity::Error,
+			span: span,
+			code: "NK2108",
+			message: message,
+			notes: notes,
+			help: self.a_copy_or(
+				world,
+				f"{back}, or hand over a copy each time",
+				path,
+				taken.ty,
+				f"{back}.",
+			),
+			labels: labels,
+			edit: null,
+		})
 	}
 
 	/// All the walk stands under that a run may pass by (`CheckTurnEvent`):
@@ -1879,22 +2032,29 @@ impl CheckState {
 	}
 
 	/// **An assignment, once its value is made** (#5890): a plain one gives
-	/// its place back, `+=` reads what it writes and gives nothing.
+	/// its place back, `+=` reads what it writes and gives nothing. `given` is
+	/// where in `gives` it stands: the index is read after the value (#5891).
 	fn an_assignment_made(
 		ref mut self,
 		world: ref CheckWorld,
 		target: ref Expr,
 		plain: bool,
+		given: i64,
 	) sync {
 		let path = self.place_path(world, target) ?? self.an_element_path(world, target, false)
 			?? return
 		let binding = self.binding_id(a_root_segment(path))
-		if !plain {
-			self.a_turn_event(CheckTurn::Changed(binding))
-			return
+		let index = self.an_index_read(the_index_of_an_element(path))
+		let name = index?.name
+		if plain {
+			self.a_turn_event(CheckTurn::Given(path.clone(), binding, name))
+		} else if binding != null {
+			self.a_turn_event(CheckTurn::Changed(binding ?? return))
 		}
-		let index = self.binding_id(the_index_of_an_element(path))
-		self.a_turn_event(CheckTurn::Given(path.clone(), binding, index))
+		let mut give = self.gives.get(given) ?? return
+		if give.path == path {
+			give.index = index
+		}
 	}
 
 	/// The code walked next may be passed by, or left half way; the caller pops
@@ -2958,6 +3118,28 @@ fn an_element_place(world: ref CheckWorld, place: ref Expr) -> String? sync {
 	}
 }
 
+/// The name `index` counts from, `i` in `i + 1`, `1 + i` and `i - 1`: another
+/// number than `i` for sure. `null` for any other index.
+fn a_name_counted_from(world: ref CheckWorld, index: ref Expr) -> String? sync {
+	let (op, lhs, rhs) = match index {
+		Expr::Binary { op, lhs, rhs, .. } => (op, lhs, rhs),
+		else => return null,
+	}
+	let added = op == BinaryOp::Add
+	if !added && op != BinaryOp::Sub {
+		return null
+	}
+	return match (lhs, rhs) {
+		(Expr::Variable(name, _), Expr::LitInt { value, .. }) if value != 0 => world.words
+			.resolve(name)
+			.clone(),
+		(Expr::LitInt { value, .. }, Expr::Variable(name, _)) if added && value != 0 => world.words
+			.resolve(name)
+			.clone(),
+		else => null,
+	}
+}
+
 /// An index as a message writes it: a literal or a name, else `…`.
 fn an_index_written(world: ref CheckWorld, index: ref Expr) -> String sync {
 	return match index {
@@ -3888,6 +4070,9 @@ impl CheckState {
 		))
 		let bound = self.binding(name)?.id ?? -1
 		self.flow.changes_bound.push((name.clone(), bound))
+		if bound >= 0 {
+			self.a_turn_event(CheckTurn::Changed(bound))
+		}
 	}
 
 	/// **The place clones only read**, said where the body ends: not handed

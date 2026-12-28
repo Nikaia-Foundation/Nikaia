@@ -133,12 +133,25 @@ pub struct CheckTaken {
     pub binding: Option<i64>,
     pub copy_at: i64,
     pub node: i64,
-    pub index: Option<i64>,
+    pub index: Option<CheckIndexed>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckTaken {
     fn heap(&self) -> usize {
         nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.until) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.copy_at) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.index)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckIndexed {
+    pub name: i64,
+    pub turn: i64,
+    pub under: Vec<(i64, i64)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckIndexed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.turn) + nikaia_std::__nikaia_deep_size!(self.under)
     }
 }
 
@@ -164,12 +177,13 @@ pub struct CheckRead {
     pub seq: i64,
     pub binding: Option<i64>,
     pub element: Option<String>,
+    pub index: Option<CheckIndexed>,
     pub target: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckRead {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.element) + nikaia_std::__nikaia_deep_size!(self.target)
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.seq) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.element) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.target)
     }
 }
 
@@ -255,7 +269,7 @@ pub struct CheckGive {
     pub binding: Option<i64>,
     pub at: i64,
     pub choices: Vec<(i64, i64)>,
-    pub index: Option<i64>,
+    pub index: Option<CheckIndexed>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckGive {
@@ -424,6 +438,7 @@ impl nikaia_std::block::DeepSize for CheckHeldTaking {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CheckAgain {
     HandedOver,
+    TakenOut,
     UsedUp,
     Beside(i64),
     Handle(i64, String),
@@ -431,7 +446,7 @@ pub enum CheckAgain {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckAgain {
     fn heap(&self) -> usize {
-        match self { Self::HandedOver => 0, Self::UsedUp => 0, Self::Beside(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+        match self { Self::HandedOver => 0, Self::TakenOut => 0, Self::UsedUp => 0, Self::Beside(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Handle(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
     }
 }
 
@@ -450,16 +465,28 @@ impl nikaia_std::block::DeepSize for CheckTurnEvent {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum CheckTurn {
     Given(String, Option<i64>, Option<i64>),
-    Changed(Option<i64>),
+    Changed(i64),
     Break(i64),
-    Continue(i64),
+    Continue(i64, Span),
     Left,
     Endless(i64, i64),
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckTurn {
     fn heap(&self) -> usize {
-        match self { Self::Given(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Changed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Break(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Continue(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Left => 0, Self::Endless(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+        match self { Self::Given(f0, f1, f2) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) + nikaia_std::__nikaia_deep_size!(*f2), Self::Changed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Break(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Continue(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Left => 0, Self::Endless(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1) }
+    }
+}
+
+impl CheckTurnEvent {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn changes(&self, index: i64) -> bool {
+        match &self.how {
+            CheckTurn::Given(_, binding, _) => { let binding = *binding; nikaia_std::index::or(binding, || -1) == index },
+            CheckTurn::Changed(binding) => { let binding = *binding; binding == index },
+            _ => false,
+        }
     }
 }
 
