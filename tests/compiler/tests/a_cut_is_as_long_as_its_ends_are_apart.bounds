@@ -9,9 +9,10 @@ bounds in tests/a_cut_is_as_long_as_its_ends_are_apart.nika: 9 indexes, 8 proved
     54  run[3] += 1                  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
     54  run[3]                       proved
     56  simd::store(run, 16, seven)  proved
-    57  v[3] + v[16]                 checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+    57  v[3] + v[16]                 checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): they prove `16 < v.len()`, and no claim on `v` that would do here is proposed for them
     57  v[3]                         proved
     57  v[16]                        proved
+  derived  changed: 16 < v.len(), proved at the calls on lines 65
   derived  in_place: 0 <= n, n <= v.len(), n < v.len(), 0 <= i, i <= v.len(), i < v.len(), i <= n, i < n, proved at the calls on lines 62
   derived  inclusive: 0 <= n, n <= v.len(), n < v.len(), proved at the calls on lines 62
   derived  kept: 0 <= n, n <= v.len(), n < v.len(), 0 <= i, i <= v.len(), i < v.len(), i <= n, i < n, proved at the calls on lines 62

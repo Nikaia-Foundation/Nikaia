@@ -931,7 +931,43 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: false, right: String::from(""), length: false, each: false, fixed: Some(taken), scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: true, measured: false });
         asked = unsafe { nikaia_std::proven::add::<i64>(asked, 1) };
     }
+    for claim in derived_fixed_claims(args, body, words) { claims.push(claim); }
     claims
+}
+
+pub(crate) fn most_fixed() -> i64 { 4 }
+
+pub(crate) fn derived_fixed_claims(args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext) -> Vec<DerivedClaim> {
+    let mut lists: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut fixed: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for arg in args.iter() {
+        let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
+        if rebinds(body, &name, words) { continue; }
+        let ty = words.resolve(arg.ty.name);
+        if ty == "Vec" || ty == "List" || ty == "Bytes" { lists.insert(nikaia_std::block::Text::from(name.to_string())); }
+        if !arg.mutable { fixed.insert(name); }
+    }
+    let mut largest: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    for e in visited_in_block(body) {
+        match e {
+            Expr::Index { base, index, .. } => {
+                let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+                let k = match derived_number(index) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let root = path_root(&list);
+                let a_path = list != root && fixed.contains(nikaia_std::index::as_text(&root));
+                if k > nikaia_std::index::or(*nikaia_std::index::get(&largest, &list), || 0) && (a_path || lists.contains(nikaia_std::index::as_text(&list))) { largest.insert(list, k); }
+            },
+            _ => { },
+        }
+    }
+    let mut out: Vec<DerivedClaim> = vec![];
+    out.reserve(largest.iter().size_hint().0); for (list, k) in largest.iter() {
+        let k = *k;
+        if (out.len() as i64) >= most_fixed() { break; }
+        out.push(DerivedClaim { left: nikaia_std::block::Text::from(list.to_string()), strict: true, right: String::from(""), length: false, each: false, fixed: Some(k), scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: true, measured: true });
+    }
+    out
 }
 
 pub(crate) fn most_lowered() -> i64 { 4 }
