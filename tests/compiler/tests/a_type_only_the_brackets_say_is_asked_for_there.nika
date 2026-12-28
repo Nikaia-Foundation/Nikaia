@@ -1,4 +1,4 @@
-// A type parameter no argument names is asked for in the call's brackets; the place does not say it (Part I 4.6, #5945)
+// A type parameter no argument names is asked for in the call's brackets where its place declares none (Part I 4.6, #5945, #5871)
 struct Point {
 	x: i64,
 }
@@ -23,8 +23,8 @@ fn second[A, B](_a: A) -> B {
 
 fn main() throws {
 	let listed: Vec[Point] = [make()]
-	let single: Point = make()
-	let other: Point = second(3)
-	let shelved: Point = Shelf::first()
-	println(f"{listed.len()} {single.x} {other.x} {shelved.x} {Shelf { size: 1 }.size}")
+	let single = make()
+	let other = second(3)
+	let shelved = Shelf::first()
+	println(f"{listed.len()} {Shelf { size: 1 }.size}")
 }
