@@ -1,0 +1,11 @@
+fn main() throws {
+	let xs = [0, 1]
+	let mut b = ([4, 5], 7)
+	let mut k = 0
+	while k < 2 {
+		let read = xs.iter().map(fn(x) { b.0.len() + x })
+		println(f"{read.sum()}")
+		b.0.clear()
+		k += 1
+	}
+}

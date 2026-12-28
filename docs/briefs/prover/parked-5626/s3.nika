@@ -1,0 +1,6 @@
+fn main() throws {
+	let mut t = f"ab{1}"
+	let f = fn(x: i64) { f"{t}{x}" }
+	t = f"new{2}"
+	println(f"{f(1)} {t}")
+}

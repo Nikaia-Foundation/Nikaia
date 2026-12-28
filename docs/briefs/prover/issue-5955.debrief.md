@@ -1,0 +1,2 @@
+Fact: Tests and the gate | After a raise of only the `y` of `WALK_VERSION`, a file already checked on this machine can still show its old `--bounds` report from the kept walks, so run probes and `.bounds` tests with `NIKAIA_FRESH_WALKS=1` (2026-12-27, 887319a4)
+Fact: Tests and the gate | A known defect in `tests/known/` may have a `.bounds` beside it, and `nikaia test --known` checks it and moves it with the program (2026-12-27, 887319a4)
