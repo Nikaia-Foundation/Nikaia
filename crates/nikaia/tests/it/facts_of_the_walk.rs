@@ -187,8 +187,16 @@ fn a_grammar_action_runs_the_same_without_its_proved_checks() {
         ..Build::default()
     };
     let rust = emit_program(&parsed, build).expect("lowers").rust;
-    assert!(rust.contains("nikaia_std::proven::neg::<i32>("), "{rust}");
-    assert!(!rust.contains("nikaia_std::proven::neg::<i64>("), "{rust}");
+    // A grammar's expansion writes a blank between any two tokens.
+    let squeezed = rust.replace(' ', "");
+    assert!(
+        squeezed.contains("nikaia_std::proven::neg::<i32>("),
+        "{rust}"
+    );
+    assert!(
+        !squeezed.contains("nikaia_std::proven::neg::<i64>("),
+        "{rust}"
+    );
     let dir = common::scratch_dir("grammar-bindings");
     let file = dir.join("main.rs");
     std::fs::write(&file, &rust).expect("write the Rust");

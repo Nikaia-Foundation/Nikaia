@@ -351,7 +351,7 @@ pub mod meta {
     clippy::deref_addrof,
     // A `?.` on a method is a `match` below (ADR-278), the same thing as a
     // `.map` where the method neither pauses nor fails
-    // (`runtime/grammar_span.nika`'s `rfind('\n')?.end?.bytes()`, #3933).
+    // (`parser_runtime`'s `span.nika`, `rfind('\n')?.end?.bytes()`, #3933).
     clippy::manual_map,
     // A branch weight (ADR-370 D3) is a block in its condition that calls
     // the empty cold function on the rare side (`runtime/table.nika`'s
@@ -379,6 +379,48 @@ pub mod runtime {
     use crate::either_text::{IntoEither, IntoEitherMaybe};
 
     /// `scalar`, which the lowered files write for one character (ADR-320).
+    #[allow(unused_imports)]
+    use crate::prelude::scalar;
+}
+
+/// **The runtime a generated parser calls** (#3931): a second package of
+/// `std`'s own Nikaia, whose sources stand with the parser generator in
+/// `packages/parser-generator/runtime` and are lowered there by
+/// `nikaia lower-std`. Unpublished, as `runtime` is. The allowances are
+/// `runtime`'s, for the same forms of the lowering.
+#[doc(hidden)]
+#[allow(
+    clippy::should_implement_trait,
+    clippy::question_mark,
+    clippy::comparison_to_empty,
+    clippy::explicit_counter_loop,
+    clippy::manual_range_contains,
+    clippy::no_effect,
+    clippy::clone_on_copy,
+    clippy::unnecessary_cast,
+    clippy::useless_conversion,
+    clippy::needless_borrow,
+    clippy::match_single_binding,
+    clippy::manual_map,
+    clippy::blocks_in_conditions,
+    clippy::unnecessary_unwrap,
+    clippy::manual_unwrap_or,
+    clippy::type_complexity,
+    clippy::borrow_deref_ref,
+    clippy::needless_as_bytes,
+    clippy::double_parens,
+    clippy::precedence,
+    clippy::deref_addrof,
+    unused_unsafe,
+    // A type's anonymous constructor is lowered to `new`, and no `Default`
+    // is written that the source does not write (`InternCache`).
+    clippy::new_without_default
+)]
+pub mod parser_runtime {
+    include!("../../../packages/parser-generator/runtime/lowered.rs");
+
+    #[allow(unused_imports)]
+    use crate::either_text::{IntoEither, IntoEitherMaybe};
     #[allow(unused_imports)]
     use crate::prelude::scalar;
 }

@@ -1,0 +1,1 @@
+tests/grammar_action_that_stops_the_program_names_its_line.nika:8: the program stopped: index out of bounds: the len is 3 but the index is 55

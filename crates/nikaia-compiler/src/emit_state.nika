@@ -409,6 +409,9 @@ pub struct EmitWalk {
 	/// parameter is written (`name: Type`).
 	pub grammar_value_names: Vec[String],
 	pub grammar_value_params: Vec[String],
+	/// The actions of the rule being written, `{ … }`, each where it stands
+	/// in the text (`EmitRuleText`).
+	pub grammar_actions: Vec[(i64, i64)],
 	/// Every name a label binds in the rule being written.
 	pub grammar_labels: Vec[String],
 	/// Each guarded run of characters of the grammar being written, in the
@@ -821,6 +824,7 @@ impl EmitWalk {
 			grammar_read: false,
 			grammar_value_names: [],
 			grammar_value_params: [],
+			grammar_actions: [],
 			grammar_labels: [],
 			grammar_scan_params: [],
 			grammar_scan_names: [],

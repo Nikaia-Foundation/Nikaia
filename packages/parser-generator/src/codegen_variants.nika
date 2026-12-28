@@ -77,7 +77,7 @@ impl Codegen {
 
 		// 2. Capture Start
 		if v.with_span {
-			append(steps_code, q("let start = #here;", [("here", here.clone())]))
+			append(steps_code, q("let __wgl_start = #here;", [("here", here.clone())]))
 		}
 
 		// 3. Parse Steps
@@ -85,8 +85,11 @@ impl Codegen {
 
 		// 4. Capture End and Define _span
 		if v.with_span {
-			append(steps_code, q("let end = #here;", [("here", here)]))
-			append(steps_code, q("#[allow(unused_variables)] let _span = start..end;", []))
+			append(steps_code, q("let __wgl_end = #here;", [("here", here)]))
+			append(
+				steps_code,
+				q("#[allow(unused_variables)] let _span = __wgl_start..__wgl_end;", []),
+			)
 		}
 		return steps_code
 	}
@@ -311,9 +314,12 @@ impl Codegen {
 
 			// Capture end and define _span
 			if use_with_span {
-				append(steps_code, q("let end = #here;", [("here", here.clone())]))
+				append(steps_code, q("let __wgl_end = #here;", [("here", here.clone())]))
 				// For recursive steps, _span refers to the suffix extension.
-				append(steps_code, q("#[allow(unused_variables)] let _span = start..end;", []))
+				append(
+					steps_code,
+					q("#[allow(unused_variables)] let _span = __wgl_start..__wgl_end;", []),
+				)
 			}
 
 			let action = v.action.clone()
@@ -334,8 +340,8 @@ impl Codegen {
 				// We rely on lhs_ident.span (if it exists) to get full span.
 				// This assumes implicit action types implement .span().
 				final_expr = q("
-					let full_span = #lhs.span.start .. end;
-					::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, full_span))
+					let __wgl_full_span = #lhs.span.start .. __wgl_end;
+					::core::result::Result::Ok(<#ret_type as ::winnow_grammar::WithSpan<_>>::with_span({ #action }, __wgl_full_span))
 				", [("lhs", lhs_ident.clone()), ("ret_type", ty_toks(ret_type)), ("action", action)])
 			} else if v.is_explicit {
 				// An action written by the user comes without its braces and
@@ -354,31 +360,31 @@ impl Codegen {
 			// 'start' here refers to start of suffix
 			let mut start_capture: Vec[Tok] = []
 			if use_with_span {
-				start_capture = q("let start = #here;", [("here", here.clone())])
+				start_capture = q("let __wgl_start = #here;", [("here", here.clone())])
 			}
 
 			append(arms, q("
 				{
-					let checkpoint = ::winnow::stream::Stream::checkpoint(input);
-					let lr_start = ::winnow::stream::Location::current_token_start(& * input);
+					let __wgl_checkpoint = ::winnow::stream::Stream::checkpoint(input);
+					let __wgl_lr_start = ::winnow::stream::Location::current_token_start(& * input);
 					#start_capture
-					let attempt = (|| {
+					let __wgl_attempt = (|| {
 						#steps_code
 						#bind_lhs
 						#state_injection
 						#final_expr
 					})();
 
-					match attempt {
-						::core::result::Result::Ok(val) => {
-							#lhs = val;
+					match __wgl_attempt {
+						::core::result::Result::Ok(__wgl_val) => {
+							#lhs = __wgl_val;
 							continue;
 						},
-						::core::result::Result::Err(::winnow::error::ErrMode::Backtrack(e)) => {
-							<__WgEr as ::winnow_grammar::Diagnostics>::record_if_begun(&e, ::winnow_grammar::Ctx::cx_mut(&mut input.state), lr_start);
-							::winnow::stream::Stream::reset(input, &checkpoint);
+						::core::result::Result::Err(::winnow::error::ErrMode::Backtrack(__wgl_e)) => {
+							<__WgEr as ::winnow_grammar::Diagnostics>::record_if_begun(&__wgl_e, ::winnow_grammar::Ctx::cx_mut(&mut input.state), __wgl_lr_start);
+							::winnow::stream::Stream::reset(input, &__wgl_checkpoint);
 						}
-						::core::result::Result::Err(e) => return ::core::result::Result::Err(e),
+						::core::result::Result::Err(__wgl_e) => return ::core::result::Result::Err(__wgl_e),
 					}
 				}
 			", [("start_capture", start_capture), ("steps_code", steps_code), ("bind_lhs", bind_lhs), ("state_injection", state_injection), ("final_expr", final_expr), ("lhs", lhs_ident.clone())]))

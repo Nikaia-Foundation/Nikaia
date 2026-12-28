@@ -1,0 +1,20 @@
+warning: Unused rule: 'Lost'.
+   --> tests/grammar_rule_nothing_calls_is_warned_of_on_its_line.nika:12:2
+    |
+ 12 | 	rule Lost -> i64 = d:Num -> { d }
+    |  ^
+    |
+warning: Unused variable: `b`.
+  --> tests/grammar_rule_nothing_calls_is_warned_of_on_its_line.nika:7:3
+   |
+ 7 | 		b:Num eof -> {
+   |   ^^^^^
+   |
+   = help: Read it, remove it, or ignore the value with `_`.
+warning: Unused variable: `twice`.
+  --> tests/grammar_rule_nothing_calls_is_warned_of_on_its_line.nika:8:4
+   |
+ 8 | 			let twice = a * 2
+   |    ^^^^^^^^^^^^^^^^^
+   |
+   = help: Read it, remove it, or ignore the value with `_`.

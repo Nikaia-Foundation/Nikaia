@@ -72,7 +72,7 @@ impl Lexer {
 			if is_id_start(c) {
 				let start = self.pos
 				// `r"..."`, `r#"..."#`, `b"..."`, `br"..."`, `b'x'`, `c"..."`.
-				if self.literal_prefix() {
+				if (c == 'r' || c == 'b' || c == 'c') && self.literal_prefix() {
 					out.push(Tok::Lit(self.prefixed(start)))
 					continue
 				}
@@ -171,12 +171,25 @@ impl Lexer {
 				return
 			}
 			if c == '(' || c == '[' || c == '{' {
+				// The group's inside goes straight to `out`, as `group`
+				// writes it: a brace group's between spaces, unless it is
+				// empty. A fragment is built once, however deep it stands.
 				self.pos += 1
-				let mut inside = String()
-				let mut in_at = Spacing { first: true, joint: false }
-				self.template(inside, in_at, holes)
 				space(out, at)
-				group(out, opening(c), inside)
+				out.push_str(opening(c))
+				if c == '{' {
+					out.push(' ')
+				}
+				let mut in_at = Spacing { first: true, joint: false }
+				self.template(out, in_at, holes)
+				if c == '{' {
+					if in_at.first {
+						out.pop()
+					} else {
+						out.push(' ')
+					}
+				}
+				out.push(if c == '(' { ')' } else if c == '[' { ']' } else { '}' })
 				continue
 			}
 			if c == '\'' {
@@ -200,7 +213,7 @@ impl Lexer {
 			if is_id_start(c) {
 				let start = self.pos
 				space(out, at)
-				if self.literal_prefix() {
+				if (c == 'r' || c == 'b' || c == 'c') && self.literal_prefix() {
 					out.push_str(self.prefixed(start))
 					continue
 				}
@@ -627,7 +640,7 @@ pub fn names(ts: ref Vec[Tok], word: String) -> bool {
 			Tok::Ident(s) => s == word
 			Tok::Group(_, inner) => names(inner, word)
 			// Generated Rust, read back as the tokens it is.
-			Tok::Text(text) => names(tokens(text), word)
+			Tok::Text(text) => text.contains(word) && names(tokens(text), word)
 			else => false
 		}
 		if hit {

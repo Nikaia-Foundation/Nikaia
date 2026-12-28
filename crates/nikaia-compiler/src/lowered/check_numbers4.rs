@@ -64,10 +64,10 @@ pub(crate) fn literals_in(expr: &Expr) -> Vec<(i64, Integer)> {
     let mut out: Vec<(i64, Integer)> = vec![];
     match expr {
         Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; out.push((id_of(expr) as i64, integer(value, negative))); },
-        Expr::Binary { lhs, rhs, .. } => {
+        Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             out.extend(literals_in(lhs));
-            out.extend(literals_in(rhs));
+            if *op != BinaryOp::Shl && *op != BinaryOp::Shr { out.extend(literals_in(rhs)); }
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); out.extend(literals_in(expr)); },
         Expr::If { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(literals_in(tail)); } },

@@ -357,7 +357,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
-          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
+          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'packages/parser-generator/runtime/**', 'Cargo.lock') }}
 
       - name: Restore the solver's rustc store
         if: inputs.tests
@@ -374,7 +374,7 @@ jobs:
       - name: Date the std sources before the restored tree
         if: inputs.tests && steps.rlib.outputs.cache-hit == 'true'
         run: |
-          git ls-files -z -- crates/nikaia-std crates/unsafe |
+          git ls-files -z -- crates/nikaia-std crates/unsafe packages/parser-generator/runtime |
             xargs -0 touch -d '2000-01-01 00:00:00 UTC'
 
       # A solver that does not build fails its tests in the shards, which
@@ -910,7 +910,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: target/nikaia-project-tests/rlib
-          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
+          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'packages/parser-generator/runtime/**', 'Cargo.lock') }}
           restore-keys: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
 
       # **What `rustc` wrote for a crate is kept by the crate's emitted Rust**
@@ -938,7 +938,7 @@ jobs:
       - name: Date the std sources before the restored tree
         if: steps.rlib.outputs.cache-hit == 'true'
         run: |
-          git ls-files -z -- crates/nikaia-std crates/unsafe |
+          git ls-files -z -- crates/nikaia-std crates/unsafe packages/parser-generator/runtime |
             xargs -0 touch -d '2000-01-01 00:00:00 UTC'
 
       # The browser tests (wasm_library_*_in_a_browser, #4461) open their

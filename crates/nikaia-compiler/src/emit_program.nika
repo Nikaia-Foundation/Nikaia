@@ -268,16 +268,6 @@ impl EmitState {
 				out.push(EMIT_PROGRAM_KANI_FEATURES.clone())
 			}
 		}
-		let mut grammars = false
-		for item in world.items {
-			match item.node {
-				Item::Grammar(_) => { grammars = true },
-				else => {},
-			}
-		}
-		if grammars {
-			out.push("use winnow_grammar::grammar;\n")
-		}
 		if self.uses_driver(world) {
 			out.push("use winnow_grammar::rt::Parallelism;\n")
 			out.push("use winnow_grammar::ParseContext;\n")

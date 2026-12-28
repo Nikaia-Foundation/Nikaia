@@ -1,7 +1,7 @@
 // What the generated `Cargo.toml` of a package declares: `nikaia-std` by its
 // path in the sysroot the compiler was built in; `winnow-grammar`, `winnow` and
 // the feature `trace` where the program has a `grammar` (its expansion writes
-// `winnow::Parser` and tests `feature = "trace"` in the crate that invokes it),
+// `winnow::Parser` and tests `feature = "trace"` in the crate that holds it),
 // and none of them where it has not; a Rust crate as the manifest wrote it,
 // without Nikaia's marker `type`, which Cargo refuses (ADR-002 D1). Cargo is a
 // stand-in that stops the build, so nothing is fetched or compiled. Moved from

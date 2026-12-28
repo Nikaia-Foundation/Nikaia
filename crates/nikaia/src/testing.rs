@@ -202,7 +202,8 @@ pub mod describe {
 
 pub mod diagnostics {
     pub use crate::diagnostics::{
-        Diagnostic, refused_finding, render, render_finding, translate, translate_units,
+        Diagnostic, refusal_at, refused_finding, render, render_finding, render_refusal, translate,
+        translate_units,
     };
 }
 
