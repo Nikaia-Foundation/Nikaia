@@ -1,0 +1,3 @@
+Fact: Lowering and lower-std | A `vec!` below takes its type from its first element, so a kept or fitted closure in a list without a declared type must be bound with its `Arc<dyn Fn>` type through `kept_code_types` (2026-12-27, e545321753)
+Fact: Core | Reassigning a list from a function's result before a loop that indexes it loses the length the prover knew and adds an unproved site; run `scripts/unproved.nika -- --check` before the last build (2026-12-27, e545321753)
+Fact: Tests and the gate | `nikaia test --known --filter NAME`, run in `tests/compiler`, runs and moves only that known defect (2026-12-27, e545321753)

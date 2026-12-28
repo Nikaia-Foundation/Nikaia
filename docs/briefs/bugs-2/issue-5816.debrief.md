@@ -1,0 +1,3 @@
+Fact: Core | A change to `catch`, `throws` or `supervisor` runs `nikaia test --project tests/language` too: its supervision.nika caught a regression that 1026 filtered tests/compiler programs and the 1373 of pre-push's expectations step did not (2026-12-27, on d275140cdf).
+Fact: Checker and views | `CheckFacts.fatal_passing`, keyed by the guarded expression's node, holds the fatal errors that pass a `catch` for every kind of call, and the emitter reads it instead of looking the callee up by name (2026-12-27, 1b9f80d7).
+Fact: Checker and views | What `supervisor::run` fails with in a package is `code_throws["supervisor::run"]`, read through `throws_supervised` in throws.nika; std.contracts names only `supervisor::Escalated` (2026-12-27, 1b9f80d7).
