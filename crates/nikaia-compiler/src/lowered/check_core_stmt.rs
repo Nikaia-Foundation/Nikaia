@@ -3810,6 +3810,48 @@ pub(crate) fn check_core_stmt_a_list_type(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_walks_a_list(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr, over: &Ty) -> bool {
+    match iter {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let callee = nikaia_std::index::or(*nikaia_std::index::get(&state.facts.method_callees, &(id_of(receiver) as i64)), || "");
+            world.words.resolve(method) == "iter" && args.is_empty() && (callee == "Vec::iter" || callee == "Array::iter")
+        },
+        _ => is_a_place(iter) && match over {
+            Ty::Pointed { slice, .. } => { let slice = *slice; slice },
+            _ => check_core_stmt_a_list_type(over),
+        },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_only_sums(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, binding: winnow_grammar::Symbol, body: &Block, frame_at: i64) -> bool {
+    if body.stmts.len() != 1 { return false; }
+    let element = world.words.resolve(binding);
+    let item = match match state.scope.get::<usize>(nikaia_std::count::of(frame_at)) {
+        Some(__nikaia_it) => __nikaia_it.first(),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let whole = match item.ty.unseen() {
+        Ty::Named { ref name, ref args, .. } => name == "i64" && args.is_empty(),
+        _ => item.ty.is_open(),
+    };
+    if !whole { return false; }
+    let only = match body.stmts.first() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match &only.node {
+        Stmt::Assign { target: Expr::Variable(sum, _), op: Some(BinaryOp::Add), value: Expr::Variable(added, _) } => {
+            let added = *added; let sum = *sum;
+            let name = world.words.resolve(sum);
+            let held = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            name != element && world.words.resolve(added) == element && held.written_mut && !held.changing && !held.at_a_door && held.view_of == ""
+        },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Option<Ty> {
     let name: String = match over {
         Ty::Named { name, view, .. } => { let view = *view; if !view { nikaia_std::block::Text::from(name.to_string()) } else { return None; } },
@@ -4311,6 +4353,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     check_core_stmt_body_discarded(state, body);
     check_core_block(state, world, host, body);
     state.flow.loops -= 1;
+    if !mutable && handler.is_none() && bindings.len() == 1 && shape.is_empty() && check_core_stmt_walks_a_list(&state, world, iter, &over) && check_core_stmt_only_sums(&state, world, *unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }, body, frame_at) { state.facts.block_sum_loops.insert(span.start as i64); }
     if later.is_some() { check_core_stmt_the_later_read_named(state, world, bindings, body, nikaia_std::index::or(whole.as_deref(), || ""), &nikaia_std::index::or(later, || check_last_walk_unread("").into()), findings_before); }
     let items = (*(&state.scope[nikaia_std::index::at(frame_at)])).copy_owned();
     state.a_loop_over_a_needless_clone(world, iter, &over, body, &items, handed_before, mutable, span);

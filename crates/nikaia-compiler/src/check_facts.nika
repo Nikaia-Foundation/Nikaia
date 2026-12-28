@@ -395,6 +395,11 @@ pub struct CheckFacts {
 	/// (ADR-iterator-v2 D3): each walk walks a clone (`.clone()`), so the
 	/// value stays for the next.
 	pub replayed_loops: collections::BTreeSet[i64],
+	/// **The `for`s that only add a list's `i64`s to one `let mut` name**
+	/// (ADR-checked-sum-blocks-v1 D4), by the `for`'s start: the list may be summed a
+	/// block at a time. An element no use has typed yet counts, so the
+	/// emitter asks the addition's settled type as well.
+	pub block_sum_loops: collections::BTreeSet[i64],
 	/// **The `for`s over a `@stream` call, whose one binding is lent from the
 	/// input** (ADR-grammar-typed-read-v2 D7, #2708), by the `for`'s start:
 	/// the emitter binds the item by reference, never a copy of it.
@@ -2249,6 +2254,7 @@ impl CheckFacts {
 			unbuilt_chains: collections::BTreeMap(),
 			owned_loops: collections::BTreeSet(),
 			replayed_loops: collections::BTreeSet(),
+			block_sum_loops: collections::BTreeSet(),
 			copied_loop_bindings: collections::BTreeSet(),
 			copied_view_bindings: collections::BTreeSet(),
 			unsigned_literals: collections::BTreeMap(),
