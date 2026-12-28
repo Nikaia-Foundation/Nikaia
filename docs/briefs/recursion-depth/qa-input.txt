@@ -1,0 +1,113 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/recursion-depth/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+4 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia; cargo clippy --all-targets; nikaia run scripts/unproved.nika -- --check
+
+nikaia run scripts/ledgers.nika -- --check
+examples/n-body: built in 0 s
+examples/report: built in 0 s
+examples/sqlite: built in 0 s
+examples/tally: built in 0 s
+examples/trend: built in 0 s
+packages/db: built in 0 s
+packages/gzip: built in 8 s
+packages/json: built in 0 s
+packages/nkpkg: built in 0 s
+packages/logic/competition: built in 227 s
+packages/parser-generator: built in 4 s
+packages/toml: built in 0 s
+packages/yaml: built in 1 s
+packages/logic/rod: built in 6 s
+tests/compiler: built in 0 s
+tests/language: built in 1 s
+tests/page-examples: built in 0 s
+tests/build-time: built in 34 s
+benches/lowering: ledger current
+examples/access-log: ledger current
+examples/c-library: build failed
+   Compiling getrandom v0.4.3
+   Compiling ahash v0.8.15
+   Compiling find-msvc-tools v0.1.16
+   Compiling memchr v2.8.3
+   Compiling cc v1.12.0
+   Compiling rustls v0.23.47
+   Compiling polling v3.11.0
+   Compiling winnow v1.0.5
+   Compiling hashbrown v0.14.5
+   Compiling aho-corasick v1.1.5
+   Compiling dashmap v6.2.1
+   Compiling ring v0.17.14
+   Compiling lasso v0.7.3
+   Compiling polled v0.1.0 (/home/user/Nikaia/crates/unsafe/polled)
+   Compiling winnow-grammar-rt v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=7529c64#7529c649)
+   Compiling regex-automata v0.4.19
+   Compiling winnow-grammar v0.2.0 (https://github.com/keywan-ghadami/winnow-grammar?rev=7529c64#7529c649)
+   Compiling task-block v0.1.0 (/home/user/Nikaia/crates/unsafe/task-block)
+   Compiling rustls-webpki v0.103.17
+   Compiling nikaia-std v0.1.0 (/home/user/Nikaia/crates/nikaia-std)
+   Compiling wordtally v0.1.0 (/tmp/nikaia-scratch-27943-0-396031491/examples/c-library/target/nikaia/build/wordtally)
+    Finished `dev` profile [unoptimized] target(s) in 1m 20s
+Error: copying /tmp/nikaia-scratch-27943-0-396031491/cache/rlib/0c135d63cd801030a686adeff59a9a3d76822037c1cba7090d93e969ae8420b8/x86_64-unknown-linux-gnu/debug/libwordtally.a: /tmp/nikaia-scratch-27943-0-396031491/cache/rlib/0c135d63cd801030a686adeff59a9a3d76822037c1cba7090d93e969ae8420b8/x86_64-unknown-linux-gnu/debug/libwordtally.a: No space left on device (os error 28)
+
+examples/calc: build failed
+warning: the build cache could not be updated: failed to create cache directory /tmp/nikaia-scratch-27943-0-396031491/examples/calc/target/nikaia/cache/5c: No space left on device (os error 28)
+Error: making /tmp/nikaia-scratch-27943-0-396031491/examples/calc/target/nikaia/publish: /tmp/nikaia-scratch-27943-0-396031491/examples/calc/target/nikaia/publish: No space left on device (os error 28)
+
+examples/config: build failed
+warning: the build cache could not be updated: failed to create cache directory /tmp/nikaia-scratch-27943-0-396031491/examples/config/target/nikaia/cache/3b: No space left on device (os error 28)
+Error: making /tmp/nikaia-scratch-27943-0-396031491/examples/config/target/nikaia/publish: /tmp/nikaia-scratch-27943-0-396031491/examples/config/target/nikaia/publish: No space left on device (os error 28)
+
+examples/crate-ledger: build failed
+warning: the build cache could not be updated: failed to create cache directory /tmp/nikaia-scratch-27943-0-396031491/examples/crate-ledger/target/nikaia/cache/23: No space left on device (os error 28)
+Error: making /tmp/nikaia-scratch-27943-0-396031491/examples/crate-ledger/target/nikaia/publish: /tmp/nikaia-scratch-27943-0-396031491/examples/crate-ledger/target/nikaia/publish: No space left on device (os error 28)
+
+examples/escaping: build failed
+   Compiling escaping v0.1.0 (/tmp/nikaia-scratch-27943-0-396031491/examples/escaping/target/nikaia/build/escaping)
+error: could no
+(the work gate not run: it needs the log of a green check)
+
+nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+Perf: basis callgrind-x86_64
+Perf: error nikaia build of benches/game/fannkuch-redux/speed.nika (log in /home/user/Nikaia/target/perfgate/fannkuch-redux-v3/build.log)
+
+cargo clippy --all-targets
+
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 8, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 6, overflow 48, division 1, pub-field 0: current
+crates/nikaia-compiler/src: does not check: error[NK1127]: `SUM_CRASHED` can't be computed while the program is built.
+     --> ./emit_sums.nika:15:1
+      |
+   15 | comptime SUM_CRASHED = sum_variant("task::Crashed")
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: The build-time directory `/home/user/Nikaia/crates/nikaia-compiler/src/target/nikaia/build-time` can't be created or written, and a value that runs code is computed only by compiling it and running it.
+      = help: Write `let SUM_CRASHED = …` to compute it while the program runs.
+
+4 steps red: nikaia run scripts/ledgers.nika -- --check; nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia; cargo clippy --all-targets; nikaia run scripts/unproved.nika -- --check
+
+
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warning: the build cache could not be updated: failed to write cache entry /root/.cache/nikaia/cache/09/666e85d4f964ca2adb8b54f3f8ae622d8b878406f9d5cf130cf770a49b2d7b.tmp13644: No space left on device (os error 28)
+Error: creating /root/.cache/nikaia/run/warnings-020fc063ee01b2be
+
+Caused by:
+    No space left on device (os error 28)
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+84cbb7d30d ledgers: regenerate for the tree under test
+988bef533d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into recursion-depth
+1fbb9313dc Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into recursion-depth
+b1c6d1a80d More self calls at the end are a loop (#4879)
+c8c7ea13ea Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into recursion-depth
+14b5e4edf3 A recursion that keeps the names it has seen has a measure (Fixes #5582)
+b1b10e1ff3 The first or last element past a jump is lent as it is (#5582)
+
+Briefs and reports of this batch (docs/briefs/recursion-depth/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/recursion-depth/issue-4879.md
+/home/user/Nikaia/docs/briefs/recursion-depth/issue-4879.report.md

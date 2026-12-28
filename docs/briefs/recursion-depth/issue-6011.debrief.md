@@ -1,0 +1,2 @@
+Fact: Lowering and lower-std | `facts.field_owners`, keyed by the id of a field read's base, names the struct the field is read from, so an analysis after the checker need not look a field up by its name over every type (2026-12-28, 7be0bfb2cd).
+Fact: Probes | A `--stack` probe of a function that changes its `mut` parameter needs two recursive calls on parts of one element (`walk(e.key)`, then `walk(e.value)`), since a loop binds its element anew each turn and one call alone hides the loss (2026-12-28, da34595816).
