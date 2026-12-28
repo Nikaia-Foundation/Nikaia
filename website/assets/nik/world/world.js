@@ -434,7 +434,7 @@ export async function open(section) {
     if (again && here && !tower) return go("world");
     $("line").textContent = tower ? `fn ${tower.fn}` : hill.file.split("/").pop();
     $("what").textContent = tower ? `${many(tower.lines, "line")} in ${hill.file.split("/").pop()}, from line ${tower.line}. Its expressions are nested ${many(tower.storeys.length / 2, "level")} deep, so the tower has ${many(tower.storeys.length / 2, "storey")}.`
-      : `${many(hill.lines, "line")}, ${many(hill.towers.length, "function")}. ${n ? `The rainbows lead to the ${many(n, "file")} whose functions it calls.` : "It calls no function of another file."}${here ? " Tap the mountain again to go inside." : ""}`;
+      : `${many(hill.lines, "line")}, ${many(hill.towers.length, "function")}. ${n.calls ? `It calls functions of ${many(n.calls, "other file")}${n.by ? `, and ${many(n.by, "file")} ${n.by === 1 ? "calls" : "call"} it: the paler rainbow${n.by === 1 ? "" : "s"}.` : "."}` : n.by ? `It needs no other file. ${many(n.by, "file")} ${n.by === 1 ? "calls" : "call"} it: the pale rainbow${n.by === 1 ? "" : "s"}.` : "It is called from outside this landscape, by the Rust part of the compiler or its grammar."}${here ? " Tap the mountain again to go inside." : ""}`;
     touched = true; shows_ = false; if (!again) fly({ target: V(hill.x, hill.high * 0.45, hill.z), dist: (hill.R * 3.4 + 9) * wideBy(), yaw: at.yaw, pitch: 0.55 }, true, 2.6);
   }
   function tap(x, y) {
