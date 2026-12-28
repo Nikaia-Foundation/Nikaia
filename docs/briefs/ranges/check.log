@@ -1,0 +1,164 @@
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+warning[NK1308]: `exe` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:4094:2
+      |
+ 4094 | 	let (failed, passed) = drive_package_tests(exe, drive_pin_package(dir))
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `exe` reaches the program `process::command` names, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:4096:2
+      |
+ 4096 | 	let ran = process::command(
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_abs(fresh)` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:4204:2
+      |
+ 4204 | 	let (failed, passed) = drive_package_tests(drive_abs(fresh), package)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `drive_abs(fresh)` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `paths` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_warnings`, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:6525:3
+      |
+ 6525 | 		let warned = drive_warnings(paths)
+      |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `paths` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Push into `paths` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `changed` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_warnings`, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:7575:2
+      |
+ 7575 | 	let warned = drive_warnings(changed)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `changed` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Push into `changed` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_changed_since(base, head)` reaches the arguments of `process::command`, each of which the program may read as an option, through `drive_warnings`, and it comes from outside the program.
+      --> /home/user/Nikaia/target/check-run/drive.nika:13022:21
+       |
+ 13022 | 		if failed == "" { failed = drive_warnings(drive_changed_since(base, head)) }
+       |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `drive_changed_since(base, head)` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Push into `drive_changed_since(base, head)` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> /home/user/Nikaia/target/check-run/drive.nika:13444:3
+       |
+ 13444 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Value assigned to `at` is never read.
+     --> /home/user/Nikaia/target/check-run/drive.nika:5005:2
+      |
+ 5005 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> /home/user/Nikaia/target/check-run/drive.nika:5017:2
+      |
+ 5017 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> /home/user/Nikaia/target/check-run/drive.nika:5786:1
+      |
+ 5786 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: Read it, remove it, or ignore the value with `_`.
+MERGE 5d72d6e4 short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (35 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (2 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (7 s)
+LOCAL tests cycle release status std_contracts_hand_ lowered_digest_names_its_set a_different_literal_is_not_the_same_part a_drained_element_whose_part_an_arm_changes_is_taken a_lambda_takes_a_tuple_apart_in_its_parameter a_literal_is_the_same_part a_match_statements_arm_gives_away_a_field_of_its_binding a_name_that_keeps_a_value_to_its_end_is_not_unused a_parameter_of_main_nothing_reads_is_warned_about a_parameter_of_main_that_starts_with_an_underscore_is_refused a_pattern_over_a_module_s_struct_types_its_fields a_pattern_range_takes_both_its_ends a_pattern_range_without_a_value_is_refused a_struct_field_is_set_after_its_null_arm a_struct_field_without_its_null_arm_stays_nullable a_tuple_position_is_set_after_its_null_arms a_tuple_position_without_its_null_arm_stays_nullable a_variant_value_is_set_after_its_null_arm a_variant_value_without_its_null_arm_stays_nullable an_arm_over_a_nullable_or_a_tuple_takes_its_parts_out an_or_pattern_binds_the_type_its_alternatives_agree_on an_or_pattern_types_a_name_its_narrowed_alternatives_agree_on an_own_enum_with_some_and_none_keeps_them an_unused_name_is_told_to_be_read_removed_or_ignored each_tuple_position_narrows_on_its_own let_underscore_ignores_a_value let_underscore_over_a_value_that_ends_is_nk1144 let_underscore_takes_no_task_handle let_underscore_under_deny_warnings match_on_a_kind_narrows_in_a_guard none_over_a_nullable_is_refused one_variant_several_is_nk1252 one_variant_short_forms one_variant_short_forms_everywhere some_beside_else_is_refused some_beside_null_is_refused
+LOCAL GREEN nikaia test of the changed tests, scripts and areas (285 s)
+LOCAL tests of it (all but 7 heavy)
+LOCAL GREEN cargo test --test it (1423 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (23 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (234 s)
+LOCAL ledgers --check (the work gate's log)
+LOCAL nikaia run scripts/unproved.nika -- --check
+LOCAL nikaia test --project packages/logic-sound
+LOCAL cargo test --workspace --exclude nikaia
+LOCAL GREEN cargo test --workspace --exclude nikaia (118 s)
+LOCAL cargo check -p nikaia-std --target wasm32-unknown-unknown
+LOCAL GREEN nikaia test --project packages/logic-sound (163 s)
+LOCAL nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL GREEN cargo check -p nikaia-std --target wasm32-unknown-unknown (86 s)
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check (450 s)
+LOCAL cargo clippy --all-targets
+CLEANUP after the perf gate freed 7 MB, 34816 MB free: target/release/incremental 7 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (923 s)
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (1129 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (2 s)
+LOCAL GREEN cargo clippy --all-targets (745 s)
+LOCAL warnings (75 .nika files)
+CHECK green
