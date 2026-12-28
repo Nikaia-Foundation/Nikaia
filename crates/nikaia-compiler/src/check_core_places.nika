@@ -1668,6 +1668,7 @@ fn check_core_with[H: CheckHost](
 			span,
 		)
 	}
+	state.a_with_hands_over_the_rest(world, expr, base, found, declared, seen, span)
 	// **Where every field that holds a view is named, the copy views nothing
 	// its base does** (#5208): the base's other fields are values of their own.
 	let kept_views = declared.iter().any(fn(held) {

@@ -327,6 +327,7 @@ pub struct CheckFacts {
     pub kept_fn_fields: collections::BTreeSet<(i64, String)>,
     pub stored_handles: collections::BTreeSet<i64>,
     pub stored_handle_fields: collections::BTreeSet<(i64, String)>,
+    pub with_handles: collections::BTreeMap<i64, Vec<String>>,
     pub texts_read_again: collections::BTreeSet<i64>,
     pub moved_handles: collections::BTreeSet<i64>,
     pub copied_tuple_parts: collections::BTreeSet<(i64, String)>,
