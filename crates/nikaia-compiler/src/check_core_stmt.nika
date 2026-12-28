@@ -3918,7 +3918,14 @@ fn check_core_stmt_let[H: CheckHost](
 			)
 		}
 	}
-	if lent_cut {
+	// **So is a name bound to a field that views a `Bytes`, or to such a
+	// name** (#3932): the run the field views, with no owner to count.
+	let lent_run = !mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& state.a_lent_cut_name(world, value)
+	if lent_cut || lent_run {
 		state.facts.lent_cut_names.insert(id)
 	}
 	if bytes_view {

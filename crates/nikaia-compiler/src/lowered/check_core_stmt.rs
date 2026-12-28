@@ -2421,7 +2421,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let changed: Option<String> = state.flow.lambda_outer_changes.remove(&(id_of(value) as i64));
         if changed.is_some() { state.a_kept_lambda_changes_a_capture(nikaia_std::index::or(changed.as_deref(), || ""), &check_span_at(world, value, span)); }
     }
-    if lent_cut { state.facts.lent_cut_names.insert(id); }
+    let lent_run = !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_lent_cut_name(world, value);
+    if lent_cut || lent_run { state.facts.lent_cut_names.insert(id); }
     if bytes_view {
         state.text_bytes_lets.insert(id);
         if ty.is_some() { state.facts.text_bytes_typed_lets.insert(span.start as i64); }

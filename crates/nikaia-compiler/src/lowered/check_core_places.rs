@@ -187,6 +187,13 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
         if found.name == field {
             state.field_is_reachable(ty, found, span);
             if a_field_of_static_text(&world.here, ty, field) { state.facts.static_field_reads.insert(id_of(expr) as i64); }
+            match &found.ty {
+                Ty::Named { name: held, args, view } => {
+                    let view = *view;
+                    if view && held == "Bytes" && args.is_empty() { state.facts.lent_bytes_fields.insert(id_of(expr) as i64); }
+                },
+                _ => { },
+            }
             return substitute(&found.ty, &state.arguments_of(world, on));
         }
     }
