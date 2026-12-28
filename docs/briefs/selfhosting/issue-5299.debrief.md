@@ -1,0 +1,4 @@
+Fact: Core | `scripts/pre-push.nika` took 10m29s with 54 files staged, 13 of them `.nika` files changed in place (2026-12-28, on a01932bcda plus this work), so run it in the background with a timeout well above 10 minutes
+Fact: Core | In a `test` block an `assert` takes no call that can pause or touch the outside (NK1194: bind it with `let` first) and no claim about data from outside (NK1202: guard it with `if !ok { panic(f"…") }`), and a `match` arm `else => assert(false)` is refused (NK1207: write `panic("…")`)
+Fact: Core | A trailing `if` after `panic(…)` does not parse ("Expected `}` here, but found `if`"), so write `if cond { panic(…) }`
+Fact: Core | Arithmetic in a `test` block of `crates/nikaia-compiler/src` counts in the unproved ledger too: two subtractions on a found number raised overflow from 885 to 887 (2026-12-28), and remainder comparisons without the subtraction did not
