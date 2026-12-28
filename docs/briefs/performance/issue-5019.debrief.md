@@ -1,0 +1,3 @@
+Fact: Core | Chain the compiler build behind `lower-std` only if it printed no error: a refused `lower-std` writes no lowered file, and the build then silently produces the old compiler (2026-12-28, e8b258ac36).
+Fact: Measuring | Build both sides of a callgrind comparison with the same flag: `nikaia build` without `--release` gave 119,173,405 Ir where `--release` gave 35,732,043 for the same program (2026-12-28, e8b258ac36).
+Fact: Shared checkout | For two commits out of one lowered set, stage only your hunks of the `.nika`, its `lowered/*.rs` and `lowered.rs` and name them as `--partial`: `commit.nika` writes the digest of the staged set, though pre-push shows `lowered-digest red` before it (2026-12-28, 66dda5bc62).
