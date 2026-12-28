@@ -313,17 +313,21 @@ pub(crate) fn given_up_type(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn given_up_read(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, found: &mut GivenUp) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     if check_visit_has_holes(expr) { for hole in holes_of(expr) { given_up_read(&hole, facts, ask, &mut &mut *holes_of, found); } }
     match expr {
         Expr::Variable(_, _) => { return; },
         Expr::Field { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            given_up_read(base, facts, ask, &mut &mut *holes_of, found);
+            break '__nikaia_again base;
             return;
         },
         Expr::SafeField { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            given_up_read(base, facts, ask, &mut &mut *holes_of, found);
+            break '__nikaia_again base;
             return;
         },
         Expr::Index { base, index, .. } => {
@@ -379,6 +383,12 @@ pub(crate) fn given_up_read(expr: &Expr, facts: &CheckFacts, ask: &VcAsk<'_, '_,
     for block in blocks.iter() {
         let block = *block;
         given_up_block(block, facts, ask, &mut &mut *holes_of, found);
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

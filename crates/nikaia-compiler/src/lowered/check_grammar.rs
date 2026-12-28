@@ -279,9 +279,13 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn pattern_type(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Pattern, rules: &collections::BTreeSet<String>) -> Ty {
+        let mut pattern = pattern;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Pattern = '__nikaia_again: { return {
         match pattern {
             Pattern::Repeat { pat, rep } => { let pat = nikaia_std::boxed::open(pat); self.repeat_type(world, &pat.node, rep, rules) },
-            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); self.pattern_type(world, &pat.node, rules) },
+            Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &pat.node },
             Pattern::Choice(alternatives) => self.choice_type(world, alternatives, rules),
             Pattern::Ref { name, generics, args, .. } => { let name = *name; self.reference_type(world, name, generics, args, rules) },
             Pattern::Call { name, .. } => { let name = *name; nikaia_std::index::or(match *nikaia_std::index::get(&self.rule_results, &(nikaia_std::block::Text::from(world.words.resolve(name).to_string()))) {
@@ -292,6 +296,12 @@ impl CheckState {
             Pattern::Literal(_) => pattern_text(),
             Pattern::Members { ty, .. } => if ty.generics.is_empty() && !ty.is_tuple { pattern_named(world.words.resolve(ty.name), ty.is_nullable) } else { Ty::Unknown },
             _ => Ty::Unknown,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                pattern = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

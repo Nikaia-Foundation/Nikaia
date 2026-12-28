@@ -7,42 +7,48 @@ pub(crate) const TAIL_OUTSIDE: i64 = 1;
 
 pub(crate) const TAIL_MADE: i64 = 2;
 
+pub(crate) const TAIL_PARTS: i64 = 3;
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TailCall {
     pub node: i64,
     pub receiver: i64,
     pub args: Vec<i64>,
     pub loops: Vec<i64>,
+    pub leaves: bool,
+    pub fixed: Vec<bool>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TailCall {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.loops)
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.fixed)
     }
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct TailName<'a> {
+pub(crate) struct TailName<'a, 'a1> {
     pub(crate) name: String,
     pub(crate) param: i64,
     pub(crate) from: Option<&'a Expr>,
+    pub(crate) starts: Option<&'a1 Expr>,
 }
-impl<'a> TailName<'a> {
+impl<'a, 'a1> TailName<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
 #[automatically_derived]
-impl<'a> nikaia_std::block::DeepSize for TailName<'a> {
+impl<'a, 'a1> nikaia_std::block::DeepSize for TailName<'a, 'a1> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.from)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.starts)
     }
 }
 
 pub(crate) trait TailSites {
-    fn found(&mut self, call: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
-    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
-    fn added(&mut self, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]);
+    fn found(&mut self, call: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]);
+    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]);
+    fn added(&mut self, sum: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]);
     fn ended(&mut self, value: &Expr);
+    fn given(&mut self, name: &str, starts: i64, value: &Expr, first: bool, whole: bool, names: &[TailName<'_, '_>]);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -59,20 +65,23 @@ impl nikaia_std::block::DeepSize for TailListed {
 impl TailSites for TailListed {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn found(&mut self, call: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) { self.calls.push(node_key(call)); }
+    fn found(&mut self, call: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) { self.calls.push(node_key(call)); }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) {
+    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) {
         let call = match tail_hole_part(cell, place) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.calls.push(node_key(call));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    fn added(&mut self, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) { for side in check_visit_children(sum) { self.calls.push(node_key(side)); } }
+    fn added(&mut self, sum: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) { for side in check_visit_children(sum) { self.calls.push(node_key(side)); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn ended(&mut self, value: &Expr) { }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn given(&mut self, name: &str, starts: i64, value: &Expr, first: bool, whole: bool, names: &[TailName<'_, '_>]) { }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -82,16 +91,18 @@ pub struct TailWalk {
     pub calls: collections::BTreeSet<i64>,
     pub types: collections::BTreeMap<i64, Ty>,
     pub scopes: collections::BTreeMap<i64, Vec<CheckLocal>>,
+    pub outside: collections::BTreeSet<i64>,
+    pub kept: collections::BTreeSet<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TailWalk {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.scopes)
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.scopes) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.kept)
     }
 }
 
 impl TailWalk {
-    pub fn nothing() -> TailWalk { TailWalk { on: false, depth: 0, calls: collections::BTreeSet::new(), types: collections::BTreeMap::new(), scopes: collections::BTreeMap::new() } }
+    pub fn nothing() -> TailWalk { TailWalk { on: false, depth: 0, calls: collections::BTreeSet::new(), types: collections::BTreeMap::new(), scopes: collections::BTreeMap::new(), outside: collections::BTreeSet::new(), kept: collections::BTreeSet::new() } }
 }
 
 #[derive(Debug, Clone)]
@@ -135,9 +146,53 @@ pub(crate) fn tail_pattern_names(pattern: &MatchPattern, out: &mut Vec<winnow_gr
     }
 }
 
+pub(crate) fn tail_bare_return(stmt: &Stmt) -> bool {
+    match stmt {
+        Stmt::Return(value) => value.is_none(),
+        Stmt::Expr(expr) => match expr {
+            Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); value.is_none() },
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+pub(crate) fn tail_root(expr: &Expr) -> Option<winnow_grammar::Symbol> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match expr {
+        Expr::Variable(name, _) => { let name = *name; Some(name) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
+}
+
+#[inline(always)]
+pub(crate) fn tail_started(names: &[TailName<'_, '_>], name: &str) -> i64 {
+    let mut out: i64 = -1;
+    for one in names.iter() {
+        if one.name == name {
+            out = match one.starts {
+                Some(value) => node_key(value),
+                None => -1,
+            };
+        }
+    }
+    out
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_block<S: TailSites>(own: &TailFunction<'_>, block: &Block, names: &[TailName<'_>], held: &[&Expr], loops: &[i64], last: bool, to: &mut S) {
+pub(crate) fn tail_block<S: TailSites>(own: &TailFunction<'_>, block: &Block, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64], last: bool, to: &mut S) {
     let mut within = names.copy_owned();
     let count = block.stmts.len() as i64;
     let mut at: i64 = 0;
@@ -150,27 +205,53 @@ pub(crate) fn tail_block<S: TailSites>(own: &TailFunction<'_>, block: &Block, na
                     None => { },
                 }
             },
-            Stmt::Expr(expr) => { if last && at == count { tail_last(own, expr, &within, held, loops, to); } else { tail_inside(own, expr, &within, held, loops, to); } },
+            Stmt::Expr(expr) => {
+                let leaves = match block.stmts.get::<usize>(nikaia_std::count::of(at)) {
+                    Some(next) => tail_bare_return(&next.node),
+                    None => false,
+                };
+                if last && at == count || leaves { tail_last(own, expr, &within, held, loops, to); } else { tail_inside(own, expr, &within, held, loops, to); }
+            },
             Stmt::Let { names: bound, mutable, value, .. } => {
                 let mutable = *mutable;
                 tail_inside(own, value, &within, held, loops, to);
+                let single = mutable && bound.len() == 1;
+                if single {
+                    for one in bound.iter() {
+                        let one = *one;
+                        to.given(own.words.resolve(one), node_key(value), value, true, true, &within);
+                    }
+                }
                 within.reserve(bound.iter().size_hint().0); for one in bound.iter() {
                     let one = *one;
-                    within.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(one).to_string()), param: -1, from: if mutable { None } else { Some(value) } });
+                    within.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(one).to_string()), param: -1, from: if mutable { None } else { Some(value) }, starts: if single { Some(value) } else { None } });
                 }
             },
             Stmt::Comptime { name, .. } => {
                 let name = *name;
-                within.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(name).to_string()), param: -1, from: None });
+                within.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(name).to_string()), param: -1, from: None, starts: None });
             },
-            Stmt::Assign { value, .. } => { tail_inside(own, value, &within, held, loops, to); },
+            Stmt::Assign { target, op, value } => {
+                tail_inside(own, value, &within, held, loops, to);
+                let whole = match target {
+                    Expr::Variable(_, _) => op.is_none(),
+                    _ => false,
+                };
+                match tail_root(target) {
+                    Some(root) => {
+                        let name = own.words.resolve(root);
+                        to.given(name, tail_started(&within, name), value, false, whole, &within);
+                    },
+                    None => { },
+                }
+            },
             Stmt::For { bindings, mutable, iter, body, handler, .. } => {
                 let mutable = *mutable;
                 if handler.is_none() {
                     let mut inner = within.copy_owned();
                     inner.reserve(bindings.iter().size_hint().0); for one in bindings.iter() {
                         let one = *one;
-                        inner.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(one).to_string()), param: -1, from: if mutable { None } else { Some(iter) } });
+                        inner.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(one).to_string()), param: -1, from: if mutable { None } else { Some(iter) }, starts: None });
                     }
                     let mut around = held.copy_owned();
                     around.push(iter);
@@ -191,7 +272,7 @@ pub(crate) fn tail_block<S: TailSites>(own: &TailFunction<'_>, block: &Block, na
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_last<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64], to: &mut S) {
+pub(crate) fn tail_last<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64], to: &mut S) {
     if tail_a_self_call(own, expr) {
         to.found(expr, names, held, loops);
         return;
@@ -211,12 +292,12 @@ pub(crate) fn tail_last<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn tail_inside<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64], to: &mut S) { tail_branches(own, expr, names, held, loops, false, to); }
+pub(crate) fn tail_inside<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64], to: &mut S) { tail_branches(own, expr, names, held, loops, false, to); }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn tail_branches<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64], last: bool, to: &mut S) {
+pub(crate) fn tail_branches<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64], last: bool, to: &mut S) {
     match expr {
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
@@ -243,7 +324,7 @@ pub(crate) fn tail_branches<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, n
                 let mut inner = names.copy_owned();
                 inner.reserve(bound.iter().size_hint().0); for one in bound.iter() {
                     let one = *one;
-                    inner.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(one).to_string()), param: -1, from: Some(value) });
+                    inner.push(TailName { name: nikaia_std::block::Text::from(own.words.resolve(one).to_string()), param: -1, from: Some(value), starts: None });
                 }
                 if last { tail_last(own, &arm.body, &inner, &around, loops, to); } else { tail_inside(own, &arm.body, &inner, &around, loops, to); }
             }
@@ -259,26 +340,35 @@ pub(crate) fn tail_branches<S: TailSites>(own: &TailFunction<'_>, expr: &Expr, n
 }
 
 pub(crate) fn tail_starts_a_task(body: &Block) -> bool {
+    let mut waited: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    let mut started: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for block in check_visit_blocks_within(body) {
         for stmt in block.stmts.iter() {
             for expr in check_visit_stmt(&stmt.node) {
                 for node in check_visit_preorder(expr) {
-                    let found = matches!(node, Expr::Async(_, _, _, _, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Spawn { .. } | Expr::Select(_, _, _, _, _, _));
-                    if found { return true; }
+                    match node {
+                        Expr::AsyncGroup(group, _, _, _, _) => { for inner in check_visit_blocks_within(group) { for one in inner.stmts.iter() { for part in check_visit_stmt(&one.node) { for each in check_visit_preorder(part) { waited.insert(node_key(each)); } } } } },
+                        Expr::Async(_, _, _, _, _) => { started.push_in(node_key(node), nikaia_std::block::place::Block); },
+                        Expr::Spawn { child, .. } => {
+                            let child = *child;
+                            if child { started.push_in(node_key(node), nikaia_std::block::place::Block); }
+                        },
+                        _ => { },
+                    }
                 }
             }
         }
     }
-    false
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match started.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { !waited.contains(&one) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn tail_sites<S: TailSites>(own: &TailFunction<'_>, body: &Block, params: &[String], to: &mut S) {
-    let mut names: Vec<TailName<'_>> = vec![];
+    let mut names: Vec<TailName<'_, '_>> = vec![];
     let mut at: i64 = 0;
     names.reserve(params.iter().size_hint().0); for name in params.iter() {
-        names.push(TailName { name: nikaia_std::block::Text::from(name.to_string()), param: at, from: None });
+        names.push(TailName { name: nikaia_std::block::Text::from(name.to_string()), param: at, from: None, starts: None });
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     tail_block(own, body, &names, &vec![], &vec![], true, to);
@@ -319,7 +409,7 @@ pub(crate) fn tail_walked(state: &mut CheckState, expr: &Expr, ty: &Ty) {
     state.flow.tails.scopes.insert(at, seen);
 }
 
-pub(crate) fn tail_a_plain_std_type(name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec!["String", "str", "Bytes", "Vec", "Array", "Fixed", "Lanes", "Mask", "Shared", "Locked", "i8", "i16", "u16", "i128", "u128", "isize", "usize", "byte", "Ordering", "Wide", "collections::HashMap", "collections::HashSet", "collections::BTreeMap", "collections::BTreeSet", "HashMap", "HashSet", "BTreeMap", "BTreeSet", "time::Duration", "time::Instant", "text::Span", "text::Pos", "text::Piece", "winnow_grammar::Symbol", "winnow_grammar::InternerContext", "Symbol"].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn tail_a_plain_std_type(name: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec!["String", "str", "Bytes", "Vec", "Array", "Fixed", "Lanes", "Mask", "Shared", "Locked", "i8", "i16", "u16", "i128", "u128", "isize", "usize", "byte", "Ordering", "Wide", "collections::HashMap", "collections::HashSet", "collections::BTreeMap", "collections::BTreeSet", "HashMap", "HashSet", "BTreeMap", "BTreeSet", "time::Duration", "time::Instant", "text::Span", "text::Pos", "text::Piece", "winnow_grammar::Symbol", "winnow_grammar::InternerContext", "Symbol", "fs::Path", "regex::Regex", "regex::Captures", "regex::Error", "ParseError", "Expected", "bigint::BigInt", "io::IoError"].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one)) == ::core::convert::AsRef::<str>::as_ref(&(name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -338,7 +428,7 @@ pub(crate) fn tail_harmless(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '
                     for variant in one.variants.iter() { for part in variant.holds.iter() { if !tail_harmless(world, &part.ty, !args.is_empty(), seen) { return false; } } }
                     true
                 },
-                None => tail_a_plain_std_type(name),
+                None => tail_a_plain_std_type(name) || nikaia_std::index::or(world.library.types.get(nikaia_std::index::as_text(&name)).map(|__nikaia_it| __nikaia_it.copies), || false),
             }
         },
         Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { tail_harmless(world, part, within, seen) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
@@ -357,6 +447,45 @@ pub(crate) fn tail_harmless_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     tail_harmless(world, ty, false, &mut seen)
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tail_views(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, seen: &mut collections::BTreeSet<String>) -> bool {
+    if ty.is_a_view() { return true; }
+    if copies_plainly(ty) { return false; }
+    match ty.unseen() {
+        Ty::Named { ref name, ref args, .. } => {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tail_views(world, arg, seen) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+            let contract = match world.own.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return !tail_a_plain_std_type(name) && !nikaia_std::index::or(world.library.types.get(nikaia_std::index::as_text(&name)).map(|__nikaia_it| __nikaia_it.copies), || false) };
+            if !seen.insert(nikaia_std::block::Text::from(name.to_string())) { return false; }
+            for field in contract.fields.iter() { if tail_views(world, &field.ty, seen) { return true; } }
+            for variant in contract.variants.iter() { for part in variant.holds.iter() { if tail_views(world, &part.ty, seen) { return true; } } }
+            false
+        },
+        Ty::Tuple(ref parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { tail_views(world, part, seen) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); tail_views(world, inner, seen) },
+        Ty::Var { .. } => false,
+        Ty::OpenInteger => false,
+        Ty::Never => false,
+        _ => true,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tail_views_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty) -> bool {
+    let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
+    tail_views(world, ty, &mut seen)
+}
+
+pub(crate) fn tail_value_type(ty: &Ty) -> String {
+    match ty.unseen() {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.unseen().text() },
+        _ => ty.unseen().text(),
+    }
+}
+
+pub(crate) fn tail_same_type(given: &str, wanted: &str) -> bool { given == wanted || nikaia_std::index::or(wanted.strip_prefix("ref "), || std::convert::AsRef::<str>::as_ref(wanted)) == given }
 
 pub(crate) fn tail_makes_nothing(expr: &Expr) -> bool { matches!(expr, Expr::LitInt { .. } | Expr::LitStr { .. } | Expr::LitFloat(_, _) | Expr::LitChar(_, _) | Expr::LitBool(_, _) | Expr::LitNull(_) | Expr::LitInterpolated { .. } | Expr::Variable(_, _) | Expr::Path(_, _) | Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. } | Expr::Range { .. } | Expr::Cast { .. } | Expr::Closure { .. } | Expr::TypeArgument(_, _) | Expr::Return(_, _) | Expr::Break(_) | Expr::Continue(_)) }
 
@@ -383,7 +512,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_bound(&self, names: &[TailName<'_>], name: &str, below: i64) -> i64 {
+    pub(crate) fn tail_bound(&self, names: &[TailName<'_, '_>], name: &str, below: i64) -> i64 {
         let mut at = below;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
@@ -394,7 +523,11 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_from_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_from_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match expr {
             Expr::LitStr { .. } => true,
             Expr::LitInt { .. } => true,
@@ -411,13 +544,13 @@ impl CheckState {
                 if at < 0 { return false; }
                 let bound = match names.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 if bound.param >= 0 { return bound.param < lent.len() as i64 && *unsafe { nikaia_std::proven::read(&lent, (bound.param) as usize) }; }
-                let from = match bound.from { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 if !self.tail_by_reference(world, ty) { return false; }
+                let from = match bound.from { Some(__nikaia_value) => __nikaia_value, None => return self.tail_moves_outside(bound) };
                 self.tail_walked_from(world, words, from, ty, names, at, lent)
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.tail_from_outside(world, words, base, names, below, lent) },
-            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); self.tail_from_outside(world, words, base, names, below, lent) },
+            Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; self.tail_from_outside(world, words, base, names, below, lent) || self.tail_view_of_given(world, words, base, words.resolve(name), names, below) },
+            Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -432,6 +565,151 @@ impl CheckState {
                 ty.is_a_view() && config.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { self.tail_lends_nothing(world, words, arg, names, below, lent) }) { __nikaia_found = false; break; } } __nikaia_found } } })
             },
             Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); self.tail_from_outside(world, words, value, names, below, lent) && (self.facts.unmade_fallbacks.contains(&node_key(expr)) || self.tail_from_outside(world, words, fallback, names, below, lent)) },
+            _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn tail_view_of_given(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, base: &Expr, field: &str, names: &[TailName<'_, '_>], below: i64) -> bool {
+        let named = match base {
+            Expr::Variable(name, _) => { let name = *name; words.resolve(name) },
+            _ => return false,
+        };
+        let bound = match names.get::<usize>(nikaia_std::count::of(self.tail_bound(names, named, below))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if bound.param < 0 { return false; }
+        let owner = match match self.flow.tails.types.get(&node_key(base)) { Some(__nikaia_value) => __nikaia_value, None => return false }.unseen() {
+            Ty::Named { name, .. } => name,
+            _ => return false,
+        };
+        let contract = match world.own.types.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.name == field && one.ty.is_a_view() }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn tail_a_place_given(&self, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64) -> bool {
+        let mut expr = expr;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
+        match expr {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let bound = match names.get::<usize>(nikaia_std::count::of(self.tail_bound(names, words.resolve(name), below))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                bound.param >= 0
+            },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+            _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                expr = __nikaia_next;
+            }
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn tail_moves_outside(&self, bound: &TailName<'_, '_>) -> bool {
+        let starts = match bound.starts { Some(__nikaia_value) => __nikaia_value, None => return false };
+        self.flow.tails.outside.contains(&node_key(starts))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn tail_parts_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, wanted: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+        if !tail_views_type(world, wanted) || self.tail_from_outside(world, words, expr, names, below, lent) { return true; }
+        if wanted.is_a_view() { return false; }
+        if self.tail_a_place_given(words, expr, names, below) { return true; }
+        match expr {
+            Expr::StructLit { fields, .. } => {
+                let (name, args) = match wanted.unseen() {
+                    Ty::Named { name, args, .. } => (name, args),
+                    _ => return false,
+                };
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tail_views_type(world, arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; } ::core::mem::drop(args);
+                let contract = match world.own.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                for field in fields.iter() {
+                    let named = words.resolve(field.name);
+                    let mut found = false;
+                    for one in contract.fields.iter() {
+                        if one.name != named { continue; }
+                        found = match &field.value {
+                            Some(value) => self.tail_parts_outside(world, words, value, &one.ty, names, below, lent),
+                            None => !tail_views_type(world, &one.ty) || self.tail_named_outside(world, words, named, &one.ty, names, below, lent),
+                        };
+                    }
+                    if !found { return false; }
+                }
+                return true;
+            },
+            Expr::Tuple(parts, _) => {
+                let wants = match wanted.unseen() {
+                    Ty::Tuple(wants) => wants,
+                    _ => return false,
+                };
+                if (parts.len() as i64) != wants.len() as i64 { return false; }
+                for (part, want) in parts.iter().zip(wants.iter()) { if !self.tail_parts_outside(world, words, part, want, names, below, lent) { return false; } }
+                return true;
+            },
+            Expr::ListLit { items, .. } => {
+                let args = match wanted.unseen() {
+                    Ty::Named { ref name, args, .. } if name == "Vec" => args,
+                    _ => return false,
+                };
+                let want = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return false };
+                return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |item| { self.tail_parts_outside(world, words, item, want, names, below, lent) }) { __nikaia_found = false; break; } } __nikaia_found } } });
+            },
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let at = self.tail_bound(names, words.resolve(name), below);
+                if at < 0 { return false; }
+                let from = match names.get::<usize>(nikaia_std::count::of(at)).and_then(|__nikaia_it| __nikaia_it.from) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                let written = matches!(from, Expr::StructLit { .. } | Expr::Tuple(_, _) | Expr::ListLit { .. });
+                let made = match self.flow.tails.types.get(&node_key(from)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+                return written && made.unseen().text() == wanted.unseen().text() && self.tail_parts_outside(world, words, from, wanted, names, at, lent);
+            },
+            _ => return false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn tail_named_outside(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, name: &str, ty: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
+        let at = self.tail_bound(names, name, below);
+        if at < 0 { return false; }
+        let bound = match names.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if bound.param >= 0 { return nikaia_std::index::or(lent.get::<usize>(nikaia_std::count::of(bound.param)).copied(), || false); }
+        if !self.tail_by_reference(world, ty) { return false; }
+        let from = match bound.from { Some(__nikaia_value) => __nikaia_value, None => return self.tail_moves_outside(bound) };
+        self.tail_walked_from(world, words, from, ty, names, at, lent)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn tail_local_unseen(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, one: &TailName<'_, '_>, ty: &Ty, names: &[TailName<'_, '_>], at: i64) -> bool {
+        let mut from = one.from;
+        if from.is_none() {
+            let starts = match one.starts { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if !self.flow.tails.kept.contains(&node_key(starts)) { return false; }
+            from = Some(starts);
+        }
+        let value = match from { Some(__nikaia_value) => __nikaia_value, None => return false };
+        match ty.unseen() {
+            Ty::Seq { ref item, .. } => { let item = nikaia_std::boxed::open(item); return tail_harmless_type(world, item) && self.tail_ends_unseen(world, value); },
+            _ => { },
+        }
+        match value {
+            Expr::Closure { .. } => true,
+            Expr::Variable(name, _) => {
+                let name = *name;
+                let named = world.words.resolve(name);
+                self.tail_bound(names, named, at) < 0 && world.own.functions.contains_key(nikaia_std::index::as_text(&named))
+            },
             _ => false,
         }
     }
@@ -450,7 +728,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn tail_walked_from(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, from: &Expr, ty: &Ty, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_walked_from(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, from: &Expr, ty: &Ty, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
         match from {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -464,14 +742,14 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_lends_nothing(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], below: i64, lent: &[bool]) -> bool {
+    pub(crate) fn tail_lends_nothing(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], below: i64, lent: &[bool]) -> bool {
         if self.tail_from_outside(world, words, expr, names, below, lent) { return true; }
         let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         !ty.is_a_view() && copies_plainly(ty)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_same(&self, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], param: i64) -> bool {
+    pub(crate) fn tail_same(&self, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], param: i64) -> bool {
         match expr {
             Expr::Variable(name, _) => { let name = *name; self.tail_bound(names, words.resolve(name), names.len() as i64) == param },
             _ => false,
@@ -481,10 +759,134 @@ impl CheckState {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn tail_lent(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, receiver: Option<&Receiver>, params: &[String]) -> Vec<bool> {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    let mut lent: Vec<bool> = vec![];
+    lent.reserve(params.iter().size_hint().0); for param in params.iter() {
+        let refers = match &contract.signature {
+            Some(known) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match known.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.0 == *param && one.1.is_a_view() }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            None => false,
+        };
+        let given = nikaia_std::list::contains(&contract.by_value, &param) && !refers;
+        lent.push(!nikaia_std::list::contains(&contract.keeps, &param) && !given);
+    }
+    let own = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false) || state.facts.by_value_self.contains(nikaia_std::index::as_text(&key));
+    if own && !lent.is_empty() { { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut lent, (0) as usize, __nikaia_stored) }; } }
+    lent
+}
+
+#[derive(Debug, Clone)]
+pub(crate) struct TailGiven<'a, 'a1, 'a2> {
+    pub(crate) state: &'a CheckState,
+    pub(crate) world: &'a1 CheckWorld<'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1, 'a1>,
+    pub(crate) lent: &'a2 [bool],
+    pub(crate) started: Vec<(String, i64)>,
+    pub(crate) failed: collections::BTreeSet<i64>,
+    pub(crate) assigned: Vec<(String, i64)>,
+}
+impl<'a, 'a1, 'a2> TailGiven<'a, 'a1, 'a2> {
+    #[allow(dead_code)]
+    pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for TailGiven<'a, 'a1, 'a2> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.world) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.started) + nikaia_std::__nikaia_deep_size!(self.failed) + nikaia_std::__nikaia_deep_size!(self.assigned)
+    }
+}
+
+impl<'a> TailSites for TailGiven<'a, 'a, 'a> {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn found(&mut self, call: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) { }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) { }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    fn added(&mut self, sum: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) { }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn ended(&mut self, value: &Expr) { }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn given(&mut self, name: &str, starts: i64, value: &Expr, first: bool, whole: bool, names: &[TailName<'_, '_>]) {
+        if first { self.started.push((nikaia_std::block::Text::from(name.to_string()), starts)); } else { self.assigned.push((nikaia_std::block::Text::from(name.to_string()), starts)); }
+        let outside = match self.state.flow.tails.types.get(&node_key(value)) {
+            Some(ty) => whole && self.state.tail_walked_from(self.world, self.world.words, value, ty, names, names.len() as i64, self.lent),
+            None => false,
+        };
+        if !outside { self.failed.insert(starts); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tail_given_round(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &TailFunction<'_>, body: &Block, params: &[String], lent: &[bool]) -> (Vec<(String, i64)>, Vec<(String, i64)>, collections::BTreeSet<i64>) {
+    let mut asked = TailGiven { state, world, lent, started: vec![], failed: collections::BTreeSet::new(), assigned: vec![] };
+    tail_sites(own, body, params, &mut asked);
+    (asked.started, asked.assigned, asked.failed)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn tail_given(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, params: &[String], body: &Block) {
+    let own = TailFunction { key: nikaia_std::block::Text::from(key.to_string()), name: nikaia_std::block::Text::from(name.to_string()), method: receiver.is_some(), words: world.words };
+    let lent = tail_lent(&state, world, key, receiver, params);
+    #[allow(unused_mut)] let mut changed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut lost: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut changed = changed;
+    for block in check_visit_blocks_within(body) {
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Assign { target, .. } => { match tail_root(target) {
+                    Some(root) => { changed.push_in(nikaia_std::block::Text::from(world.words.resolve(root).to_string()), nikaia_std::block::place::Block); },
+                    None => { },
+                }; },
+                _ => { },
+            }
+            for expr in check_visit_stmt(&stmt.node) {
+                for node in check_visit_preorder(expr) {
+                    if state.facts.mut_args.contains(&node_key(node)) {
+                        match tail_root(node) {
+                            Some(root) => { lost.insert(nikaia_std::block::Text::from(world.words.resolve(root).to_string())); },
+                            None => { },
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut opened = false;
+    loop {
+        let (started, assigned, failed) = tail_given_round(&state, world, &own, body, params, &lent);
+        if !opened {
+            opened = true;
+            for (named, node) in started {
+                let all = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match changed.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&one| { ::core::convert::AsRef::<str>::as_ref(&(one)) == ::core::convert::AsRef::<str>::as_ref(&(named)) }) as i64; } __nikaia_count } } });
+                let seen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match assigned.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |one| { one.0 == named }) as i64; } __nikaia_count } } });
+                if all == seen && !lost.contains(nikaia_std::index::as_text(&named)) { state.flow.tails.outside.insert(node); }
+                if all == 0 { state.flow.tails.kept.insert(node); }
+            } ::core::mem::drop(assigned);
+            if state.flow.tails.outside.is_empty() { return; }
+            continue;
+        } ::core::mem::drop(assigned);
+        let mut fell = false;
+        for node in failed.iter() {
+            let node = *node;
+            fell = state.flow.tails.outside.remove(&node) || fell;
+        }
+        if !fell { return; }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tail_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block, outer: TailWalk) {
     if state.flow.tails.on {
-        let (calls, holes, adds) = state.tail_answers(world, key, name, receiver, args, config, params, body);
+        tail_given(state, world, key, name, receiver, params, body);
+        let (found, holes, adds) = state.tail_answers(world, key, name, receiver, args, config, params, body);
         match holes {
             Some(found) => { state.facts.tail_holes.insert(nikaia_std::block::Text::from(key.to_string()), found); },
             None => { },
@@ -493,6 +895,15 @@ pub(crate) fn tail_judged(state: &mut CheckState, world: &CheckWorld<'_, '_, '_,
             Some(found) => { state.facts.tail_adds.insert(nikaia_std::block::Text::from(key.to_string()), found); },
             None => { },
         }
+        let calls = if state.flow.value_copy.is_none() { found } else {
+            let before = nikaia_std::index::or(match state.facts.tail_calls.get(nikaia_std::index::as_text(&key)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || vec![].into());
+            let every: Vec<TailCall> = found.iter().filter(|&one| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match before.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |other| { other.node == one.node && other.receiver == one.receiver && other.args == one.args && other.leaves == one.leaves }) { __nikaia_found = true; break; } } __nikaia_found } } }) }).cloned().collect::<Vec<_>>();
+            state.facts.tail_calls.remove(nikaia_std::index::as_text(&key));
+            every
+        };
         if !calls.is_empty() { state.facts.tail_calls.insert(nikaia_std::block::Text::from(key.to_string()), calls); }
     }
     state.flow.tails = outer;
@@ -508,6 +919,7 @@ pub(crate) struct TailJudge<'a, 'a1, 'a2, 'a3> {
     pub(crate) params: &'a3 [String],
     pub(crate) recv: i64,
     pub(crate) lent: Vec<bool>,
+    pub(crate) fixed: Vec<bool>,
     pub(crate) judged: Vec<TailCall>,
     pub(crate) holes: Vec<TailHole>,
     pub(crate) adds: Vec<TailAdd>,
@@ -522,29 +934,29 @@ impl<'a, 'a1, 'a2, 'a3> TailJudge<'a, 'a1, 'a2, 'a3> {
 #[automatically_derived]
 impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for TailJudge<'a, 'a1, 'a2, 'a3> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.world) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.recv) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.judged) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.adds) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.mutable)
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.world) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.recv) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.judged) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.adds) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.mutable)
     }
 }
 
 impl<'a> TailSites for TailJudge<'a, 'a, 'a, 'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn found(&mut self, call: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) {
+    fn found(&mut self, call: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) {
         let one = match self.state.tail_answer_of(self, call, names, held, loops) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.judged.push(one);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) {
+    fn filled(&mut self, cell: &Expr, place: i64, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) {
         let call = match tail_hole_part(cell, place) { Some(__nikaia_value) => __nikaia_value, None => return };
         let one = match self.state.tail_answer_of(self, call, names, held, loops) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let hole = match self.state.tail_hole_of(self, cell, place, call, one, names) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let hole = match self.state.tail_hole_of(self, cell, place, call, &one, names) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.holes.push(hole);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    fn added(&mut self, sum: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) {
+    fn added(&mut self, sum: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) {
         let one = match self.state.tail_add_of(self, sum, names, held, loops) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.adds.push(one);
     }
@@ -562,6 +974,9 @@ impl<'a> TailSites for TailJudge<'a, 'a, 'a, 'a> {
             _ => { self.values.push(tail_add_alike(self.world, self.params, value)); },
         }
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    fn given(&mut self, name: &str, starts: i64, value: &Expr, first: bool, whole: bool, names: &[TailName<'_, '_>]) { }
 }
 
 impl CheckState {
@@ -569,11 +984,9 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn tail_answers(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: &str, receiver: Option<&Receiver>, args: &[FnArg], config: &[ConfigParam], params: &[String], body: &Block) -> (Vec<TailCall>, Option<TailHoles>, Option<TailAdds>) {
-        let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return (vec![], None, None) };
-        let mut lent: Vec<bool> = vec![];
-        lent.reserve(params.iter().size_hint().0); for param in params.iter() { lent.push(!nikaia_std::list::contains(&contract.keeps, &param) && !nikaia_std::list::contains(&contract.by_value, &param)); }
-        if self.facts.by_value_self.contains(nikaia_std::index::as_text(&key)) && !lent.is_empty() { { let __nikaia_stored = false; unsafe { nikaia_std::proven::write(&mut lent, (0) as usize, __nikaia_stored) }; } }
-        for arg in args.iter() { if arg.is_comptime || arg.maybe_comptime { return (vec![], None, None); } }
+        if !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) { return (vec![], None, None); }
+        let mut fixed: Vec<bool> = vec![];
+        fixed.reserve(args.iter().size_hint().0); for arg in args.iter() { fixed.push(arg.is_comptime || arg.maybe_comptime); }
         let mut mutable: Vec<bool> = vec![];
         match receiver {
             Some(on) => { mutable.push(on.is_mut); },
@@ -581,15 +994,16 @@ impl CheckState {
         }
         mutable.reserve(args.iter().size_hint().0); for arg in args.iter() { mutable.push(arg.mutable); }
         let own = TailFunction { key: nikaia_std::block::Text::from(key.to_string()), name: nikaia_std::block::Text::from(name.to_string()), method: receiver.is_some(), words: world.words };
-        let mut judge = TailJudge { state: self, world, key: nikaia_std::block::Text::from(key.to_string()), args: args.len() as i64, config, params, recv: if receiver.is_some() { 1 } else { 0 }, lent, judged: vec![], holes: vec![], adds: vec![], ends: vec![], values: vec![], mutable };
+        let mut judge = TailJudge { state: self, world, key: nikaia_std::block::Text::from(key.to_string()), args: args.len() as i64, config, params, recv: if receiver.is_some() { 1 } else { 0 }, lent: tail_lent(self, world, key, receiver, params), fixed: fixed.copy_owned(), judged: vec![], holes: vec![], adds: vec![], ends: vec![], values: vec![], mutable };
         tail_sites(&own, body, params, &mut judge);
+        if fixed.contains(&true) { return (judge.judged, None, None); }
         let holes = self.tail_holes_of(&judge, body);
         let adds = self.tail_adds_of(&judge, &own, body);
         (judge.judged, holes, adds)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_answer_of(&self, judge: &TailJudge<'_, '_, '_, '_>, call: &Expr, names: &[TailName<'_>], held: &[&Expr], loops: &[i64]) -> Option<TailCall> {
+    pub(crate) fn tail_answer_of(&self, judge: &TailJudge<'_, '_, '_, '_>, call: &Expr, names: &[TailName<'_, '_>], held: &[&Expr], loops: &[i64]) -> Option<TailCall> {
         let world = judge.world;
         let words = world.words;
         let key = &judge.key;
@@ -628,18 +1042,48 @@ impl CheckState {
         let mut fits = true;
         match on {
             Some(subject) => {
-                receives = self.tail_answer(world, words, subject, names, 0, lent);
+                let own = self.tail_param(&scope, "self");
+                receives = self.tail_answer(world, words, subject, names, 0, lent, (own).as_ref());
                 let stays = match lent.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if receives == TAIL_SAME && !stays { moved.insert(0); }
-                if receives != TAIL_SAME && !self.type_parameters.is_empty() { fits = false; }
+                if receives != TAIL_SAME {
+                    let wanted = match own { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    if !stays {
+                        match subject {
+                            Expr::Variable(given, _) => {
+                                let given = *given;
+                                moved.insert(self.tail_bound(names, words.resolve(given), below));
+                            },
+                            _ => { },
+                        }
+                        if receives == TAIL_MADE && tail_views_type(world, &wanted) { return None; }
+                    }
+                    if !self.type_parameters.is_empty() {
+                        let own_type = tail_value_type(&wanted);
+                        let path = nikaia_std::index::or(dotted_path(world, subject), || "".into());
+                        let known = match self.flow.tails.types.get(&node_key(subject)) {
+                            Some(found) => tail_value_type(found),
+                            None => String::from(""),
+                        };
+                        fits = tail_same_type(&known, &own_type) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match scope.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |local| { path.contains('.') && local.name == path && tail_same_type(&tail_value_type(&local.ty), &own_type) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+                    }
+                }
             },
             None => { },
         }
         for i in 0..handed.len() as i64 {
             let at = i.saturating_add(recv);
-            let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, at, lent);
+            let into = self.tail_param(&scope, match params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            let one = self.tail_answer(world, words, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }, names, at, lent, (into).as_ref());
             answers.push(one);
+            if nikaia_std::index::or(judge.fixed.get::<usize>(nikaia_std::count::of(i)).copied(), || false) && one != TAIL_SAME { return None; }
             let stays = match lent.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !stays && one == TAIL_MADE {
+                match into {
+                    Some(ref wanted) => { if tail_views_type(world, wanted) { return None; } },
+                    None => { },
+                }
+            }
             if !stays {
                 match *unsafe { nikaia_std::proven::read(&handed, (i) as usize) } {
                     Expr::Variable(given, _) => {
@@ -651,11 +1095,17 @@ impl CheckState {
             }
             if one != TAIL_SAME && !self.type_parameters.is_empty() {
                 let found = self.flow.tails.types.get(&node_key(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }));
-                let wanted = self.tail_param_type(&scope, match params.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None });
+                let wanted = nikaia_std::index::or(match (match into.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.unseen()),
+                    None => None,
+                }).as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.text()),
+                    None => None,
+                }, || "".into());
                 match found {
                     Some(ty) => {
                         let numbers = copies_plainly(ty) && !ty.is_a_view();
-                        if !numbers && ty.unseen().text() != wanted { fits = false; }
+                        if !numbers && !tail_same_type(&ty.unseen().text(), &wanted) { fits = false; }
                     },
                     None => { fits = false; },
                 }
@@ -666,7 +1116,7 @@ impl CheckState {
             let mut one = TAIL_OUTSIDE;
             for passed in options.iter() {
                 if words.resolve(passed.name) == named {
-                    one = self.tail_answer(world, words, &passed.value, names, recv.saturating_add(answers.len() as i64), lent);
+                    one = self.tail_answer(world, words, &passed.value, names, recv.saturating_add(answers.len() as i64), lent, None);
                     if !self.type_parameters.is_empty() && one != TAIL_SAME { fits = false; }
                 }
             }
@@ -690,7 +1140,8 @@ impl CheckState {
                 let from = match one.from { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if self.tail_walked_from(world, words, from, &local.ty, names, bound, lent) { continue; }
             }
-            if !local.lent && !tail_harmless_type(world, &local.ty) {
+            if self.tail_moves_outside(one) && self.tail_by_reference(world, &local.ty) { continue; }
+            if !local.lent && !tail_harmless_type(world, &local.ty) && !self.tail_local_unseen(world, one, &local.ty, names, bound) {
                 unseen = false;
                 break;
             }
@@ -707,31 +1158,50 @@ impl CheckState {
             if stays { unseen = self.tail_ends_unseen(world, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }); } else { for part in check_visit_children(*unsafe { nikaia_std::proven::read(&handed, (i) as usize) }) { unseen = unseen && self.tail_ends_unseen(world, part); } }
         }
         match on {
-            Some(subject) => { if receives != TAIL_SAME { unseen = unseen && self.tail_ends_unseen(world, subject); } },
+            Some(subject) => {
+                if receives != TAIL_SAME {
+                    let stays = match lent.get(0).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    if stays { unseen = unseen && self.tail_ends_unseen(world, subject); } else { for part in check_visit_children(subject) { unseen = unseen && self.tail_ends_unseen(world, part); } }
+                }
+            },
             None => { },
         }
-        for passed in options.iter() { unseen = unseen && self.tail_ends_unseen(world, &passed.value); } ::core::mem::drop(options);
+        for passed in options.iter() { unseen = unseen && self.tail_ends_unseen(world, &passed.value); }
         if !unseen { return None; }
-        Some(TailCall { node, receiver: receives, args: answers, loops: loops.copy_owned() })
+        let mut leaves = receives <= TAIL_OUTSIDE;
+        for i in 0..handed.len() as i64 { leaves = leaves && self.tail_leaves(match answers.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None }, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }); }
+        for passed in options.iter() { leaves = leaves && self.tail_leaves(TAIL_MADE, &passed.value); } ::core::mem::drop(options);
+        Some(TailCall { node, receiver: receives, args: answers, loops: loops.copy_owned(), leaves, fixed: judge.fixed.copy_owned() })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_answer(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_>], param: i64, lent: &[bool]) -> i64 {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn tail_answer(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, words: &winnow_grammar::InternerContext, expr: &Expr, names: &[TailName<'_, '_>], param: i64, lent: &[bool], into: Option<&Ty>) -> i64 {
         if self.tail_same(words, expr, names, param) { return TAIL_SAME; }
-        if self.tail_from_outside(world, words, expr, names, names.len() as i64, lent) { return TAIL_OUTSIDE; }
+        let below = names.len() as i64;
+        if self.tail_from_outside(world, words, expr, names, below, lent) { return TAIL_OUTSIDE; }
+        let wanted = match into { Some(__nikaia_value) => __nikaia_value, None => return TAIL_MADE };
+        if tail_views_type(world, wanted) && self.tail_parts_outside(world, words, expr, wanted, names, below, lent) { return TAIL_PARTS; }
         TAIL_MADE
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
-    pub(crate) fn tail_param_type(&self, scope: &[CheckLocal], name: &str) -> String {
-        for local in scope.iter() { if local.name == name { return local.ty.unseen().text(); } }
-        String::from("")
+    pub(crate) fn tail_leaves(&self, answer: i64, expr: &Expr) -> bool {
+        if answer <= TAIL_OUTSIDE { return true; }
+        let ty = match self.flow.tails.types.get(&node_key(expr)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        answer == TAIL_MADE && !ty.is_a_view() && copies_plainly(ty)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[inline(always)]
-    pub(crate) fn tail_place_of(&self, scope: &[CheckLocal], names: &[TailName<'_>], place: i64) -> i64 {
+    pub(crate) fn tail_param(&self, scope: &[CheckLocal], name: &str) -> Option<Ty> {
+        for local in scope.iter() { if local.name == name { return Some(local.ty.clone()); } }
+        None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn tail_place_of(&self, scope: &[CheckLocal], names: &[TailName<'_, '_>], place: i64) -> i64 {
         let mut nth = 0;
         let mut at: i64 = 0;
         while at <= place {

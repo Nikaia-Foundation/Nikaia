@@ -1596,6 +1596,7 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.receiver_from_text = state.made_from_text(world, receiver)
 	state.flow.walk_open = null
 	state.flow.walk_pair = []
+	state.flow.walk_answer = []
 	state.flow.walk_lent = false
 	state.flow.text_slot = false
 	state.flow.text_walk = false
@@ -1677,21 +1678,35 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.walk_open = null
 	let walk_pair: Vec[i64] = state.flow.walk_pair.clone()
 	state.flow.walk_pair = []
-	let walk_item: i64? = state.flow.walk_item
-	state.flow.walk_item = null
+	let answer: Vec[i64] = state.flow.walk_answer.clone()
+	state.flow.walk_answer = []
 	let walk_slices: i64? = state.flow.walk_slices
 	state.flow.walk_slices = null
 	if walk_slices != null {
 		state.flow.open_slice_walks.insert(id_of(expr) as i64, walk_slices ?? 0)
 	}
-	if walk_item != null {
-		state.flow.open_items.insert(id_of(expr) as i64, walk_item ?? 0)
+	let inside = number_option_inside(value)
+	if answer.len() == 1 && inside.is_open() && check_core_ops_nullable(value) {
+		// **A `T?` of it holds the number** (ADR-285 D24, #5164, #5389), as
+		// what `s.checked_add(4)` hands back does.
+		state.flow.open_answers.insert(id_of(receiver) as i64, answer)
+		value = Ty::Nullable(Ty::OpenInteger)
+	} else if answer.len() == 1 && inside.is_open() {
+		let number: i64 = answer.first() ?? -1
+		state.flow.open_items.insert(id_of(expr) as i64, number)
 		// The language below infers no type for what `sum` hands back: the
 		// number's type is written (D4).
-		let typed = state.open_number_typed(world, expr)
-		if name == "sum" && args.len() == 0 {
-			state.flow.open_sums.insert(id_of(receiver) as i64, walk_item ?? 0)
+		if args.len() == 0 {
+			let typed = state.open_number_typed(world, expr)
 		}
+		if name == "sum" && args.len() == 0 {
+			state.flow.open_sums.insert(id_of(receiver) as i64, number)
+		}
+	} else if answer.len() == 1 {
+		// Of a type said elsewhere: `fold::[u64](0, …)`, `let` or not.
+		state.open_part_asked(answer.first() ?? -1, inside, span)
+	} else if a_tuple(inside) && answer.len() > 1 {
+		state.flow.open_answers.insert(id_of(receiver) as i64, answer)
 	}
 	if state.flow.walk_lent {
 		let lent = state.flow.lent_walks.insert(id_of(expr) as i64)
@@ -1728,6 +1743,11 @@ fn check_core_method_called[H: CheckHost](
 				if state.flow.walk_view {
 					state.facts.copied_walks.insert(id_of(expr) as i64)
 				}
+			} else if walk_open != null && number_option_inside(item).is_open() {
+				// **Of a `T?` of one** (#5391).
+				state.flow.open_option_walks.insert(id_of(expr) as i64, walk_open ?? 0)
+			} else if walk_open != null {
+				state.open_part_asked(walk_open ?? -1, item, span)
 			}
 			if copies_as_a_view(item) {
 				state.facts.copied_walks.insert(id_of(expr) as i64)
@@ -1906,7 +1926,7 @@ fn check_core_method_called[H: CheckHost](
 				// **So is an open number of a list filled later** (#947):
 				// `let mut xs = Vec()`, `xs.push(1)`.
 				if a_copy_by_value(inner)
-					|| (inner.is_unknown() && state.open_items_of(world, receiver) != null)
+					|| (inner.is_open() && state.open_items_of(world, receiver) != null)
 					|| state.a_word_by_its_kind(world, inner)
 					|| state.a_tuple_of_copies(world, inner)
 					|| check_core_method_views_of_text(on) {

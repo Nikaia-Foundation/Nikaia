@@ -1,0 +1,50 @@
+// A field's default is made where it is read, its text its own (ADR-331 D5, #5883)
+//
+// So it is read as often as wanted in one turn, a `T?` field's is one `T?`,
+// and `field.of(value)` before a `??` lends the field, as `value.a` does.
+
+struct Maybe {
+	a: String? = "abc",
+	b: String? = null,
+	c: String,
+}
+
+struct Held {
+	a: String?,
+	b: String?,
+}
+
+fn made(n: i64) -> String? {
+	if n > 1 {
+		return f"{n}"
+	}
+	return null
+}
+
+fn defaults[T: Struct]() throws {
+	for q in T::fields {
+		println(q.default ?? q.default ?? "none")
+		println((q.default ?? "four").bytes.len())
+		let held = q.default
+		println(held == null)
+	}
+}
+
+fn lent[T: Struct](value: ref T) throws {
+	for q in T::fields {
+		let held = q.of(value) ?? "let"
+		println(held)
+		println((q.of(value) ?? "sum") + "!")
+	}
+	for q in T::fields {
+		let held = q.of(value) ?? return
+		println(held)
+	}
+}
+
+fn main() throws {
+	defaults[Maybe]()
+	lent(Held { a: made(3), b: made(0) })
+	lent(Held { a: "x", b: made(2) })
+	println(Maybe { c: "c" }.c)
+}

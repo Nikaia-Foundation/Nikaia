@@ -1260,8 +1260,8 @@ static CROSSING: crate::rt::sync::Mutex<Vec<Crosser>> = crate::rt::sync::Mutex::
 /// **`std`'s own error types a program throws**, which cross threads as
 /// themselves as the program's own do (ADR-346 D5, #3480): `main` registers
 /// only the types the program declares, and a `catch` after a group whose
-/// task threw an `io::IoError` asks the box for one. A supervisor hands an
-/// `Exit` on inside its `Handed`, and one supervisor another's (#5160).
+/// task threw an `io::IoError` asks the box for one. A supervisor throws its
+/// child's `Exit` (#5160), and a `Handed` one supervisor hands another.
 const STD_CROSSING: [Crosser; 7] = [
     crosser::<crate::io::IoError>,
     crosser::<crate::grammar::ParseError>,

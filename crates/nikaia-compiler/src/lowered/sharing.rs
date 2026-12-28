@@ -491,7 +491,7 @@ impl Slots {
             let root = self.class_of(&one.key);
             forced_roots.insert(root);
             if one.fallback.is_some() { floor.insert(root); }
-        } ::core::mem::drop(forced);
+        }
         let held = self.held_roots();
         let not_a_word = self.roots_not_a_word();
         let mut kinds: collections::BTreeMap<i64, Count> = collections::BTreeMap::new();
@@ -576,7 +576,7 @@ impl Slots {
                     self.join(&edge.from, &edge.to);
                     changed = true;
                 } else { kept.push(edge.clone()); }
-            } ::core::mem::drop(edges);
+            }
             self.edges = kept;
         }
         if self.edges.is_empty() { return out; }
@@ -1771,7 +1771,7 @@ pub(crate) fn sharing_expression(expr: &Expr, asked: &Asked<'_, '_, '_>, holes_o
             sharing_admission((admission).as_ref(), asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
             if walk.moves.pooled.contains(&(id.get() as i64)) { for named in names_used_by(inner, asked) { a_crossing_reaches(&named, "a child task that runs on the pool uses it", None, asked, walk); } }
             for named in names_used_by(inner, asked) { if walk.keep_holders.contains(nikaia_std::index::as_text(&named)) { walk.slots.force(&walk.function, KEEP, format!("`{}` holds a view of it: a child task borrows it, and a task may run on a thread of its own", named), None); } }
-            sharing_expression(inner, asked, &mut &mut *holes_of, &mut &mut *ty_of, walk);
+            break '__nikaia_again inner;
         },
         Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },

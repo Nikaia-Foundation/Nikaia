@@ -1433,14 +1433,13 @@ impl EmitState {
 				// **Once per turn** where it reads the turn's field (#1087).
 				let mut found = self.facts.comptime_values.get(at)
 				if found == null && walk.specialising != null {
-					// By the turn of the loop whose field it reads.
-					for (binding, field) in walk.field_names {
+					// By the turn of each loop whose field it reads.
+					let mut key = f"{at}"
+					for binding in self.facts.turn_comptime_reads.get(at)?.clone() ?? [] {
 						let on = walk.field_owners.get(binding)?.clone() ?? ""
-						let turned = self.facts.turn_comptime_values.get(f"{at}:{on}:{field}")
-						if turned != null {
-							found = turned
-						}
+						key += f":{on}:{walk.field_names.get(binding)?.clone() ?? ""}"
 					}
+					found = self.facts.turn_comptime_values.get(key)
 				}
 				// **Once per copy** where it reads a `comptime` parameter (#4105).
 				if walk.value_copy != null {

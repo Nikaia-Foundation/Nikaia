@@ -119,9 +119,19 @@ impl EmitState {
         self.borrowing.contains(nikaia_std::index::as_text(&text)) || self.tethered.contains(nikaia_std::index::as_text(&text))
     }
     pub(crate) fn carries_a_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Type = '__nikaia_again: { return {
         let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return self.carries_a_written_view(world, ty) };
         let result = match (*code.result).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.carries_a_view(world, result)
+        break '__nikaia_again result
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
     }
     #[inline(always)]
     pub(crate) fn carries_a_written_view(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {

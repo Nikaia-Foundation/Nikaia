@@ -175,7 +175,7 @@ pub(crate) fn tail_hole_root(expr: &Expr) -> Option<winnow_grammar::Symbol> {
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_hole_of(&self, judge: &TailJudge<'_, '_, '_, '_>, cell: &Expr, place: i64, call: &Expr, answer: TailCall, names: &[TailName<'_>]) -> Option<TailHole> {
+    pub(crate) fn tail_hole_of(&self, judge: &TailJudge<'_, '_, '_, '_>, cell: &Expr, place: i64, call: &Expr, answer: &TailCall, names: &[TailName<'_, '_>]) -> Option<TailHole> {
         let world = judge.world;
         let words = world.words;
         let built = match self.flow.tails.types.get(&node_key(cell)) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -239,19 +239,19 @@ impl CheckState {
             };
             if here < place && !self.tail_ends_unseen(world, value) { return None; }
             if here > place && !self.tail_hole_read_after(judge, value, call, names) { return None; }
-        }
-        Some(TailHole { cell: node_key(cell), call: answer, owner, option: hole.1, plain: hole.1 && !handed.1, field, place, count })
+        } ::core::mem::drop(holds);
+        Some(TailHole { cell: node_key(cell), call: TailCall { leaves: false, ..answer.clone() }, owner, option: hole.1, plain: hole.1 && !handed.1, field, place, count })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_hole_read_after(&self, judge: &TailJudge<'_, '_, '_, '_>, value: &Expr, call: &Expr, names: &[TailName<'_>]) -> bool {
+    pub(crate) fn tail_hole_read_after(&self, judge: &TailJudge<'_, '_, '_, '_>, value: &Expr, call: &Expr, names: &[TailName<'_, '_>]) -> bool {
         if !tail_hole_plain(value) { return false; }
         let root = match tail_hole_root(value) { Some(__nikaia_value) => __nikaia_value, None => return true };
         self.tail_hole_unchanged(judge, judge.world.words.resolve(root), call, names, names.len() as i64)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_hole_shorthand_after(&self, judge: &TailJudge<'_, '_, '_, '_>, cell: &Expr, at: i64, call: &Expr, names: &[TailName<'_>]) -> bool {
+    pub(crate) fn tail_hole_shorthand_after(&self, judge: &TailJudge<'_, '_, '_, '_>, cell: &Expr, at: i64, call: &Expr, names: &[TailName<'_, '_>]) -> bool {
         let name = match cell {
             Expr::StructLit { fields, .. } => {
                 let field = match fields.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -263,7 +263,7 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn tail_hole_unchanged(&self, judge: &TailJudge<'_, '_, '_, '_>, name: &str, call: &Expr, names: &[TailName<'_>], below: i64) -> bool {
+    pub(crate) fn tail_hole_unchanged(&self, judge: &TailJudge<'_, '_, '_, '_>, name: &str, call: &Expr, names: &[TailName<'_, '_>], below: i64) -> bool {
         let scope = match self.flow.tails.scopes.get(&node_key(call)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut a_copy = false;
         for local in scope.iter() { if local.name == name { a_copy = below == names.len() as i64 && copies_plainly(&local.ty) && !local.ty.is_a_view(); } }

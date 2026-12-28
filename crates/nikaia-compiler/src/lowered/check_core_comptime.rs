@@ -246,6 +246,23 @@ pub(crate) fn check_core_comptime_walked_locals(state: &CheckState, world: &Chec
     out
 }
 
+pub(crate) fn check_core_comptime_once_each(locals: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for local in locals.iter() { if !nikaia_std::list::contains(&out, &local) { out.push(nikaia_std::block::Text::from(local.to_string())); } }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn check_core_comptime_turn_key(state: &CheckState, start: i64, locals: &[String]) -> String {
+    let mut key = format!("{}", start);
+    for local in locals.iter() {
+        let turn = match check_core_turn_of(state, local) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let listed = if turn.walks.ends_with("::functions") && !turn.on.ends_with("::functions") { "::functions" } else { "" };
+        key += ::core::convert::AsRef::<str>::as_ref(&format!(":{}{}:{}", turn.on, listed, turn.field.name));
+    }
+    key
+}
+
 #[inline(always)]
 pub(crate) fn check_core_comptime_turn(state: &CheckState, locals: &[String]) -> Option<CheckUnrolling> {
     let mut found: Option<CheckUnrolling> = None;
@@ -337,8 +354,8 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             let context = *context; let entry = *entry; let package = *package; let target = *target;
             let written = nikaia_std::block::Text::from(world.words.resolve(target).to_string());
             if context.is_none() && !is_deferred(&written, content) {
-                let __keep_15998 = nikaia_std::tether::Keep::new();
-                let over = check_core_dsl_named(world, target, package, entry, &__keep_15998);
+                let __keep_16897 = nikaia_std::tether::Keep::new();
+                let over = check_core_dsl_named(world, target, package, entry, &__keep_16897);
                 if over.is_some() {
                     let named = match over { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let runs: Option<String> = named.runs();
@@ -383,13 +400,15 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
     if reads_a_field && turn.is_some() {
         let here = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         read = check_core_comptime_turned(&state, world, value);
-        let listed = if here.walks.ends_with("::functions") && !here.on.ends_with("::functions") { "::functions" } else { "" };
-        at_turn = Some(format!("{}:{}{}:{}", span.start, here.on, listed, here.field.name));
-        let __nikaia_held_0 = check_core_comptime_walked_locals(&state, world, &read);
-        let local: Option<String> = match __nikaia_held_0.first() {
+        let bindings = check_core_comptime_once_each(&walked);
+        at_turn = Some(check_core_comptime_turn_key(&state, span.start as i64, &bindings));
+        state.facts.turn_comptime_reads.insert(span.start as i64, bindings);
+        let left = check_core_comptime_once_each(&check_core_comptime_walked_locals(&state, world, &read));
+        let local: Option<String> = match left.first() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         };
+        let here = nikaia_std::index::or(check_core_turn_of(&state, nikaia_std::index::or(local.as_deref(), || "")), || here.into());
         if local.is_some() && (here.walks == "$params" || here.walks.ends_with("::functions")) {
             ::core::mem::drop(walked); let named = nikaia_std::index::or(local, || "".into());
             state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads more of `{}` than a `comptime` can: in a loop over `{}`, that is `.name` of a function and of its parameters, and `.changes`.", named, nikaia_std::index::or(state.flow.unrolling.as_ref().map(|__nikaia_it| __nikaia_it.walks.as_str()), || ""))], Some(format!("Write `let {} = …` to compute it while the program runs.", bound))));
@@ -397,6 +416,10 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
         } else if local.is_some() && here.on.starts_with("fn(") {
             ::core::mem::drop(walked); let named = nikaia_std::index::or(local, || "".into());
             state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads the parameter `{}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.", named)], Some(format!("Give the function a name (`fn …` beside the others) and hand that over, or write `let {} = …` to compute it while the program runs.", bound))));
+            waits_for_a_turn = true;
+        } else if left.len() > 1 {
+            ::core::mem::drop(walked); let named = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match left.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { format!("`{}`", one) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(" and "));
+            state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads more than the name of each of {}, and the program that computes it stands at the field of one loop.", named)], Some(format!("Write `let {} = …` to compute it while the program runs.", bound))));
             waits_for_a_turn = true;
         } else if local.is_some() {
             read = comptime_turn_marked(here.on, here.field.name, nikaia_std::index::or(local, || "".into()), &read);

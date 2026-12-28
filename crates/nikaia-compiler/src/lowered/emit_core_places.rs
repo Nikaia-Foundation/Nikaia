@@ -67,11 +67,9 @@ impl EmitState {
     pub(crate) fn emit_place_default(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, field: &str) -> String {
         let found = self.field_contract(world, owner, field);
         let contract = match found { Some(__nikaia_value) => __nikaia_value, None => return String::from("None") };
-        if contract.default != "" {
-            let nullable = Ty::Nullable(nikaia_std::block::Boxed::placed_or_constant(contract.ty.clone()));
-            return held_literal(&contract.default, &nullable);
-        }
-        format!("None::<{}>", self.copy_type_spelled(&contract.ty))
+        let held = check_core_places_default_held(&contract.ty);
+        if contract.default == "" || a_written_absence(&contract.default) { return format!("None::<{}>", self.copy_type_spelled(&held)); }
+        held_literal(&contract.default, &Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(held)))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

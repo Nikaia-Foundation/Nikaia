@@ -337,7 +337,7 @@ impl EmitState {
 			let narrowing = self.group_narrowing(world, key, widened, channel)
 			let held_ret = f" -> {self.rust_result()}<{returned}, {held_channel}>"
 			let mut inner = EmitOut::empty()
-			self.emit_function_body(
+			self.emit_function_looped(
 				world,
 				walk,
 				inner,
@@ -348,8 +348,6 @@ impl EmitState {
 				returns_value,
 				key,
 				held_channel,
-				host.counts_steps(),
-				host.skip_free_at_exit(),
 			)
 			if pausing != "" {
 				out.push(f"{{ {narrowing.0}({self.emit_async_head(held_ret)}")
@@ -2939,7 +2937,10 @@ impl EmitState {
 				}
 				if (!checks.is_empty() && copy) || value_lets != "" {
 					out.push("{ ")
-					if copy {
+					// A copy whose self call is a loop checks them each turn.
+					if copy && !walk.tail.calls.is_empty() {
+						walk.tail.checks = check_lines
+					} else if copy {
 						out.push(check_lines)
 					}
 					out.push(value_lets)

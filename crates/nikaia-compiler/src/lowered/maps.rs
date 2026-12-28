@@ -382,6 +382,10 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         mp_made_name(self.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }))
     }
     pub(crate) fn deps(&self, e: &Expr) -> MpDep {
+        let mut e = e;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match e {
             Expr::LitInt { .. } => return mp_nothing(),
             Expr::LitStr { .. } => return mp_nothing(),
@@ -395,8 +399,8 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 if self.params.contains(nikaia_std::index::as_text(&name)) || self.locals.contains_key(nikaia_std::index::as_text(&name)) { return mp_named(name); }
                 return mp_unknown();
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return self.deps(base) },
-            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return self.deps(base) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base },
+            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base },
             Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); return mp_join(&self.deps(base), &self.deps(index)) },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -407,8 +411,8 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             },
             Expr::Binary { lhs, rhs, .. } => { let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs); return mp_join(&self.deps(lhs), &self.deps(rhs)) },
             Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); return mp_join(&self.deps(value), &self.deps(fallback)) },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.deps(expr) },
-            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.deps(expr) },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr },
+            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return break '__nikaia_again expr },
             Expr::Tuple(items, _) => return self.deps_all(items),
             Expr::ListLit { items, .. } => return self.deps_all(items),
             Expr::ListRepeat { value, count, .. } => { let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count); return mp_join(&self.deps(value), &self.deps(count)) },
@@ -423,6 +427,12 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 return all;
             },
             _ => return mp_unknown(),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                e = __nikaia_next;
+            }
         }
     }
     pub(crate) fn deps_all(&self, items: &[Expr]) -> MpDep {
@@ -732,22 +742,26 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         }
     }
     pub(crate) fn value_roots(&mut self, e: &'a Expr) -> Option<Vec<i64>> {
+        let mut e = e;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
         match e {
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.value_roots(inner) },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if args.is_empty() && mp_text(self.words, method) == "clone" { return self.value_roots(receiver); }
+                if args.is_empty() && mp_text(self.words, method) == "clone" { return break '__nikaia_again receiver; }
                 return None;
             },
             Expr::SafeMethod { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-                if args.is_empty() && mp_text(self.words, method) == "clone" { return self.value_roots(receiver); }
+                if args.is_empty() && mp_text(self.words, method) == "clone" { return break '__nikaia_again receiver; }
                 return None;
             },
             Expr::Coalesce { value, fallback, .. } => {
                 let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
                 if !self.map_made(fallback) { return None; }
-                return self.value_roots(value);
+                return break '__nikaia_again value;
             },
             Expr::Index { base, .. } => {
                 let base = nikaia_std::boxed::open(base);
@@ -757,6 +771,12 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 return self.roots_of(e);
             },
             _ => return None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                e = __nikaia_next;
+            }
         }
     }
     #[inline(always)]
@@ -899,6 +919,10 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         if from.is_none() { self.doubt(); } else { self.join_all(&nikaia_std::index::or(from, || vec![].into()), targets); }
     }
     pub(crate) fn expr(&mut self, e: &'a Expr) {
+        let mut e = e;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
         match e {
             Expr::LitInt { .. } => { },
             Expr::LitStr { .. } => { },
@@ -926,7 +950,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             Expr::ListRepeat { value, count, .. } => {
                 let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
                 self.expr(value);
-                self.expr(count);
+                break '__nikaia_again count;
             },
             Expr::Block(b, _) => { self.block(b, false); },
             Expr::AsyncGroup(b, _, _, _, _) => { self.block(b, false); },
@@ -976,17 +1000,17 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 let outer = self.place(base);
                 if outer.is_some() {
                     if self.inner_of.contains_key(&nikaia_std::index::or(outer, || 0)) { self.doubt(); }
-                    self.expr(index);
+                    break '__nikaia_again index;
                 } else { self.field_or(e); }
             },
             Expr::Field { .. } => { self.field_or(e); },
-            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.expr(base); },
+            Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 let equal = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
                 if !equal {
                     self.expr(lhs);
-                    self.expr(rhs);
+                    break '__nikaia_again rhs;
                     return;
                 }
                 let left = self.roots_of(lhs);
@@ -997,29 +1021,29 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                     if (a.len() as i64) == b.len() as i64 { for i in 0..a.len() as i64 { self.union(*unsafe { nikaia_std::proven::read(&a, (i) as usize) }, *unsafe { nikaia_std::proven::read(&b, (i) as usize) }); } } else { self.doubt(); }
                 } else if left.is_some() {
                     if !self.map_made(rhs) { self.doubt(); }
-                    self.expr(rhs);
+                    break '__nikaia_again rhs;
                 } else if right.is_some() {
                     if !self.map_made(lhs) { self.doubt(); }
-                    self.expr(lhs);
+                    break '__nikaia_again lhs;
                 } else {
                     self.expr(lhs);
-                    self.expr(rhs);
+                    break '__nikaia_again rhs;
                 }
             },
-            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.expr(expr); },
-            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); self.expr(expr); },
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); self.expr(inner); },
-            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); self.expr(inner); },
-            Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); self.expr(inner); },
+            Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr; },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+            Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+            Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
             Expr::Coalesce { value, fallback, .. } => {
                 let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
                 self.expr(value);
-                self.expr(fallback);
+                break '__nikaia_again fallback;
             },
             Expr::Range { start, end, .. } => {
                 let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
                 self.expr(start);
-                self.expr(end);
+                break '__nikaia_again end;
             },
             Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); self.returned_maybe((value).as_ref()); },
             Expr::StructLit { fields, .. } => { for f in fields.iter() { if f.value.is_some() { self.expr_maybe(Option::as_ref(&&f.value)); } else if self.roots.contains_key(nikaia_std::index::as_text(&(mp_text(self.words, f.name)))) { self.doubt(); } } },
@@ -1037,6 +1061,12 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 }
             },
             _ => { self.doubt(); },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                e = __nikaia_next;
+            }
         }
     }
     #[inline(always)]
@@ -1105,14 +1135,24 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         }
     }
     pub(crate) fn expr_base(&mut self, e: &'a Expr) {
+        let mut e = e;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
         match e {
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.expr_base(base); },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 self.expr_base(base);
                 self.expr(index);
             },
             _ => { self.expr(e); },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                e = __nikaia_next;
+            }
         }
     }
     pub(crate) fn resolve(&self, dep: &MpDep) -> Option<collections::BTreeSet<String>> {
@@ -1189,7 +1229,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                     for i in 0..bindings.len() as i64 {
                         let found = if i == unsafe { nikaia_std::proven::sub::<i64>(bindings.len() as i64, 1) } { element.copy_owned() } else { vec![] };
                         self.name_holds(mp_text(self.words, *unsafe { nikaia_std::proven::read(&bindings, (i) as usize) }), &found);
-                    } ::core::mem::drop(element);
+                    }
                     self.joins_block(body, own, false);
                     match handler {
                         Some(caught) => { self.joins_block(caught, own, false); },
@@ -1221,6 +1261,10 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         }
     }
     pub(crate) fn joins_expr(&mut self, e: &Expr, own: bool) {
+        let mut e = e;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match e {
             Expr::Closure { params, body, .. } => {
                 let before = self.held.copy_owned();
@@ -1234,7 +1278,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             },
             Expr::Spawn { body, .. } => {
                 let body = nikaia_std::boxed::open(body);
-                self.joins_expr(body, own);
+                break '__nikaia_again body;
                 return;
             },
             Expr::Match { value, arms, .. } => {
@@ -1294,6 +1338,12 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } | Expr::ListLit { .. } | Expr::With { .. } | Expr::Call { .. } => { self.held_by(e); },
             _ => { },
         }
+    } };
+            #[allow(unused_assignments)]
+            {
+                e = __nikaia_next;
+            }
+        }
     }
     pub(crate) fn name_holds(&mut self, name: String, found: &[MpPlaced]) {
         if self.roots.contains_key(nikaia_std::index::as_text(&name)) && !self.params.contains(nikaia_std::index::as_text(&name)) {
@@ -1340,6 +1390,10 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         all
     }
     pub(crate) fn held_by(&mut self, e: &Expr) -> Vec<MpPlaced> {
+        let mut e = e;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match e {
             Expr::Variable(n, _) => { let n = *n; return nikaia_std::index::or(match *nikaia_std::index::get(&self.held, &(mp_text(self.words, n))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1360,7 +1414,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 let whole = self.held_by(base);
                 return mp_element(&whole);
             },
-            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return self.held_by(inner) },
+            Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let own = self.held_by(receiver);
@@ -1418,6 +1472,12 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 return all;
             },
             _ => return self.join_values(&emit_seeds_branches(e)),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                e = __nikaia_next;
+            }
         }
     }
     pub(crate) fn fields_held(&mut self, fields: &[FieldInit]) -> Vec<MpPlaced> {

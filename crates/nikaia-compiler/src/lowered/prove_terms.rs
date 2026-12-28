@@ -475,11 +475,16 @@ pub(crate) fn claim_parts(expr: &Expr, holds: bool, words: &winnow_grammar::Inte
 }
 
 pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar::InternerContext, var: &mut dyn ::core::ops::FnMut(&str) -> bool, pinned: &mut dyn ::core::ops::FnMut(&str) -> Option<i64>, out: &mut Vec<logic::SolverTerm>, parts: &mut Vec<i64>) {
+    let mut expr = expr;
+    let mut holds = holds;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match expr {
         Expr::Unary { op, expr, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             if *op == UnaryOp::Not {
-                claim_parts_into(expr, !holds, words, &mut &mut *var, &mut &mut *pinned, out, parts);
+                break '__nikaia_again (expr, !holds);
                 return;
             }
         },
@@ -487,7 +492,7 @@ pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar:
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And && holds || *op == BinaryOp::Or && !holds {
                 claim_parts_into(lhs, holds, words, &mut &mut *var, &mut &mut *pinned, out, parts);
-                claim_parts_into(rhs, holds, words, &mut &mut *var, &mut &mut *pinned, out, parts);
+                break '__nikaia_again (rhs, holds);
                 return;
             }
         },
@@ -495,6 +500,13 @@ pub(crate) fn claim_parts_into(expr: &Expr, holds: bool, words: &winnow_grammar:
     }
     let part = match claim_term(expr, words, &mut &mut *var, &mut &mut *pinned, out) { Some(__nikaia_value) => __nikaia_value, None => return };
     if holds { parts.push(part); } else { parts.push(built(logic::SolverTerm::Not(part), out)); }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            holds = __nikaia_next.1;
+        }
+    }
 }
 
 pub(crate) fn value_key(name: &str) -> String { format!("{} =", name) }

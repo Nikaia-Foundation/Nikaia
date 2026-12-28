@@ -3,7 +3,7 @@
 // self-hosting share, and the `version` step (`bump.py check`, which redraws
 // the badges) read the working tree, so it was red for every committer. In a
 // temp repository made of HEAD with this checkout's scripts, a tools file
-// grows by five thousand code lines, unstaged, and an unrelated file is staged:
+// grows by fifty thousand code lines, unstaged, and an unrelated file is staged:
 // every step stays green. Staged, the same growth turns `badges` and
 // `version` red under `pre-push -- push`, where the badges are strict. A
 // builder's run (no argument) only shows the stale badge, and its `version`
@@ -67,7 +67,7 @@ fn main() throws {
     // before the test changes anything, and the unstaged run was red for that.
     // Only what scripts/badges.py reads is written out for it.
     sh(work.path().to_text(), "git ls-files -z -- crates packages scripts docs/specification/10-nikaia-light.md | git checkout-index -z --stdin --prefix=../drawn/; python3 ../drawn/scripts/badges.py; mkdir -p assets; cp -r ../drawn/assets/badges assets/; git add assets/badges; git commit -q -m base")
-    sh(work.path().to_text(), f"for i in $(seq 5000); do echo \"fn grown_$i() -> i64 {{ $i }}\"; done >> {tool}; echo note >> README.md; git add README.md")
+    sh(work.path().to_text(), f"for i in $(seq 50000); do echo \"fn grown_$i() -> i64 {{ $i }}\"; done >> {tool}; echo note >> README.md; git add README.md")
     println("unstaged tools move, a docs file staged:")
     println(steps(nikaia, work, true))
     sh(work.path().to_text(), f"git add {tool}")

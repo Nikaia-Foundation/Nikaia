@@ -184,7 +184,9 @@
 // branch, or a lane's queue ref that has not moved for 12 hours, the same way
 // and sets `checked/<NAME>`, of the kind `collected`; it never pushes the
 // branch (drive_check_branch). NIKAIA_DRIVE_CHECK_LIMIT_MIN (240),
-// NIKAIA_DRIVE_CHECK_POLL (10 seconds) and NIKAIA_DRIVE_CHECK_MEM_MB (fakes
+// NIKAIA_DRIVE_CHECK_POLL (10 seconds, the longest wait between two looks at a
+// check), NIKAIA_DRIVE_PUSH_WAIT (2 seconds, the first wait after a refused
+// push of the mark, doubled after each) and NIKAIA_DRIVE_CHECK_MEM_MB (fakes
 // the free memory) are for tests.
 //
 // **Builders commit, the driver checks and pushes straight to develop**
@@ -6704,10 +6706,50 @@ fn drive_check_gone() throws {
 fn drive_check_copies(exe: String, claim: String) -> String throws {
 	let copied = process::command("cp", [exe, f"{claim}/nikaia"]).run()
 	if !copied.ok { return f"copying the compiler: {copied.stderr.trim()}" }
-	let script = process::command("git", ["show", "HEAD:scripts/drive.nika"]).run()
+	let script = process::command("sh", ["-c", drive_check_script(), "sh", claim.clone()]).run()
 	if !script.ok { return f"scripts/drive.nika of HEAD: {script.stderr.trim()}" }
-	fs::write(f"{claim}/drive.nika", drive_here(), script.stdout)
 	return ""
+}
+
+// The shell of drive_check_copies that puts HEAD's script into the claim $1:
+// `drive.nika` there is a link to `drive-script/<its blob>/drive.nika` in the
+// user's cache. `nikaia run` keeps what it built by the script's real path, so
+// a copy in each claim was compiled anew for every new claim directory (18
+// seconds, once in each test); one named by its content is compiled once. It is
+// written beside its place and moved there, so two checks at once see a whole
+// file. A script no check has taken for 7 days goes; a check takes at most
+// NIKAIA_DRIVE_CHECK_LIMIT_MIN.
+fn drive_check_script() -> String {
+	return [
+		"set -e",
+		"kept=\"${NIKAIA_CACHE_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/nikaia}/drive-script\"",
+		"blob=$(git rev-parse --verify HEAD:scripts/drive.nika)",
+		"mkdir -p \"$kept/$blob\"",
+		"kept=$(cd \"$kept\" && pwd -P)",
+		"touch \"$kept/$blob\"",
+		"if [ \"$(git hash-object --no-filters \"$kept/$blob/drive.nika\" 2> /dev/null)\" != \"$blob\" ]; then",
+		"git cat-file blob \"$blob\" > \"$kept/$blob/new.$$\"",
+		"mv \"$kept/$blob/new.$$\" \"$kept/$blob/drive.nika\"",
+		"fi",
+		"find \"$kept\" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} + || true",
+		"ln -s \"$kept/$blob/drive.nika\" \"$1/drive.nika\"",
+	].join("\n")
+}
+
+// How the shell runs the script of the claim CLAIM on its compiler: by the
+// script's real path, the one its build is kept under (drive_check_script).
+fn drive_check_own(claim: String) -> String {
+	return f"'{claim}/nikaia' run \"$(readlink -f '{claim}/drive.nika')\" --"
+}
+
+// Waits STEP milliseconds and returns the next step, twice as long, at most
+// NIKAIA_DRIVE_CHECK_POLL seconds (10): what ends at once is seen at once, and
+// a long check is looked at as seldom as before.
+fn drive_check_pause(step: i64) -> i64 throws {
+	let most = drive_check_number("NIKAIA_DRIVE_CHECK_POLL", 10) * 1000
+	let now = if step < most { step } else { most }
+	time::sleep(now.millis())
+	return now * 2
 }
 
 // Takes the claim for this process's check of SHA (drive_check_claim says what
@@ -6749,7 +6791,7 @@ fn drive_check_start(sha: String, name: String, kind: String, dir: String) -> St
 	let taken = drive_check_take(exe, sha, name, kind, dir)
 	if taken != "" { return taken }
 	process::command("rm", ["-f", f"{dir}/check-result.txt"]).run()
-	let wait = f"exec setsid '{claim}/nikaia' run '{claim}/drive.nika' -- --check-wait"
+	let wait = f"exec setsid {drive_check_own(claim)} --check-wait"
 	let started = process::command(
 		"sh",
 		["-c", f"( {wait} ) < /dev/null > '{claim}/out' 2>&1 & echo $! > '{claim}/pid'"],
@@ -6818,15 +6860,20 @@ fn drive_check_run(body: String, log: String) -> String throws {
 			f"( exec setsid nice -n 10 ionice -c 3 sh '{claim}/suite.sh' ) < /dev/null >> '{log}' 2>&1 &",
 		],
 	).run()
-	let poll = drive_check_number("NIKAIA_DRIVE_CHECK_POLL", 10)
+	let mut step = 100
 	let limit = drive_check_number("NIKAIA_DRIVE_CHECK_LIMIT_MIN", 240)
 	let start = drive_now()
 	while true {
-		process::command("sleep", [f"{poll}"]).run()
 		if fs::exists(f"{claim}/exit", drive_here()) {
 			return drive_read(f"{claim}/exit").trim().clone()
 		}
 		let group = text::parse_i64(drive_read(f"{claim}/group").trim()) ?? 0
+		// In its first moments the process has not named its group: there is
+		// nothing to stop yet.
+		if group < 2 && drive_now() - start < 10 {
+			step = drive_check_pause(step)
+			continue
+		}
 		let mut why = ""
 		if drive_now() - start >= limit * 60 {
 			why = f"over {limit} minutes"
@@ -6846,6 +6893,7 @@ fn drive_check_run(body: String, log: String) -> String throws {
 			}
 			return f"stopped: {why}"
 		}
+		step = drive_check_pause(step)
 	}
 }
 
@@ -6979,7 +7027,7 @@ fn drive_check_suite(sha: String, log: String) -> (String, String, String) throw
 	// compile it (NK1171). What they test is the compiler of SHA: each step
 	// names it `target/fast/nikaia` of the worktree it runs in (drive_exe).
 	let claim = drive_abs(drive_check_claim())
-	let own = f"'{claim}/nikaia' run '{claim}/drive.nika' --"
+	let own = drive_check_own(claim)
 	let abs = drive_abs(wt)
 	let (target, merge_target) = drive_check_targets(abs)
 	drive_check_unmix(abs)
@@ -7098,8 +7146,9 @@ fn drive_check_mark(sha: String, name: String, kind: String) -> String throws {
 	]
 	if kind == "package" { push.push(f"{sha}:refs/heads/queue/{name}") }
 	let mut why: String = ""
-	for wait in [0, 2, 4, 8] {
-		process::command("sleep", [f"{wait}"]).run()
+	let unit = drive_check_number("NIKAIA_DRIVE_PUSH_WAIT", 2)
+	for wait in [0, 1, 2, 4] {
+		time::sleep((wait * unit).seconds())
 		let pushed = process::command("git", push.clone()).run()
 		if pushed.ok { return "" }
 		why = drive_check_refused(pushed.stderr + pushed.stdout)
@@ -8017,8 +8066,8 @@ fn drive_check_turn(exe: String, dir: String) throws {
 	if fs::exists(f"{dir}/check-incomplete.txt", drive_here())
 		&& fs::exists(drive_check_claim(), drive_here()) {
 		drive_log("CHECK runs alone: the next issue waits for it")
-		let poll = drive_check_number("NIKAIA_DRIVE_CHECK_POLL", 10)
-		while drive_check_alive() { process::command("sleep", [f"{poll}"]).run() }
+		let mut step = 100
+		while drive_check_alive() { step = drive_check_pause(step) }
 		drive_check_turn(exe, dir)
 	}
 }

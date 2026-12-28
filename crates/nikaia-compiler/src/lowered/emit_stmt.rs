@@ -790,14 +790,21 @@ impl EmitState {
                 let bound = emit_text(world, name);
                 let mut found = self.facts.comptime_values.get(&at);
                 if found.is_none() && walk.specialising.is_some() {
-                    for (binding, field) in walk.field_names.iter() {
+                    let mut key = format!("{}", at);
+                    for binding in nikaia_std::index::or(match self.facts.turn_comptime_reads.get(&at) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into()) {
                         let on = nikaia_std::index::or(match walk.field_owners.get(nikaia_std::index::as_text(&binding)) {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
                             None => None,
                         }, || "".into());
-                        let turned = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&(format!("{}:{}:{}", at, on, field))));
-                        if turned.is_some() { found = std::convert::identity(turned); }
+                        key += ::core::convert::AsRef::<str>::as_ref(&format!(":{}:{}", on, nikaia_std::index::or(match walk.field_names.get(nikaia_std::index::as_text(&binding)) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || "".into())));
                     }
+                    found = self.facts.turn_comptime_values.get(nikaia_std::index::as_text(&key));
                 }
                 if walk.value_copy.is_some() {
                     let suffix = nikaia_std::block::Text::from(nikaia_std::index::or(walk.value_copy.as_ref().map(|__nikaia_it| __nikaia_it.first.as_str()), || "").to_string());

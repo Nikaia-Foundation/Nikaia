@@ -429,16 +429,28 @@ pub(crate) fn check_defaults_fold_part<H: CheckHost>(state: &mut CheckState, wor
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_defaults_folds_in<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, pattern: &Pattern, span: &Span) {
+    let mut pattern = pattern;
+    let mut span = span;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Pattern, &Span) = '__nikaia_again: { return {
     match pattern {
         Pattern::Fold(spec) => { check_defaults_fold(state, world, host, gram, spec, span); },
         Pattern::Seq(parts) => { for part in parts.iter() { check_defaults_folds_in(state, world, host, gram, &part.node, &part.span); } },
         Pattern::Choice(parts) => { for part in parts.iter() { check_defaults_folds_in(state, world, host, gram, &part.node, &part.span); } },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); check_defaults_folds_in(state, world, host, gram, &pat.node, &pat.span); },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); check_defaults_folds_in(state, world, host, gram, &pat.node, &pat.span); },
-        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); check_defaults_folds_in(state, world, host, gram, &pat.node, &pat.span); },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); check_defaults_folds_in(state, world, host, gram, &pat.node, &pat.span); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, &pat.span); },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, &pat.span); },
+        Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, &pat.span); },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again (&pat.node, &pat.span); },
         Pattern::Ref { args, .. } => { for arg in args.iter() { check_defaults_folds_in(state, world, host, gram, &arg.node, &arg.span); } },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next.0;
+            span = __nikaia_next.1;
+        }
     }
 }
 
