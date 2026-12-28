@@ -392,7 +392,7 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
     let met = check_core_flow_branches_meet(state, world, expr, then_branch, then, then_leaves, otherwise, &other, other_leaves, span);
     if state.facts.walk.on {
         let never = Ty::Never;
-        let types = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
+        let types: Vec<String> = vec![if then_leaves { never.shown() } else { then.shown() }, if other_leaves { never.shown() } else { other.shown() }];
         check_steps_joined(state, types, &met);
     }
     met
