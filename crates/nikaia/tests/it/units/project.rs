@@ -155,7 +155,10 @@ fn the_machine_decides_the_panic_strategy() {
     let native = Settings::resolve(&Manifest::default(), None).expect("resolves");
     assert_eq!(native.panic_strategy(), "unwind");
 
-    let wasm = Settings::resolve(&Manifest::default(), Some("wasm32-unknown")).expect("resolves");
+    // Resolving for another target would set it for the whole process, and
+    // the tests beside this one would check their programs for it.
+    let mut wasm = native;
+    wasm.build.target = nikaia::testing::emit::Target::Wasm32Unknown;
     assert_eq!(
         wasm.panic_strategy(),
         "abort",
