@@ -1,0 +1,194 @@
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> /root/.cache/nikaia/drive-script/969016edaba3a3a9ebbd7645ba0737141abcac8e/drive.nika:13821:3
+       |
+ 13821 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Value assigned to `at` is never read.
+     --> /root/.cache/nikaia/drive-script/969016edaba3a3a9ebbd7645ba0737141abcac8e/drive.nika:5111:2
+      |
+ 5111 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> /root/.cache/nikaia/drive-script/969016edaba3a3a9ebbd7645ba0737141abcac8e/drive.nika:5123:2
+      |
+ 5123 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> /root/.cache/nikaia/drive-script/969016edaba3a3a9ebbd7645ba0737141abcac8e/drive.nika:5892:1
+      |
+ 5892 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: Read it, remove it, or ignore the value with `_`.
+error[NK1343]: internal compiler error
+  --> /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/gen (no Nikaia source maps to this)
+   = note: rustc output: linking with `cc` failed: exit status: 1
+   = note:  "cc" "-m64" "/root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/rustcWlwTi2/symbols.o" "<207 object files omitted>" "-Wl,--as-needed" "-Wl,-Bdynamic" "/root/.cache/nikaia/rlib/0c135d63cd801030a686adeff59a9a3d76822037c1cba7090d93e969ae8420b8/x86_64-unknown-linux-gnu/debug/libnikaia_run_plain_bundle_f866a41dcbecf2ec.so" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd-dc79d3ab749be42b.so" "-Wl,-Bstatic" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcompiler_builtins-*.rlib" "-Wl,-Bdynamic" "-lgcc_s" "-lutil" "-lrt" "-lpthread" "-lm" "-ldl" "-lc" "-L" "/root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/rustcWlwTi2/raw-dylibs" "-B<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld" "-fuse-ld=lld" "-Wl,--eh-frame-hdr" "-Wl,-z,noexecstack" "-L" "<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib" "-o" "/root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive" "-Wl,--gc-sections" "-pie" "-Wl,-z,relro,-z,now" "-nodefaultlibs" "-Wl,-rpath,/root/.cache/nikaia/rlib/0c135d63cd801030a686adeff59a9a3d76822037c1cba7090d93e969ae8420b8/x86_64-unknown-linux-gnu/debug" "-Wl,-rpath,/root/.cache/nikaia/rlib/0c135d63cd801030a686adeff59a9a3d76822037c1cba7090d93e969ae8420b8/x86_64-unknown-linux-gnu/debug/build/winnow/71c2c15fa91e0fcb/out" "-Wl,-rpath,<sysroot>/lib/rustlib/x86_64-unknown-linux-gnu/lib"
+   = note: some arguments are omitted. use `--verbose` to show all linker arguments
+   = note: rust-lld: error: undefined symbol: <nikaia_std::rt::exec::Alarm as alloc::task::Wake>::wake_by_ref
+>>> referenced by 00kg3ulmkmnygpdukmybifcfg
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.00kg3ulmkmnygpdukmybifcfg.1suawfy.rcgu.o:(alloc::task::raw_waker::wake_by_ref::<nikaia_std::rt::exec::Alarm>)
+
+rust-lld: error: undefined symbol: <nikaia_std::rt::exec::Alarm as alloc::task::Wake>::wake
+>>> referenced by 00kg3ulmkmnygpdukmybifcfg
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.00kg3ulmkmnygpdukmybifcfg.1suawfy.rcgu.o:(alloc::task::raw_waker::wake::<nikaia_std::rt::exec::Alarm>)
+
+rust-lld: error: undefined symbol: <alloc::boxed::Box<dyn core::error::Error> as nikaia_std::process::Ending>::exit_code
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::ended::<(), alloc::boxed::Box<dyn core::error::Error>>)
+
+rust-lld: error: undefined symbol: nikaia_std::process::FATAL
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::fatal::<drive::__NikaiaThrows_io_IoError__process_Exit>)
+
+rust-lld: error: undefined symbol: child_usage::wait
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(<nikaia_std::process::Child>::wait::{closure#0}::{closure#2})
+
+rust-lld: error: undefined symbol: <nikaia_std::process::Done>::answered
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(<nikaia_std::process::Child>::wait::{closure#0})
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::command_join::{closure#0})
+
+rust-lld: error: undefined symbol: nikaia_std::process::prepared
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::command_run::{closure#0})
+
+rust-lld: error: undefined symbol: <nikaia_std::process::Input>::stdio
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::command_run::{closure#0})
+
+rust-lld: error: undefined symbol: nikaia_std::process::outputs
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::command_run::{closure#0})
+
+rust-lld: error: undefined symbol: nikaia_std::process::output_of
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::command_run::{closure#0})
+
+rust-lld: error: undefined symbol: nikaia_std::process::planned
+>>> referenced by 0cyru3wa8g12j8eg3sxp0yijl
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0cyru3wa8g12j8eg3sxp0yijl.1suawfy.rcgu.o:(nikaia_std::process::command_join::{closure#0})
+
+rust-lld: error: undefined symbol: nikaia_std::runtime::process_command_lowered::command
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_bins::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced 539 more times
+
+rust-lld: error: undefined symbol: nikaia_std::env::var
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_disk::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_sweep::{closure#0})
+>>> referenced 22 more times
+
+rust-lld: error: undefined symbol: nikaia_std::io::println
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced 171 more times
+
+rust-lld: error: undefined symbol: nikaia_std::process::exit
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced 59 more times
+
+rust-lld: error: undefined symbol: nikaia_std::text::lowered::parse_i64
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_halt::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_sweep::{closure#0})
+>>> referenced 73 more times
+
+rust-lld: error: undefined symbol: <nikaia_std::runtime::process_command_lowered::Command>::env
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_agent::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_cleanup::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_cleanup::{closure#0})
+>>> referenced 12 more times
+
+rust-lld: error: undefined symbol: <task_block::text::Text as nikaia_std::either_text::IntoEither>::into_either
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_agent::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::__nikaia_main::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_qa_input::{closure#0})
+>>> referenced 9 more times
+
+rust-lld: error: undefined symbol: nikaia_std::runtime::paths_lowered::is_below
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_focus::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::__nikaia_main::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::__nikaia_main::{closure#0})
+>>> referenced 13 more times
+
+rust-lld: error: undefined symbol: nikaia_std::runtime::raw_sinks_lowered::is_operand
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_focus::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_repin::{closure#0})
+>>> referenced by 0pwvjsw3oi8jx3fbsp33xox6b
+>>>               /root/.cache/nikaia/run/drive-2a9beb2710d899a9/target/nikaia/fast/build.30604.14.partial/drive.0pwvjsw3oi8jx3fbsp33xox6b.1suawfy.rcgu.o:(drive::drive_repin::{closure#0})
+>>> referenced 36 more times
+
+rust-lld: error: too many errors emitted, stopping now (use --error-limit=0 to see all errors)
+collect2: error: ld returned 1 exit status
+
+   = help: This is a bug in Nikaia, not in your program: the checker accepted it, and Rust refused the code it became. Please report it, with this message, at https://github.com/Nikaia-Foundation/Nikaia/issues.
