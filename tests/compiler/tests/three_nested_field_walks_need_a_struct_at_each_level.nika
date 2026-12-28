@@ -1,0 +1,51 @@
+// Three and four nested walks over a field's own type, with no `match` on the
+// kind, need a struct at each level (ADR-type-kinds-v1 D5, #5827): the field
+// that is none is named with the loops around it.
+struct Deep {
+	z: i64,
+}
+
+struct In {
+	b: Deep,
+	n: i64,
+}
+
+struct Out {
+	one: In,
+}
+
+struct Mid {
+	b: Deep,
+}
+
+struct Top {
+	m: Mid,
+}
+
+fn three[T: Struct](_value: T) throws {
+	for p in T::fields {
+		for q in p.ty::fields {
+			for r in q.ty::fields {
+				println(r.name)
+			}
+		}
+	}
+}
+
+fn four[T: Struct](_value: T) throws {
+	for p in T::fields {
+		for q in p.ty::fields {
+			for r in q.ty::fields {
+				for s in r.ty::fields {
+					println(s.name)
+				}
+			}
+		}
+	}
+}
+
+fn main() throws {
+	three(Top { m: Mid { b: Deep { z: 1 } } })
+	three(Out { one: In { b: Deep { z: 1 }, n: 2 } })
+	four(Top { m: Mid { b: Deep { z: 1 } } })
+}

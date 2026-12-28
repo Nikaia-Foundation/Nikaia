@@ -2343,10 +2343,14 @@ pub(crate) fn keeps_taken_type(path: &[winnow_grammar::Symbol], ty: &Ty, field: 
 }
 
 pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, into: &mut collections::BTreeMap<String, Ty>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Nullable(inner) => {
             let inner = nikaia_std::boxed::open(inner);
-            keeps_bound_types(pattern, inner, interner, own, library, into);
+            break '__nikaia_again inner;
             return;
         },
         _ => { },
@@ -2372,6 +2376,12 @@ pub(crate) fn keeps_bound_types(pattern: &MatchPattern, ty: &Ty, interner: &winn
             names_a_pattern_binds(pattern, interner, &mut bound);
             for one in bound.iter() { keeps_note_part(one, &Ty::Unknown, into); }
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

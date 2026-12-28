@@ -116,6 +116,31 @@ pub(crate) fn check_core_ops_place(value: &Expr) -> bool { matches!(value, Expr:
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_fields_default(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; world.words.resolve(name) == "default" && check_core_ops_a_reflected_field(state, world, base) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_fields_place(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) == "of" && args.len() == 1 && check_core_ops_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && check_core_ops_a_reflected_field(state, world, receiver) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_reflected_field(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    let ty = match state.lookup(&check_core_local_named(world, value)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    check_reflect_a_field(&ty)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_a_field(value: &Expr) -> bool { matches!(value, Expr::Field { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -700,6 +725,10 @@ pub(crate) fn check_core_ops_lent_root(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_core_ops_field_of_a_lent_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     match value {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); state.a_lent_parameter(world, base) },
+        Expr::MethodCall { args, .. } => {
+            let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            check_core_ops_a_fields_place(state, world, value) && state.a_lent_parameter(world, &held)
+        },
         _ => false,
     }
 }
@@ -713,6 +742,13 @@ pub(crate) fn check_core_ops_behind_a_view(state: &CheckState, world: &CheckWorl
             if state.a_lent_let(world, base) || check_core_stmt_got(state, world, base) { return true; }
             let on = match check_core_ops_place_type(state, world, base) { Some(__nikaia_value) => __nikaia_value, None => return false };
             on.is_a_view() || check_core_ops_behind_a_view(state, world, base)
+        },
+        Expr::MethodCall { args, .. } => {
+            if !check_core_ops_a_fields_place(state, world, value) { return false; }
+            let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if state.a_lent_let(world, &held) { return true; }
+            let on = match check_core_ops_place_type(state, world, &held) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            on.is_a_view() || check_core_ops_behind_a_view(state, world, &held)
         },
         _ => false,
     }
@@ -1111,7 +1147,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     state.a_branch_that_leaves(&from, leaves, span);
     let nullable = check_core_ops_nullable(&left);
     let inner = check_core_ops_inside(&left);
-    let place = check_core_ops_place(value);
+    let place = check_core_ops_a_fields_place(&state, world, value) || check_core_ops_place(value) && !check_core_ops_a_fields_default(&state, world, value);
     if nullable && written_in_literals(fallback) {
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }
@@ -1121,7 +1157,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         if inner.is_open() && !numbers.is_empty() {
             let number: i64 = nikaia_std::index::or(numbers.first().copied(), || 0);
             state.number_asked(world, value, &other, span, true);
-            if other.is_open() && state.number_shaped(world, fallback) { state.open_number_given(world, number, fallback, span); }
+            if other.is_open() && state.number_shaped(world, fallback) { state.open_number_given(world, number, fallback, span); } else if check_core_ops_nullable(&other) {
+                let mut both: Vec<i64> = vec![number];
+                both.extend_from_slice(&state.open_numbers_in(world, fallback));
+                state.open_numbers_joined(&both);
+            }
         }
         let parts = state.open_tuple_of(world, value);
         if !parts.is_empty() { state.open_tuple_given(world, &parts, fallback, &other, span); }

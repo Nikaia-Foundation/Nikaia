@@ -433,6 +433,7 @@ impl EmitState {
         Ok(())
     }
     pub(crate) fn emit_expr_breaks_out(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { flow.breaks_to >= 0 && self.emit_call_fails(world, node) }
+    pub(crate) fn emit_expr_stays_a_result(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, node: &Expr, flow: &EmitFlow) -> bool { (flow.caught || flow.breaks_to >= 0) && self.emit_call_fails(world, node) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_expr_break_close(&self, out: &mut EmitOut, flow: &EmitFlow, held: bool) {
@@ -451,7 +452,8 @@ impl EmitState {
                 if !self.facts.pushed_cuts.contains(&at) {
                     if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
                     let copied = self.facts.copied_method_results.contains(&at);
-                    if copied { out.push("::core::clone::Clone::clone("); }
+                    let inside = copied && flow.breaks_to < 0 && self.emit_expr_stays_a_result(world, node, &flow);
+                    if copied && !inside { out.push("::core::clone::Clone::clone("); }
                     let outer = out.postfix_at;
                     out.postfix_at = out.buf.as_bytes().len() as i64;
                     let outer_call = walk.calling;
@@ -459,7 +461,7 @@ impl EmitState {
                     self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
                     walk.calling = outer_call;
                     out.postfix_at = outer;
-                    if copied { out.push(")"); }
+                    if inside { out.push(".map(::core::clone::Clone::clone)"); } else if copied { out.push(")"); }
                     if self.facts.never_values.contains(&at) { out.push(".absurd()"); }
                     return Ok(());
                 }
@@ -669,12 +671,13 @@ impl EmitState {
                 };
                 let copied = self.facts.copied_results.contains(&node_key(callee));
                 let never = self.facts.never_values.contains(&node_key(node));
-                if copied { out.push("::core::clone::Clone::clone("); }
+                let inside = copied && self.emit_expr_stays_a_result(world, node, &flow);
+                if copied && !inside { out.push("::core::clone::Clone::clone("); }
                 let outer_call = walk.calling;
                 walk.calling = at;
                 self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)?;
                 walk.calling = outer_call;
-                if copied { out.push(")"); }
+                if inside { out.push(".map(::core::clone::Clone::clone)"); } else if copied { out.push(")"); }
                 if never { out.push(".absurd()"); }
                 if breaks { self.emit_expr_break_close(out, &flow, held); }
             },
@@ -935,7 +938,7 @@ impl EmitState {
                 },
                 _ => { },
             }; },
-        } ::core::mem::drop(place);
+        }
         let text = self.emit_code_name(world, name, node);
         if self.facts.shadowing_reads.contains(&node_key(node)) { return emit_local_name(&self.facts.comptime_names, &text); }
         escaped_name(&text)

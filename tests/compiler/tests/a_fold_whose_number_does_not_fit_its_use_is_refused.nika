@@ -1,0 +1,9 @@
+//! An open number a walk's use types is measured against that type (ADR-285
+//! D21): `300` is no `u8`.
+fn main() throws {
+	let xs = [300]
+	let n: u8 = xs.iter().max() ?? 0
+	println(n)
+	let m: u8 = [1, 2].iter().fold(256, fn(a, b) { a + b })
+	println(m)
+}

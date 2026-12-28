@@ -1,0 +1,44 @@
+// What an unnamed error of a supervisor's child does (#5518): where the
+// compiler cannot name what a child fails with, only a fatal one of those
+// arrives (Part II 12.8), and it passes a `catch` that does not name its type
+// (ADR-345 D2); `error` is `supervisor::Escalated` there.
+use std::process
+use std::supervisor
+struct Never { n: i64 }
+impl supervisor::Restart for Never {
+	fn decide(
+		mut self,
+		_: supervisor::Failures,
+	) -> supervisor::Next sync { return supervisor::Next::Escalate }
+}
+trait Go { fn go(ref self) throws }
+struct S { n: i64 }
+impl Go for S { fn go(ref self) throws { if self.n > 0 { process::exit(self.n) }
+	panic("none") } }
+fn at[T: Go](t: T) throws { t.go() }
+fn one(k: i64) throws {
+	supervisor::run([supervisor::child(fn { at(S { n: k }) }; policy: Never { n: 1 })]) catch {
+		println(f"field {error.message}")
+	}
+}
+fn block() throws {
+	{ supervisor::run([supervisor::child(fn { at(S { n: 4 }) })]) } catch { println("wrong") }
+}
+fn main() throws {
+	one(0)
+	{ supervisor::run([supervisor::child(fn { at(S { n: 0 }) }; policy: Never { n: 1 })]) } catch {
+		println("block")
+	}
+	supervisor::run([supervisor::child(fn { at(S { n: 6 }) })]) catch {
+		process::Exit(n) => println(f"exit {n}")
+		else => println("wrong")
+	}
+	one(5) catch {
+		process::Exit(n) => println(f"passed {n}")
+		else => println("wrong")
+	}
+	block() catch {
+		process::Exit(n) => println(f"passed the block {n}")
+		else => println("wrong")
+	}
+}

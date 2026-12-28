@@ -149,10 +149,8 @@ impl CheckState {
 		}
 		// **A part of a tuple written in numbers is that part's open number**
 		// (ADR-285 D1, D34, #4950), as `p.0` of the tuple is.
-		let mut opens: Vec[i64] = []
-		if shape.len() == 0 {
-			opens = self.open_tuple_of(world, value)
-		}
+		// **So is one of a tuple inside it** (#5243).
+		let opens: Vec[i64] = self.open_shape_parts(self.open_tuple_of(world, value), shape)
 		for index in 0..<names.len() {
 			let bound = world.words.resolve(names[index]).clone()
 			self.nameable(bound, span, "a `let`")
@@ -161,6 +159,11 @@ impl CheckState {
 				self.lent_lets.remove((bound.clone(), frame))
 				if lent && bound != "_" {
 					self.facts.read_tuple_parts.insert((at, bound.clone()))
+				} else if a_lambda_s && shape.len() > 1 && !mutable && bound != "_" {
+					// It may be behind the view of the part around it, as
+					// one of a known type below, and is read by its type.
+					self.facts.copied_tuple_parts.insert((at, bound.clone()))
+					self.a_number_typed(number)
 				}
 			} else {
 				self.a_tuple_part_is_lent(lent, bound, parts[index], at, frame)
