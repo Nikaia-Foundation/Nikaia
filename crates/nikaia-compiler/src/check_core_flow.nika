@@ -2330,6 +2330,28 @@ fn check_core_flow_bound_out_of_a_lent(
 	return state.narrowing.lent_part_refs.contains(local.id)
 }
 
+/// **Whether a value may be a reference below though its type is the value's**
+/// (#5938), asked once it is checked: what `std` hands out of its receiver, or
+/// a place that is not the body's own. A name bound to it is one too.
+fn check_core_flow_a_reference_below(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	return state.value_leaves(world, value).iter().any(fn(leaf) {
+		let way = check_peeled(leaf)
+		match way {
+			Expr::Coalesce { value: read, fallback, .. } => {
+				check_core_flow_a_reference_below(state, world, read)
+					|| check_core_flow_a_reference_below(state, world, fallback)
+			},
+			else => check_core_stmt_handed_out(state, world, way)
+				|| check_core_stmt_a_read_place(way)
+				&& !state.flow.owned_place_reads.contains(node_key(way)),
+		}
+	})
+}
+
 /// **In the arm that names one of several errors, `error` is that one**
 /// (ADR-280 D30): `ParseError => error.offset()` calls what only that type
 /// has, as the lowering opens it. An arm that binds parts takes them out of
@@ -2506,8 +2528,18 @@ fn check_core_flow_arm[H: CheckHost](
 		}
 	}
 	let made = !check_core_stmt_a_read_place(value)
+	let referred = through_the_reference
+		|| lent_parts
+		|| a_list
+		|| listed
+		|| got_subject
+		|| read_by_reference
+		|| check_core_flow_a_reference_below(state, world, value)
 	for local in frame {
 		state.declared_binding(local.id, span, local.name)
+		if referred {
+			state.flow.reference_names.insert(local.id)
+		}
 		if own {
 			state.flow.own_names.insert(local.id)
 		}
@@ -2580,8 +2612,8 @@ fn check_core_flow_arm[H: CheckHost](
 					id_of(arm.body) as i64,
 					local.name.clone(),
 				)) {
-				state.narrowing.lent_part_refs.insert(local.id)
-			}
+					state.narrowing.lent_part_refs.insert(local.id)
+				}
 		}
 	}
 	let out_of_a_place = mut_subject != null || outer >= 0
@@ -2850,7 +2882,9 @@ fn check_core_flow_retaken(
 			return false
 		}
 		for inner in state.flow.part_matches {
-			if inner.arm != key || inner.name != name || inner.repeats != state.repeats.len() as i64 {
+			if inner.arm != key
+				|| inner.name != name
+				|| inner.repeats != state.repeats.len() as i64 {
 				continue
 			}
 			let mut takers: collections::BTreeMap[i64, collections::BTreeSet[String]] = collections::BTreeMap()

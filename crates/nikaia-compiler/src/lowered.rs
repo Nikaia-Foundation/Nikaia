@@ -3817,10 +3817,7 @@ pub mod check_access {
 }
 pub mod check_arguments {}
 pub mod check_arith {}
-pub mod check_arm_leaves {
-    #[allow(unused_imports)]
-    pub use super::{CheckArmPlace};
-}
+pub mod check_arm_leaves {}
 pub mod check_arms {
     #[allow(unused_imports)]
     pub use super::{CheckArm};
@@ -4011,7 +4008,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckIndexed, CheckTakenSoFar, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckAgain, CheckTurnEvent, CheckTurn, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeCalled, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4839,4 +4836,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6e76e053a7936a668f9e35a724321d05c1fbfa4e16810894fc1b7f55fb5d2b04";
+pub const LOWERED_DIGEST: &str = "09cd80877f68f284fec88f0e3ea4b4f3c1a761cf0ec4fb00eeaaa318c81f8902";

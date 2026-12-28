@@ -649,10 +649,15 @@ impl CheckState {
 			}
 			// **A number its own arm binds is a value of the arm**
 			// (#5209): `Var::Two(k) => k` copies `k` out, since `k` ends there.
-			let copied = check_arm_is_a_place(leaf)
-				&& a_copy_by_value(value_of_a_copy(ty))
+			// **So is any value a name of the arm holds** (#5938): `d => d` over
+			// a call's `String?` hands `d` on, and so does `p => p.name`. A part
+			// of a `mut` place stays in it and is lent.
+			let its_own = check_arm_is_a_place(leaf)
 				&& !self.names_what_stands_here(world, leaf)
-			if copied {
+				&& (a_copy_by_value(value_of_a_copy(ty))
+						|| self.flow.owned_place_reads.contains(node_key(leaf))
+						&& self.part_read(leaf) == null)
+			if its_own {
 				made.push(node_key(leaf))
 				continue
 			}

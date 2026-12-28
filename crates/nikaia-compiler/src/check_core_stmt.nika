@@ -4470,6 +4470,9 @@ fn check_core_stmt_let[H: CheckHost](
 		&& check_core_call_on_an_own_let(state, world, value, local) {
 		state.flow.own_names.insert(id)
 	}
+	if check_core_flow_a_reference_below(state, world, value) {
+		state.flow.reference_names.insert(id)
+	}
 	if !check_core_stmt_handed_out(state, world, value) {
 		state.a_name_kept_to_its_end(world, span.start as i64, local)
 	}
@@ -5400,7 +5403,7 @@ fn check_core_stmt_assign[H: CheckHost](
 			binding: state.binding_id(a_root_segment(written)),
 			at: span.start as i64,
 			choices: state.branch.clone(),
-			index: state.binding_id(the_index_of_an_element(written)),
+			index: state.an_index_read(the_index_of_an_element(written)),
 			ends: -1,
 			skips: [],
 		})
@@ -8069,7 +8072,7 @@ fn check_core_stmt[H: CheckHost](
 				state.an_assignment_ends(gave, ways_from, span)
 			}
 			state.lanes_assigned(world, target, op, value, changes_from)
-			state.an_assignment_made(world, target, op == null)
+			state.an_assignment_made(world, target, op == null, gave)
 			assigned
 		},
 		Stmt::While { cond, body } => check_core_stmt_while(state, world, host, cond, body, span),
