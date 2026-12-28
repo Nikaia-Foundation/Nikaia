@@ -1,6 +1,6 @@
 // The warning of an unused name says to read it, to remove it or to ignore
 // the value with `_`, and never to put an underscore in front of the name
-// (ADR-291 D26): `_n` is a name like any other. A view of a value with a
+// (ADR-patterns-v1 D26): `_n` is a name like any other. A view of a value with a
 // `Drop` keeps nothing, so its name is unused too.
 struct Guard {
 	name: String,

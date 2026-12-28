@@ -1,0 +1,30 @@
+-- use html
+a&lt;b &amp; &#39;c&#39;
+<p>a&lt;b &amp; &#39;c&#39;</p>
+exit 0
+the lock names it: true
+-- use http1
+/a
+exit 0
+-- no use
+error[NK1117]: You're using a `dsl html` template without a `use` line for `html`.
+  --> src/main.nika:3:5
+   |
+ 3 |     println(dsl html { <p>{name}</p> } eod)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The template escapes what its holes hold with the official package `html`, and a file lists the packages it uses at the top.
+   = help: Write `use html` at the top of the file.
+1 type error
+exit 1
+-- use std::html
+error[NK1186]: `std` has no module called `std::html`.
+  --> src/main.nika:1:1
+   |
+ 1 | use std::html
+   | ^^^^^^^^^^^^^
+   |
+   = note: `html` is an official package of its own: the toolchain ships it, and a `use` of it takes it in (ADR-338 D3).
+   = help: Write `use html`, and `html::…` where you need it.
+1 type error
+exit 1

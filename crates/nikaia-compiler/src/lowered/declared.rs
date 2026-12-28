@@ -268,7 +268,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         }, || "".into());
-        key = format!("{}::{}", owner, own);
+        key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = own] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
     }
     let mut borrows: Vec<String> = vec![];
     let returns_view = match item {
@@ -403,11 +403,11 @@ pub(crate) fn default_text(expr: &Expr) -> String {
     match expr {
         Expr::LitBool(value, _) => { let value = *value; if value { String::from("true") } else { String::from("false") } },
         Expr::LitNull(_) => String::from("None"),
-        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { format!("-{}", value) } else { format!("{}", value) } },
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 21, "-{}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value] 20, "{}", __nikaia_f0) } },
         Expr::LitFloat(written, _) => nikaia_std::block::Text::from(written.to_string()),
-        Expr::LitChar(written, _) => format!("'{}'", written),
-        Expr::LitStr { text, .. } => format!("\"{}\"", text),
-        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); format!("-{}", default_text(expr)) },
+        Expr::LitChar(written, _) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "'{}'", __nikaia_f0),
+        Expr::LitStr { text, .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0),
+        Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); nikaia_std::__nikaia_sized_format!([__nikaia_f0 = default_text(expr)] 1 + nikaia_std::block::room(__nikaia_f0), "-{}", __nikaia_f0) },
         _ => String::from(""),
     }
 }
@@ -440,7 +440,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
     let pos_from: Vec<(String, String)> = check_pos_sources(names, &params, &method.args, &Block { stmts: vec![] }); #[allow(unused_mut, clippy::redundant_locals)] let mut mutable = mutable; #[allow(unused_mut, clippy::redundant_locals)] let mut reads = reads;
     contract.signature = Some(Signature { type_params: vec![], bounds: vec![], params, mutable, reads, config: options, result, pos_from, comptime_params: vec![] });
     contract.borrows = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match method.ret_from.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |source| { nikaia_std::block::Text::from(names.resolve(*source).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    DeclaredFn { key: format!("{}::{}", trait_name, names.resolve(method.name)), contract }
+    DeclaredFn { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_name, __nikaia_f1 = names.resolve(method.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), contract }
 }
 
 pub(crate) fn optional_ty(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: Option<&Type>) -> Option<Ty> {
@@ -461,7 +461,7 @@ pub(crate) fn declared_enum(names: &winnow_grammar::InternerContext, aliases: &c
                 positional = true;
                 let mut at = 0;
                 holds.reserve(types.iter().size_hint().0); for ty in types.iter() {
-                    holds.push(FieldContract { name: format!("{}", at), ty: written_ty(names, aliases, ty), public: true, default: String::from(""), attributes: vec![] });
+                    holds.push(FieldContract { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 20, "{}", __nikaia_f0), ty: written_ty(names, aliases, ty), public: true, default: String::from(""), attributes: vec![] });
                     if holds_view(ty) || holds_std_view(names, ty) || names_borrowing(names, ty, borrowing) { views = true; }
                     at = at + 1;
                 }

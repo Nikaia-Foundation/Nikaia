@@ -3,7 +3,7 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_handed_key(function: &str, name: &str) -> String { format!("{}\u{1}{}", function, name) }
+pub(crate) fn check_handed_key(function: &str, name: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function, __nikaia_f1 = name] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}\u{1}{}", __nikaia_f0, __nikaia_f1) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -94,10 +94,10 @@ pub(crate) fn check_handed_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
         None => { },
     }
     if target.is_some() {
-        format!("{}::{}", nikaia_std::index::or(match target {
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(match target {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
-        }, || "".into()), own_name)
+        }, || "".into()), __nikaia_f1 = own_name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)
     } else { own_name }
 }
 
@@ -165,7 +165,7 @@ pub(crate) fn check_handed_seed(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
             let is_public = *is_public; let name = *name;
             let key = check_handed_name(view, name, target);
             if closed.contains(nikaia_std::index::as_text(&key)) { return; }
-            let origin = if is_public { format!("pub fn {}", key) } else { format!("fn {}", key) };
+            let origin = if is_public { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 7 + nikaia_std::block::room(__nikaia_f0), "pub fn {}", __nikaia_f0) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 3 + nikaia_std::block::room(__nikaia_f0), "fn {}", __nikaia_f0) };
             for param in check_handed_params(view, item) { held.insert(check_handed_key(&key, &param), nikaia_std::block::Text::from(origin.to_string())); }
         },
         _ => { },
@@ -189,7 +189,7 @@ pub(crate) fn check_handed_round(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                 };
                 if origin.is_some() {
                     let from = nikaia_std::index::or(origin, || "".into());
-                    if check_handed_insert(held, &key, &format!("*{}", param), &from) { changed = true; }
+                    if check_handed_insert(held, &key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = param] 1 + nikaia_std::block::room(__nikaia_f0), "*{}", __nikaia_f0), &from) { changed = true; }
                     state.insert(param, from);
                 }
             }
@@ -217,7 +217,7 @@ pub(crate) fn check_handed_insert(held: &mut collections::BTreeMap<String, Strin
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, name: winnow_grammar::Symbol, number: u32, held: &collections::BTreeMap<String, String>) -> Option<String> {
-    let at = match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &format!("@{}", number))))) {
+    let at = match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = number] 21, "@{}", __nikaia_f0))))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
@@ -225,7 +225,7 @@ pub(crate) fn check_handed_holds(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '
         let origin = nikaia_std::index::or(at, || "".into());
         return if origin == "" { None } else { Some(origin) };
     }
-    match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &format!("*{}", view.text(name)))))) {
+    match held.get(nikaia_std::index::as_text(&(check_handed_key(key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(name)] 1 + nikaia_std::block::room(__nikaia_f0), "*{}", __nikaia_f0))))) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }
@@ -244,7 +244,7 @@ pub(crate) fn check_handed_mark(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                if check_handed_insert(held, key, &format!("@{}", id.get()), &origin) { changed = true; }
+                if check_handed_insert(held, key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id.get()] 21, "@{}", __nikaia_f0), &origin) { changed = true; }
             },
             _ => { },
         }
@@ -329,7 +329,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
-            if origin.is_some() && check_handed_insert(held, key, &format!("*{}", name), nikaia_std::index::or(origin.as_deref(), || "")) { changed = true; }
+            if origin.is_some() && check_handed_insert(held, key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 1 + nikaia_std::block::room(__nikaia_f0), "*{}", __nikaia_f0), nikaia_std::index::or(origin.as_deref(), || "")) { changed = true; }
         }
         if !scoped.is_empty() && check_handed_mark(view, key, &exprs, &state, held) { changed = true; }
         for inner in check_visit_stmt_blocks(&stmt.node) {
@@ -366,7 +366,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                         declared.insert(nikaia_std::block::Text::from(text.to_string()));
                     }
                     check_handed_bind(state, &text, (origin).as_deref());
-                    if origin.is_some() && check_handed_insert(held, key, &format!("*{}", text), nikaia_std::index::or(origin.as_deref(), || "")) { changed = true; }
+                    if origin.is_some() && check_handed_insert(held, key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 1 + nikaia_std::block::room(__nikaia_f0), "*{}", __nikaia_f0), nikaia_std::index::or(origin.as_deref(), || "")) { changed = true; }
                 }
             },
             Stmt::Assign { target, value, .. } => {
@@ -383,7 +383,7 @@ pub(crate) fn check_handed_block(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, 
                         }
                     },
                 }
-                if origin.is_some() && check_handed_insert(held, key, &format!("*{}", root), nikaia_std::index::or(origin.as_deref(), || "")) { changed = true; }
+                if origin.is_some() && check_handed_insert(held, key, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 1 + nikaia_std::block::room(__nikaia_f0), "*{}", __nikaia_f0), nikaia_std::index::or(origin.as_deref(), || "")) { changed = true; }
             },
             _ => { },
         }
@@ -423,7 +423,7 @@ pub(crate) fn check_handed_expr(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
             let mut only: Option<String> = None;
             let owner = check_handed_owner(view, key, receiver);
             if owner.is_some() {
-                let named = format!("{}::{}", nikaia_std::index::or(owner.as_deref(), || ""), word);
+                let named = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(owner.as_deref(), || ""), __nikaia_f1 = word] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if check_handed_defines(world, view, &named) { only = Some(named); }
             }
             for callee in closed.iter() {
@@ -745,8 +745,8 @@ pub(crate) fn check_handed_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
             let base = nikaia_std::boxed::open(base); let name = *name;
             let inner = match check_handed_written(world, key, base, held) { Some(__nikaia_value) => __nikaia_value, None => return None };
             return Some(match base {
-                Expr::Variable(_, _) => format!("{}.{}", inner, world.here.text(name)),
-                Expr::Field { .. } => format!("{}.{}", inner, world.here.text(name)),
+                Expr::Variable(_, _) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = world.here.text(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1),
+                Expr::Field { .. } => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = world.here.text(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1),
                 _ => inner,
             });
         },
@@ -931,7 +931,7 @@ pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld
                     },
                     _ => { },
                 }
-                for arg in args.iter() { check_handed_c_lost(state, world, released, &owned, arg, &format!("into `{}`'s argument", called), "A method's parameter may keep what it is handed, past where the compiler follows the list.", span); }
+                for arg in args.iter() { check_handed_c_lost(state, world, released, &owned, arg, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = called] 18 + nikaia_std::block::room(__nikaia_f0), "into `{}`'s argument", __nikaia_f0), "A method's parameter may keep what it is handed, past where the compiler follows the list.", span); }
             },
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
@@ -945,12 +945,12 @@ pub(crate) fn check_handed_c_owned_in(state: &mut CheckState, world: &CheckWorld
                     let parameter = check_handed_c_parameter(world, &callee, at);
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                     match parameter {
-                        None => { check_handed_c_lost(state, world, released, &owned, arg, &format!("into `{}`", callee), &format!("`{}` is no function of this file, so the compiler doesn't see what it does with the list.", callee), span); },
+                        None => { check_handed_c_lost(state, world, released, &owned, arg, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 7 + nikaia_std::block::room(__nikaia_f0), "into `{}`", __nikaia_f0), &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee] 87 + nikaia_std::block::room(__nikaia_f0), "`{}` is no function of this file, so the compiler doesn't see what it does with the list.", __nikaia_f0), span); },
                         Some(found) => {
                             let (named, public, lent) = found;
                             if lent { continue; }
-                            let why = if public { format!("`{}` is `pub`: its callers outside the package hand it lists the compiler never sees, so its parameter `{}` can't give back C's memory where it ends.", callee, named) } else { format!("The compiler follows such a list through the locals of the function that called the declaration and the parameters it lends it to, not yet into a parameter that keeps it, as `{}`'s `{}` does.", callee, named) };
-                            let into = if public { format!("into `pub fn {}`'s parameter `{}`", callee, named) } else { format!("into `{}`'s parameter `{}`", callee, named) };
+                            let why = if public { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = named] 145 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is `pub`: its callers outside the package hand it lists the compiler never sees, so its parameter `{}` can't give back C's memory where it ends.", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = named] 187 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "The compiler follows such a list through the locals of the function that called the declaration and the parameters it lends it to, not yet into a parameter that keeps it, as `{}`'s `{}` does.", __nikaia_f0, __nikaia_f1) };
+                            let into = if public { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = named] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "into `pub fn {}`'s parameter `{}`", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = callee, __nikaia_f1 = named] 22 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "into `{}`'s parameter `{}`", __nikaia_f0, __nikaia_f1) };
                             check_handed_c_lost(state, world, released, &owned, arg, &into, &why, span);
                         },
                     }
@@ -1008,7 +1008,7 @@ pub(crate) fn check_handed_c_moved_in(state: &mut CheckState, world: &CheckWorld
                     _ => "",
                 };
                 if held == origin { continue; }
-                check_handed_c_lost(state, world, released, owned, value, "into what is assigned", &format!("What is assigned holds lists in this language's memory, or in another declaration's, and can't give back `{}`'s.", origin), span);
+                check_handed_c_lost(state, world, released, owned, value, "into what is assigned", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = origin] 110 + nikaia_std::block::room(__nikaia_f0), "What is assigned holds lists in this language's memory, or in another declaration's, and can't give back `{}`'s.", __nikaia_f0), span);
             },
             Stmt::Return(value) => { check_handed_c_lost_maybe(state, world, released, owned, (value).as_ref(), span); },
             Stmt::Expr(value) => { if last && at == count { check_handed_c_lost(state, world, released, owned, value, "out of the function", "A result goes on in the caller, past where the compiler follows the list.", span); } },
@@ -1075,7 +1075,7 @@ pub(crate) fn check_handed_c_lost(state: &mut CheckState, world: &CheckWorld<'_,
     let origin = match check_handed_c_origin(world, released, owned, expr) { Some(__nikaia_value) => __nikaia_value, None => return };
     let written = written_expression(world.words, expr);
     let release = nikaia_std::index::or(*nikaia_std::index::get(&released, &origin), || "");
-    state.findings.push(check_refusal("NK2509", &check_span_at(world, expr, span), format!("`{}` is a list in `{}`'s memory, and the compiler can't follow it {}.", written, origin, into), vec![format!("`{}` hands back memory its caller owns, which `{}` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).", origin, release), nikaia_std::block::Text::from(why.to_string())], Some(format!("Write `{}.clone()` to hand on a copy in this language's memory.", written))));
+    state.findings.push(check_refusal("NK2509", &check_span_at(world, expr, span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = origin, __nikaia_f2 = into] 63 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is a list in `{}`'s memory, and the compiler can't follow it {}.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = origin, __nikaia_f1 = release] 174 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` hands back memory its caller owns, which `{}` gives back where the list ends: such a list goes on only where the compiler follows it to its end (ADR-c-boundary-v2 D16, D17).", __nikaia_f0, __nikaia_f1), nikaia_std::block::Text::from(why.to_string())], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 61 + nikaia_std::block::room(__nikaia_f0), "Write `{}.clone()` to hand on a copy in this language's memory.", __nikaia_f0))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1094,6 +1094,6 @@ pub(crate) fn check_handed_c_lost_tail(state: &mut CheckState, world: &CheckWorl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_handed_c_cannot_grow(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, origin: &str, release: &str, method: &str, span: &Span) {
     let written = written_expression(world.words, receiver);
-    state.findings.push(check_refusal("NK2510", &check_span_at(world, receiver, span), format!("`{}.{}` would grow a list in `{}`'s memory, which its declaration gives no way to grow.", written, method, origin), vec![format!("`{}` says `released by {}` and no `grown by`: more of C's memory is made only by the library's own growth, which the declaration names (ADR-c-boundary-v2 D18).", origin, release)], Some(format!("Write `let mut copy = {}.clone()` and grow the copy, or add `grown by` to `{}` naming the library's growth.", written, origin))));
+    state.findings.push(check_refusal("NK2510", &check_span_at(world, receiver, span), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = method, __nikaia_f2 = origin] 81 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}.{}` would grow a list in `{}`'s memory, which its declaration gives no way to grow.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = origin, __nikaia_f1 = release] 155 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` says `released by {}` and no `grown by`: more of C's memory is made only by the library's own growth, which the declaration names (ADR-c-boundary-v2 D18).", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = origin] 103 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `let mut copy = {}.clone()` and grow the copy, or add `grown by` to `{}` naming the library's growth.", __nikaia_f0, __nikaia_f1))));
 }
 

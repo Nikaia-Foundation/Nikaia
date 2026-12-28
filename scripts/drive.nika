@@ -1553,36 +1553,7 @@ fn drive_queue_ahead(dir: String, sha: String) -> bool throws {
 // first, then what has no mark and last what landed; within each the longest
 // waiting first. Decides nothing: the integrator does.
 fn drive_queue_list() throws {
-	process::command(
-		"git",
-		[
-			"fetch",
-			"-q",
-			"--prune",
-			"origin",
-			"+refs/heads/develop:refs/remotes/origin/develop",
-			"+refs/heads/queue/*:refs/remotes/origin/queue/*",
-			"+refs/heads/queue-reports/*:refs/remotes/origin/queue-reports/*",
-			"+refs/heads/checked/*:refs/remotes/origin/checked/*",
-			"+refs/heads/checked-at/*:refs/remotes/origin/checked-at/*",
-		],
-	).run()
-	let mut names: Vec[String] = []
-	for space in ["checked-at", "queue"] {
-		let refs = process::command(
-			"git",
-			[
-				"for-each-ref",
-				"--sort=committerdate",
-				"--format=%(refname:lstrip=4)",
-				f"refs/remotes/origin/{space}/",
-			],
-		).run().stdout
-		for l in refs.split("\n") {
-			let name = l.trim().clone()
-			if name != "" && !names.contains(name.clone()) { names.push(name) }
-		}
-	}
+	let names = drive_queue_names()
 	if names.len() == 0 {
 		println("queue empty")
 		return
@@ -1614,6 +1585,42 @@ fn drive_queue_list() throws {
 	if rows.len() == 0 { println("queue empty") }
 	rows.sort()
 	for (_, _, _, line) in rows.iter() { println(line) }
+}
+
+// The names with a mark or a queue ref on origin, fetched now, the longest
+// waiting first and the marked before the others.
+fn drive_queue_names() -> Vec[String] throws {
+	process::command(
+		"git",
+		[
+			"fetch",
+			"-q",
+			"--prune",
+			"origin",
+			"+refs/heads/develop:refs/remotes/origin/develop",
+			"+refs/heads/queue/*:refs/remotes/origin/queue/*",
+			"+refs/heads/queue-reports/*:refs/remotes/origin/queue-reports/*",
+			"+refs/heads/checked/*:refs/remotes/origin/checked/*",
+			"+refs/heads/checked-at/*:refs/remotes/origin/checked-at/*",
+		],
+	).run()
+	let mut names: Vec[String] = []
+	for space in ["checked-at", "queue"] {
+		let refs = process::command(
+			"git",
+			[
+				"for-each-ref",
+				"--sort=committerdate",
+				"--format=%(refname:lstrip=4)",
+				f"refs/remotes/origin/{space}/",
+			],
+		).run().stdout
+		for l in refs.split("\n") {
+			let name = l.trim().clone()
+			if name != "" && !names.contains(name.clone()) { names.push(name) }
+		}
+	}
+	return names
 }
 
 // Whether NAME is a priority package's, `<day>.<month>.priority.<word>`.
@@ -1741,7 +1748,8 @@ fn drive_waited(seconds: i64) -> String {
 // How NAME merges onto ONTO (git merge-tree, nothing written): `merges
 // clean`, `conflicts only in generated files: <paths>`, `conflicts only in
 // the walk version[ and generated files: <paths>]` (drive_walk_settle) or
-// `conflicts in <paths>`.
+// `conflicts in <paths>`. A ledger of unproved checks counts as generated: the
+// merge settles it (drive_queue_merge_try).
 fn drive_merge_how(onto: String, name: String) -> String throws {
 	let merged = process::command(
 		"git",
@@ -1754,7 +1762,9 @@ fn drive_merge_how(onto: String, name: String) -> String throws {
 	for k in 1..<lines.len() {
 		let p = lines[k].trim().clone()
 		if p == "" { continue }
-		if drive_is_generated(p) { generated.push(p) } else { sources.push(p) }
+		if drive_is_generated(p) || drive_is_unproved(p) { generated.push(p) } else {
+			sources.push(p)
+		}
 	}
 	if drive_walk_alone_in(drive_operand(lines[0].trim().clone()), sources) {
 		if generated.len() == 0 { return "conflicts only in the walk version" }
@@ -1772,7 +1782,8 @@ fn drive_merge_how(onto: String, name: String) -> String throws {
 // `origin/queue/<lane>` is fetched and merged without regenerating anything
 // (seconds, red lane 2026-12-15: a regeneration per lane took 22-27 min):
 // a conflict only in generated files (drive_is_generated) takes HEAD's copy,
-// since they are all generated again below; one in the walk version alone is
+// since they are all generated again below; one in a ledger of unproved checks
+// takes the lower totals (drive_unproved_settle); one in the walk version alone is
 // settled (drive_walk_settle); a conflict in anything else
 // aborts that lane's merge alone, prints `QUEUE-SKIPPED <lane> <sha8>:
 // conflicts in <paths>` and goes on with the next lane. Each merged lane
@@ -1946,7 +1957,10 @@ fn drive_lane_name(name: String) throws {
 
 // Merges TIP, what the ref FROM (`queue/<lane>` or `checked/<lane>`) names, into HEAD without regenerating (drive_queue_merge):
 // a conflict only in generated files takes the lane's copy (the regeneration
-// starts from it, as a pull's does), one in the walk version alone is settled
+// starts from it, as a pull's does), one in a ledger of unproved checks the
+// lower of both sides' totals (drive_unproved_settle: the check that follows
+// counts the merged tree against them and is red where a count grew), one in
+// the walk version alone is settled
 // (drive_walk_settle), and the merge is committed; any other
 // conflict, or a merge git refuses, is aborted. Whether the merge happened is
 // read from HEAD, not from git's exit codes (red lane, 2026-12-15: a merge
@@ -1993,6 +2007,10 @@ fn drive_queue_merge_try(from: String, tip: String) -> String throws {
 	for p in unmerged.split("\n") {
 		let path = p.trim().clone()
 		if path == "" { continue }
+		if drive_is_unproved(path) && drive_unproved_settle(path) {
+			process::command("git", ["add", "--", "./" + path]).run()
+			continue
+		}
 		if !drive_is_generated(path) {
 			sources.push(path)
 			continue
@@ -2840,7 +2858,8 @@ fn drive_changed_since(base: String, tip: String) -> Vec[String] throws {
 // a `.bounds` file, and the changed tests themselves. WHOLE (a package's
 // check, drive_package_check): also every test that expects the compiler's
 // output or its proofs' (`.stderr`, `.stops`, `.asserts`), the ones
-// `pre-push.nika`'s `expectations` runs among them.
+// `pre-push.nika`'s `expectations` runs among them, and the groups that were
+// red only on ci/integrator before.
 fn drive_round_filters(paths: Vec[String], whole: bool) -> Vec[String] throws {
 	let mut filters = drive_local_filters(paths)
 	let mut more: Vec[String] = ["lowered_digest_names_its_set"]
@@ -2848,6 +2867,17 @@ fn drive_round_filters(paths: Vec[String], whole: bool) -> Vec[String] throws {
 	if drive_prover_touched(paths) { kinds.push(".bounds") }
 	if whole {
 		for kind in [".stderr", ".stops", ".asserts"] { kinds.push(kind) }
+		for name in [
+			"deny_warnings_contract",
+			"ran_vars",
+			"corpus_",
+			"drive_",
+			"trmc_",
+			"pre_push",
+			"check_tree",
+		] {
+			more.push(name.clone())
+		}
 	}
 	if kinds.len() > 0 {
 		let listed = process::command("ls", ["tests/compiler/tests"]).run().stdout
@@ -2905,6 +2935,20 @@ fn drive_filters_judged(
 		f"LOCAL tests {filters.join(" ")}"
 	})
 	let said = drive_tests_run(tests)
+	if said != "" {
+		// The failing ones alone, where the output names them.
+		let mut failed: String = ""
+		for line in said.split("\n") {
+			let words: Vec[String] = line.trim().split(" ").collect()
+			if words.len() == 4 && words[0] == "test" && words[3] == "FAILED" {
+				failed = f"{failed} --filter '{words[1]}'"
+			}
+		}
+		drive_red_noted(
+			"nikaia test of the tests that were red",
+			f"cd tests/compiler && NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{drive_abs(drive_exe())}' test{if failed == "" { tests } else { failed }}",
+		)
+	}
 	drive_judged(
 		reds,
 		"nikaia test of the changed tests, scripts and areas",
@@ -3285,6 +3329,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	for k in killed {
 		drive_log(f"LOCAL {k.title}")
 		let out = drive_step_alone(k.title, k.command)
+		if !out.ok { drive_red_noted(k.title.clone(), k.command.clone()) }
 		drive_beside_over(late, k.name, k.title, out.ok, out.stdout, k.began)
 	}
 	for red in late { reds.push(red) }
@@ -3297,6 +3342,7 @@ fn drive_plain(mut reds: ref Vec[(String, String)], title: String, command: Stri
 	let began = drive_now()
 	drive_log(f"LOCAL {title}")
 	let out = drive_step_run(title, command)
+	if !out.ok { drive_red_noted(title, command) }
 	drive_judged(reds, title, out.ok, out.stdout, drive_tail(out.stdout, 60), began)
 }
 
@@ -3336,6 +3382,15 @@ fn drive_step_alone(title: String, command: String) -> process::Output throws {
 // The log's line for the second run of the step TITLE, begun at BEGAN.
 fn drive_oom_said(title: String, ok: bool, began: i64) throws {
 	drive_log(f"OOM under load, alone: {if ok { "ok" } else { "RED" }} ({drive_now() - began} s): {title}")
+}
+
+// Notes the red step TITLE of a package's check with its COMMAND, for the next
+// check to begin with (drive_package_first). Outside such a check, where
+// drive_package_green keeps no list, nothing. The list has a line per step.
+fn drive_red_noted(title: String, command: String) throws {
+	let list = drive_package_reds()
+	if !fs::exists(list, drive_here()) || command.contains("\n") { return }
+	drive_append(list, f"{title}\t{command}")
 }
 
 // The step TITLE of a round is over: its verdict and its seconds in the log at
@@ -3522,6 +3577,7 @@ fn drive_beside_judged(
 			})
 			continue
 		}
+		if !ok { drive_red_noted(b.title.clone(), b.command.clone()) }
 		drive_beside_over(reds, b.name, b.title, ok, said, b.began)
 	}
 }
@@ -7283,15 +7339,29 @@ fn drive_check_mark(sha: String, name: String, kind: String) -> String throws {
 // green is not checked twice, drive_package_checked), 4 another package is
 // parked on `ci/integrator`. Both hold the claim of a check
 // (drive_check_claim), so a second one in this checkout is refused.
+//
+// Before either, what a check needs is looked for (drive_package_tools): a
+// missing tool is refused at once, not found red after an hour.
+//
+// `--land` (LAND, with `--package`): the package goes on to ci/integrator in
+// the same call, as `--integrate-package` would take it (drive_package_land).
+// `--collect` in place of the lanes: every marked state that is ready, once
+// there are enough of them (drive_package_collect).
 fn drive_package(
 	integrate: bool,
 	push: bool,
+	land: bool,
 	name: String,
 	lanes: Vec[String],
 	commands: Vec[String],
 ) throws {
 	if !drive_package_name(name) {
 		println(f"PACKAGE-REFUSED {name}: a package is named <day>.<month>[-<n>], <day>.<month>-<hour>h (0 to 23) or <day>.<month>.priority.<word>")
+		process::exit(2)
+	}
+	let missing = drive_package_tools()
+	if missing != "" {
+		println(f"PACKAGE-REFUSED {name}: missing here: {missing}")
 		process::exit(2)
 	}
 	drive_check_gone()
@@ -7302,11 +7372,12 @@ fn drive_package(
 		process::exit(2)
 	}
 	process::command("mkdir", ["-p", drive_package_dir()]).run()
-	let code = if integrate {
+	let mut code = if integrate {
 		drive_package_integrate(name, commands, push)
 	} else {
 		drive_package_build(name, lanes, commands, push)
 	}
+	if land && code == 0 { code = drive_package_land(name, commands) }
 	drive_merge_unlock()
 	process::command("rm", ["-rf", drive_check_claim()]).run()
 	process::exit(code)
@@ -7315,6 +7386,161 @@ fn drive_package(
 // What the package commands keep between two calls: the commits found green
 // (`checked`), the trees freshly generated (`fresh`), the reports of a release.
 fn drive_package_dir() -> String { return "target/package" }
+
+// The red steps of the package check that runs, a line `title<TAB>command`
+// each; there only while one runs (drive_package_green).
+fn drive_package_reds() -> String { return f"{drive_package_dir()}/red" }
+
+// What a package's check needs and this machine lacks, "" where all is there:
+// the tools its steps and the tests start. Two were found missing only by a
+// red step an hour into a check (2026-12-28).
+fn drive_package_tools() -> String throws {
+	let mut missing: Vec[String] = []
+	for (name, command) in [
+		("ssh-keygen (package openssh-client)", "command -v ssh-keygen"),
+		("cargo fmt (rustup component add rustfmt)", "cargo fmt --version"),
+		("cargo clippy (rustup component add clippy)", "cargo clippy --version"),
+		(
+			"std for wasm32-unknown-unknown (rustup target add wasm32-unknown-unknown)",
+			"test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\"",
+		),
+	] {
+		if !process::command("sh", ["-c", f"{command} >/dev/null 2>&1"]).run().ok {
+			missing.push(name)
+		}
+	}
+	return missing.join(", ")
+}
+
+// The package NAME, just pushed with its mark, on to ci/integrator. What a
+// person has to look at first (drive_package_look) stops it: then whoever
+// started it looks and calls `--integrate-package`. Where that waits (exit 3:
+// a run is there, origin did not answer) it is asked again every five minutes
+// (NIKAIA_DRIVE_COLLECT_WAIT seconds, 0: not again) for four hours.
+fn drive_package_land(name: String, commands: Vec[String]) -> i64 throws {
+	let look = drive_package_look()
+	if look.len() > 0 {
+		for l in look { println(f"PACKAGE-LOOK {name}: {l}") }
+		println(f"PACKAGE-REFUSED {name}: pushed and marked, not landed: look at the lines above, then --integrate-package {name}")
+		return 2
+	}
+	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
+	let mut code = drive_package_integrate(name, commands, true)
+	for _ in 0..<48 {
+		if code != 3 || wait == 0 { break }
+		drive_merge_unlock()
+		time::sleep(wait.seconds())
+		code = drive_package_integrate(name, commands, true)
+	}
+	return code
+}
+
+// What HEAD changes since develop that a check cannot judge: the workflows, a
+// baseline (raised by the owner only), more claims in an unproved ledger, a
+// moved winnow-grammar pin.
+fn drive_package_look() -> Vec[String] throws {
+	let mut look: Vec[String] = []
+	let stat = process::command(
+		"git",
+		["diff", "--numstat", "refs/remotes/origin/develop", "HEAD"],
+	).run().stdout
+	for line in stat.split("\n") {
+		let part: Vec[String] = line.split("\t").collect()
+		if part.len() != 3 { continue }
+		let path = part[2].clone()
+		if path.starts_with(".github/") { look.push(f"{path} changed") }
+		if path.ends_with(".baseline") { look.push(f"{path} changed") }
+		let more = (text::parse_i64(part[0]) ?? 0) - (text::parse_i64(part[1]) ?? 0)
+		if path.ends_with("nikaia.unproved") && more > 0 {
+			look.push(f"{path} has {more} lines more")
+		}
+	}
+	let pins = process::command(
+		"git",
+		[
+			"diff",
+			"-U0",
+			"refs/remotes/origin/develop",
+			"HEAD",
+			"--",
+			"Cargo.toml",
+			"crates/unsafe/task-block/Cargo.toml",
+		],
+	).run().stdout
+	for line in pins.split("\n") {
+		if line.starts_with("+") && line.contains("winnow-grammar") {
+			look.push(f"the pin moved: {line}")
+		}
+	}
+	return look
+}
+
+// Waits until the marked states on origin are worth a package and gives its
+// name and them, each as `LANE@checked`, a priority one first, then the ones
+// with the newest develop: three of them, or one that has waited three hours,
+// or a priority one. A package's own mark is no lane, nor is a state HEAD holds
+// already (an earlier package's), nor a mark over a day old: its lane stands
+// still, and whether it still belongs in is a decision. Asked every five minutes
+// (NIKAIA_DRIVE_COLLECT_WAIT seconds; 0: once, no lanes where it is not enough).
+fn drive_package_collect(name: String) -> (String, Vec[String]) throws {
+	let wait = drive_check_number("NIKAIA_DRIVE_COLLECT_WAIT", 300)
+	let mut told: String = ""
+	while true {
+		let names = drive_queue_names()
+		let mut rows: Vec[(i64, i64, i64, String)] = []
+		let mut old: Vec[String] = []
+		let mut enough = false
+		for lane in names {
+			let (sha, kind, at, _) = drive_check_marked(lane)
+			if sha == ""
+				|| kind == "package"
+				|| drive_package_holds("HEAD", drive_operand(sha.clone())) {
+				continue
+			}
+			let (behind, mark) = drive_queue_mark(lane)
+			if mark == "" { continue }
+			if drive_now() - at >= 86400 {
+				old.push(lane.clone())
+				continue
+			}
+			let first = drive_queue_priority(lane)
+			if first || drive_now() - at >= 10800 { enough = true }
+			let n = rows.len()
+			rows.push((if first { 0 } else { 1 }, behind, n, f"{lane}@checked"))
+		}
+		rows.sort()
+		let mut lanes: Vec[String] = []
+		for (_, _, _, lane) in rows.iter() { lanes.push(lane.clone()) }
+		if lanes.len() >= 3 || enough {
+			let took = if name == "" { drive_package_free(names) } else { name.clone() }
+			println(f"PACKAGE-COLLECT {took}: {lanes.join(" ")}")
+			if old.len() > 0 {
+				println(f"PACKAGE-COLLECT marked over a day ago, not taken: {old.join(" ")}")
+			}
+			return (took, lanes)
+		}
+		let past = if old.len() == 0 { "" } else {
+			f"; marked over a day ago, not taken: {old.join(" ")}"
+		}
+		let said = f"PACKAGE-WAITS: {lanes.len()} marked, not enough for a package yet: {lanes.join(" ")}{past}"
+		if said != told { println(said) }
+		if wait == 0 { return (name.clone(), []) }
+		told = said
+		time::sleep(wait.seconds())
+	}
+}
+
+// The first name of today's packages none of NAMES has: `28.12`, `28.12-2`.
+fn drive_package_free(names: Vec[String]) -> String throws {
+	let day = process::command("date", ["+%-d.%-m"]).run().stdout.trim().clone()
+	let mut name = day.clone()
+	let mut n = 1
+	while names.contains(name.clone()) {
+		n += 1
+		name = f"{day}-{n}"
+	}
+	return name
+}
 
 // Whether NAME is a package's: `<day>.<month>`, `<day>.<month>-<n>`,
 // `<day>.<month>-<hour>h` or `<day>.<month>.priority.<word>`.
@@ -7641,6 +7867,11 @@ fn drive_package_fresh(
 fn drive_package_green(name: String, sha: String, kind: String) -> bool throws {
 	let began = drive_now()
 	println(f"PACKAGE {name} {drive_short(sha)}: the {kind} check")
+	let list = drive_package_reds()
+	// What a check that was killed had noted counts as well.
+	let keep = f"cat {list} >> {list}-first 2>/dev/null; rm -f {list}"
+	process::command("sh", ["-c", keep.clone()]).run()
+	if kind != "short" { process::command("touch", [list.clone()]).run() }
 	let said = if kind == "whole" { drive_package_check() } else if kind == "scripts" {
 		drive_package_check_scripts()
 	} else { drive_merge_check(f"{sha}~1", sha.clone()) }
@@ -7656,11 +7887,67 @@ fn drive_package_green(name: String, sha: String, kind: String) -> bool throws {
 	}
 	if why != "" {
 		println(f"PACKAGE-RED {name} {drive_short(sha)}: {why} ({drive_now() - began} s)")
+		process::command("sh", ["-c", keep]).run()
 		return false
 	}
+	process::command("rm", ["-f", list.clone(), f"{list}-first"]).run()
 	drive_append(f"{drive_package_dir()}/checked", f"{sha} {kind}")
 	println(f"PACKAGE {drive_short(sha)} green, the {kind} check ({drive_now() - began} s)")
 	return true
+}
+
+// The steps that were red in the last check, before all others, each once: a
+// repair that does not hold shows in minutes, not after the hour the green
+// steps take. True when one is red again; then the check ends there. What is
+// green now runs once more with everything.
+fn drive_package_first(mut reds: ref Vec[(String, String)]) -> bool throws {
+	let list = f"{drive_package_reds()}-first"
+	if !fs::exists(list, drive_here()) { return false }
+	let mut done: Vec[String] = []
+	for line in drive_read(list).split("\n") {
+		let part: Vec[String] = line.split("\t").collect()
+		if part.len() != 2 || done.contains(line.clone()) { continue }
+		if done.len() == 0 { drive_log("LOCAL first what was red in the last check") }
+		done.push(line.clone())
+		drive_plain(reds, part[0].clone(), part[1].clone())
+	}
+	process::command("rm", ["-f", list]).run()
+	return reds.len() > 0
+}
+
+// The steps of the whole check that were made by hand until 2026-12-28, each
+// after a package that was red only on ci/integrator: two tests with an empty
+// cache (kept results hide a red program; the cache's path is absolute), the
+// integration test of the ranges, and `nikaia lower` of every test program,
+// where only a crash or a hang counts.
+fn drive_package_more(mut reds: ref Vec[(String, String)], exe: String) throws {
+	let abs = drive_abs(exe)
+	drive_plain(
+		reds,
+		"nikaia test with an empty cache",
+		f"c=$(mktemp -d) && (cd tests/compiler && NIKAIA_CACHE_DIR=\"$c\" '{abs}' test --filter project_fresh_roots --filter an_unchanged_build_starts_no_cargo); r=$?; rm -rf \"$c\"; exit $r",
+	)
+	drive_plain(
+		reds,
+		"cargo test range_spelling",
+		"cargo test -q --profile fast -p nikaia --test it range_spelling",
+	)
+	let one = "mkdir \"$1/$2\" && cp \"$2\" \"$1/$2/\" && cd \"$1/$2\" || { echo \"error: no copy of $2\"; exit 0; }; timeout 120 \"$0\" lower \"$2\" >o 2>e; r=$?; if [ $r -ge 101 ] || grep -q \"overflowed its stack\\|panicked at\" e; then echo \"error: nikaia lower of $2 ended $r: $(head -n 1 e)\"; fi"
+	drive_plain(
+		reds,
+		"nikaia lower of every test program",
+		f"export NIKAIA_SYSROOT=\"$PWD/crates\" NIKAIA_CACHE_LIMIT={drive_cache_limit()}; d=$(mktemp -d) && said=$(cd tests/compiler/tests && ls *.nika | xargs -P4 -I@@ sh -c '{one}' '{abs}' \"$d\" @@); rm -rf \"$d\"; echo \"$said\"; [ -z \"$said\" ]",
+	)
+}
+
+// No line of a merge left unsolved. The files that hold such a line on purpose
+// are the driver's and two expected outputs.
+fn drive_package_markers(mut reds: ref Vec[(String, String)]) throws {
+	drive_plain(
+		reds,
+		"no conflict markers",
+		"! git grep -n -E \"^(<<<<<<<|>>>>>>>) \" -- . \":!scripts/drive.nika\" \":!*/drive_pull.stdout\" \":!*/spec_rows.stdout\"",
+	)
 }
 
 // A package's check: every step of a landing's (drive_watch_tests), chosen
@@ -7673,7 +7960,8 @@ fn drive_package_green(name: String, sha: String, kind: String) -> bool throws {
 fn drive_package_check() -> String throws {
 	let mut reds: Vec[(String, String)] = []
 	drive_plain(reds, "cargo build", "cargo build -q --profile fast -p nikaia")
-	if reds.len() > 0 { return drive_reds_said(reds) }
+	if reds.len() > 0 || drive_package_first(reds) { return drive_reds_said(reds) }
+	drive_package_markers(reds)
 	// A test program names itself as a filter, and an area's or a kind's
 	// choose the ones that have to run here: only the changed ones by name.
 	let mut paths = drive_changed_since("refs/remotes/origin/develop", "HEAD")
@@ -7682,7 +7970,8 @@ fn drive_package_check() -> String throws {
 	}
 	let exe = drive_exe()
 	drive_package_gate(reds, exe.clone())
-	drive_package_programs(reds, exe)
+	drive_package_programs(reds, exe.clone())
+	drive_package_more(reds, exe)
 	for red in drive_watch_tests(paths, true) { reds.push(red) }
 	drive_clippy_newest(reds)
 	return drive_reds_said(reds)
@@ -7706,7 +7995,8 @@ fn drive_package_gate(mut reds: ref Vec[(String, String)], exe: String) throws {
 fn drive_package_check_scripts() -> String throws {
 	let mut reds: Vec[(String, String)] = []
 	drive_plain(reds, "cargo build", "cargo build -q --profile fast -p nikaia")
-	if reds.len() > 0 { return drive_reds_said(reds) }
+	if reds.len() > 0 || drive_package_first(reds) { return drive_reds_said(reds) }
+	drive_package_markers(reds)
 	let changed = drive_changed_since("refs/remotes/origin/develop", "HEAD")
 	let exe = drive_exe()
 	drive_package_gate(reds, exe.clone())
@@ -13429,20 +13719,42 @@ fn main() throws {
 		} else {
 			commands = [drive_merge_lower(), drive_merge_build(), "python3 scripts/badges.py"]
 		}
-		let push = rest.len() == 0 || rest[0] != "--no-push"
-		if !push { rest.remove(0) }
+		let mut push = true
+		let mut land = false
+		let mut collect = false
+		while rest.len() > 0 && rest[0].starts_with("--") {
+			let option = rest.remove(0)
+			if option == "--no-push" {
+				push = false
+			} else if option == "--land" {
+				land = true
+			} else if option == "--collect" {
+				collect = true
+			} else {
+				drive_operand(option)
+			}
+		}
 		let integrate = args[1].starts_with("--integrate")
-		if rest.len() == 0 || (integrate && rest.len() > 1) {
-			println("usage: --package [--no-push] NAME [LANE[@checked]...] | --integrate-package [--no-push] NAME; NAME is <day>.<month>[-<n>], <day>.<month>-<hour>h or <day>.<month>.priority.<word>")
+		if (rest.len() == 0 && !collect)
+			|| (integrate && (rest.len() > 1 || land || collect))
+			|| (land && !push)
+			|| (collect && rest.len() > 1) {
+			println("usage: --package [--no-push | --land] NAME [LANE[@checked]...] | --package [--no-push | --land] --collect [NAME] | --integrate-package [--no-push] NAME; NAME is <day>.<month>[-<n>], <day>.<month>-<hour>h or <day>.<month>.priority.<word>")
 			process::exit(2)
 		}
-		let name = rest.remove(0)
+		let mut name = if rest.len() == 0 { "" } else { rest.remove(0) }
 		let mut lanes: Vec[String] = []
+		if collect {
+			let (took, marked) = drive_package_collect(name)
+			if marked.len() == 0 { process::exit(3) }
+			name = took
+			for lane in marked { lanes.push(drive_operand(lane.clone())) }
+		}
 		for lane in rest {
 			drive_lane_name((lane.strip_suffix("@checked") ?? lane).clone())
 			lanes.push(drive_operand(lane.clone()))
 		}
-		drive_package(integrate, push, name, lanes, commands)
+		drive_package(integrate, push, land, name, lanes, commands)
 		return
 	}
 	if (args.len() >= 4 && args[1] == "--queue-merge")

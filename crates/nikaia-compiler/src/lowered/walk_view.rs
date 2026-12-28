@@ -224,7 +224,7 @@ pub fn walk_ledger(ledger: &Ledger) -> WalkLedger {
     for (key, contract) in ledger.types.iter() {
         for field in contract.fields.iter() { if wv_function(&field.ty) { out.holders.entry(nikaia_std::block::Text::from(field.name.to_string())).or_insert(vec![]).push(nikaia_std::block::Text::from(key.to_string())); } }
         if key.contains("::") { out.types.entry(String::from(wv_first(key))).or_insert(vec![]).push(nikaia_std::block::Text::from(key.to_string())); }
-        out.told.insert(format!("type {}", key), facts_digest(&format!("{:?}", contract)));
+        out.told.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 5 + nikaia_std::block::room(__nikaia_f0), "type {}", __nikaia_f0), facts_digest(&format!("{:?}", contract)));
     }
     out
 }
@@ -447,8 +447,8 @@ pub fn walk_view(own: &WalkOwn, index: &WalkIndex, files: &[&BoundsBeside], at: 
         if k < 0 || k >= keys.len() as i64 || k >= types.len() as i64 { break; }
         let mut told: String = String::from("");
         for key in (*unsafe { nikaia_std::proven::read(&keys, (k) as usize) }).iter() { { use ::core::fmt::Write as _; let _ = told.write_fmt(format_args!("{} {}\n", key, nikaia_std::index::or(ledger.told.get(nikaia_std::index::as_text(&key)), || "-"))); }; }
-        for key in (*unsafe { nikaia_std::proven::read(&types, (k) as usize) }).iter() { { use ::core::fmt::Write as _; let _ = told.write_fmt(format_args!("type {} {}\n", key, nikaia_std::index::or(ledger.told.get(nikaia_std::index::as_text(&(format!("type {}", key)))), || "-"))); }; }
-        reads.push(FactsRead { name: format!("ledger {}", k), told: Some(facts_digest(&told)) });
+        for key in (*unsafe { nikaia_std::proven::read(&types, (k) as usize) }).iter() { { use ::core::fmt::Write as _; let _ = told.write_fmt(format_args!("type {} {}\n", key, nikaia_std::index::or(ledger.told.get(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 5 + nikaia_std::block::room(__nikaia_f0), "type {}", __nikaia_f0)))), || "-"))); }; }
+        reads.push(FactsRead { name: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k] 27, "ledger {}", __nikaia_f0), told: Some(facts_digest(&told)) });
     } } } }
     reads.push(FactsRead { name: String::from("offered"), told: Some(facts_digest(&offered)) });
     reads.push(FactsRead { name: String::from("taken"), told: Some(facts_digest(&handed)) });

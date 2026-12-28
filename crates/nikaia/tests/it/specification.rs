@@ -257,6 +257,7 @@ fn most_of_a_third_of_the_specifications_blocks_are_programs() {
 #[test]
 fn what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones() {
     let dir = common::scratch_dir("specification-compiles");
+    let html_crate = common::html_crate(&dir);
     let mut report = String::new();
     // What each refused block was refused **with**, for the failure message
     // rather than for the comparison: see the verdict below.
@@ -284,6 +285,8 @@ fn what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones() {
         .rust;
         let file = dir.join("block.rs");
         std::fs::write(&file, &rust).expect("write the Rust");
+        // A template's block links the package it escapes with (ADR-338 D2).
+        let html = format!("html={}", html_crate.display());
         let out = common::compile(
             &file,
             &[
@@ -292,6 +295,8 @@ fn what_lowers_is_handed_to_rustc_and_the_verdicts_are_the_recorded_ones() {
                 "--emit=metadata",
                 "-o",
                 dir.join("block.rmeta").to_str().expect("utf-8 path"),
+                "--extern",
+                &html,
                 "-A",
                 "warnings",
             ],

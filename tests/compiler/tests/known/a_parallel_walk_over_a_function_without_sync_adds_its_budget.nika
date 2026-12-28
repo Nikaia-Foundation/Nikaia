@@ -1,0 +1,12 @@
+// Known defect: `par_iter().map(..)` over a building function without `sync` is an internal compiler error (NK1343) where the caller has another error (#6055)
+fn labels(k: i64) -> i64 {
+	let mut all: Vec[i64] = []
+	for i in 0..<k { all.push(i) }
+	return all.len()
+}
+
+fn main() throws {
+	let ks = [1, 2, 3]
+	let sizes: Vec[i64] = ks.par_iter().map(fn(k) { labels(k) }).collect()
+	println(sizes.len())
+}

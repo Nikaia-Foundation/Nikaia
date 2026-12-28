@@ -228,6 +228,10 @@ impl CheckState {
 		if module == "compiler" {
 			why = "`compiler` is the toolchain's own, not `std`'s: it holds the compiler's Rust-signature grammar, which `nikaia describe` calls and a program cannot reach"
 		}
+		let official = project_members_is_official(module)
+		if official {
+			why = f"`{module}` is an official package of its own: the toolchain ships it, and a `use` of it takes it in (ADR-338 D3)."
+		}
 		if self.offers_as_a_module(module) {
 			why = f"`{module}` is `std`'s own: everything in it is private to `std`, for its test blocks, and a program cannot reach it"
 			self.facts.std_helpers_reached.insert(span.start as i64)
@@ -235,6 +239,9 @@ impl CheckState {
 		let mut help: String = f"`std` offers: {offered.join(", ")}."
 		if near != null {
 			help = f"Did you mean `use std::{near ?? ""}`?"
+		}
+		if official {
+			help = f"Write `use {module}`, and `{module}::…` where you need it."
 		}
 		self.findings.push(check_refusal(
 			"NK1186",

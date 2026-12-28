@@ -105,7 +105,7 @@ impl CheckState {
             let walk = reread_the_walk(words, block, at, list);
             if walk < 0 { return; }
             let item = reread_walk_item(words, &(&block.stmts[nikaia_std::index::at(walk)]).node);
-            self.a_collect_reread_said(span, format!("`{}` copies `{}` into a list only to walk it once: the `for` can walk the sequence itself.", list, shown), vec![format!("A `for` walks a sequence one item at a time (Part I 3.3), and `{}` is read nowhere else, so the copy buys nothing.", list)], format!("Write `for {} in {}` and delete the `let`; `nikaia fix` makes both edits.", item, shown), labels, reread_walk_edit(world, block, at, walk, (text).as_deref()));
+            self.a_collect_reread_said(span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = shown] 86 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` copies `{}` into a list only to walk it once: the `for` can walk the sequence itself.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list] 112 + nikaia_std::block::room(__nikaia_f0), "A `for` walks a sequence one item at a time (Part I 3.3), and `{}` is read nowhere else, so the copy buys nothing.", __nikaia_f0)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item, __nikaia_f1 = shown] 69 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Write `for {} in {}` and delete the `let`; `nikaia fix` makes both edits.", __nikaia_f0, __nikaia_f1), labels, reread_walk_edit(world, block, at, walk, (text).as_deref()));
             return;
         }
         if uses.walks != 0 || uses.reads == 0 || uses.indices.contains("") { return; }
@@ -127,7 +127,7 @@ impl CheckState {
         if uses.indices.len() == 1 && uses.reads == 1 && index.zero && index.starts.is_empty() && index.steps == 1 && reread_one_walk_by_index(words, block, at, list, first) {
             let mut item = "c";
             for alias in uses.aliases.iter() { item = alias; }
-            self.a_collect_reread_said(span, format!("`{}` copies `{}` into a list only to read each item once, front to back: the sequence reads them so itself.", list, shown), vec![format!("`{}` is only counted and read at `{}`, which starts at 0 and grows by 1 at the end of the one loop that reads it, so every item is read once, in order.", list, first)], format!("Write `for {} in {}` and read `{}` for `{}[{}]`; the loop ends where `{}.len()` items are read.", item, shown, item, list, first, list), labels, None);
+            self.a_collect_reread_said(span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = shown] 103 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` copies `{}` into a list only to read each item once, front to back: the sequence reads them so itself.", __nikaia_f0, __nikaia_f1), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = first] 147 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is only counted and read at `{}`, which starts at 0 and grows by 1 at the end of the one loop that reads it, so every item is read once, in order.", __nikaia_f0, __nikaia_f1)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = item, __nikaia_f1 = shown, __nikaia_f2 = item, __nikaia_f3 = list, __nikaia_f4 = first, __nikaia_f5 = list] 83 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "Write `for {} in {}` and read `{}` for `{}[{}]`; the loop ends where `{}.len()` items are read.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), labels, None);
             return;
         }
         if !uses.ascii || !reread_scalars_of_text(self, words, chain) { return; }
@@ -135,8 +135,8 @@ impl CheckState {
             let function = match at_fn { Some(__nikaia_value) => __nikaia_value, None => return };
             if !reread_callers_answer(world, &function, &index.starts, &root) { return; }
         }
-        let bytes = format!("{}.bytes", root);
-        self.a_collect_reread_said(span, format!("`{}` copies the scalars of `{}` into a list, and every item read from it is only compared with an ASCII character: `{}` reads the same in place.", list, root, bytes), vec![format!("Every byte of a scalar beyond ASCII is 0x80 or more and fails each comparison with an ASCII character as the scalar does, so the reads stop at the same places and `{} == {}.len()` holds at the end where it holds now (ADR-320 D11); `{}` starts at 0 or after a prefix of `{}` known to be ASCII.", first, list, first, root)], format!("Read `{}[{}]` for `{}[{}]` and `{}.len()` for `{}.len()`, and delete the `let`.", bytes, first, list, first, bytes, list), labels, None);
+        let bytes = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = root] 6 + nikaia_std::block::room(__nikaia_f0), "{}.bytes", __nikaia_f0);
+        self.a_collect_reread_said(span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = list, __nikaia_f1 = root, __nikaia_f2 = bytes] 138 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` copies the scalars of `{}` into a list, and every item read from it is only compared with an ASCII character: `{}` reads the same in place.", __nikaia_f0, __nikaia_f1, __nikaia_f2), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = list, __nikaia_f2 = first, __nikaia_f3 = root] 284 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "Every byte of a scalar beyond ASCII is 0x80 or more and fails each comparison with an ASCII character as the scalar does, so the reads stop at the same places and `{} == {}.len()` holds at the end where it holds now (ADR-320 D11); `{}` starts at 0 or after a prefix of `{}` known to be ASCII.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)], nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bytes, __nikaia_f1 = first, __nikaia_f2 = list, __nikaia_f3 = first, __nikaia_f4 = bytes, __nikaia_f5 = list] 67 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "Read `{}[{}]` for `{}[{}]` and `{}.len()` for `{}.len()`, and delete the `let`.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5), labels, None);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -212,13 +212,13 @@ pub(crate) fn reread_chain_text(words: &winnow_grammar::InternerContext, expr: &
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let before = match reread_chain_text(words, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(format!("{}.{}", before, words.resolve(name)));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
         },
         Expr::MethodCall { receiver, method, args, config, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             if !args.is_empty() || !config.is_empty() { return None; }
             let before = match reread_chain_text(words, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            return Some(format!("{}.{}()", before, words.resolve(method)));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = before, __nikaia_f1 = words.resolve(method)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}()", __nikaia_f0, __nikaia_f1));
         },
         _ => { },
     }

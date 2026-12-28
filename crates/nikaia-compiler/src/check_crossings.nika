@@ -325,7 +325,7 @@ fn check_crossings_step(
 		return timed_out ?? CheckCrossingsPath::Left
 	}
 	match stmt {
-		// **`let _ = h` reads the handle and takes nothing** (ADR-291 D7).
+		// **`let _ = h` reads the handle and takes nothing** (ADR-patterns-v1 D7).
 		Stmt::Let { names, shape, value, .. } if check_core_stmt_ignores(world, names, shape)
 			&& check_crossings_is_name(world, name, value) => return CheckCrossingsPath::Falls,
 		Stmt::Return(value) => return check_crossings_returned(world, name, value),

@@ -163,7 +163,7 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
         options.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(words.resolve(option.name).to_string()), ty: written_ty(words, aliases, &option.ty), default: option_default_text(words, aliases, &option.default) }); }
         contract.signature = Some(Signature { type_params: vec![], bounds: vec![], mutable: vec![], reads: vec![], params, config: options, result, pos_from: vec![], comptime_params: vec![] });
         contract.interns = grammar_entry_interns(words, definition, words.resolve(rule.name));
-        out.push(DeclaredFn { key: format!("{}::{}", owner, words.resolve(rule.name)), contract });
+        out.push(DeclaredFn { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = words.resolve(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), contract });
     }
     out
 }
@@ -277,14 +277,14 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn ::core::ops::FnMut(f6
             if b { return Some(String::from("true")); }
             return Some(String::from("false"));
         },
-        BuildValue::Text(text) => return Some(format!("\"{}\"", as_a_literal(text))),
+        BuildValue::Text(text) => return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = as_a_literal(text)] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0)),
         BuildValue::Struct { name, fields } => {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for (field, held) in fields.iter() {
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                written.push_in(format!("{}: {}", field, text), nikaia_std::block::place::Block);
+                written.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field, __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
             }
-            return Some(format!("{} {{ {} }}", name, nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {{ {} }}", __nikaia_f0, __nikaia_f1));
         },
         BuildValue::List(items) => {
             for item in items.iter() { if !is_a_scalar_value(item) { return None; } }
@@ -293,16 +293,16 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn ::core::ops::FnMut(f6
                 let text = match literal_of(item, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
-            return Some(format!("[{}]", nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(written.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0), "[{}]", __nikaia_f0));
         },
         BuildValue::Variant { ty, variant, payload } => {
-            if payload.is_empty() { return Some(format!("{}::{}", ty, variant)); }
+            if payload.is_empty() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)); }
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             written.reserve_in(payload.iter().size_hint().0, nikaia_std::block::place::Block); for held in payload.iter() {
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
-            return Some(format!("{}::{}({})", ty, variant, nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = variant, __nikaia_f2 = nikaia_std::block::Text::from(written.join(", "))] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}::{}({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         },
         BuildValue::Constant { constructor, parts } => {
             let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -310,7 +310,7 @@ pub fn literal_of(value: &BuildValue, float_text: &mut dyn ::core::ops::FnMut(f6
                 let text = match literal_of(held, &mut &mut *float_text) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 written.push_in(text, nikaia_std::block::place::Block);
             }
-            return Some(format!("{}({})", constructor, nikaia_std::block::Text::from(written.join(", "))));
+            return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = constructor, __nikaia_f1 = nikaia_std::block::Text::from(written.join(", "))] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}({})", __nikaia_f0, __nikaia_f1));
         },
         _ => return None,
     }
@@ -353,7 +353,7 @@ pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerCo
     let mut nodes: Vec<logic::SolverTerm> = vec![];
     let term = match lin_term(value, words, &mut |candidate| { names.contains(nikaia_std::index::as_text(&candidate)) }, &mut |name| { nothing_pinned(name) }, &mut nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let text = logic::term_ledger_text(term, &mut |at| { (*(&nodes[nikaia_std::index::at(at)])).clone() });
-    let condition = format!("result == {}", text);
+    let condition = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = text] 10 + nikaia_std::block::room(__nikaia_f0), "result == {}", __nikaia_f0);
     let mut readable = names;
     readable.insert(String::from("result"));
     if !reads_back(&condition, &readable) { return None; }
@@ -409,13 +409,13 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                                 let mut head = String::from(""); #[allow(clippy::redundant_locals)] let args = args;
                                 if !generics.is_empty() {
                                     let own: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |g| { view.text(g.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                                    head = format!("[{}] ", nikaia_std::block::Text::from(own.join(", ")));
+                                    head = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(own.join(", "))] 3 + nikaia_std::block::room(__nikaia_f0), "[{}] ", __nikaia_f0);
                                 }
-                                ledger.impl_keys.insert(format!("{} for {}", trait_text, target), format!("{}{}[{}] for {}", head, trait_text, nikaia_std::block::Text::from(args.join(", ")), as_written));
+                                ledger.impl_keys.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = target] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head, __nikaia_f1 = trait_text, __nikaia_f2 = nikaia_std::block::Text::from(args.join(", ")), __nikaia_f3 = as_written] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "{}{}[{}] for {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
                             }
                             if !types.is_empty() {
                                 let fixed: Vec<(String, String)> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match types.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |t| { (view.text(t.name), written_ty(view.words, view.aliases, &t.ty).shown()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-                                ledger.impl_types.insert(format!("{} for {}", trait_text, target), fixed);
+                                ledger.impl_types.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = trait_text, __nikaia_f1 = target] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} for {}", __nikaia_f0, __nikaia_f1), fixed);
                             }
                             ledger.implementations.entry(String::from(trait_text)).or_default().insert(nikaia_std::block::Text::from(target.to_string()));
                         },
@@ -573,7 +573,7 @@ pub(crate) fn grammar_computed_defaults(into: &mut Vec<ComputedAt>, unit: i64, i
         if !rule.is_entry { continue; }
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match rule.config.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, option) = __nikaia_item; 
-            if !a_literal(&option.default) && !source_is_here(view.words, view.aliases, &option.default) { into.push(ComputedAt { key: format!("{}::{}", owner, view.text(rule.name)), at, unit, item, method: Some(r), option: view.text(option.name), field: false }); }
+            if !a_literal(&option.default) && !source_is_here(view.words, view.aliases, &option.default) { into.push(ComputedAt { key: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = view.text(rule.name)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), at, unit, item, method: Some(r), option: view.text(option.name), field: false }); }
         } } } }
     } } } }
 }
@@ -592,7 +592,7 @@ pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_,
                 },
                 Item::Impl { target, methods, .. } => {
                     for method in methods.iter() {
-                        let key = format!("{}::{}", view.text(target.name), ledger_items_fn_name(view, &method.node));
+                        let key = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(target.name), __nikaia_f1 = ledger_items_fn_name(view, &method.node)] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                         for text in parameter_attribute_texts(&ledger, library, view, u, &method.node, &mut *computed) { of_parameters.push_in((nikaia_std::block::Text::from(key.to_string()), text), nikaia_std::block::place::Block); }
                         for text in attribute_texts(&ledger, library, view, u, &method.attributes, &mut *computed) { of_functions.push_in((nikaia_std::block::Text::from(key.to_string()), text), nikaia_std::block::place::Block); }
                     }
@@ -650,7 +650,7 @@ pub(crate) fn parameter_attribute_texts(ledger: &Ledger, library: &Ledger, view:
         Item::Fn { args, .. } => {
             for arg in args.iter() {
                 if arg.attributes.is_empty() { continue; }
-                for text in attribute_texts(ledger, library, view, unit, &arg.attributes, &mut *computed) { out.push(format!("{}: {}", view.text(arg.name), text)); }
+                for text in attribute_texts(ledger, library, view, unit, &arg.attributes, &mut *computed) { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = view.text(arg.name), __nikaia_f1 = text] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1)); }
             }
         },
         _ => { },
@@ -731,6 +731,7 @@ pub(crate) fn ledger_code_at_once(ledger: &mut Ledger, derives: &LedgerDerives) 
 pub trait LedgerInferHost {
     fn check_units(&self, ledger: &Ledger);
     fn check_units_again(&self, ledger: &Ledger, ats: &[i64]);
+    fn units_with_paused_walks(&self) -> Vec<i64>;
     fn outside_results(&self) -> collections::BTreeSet<String>;
     fn derives(&self) -> LedgerDerives;
     fn infer_sync(&self, ledger: &mut Ledger);
@@ -802,6 +803,8 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_derives(ledger, &derives);
     ledger_code_at_once(ledger, &derives);
     host.infer_sync(ledger);
+    let walking = host.units_with_paused_walks();
+    if !walking.is_empty() { host.check_units_again(&ledger, &walking); }
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
     let known = ledger_evaluate_defaults(ledger, units, &defaults, host);

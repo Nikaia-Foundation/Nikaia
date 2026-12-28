@@ -8,6 +8,27 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1861] — 2026-12-28
+
+**Builders' changes (#5891, #5892, #5893, #5924, #5938, #5941, #2744, #5886)**
+- A part taken out of a `mut` place in a loop and not given back before the next turn is now refused once with `NK2108`, `w[q] = …` no longer counts as giving `w[q]` back after a call changed `q`, and `w[i + 1]` may be read while `w[i]` is out.
+- A `match` or `if` given as an argument can now hand on a value that one of its arms bound itself, such as `println(match find(3) { null => "none", d => d })`, instead of ending in an internal compiler error.
+- A wrong type for `Self`, an unmet bound inside a result and a type parameter's value in printed text are now reported by Nikaia's own checker, and a generic trait's method takes a number for its type parameter.
+- `html` and `http1` are official packages that `use html` and `use http1` take in with no `[dependencies]` entry; `std::html` is gone, and a file with a `dsl html` template writes `use html`.
+- Reading a walked field out of a value of another type, `q.of(other)`, is now refused with a message at the argument (`NK1102`), and `q.of` with no value or several with `NK1101`, instead of an internal compiler error or an ignored value.
+- A call inside walks nested in one another takes the copy made for its own turn of every walk around it, instead of another turn's copy.
+- An f-string of texts and whole numbers is made with one allocation, and one that is printed, appended to a text or written through a file writer allocates no text of its own.
+- A fixed index into a list parameter, such as `marks[1]`, needs no bounds check when every caller in the package proves the list long enough.
+- A text literal, or a list of them, handed to a generic function whose type variable is `String` through a trait bound, another argument or the receiver now builds instead of ending in an internal compiler error (#4726).
+- `nikaia build` now leaves the program at `target/nikaia/bin/<name>` also when `CARGO_TARGET_DIR` is set.
+- A constant `depth:` below 1 at a grammar call is refused, a rule can no longer declare an option named `depth`, and a valid `depth:` is reported as not supported yet.
+- A loop that only adds up a list's `i64`s takes about half the instructions or fewer on long lists on x86-64, and an overflow still ends the task at the same element with the same message.
+- A local may be given a new value by an `if`, a block or a `match` arm that hands its old value on, `v = if c { f(v) } else { g(v) }`, and is no longer refused with NK2105 when it is read afterwards.
+- `nikaia check --stack` now finds the measure of a recursion whose already-seen names are looked for in a helper function or by the caller, and reports it as D instead of "no measure found".
+- `nikaia check --stack` now finds the measure of a recursion that runs through a helper which only calls the lambda it is handed, and names in the helper's row whose code it runs.
+- A static call of a function that answers `-> Self` builds, `u8` has `max`, `min`, `clamp`, `pow` and the other integers' arithmetic names, and `cut` works on a struct's field that views a `Bytes`.
+- Parsing with a generated parser takes fewer instructions, and finding the end of a range no longer gets slower as the file grows.
+
 ## [0.0.1860] — 2026-12-28
 
 **A grammar is expanded by the compiler, and an `if` or a `match` may pick between places**

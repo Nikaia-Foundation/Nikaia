@@ -1,4 +1,4 @@
-// #825, ADR-352 D5: `None` is `null` in Nikaia.
+// #825, ADR-patterns-v1 D41: `None` is `null` in Nikaia.
 fn pick(o: i64?) -> i64 {
     return match o {
         None => 0,

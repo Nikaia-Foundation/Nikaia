@@ -226,7 +226,7 @@ impl CheckState {
             let mut why: Option<String> = None;
             if decided.is_some() {
                 let ty = nikaia_std::block::Text::from(nikaia_std::index::or(decided.as_deref(), || "").to_string());
-                if head.element { why = Some(format!("the elements of `{}` are `{}`s because of how they are used", head.name, ty)); } else { why = Some(format!("`{}` is {} `{}` because of how it is used", head.name, an_or_a(&ty), ty)); }
+                if head.element { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head.name, __nikaia_f1 = ty] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "the elements of `{}` are `{}`s because of how they are used", __nikaia_f0, __nikaia_f1)); } else { why = Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = head.name, __nikaia_f1 = an_or_a(&ty), __nikaia_f2 = ty] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` is {} `{}` because of how it is used", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
             }
             let before = self.findings.len() as i64;
             for member in members.iter() {
@@ -287,7 +287,7 @@ impl CheckState {
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if decided.is_some() || typed || self.flow.empty_lists.contains_key(&member.0) {
-                    self.facts.number_lets.insert(member.0, format!("{}{}{}", around.0, held, around.1));
+                    self.facts.number_lets.insert(member.0, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = around.0, __nikaia_f1 = held, __nikaia_f2 = around.1] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                     self.flow.empty_lists.remove(&member.0);
                 }
             }
@@ -347,7 +347,7 @@ impl CheckState {
                     let mut written: String = nikaia_std::block::Text::from(ty.to_string());
                     let mut level: i64 = 0;
                     while level < member.1.levels {
-                        written = format!("Vec<{}>", written);
+                        written = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 5 + nikaia_std::block::room(__nikaia_f0), "Vec<{}>", __nikaia_f0);
                         level = unsafe { nikaia_std::proven::add::<i64>(level, 1) };
                     }
                     let in_place = self.flow.open_literal_lists.contains(&member.0);

@@ -8,20 +8,20 @@ use logic::{SvTh as _};
 pub(crate) fn rust_of(id: i64, term_of: &mut dyn ::core::ops::FnMut(i64) -> logic::SolverTerm, escape: &mut dyn ::core::ops::FnMut(&str) -> String) -> String {
     match term_of(id) {
         logic::SolverTerm::Bool(b) => if b { String::from("true") } else { String::from("false") },
-        logic::SolverTerm::Int(n) => format!("({}i128)", n),
+        logic::SolverTerm::Int(n) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 26, "({}i128)", __nikaia_f0),
         logic::SolverTerm::Var(ref name) => rust_of_name(name, &mut &mut *escape),
-        logic::SolverTerm::Neg(a) => format!("(-{})", rust_of(a, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Not(a) => format!("(!{})", rust_of(a, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Add(a, b) => format!("({} + {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Sub(a, b) => format!("({} - {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Mul(a, b) => format!("({} * {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Quot(a, k) => format!("({} / ({}i128))", rust_of(a, &mut &mut *term_of, &mut &mut *escape), k),
-        logic::SolverTerm::Le(a, b) => format!("({} <= {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Lt(a, b) => format!("({} < {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Ge(a, b) => format!("({} >= {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Gt(a, b) => format!("({} > {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Eq(a, b) => format!("({} == {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
-        logic::SolverTerm::Ne(a, b) => format!("({} != {})", rust_of(a, &mut &mut *term_of, &mut &mut *escape), rust_of(b, &mut &mut *term_of, &mut &mut *escape)),
+        logic::SolverTerm::Neg(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape)] 3 + nikaia_std::block::room(__nikaia_f0), "(-{})", __nikaia_f0),
+        logic::SolverTerm::Not(a) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape)] 3 + nikaia_std::block::room(__nikaia_f0), "(!{})", __nikaia_f0),
+        logic::SolverTerm::Add(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} + {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Sub(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} - {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Mul(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} * {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Quot(a, k) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = k] 31 + nikaia_std::block::room(__nikaia_f0), "({} / ({}i128))", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Le(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} <= {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Lt(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} < {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Ge(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} >= {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Gt(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} > {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Eq(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} == {})", __nikaia_f0, __nikaia_f1),
+        logic::SolverTerm::Ne(a, b) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = rust_of(a, &mut &mut *term_of, &mut &mut *escape), __nikaia_f1 = rust_of(b, &mut &mut *term_of, &mut &mut *escape)] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({} != {})", __nikaia_f0, __nikaia_f1),
         logic::SolverTerm::And(ref parts) => rust_joined(" && ", parts, "true", &mut &mut *term_of, &mut &mut *escape),
         logic::SolverTerm::Or(ref parts) => rust_joined(" || ", parts, "false", &mut &mut *term_of, &mut &mut *escape),
         _ => String::from(""),
@@ -35,7 +35,7 @@ pub(crate) fn rust_joined(op: &str, parts: &[i64], empty: &str, term_of: &mut dy
         let part = *part;
         written.push_in(rust_of(part, &mut &mut *term_of, &mut &mut *escape), nikaia_std::block::place::Block);
     }
-    format!("({})", nikaia_std::block::Text::from(written.join(op)))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(written.join(op))] 2 + nikaia_std::block::room(__nikaia_f0), "({})", __nikaia_f0)
 }
 
 #[inline(always)]
@@ -44,16 +44,16 @@ pub(crate) fn rust_of_name(name: &str, escape: &mut impl ::core::ops::FnMut(&str
         let c: Vec<scalar> = nikaia_std::list::scalars(name.chars());
         let mut base: String = String::from("");
         for k in 0..unsafe { nikaia_std::proven::sub::<i64>(c.len() as i64, 6) } { base.push(*unsafe { nikaia_std::proven::read(&c, (k) as usize) }); }
-        return format!("({}.len() as i128)", escape(&base));
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escape(&base)] 16 + nikaia_std::block::room(__nikaia_f0), "({}.len() as i128)", __nikaia_f0);
     }
     let base = property_base(name);
     if base.is_some() {
         let on = nikaia_std::index::or(base, || "".into());
-        let called = nikaia_std::index::or(name.strip_prefix(&*format!("{}.{}", on, property_mark())), || std::convert::AsRef::<str>::as_ref(name));
+        let called = nikaia_std::index::or(name.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on, __nikaia_f1 = property_mark()] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)), || std::convert::AsRef::<str>::as_ref(name));
         let rest = nikaia_std::block::Text::from(nikaia_std::index::or(called.strip_suffix("()"), || std::convert::AsRef::<str>::as_ref(called)).to_string());
-        return format!("(({}(&{})) as i128)", escape(&rest), escape(&on));
+        return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escape(&rest), __nikaia_f1 = escape(&on)] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(({}(&{})) as i128)", __nikaia_f0, __nikaia_f1);
     }
-    format!("({}.clone() as i128)", escape(name))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = escape(name)] 18 + nikaia_std::block::room(__nikaia_f0), "({}.clone() as i128)", __nikaia_f0)
 }
 
 pub fn shown(values: &collections::BTreeMap<String, i64>) -> String {
@@ -61,7 +61,7 @@ pub fn shown(values: &collections::BTreeMap<String, i64>) -> String {
     let mut said: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     said.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (name, value) in values.iter() {
         let value = *value;
-        said.push_in(format!("`{}` is {}", name, value), nikaia_std::block::place::Block);
+        said.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = value] 26 + nikaia_std::block::room(__nikaia_f0), "`{}` is {}", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block);
     }
     nikaia_std::block::Text::from(said.join(", "))
 }

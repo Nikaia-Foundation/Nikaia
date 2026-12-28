@@ -449,8 +449,9 @@ pub struct EmitWalk {
 	/// parameter list (ADR-type-kinds-v1 D1): it has no argument the language below
 	/// could infer the type from, so the type is written in, whatever it is.
 	pub slotted: bool,
-	/// The binding and the field a walk over a shape is at.
-	pub at_field: EmitPair?,
+	/// **The turns of the unrolled loops being written** (`check_turn_named`),
+	/// outermost first.
+	pub turns: Vec[String],
 	/// **Each unrolled loop's binding and the field it is at**, outermost
 	/// too (ADR-304 D2): `field.name` inside a loop over `field.ty::fields`.
 	pub field_names: collections::BTreeMap[String, String],
@@ -840,7 +841,7 @@ impl EmitWalk {
 			specialising: null,
 			instance: false,
 			slotted: false,
-			at_field: null,
+			turns: [],
 			field_names: collections::BTreeMap(),
 			field_types: collections::BTreeMap(),
 			field_owners: collections::BTreeMap(),

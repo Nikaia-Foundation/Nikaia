@@ -8234,7 +8234,7 @@ fn made_method_arguments(
 
 /// The arguments the result of a method named `method` is from, by position
 /// (`-1` the receiver), over every method of both ledgers by that name; null
-/// where there is none, or one names no sources.
+/// where there is none, or one names no sources and is no removal.
 fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i64]? {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut any = false

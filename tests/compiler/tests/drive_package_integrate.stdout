@@ -84,3 +84,18 @@ exit 4, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second rep
 == landed
 PACKAGE-REFUSED 24.12: develop holds <one> already
 exit 2, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
+== --land: a workflow changed
+PACKAGE 24.12-2 <a workflow>: the whole check
+PACKAGE <a workflow> green, the whole check
+PACKAGE-PUSHED 24.12-2 <a workflow>: queue/24.12-2, checked/24.12-2 and checked-at/24.12-2
+PACKAGE-LOOK 24.12-2: .github/w changed
+PACKAGE-REFUSED 24.12-2: pushed and marked, not landed: look at the lines above, then --integrate-package 24.12-2
+exit 2, whole checks: 1, steps: some, ci/integrator: <a second repair>, HEAD: a workflow
+== --land
+PACKAGE 24.12-3 <last>: the whole check
+PACKAGE <last> green, the whole check
+PACKAGE-PUSHED 24.12-3 <last>: queue/24.12-3, checked/24.12-3 and checked-at/24.12-3
+NO BUMP: no changelog line
+PACKAGE <last> was found green before: not checked again
+PACKAGE-PUSHED 24.12-3 <last>: ci/integrator
+exit 0, whole checks: 1, steps: some, ci/integrator: <last>, HEAD: last

@@ -84,8 +84,8 @@ pub(crate) fn lg_meaning_test_line(name: &str, a: &collections::BTreeMap<String,
     let first = lg_meaning_test_lin(&vec![("x", 2), ("y", -3)], 1);
     let second = lg_meaning_test_lin(&vec![("x", -1)], 4);
     let indexed = LgIndexed { atoms: vec![first.clone(), second.clone()], ors: vec![vec![vec![LgItem { atom: true, n: 0 }], vec![LgItem { atom: true, n: 1 }]]], top: vec![] };
-    let mut out = format!("{}: values {} {}", name, lg_lin_value(&first, a).to_text(), lg_lin_value(&second, a).to_text());
-    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(", holds {} {}", lg_meaning_test_truth(lg_lin_holds(&first, a)), lg_meaning_test_truth(lg_lin_holds(&second, a)))));
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = lg_lin_value(&first, a).to_text(), __nikaia_f2 = lg_lin_value(&second, a).to_text()] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: values {} {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_meaning_test_truth(lg_lin_holds(&first, a)), __nikaia_f1 = lg_meaning_test_truth(lg_lin_holds(&second, a))] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), ", holds {} {}", __nikaia_f0, __nikaia_f1)));
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, ", branches"));
     for held in [vec![0], vec![1], vec![0, 1]] {
         let mut branch = LgChecking { held: collections::BTreeSet::new(), open: collections::BTreeSet::new() };
@@ -97,7 +97,7 @@ pub(crate) fn lg_meaning_test_line(name: &str, a: &collections::BTreeMap<String,
     }
     let mut split = LgChecking { held: collections::BTreeSet::new(), open: collections::BTreeSet::new() };
     split.open.insert(0);
-    nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!(", or {}\n", lg_meaning_test_truth(lg_branch_holds(&indexed, &split, a)))))
+    nikaia_std::block::Text::from(nikaia_std::concat::plus(out, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_meaning_test_truth(lg_branch_holds(&indexed, &split, a))] 7 + nikaia_std::block::room(__nikaia_f0), ", or {}\n", __nikaia_f0)))
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {

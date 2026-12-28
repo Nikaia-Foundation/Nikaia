@@ -52,7 +52,7 @@ pub(crate) struct NodeNumbersState {
     pub(crate) weight_words: Vec<winnow_grammar::Symbol>,
     pub(crate) weights: Vec<(i64, bool)>,
     pub(crate) self_word: Option<winnow_grammar::Symbol>,
-    pub(crate) owner: Option<winnow_grammar::Symbol>,
+    pub(crate) owner: Option<Type>,
     pub(crate) plan: Option<SpreadPlan>,
     pub(crate) spreads: Vec<(i64, SpreadCall)>,
     pub(crate) spread_left: bool,
@@ -107,7 +107,7 @@ pub(crate) fn numbers_guard_written(source: &str, cond: &Expr) -> Option<String>
     let (start, end) = match pg_read_at(cond) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let written = match fix_cut(source, start as i64, end as i64) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let lines: Vec<&str> = nikaia_std::text::text_lines(&written).map(|line| { line.trim() }).collect::<Vec<_>>();
-    Some(format!("`{}`", nikaia_std::block::Text::from(lines.join(" "))))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(lines.join(" "))] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0))
 }
 
 pub(crate) fn numbers_id(id: node_id::NodeId, st: &mut NodeNumbersState) -> node_id::NodeId {
@@ -158,7 +158,7 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
             let args2 = numbers_fn_args(args, st);
             let config2 = numbers_config_params(config, st);
             let body2 = numbers_block(body, st);
-            return Item::Fn { name, generics, receiver, args: args2, config: config2, spread, ret_type, body: body2, is_sync, sync_by, is_public, can_throw, is_extern, ret_from };
+            return Item::Fn { name, generics, receiver, args: args2, config: config2, spread, ret_type: numbers_maybe_type(ret_type, &st), body: body2, is_sync, sync_by, is_public, can_throw, is_extern, ret_from };
         },
         Item::Enum { name, variants, is_public, is_extern } => {
             let mut variants2: Vec<EnumVariant> = vec![];
@@ -183,8 +183,11 @@ pub(crate) fn numbers_item(item: Item, st: &mut NodeNumbersState) -> Item {
             return Item::Struct { name, generics, fields: fields2, is_public, is_extern, rules: rules2 };
         },
         Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
-            let outer = st.owner;
-            st.owner = if target.is_tuple || target.is_view || (*target.code).is_some() { None } else { Some(target.name) };
+            let outer = match st.owner.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            st.owner = if target.is_tuple || target.is_view || (*target.code).is_some() { None } else { Some(target.clone()) };
             let methods2 = numbers_items(methods, st);
             st.owner = outer;
             return Item::Impl { trait_name, target, methods: methods2, words: said, bounds, trait_args, generics, types };
@@ -240,7 +243,7 @@ pub(crate) fn numbers_fn_args(args: Vec<FnArg>, st: &mut NodeNumbersState) -> Ve
     let mut out: Vec<FnArg> = vec![];
     for a in args.into_iter() {
         let attributes = numbers_attributes(a.attributes, st);
-        out.push(FnArg { name: a.name, ty: a.ty, mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
+        out.push(FnArg { name: a.name, ty: numbers_type(a.ty, &st), mutable: a.mutable, is_ref: a.is_ref, keep: a.keep, is_comptime: a.is_comptime, maybe_comptime: a.maybe_comptime, from_param: a.from_param, span: a.span, attributes });
     }
     out
 }
@@ -249,7 +252,7 @@ pub(crate) fn numbers_config_params(params: Vec<ConfigParam>, st: &mut NodeNumbe
     let mut out: Vec<ConfigParam> = vec![];
     for p in params.into_iter() {
         let default = numbers_expr(p.default, st);
-        out.push(ConfigParam { name: p.name, ty: p.ty, default, default_span: p.default_span });
+        out.push(ConfigParam { name: p.name, ty: numbers_type(p.ty, &st), default, default_span: p.default_span });
     }
     out
 }
@@ -379,11 +382,11 @@ pub(crate) fn numbers_maybe_block(block: Option<Block>, st: &mut NodeNumbersStat
 
 pub(crate) fn numbers_stmt(stmt: Stmt, st: &mut NodeNumbersState) -> Stmt {
     match stmt {
-        Stmt::Let { names, shape, mutable, mut_names, deep, ty, value } => { return Stmt::Let { names, shape, mutable, mut_names, deep, ty, value: numbers_expr(value, st) }; },
+        Stmt::Let { names, shape, mutable, mut_names, deep, ty, value } => { return Stmt::Let { names, shape, mutable, mut_names, deep, ty: numbers_maybe_type(ty, &st), value: numbers_expr(value, st) }; },
         Stmt::Comptime { name, ty, value, bounds } => {
             let value2 = numbers_expr(value, st);
             let bounds2 = numbers_config(bounds, st);
-            return Stmt::Comptime { name, ty, value: value2, bounds: bounds2 };
+            return Stmt::Comptime { name, ty: numbers_maybe_type(ty, &st), value: value2, bounds: bounds2 };
         },
         Stmt::Assign { target, op, value } => {
             let target2 = numbers_expr(target, st);
@@ -438,9 +441,55 @@ pub(crate) fn numbers_condition(expr: Expr, st: &mut NodeNumbersState) -> Expr {
 
 pub(crate) fn numbers_path(segments: Vec<winnow_grammar::Symbol>, st: &NodeNumbersState) -> Vec<winnow_grammar::Symbol> {
     let word = match st.self_word { Some(__nikaia_value) => __nikaia_value, None => return segments };
-    let owner = match st.owner { Some(__nikaia_value) => __nikaia_value, None => return segments };
+    let owner = match st.owner.as_ref().map(|__nikaia_it| __nikaia_it.name) { Some(__nikaia_value) => __nikaia_value, None => return segments };
     if segments.len() != 2 || *unsafe { nikaia_std::proven::read(&segments, (0) as usize) } != word { return segments; }
     vec![owner, *unsafe { nikaia_std::proven::read(&segments, (1) as usize) }]
+}
+
+pub(crate) fn numbers_literal_name(name: winnow_grammar::Symbol, st: &NodeNumbersState) -> winnow_grammar::Symbol {
+    let word = match st.self_word { Some(__nikaia_value) => __nikaia_value, None => return name };
+    if name == word { nikaia_std::index::or(st.owner.as_ref().map(|__nikaia_it| __nikaia_it.name), || name) } else { name }
+}
+
+pub(crate) fn numbers_type(ty: Type, st: &NodeNumbersState) -> Type {
+    let word = match st.self_word { Some(__nikaia_value) => __nikaia_value, None => return ty };
+    let owner = match match st.owner.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return ty };
+    types_put_in(ty, &vec![(word, owner)])
+}
+
+pub(crate) fn numbers_maybe_type(ty: Option<Type>, st: &NodeNumbersState) -> Option<Type> { Some(numbers_type(match ty { Some(__nikaia_value) => __nikaia_value, None => return None }, st)) }
+
+pub(crate) fn types_put_in(ty: Type, swaps: &[(winnow_grammar::Symbol, Type)]) -> Type {
+    let mut out = ty;
+    if out.generics.is_empty() && !out.is_tuple && (*out.code).is_none() && out.count.is_none() {
+        for (name, given) in swaps.iter() {
+            let name = *name;
+            if out.name != name { continue; }
+            if given.is_tuple || given.is_view || given.is_slice || given.is_nullable || (*given.code).is_some() || given.count.is_some() {
+                let nullable = out.is_nullable || given.is_nullable;
+                return Type { is_nullable: nullable, is_view: out.is_view || given.is_view, ..given.clone() };
+            }
+            out.name = given.name;
+            out.generics = given.generics.copy_owned();
+            return out;
+        }
+    }
+    out.generics = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match out.generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |part| { types_put_in(part.clone(), swaps) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let result = match (*out.code).as_ref().and_then(|__nikaia_it| (*__nikaia_it.result).as_ref()) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    };
+    if result.is_some() {
+        let held = types_put_in(match result { Some(__nikaia_value) => __nikaia_value, None => return out }, swaps);
+        (*out.code) = Some(Code { result: nikaia_std::block::Boxed::new(Some(held)), ..match match (*out.code).as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return out } });
+    }
+    out
 }
 
 pub(crate) fn numbers_weight(st: &NodeNumbersState, func: &Expr, args: &[Expr], config: &[ConfigArg]) -> i64 {
@@ -695,8 +744,14 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
         Expr::LitChar(text, id) => { return Expr::LitChar(text, numbers_id(id, st)); },
         Expr::LitBool(value, id) => { return Expr::LitBool(value, numbers_id(id, st)); },
         Expr::LitNull(id) => { return Expr::LitNull(numbers_id(id, st)); },
-        Expr::TypeArgument(ty, id) => { return Expr::TypeArgument(ty, numbers_id(id, st)); },
-        Expr::Variable(name, id) => { return Expr::Variable(name, numbers_id(id, st)); },
+        Expr::TypeArgument(ty, id) => { return Expr::TypeArgument(numbers_type(ty, &st), numbers_id(id, st)); },
+        Expr::Variable(name, id) => {
+            let read = if nikaia_std::index::or(match st.owner.as_ref().map(|__nikaia_it| &__nikaia_it.generics) {
+                Some(__nikaia_it) => Some(__nikaia_it.is_empty()),
+                None => None,
+            }, || false) { numbers_literal_name(name, &st) } else { name };
+            return Expr::Variable(read, numbers_id(id, st));
+        },
         Expr::Block(block, id) => {
             let id2 = numbers_id(id, st);
             return Expr::Block(numbers_block(block, st), id2);
@@ -754,7 +809,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
             let receiver2 = numbers_expr(receiver, st);
             let args2 = numbers_args(args, st);
             let config2 = numbers_config(config, st);
-            return Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver2), method, types, args: args2, config: config2, id: id2 };
+            return Expr::MethodCall { receiver: nikaia_std::block::Boxed::new(receiver2), method, types: types.into_iter().map(|ty| { numbers_type(ty, &st) }).collect::<Vec<_>>(), args: args2, config: config2, id: id2 };
         },
         Expr::Field { base, name, id } => {
             let base = nikaia_std::boxed::open(base);
@@ -763,7 +818,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
         },
         Expr::StructLit { name, fields, id } => {
             let id2 = numbers_id(id, st);
-            return Expr::StructLit { name, fields: numbers_field_inits(fields, st), id: id2 };
+            return Expr::StructLit { name: numbers_literal_name(name, &st), fields: numbers_field_inits(fields, st), id: id2 };
         },
         Expr::With { base, fields, at, id } => {
             let base = nikaia_std::boxed::open(base);
@@ -774,7 +829,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
         },
         Expr::Closure { params, types, mutable, body, id } => {
             let id2 = numbers_id(id, st);
-            return Expr::Closure { params, types, mutable, body: numbers_block(body, st), id: id2 };
+            return Expr::Closure { params, types: types.into_iter().map(|ty| { numbers_maybe_type(ty, &st) }).collect::<Vec<_>>(), mutable, body: numbers_block(body, st), id: id2 };
         },
         Expr::Unary { op, expr, id } => {
             let expr = nikaia_std::boxed::open(expr);
@@ -843,7 +898,7 @@ pub(crate) fn numbers_expr(expr: Expr, st: &mut NodeNumbersState) -> Expr {
         Expr::Cast { expr, ty, id } => {
             let expr = nikaia_std::boxed::open(expr);
             let id2 = numbers_id(id, st);
-            return Expr::Cast { expr: nikaia_std::block::Boxed::new(numbers_expr(expr, st)), ty, id: id2 };
+            return Expr::Cast { expr: nikaia_std::block::Boxed::new(numbers_expr(expr, st)), ty: numbers_type(ty, &st), id: id2 };
         },
         Expr::Coalesce { value, fallback, id } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);

@@ -14,7 +14,7 @@
 
 use std::cli
 use std::text
-use std::html
+use html
 
 fn page(title: String, body: String) -> String {
     return dsl html {

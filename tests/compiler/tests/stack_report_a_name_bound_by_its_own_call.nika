@@ -1,0 +1,57 @@
+// `let doc = doc(3)` calls the function, not what the name is bound to after
+// it (#5919): `check --stack` took it for a call through a function value
+// nobody knows. A parameter of that name holds code.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "enum Expr { Leaf(i64), Neg(Expr), Many(Vec[Expr]) }
+
+fn doc(n: i64) -> i64 {
+	return n + 1
+}
+
+fn sum(e: ref Expr) -> i64 {
+	let doc = doc(3)
+	return match e {
+		Expr::Leaf(v) => v + doc,
+		Expr::Neg(x) => 1 + sum(x),
+		Expr::Many(all) => all.iter().map(fn(x) { sum(x) }).sum(),
+	}
+}
+
+// Here the name holds code.
+fn held(e: ref Expr, doc: fn(i64) -> i64 sync) -> i64 {
+	return match e {
+		Expr::Leaf(v) => doc(v),
+		Expr::Neg(x) => 1 + held(x, doc),
+		Expr::Many(all) => all.iter().map(fn(x) { held(x, doc) }).sum(),
+	}
+}
+
+fn main() throws {
+	let e = Expr::Many([Expr::Neg(Expr::Leaf(2))])
+	println(sum(e) + held(e, fn(n) { n }))
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}

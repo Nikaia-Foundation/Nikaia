@@ -102,7 +102,7 @@ pub(crate) fn pk_part(told: &ProveTold, words: &collections::BTreeSet<String>) -
             reached.add_all(match told.words.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue });
         }
     }
-    let mut text = format!("rest {}\n", told.rest_told);
+    let mut text = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = told.rest_told] 7 + nikaia_std::block::room(__nikaia_f0), "rest {}\n", __nikaia_f0);
     for key in keys.iter() { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{} {}\n", key, nikaia_std::index::or(told.told.get(nikaia_std::index::as_text(&key)), || "-"))); }; }
     ProvePart { keys, told: facts_digest(&text) }
 }
@@ -123,7 +123,7 @@ pub fn prove_part_ledger(told: &ProveTold, part: &ProvePart, own: &Ledger) -> Le
 pub fn prove_reads(tree: String, checked: &str, invariants: &str, rules: &str, own: String, library: String) -> Vec<FactsRead> { vec![FactsRead { name: String::from("tree"), told: Some(tree) }, FactsRead { name: String::from("checked"), told: Some(facts_digest(checked)) }, FactsRead { name: String::from("invariants"), told: Some(facts_digest(invariants)) }, FactsRead { name: String::from("rules"), told: Some(facts_digest(rules)) }, FactsRead { name: String::from("ledger"), told: Some(own) }, FactsRead { name: String::from("library"), told: Some(library) }] }
 
 pub fn prove_ledgered_text(found: &ProveLedgered) -> String {
-    let mut out = format!("requires 2\nopen {}\n", found.open);
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.open] 24, "requires 2\nopen {}\n", __nikaia_f0);
     for (name, p) in found.published.iter() {
         bf_list(&mut out, "publish", &vec![nikaia_std::block::Text::from(name.to_string())]);
         bf_list(&mut out, "requires", &p.requires);
@@ -199,24 +199,24 @@ pub(crate) fn pk_nothing() -> Ensured { Ensured { params: vec![], chars: vec![],
 
 pub(crate) fn pk_term(term: &logic::SolverTerm) -> String {
     match term {
-        logic::SolverTerm::Bool(b) => { let b = *b; format!("bool {}", b) },
-        logic::SolverTerm::Int(n) => { let n = *n; format!("int {}", n) },
-        logic::SolverTerm::Var(name) => format!("var {}", bf_word(name)),
-        logic::SolverTerm::Add(a, b) => { let a = *a; let b = *b; format!("add {} {}", a, b) },
-        logic::SolverTerm::Sub(a, b) => { let a = *a; let b = *b; format!("sub {} {}", a, b) },
-        logic::SolverTerm::Neg(a) => { let a = *a; format!("neg {}", a) },
-        logic::SolverTerm::Mul(a, b) => { let a = *a; let b = *b; format!("mul {} {}", a, b) },
-        logic::SolverTerm::Quot(a, b) => { let a = *a; let b = *b; format!("quot {} {}", a, b) },
-        logic::SolverTerm::Read(a, b) => { let a = *a; let b = *b; format!("read {} {}", a, b) },
-        logic::SolverTerm::Le(a, b) => { let a = *a; let b = *b; format!("le {} {}", a, b) },
-        logic::SolverTerm::Lt(a, b) => { let a = *a; let b = *b; format!("lt {} {}", a, b) },
-        logic::SolverTerm::Ge(a, b) => { let a = *a; let b = *b; format!("ge {} {}", a, b) },
-        logic::SolverTerm::Gt(a, b) => { let a = *a; let b = *b; format!("gt {} {}", a, b) },
-        logic::SolverTerm::Eq(a, b) => { let a = *a; let b = *b; format!("eq {} {}", a, b) },
-        logic::SolverTerm::Ne(a, b) => { let a = *a; let b = *b; format!("ne {} {}", a, b) },
+        logic::SolverTerm::Bool(b) => { let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b] 10, "bool {}", __nikaia_f0) },
+        logic::SolverTerm::Int(n) => { let n = *n; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 24, "int {}", __nikaia_f0) },
+        logic::SolverTerm::Var(name) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bf_word(name)] 4 + nikaia_std::block::room(__nikaia_f0), "var {}", __nikaia_f0),
+        logic::SolverTerm::Add(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 45, "add {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Sub(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 45, "sub {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Neg(a) => { let a = *a; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 24, "neg {}", __nikaia_f0) },
+        logic::SolverTerm::Mul(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 45, "mul {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Quot(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 46, "quot {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Read(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 46, "read {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Le(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 44, "le {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Lt(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 44, "lt {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Ge(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 44, "ge {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Gt(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 44, "gt {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Eq(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 44, "eq {} {}", __nikaia_f0, __nikaia_f1) },
+        logic::SolverTerm::Ne(a, b) => { let a = *a; let b = *b; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a, __nikaia_f1 = b] 44, "ne {} {}", __nikaia_f0, __nikaia_f1) },
         logic::SolverTerm::And(parts) => pk_parts(String::from("and"), parts),
         logic::SolverTerm::Or(parts) => pk_parts(String::from("or"), parts),
-        logic::SolverTerm::Not(a) => { let a = *a; format!("not {}", a) },
+        logic::SolverTerm::Not(a) => { let a = *a; nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a] 24, "not {}", __nikaia_f0) },
         logic::SolverTerm::Other => String::from("other"),
     }
 }

@@ -1,0 +1,9 @@
+error[NK1411]: The compiler can't limit how deep the input of `Nest::top` nests yet.
+   --> tests/a_grammar_call_cannot_limit_the_depth_yet.nika:12:2
+    |
+ 12 | 	println(Nest::top("(x)"; depth: 500))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `depth:` makes text nested deeper than it a parse error (ADR-recursion-depth-v1 D7), and the grammar's parser does not count its levels yet.
+    = help: Leave `depth:` out here, and check how deep the text nests before the parse.
+1 type error

@@ -82,11 +82,12 @@ pub struct RecGraph {
     pub handed: Vec<collections::BTreeMap<i64, Vec<RecHanded>>>,
     pub limits: Vec<Vec<i64>>,
     pub feeds: Vec<Vec<i64>>,
+    pub runs: Vec<Vec<i64>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RecGraph {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.feeds)
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.feeds) + nikaia_std::__nikaia_deep_size!(self.runs)
     }
 }
 
@@ -171,11 +172,11 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
     for key in around.bodies.copy_owned() {
         let owner = rec_owner(&key);
         if !owner.is_empty() {
-            let method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix(&*format!("{}::", owner)), || "").to_string());
+            let method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)), || "").to_string());
             rec_listed(&mut around.named, method, nikaia_std::block::Text::from(key.to_string()));
         }
     }
-    for (owner, contract) in own.types.iter() { for field in contract.fields.iter() { if check_core_stmt_holds_code(&field.ty) { rec_listed(&mut around.fields, nikaia_std::block::Text::from(field.name.to_string()), format!("{}.{}", owner, field.name)); } } }
+    for (owner, contract) in own.types.iter() { for field in contract.fields.iter() { if check_core_stmt_holds_code(&field.ty) { rec_listed(&mut around.fields, nikaia_std::block::Text::from(field.name.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field.name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1)); } } }
     for ledger in [library, own] {
         for (key, _) in ledger.functions.iter() {
             if !around.bodies.contains(nikaia_std::index::as_text(&key)) {
@@ -272,7 +273,7 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
             if contract.is_some() {
                 let said = match contract { Some(__nikaia_value) => __nikaia_value, None => return out };
                 out.pauses = !said.sync_claim.is_sync();
-                for k in 0..out.params.len() as i64 { if out.drops.is_empty() && !rec_plain_type(unsafe { nikaia_std::proven::read(&out.types, (k) as usize) }) && (nikaia_std::list::contains(&said.keeps, unsafe { nikaia_std::proven::read(&out.params, (k) as usize) }) || nikaia_std::list::contains(&said.by_value, unsafe { nikaia_std::proven::read(&out.params, (k) as usize) })) { out.drops = format!("`{}` is dropped after it", *unsafe { nikaia_std::proven::read(&out.params, (k) as usize) }); } }
+                for k in 0..out.params.len() as i64 { if out.drops.is_empty() && !rec_plain_type(unsafe { nikaia_std::proven::read(&out.types, (k) as usize) }) && (nikaia_std::list::contains(&said.keeps, unsafe { nikaia_std::proven::read(&out.params, (k) as usize) }) || nikaia_std::list::contains(&said.by_value, unsafe { nikaia_std::proven::read(&out.params, (k) as usize) })) { out.drops = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&out.params, (k) as usize) }] 22 + nikaia_std::block::room(__nikaia_f0), "`{}` is dropped after it", __nikaia_f0); } }
             }
             if out.drops.is_empty() { out.drops = rec_drops(body, facts); }
             if out.pauses && out.drops.is_empty() { out.drops = String::from("its frame on the heap is freed after it"); }
@@ -289,7 +290,7 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || collections::BTreeSet::new().into()) {
-                        let answer = format!("{}::{}", target, method);
+                        let answer = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                         if around.bodies.contains(nikaia_std::index::as_text(&answer)) && !met.contains(nikaia_std::index::as_text(&answer)) { rec_edge(&mut walk, answer); }
                     }
                 }
@@ -297,7 +298,7 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
                 for field in calls.fields_called.iter() { if !met.contains(nikaia_std::index::as_text(&field)) { rec_edge(&mut walk, nikaia_std::block::Text::from(field.to_string())); } }
                 if calls.unanswered > walk.by_name && walk.opaque.is_empty() { walk.opaque.push(RecOpaque { said: String::from("a call the checker did not resolve"), at: out.at, value: false }); }
             }
-            if !answers.is_empty() && !around.public_traits.contains(nikaia_std::index::as_text(&answers)) && !around.private_traits.contains(nikaia_std::index::as_text(&answers)) && rec_holds_itself(owner, own) { walk.opaque.push(RecOpaque { said: format!("a library that calls `{}` on a `{}` inside a `{}`", answers, owner, owner), at: out.at, value: false }); }
+            if !answers.is_empty() && !around.public_traits.contains(nikaia_std::index::as_text(&answers)) && !around.private_traits.contains(nikaia_std::index::as_text(&answers)) && rec_holds_itself(owner, own) { walk.opaque.push(RecOpaque { said: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = answers, __nikaia_f1 = owner, __nikaia_f2 = owner] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "a library that calls `{}` on a `{}` inside a `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2), at: out.at, value: false }); }
             inner.extend(walk.inner.iter().cloned());
             out.key = key;
             out.public = is_public || !answers.is_empty();
@@ -542,7 +543,7 @@ pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, word
                 None => None,
             }, || "".into());
             let contract = library.functions.get(nikaia_std::index::as_text(&key));
-            if contract.is_none() { return format!("what `.{}()` hands back is not known to end", words.resolve(method)); }
+            if contract.is_none() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(method)] 41 + nikaia_std::block::room(__nikaia_f0), "what `.{}()` hands back is not known to end", __nikaia_f0); }
             if !nikaia_std::index::or(match contract.as_ref().map(|__nikaia_it| &__nikaia_it.sync_claim) {
                 Some(__nikaia_it) => Some(__nikaia_it.is_sync()),
                 None => None,
@@ -557,7 +558,7 @@ pub(crate) fn rec_walked(iter: &Expr, facts: &CheckFacts, library: &Ledger, word
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
             let named = nikaia_std::index::or(called_name(words, func), || "".into());
-            return format!("the sequence `{}` hands back is not known to end", named);
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 46 + nikaia_std::block::room(__nikaia_f0), "the sequence `{}` hands back is not known to end", __nikaia_f0);
         },
         _ => return String::from(""),
     }
@@ -613,7 +614,7 @@ pub(crate) fn rec_handed(walk: &mut RecWalk, args: &[Expr], words: &winnow_gramm
             Expr::Variable(name, _) => {
                 let name = *name;
                 let named = nikaia_std::block::Text::from(words.resolve(name).to_string());
-                let place = format!("{}::{}", walk.key, named);
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 if walk.locals.contains(nikaia_std::index::as_text(&named)) { if stored.contains_key(nikaia_std::index::as_text(&place)) { rec_edge(walk, place); } } else if around.bodies.contains(nikaia_std::index::as_text(&named)) { rec_edge(walk, named); }
             },
             Expr::Path(segments, _) => {
@@ -634,21 +635,27 @@ pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receive
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeSet::new().into()) {
-        let answer = format!("{}::{}", target, method);
+        let answer = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         if around.bodies.contains(nikaia_std::index::as_text(&answer)) { rec_site(walk, expr, answer, receiver, args, false, words); }
     }
-    if around.outside && around.public_traits.contains(nikaia_std::index::as_text(&named)) { walk.opaque.push(RecOpaque { said: format!("`{}`, a method of a trait another package may implement", key), at: walk.at, value: false }); }
+    if around.outside && around.public_traits.contains(nikaia_std::index::as_text(&named)) { walk.opaque.push(RecOpaque { said: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 53 + nikaia_std::block::room(__nikaia_f0), "`{}`, a method of a trait another package may implement", __nikaia_f0), at: walk.at, value: false }); }
+}
+
+pub(crate) fn rec_named_beside(walk: &RecWalk, func: &Expr, named: &str, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, around: &RecAround) -> bool {
+    if !around.bodies.contains(nikaia_std::index::as_text(&named)) || stored.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1)))) { return false; }
+    let calls = match methods.get(nikaia_std::index::as_text(&walk.key)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    !calls.code_called.contains_key(&node_key(func))
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], tail: bool, program: &Program, words: &winnow_grammar::InternerContext, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
+pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], tail: bool, program: &Program, words: &winnow_grammar::InternerContext, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
     let none: Option<Expr> = None;
     match func {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
             let named = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
-            if walk.locals.contains(nikaia_std::index::as_text(&named)) {
-                let place = format!("{}::{}", walk.key, named);
+            if walk.locals.contains(nikaia_std::index::as_text(&named)) && !rec_named_beside(&walk, func, &named, methods, stored, around) {
+                let place = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.key, __nikaia_f1 = named] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
                 rec_site(walk, expr, place, (none).as_ref(), args, false, words);
                 rec_handed(walk, args, words, stored, around);
                 return;
@@ -672,7 +679,7 @@ pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Exp
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "what an expression gives".into());
-            walk.opaque.push(RecOpaque { said: format!("`{}`, which nothing describes", said), at: walk.at, value: name.is_none() });
+            walk.opaque.push(RecOpaque { said: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said] 27 + nikaia_std::block::room(__nikaia_f0), "`{}`, which nothing describes", __nikaia_f0), at: walk.at, value: name.is_none() });
             rec_handed(walk, args, words, stored, around);
         },
         Callee::Method => { },
@@ -713,10 +720,12 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
     rec_handed(walk, args, words, stored, around);
 }
 
+pub(crate) fn rec_tier_wrap(method: &str) -> bool { matches!(method, "into_either" | "into_either_maybe" | "either_items" | "either_keys" | "either_values" | "either_pairs") }
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receiver: Option<&Expr>, args: &[Expr], words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
     walk.by_name = walk.by_name.saturating_add(1);
-    let mut met = around.elsewhere.contains(nikaia_std::index::as_text(&method)) || method == "clone";
+    let mut met = around.elsewhere.contains(nikaia_std::index::as_text(&method)) || method == "clone" || rec_tier_wrap(method);
     for key in nikaia_std::index::or(match around.named.get(nikaia_std::index::as_text(&method)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -736,9 +745,9 @@ pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receive
         None => None,
     }, || vec![].into()) {
         met = true;
-        rec_dispatched(walk, expr, &format!("{}::{}", named, method), receiver, args, words, own, around);
+        rec_dispatched(walk, expr, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named, __nikaia_f1 = method] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1), receiver, args, words, own, around);
     }
-    if !met { walk.opaque.push(RecOpaque { said: format!("`.{}()`, which nothing describes", method), at: walk.at, value: false }); }
+    if !met { walk.opaque.push(RecOpaque { said: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = method] 30 + nikaia_std::block::room(__nikaia_f0), "`.{}()`, which nothing describes", __nikaia_f0), at: walk.at, value: false }); }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -751,7 +760,7 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Pr
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            rec_call(walk, expr, func, args, tail, program, words, stored, own, library, around);
+            rec_call(walk, expr, func, args, tail, program, words, methods, stored, own, library, around);
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -881,8 +890,10 @@ pub(crate) fn rec_joined(functions: Vec<RecFunction>, inner: collections::BTreeS
     edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match anything.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     let group = rec_components(&edges, -1);
     let known = rec_components(&edges, unknown);
-    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open, handed: vec![], limits: vec![], feeds: vec![] }
+    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open, handed: vec![], limits: vec![], feeds: vec![], runs: vec![] }
 }
+
+pub(crate) const REC_NOT_FOLLOWED: &str = "a method's callers are not followed";
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
@@ -902,17 +913,17 @@ pub(crate) fn rec_place(place: &str, index: &collections::BTreeMap<String, i64>,
             continue;
         }
         if name.starts_with('@') {
-            why = format!("it hands on `{}`, a parameter whose callers are not followed", bare);
+            why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 58 + nikaia_std::block::room(__nikaia_f0), "it hands on `{}`, a parameter whose callers are not followed", __nikaia_f0);
             continue;
         }
         let owner = rec_owner(&bare);
-        if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { why = format!("it calls `{}`, a method of a trait", bare); } else if !own.functions.contains_key(nikaia_std::index::as_text(&bare)) && !library.functions.contains_key(nikaia_std::index::as_text(&bare)) && !library.functions.contains_key(nikaia_std::index::as_text(&(format!("prelude::{}", bare)))) && bare != "panic" && bare != "assert" && bare != "assume" { why = format!("it calls `{}`, which nothing describes", bare); }
+        if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 32 + nikaia_std::block::room(__nikaia_f0), "it calls `{}`, a method of a trait", __nikaia_f0); } else if !own.functions.contains_key(nikaia_std::index::as_text(&bare)) && !library.functions.contains_key(nikaia_std::index::as_text(&bare)) && !library.functions.contains_key(nikaia_std::index::as_text(&(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 9 + nikaia_std::block::room(__nikaia_f0), "prelude::{}", __nikaia_f0)))) && bare != "panic" && bare != "assert" && bare != "assume" { why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bare] 36 + nikaia_std::block::room(__nikaia_f0), "it calls `{}`, which nothing describes", __nikaia_f0); }
     }
     let owner = rec_owner(place);
     if !owner.is_empty() {
-        let param: String = nikaia_std::block::Text::from(nikaia_std::index::or(place.strip_prefix(&*format!("{}::", owner)), || "").to_string());
+        let param: String = nikaia_std::block::Text::from(nikaia_std::index::or(place.strip_prefix(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 2 + nikaia_std::block::room(__nikaia_f0), "{}::", __nikaia_f0)), || "").to_string());
         let at = match index.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return why };
-        if at >= 0 && at < functions.len() as i64 && nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.params, &param) { if unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.public && around.outside { why = String::from("a caller outside the package hands it"); } else if valued.contains(nikaia_std::index::as_text(&owner)) { why = format!("`{}` is used as a value, so its callers are not all seen", owner); } else if owner.contains("::") { why = String::from("a method's callers are not followed"); } }
+        if at >= 0 && at < functions.len() as i64 && nikaia_std::list::contains(&unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.params, &param) { if unsafe { nikaia_std::proven::read(&functions, (at) as usize) }.public && around.outside { why = String::from("a caller outside the package hands it"); } else if valued.contains(nikaia_std::index::as_text(&owner)) { why = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner] 54 + nikaia_std::block::room(__nikaia_f0), "`{}` is used as a value, so its callers are not all seen", __nikaia_f0); } else if owner.contains("::") { why = nikaia_std::block::Text::from(REC_NOT_FOLLOWED.to_string()); } }
         return why;
     }
     let dot = match nikaia_std::text::rfind(&place, &".") { Some(__nikaia_value) => __nikaia_value, None => return why };
@@ -1016,7 +1027,7 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
         } else if !rec_plain_type(ty) {
             if ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("Vec")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str")) {
                 lists.push_in(k, nikaia_std::block::place::Block);
-                out.push(rec_form(String::from("length"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{}.len()", name)));
+                out.push(rec_form(String::from("length"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 6 + nikaia_std::block::room(__nikaia_f0), "{}.len()", __nikaia_f0)));
             }
             if !rec_shared(ty, own) {
                 out.push(rec_form(String::from("inside"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string())));
@@ -1031,7 +1042,7 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
             if low != high && (out.len() as i64) < REC_FORMS_MOST {
                 let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (low) as usize) }).to_string());
                 let second = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (high) as usize) }).to_string());
-                out.push(rec_form(String::from("gap"), low, high, nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(second.to_string()), format!("{} - {}", second, first)));
+                out.push(rec_form(String::from("gap"), low, high, nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(second.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = second, __nikaia_f1 = first] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} - {}", __nikaia_f0, __nikaia_f1)));
             }
         }
         for list in lists.iter() {
@@ -1039,7 +1050,7 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
             if (out.len() as i64) < REC_FORMS_MOST {
                 let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (low) as usize) }).to_string());
                 let second = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (list) as usize) }).to_string());
-                out.push(rec_form(String::from("rest"), low, list, nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(second.to_string()), format!("{}.len() - {}", second, first)));
+                out.push(rec_form(String::from("rest"), low, list, nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(second.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = second, __nikaia_f1 = first] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.len() - {}", __nikaia_f0, __nikaia_f1)));
             }
         }
     }
@@ -1048,9 +1059,9 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
         let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (low) as usize) }).to_string());
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match limits.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(REC_LIMITS_MOST); for __nikaia_item in __nikaia_cursor {
             if __nikaia_count_1 == 0 { break; } let __nikaia_item = *__nikaia_item; __nikaia_count_1 -= 1; let limit = __nikaia_item; 
-            if (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("up"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{} - {}", limit, name))); }
+            if (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("up"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = limit, __nikaia_f1 = name] 23 + nikaia_std::block::room(__nikaia_f1), "{} - {}", __nikaia_f0, __nikaia_f1))); }
         } } } }
-        for limit in limits.iter().copied().rev().take(nikaia_std::count::of(REC_LIMITS_MOST)) { if limit < 0 && (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("down"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{} - ({})", name, limit))); } }
+        for limit in limits.iter().copied().rev().take(nikaia_std::count::of(REC_LIMITS_MOST)) { if limit < 0 && (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("down"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = limit] 25 + nikaia_std::block::room(__nikaia_f0), "{} - ({})", __nikaia_f0, __nikaia_f1))); } }
     }
     for k in 0..function.params.len() as i64 {
         let ty = match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -1324,7 +1335,7 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
     }
     let mut out = RecAnswer { class: "E", reason: String::from(""), ends: false, shown: String::from(""), members: members.copy_owned() };
     if !through.is_empty() {
-        out.reason = format!("no measure found: the cycle runs through the function value `{}`", through);
+        out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = through] 62 + nikaia_std::block::room(__nikaia_f0), "no measure found: the cycle runs through the function value `{}`", __nikaia_f0);
         return out;
     }
     let halved = rec_choice(graph, &members, &steps, &forms, levels, MEASURE_HALVED, "number", false);
@@ -1332,7 +1343,7 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
         out.shown = rec_choice_shown(head, &match halved { Some(__nikaia_value) => __nikaia_value, None => return out }, &forms);
         out.ends = true;
         out.class = "B";
-        out.reason = format!("dividing: each way round at least halves `{}`", out.shown);
+        out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out.shown] 43 + nikaia_std::block::room(__nikaia_f0), "dividing: each way round at least halves `{}`", __nikaia_f0);
         return out;
     }
     let mut most: Option<i64> = None;
@@ -1356,8 +1367,8 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
     }
     if out.ends {
         out.class = "D";
-        out.reason = format!("linear: each way round makes `{}` smaller", out.shown);
-        if most.is_some() { out.reason = format!("{}, at most {} calls deep", out.reason, nikaia_std::index::or(most, || 0)); }
+        out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out.shown] 39 + nikaia_std::block::room(__nikaia_f0), "linear: each way round makes `{}` smaller", __nikaia_f0);
+        if most.is_some() { out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out.reason, __nikaia_f1 = nikaia_std::index::or(most, || 0)] 41 + nikaia_std::block::room(__nikaia_f0), "{}, at most {} calls deep", __nikaia_f0, __nikaia_f1); }
         return out;
     }
     for kind in ["inside", "height", "type"] {
@@ -1372,9 +1383,9 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
             } { Some(__nikaia_value) => __nikaia_value, None => return out };
             out.class = "D";
             out.reason = match ::core::convert::AsRef::<str>::as_ref(&kind) {
-                "inside" => format!("linear: each way round goes into a part of `{}`, a `{}`", form.shown, ty),
-                "height" => format!("linear: each way round goes a struct or a variant deeper into `{}`, a `{}`", form.shown, ty),
-                _ => format!("linear: each way round goes into a part of the type `{}`", form.shown),
+                "inside" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = form.shown, __nikaia_f1 = ty] 51 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "linear: each way round goes into a part of `{}`, a `{}`", __nikaia_f0, __nikaia_f1),
+                "height" => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = form.shown, __nikaia_f1 = ty] 70 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "linear: each way round goes a struct or a variant deeper into `{}`, a `{}`", __nikaia_f0, __nikaia_f1),
+                _ => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = form.shown] 54 + nikaia_std::block::room(__nikaia_f0), "linear: each way round goes into a part of the type `{}`", __nikaia_f0),
             };
             return out;
         }
@@ -1384,7 +1395,7 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
         if pair.is_some() {
             let (value, ty) = match pair { Some(__nikaia_value) => __nikaia_value, None => return out };
             out.class = "D";
-            out.reason = format!("linear: each way round goes into a part of `{}`, or keeps it and goes into a part of its type `{}`", value, ty);
+            out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = value, __nikaia_f1 = ty] 94 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "linear: each way round goes into a part of `{}`, or keeps it and goes into a part of its type `{}`", __nikaia_f0, __nikaia_f1);
             return out;
         }
     }
@@ -1392,7 +1403,7 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
     if unseen.is_some() {
         let seen = rec_choice_shown(head, &match unseen { Some(__nikaia_value) => __nikaia_value, None => return out }, &forms);
         out.class = "D";
-        out.reason = format!("linear: each way round adds a name to `{}`{}", seen, seen_from(graph, head));
+        out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = seen, __nikaia_f1 = seen_from(graph, head)] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "linear: each way round adds a name to `{}`{}", __nikaia_f0, __nikaia_f1);
         return out;
     }
     for kind in ["inside", "height"] {
@@ -1400,16 +1411,16 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
         if pair.is_some() {
             let (seen, value) = match pair { Some(__nikaia_value) => __nikaia_value, None => return out };
             out.class = "D";
-            out.reason = format!("linear: each way round adds a name to `{}`{}, or keeps it and goes into a part of `{}`", seen, seen_from(graph, head), value);
+            out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = seen, __nikaia_f1 = seen_from(graph, head), __nikaia_f2 = value] 80 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "linear: each way round adds a name to `{}`{}, or keeps it and goes into a part of `{}`", __nikaia_f0, __nikaia_f1, __nikaia_f2);
             return out;
         }
     }
     let tuple = rec_tuple(graph, &members, &steps, &forms, levels, "number", "number");
     if tuple.is_some() {
         let (one, two) = match tuple { Some(__nikaia_value) => __nikaia_value, None => return out };
-        out.shown = format!("({}, {})", one, two);
+        out.shown = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = two] 4 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "({}, {})", __nikaia_f0, __nikaia_f1);
         out.ends = true;
-        out.reason = format!("no measure of its depth found: it ends by `{}`", out.shown);
+        out.reason = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out.shown] 44 + nikaia_std::block::room(__nikaia_f0), "no measure of its depth found: it ends by `{}`", __nikaia_f0);
         return out;
     }
     out.reason = String::from("no measure found");
@@ -1432,14 +1443,14 @@ pub(crate) fn rec_with(graph: &RecGraph, members: &[i64], k: i64) -> String {
         let member = *member;
         if member != k {
             let function = match graph.functions.get::<usize>(nikaia_std::count::of(member)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            names.push_in(format!("`{}`", function.key), nikaia_std::block::place::Block);
+            names.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function.key] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block);
         }
     }
     if names.is_empty() { return String::from(""); }
     let more = unsafe { nikaia_std::proven::sub::<i64>(names.len() as i64, 3) };
     names.truncate(3);
     let shown = nikaia_std::block::Text::from(names.join(", "));
-    if more > 0 { format!(", with {} and {} more", shown, more) } else { format!(", with {}", shown) }
+    if more > 0 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown, __nikaia_f1 = more] 37 + nikaia_std::block::room(__nikaia_f0), ", with {} and {} more", __nikaia_f0, __nikaia_f1) } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown] 7 + nikaia_std::block::room(__nikaia_f0), ", with {}", __nikaia_f0) }
 }
 
 pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTreeMap<String, i64>], ended: &[collections::BTreeMap<i64, String>], own: &Ledger) -> Vec<String> {
@@ -1469,13 +1480,13 @@ pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTre
             } else if found.is_some() {
                 let text: String = nikaia_std::block::Text::from(nikaia_std::index::or(found, || "").to_string());
                 let at = match nikaia_std::text::rfind(&text, &"|") { Some(__nikaia_value) => __nikaia_value, None => continue };
-                said = format!("`while`: ends, `{}` gets smaller, from {}", { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } }, { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } });
+                said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = { let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&text, 0, __nikaia_at) } }, __nikaia_f1 = { let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&text, __nikaia_at) } }] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`while`: ends, `{}` gets smaller, from {}", __nikaia_f0, __nikaia_f1);
                 ends = ends.saturating_add(1);
             } else {
                 let why = if r#loop.why.is_empty() { String::from("no measure found") } else { nikaia_std::block::Text::from(r#loop.why.to_string()) };
                 let names = nikaia_std::block::Text::from(r#loop.changes.join("`, `"));
-                let changes = if names.is_empty() { String::from("it changes no name") } else { format!("it changes `{}`", names) };
-                said = format!("`{}`: unknown, {}; {}", r#loop.kind, why, changes);
+                let changes = if names.is_empty() { String::from("it changes no name") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names] 13 + nikaia_std::block::room(__nikaia_f0), "it changes `{}`", __nikaia_f0) };
+                said = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = r#loop.kind, __nikaia_f1 = why, __nikaia_f2 = changes] 15 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}`: unknown, {}; {}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
                 open = open.saturating_add(1);
             }
             (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, said));
@@ -1486,15 +1497,15 @@ pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTre
         if told.contains(&rec_known(graph, k)) { continue; }
         told.insert(rec_known(graph, k));
         let found = match answer { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let cycle = format!("recursion `{}`{}", function.key, rec_with(graph, &found.members, k));
+        let cycle = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function.key, __nikaia_f1 = rec_with(graph, &found.members, k)] 12 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "recursion `{}`{}", __nikaia_f0, __nikaia_f1);
         if found.ends {
-            (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, format!("{}: ends, `{}` gets smaller, from the parameters", cycle, found.shown)));
+            (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cycle, __nikaia_f1 = found.shown] 44 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: ends, `{}` gets smaller, from the parameters", __nikaia_f0, __nikaia_f1)));
             ends = ends.saturating_add(1);
         } else {
             let names = nikaia_std::block::Text::from(function.params.join("`, `"));
-            let changes = if names.is_empty() { String::from("it takes nothing") } else { format!("it hands on `{}`", names) };
-            let why = if found.class == "D" { format!("no whole-number measure ({})", found.reason) } else { String::from("no measure found") };
-            (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, format!("{}: unknown, {}; {}", cycle, why, changes)));
+            let changes = if names.is_empty() { String::from("it takes nothing") } else { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = names] 14 + nikaia_std::block::room(__nikaia_f0), "it hands on `{}`", __nikaia_f0) };
+            let why = if found.class == "D" { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.reason] 26 + nikaia_std::block::room(__nikaia_f0), "no whole-number measure ({})", __nikaia_f0) } else { String::from("no measure found") };
+            (*unsafe { nikaia_std::proven::slot(&mut rows, (unit) as usize) }).push((line, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = cycle, __nikaia_f1 = why, __nikaia_f2 = changes] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: unknown, {}; {}", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
             open = open.saturating_add(1);
         }
     }
@@ -1513,7 +1524,7 @@ pub fn recursion_terminates_report(graph: &RecGraph, levels: &[collections::BTre
     }
     if !out.is_empty() {
         let last = unsafe { nikaia_std::proven::sub::<i64>(out.len() as i64, 1) };
-        (*unsafe { nikaia_std::proven::slot(&mut out, (last) as usize) }).push_str(&format!("terminates: {} end, {} meant to run forever, {} unknown\n", ends, forever, open));
+        (*unsafe { nikaia_std::proven::slot(&mut out, (last) as usize) }).push_str(&nikaia_std::__nikaia_short_format!("terminates: {} end, {} meant to run forever, {} unknown\n", ends, forever, open));
     }
     out
 }

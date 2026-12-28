@@ -1,0 +1,93 @@
+// #5941, ADR-generic-traits-v1 D9, ADR-associated-types-v1 D7: a trait's
+// method lends its type parameter, `x: &T`, so an `impl` for a type that
+// copies lends it too: a number, a tuple, a short array and an option, called
+// on the type, through a bound, and on a type of the language.
+
+trait Store[T] {
+	fn put(ref self, x: T) -> i64
+	fn both(ref self, x: T, y: T?) -> T
+	fn pair(ref self, p: (T, T)) -> T
+	fn row(ref self, r: Array[T, 2]) -> T
+}
+
+struct Shelf { s: i64 }
+
+impl Store[i64] for Shelf {
+	fn put(ref self, x: i64) -> i64 {
+		let y = x
+		let z: i64 = x
+		let v: Vec[i64] = [x, 2]
+		if x > 100 {
+			return self.put(x - 1)
+		}
+		if x > 3 && x == y {
+			return self.s + x * 2 + z + v[0]
+		}
+		return match x {
+			0 => 1,
+			else => x,
+		}
+	}
+
+	fn both(ref self, x: i64, y: i64?) -> i64 {
+		return x + (y ?? 0)
+	}
+
+	fn pair(ref self, p: (i64, i64)) -> i64 {
+		return p.0 - p.1
+	}
+
+	fn row(ref self, r: Array[i64, 2]) -> i64 {
+		return r[0] * r[1]
+	}
+}
+
+trait Sink {
+	type Item
+	fn put_in(mut self, x: Self.Item) -> i64
+}
+
+struct Sum { total: f64, last: bool }
+
+impl Sink for Sum {
+	type Item = f64
+
+	fn put_in(mut self, x: f64) -> i64 {
+		self.total += x
+		return 1
+	}
+}
+
+trait Scaled[T] {
+	fn scaled(self, by: T) -> i64
+}
+
+impl Scaled[i64] for i64 {
+	fn scaled(self, by: i64) -> i64 {
+		return self * by
+	}
+}
+
+fn through[S: Store[i64]](s: S, n: i64) -> i64 {
+	return s.put(n) + s.put(3) + s.both(n, null) + s.both(1, n) + s.pair((n, 1))
+}
+
+fn any[S: Store[T], T](s: S, n: T) -> i64 {
+	return s.put(n)
+}
+
+fn feed[S: Sink[Item = f64]](mut s: S, x: f64) -> i64 {
+	return s.put_in(x) + s.put_in(0.5)
+}
+
+fn main() throws {
+	let s = Shelf { s: 1 }
+	let n = 9
+	let m: i64? = 4
+	println(f"{s.put(4)} {s.put(n)} {s.put(n + 1)} {s.put(0)} {s.put(103)} {n}")
+	println(f"{s.both(n, 2)} {s.both(n, m)} {s.pair((n, 2))} {s.row([n, 3])}")
+	println(f"{through(s, 7)} {any(s, 5)}")
+	let mut sum = Sum { total: 0.0, last: true }
+	println(f"{sum.put_in(1.5)} {feed(sum, 2.0)} {sum.total}")
+	println(f"{n.scaled(3)} {n.scaled(n)}")
+}

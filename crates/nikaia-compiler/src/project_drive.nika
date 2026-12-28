@@ -192,7 +192,8 @@ pub trait ProjectDriveHost {
 	fn bind(ref self) -> String? sync
 	/// The features `nikaia bind --features` named, where it did (ADR-393 D5).
 	fn bind_features(ref self) -> Vec[String]? sync
-	/// The program built in the shared directory, under the project's name.
+	/// The program Cargo built, wherever that was, under the project's name in
+	/// its `target/nikaia/bin/`.
 	fn own_copy(ref self, built: ref fs::Path) -> fs::Path sync throws
 	/// The crates `nikaia.lock` pins (ADR-021 §5): its record, from its first
 	/// `[[dependencies]]` on, empty where it pins none; null where the project
@@ -914,7 +915,9 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	let built = diagnostics_executable_in(messages)
 	let binary: fs::Path? = match built {
 		null => null,
-		path => if shared { host.own_copy(path) } else { path.clone() },
+		// Wherever Cargo built it, a directory `CARGO_TARGET_DIR` named too
+		// (#690): the project's own `target/nikaia/bin/` has the program.
+		path => host.own_copy(path),
 	}
 
 	// Cargo has resolved by now, and only now: the versions do not exist

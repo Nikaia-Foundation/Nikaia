@@ -1,0 +1,63 @@
+error[NK2105]: You're using `w[j + 1]`, but `w[i]` was passed to `store`, which keeps it.
+   --> tests/an_element_maybe_the_one_taken_out_is_not_read.nika:14:2
+    |
+ 14 | 	let n = w[j + 1].bytes.len()
+    |  ^
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+error[NK2105]: You're using `w`, but `w[i]` was passed to `store`, which keeps it.
+   --> tests/an_element_maybe_the_one_taken_out_is_not_read.nika:20:2
+    |
+ 20 | 	let n = w[i + 0].bytes.len()
+    |  ^
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+error[NK2105]: You're using `w`, but `w[i]` was passed to `store`, which keeps it.
+   --> tests/an_element_maybe_the_one_taken_out_is_not_read.nika:26:2
+    |
+ 26 | 	let n = w[i * 2].bytes.len()
+    |  ^
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+error[NK2108]: `w` is left without `w[i]`: it was taken out and never given back.
+   --> tests/an_element_maybe_the_one_taken_out_is_not_read.nika:32:8
+    |
+ 32 | 	store(w[i], all)
+    |        ^^^^ taken out here and not given back
+    |
+    = note: `w` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `w[i]` was passed to `store`, which keeps it, and nothing has put it back.
+    = help: Assign `w` (or the part) before the function is left, or build the value by value with `fn f(w: T) -> T`.
+error[NK2105]: You're using `w[i + 1]`, but `w[i]` was passed to `store`, which keeps it.
+   --> tests/an_element_maybe_the_one_taken_out_is_not_read.nika:34:2
+    |
+ 34 | 	let n = w[i + 1].bytes.len()
+    |  ^
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+error[NK2105]: You're using `w[i - 1]`, but `w[i]` was passed to `store`, which keeps it.
+   --> tests/an_element_maybe_the_one_taken_out_is_not_read.nika:43:2
+    |
+ 43 | 	let n = w[i - 1].bytes.len()
+    |  ^
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+error[NK2105]: You're using `w[i + 1]`, but `w[i]` was passed to `store`, which keeps it.
+   --> tests/an_element_maybe_the_one_taken_out_is_not_read.nika:52:3
+    |
+ 52 | 		n += w[i + 1].bytes.len()
+    |   ^
+    |
+    = note: `w[i]` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `w[i].clone()`.
+

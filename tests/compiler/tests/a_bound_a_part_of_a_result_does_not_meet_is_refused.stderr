@@ -1,0 +1,49 @@
+error[NK1164]: `many` needs a `Made` here, but `B` isn't one.
+   --> tests/a_bound_a_part_of_a_result_does_not_meet_is_refused.nika:31:2
+    |
+ 31 | 	return many()
+    |  ^^^^^^^^^^^^^
+    |
+    = note: `many` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+error[NK1164]: `many` needs a `Made` here, but `B` isn't one.
+   --> tests/a_bound_a_part_of_a_result_does_not_meet_is_refused.nika:35:2
+    |
+ 35 | 	let h: Vec[B] = many()
+    |  ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `many` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+error[NK1164]: `many` needs a `Made` here, but `B` isn't one.
+   --> tests/a_bound_a_part_of_a_result_does_not_meet_is_refused.nika:36:2
+    |
+ 36 | 	let m: Vec[B]? = many()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `many` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+error[NK1164]: `beside` needs a `Made` here, but `B` isn't one.
+   --> tests/a_bound_a_part_of_a_result_does_not_meet_is_refused.nika:37:2
+    |
+ 37 | 	let p: (i64, B?) = beside(3)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `beside` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+error[NK1164]: `S::list` needs a `Made` here, but `B` isn't one.
+   --> tests/a_bound_a_part_of_a_result_does_not_meet_is_refused.nika:39:2
+    |
+ 39 | 	let l: Vec[B] = s.list()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `S::list` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+error[NK1164]: `many` needs a `Made` here, but `B` isn't one.
+   --> tests/a_bound_a_part_of_a_result_does_not_meet_is_refused.nika:40:2
+    |
+ 40 | 	println(f"{h.len()} {(m ?? h).len()} {p.0} {l.len()} {count(many())} {back().len()}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `many` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+6 type errors

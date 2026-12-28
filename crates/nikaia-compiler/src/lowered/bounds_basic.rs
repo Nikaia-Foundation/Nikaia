@@ -319,7 +319,7 @@ pub(crate) fn path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> O
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             let inner = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(format!("{}.{}", inner, words.resolve(name)))
+            Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = inner, __nikaia_f1 = words.resolve(name)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1))
         },
         _ => None,
     }
@@ -345,24 +345,24 @@ pub(crate) fn uncut(expr: &Expr) -> &Expr {
 pub(crate) fn items_place(list: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
     let whole = uncut(list);
     let path = path_of(whole, words);
-    if path.is_some() { return Some(format!("{}|*|", nikaia_std::index::or(path.as_deref(), || ""))); }
+    if path.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(path.as_deref(), || "")] 3 + nikaia_std::block::room(__nikaia_f0), "{}|*|", __nikaia_f0)); }
     match whole {
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
             let outer = path_of(uncut(base), words);
-            if outer.is_some() { return Some(format!("{}|[]|", nikaia_std::index::or(outer.as_deref(), || ""))); }
+            if outer.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(outer.as_deref(), || "")] 4 + nikaia_std::block::room(__nikaia_f0), "{}|[]|", __nikaia_f0)); }
         },
         _ => { },
     }
     let under = match written_place(whole, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(format!("{}||", under))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = under] 2 + nikaia_std::block::room(__nikaia_f0), "{}||", __nikaia_f0))
 }
 
 pub(crate) fn items_moved(receiver: &Expr, method: &str, words: &winnow_grammar::InternerContext) -> Option<String> {
     if keeps_items(method) || !keeps_length(method) { return None; }
     if method != "fill" {
         let list = path_of(uncut(receiver), words);
-        if list.is_some() { return Some(format!("{}|=|", nikaia_std::index::or(list.as_deref(), || ""))); }
+        if list.is_some() { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(list.as_deref(), || "")] 3 + nikaia_std::block::room(__nikaia_f0), "{}|=|", __nikaia_f0)); }
     }
     items_place(receiver, words)
 }

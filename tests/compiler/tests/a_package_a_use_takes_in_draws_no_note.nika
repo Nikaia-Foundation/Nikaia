@@ -1,0 +1,8 @@
+// An official package a `use` takes in (ADR-338 D3) is built without a note on
+// its own `[build]` section: that note (Part III 13.2) is for a package the
+// program's manifest names, whose settings its author may look for here.
+use json
+
+fn main() throws {
+	println(json::to_string(json::parse("[1, true]")))
+}

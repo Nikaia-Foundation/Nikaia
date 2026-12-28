@@ -1,4 +1,4 @@
-// ADR-352 D1 per position, #886: `F { name: null, n: 3 }` does not take
+// ADR-patterns-v1 D37 per position, #886: `F { name: null, n: 3 }` does not take
 // `F { name: null, n: 1 }`, so `name` in the next arm may still be `null`.
 struct F { name: String?, n: i64 }
 

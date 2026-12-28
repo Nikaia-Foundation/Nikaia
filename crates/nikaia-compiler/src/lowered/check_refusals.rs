@@ -20,13 +20,13 @@ impl CheckState {
             maybe = right.clone();
             value = left.clone();
         }
-        self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("This compares `{}` with `{}`.", maybe.text(), value.text()), &maybe, Some(&value)), vec![String::from("A `T?` is a type of its own (Part I 2.3): it is read with `??` or `?.`, and compared with nothing but `null` or another `T?`.")], Some(String::from("Say what an absent value compares as, `(x ?? fallback) == y`, or ask `x != null` first."))));
+        self.findings.push(check_refusal("NK1102", span, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = maybe.text(), __nikaia_f1 = value.text()] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This compares `{}` with `{}`.", __nikaia_f0, __nikaia_f1), &maybe, Some(&value)), vec![String::from("A `T?` is a type of its own (Part I 2.3): it is read with `??` or `?.`, and compared with nothing but `null` or another `T?`.")], Some(String::from("Say what an absent value compares as, `(x ?? fallback) == y`, or ask `x != null` first."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_maybe_inside_compared_with_a_value(&mut self, left: &Ty, right: &Ty, span: &Span) {
         if !check_overflow_widens_inside(left, right) && !check_overflow_widens_inside(right, left) { return; }
-        self.findings.push(check_refusal("NK1102", span, spoken_in(&format!("This compares `{}` with `{}`.", left.text(), right.text()), left, Some(right)), vec![String::from("A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.")], Some(String::from("Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`."))));
+        self.findings.push(check_refusal("NK1102", span, spoken_in(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = left.text(), __nikaia_f1 = right.text()] 25 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This compares `{}` with `{}`.", __nikaia_f0, __nikaia_f1), left, Some(right)), vec![String::from("A `T?` is a type of its own (Part I 2.3): a part that is one is compared with nothing but `null` or another `T?`.")], Some(String::from("Say what an absent part compares as where the value is built, `[x ?? fallback] == [y]`, or give both sides parts that are `T?`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -37,19 +37,19 @@ impl CheckState {
             maybe = right.clone();
         }
         let symbol = binary_op_text(&op);
-        self.findings.push(check_refusal("NK1102", span, format!("`{}` is given `{}`, which may be `null`.", symbol, maybe.shown()), vec![String::from("A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.")], Some(String::from("Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`."))));
+        self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = symbol, __nikaia_f1 = maybe.shown()] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is given `{}`, which may be `null`.", __nikaia_f0, __nikaia_f1), vec![String::from("A `T?` is a type of its own (Part I 2.3) and has none of `T`'s operators. It is a `T` only where a test before the use proves it is not `null`, as `x != null && x > 3` does; a `match` arm's name binds the whole `T?`.")], Some(String::from("Say what an absent value counts as first: `(x ?? 0) + 1`, or take the value out once with `let v = x ?? return`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_maybe_in_a_hole(&mut self, held: &Ty, span: &Span) {
         if !a_known_maybe(held) { return; }
-        self.findings.push(check_refusal("NK1102", span, format!("A hole of this `f\"…\"` is `{}`, which may be `null`.", held.shown()), vec![String::from("A `T?` is a type of its own (Part I 2.3) and has no text of its own: what an absent value reads as is the program's to say.")], Some(String::from("Write the fallback in the hole: `{x ?? 0}`, or `{x?.to_string() ?? \"none\"}`."))));
+        self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held.shown()] 53 + nikaia_std::block::room(__nikaia_f0), "A hole of this `f\"…\"` is `{}`, which may be `null`.", __nikaia_f0), vec![String::from("A `T?` is a type of its own (Part I 2.3) and has no text of its own: what an absent value reads as is the program's to say.")], Some(String::from("Write the fallback in the hole: `{x ?? 0}`, or `{x?.to_string() ?? \"none\"}`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_maybe_printed(&mut self, held: &Ty, span: &Span) {
         if !a_known_maybe(held) { return; }
-        self.findings.push(check_refusal("NK1102", span, format!("This prints `{}`, which may be `null`.", held.shown()), vec![String::from("A `T?` is a type of its own (Part I 2.3) and has no text of its own: what an absent value reads as is the program's to say.")], Some(String::from("Print it with a fallback: `println(x ?? \"none\")`, or `println(x?.to_string() ?? \"none\")`."))));
+        self.findings.push(check_refusal("NK1102", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = held.shown()] 36 + nikaia_std::block::room(__nikaia_f0), "This prints `{}`, which may be `null`.", __nikaia_f0), vec![String::from("A `T?` is a type of its own (Part I 2.3) and has no text of its own: what an absent value reads as is the program's to say.")], Some(String::from("Print it with a fallback: `println(x ?? \"none\")`, or `println(x?.to_string() ?? \"none\")`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -64,7 +64,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.contains(nikaia_std::index::as_text(&target))),
             None => None,
         }, || false) { return; }
-        self.findings.push(check_refusal("NK1164", span, format!("`{}` is made `Fatal`, but it has no `impl Error`.", target), vec![String::from("A fatal error is an error first (ADR-345 D1): it is thrown, travels with `throws` and is caught like any other, and only an `Error` can be.")], Some(format!("Add `impl Error for {} {{ fn message(self) -> String {{ … }} }}` beside it.", target))));
+        self.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 47 + nikaia_std::block::room(__nikaia_f0), "`{}` is made `Fatal`, but it has no `impl Error`.", __nikaia_f0), vec![String::from("A fatal error is an error first (ADR-345 D1): it is thrown, travels with `throws` and is caught like any other, and only an `Error` can be.")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 71 + nikaia_std::block::room(__nikaia_f0), "Add `impl Error for {} {{ fn message(self) -> String {{ … }} }}` beside it.", __nikaia_f0))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -78,22 +78,22 @@ impl CheckState {
             them = "it";
             has = "has";
         }
-        self.findings.push(check_refusal("NK1234", span, format!("This `{}` literal leaves out the {} {}, which {} no default.", owner, one, listed, has), vec![String::from("A literal may leave out only a field declared with a default (`size: i64 = 50`).")], Some(format!("Give {} in the literal, or declare a default for {} in `{}`.", them, them, owner))));
+        self.findings.push(check_refusal("NK1234", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = one, __nikaia_f2 = listed, __nikaia_f3 = has] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "This `{}` literal leaves out the {} {}, which {} no default.", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3), vec![String::from("A literal may leave out only a field declared with a default (`size: i64 = 50`).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = them, __nikaia_f1 = them, __nikaia_f2 = owner] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Give {} in the literal, or declare a default for {} in `{}`.", __nikaia_f0, __nikaia_f1, __nikaia_f2))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn reaches_into_a_nullable(&mut self, on: &Ty, kind: &str, name: &str, span: &Span) {
-        let mut safe: String = format!("?.{}", name);
-        if kind == "method" { safe = format!("?.{}(…)", name); }
-        let mut message: String = format!("A `{}` may be missing, so you can't reach its {} directly.", on.shown(), kind);
+        let mut safe: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "?.{}", __nikaia_f0);
+        if kind == "method" { safe = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 7 + nikaia_std::block::room(__nikaia_f0), "?.{}(…)", __nikaia_f0); }
+        let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = on.shown(), __nikaia_f1 = kind] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A `{}` may be missing, so you can't reach its {} directly.", __nikaia_f0, __nikaia_f1);
         match on {
             Ty::Nullable(inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if inner.is_unknown() { message = format!("This value may be missing, so you can't reach its {} directly.", kind); }
+                if inner.is_unknown() { message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = kind] 60 + nikaia_std::block::room(__nikaia_f0), "This value may be missing, so you can't reach its {} directly.", __nikaia_f0); }
             },
             _ => { },
         }
-        let mut help: String = format!("Write `{}`, which gives `null` when the value is missing, or give a fallback with `??` first and reach into that.", safe);
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = safe] 111 + nikaia_std::block::room(__nikaia_f0), "Write `{}`, which gives `null` when the value is missing, or give a fallback with `??` first and reach into that.", __nikaia_f0);
         if kind == "method" && name == "is_some" { help = String::from("Compare with `null`: `value != null`."); }
         if kind == "method" && name == "is_none" { help = String::from("Compare with `null`: `value == null`."); }
         self.findings.push(check_refusal("NK1125", span, message, vec![String::from("A `T?` is its own type, not a `T` that might be missing, so it doesn't have `T`'s members. That's why a missing value can never crash here.")], Some(help)));
@@ -106,7 +106,7 @@ impl CheckState {
             _ => false,
         };
         if !written { return; }
-        self.findings.push(check_refusal("NK1137", span, String::from("You don't need the `ref` here: the compiler lends where it's needed."), vec![format!("{}, so it's lent already.", capitalised(because))], Some(String::from("Remove the `ref`."))));
+        self.findings.push(check_refusal("NK1137", span, String::from("You don't need the `ref` here: the compiler lends where it's needed."), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = capitalised(because)] 23 + nikaia_std::block::room(__nikaia_f0), "{}, so it's lent already.", __nikaia_f0)], Some(String::from("Remove the `ref`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -131,14 +131,14 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
-        fields.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for field in declared.iter() { fields.push_in(format!("{}: …", field.name), nikaia_std::block::place::Block); } ::core::mem::drop(declared);
-        self.findings.push(check_refusal("NK1190", span, format!("You can't call `{}(…)`: it has no constructor.", name), vec![format!("A type is called through a constructor, `impl {} {{ pub fn(…) … }}`, and `{}` doesn't declare one.", name, name)], Some(format!("Build it with a literal: `{} {{ {} }}`.", name, nikaia_std::block::Text::from(fields.join(", "))))));
+        fields.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for field in declared.iter() { fields.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field.name] 5 + nikaia_std::block::room(__nikaia_f0), "{}: …", __nikaia_f0), nikaia_std::block::place::Block); } ::core::mem::drop(declared);
+        self.findings.push(check_refusal("NK1190", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 46 + nikaia_std::block::room(__nikaia_f0), "You can't call `{}(…)`: it has no constructor.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 96 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "A type is called through a constructor, `impl {} {{ pub fn(…) … }}`, and `{}` doesn't declare one.", __nikaia_f0, __nikaia_f1)], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = nikaia_std::block::Text::from(fields.join(", "))] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Build it with a literal: `{} {{ {} }}`.", __nikaia_f0, __nikaia_f1))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_constructor_nothing_describes(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, args: &[Expr], span: &Span) {
         if !args.is_empty() || !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || resolve_call(world, name).is_some() { return; }
-        self.findings.push(check_refusal("NK1190", span, format!("You can't call `{}(…)`: it has no constructor.", name), vec![format!("Calling `{}()` runs `{}::new` from the type's description, and that description has no `{}::new`.", name, name, name)], None));
+        self.findings.push(check_refusal("NK1190", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 46 + nikaia_std::block::room(__nikaia_f0), "You can't call `{}(…)`: it has no constructor.", __nikaia_f0), vec![nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 91 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Calling `{}()` runs `{}::new` from the type's description, and that description has no `{}::new`.", __nikaia_f0, __nikaia_f1, __nikaia_f2)], None));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -149,8 +149,8 @@ impl CheckState {
         };
         let declared = self.lookup(&name).is_some() || resolve_call(world, &name).is_some() || self.structs.contains_key(nikaia_std::index::as_text(&name)) || self.enums.contains_key(nikaia_std::index::as_text(&name)) || world.own.types.contains_key(nikaia_std::index::as_text(&name)) || self.modules.contains(nikaia_std::index::as_text(&name)) || self.grammars.contains_key(nikaia_std::index::as_text(&name));
         if declared { return; }
-        let help = nikaia_std::index::or(reserved_elsewhere(&name), || format!("If `{}` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `{}`.", name, name).into());
-        self.findings.push(check_refusal("NK1117", span, format!("`{}` isn't declared anywhere.", name), vec![String::from("A word the language doesn't know is read as a name, and a name has to be declared before it's used.")], Some(help)));
+        let help = nikaia_std::index::or(reserved_elsewhere(&name), || nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name] 111 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "If `{}` is meant to be a value, declare it with `let`. If you meant a keyword, Nikaia doesn't have one called `{}`.", __nikaia_f0, __nikaia_f1).into());
+        self.findings.push(check_refusal("NK1117", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 27 + nikaia_std::block::room(__nikaia_f0), "`{}` isn't declared anywhere.", __nikaia_f0), vec![String::from("A word the language doesn't know is read as a name, and a name has to be declared before it's used.")], Some(help)));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -162,7 +162,7 @@ impl CheckState {
                     let can_throw = *can_throw; let name = *name;
                     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if world.words.resolve(symbol) != "drop" || !can_throw { continue; }
-                    self.findings.push(check_refusal("NK1140", &method.span, format!("`{}::drop` says `throws`, but a `drop` cannot fail.", target), vec![String::from("`drop` also runs while a panic unwinds or a task is cancelled, and there no failure can come out (Part I 6.4).")], Some(drop_help(target))));
+                    self.findings.push(check_refusal("NK1140", &method.span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 49 + nikaia_std::block::room(__nikaia_f0), "`{}::drop` says `throws`, but a `drop` cannot fail.", __nikaia_f0), vec![String::from("`drop` also runs while a panic unwinds or a task is cancelled, and there no failure can come out (Part I 6.4).")], Some(drop_help(target))));
                 },
                 _ => { },
             }
@@ -179,8 +179,8 @@ impl CheckState {
                     let name = *name; let spread = *spread;
                     let mut written: String = String::from("");
                     if name.is_some() { written = nikaia_std::block::Text::from(world.words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return }).to_string()); }
-                    let mut message: String = format!("`{}` doesn't belong in `impl Cleanup for {}`.", written, target);
-                    let mut help: String = format!("Move it to `impl {}`, with the type's other methods.", target);
+                    let mut message: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = target] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` doesn't belong in `impl Cleanup for {}`.", __nikaia_f0, __nikaia_f1);
+                    let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 50 + nikaia_std::block::room(__nikaia_f0), "Move it to `impl {}`, with the type's other methods.", __nikaia_f0);
                     if written == "cleanup" {
                         wrote_cleanup = true;
                         let mut shaped = false;
@@ -189,24 +189,24 @@ impl CheckState {
                             shaped = held.is_ref && held.is_mut && args.is_empty() && config.is_empty() && spread.is_none() && ret_type.is_none();
                         }
                         if shaped { continue; }
-                        message = format!("`cleanup` of `{}` has to take `mut self`, nothing else, and return nothing.", target);
+                        message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 73 + nikaia_std::block::room(__nikaia_f0), "`cleanup` of `{}` has to take `mut self`, nothing else, and return nothing.", __nikaia_f0);
                         help = String::from("Write it as `fn cleanup(mut self)`, with `throws` if it can fail.");
                     } else if written == "drop" {
-                        message = format!("`drop` doesn't belong in `impl Cleanup for {}`.", target);
-                        help = format!("Put it in its own `impl Drop for {} {{ fn drop(mut self) {{ … }} }}`, which runs after `cleanup`, or alone where `cleanup` can't run.", target);
+                        message = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 45 + nikaia_std::block::room(__nikaia_f0), "`drop` doesn't belong in `impl Cleanup for {}`.", __nikaia_f0);
+                        help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 129 + nikaia_std::block::room(__nikaia_f0), "Put it in its own `impl Drop for {} {{ fn drop(mut self) {{ … }} }}`, which runs after `cleanup`, or alone where `cleanup` can't run.", __nikaia_f0);
                     }
                     self.findings.push(check_refusal("NK2601", &method.span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(help)));
                 },
                 _ => { },
             }
         }
-        if !wrote_cleanup { self.findings.push(check_refusal("NK2601", span, format!("`impl Cleanup for {}` is missing its `cleanup` method.", target), vec![nikaia_std::block::Text::from(note.to_string())], Some(String::from("Add `fn cleanup(mut self) { … }`.")))); }
+        if !wrote_cleanup { self.findings.push(check_refusal("NK2601", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 52 + nikaia_std::block::room(__nikaia_f0), "`impl Cleanup for {}` is missing its `cleanup` method.", __nikaia_f0), vec![nikaia_std::block::Text::from(note.to_string())], Some(String::from("Add `fn cleanup(mut self) { … }`.")))); }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn drop_help(target: &str) -> String { format!("Handle the failure in the body (`… catch {{ }}`), or move teardown that can fail to `impl Cleanup for {} {{ fn cleanup(mut self) throws {{ … }} }}`.", target) }
+pub(crate) fn drop_help(target: &str) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = target] 144 + nikaia_std::block::room(__nikaia_f0), "Handle the failure in the body (`… catch {{ }}`), or move teardown that can fail to `impl Cleanup for {} {{ fn cleanup(mut self) throws {{ … }} }}`.", __nikaia_f0) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -228,7 +228,7 @@ pub(crate) fn a_known_value(ty: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn left_out_text(missing: &[String]) -> String {
     let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    quoted.reserve_in(missing.iter().size_hint().0, nikaia_std::block::place::Block); for field in missing.iter() { quoted.push_in(format!("`{}`", field), nikaia_std::block::place::Block); }
+    quoted.reserve_in(missing.iter().size_hint().0, nikaia_std::block::place::Block); for field in missing.iter() { quoted.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = field] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0), nikaia_std::block::place::Block); }
     nikaia_std::block::Text::from(quoted.join(", "))
 }
 

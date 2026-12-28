@@ -45,7 +45,7 @@ impl SourceOrigin {
     // this was written - see `contracts::sync`.
     pub fn stamp(&self) -> String {
         let said = format!("{:?} {:?} {:?}", self.file, self.package, self.version);
-        format!("{} {}\n", said, hash::sha256_hex(self.source.as_bytes()))
+        nikaia_std::__nikaia_sized_format!([__nikaia_f0 = said, __nikaia_f1 = hash::sha256_hex(self.source.as_bytes())] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} {}\n", __nikaia_f0, __nikaia_f1)
     }
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn source_function_at(origin: &SourceOrigin, words: &winnow_grammar::
         if (function.start as i64) <= at && at < function.end as i64 {
             let name = words.resolve(function.name);
             let owner = match function.owner { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(name.to_string()) };
-            return format!("{}::{}", words.resolve(owner), name);
+            return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(owner), __nikaia_f1 = name] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1);
         }
     }
     String::from("")
@@ -152,7 +152,7 @@ pub(crate) fn source_asked_by(words: &winnow_grammar::InternerContext, aliases: 
     let second = match path.get(1).copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let last = words.resolve(second);
     if last != "here" && last != "package" { return None; }
-    let name = unaliased_in(aliases, &format!("{}::{}", words.resolve(first), last));
+    let name = unaliased_in(aliases, &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(first), __nikaia_f1 = last] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
     if name == SOURCE_HERE || name == SOURCE_PACKAGE { return Some(name); }
     None
 }
@@ -168,7 +168,7 @@ pub(crate) fn source_place_written(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
     source_written(&source_place(world.origin, world.words, at))
 }
 
-pub(crate) fn source_written(value: &BuildValue) -> String { format!("nikaia_std::{}", nikaia_std::index::or(literal_of(value, &mut |number| { format!("{}", number) }), || "".into())) }
+pub(crate) fn source_written(value: &BuildValue) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::index::or(literal_of(value, &mut |number| { format!("{}", number) }), || "".into())] 12 + nikaia_std::block::room(__nikaia_f0), "nikaia_std::{}", __nikaia_f0) }
 
 pub fn source_is_here(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> bool { nikaia_std::index::or(source_asked(words, aliases, expr), || "".into()) == SOURCE_HERE }
 

@@ -39,8 +39,8 @@ pub(crate) fn check_core_expr_char_scalars<H: CheckHost>(state: &mut CheckState,
     if scalars.len() == 1 {
         let one = *unsafe { nikaia_std::proven::read(&scalars, (0) as usize) };
         let hex = hex_of(one as i64);
-        let note = format!("Your editor stored this character decomposed, as {} scalars; composed (NFC) they are the one scalar `'{}'`, and that is what the literal is.", count, one);
-        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1213"), message: format!("This `'…'` is written as {} scalars that compose to one, `'{}'`.", count, one), notes: vec![note], help: Some(format!("Write the composed character, `'{}'`, or `'\\u{{{}}}'`.", one, hex)), labels: vec![], edit: None });
+        let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = one] 160, "Your editor stored this character decomposed, as {} scalars; composed (NFC) they are the one scalar `'{}'`, and that is what the literal is.", __nikaia_f0, __nikaia_f1);
+        state.findings.push(CheckFinding { severity: CheckSeverity::Warning, span: span.clone(), code: String::from("NK1213"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count, __nikaia_f1 = one] 86, "This `'…'` is written as {} scalars that compose to one, `'{}'`.", __nikaia_f0, __nikaia_f1), notes: vec![note], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one, __nikaia_f1 = hex] 53 + nikaia_std::block::room(__nikaia_f1), "Write the composed character, `'{}'`, or `'\\u{{{}}}'`.", __nikaia_f0, __nikaia_f1)), labels: vec![], edit: None });
         return;
     }
     let mut quoted: String = String::from("");
@@ -50,8 +50,8 @@ pub(crate) fn check_core_expr_char_scalars<H: CheckHost>(state: &mut CheckState,
         escaped = c == '\\' && !escaped;
         quoted.push(c);
     }
-    let note = format!("A `'…'` is one `u8` or one `scalar` (Part I 2.6), and these {} scalars do not compose to one: what a reader sees as one character here is a grapheme, which is text.", count);
-    state.findings.push(check_refusal("NK1212", span, format!("This `'…'` holds {} scalars, and a character literal holds one.", count), vec![note], Some(format!("Write it as a text literal: `\"{}\"`.", quoted))));
+    let note = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 184, "A `'…'` is one `u8` or one `scalar` (Part I 2.6), and these {} scalars do not compose to one: what a reader sees as one character here is a grapheme, which is text.", __nikaia_f0);
+    state.findings.push(check_refusal("NK1212", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = count] 83, "This `'…'` holds {} scalars, and a character literal holds one.", __nikaia_f0), vec![note], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = quoted] 35 + nikaia_std::block::room(__nikaia_f0), "Write it as a text literal: `\"{}\"`.", __nikaia_f0))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -248,7 +248,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because a task reads the pending value started here before this line does.", "Where that value fails, the task that names it first receives the failure; a later read of the value itself throws `task::Abandoned` (ADR-async-v7 D43).", &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function));
+        check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because a task reads the pending value started here before this line does.", "Where that value fails, the task that names it first receives the failure; a later read of the value itself throws `task::Abandoned` (ADR-async-v7 D43).", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 79 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", __nikaia_f0));
     }
     ty
 }
@@ -390,7 +390,8 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                 _ => { },
             }
             let lent = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.lent), || false);
-            if lent { state.flow.lent_name_reads.insert(node_key(expr)); }
+            let named = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+            if lent { state.flow.lent_name_reads.insert(node_key(expr)); } else if !read.is_a_view() && !state.flow.reference_names.contains(&named) { state.flow.owned_place_reads.insert(node_key(expr)); }
             if lent || read.is_a_view() || !state.lent_lets.is_empty() && state.lent_here(world.words.resolve(name)) { state.flow.lent_root_reads.insert(node_key(expr)); }
             if !state.flow.slot_bindings.is_empty() {
                 let bound = nikaia_std::index::or(state.binding_view(world.words.resolve(name)).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
@@ -477,6 +478,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             let read = check_core_field(state, world, host, expr, false, base, name, span);
             if other_part.0 >= 0 { state.flow.empty_lists.insert(other_part.0, other_part.1.clone()); }
             check_core_expr_kept_copy(state, world, expr, &read);
+            if state.flow.owned_place_reads.contains(&node_key(check_peeled(base))) && !read.is_a_view() { state.flow.owned_place_reads.insert(node_key(expr)); }
             read
         },
         Expr::SafeField { base, name, .. } => {
@@ -572,7 +574,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because the task started here waits for a pending value another task waits for too.", "Where that value fails, the task that waits for it first receives the failure; this one is cancelled where it waits, and reading it throws `task::Abandoned` (ADR-async-v7 D41).", &format!("Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", function));
+                check_core_async_fails(state, span, "task::Abandoned", "This function can fail, because the task started here waits for a pending value another task waits for too.", "Where that value fails, the task that waits for it first receives the failure; this one is cancelled where it waits, and reading it throws `task::Abandoned` (ADR-async-v7 D41).", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 79 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or catch it where its binding is read: `… catch {{ … }}`.", __nikaia_f0));
             }
             if state.flow.async_group.is_some() { state.a_task_takes_inner_names(world, inner, id_of(expr) as i64, span); }
             state.a_task_names_noted(id_of(expr) as i64, reads_from, floor);
@@ -650,7 +652,7 @@ pub(crate) fn check_core_value_of<H: CheckHost>(state: &mut CheckState, world: &
             state.an_element_read(world, expr, span);
             let holder: String = match dotted_path(world, base) {
                 None => String::from("its container"),
-                Some(ref path) => format!("`{}`", path),
+                Some(ref path) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path] 2 + nikaia_std::block::room(__nikaia_f0), "`{}`", __nikaia_f0),
             };
             state.a_lent_sequence_is_taken("This element", &nikaia_std::block::Text::from(holder.to_string()), &holder, &read, &check_span_at(world, expr, span));
             if world.here.given_pushes.contains(&node_key(expr)) && read.is_a_view() && check_core_expr_pushed_cut(state, world, expr, span) { return a_string_type(); }
@@ -768,7 +770,7 @@ pub(crate) fn check_core_expr_another_part(state: &CheckState, world: &CheckWorl
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return none };
-    let part = format!("{}.{}", name, world.words.resolve(field));
+    let part = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = world.words.resolve(field)] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
     if held.0 == part || nikaia_std::text::find_first(&held.0, &".").is_none() { return none; }
     (at, held)
 }
@@ -847,9 +849,9 @@ pub(crate) fn check_core_expr_variable<H: CheckHost>(state: &mut CheckState, wor
         return nikaia_std::index::or(as_value, || Ty::Unknown);
     }
     if state.structs.contains_key(nikaia_std::index::as_text(&name)) || state.enums.contains_key(nikaia_std::index::as_text(&name)) {
-        let mut help: String = format!("Build one with `{} {{ … }}`, or give `{}` a constructor, `pub fn() -> {}`, in its `impl`.", name, name, name);
-        if state.enums.contains_key(nikaia_std::index::as_text(&name)) { help = format!("Name one of its variants: `{}::…`.", name); }
-        state.findings.push(check_refusal("NK1230", span, format!("`{}` is a type, not a value.", name), vec![String::from("A type stands for a value only through its constructor, and this one has none.")], Some(help)));
+        let mut help: String = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = name, __nikaia_f2 = name] 83 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Build one with `{} {{ … }}`, or give `{}` a constructor, `pub fn() -> {}`, in its `impl`.", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+        if state.enums.contains_key(nikaia_std::index::as_text(&name)) { help = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 34 + nikaia_std::block::room(__nikaia_f0), "Name one of its variants: `{}::…`.", __nikaia_f0); }
+        state.findings.push(check_refusal("NK1230", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 26 + nikaia_std::block::room(__nikaia_f0), "`{}` is a type, not a value.", __nikaia_f0), vec![String::from("A type stands for a value only through its constructor, and this one has none.")], Some(help)));
         return Ty::Unknown;
     }
     if !state.withdrawn_automatic_name(&name, span) { state.nothing_declares_it(world, expr, span); }
@@ -901,7 +903,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
         let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
         let member = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (1) as usize) }).to_string());
         if state.is_variant(&ty, &member) { return check_core_expr_named(&ty); }
-        let constant_key = world.here.unaliased(&format!("{}::{}", ty, member));
+        let constant_key = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
         let constant: Option<Ty> = nikaia_std::index::or_maybe(match *nikaia_std::index::get(&world.library.constants, &constant_key) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -910,7 +912,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
             None => None,
         });
         if constant.is_some() { return nikaia_std::index::or(constant, || Ty::Unknown); }
-        let key = world.here.unaliased(&format!("{}::{}", ty, member));
+        let key = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = ty, __nikaia_f1 = member] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
         let as_value: Option<Ty> = check_core_expr_function_value(state, world, expr, &key, span);
         if as_value.is_some() { return nikaia_std::index::or(as_value, || Ty::Unknown); }
         let mut walks = false;
@@ -927,7 +929,7 @@ pub(crate) fn check_core_expr_path(state: &mut CheckState, world: &CheckWorld<'_
         return Ty::Unknown;
     }
     if names.len() == 3 {
-        let owner = world.here.unaliased(&format!("{}::{}", *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, *unsafe { nikaia_std::proven::read(&names, (1) as usize) }));
+        let owner = world.here.unaliased(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&names, (0) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&names, (1) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}::{}", __nikaia_f0, __nikaia_f1));
         if check_core_expr_a_bare_case(world.library, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) || check_core_expr_a_bare_case(world.own, &owner, unsafe { nikaia_std::proven::read(&names, (2) as usize) }) { return check_core_expr_named(&owner); }
         let key = world.here.unaliased(&nikaia_std::block::Text::from(names.join("::")));
         return nikaia_std::index::or(check_core_expr_function_value(state, world, expr, &key, span), || Ty::Unknown);
@@ -1045,8 +1047,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_60948 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_60948);
+        let __keep_61317 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_61317);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
@@ -1054,7 +1056,10 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     }
     check_core_expr_unanswered(state);
     check_core_holes(state, world, host, expr, span);
-    if plain && name == "html" && !is_deferred("html", content) { return check_core_expr_named("String"); }
+    if plain && name == "html" && !deferred {
+        state.a_template_without_its_package(&world.here, span);
+        return check_core_expr_named("String");
+    }
     if plain && deferred { return check_core_expr_view("str"); }
     Ty::Unknown
 }
@@ -1067,12 +1072,12 @@ pub(crate) fn check_core_async_within<H: CheckHost>(state: &mut CheckState, worl
     let want = Ty::Named { name: String::from("time::Duration"), args: vec![], view: false };
     let mut found = walked.clone();
     if walked.is_open() && state.number_shaped(world, d) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
-    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("This deadline is `{}`, but `within:` takes a `{}`.", found_text, wanted_text) }); ::core::mem::drop(walked);
+    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found_text, __nikaia_f1 = wanted_text] 46 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This deadline is `{}`, but `within:` takes a `{}`.", __nikaia_f0, __nikaia_f1) }); ::core::mem::drop(walked);
     let function = nikaia_std::index::or(match state.current.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `within:` can run out.", "When the deadline runs out, the task is cancelled and ends with `task::TimedOut` (ADR-async-v7 D16).", &format!("Add `throws` to `{}`, or write a fallback: `async(within: d) … catch {{ … }}`.", function));
+    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `within:` can run out.", "When the deadline runs out, the task is cancelled and ends with `task::TimedOut` (ADR-async-v7 D16).", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 78 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or write a fallback: `async(within: d) … catch {{ … }}`.", __nikaia_f0));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1082,7 +1087,7 @@ pub(crate) fn check_core_async_limit<H: CheckHost>(state: &mut CheckState, world
     let walked = check_core_expr(state, world, host, n, span);
     let mut found = walked.clone();
     if walked.is_open() && state.number_shaped(world, n) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
-    state.expect_type(world, &found, &Ty::Named { name: String::from("i64"), args: vec![], view: false }, span, "argument", &mut |found_text, wanted_text| { format!("This limit is `{}`, but `limit:` takes an `{}`.", found_text, wanted_text) });
+    state.expect_type(world, &found, &Ty::Named { name: String::from("i64"), args: vec![], view: false }, span, "argument", &mut |found_text, wanted_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found_text, __nikaia_f1 = wanted_text] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This limit is `{}`, but `limit:` takes an `{}`.", __nikaia_f0, __nikaia_f1) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1100,7 +1105,7 @@ pub(crate) fn check_core_async_admission<H: CheckHost>(state: &mut CheckState, w
         if types.contains(nikaia_std::index::as_text(&named)) { return; }
     }
     if !state.structs.contains_key(nikaia_std::index::as_text(&named)) && !state.enums.contains_key(nikaia_std::index::as_text(&named)) { return; }
-    state.findings.push(check_refusal("NK1164", span, format!("`admission:` needs a `task::Admission` here, but `{}` isn't one.", named), vec![String::from("The strategy decides when a task of the form starts, through its `decide` method (ADR-async-v7 D18).")], Some(format!("Write `impl task::Admission for {} {{ … }}`, or pass a type that already has one.", named))));
+    state.findings.push(check_refusal("NK1164", span, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 62 + nikaia_std::block::room(__nikaia_f0), "`admission:` needs a `task::Admission` here, but `{}` isn't one.", __nikaia_f0), vec![String::from("The strategy decides when a task of the form starts, through its `decide` method (ADR-async-v7 D18).")], Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = named] 79 + nikaia_std::block::room(__nikaia_f0), "Write `impl task::Admission for {} {{ … }}`, or pass a type that already has one.", __nikaia_f0))));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1109,7 +1114,7 @@ pub(crate) fn check_core_async_on<H: CheckHost>(state: &mut CheckState, world: &
     let s = match on { Some(__nikaia_value) => __nikaia_value, None => return };
     let walked = check_core_expr(state, world, host, s, span);
     let want = Ty::Named { name: String::from("task::Steps"), args: vec![], view: false };
-    state.expect_type(world, &walked, &want, span, "argument", &mut |found_text, wanted_text| { format!("This stepper is `{}`, but `on:` takes a `{}`.", found_text, wanted_text) });
+    state.expect_type(world, &walked, &want, span, "argument", &mut |found_text, wanted_text| { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found_text, __nikaia_f1 = wanted_text] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "This stepper is `{}`, but `on:` takes a `{}`.", __nikaia_f0, __nikaia_f1) });
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1320,9 +1325,9 @@ pub(crate) fn check_core_async_crash<H: CheckHost>(state: &mut CheckState, world
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    if places_of_task(task, world.here.items, world.words, &mut |literal| { host.literal_holes(literal) }, &facts, world.own, world.library) { check_core_async_fails(state, span, "task::OverBudget", "This function can fail, because the task started here can run over its memory budget.", "A task builds its lists and texts in its own block; when the block is full, whoever waits for the task gets `task::OverBudget` (ADR-327 D13).", &format!("Add `throws` to `{}`, or write a fallback: `async e catch {{ … }}`.", function)); }
+    if places_of_task(task, world.here.items, world.words, &mut |literal| { host.literal_holes(literal) }, &facts, world.own, world.library) { check_core_async_fails(state, span, "task::OverBudget", "This function can fail, because the task started here can run over its memory budget.", "A task builds its lists and texts in its own block; when the block is full, whoever waits for the task gets `task::OverBudget` (ADR-327 D13).", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 65 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or write a fallback: `async e catch {{ … }}`.", __nikaia_f0)); }
     if !panics_of_task(task, world.here.items, world.words, &mut |literal| { host.literal_holes(literal) }, &facts, world.own, world.library) { return; }
-    check_core_async_fails(state, span, "task::Crashed", "This function can fail, because the task started here can panic.", "A panic in a task ends that task, and whoever waits for it gets `task::Crashed` (ADR-async-v7 D35).", &format!("Add `throws` to `{}`, or write a fallback: `async e catch {{ … }}`.", function));
+    check_core_async_fails(state, span, "task::Crashed", "This function can fail, because the task started here can panic.", "A panic in a task ends that task, and whoever waits for it gets `task::Crashed` (ADR-async-v7 D35).", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 65 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or write a fallback: `async e catch {{ … }}`.", __nikaia_f0));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1332,7 +1337,7 @@ pub(crate) fn check_core_walk_timed_out(state: &mut CheckState, span: &Span) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
-    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `par_iter(within:)` can run out.", "When the deadline runs out, no element starts any more and the step that ends the walk throws `task::TimedOut` (ADR-async-v7 D27).", &format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function));
+    check_core_async_fails(state, span, "task::TimedOut", "This function can fail, because the deadline of `par_iter(within:)` can run out.", "When the deadline runs out, no element starts any more and the step that ends the walk throws `task::TimedOut` (ADR-async-v7 D27).", &nikaia_std::__nikaia_sized_format!([__nikaia_f0 = function] 66 + nikaia_std::block::room(__nikaia_f0), "Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", __nikaia_f0));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

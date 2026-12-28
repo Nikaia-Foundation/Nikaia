@@ -5779,7 +5779,8 @@ impl EmitState {
 	/// hands on a type parameter of the function around it
 	/// (ADR-type-kinds-v1 D11).
 	fn copy_called(ref self, walk: ref EmitWalk, node: i64) -> String? {
-		let here = self.facts.turn_calls.get(f"{node} {self.turn_named(walk)}")
+		let key = self.turn_key(walk, node, fn(key) { self.facts.turn_calls.contains_key(key) })
+		let here = self.facts.turn_calls.get(key)
 		if here != null {
 			return here?.clone()
 		}

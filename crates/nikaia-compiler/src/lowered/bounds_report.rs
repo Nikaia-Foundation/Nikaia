@@ -28,7 +28,7 @@ impl nikaia_std::block::DeepSize for BoundsReportFacts {
 
 pub(crate) fn bounds_report_below(facts: &BoundsReportFacts, at: i64) -> Option<String> {
     let length = match facts.proven_below.get(&at) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
-    Some(format!("proved below an input of {} bytes, checked from there on (ADR-367 D4)", length))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = length] 87, "proved below an input of {} bytes, checked from there on (ADR-367 D4)", __nikaia_f0))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -78,7 +78,7 @@ pub(crate) fn bounds_report_gate(gates: &collections::BTreeMap<String, String>, 
 
 pub(crate) fn bounds_report_opened(facts: &BoundsReportFacts, key: i64, blocked: Option<String>) -> Option<String> {
     let fields = match facts.opened.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return blocked };
-    Some(format!("a rule over {} would prove it, but another package may write them, as `pub` fields of a `pub` type (ADR-prover-found-facts-v1 D3): a guard or a handling of the case at the site, or a field narrowed from `pub`, makes it hold", fields))
+    Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fields] 221 + nikaia_std::block::room(__nikaia_f0), "a rule over {} would prove it, but another package may write them, as `pub` fields of a `pub` type (ADR-prover-found-facts-v1 D3): a guard or a handling of the case at the site, or a field narrowed from `pub`, makes it hold", __nikaia_f0))
 }
 
 pub(crate) fn bounds_report_of_a_trait() -> String { String::from("a method of a trait's `impl`, called wherever the trait is") }
@@ -92,7 +92,7 @@ pub fn bounds_report_checked(programs: &[&Program], texts: &[&winnow_grammar::In
     let operations = sites.len() as i64 - indexes;
     let proved_indexes = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { s.index && s.proved }) as i64; } __nikaia_count } } });
     let proved_operations = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match sites.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |&s| { !s.index && s.proved }) as i64; } __nikaia_count } } });
-    let mut out = format!("bounds in {}: {} indexes, {} proved; {} operations, {} proved - proven checks: indexes {}, operations {}\n", path, indexes, proved_indexes, operations, proved_operations, bounds.name(), overflow.name());
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = indexes, __nikaia_f2 = proved_indexes, __nikaia_f3 = operations, __nikaia_f4 = proved_operations, __nikaia_f5 = bounds.name(), __nikaia_f6 = overflow.name()] 172 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "bounds in {}: {} indexes, {} proved; {} operations, {} proved - proven checks: indexes {}, operations {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6);
     let widest = nikaia_std::index::or(sites.iter().map(|s| { s.text.as_bytes().len() as i64 }).max(), || 0);
     let width = widest.min(40);
     for site in sites.iter() {
@@ -100,7 +100,7 @@ pub fn bounds_report_checked(programs: &[&Program], texts: &[&winnow_grammar::In
             true => String::from("proved"),
             false => match &site.blocked {
                 None => String::from("checked"),
-                Some(why) => format!("checked: {}", why),
+                Some(why) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 9 + nikaia_std::block::room(__nikaia_f0), "checked: {}", __nikaia_f0),
             },
         };
         let line = nikaia_std::block::Text::from(site.line.to_string());
@@ -125,7 +125,7 @@ pub fn bounds_report_unproved(programs: &[&Program], texts: &[&winnow_grammar::I
             None => { },
             Some(ref fields) => {
                 let severity = if refuses { CheckSeverity::Error } else { CheckSeverity::Warning };
-                refused.push(CheckFinding { severity, span: Span { start: site.span.start, end: site.span.end }, code: String::from("NK1316"), message: format!("`{}` would be proved {} by a rule over {}, but another package may write them, as `pub` fields of a `pub` type.", site.text, site.keeps, fields), notes: vec![String::from("A proof that rests on what another package may write is a defect of the package (ADR-prover-found-facts-v1 D3); `unproved-checks = \"warn\"` names each such site, `\"error\"` refuses it."), nikaia_std::block::Text::from(site.guard.to_string())], help: Some(format!("Three ways out: a guard at the site, as the note writes; a handling of the case; or {} narrowed from `pub`, after which no other package writes them and the rule proves it.", fields)), labels: vec![], edit: None });
+                refused.push(CheckFinding { severity, span: Span { start: site.span.start, end: site.span.end }, code: String::from("NK1316"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site.text, __nikaia_f1 = site.keeps, __nikaia_f2 = fields] 105 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "`{}` would be proved {} by a rule over {}, but another package may write them, as `pub` fields of a `pub` type.", __nikaia_f0, __nikaia_f1, __nikaia_f2), notes: vec![String::from("A proof that rests on what another package may write is a defect of the package (ADR-prover-found-facts-v1 D3); `unproved-checks = \"warn\"` names each such site, `\"error\"` refuses it."), nikaia_std::block::Text::from(site.guard.to_string())], help: Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fields] 170 + nikaia_std::block::room(__nikaia_f0), "Three ways out: a guard at the site, as the note writes; a handling of the case; or {} narrowed from `pub`, after which no other package writes them and the rule proves it.", __nikaia_f0)), labels: vec![], edit: None });
                 continue;
             },
         }
@@ -133,10 +133,10 @@ pub fn bounds_report_unproved(programs: &[&Program], texts: &[&winnow_grammar::I
         let mut notes: Vec<String> = vec![];
         match site.blocked {
             None => { },
-            Some(ref why) => { notes.push(format!("The walk does not prove it: {}.", why)); },
+            Some(ref why) => { notes.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = why] 29 + nikaia_std::block::room(__nikaia_f0), "The walk does not prove it: {}.", __nikaia_f0)); },
         }
         notes.push(String::from("`unproved-checks = \"error\"` refuses every index, overflow and division the compiler does not prove; `nikaia check --bounds` lists each with its reason."));
-        refused.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: site.span.start, end: site.span.end }, code: String::from("NK1313"), message: format!("`{}` is not proved {}, and this package refuses a check the compiler does not prove.", site.text, site.keeps), notes, help: Some(nikaia_std::block::Text::from(site.guard.to_string())), labels: vec![], edit: None });
+        refused.push(CheckFinding { severity: CheckSeverity::Error, span: Span { start: site.span.start, end: site.span.end }, code: String::from("NK1313"), message: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = site.text, __nikaia_f1 = site.keeps] 80 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "`{}` is not proved {}, and this package refuses a check the compiler does not prove.", __nikaia_f0, __nikaia_f1), notes, help: Some(nikaia_std::block::Text::from(site.guard.to_string())), labels: vec![], edit: None });
     }
     refused
 }
@@ -211,16 +211,16 @@ pub(crate) fn bounds_report_outside(facts: &BoundsReportFacts, source: &str) -> 
     let mut rows: Vec<String> = vec![];
     rows.reserve(facts.outside.iter().size_hint().0); for (_, found) in facts.outside.iter() {
         let mut from = String::from("from outside");
-        if found.source != "" { from = format!("from `{}`", found.source); }
+        if found.source != "" { from = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.source] 7 + nikaia_std::block::room(__nikaia_f0), "from `{}`", __nikaia_f0); }
         let mut verdict = String::from("refused NK1302");
         if found.operation && !found.proved && found.site >= 0 && facts.proven_arithmetic.contains(&found.site) { verdict = String::from("proved by the bounds walk's ranges"); } else if found.operation && !found.proved {
             verdict = String::from("checked: not proved, an NK1303 site (ADR-prover-refusals-v1 D13)");
-            if found.within != "" { verdict = format!("checked: not proved within {}, an NK1303 site (ADR-prover-refusals-v1 D13)", found.within); } else if !found.stated { verdict = String::from("checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"); }
+            if found.within != "" { verdict = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = found.within] 72 + nikaia_std::block::room(__nikaia_f0), "checked: not proved within {}, an NK1303 site (ADR-prover-refusals-v1 D13)", __nikaia_f0); } else if !found.stated { verdict = String::from("checked: the prover reads no whole number of an operand, an NK1303 site (ADR-prover-refusals-v1 D13)"); }
         } else if found.proved && found.by_ranges { verdict = String::from("proved by the bounds walk's ranges"); } else if found.proved {
             verdict = String::from("proved");
-            if found.guard_at >= 0 { verdict = format!("proved by the guard on line {} (`{}`)", bounds_report_line(source, found.guard_at), found.guard); }
+            if found.guard_at >= 0 { verdict = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounds_report_line(source, found.guard_at), __nikaia_f1 = found.guard] 53 + nikaia_std::block::room(__nikaia_f1), "proved by the guard on line {} (`{}`)", __nikaia_f0, __nikaia_f1); }
         } else if facts.unproved_warn { verdict = String::from("checked (unproved-claims = warn)"); }
-        rows.push(format!("{}  {}, `{}` {}: {}", bounds_report_line(source, found.at), found.written, found.name, from, verdict));
+        rows.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = bounds_report_line(source, found.at), __nikaia_f1 = found.written, __nikaia_f2 = found.name, __nikaia_f3 = from, __nikaia_f4 = verdict] 29 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "{}  {}, `{}` {}: {}", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
     }
     rows
 }
@@ -232,16 +232,16 @@ pub fn bounds_report_derived(derived: &[String], source: &str) -> Vec<String> {
         let parts: Vec<&str> = row.split("\t").collect::<Vec<_>>();
         if parts.len() != 3 && parts.len() != 4 { continue; }
         if parts.len() == 3 && *unsafe { nikaia_std::proven::read(&parts, (2) as usize) } == "found" {
-            out.push(format!("{}: {}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }));
+            out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}", __nikaia_f0, __nikaia_f1));
             continue;
         }
         let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn); #[allow(clippy::redundant_locals)] let parts = parts;
         for byte in (*unsafe { nikaia_std::proven::read(&parts, (2) as usize) }).split(' ') { if ::core::convert::AsRef::<str>::as_ref(&(byte)) != ::core::convert::AsRef::<str>::as_ref(&("")) { lines.push_in(nikaia_std::block::Text::from(bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0)).to_string()), nikaia_std::block::place::Block); } }
         if parts.len() == 4 {
-            if lines.is_empty() { out.push(format!("{}: {}, proved at the calls in the package's other files", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) })); } else { out.push(format!("{}: {}, proved at the calls on lines {} and in the package's other files", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, nikaia_std::block::Text::from(lines.join(", ")))); }
+            if lines.is_empty() { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }] 52 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}: {}, proved at the calls in the package's other files", __nikaia_f0, __nikaia_f1)); } else { out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, __nikaia_f2 = nikaia_std::block::Text::from(lines.join(", "))] 66 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}, proved at the calls on lines {} and in the package's other files", __nikaia_f0, __nikaia_f1, __nikaia_f2)); }
             continue;
         }
-        out.push(format!("{}: {}, proved at the calls on lines {}", *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, nikaia_std::block::Text::from(lines.join(", "))));
+        out.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) }, __nikaia_f2 = nikaia_std::block::Text::from(lines.join(", "))] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{}: {}, proved at the calls on lines {}", __nikaia_f0, __nikaia_f1, __nikaia_f2));
     }
     out
 }
@@ -266,13 +266,13 @@ pub(crate) fn bounds_report_lambda(lambda: &Expr, args: &[FnArg], words: &winnow
 
 pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
     let mut number = text::parse_i64(asked.trim());
-    let mut line_asked = format!("{}", asked.trim());
+    let mut line_asked = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = asked.trim()] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     let split = asked.rsplit_once(':');
     if split.is_some() {
         let (file, line) = nikaia_std::index::or(split, || ("", ""));
         if !path.ends_with(::core::convert::AsRef::<str>::as_ref(file)) { return vec![]; }
         number = text::parse_i64(line.trim());
-        line_asked = format!("{}", line.trim());
+        line_asked = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line.trim()] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     }
     if line_asked == "all" { return vec![0, source.as_bytes().len() as i64, 1]; }
     if line_asked == "asks" { return vec![0, source.as_bytes().len() as i64, 2]; }
@@ -295,11 +295,11 @@ pub fn bounds_report_trace(source: &str, path: &str, asked: &str) -> Vec<i64> {
 }
 
 pub fn bounds_report_trace_rows(source: &str, asked: &str, rows: &[String]) -> String {
-    if rows.is_empty() { return format!("bounds trace {}: no goal\n", asked); }
+    if rows.is_empty() { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = asked] 24 + nikaia_std::block::room(__nikaia_f0), "bounds trace {}: no goal\n", __nikaia_f0); }
     if asked.trim() == "all" || asked.trim().ends_with(":all") || asked.trim() == "asks" || asked.trim().ends_with(":asks") { return bounds_report_trace_all(source, asked, rows); }
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     lines.reserve_in(rows.iter().size_hint().0, nikaia_std::block::place::Block); for row in rows.iter() { lines.push_in(bounds_report_trace_lines(source, row), nikaia_std::block::place::Block); }
-    format!("bounds trace {}:\n{}\n", asked, nikaia_std::block::Text::from(lines.join("\n")))
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = asked, __nikaia_f1 = nikaia_std::block::Text::from(lines.join("\n"))] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "bounds trace {}:\n{}\n", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn bounds_report_trace_all(source: &str, asked: &str, rows: &[String]) -> String {
@@ -312,7 +312,7 @@ pub(crate) fn bounds_report_trace_all(source: &str, asked: &str, rows: &[String]
         if placed.is_some() {
             let (byte, tail) = nikaia_std::index::or(nikaia_std::index::or(placed, || "").split_once(';'), || ("0", nikaia_std::index::or(placed, || "")));
             line = bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0));
-            rest = format!("{}", tail);
+            rest = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tail] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
         }
         let text = bounds_report_trace_lines(source, &rest);
         let mut held = nikaia_std::index::or(match by_line.get(&line) {
@@ -325,7 +325,7 @@ pub(crate) fn bounds_report_trace_all(source: &str, asked: &str, rows: &[String]
     let mut out = String::new();
     for (line, held) in by_line.iter() {
         let line = *line;
-        out = format!("{}bounds trace {}{}:\n{}\n", out, file, line, nikaia_std::block::Text::from(held.join("\n")));
+        out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = file, __nikaia_f2 = line, __nikaia_f3 = nikaia_std::block::Text::from(held.join("\n"))] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f3), "{}bounds trace {}{}:\n{}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3);
     }
     out
 }
@@ -338,10 +338,10 @@ pub(crate) fn bounds_report_trace_lines(source: &str, row: &str) -> String {
         let (before, after) = match rest.split_once("@byte:") { Some(__nikaia_value) => __nikaia_value, None => break };
         let (byte, tail) = match after.split_once(';') { Some(__nikaia_value) => __nikaia_value, None => break };
         let line = bounds_report_line(source, nikaia_std::index::or(text::parse_i64(byte), || 0));
-        out = format!("{}{}{}", out, before, line);
-        rest = format!("{}", tail);
+        out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = before, __nikaia_f2 = line] 20 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}{}", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+        rest = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = tail] nikaia_std::block::room(__nikaia_f0), "{}", __nikaia_f0);
     }
-    format!("{}{}", out, rest)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = out, __nikaia_f1 = rest] nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}{}", __nikaia_f0, __nikaia_f1)
 }
 
 pub(crate) fn bounds_report_line(source: &str, at: i64) -> i64 {
@@ -383,7 +383,7 @@ pub(crate) fn bounds_report_stmt(stmt: &Stmt, span: &Span, args: &[FnArg], body:
                 let proved = facts.proven_arithmetic.contains(&at);
                 let mut blocked: Option<String> = None;
                 if !proved { blocked = Some(nikaia_std::index::or(bounds_report_below(facts, at), || blocked_operation(&which, target, value, args, body, &walk.index, words, source, &walk.gate).into())); }
-                walk.sites.push(BoundsReportSite { function: nikaia_std::block::Text::from(walk.function.to_string()), list: String::from(""), line: emit_needs_line_at(&walk.starts, at), text: format!("{} {}= {}", written_expression(words, target), bounds_report_symbol(&which), written_expression(words, value)), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(&which), guard: bounds_report_operation_guard(&which, words, target, value), opened: None });
+                walk.sites.push(BoundsReportSite { function: nikaia_std::block::Text::from(walk.function.to_string()), list: String::from(""), line: emit_needs_line_at(&walk.starts, at), text: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written_expression(words, target), __nikaia_f1 = bounds_report_symbol(&which), __nikaia_f2 = written_expression(words, value)] 3 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} {}= {}", __nikaia_f0, __nikaia_f1, __nikaia_f2), index: false, proved, blocked, span: Span { start: span.start, end: span.end }, keeps: bounds_report_keeps(&which), guard: bounds_report_operation_guard(&which, words, target, value), opened: None });
             }
         },
         _ => { },
@@ -487,7 +487,7 @@ pub(crate) fn bounds_report_site(expr: &Expr, args: &[FnArg], body: &Block, word
                 let mut blocked: Option<String> = None;
                 if !proved { blocked = Some(String::from("no fact keeps it above its type's least value")); }
                 let negated = written_expression(words, operand);
-                walk.sites.push(BoundsReportSite { function: nikaia_std::block::Text::from(walk.function.to_string()), list: String::from(""), line: emit_needs_line_at(&walk.starts, walk.at.start as i64), text: written_expression(words, expr), index: false, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "above its type's least value", guard: format!("Keep `{}` above its type's least value where it arrives, with a guard the program handles (`return if {} < -LIMIT`, or a `throw` there). After that line, the negation is proved.", negated, negated), opened: None });
+                walk.sites.push(BoundsReportSite { function: nikaia_std::block::Text::from(walk.function.to_string()), list: String::from(""), line: emit_needs_line_at(&walk.starts, walk.at.start as i64), text: written_expression(words, expr), index: false, proved, blocked, span: Span { start: walk.at.start, end: walk.at.end }, keeps: "above its type's least value", guard: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = negated] 173 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "Keep `{}` above its type's least value where it arrives, with a guard the program handles (`return if {} < -LIMIT`, or a `throw` there). After that line, the negation is proved.", __nikaia_f0, __nikaia_f1), opened: None });
             }
         },
         _ => { },
@@ -510,30 +510,30 @@ pub(crate) fn bounds_report_index_guard(words: &winnow_grammar::InternerContext,
             let from = written_expression(words, start);
             let to = written_expression(words, end);
             let past = if inclusive { ">=" } else { ">" };
-            format!("return if {} < 0 || {} > {} || {} {} {}.len()", from, from, to, to, past, list)
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = from, __nikaia_f1 = from, __nikaia_f2 = to, __nikaia_f3 = to, __nikaia_f4 = past, __nikaia_f5 = list] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5), "return if {} < 0 || {} > {} || {} {} {}.len()", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5)
         },
         _ => {
             let at = written_expression(words, index);
-            format!("return if {} < 0 || {} >= {}.len()", at, at, list)
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at, __nikaia_f1 = at, __nikaia_f2 = list] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "return if {} < 0 || {} >= {}.len()", __nikaia_f0, __nikaia_f1, __nikaia_f2)
         },
     };
-    format!("Check it where the value arrives, with a guard the program handles: `{}`, or a `throw` there. After that line, the read is proved and costs nothing.", guard)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = guard] 146 + nikaia_std::block::room(__nikaia_f0), "Check it where the value arrives, with a guard the program handles: `{}`, or a `throw` there. After that line, the read is proved and costs nothing.", __nikaia_f0)
 }
 
 pub(crate) fn bounds_report_operation_guard(op: &BinaryOp, words: &winnow_grammar::InternerContext, lhs: &Expr, rhs: &Expr) -> String {
     let left = written_expression(words, lhs);
     let right = written_expression(words, rhs);
     match op {
-        BinaryOp::Div => format!("Check the divisor where it arrives, with a guard the program handles: `return if {} == 0`, or a `throw` there. After that line, the division is proved.", right),
-        BinaryOp::Rem => format!("Check the divisor where it arrives, with a guard the program handles: `return if {} == 0`, or a `throw` there. After that line, the division is proved.", right),
+        BinaryOp::Div => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = right] 149 + nikaia_std::block::room(__nikaia_f0), "Check the divisor where it arrives, with a guard the program handles: `return if {} == 0`, or a `throw` there. After that line, the division is proved.", __nikaia_f0),
+        BinaryOp::Rem => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = right] 149 + nikaia_std::block::room(__nikaia_f0), "Check the divisor where it arrives, with a guard the program handles: `return if {} == 0`, or a `throw` there. After that line, the division is proved.", __nikaia_f0),
         _ => {
             let named = vec![nikaia_std::block::Text::from(left.to_string()), right].iter().filter(|&t| { !bounds_report_number(t) }).map(|t| { nikaia_std::block::Text::from(t.to_string()) }).collect::<Vec<_>>();
             let first = nikaia_std::index::or(match named.first() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || left.into());
-            let others = if named.len() > 1 { format!(", and the same for `{}`", *unsafe { nikaia_std::proven::read(&named, (1) as usize) }) } else { String::from("") };
-            format!("Bound the operands where they arrive, with a guard the program handles: `return if {} > LIMIT || {} < -LIMIT`{}, or a `throw` there. After that, the operation is proved.", first, first, others)
+            let others = if named.len() > 1 { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&named, (1) as usize) }] 21 + nikaia_std::block::room(__nikaia_f0), ", and the same for `{}`", __nikaia_f0) } else { String::from("") };
+            nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first, __nikaia_f1 = first, __nikaia_f2 = others] 163 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "Bound the operands where they arrive, with a guard the program handles: `return if {} > LIMIT || {} < -LIMIT`{}, or a `throw` there. After that, the operation is proved.", __nikaia_f0, __nikaia_f1, __nikaia_f2)
         },
     }
 }

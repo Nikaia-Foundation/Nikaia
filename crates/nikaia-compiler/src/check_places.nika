@@ -3,7 +3,7 @@
 // **Small questions about a place, a jump and a lock's door** - moved from the
 // compiler's checker (ADR-294, #125, #558, C-5a): a `break` with no loop
 // (`NK1132`), a door written wrong (`NK1124`), a `match` over a place this
-// function owns (ADR-291), what a value's type arguments bind, the stamp a
+// function owns (ADR-patterns-v1), what a value's type arguments bind, the stamp a
 // lock's value passes on (ADR-281 D22), and the `match` over a `catch`'s error
 // (`NK1151`, ADR-280 D18).
 

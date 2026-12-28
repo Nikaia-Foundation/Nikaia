@@ -15,15 +15,15 @@ impl nikaia_std::block::DeepSize for LgProof {
 
 impl LgProof {
     pub(crate) fn assume(&mut self, term: &str) -> String {
-        let name = format!("h{}", self.count);
+        let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.count] 21, "h{}", __nikaia_f0);
         self.count += 1;
-        self.text.push_str(&format!("(assume {} {})\n", name, term));
+        { use ::core::fmt::Write as _; let _ = self.text.write_fmt(format_args!("(assume {} {})\n", name, term)); };
         name
     }
     pub(crate) fn step(&mut self, body: &str) -> String {
-        let name = format!("t{}", self.count);
+        let name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = self.count] 21, "t{}", __nikaia_f0);
         self.count += 1;
-        self.text.push_str(&format!("(step {} {})\n", name, body));
+        { use ::core::fmt::Write as _; let _ = self.text.write_fmt(format_args!("(step {} {})\n", name, body)); };
         name
     }
 }
@@ -33,7 +33,7 @@ pub(crate) fn lg_negation(literal: &str) -> String {
         let opened: String = nikaia_std::block::Text::from(nikaia_std::index::or(literal.strip_prefix("(not "), || "").to_string());
         return nikaia_std::block::Text::from(nikaia_std::index::or(opened.strip_suffix(')'), || "").to_string());
     }
-    format!("(not {})", literal)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = literal] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0)
 }
 
 pub(crate) fn lg_spaced(lits: &[String]) -> String {
@@ -49,7 +49,7 @@ pub(crate) fn lg_has(list: &[String], text: &str) -> bool {
 
 pub(crate) fn lg_alethe_number(n: i64) -> String {
     if n < 0 { return lg_smt_int(n); }
-    format!("{}", n)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = n] 20, "{}", __nikaia_f0)
 }
 
 pub(crate) fn lg_sum(lin: &LgLin) -> String {
@@ -61,11 +61,11 @@ pub(crate) fn lg_atom(lin: &LgLin) -> String {
     let mut items: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (name, k) in lin.terms.iter() {
         let k = *k;
-        if k == 1 { items.push_in(lg_symbol(name), nikaia_std::block::place::Block); } else { items.push_in(format!("(* {} {})", lg_alethe_number(k), lg_symbol(name)), nikaia_std::block::place::Block); }
+        if k == 1 { items.push_in(lg_symbol(name), nikaia_std::block::place::Block); } else { items.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_alethe_number(k), __nikaia_f1 = lg_symbol(name)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(* {} {})", __nikaia_f0, __nikaia_f1), nikaia_std::block::place::Block); }
     }
     if lin.constant != 0 || items.is_empty() { items.push_in(lg_alethe_number(lin.constant), nikaia_std::block::place::Block); }
-    if items.len() == 1 { return format!("(<= {} 0)", *unsafe { nikaia_std::proven::read(&items, (0) as usize) }); }
-    format!("(<= (+ {}) 0)", nikaia_std::block::Text::from(items.join(" ")))
+    if items.len() == 1 { return nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&items, (0) as usize) }] 7 + nikaia_std::block::room(__nikaia_f0), "(<= {} 0)", __nikaia_f0); }
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = nikaia_std::block::Text::from(items.join(" "))] 11 + nikaia_std::block::room(__nikaia_f0), "(<= (+ {}) 0)", __nikaia_f0)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -160,7 +160,7 @@ impl nikaia_std::block::DeepSize for LgProved {
 
 pub(crate) fn lg_refuse(ex: &mut LgExporting, why: &str) { if ex.refused == "" { ex.refused = nikaia_std::block::Text::from(why.to_string()); } }
 
-pub(crate) fn lg_clause(lits: &[String]) -> String { format!("(cl{})", lg_spaced(lits)) }
+pub(crate) fn lg_clause(lits: &[String]) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_spaced(lits)] 4 + nikaia_std::block::room(__nikaia_f0), "(cl{})", __nikaia_f0) }
 
 pub(crate) fn lg_shown(arena: &TermArena, id: i64, holds: bool, ex: &mut LgExporting) -> Option<LgLemma> {
     let mut id = id;
@@ -170,19 +170,19 @@ pub(crate) fn lg_shown(arena: &TermArena, id: i64, holds: bool, ex: &mut LgExpor
         let __nikaia_next: (i64, bool) = '__nikaia_again: { return {
     let written = lg_term(arena, id);
     let mut standing = nikaia_std::block::Text::from(written.to_string());
-    if !holds { standing = format!("(not {})", written); }
+    if !holds { standing = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0); }
     let negated = lg_negation(&standing);
     match arena.at(id) {
         SolverTerm::Bool(b) => {
             if b == holds {
                 let truth = ex.proof.step("(cl true) :rule true");
-                let step = ex.proof.step(&format!("(cl true {}) :rule weakening :premises ({})", negated, truth));
+                let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = truth] 39 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl true {}) :rule weakening :premises ({})", __nikaia_f0, __nikaia_f1));
                 return Some(LgLemma { shown: LgShown { term: String::from("true"), shaped: LgShaped::True }, step });
             }
             let mut base: String = String::from("");
             if holds { base = ex.proof.step("(cl (not false)) :rule false"); } else { base = ex.proof.step("(cl true) :rule true"); }
             let atom = lg_atom(&lg_constant(1));
-            let step = ex.proof.step(&format!("(cl {} {}) :rule weakening :premises ({})", negated, atom, base));
+            let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = atom, __nikaia_f2 = base] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} {}) :rule weakening :premises ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
             return Some(LgLemma { shown: LgShown { term: atom, shaped: LgShaped::False }, step });
         },
         SolverTerm::Not(a) => { return break '__nikaia_again (a, !holds); },
@@ -228,17 +228,17 @@ pub(crate) fn lg_junction_shown(arena: &TermArena, parts: &[i64], is_and: bool, 
     if is_and && holds {
         let mut i = 0;
         premises.reserve_in(written.iter().size_hint().0, nikaia_std::block::place::Block); for part in written.iter() {
-            premises.push_in(ex.proof.step(&format!("(cl {} {}) :rule and_pos :args ({})", negated, part, i)), nikaia_std::block::place::Block);
+            premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = part, __nikaia_f2 = i] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} {}) :rule and_pos :args ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2)), nikaia_std::block::place::Block);
             i += 1;
         }
     } else if is_and {
         let mut negations: Vec<String> = vec![];
-        negations.reserve(written.iter().size_hint().0); for part in written.iter() { negations.push(format!("(not {})", part)); }
-        premises.push_in(ex.proof.step(&format!("(cl {}{}) :rule and_neg", negated, lg_spaced(&negations))), nikaia_std::block::place::Block);
-    } else if holds { premises.push_in(ex.proof.step(&format!("(cl {}{}) :rule or_pos", negated, lg_spaced(&written))), nikaia_std::block::place::Block); } else {
+        negations.reserve(written.iter().size_hint().0); for part in written.iter() { negations.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = part] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0)); }
+        premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = lg_spaced(&negations)] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}{}) :rule and_neg", __nikaia_f0, __nikaia_f1)), nikaia_std::block::place::Block);
+    } else if holds { premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = lg_spaced(&written)] 18 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}{}) :rule or_pos", __nikaia_f0, __nikaia_f1)), nikaia_std::block::place::Block); } else {
         let mut i = 0;
         premises.reserve_in(written.iter().size_hint().0, nikaia_std::block::place::Block); for part in written.iter() {
-            premises.push_in(ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args ({})", negated, part, i)), nikaia_std::block::place::Block);
+            premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = part, __nikaia_f2 = i] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2)), nikaia_std::block::place::Block);
             i += 1;
         }
     }
@@ -253,19 +253,19 @@ pub(crate) fn lg_junction_shown(arena: &TermArena, parts: &[i64], is_and: bool, 
     }
     let mut term: String = String::from(""); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises; #[allow(unused_mut, clippy::redundant_locals)] let mut terms = terms;
     if conjunction {
-        term = format!("(and{})", lg_spaced(&terms));
+        term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_spaced(&terms)] 5 + nikaia_std::block::room(__nikaia_f0), "(and{})", __nikaia_f0);
         let mut negations: Vec<String> = vec![];
-        negations.reserve(terms.iter().size_hint().0); for one in terms.iter() { negations.push(format!("(not {})", one)); }
-        premises.push_in(ex.proof.step(&format!("(cl {}{}) :rule and_neg", term, lg_spaced(&negations))), nikaia_std::block::place::Block);
+        negations.reserve(terms.iter().size_hint().0); for one in terms.iter() { negations.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = one] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0)); }
+        premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = lg_spaced(&negations)] 19 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}{}) :rule and_neg", __nikaia_f0, __nikaia_f1)), nikaia_std::block::place::Block);
     } else {
-        term = format!("(or{})", lg_spaced(&terms));
+        term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_spaced(&terms)] 4 + nikaia_std::block::room(__nikaia_f0), "(or{})", __nikaia_f0);
         let mut i = 0;
         premises.reserve_in(terms.iter().size_hint().0, nikaia_std::block::place::Block); for one in terms.iter() {
-            premises.push_in(ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args ({})", term, one, i)), nikaia_std::block::place::Block);
+            premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = one, __nikaia_f2 = i] 54 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2)), nikaia_std::block::place::Block);
             i += 1;
         }
     }
-    let step = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({})", negated, term, nikaia_std::block::Text::from(premises.join(" "))));
+    let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = term, __nikaia_f2 = nikaia_std::block::Text::from(premises.join(" "))] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} {}) :rule resolution :premises ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
     if conjunction { return Some(LgLemma { shown: LgShown { term, shaped: LgShaped::And(shown) }, step }); }
     Some(LgLemma { shown: LgShown { term, shaped: LgShaped::Or(shown) }, step })
 }
@@ -301,9 +301,9 @@ pub(crate) fn lg_comparison_shown(arena: &TermArena, a: i64, b: i64, op: i64, ho
             let above_atom = lg_atom(&above);
             let first = lg_linear_lemma(ex, &vec![nikaia_std::block::Text::from(negated.to_string()), nikaia_std::block::Text::from(below_atom.to_string())], &vec![-1, 1], &a_flat, &b_flat, -1);
             let second = lg_linear_lemma(ex, &vec![nikaia_std::block::Text::from(negated.to_string()), nikaia_std::block::Text::from(above_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, 1);
-            let term = format!("(and {} {})", below_atom, above_atom);
-            let joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", term, below_atom, above_atom));
-            let step = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {} {})", negated, term, first, second, joined));
+            let term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = below_atom, __nikaia_f1 = above_atom] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(and {} {})", __nikaia_f0, __nikaia_f1);
+            let joined = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = below_atom, __nikaia_f2 = above_atom] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} (not {}) (not {})) :rule and_neg", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = term, __nikaia_f2 = first, __nikaia_f3 = second, __nikaia_f4 = joined] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "(cl {} {}) :rule resolution :premises ({} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4));
             let shown = LgShown { term, shaped: LgShaped::And(vec![LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }]) };
             return Some(LgLemma { shown, step });
         },
@@ -312,16 +312,16 @@ pub(crate) fn lg_comparison_shown(arena: &TermArena, a: i64, b: i64, op: i64, ho
             let above = match lg_bound_of((&either[1])) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let below_atom = lg_atom(&below);
             let above_atom = lg_atom(&above);
-            let a_le_b = format!("(<= {} {})", a_text, b_text);
-            let b_le_a = format!("(<= {} {})", b_text, a_text);
-            let total = ex.proof.step(&format!("(cl (or {} (not {}) (not {}))) :rule la_disequality", negated, a_le_b, b_le_a));
-            let split = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule or :premises ({})", negated, a_le_b, b_le_a, total));
+            let a_le_b = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = a_text, __nikaia_f1 = b_text] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(<= {} {})", __nikaia_f0, __nikaia_f1);
+            let b_le_a = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = b_text, __nikaia_f1 = a_text] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(<= {} {})", __nikaia_f0, __nikaia_f1);
+            let total = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = a_le_b, __nikaia_f2 = b_le_a] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl (or {} (not {}) (not {}))) :rule la_disequality", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+            let split = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = a_le_b, __nikaia_f2 = b_le_a, __nikaia_f3 = total] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl {} (not {}) (not {})) :rule or :premises ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
             let first = lg_linear_lemma(ex, &vec![b_le_a, nikaia_std::block::Text::from(below_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, -1);
             let second = lg_linear_lemma(ex, &vec![a_le_b, nikaia_std::block::Text::from(above_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, 1);
-            let term = format!("(or {} {})", below_atom, above_atom);
-            let left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", term, below_atom));
-            let right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", term, above_atom));
-            let step = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {} {} {} {})", negated, term, split, first, second, left, right));
+            let term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = below_atom, __nikaia_f1 = above_atom] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(or {} {})", __nikaia_f0, __nikaia_f1);
+            let left = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = below_atom] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (0)", __nikaia_f0, __nikaia_f1));
+            let right = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = above_atom] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (1)", __nikaia_f0, __nikaia_f1));
+            let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negated, __nikaia_f1 = term, __nikaia_f2 = split, __nikaia_f3 = first, __nikaia_f4 = second, __nikaia_f5 = left, __nikaia_f6 = right] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6), "(cl {} {}) :rule resolution :premises ({} {} {} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6));
             let shown = LgShown { term, shaped: LgShaped::Or(vec![LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }]) };
             return Some(LgLemma { shown, step });
         },
@@ -347,9 +347,9 @@ pub(crate) fn lg_flat(arena: &TermArena, id: i64, ex: &mut LgExporting) -> LgFla
     if !lg_opaque(arena, id) { return LgFlat { step: String::from(""), literal: String::from("") }; }
     let mut why = lg_why();
     let lin = match lg_linear(arena, id, &mut why) { Some(__nikaia_value) => __nikaia_value, None => return LgFlat { step: String::from(""), literal: String::from("") } };
-    let equal = format!("(= {} {})", lg_term(arena, id), lg_sum(&lin));
-    let step = ex.proof.step(&format!("(cl {}) :rule poly_simp", equal));
-    LgFlat { step, literal: format!("(not {})", equal) }
+    let equal = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_term(arena, id), __nikaia_f1 = lg_sum(&lin)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(= {} {})", __nikaia_f0, __nikaia_f1);
+    let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = equal] 21 + nikaia_std::block::room(__nikaia_f0), "(cl {}) :rule poly_simp", __nikaia_f0));
+    LgFlat { step, literal: nikaia_std::__nikaia_sized_format!([__nikaia_f0 = equal] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0) }
 }
 
 pub(crate) fn lg_opaque(arena: &TermArena, id: i64) -> bool {
@@ -398,9 +398,9 @@ pub(crate) fn lg_linear_lemma(ex: &mut LgExporting, lits: &[String], args: &[i64
         numbers.push_in(lg_alethe_number(sign), nikaia_std::block::place::Block);
         premises.push_in(nikaia_std::block::Text::from(b.step.to_string()), nikaia_std::block::place::Block);
     }
-    let lemma = ex.proof.step(&format!("{} :rule la_generic :args ({})", lg_clause(&all), nikaia_std::block::Text::from(numbers.join(" ")))); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
+    let lemma = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_clause(&all), __nikaia_f1 = nikaia_std::block::Text::from(numbers.join(" "))] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} :rule la_generic :args ({})", __nikaia_f0, __nikaia_f1)); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
     if premises.is_empty() { return lemma; }
-    ex.proof.step(&format!("{} :rule resolution :premises ({} {})", lg_clause(&lits), lemma, nikaia_std::block::Text::from(premises.join(" "))))
+    ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_clause(&lits), __nikaia_f1 = lemma, __nikaia_f2 = nikaia_std::block::Text::from(premises.join(" "))] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2))
 }
 
 pub(crate) fn lg_bound_of(formula: &LgFormula) -> Option<LgLin> {
@@ -432,12 +432,12 @@ pub(crate) fn lg_walk(shown: &LgShown, held: &LgHolding, w: &mut LgWalked, ex: &
             let mut out: Vec<LgItem> = vec![];
             let mut i = 0;
             for part in parts.iter() {
-                let taut = ex.proof.step(&format!("(cl (not {}) {}) :rule and_pos :args ({})", shown.term, part.term, i));
+                let taut = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = shown.term, __nikaia_f1 = part.term, __nikaia_f2 = i] 55 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}) {}) :rule and_pos :args ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                 let mut step = nikaia_std::block::Text::from(taut.to_string());
                 if held.step != "" {
                     let mut lits = held.lits.copy_owned();
                     lits.push(nikaia_std::block::Text::from(part.term.to_string()));
-                    step = ex.proof.step(&format!("{} :rule resolution :premises ({} {})", lg_clause(&lits), held.step, taut));
+                    step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_clause(&lits), __nikaia_f1 = held.step, __nikaia_f2 = taut] 31 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "{} :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
                 }
                 out.extend(lg_walk(part, &LgHolding { step, lits: held.lits.copy_owned() }, w, ex));
                 i += 1;
@@ -486,7 +486,7 @@ pub(crate) fn lg_hull_held(w: &LgWalked, at: i64, alternatives: &[Vec<LgItem>], 
     let hull_atom = lg_atom(hull);
     #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     if held.step != "" { premises.push_in(nikaia_std::block::Text::from(held.step.to_string()), nikaia_std::block::place::Block); }
-    premises.push_in(ex.proof.step(&format!("(cl (not {}){}) :rule or_pos", *(&w.or_term[nikaia_std::index::at(at)]), lg_spaced((&w.or_parts[nikaia_std::index::at(at)])))), nikaia_std::block::place::Block);
+    premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&w.or_term[nikaia_std::index::at(at)]), __nikaia_f1 = lg_spaced((&w.or_parts[nikaia_std::index::at(at)]))] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}){}) :rule or_pos", __nikaia_f0, __nikaia_f1)), nikaia_std::block::place::Block);
     premises.reserve_in(alternatives.iter().size_hint().0, nikaia_std::block::place::Block); for alternative in alternatives.iter() {
         let mut found: i64 = -1;
         for item in alternative.iter() {
@@ -502,11 +502,11 @@ pub(crate) fn lg_hull_held(w: &LgWalked, at: i64, alternatives: &[Vec<LgItem>], 
         }
         let own = (&w.held[nikaia_std::index::at(found)]);
         if own.step != "" { premises.push_in(nikaia_std::block::Text::from(own.step.to_string()), nikaia_std::block::place::Block); }
-        premises.push_in(ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 1)", lg_atom((&w.indexed.atoms[nikaia_std::index::at(found)])), hull_atom)), nikaia_std::block::place::Block);
+        premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_atom((&w.indexed.atoms[nikaia_std::index::at(found)])), __nikaia_f1 = hull_atom] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}) {}) :rule la_generic :args (1 1)", __nikaia_f0, __nikaia_f1)), nikaia_std::block::place::Block);
     }
     let mut lits = held.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
     lits.push(hull_atom);
-    let step = ex.proof.step(&format!("{} :rule resolution :premises ({})", lg_clause(&lits), nikaia_std::block::Text::from(premises.join(" "))));
+    let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_clause(&lits), __nikaia_f1 = nikaia_std::block::Text::from(premises.join(" "))] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} :rule resolution :premises ({})", __nikaia_f0, __nikaia_f1));
     LgHolding { step, lits: held.lits.copy_owned() }
 }
 
@@ -550,13 +550,13 @@ pub(crate) fn lg_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, open: &
             let own = (&w.or_held[nikaia_std::index::at(which)]);
             #[allow(unused_mut)] let mut premises: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
             if own.step != "" { premises.push_in(nikaia_std::block::Text::from(own.step.to_string()), nikaia_std::block::place::Block); }
-            premises.push_in(ex.proof.step(&format!("(cl (not {}){}) :rule or_pos", *(&w.or_term[nikaia_std::index::at(which)]), lg_spaced(unsafe { nikaia_std::proven::read(&w.or_parts, (which) as usize) }))), nikaia_std::block::place::Block);
+            premises.push_in(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *(&w.or_term[nikaia_std::index::at(which)]), __nikaia_f1 = lg_spaced(unsafe { nikaia_std::proven::read(&w.or_parts, (which) as usize) })] 24 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}){}) :rule or_pos", __nikaia_f0, __nikaia_f1)), nikaia_std::block::place::Block);
             let mut lits = own.lits.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut premises = premises;
             premises.reserve_in(found.iter().size_hint().0, nikaia_std::block::place::Block); for case in found.iter() {
                 premises.push_in(nikaia_std::block::Text::from(case.step.to_string()), nikaia_std::block::place::Block);
                 for lit in case.lits.iter() { if !lg_has(&pivots, lit) && !lg_has(&lits, lit) { lits.push(nikaia_std::block::Text::from(lit.to_string())); } }
             }
-            let step = ex.proof.step(&format!("{} :rule resolution :premises ({})", lg_clause(&lits), nikaia_std::block::Text::from(premises.join(" "))));
+            let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_clause(&lits), __nikaia_f1 = nikaia_std::block::Text::from(premises.join(" "))] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} :rule resolution :premises ({})", __nikaia_f0, __nikaia_f1));
             return Some(LgProved { step, lits });
         },
     }
@@ -595,7 +595,7 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
                         factor = lg_gcd(factor, k.abs());
                     }
                     let atom = lg_atom(&after);
-                    lemmas.push(ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 {})", *unsafe { nikaia_std::proven::read(&made_atom, (from) as usize) }, atom, factor)));
+                    lemmas.push(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&made_atom, (from) as usize) }, __nikaia_f1 = atom, __nikaia_f2 = factor] 60 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}) {}) :rule la_generic :args (1 {})", __nikaia_f0, __nikaia_f1, __nikaia_f2)));
                     made_atom.push_in(atom, nikaia_std::block::place::Block);
                 }
                 made_lin.push_in(after, nikaia_std::block::place::Block);
@@ -618,7 +618,7 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
                     return None;
                 } };
                 let atom = lg_atom(&sum);
-                lemmas.push(ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} {} 1)", *unsafe { nikaia_std::proven::read(&made_atom, (left) as usize) }, *unsafe { nikaia_std::proven::read(&made_atom, (right) as usize) }, atom, by_left, by_right)));
+                lemmas.push(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&made_atom, (left) as usize) }, __nikaia_f1 = *unsafe { nikaia_std::proven::read(&made_atom, (right) as usize) }, __nikaia_f2 = atom, __nikaia_f3 = by_left, __nikaia_f4 = by_right] 88 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl (not {}) (not {}) {}) :rule la_generic :args ({} {} 1)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)));
                 made_atom.push_in(atom, nikaia_std::block::place::Block);
                 made_lin.push_in(sum, nikaia_std::block::place::Block);
             },
@@ -634,7 +634,7 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
         return None;
     }
     let last_atom = unsafe { nikaia_std::proven::read(&made_atom, (nikaia_std::proven::sub::<i64>(made_atom.len() as i64, 1)) as usize) }; #[allow(unused_mut, clippy::redundant_locals)] let mut lemmas = lemmas;
-    lemmas.push(ex.proof.step(&format!("(cl (not {})) :rule la_generic :args (1)", last_atom)));
+    lemmas.push(ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last_atom] 38 + nikaia_std::block::room(__nikaia_f0), "(cl (not {})) :rule la_generic :args (1)", __nikaia_f0)));
     #[allow(unused_mut)] let mut lits: Vec<String> = vec![];
     let mut premises: Vec<String> = lemmas; #[allow(unused_mut, clippy::redundant_locals)] let mut lits = lits;
     for a in used.iter() {
@@ -644,14 +644,14 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
         lg_lits_add(&mut lits, &own.lits);
     }
     if premises.len() == 1 {
-        let own = format!("(not {})", last_atom);
+        let own = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = last_atom] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0);
         if lits.len() == 1 && *unsafe { nikaia_std::proven::read(&lits, (0) as usize) } == own { return Some(LgProved { step: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&premises, (0) as usize) }).to_string()), lits }); }
         let mut ordered: Vec<String> = vec![own];
         lg_lits_add(&mut ordered, &lits);
-        let step = ex.proof.step(&format!("{} :rule weakening :premises ({})", lg_clause(&ordered), *unsafe { nikaia_std::proven::read(&premises, (0) as usize) }));
+        let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_clause(&ordered), __nikaia_f1 = *unsafe { nikaia_std::proven::read(&premises, (0) as usize) }] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} :rule weakening :premises ({})", __nikaia_f0, __nikaia_f1));
         return Some(LgProved { step, lits: ordered });
     }
-    let step = ex.proof.step(&format!("{} :rule resolution :premises ({})", lg_clause(&lits), nikaia_std::block::Text::from(premises.join(" "))));
+    let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_clause(&lits), __nikaia_f1 = nikaia_std::block::Text::from(premises.join(" "))] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{} :rule resolution :premises ({})", __nikaia_f0, __nikaia_f1));
     Some(LgProved { step, lits })
 }
 
@@ -688,27 +688,27 @@ pub(crate) fn lg_congruence_shown(arena: &TermArena, a: i64, b: i64, ex: &mut Lg
     let t1 = lg_term(arena, ia);
     let t2 = lg_term(arena, ib);
     let l = lg_term(arena, list);
-    let indexes_equal = format!("(= {} {})", t1, t2);
-    let reads_equal = format!("(= {} {})", lg_term(arena, a), lg_term(arena, b));
-    let a_le_b = format!("(<= {} {})", t1, t2);
-    let b_le_a = format!("(<= {} {})", t2, t1);
+    let indexes_equal = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t1, __nikaia_f1 = t2] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(= {} {})", __nikaia_f0, __nikaia_f1);
+    let reads_equal = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lg_term(arena, a), __nikaia_f1 = lg_term(arena, b)] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(= {} {})", __nikaia_f0, __nikaia_f1);
+    let a_le_b = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t1, __nikaia_f1 = t2] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(<= {} {})", __nikaia_f0, __nikaia_f1);
+    let b_le_a = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = t2, __nikaia_f1 = t1] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(<= {} {})", __nikaia_f0, __nikaia_f1);
     let a_flat = lg_flat(arena, ia, ex);
     let b_flat = lg_flat(arena, ib, ex);
-    let total = ex.proof.step(&format!("(cl (or {} (not {}) (not {}))) :rule la_disequality", indexes_equal, a_le_b, b_le_a));
-    let split = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule or :premises ({})", indexes_equal, a_le_b, b_le_a, total));
+    let total = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = indexes_equal, __nikaia_f1 = a_le_b, __nikaia_f2 = b_le_a] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl (or {} (not {}) (not {}))) :rule la_disequality", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let split = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = indexes_equal, __nikaia_f1 = a_le_b, __nikaia_f2 = b_le_a, __nikaia_f3 = total] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl {} (not {}) (not {})) :rule or :premises ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
     let apart_below = lg_linear_lemma(ex, &vec![b_le_a, nikaia_std::block::Text::from(below_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, -1);
     let apart_above = lg_linear_lemma(ex, &vec![a_le_b, nikaia_std::block::Text::from(above_atom.to_string())], &vec![1, 1], &a_flat, &b_flat, 1);
-    let same_list = ex.proof.step(&format!("(cl (= {} {})) :rule eq_reflexive", l, l));
-    let congruent = ex.proof.step(&format!("(cl (not (= {} {})) (not {}) {}) :rule eq_congruent", l, l, indexes_equal, reads_equal));
-    let first = ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args ((- 1) 1)", reads_equal, first_atom));
-    let second = ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 1)", reads_equal, second_atom));
-    let both = format!("(and {} {})", first_atom, second_atom);
-    let joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", both, first_atom, second_atom));
-    let term = format!("(or {} {} {})", below_atom, above_atom, both);
-    let left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", term, below_atom));
-    let right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", term, above_atom));
-    let middle = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (2)", term, both));
-    let step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {} {} {} {} {} {} {} {} {} {})", term, split, apart_below, apart_above, same_list, congruent, first, second, joined, left, right, middle));
+    let same_list = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l, __nikaia_f1 = l] 29 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (= {} {})) :rule eq_reflexive", __nikaia_f0, __nikaia_f1));
+    let congruent = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = l, __nikaia_f1 = l, __nikaia_f2 = indexes_equal, __nikaia_f3 = reads_equal] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl (not (= {} {})) (not {}) {}) :rule eq_congruent", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    let first = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reads_equal, __nikaia_f1 = first_atom] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}) {}) :rule la_generic :args ((- 1) 1)", __nikaia_f0, __nikaia_f1));
+    let second = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reads_equal, __nikaia_f1 = second_atom] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}) {}) :rule la_generic :args (1 1)", __nikaia_f0, __nikaia_f1));
+    let both = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = first_atom, __nikaia_f1 = second_atom] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(and {} {})", __nikaia_f0, __nikaia_f1);
+    let joined = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = both, __nikaia_f1 = first_atom, __nikaia_f2 = second_atom] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} (not {}) (not {})) :rule and_neg", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = below_atom, __nikaia_f1 = above_atom, __nikaia_f2 = both] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(or {} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let left = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = below_atom] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (0)", __nikaia_f0, __nikaia_f1));
+    let right = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = above_atom] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (1)", __nikaia_f0, __nikaia_f1));
+    let middle = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = both] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (2)", __nikaia_f0, __nikaia_f1));
+    let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = split, __nikaia_f2 = apart_below, __nikaia_f3 = apart_above, __nikaia_f4 = same_list, __nikaia_f5 = congruent, __nikaia_f6 = first, __nikaia_f7 = second, __nikaia_f8 = joined, __nikaia_f9 = left, __nikaia_f10 = right, __nikaia_f11 = middle] 45 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8) + nikaia_std::block::room(__nikaia_f9) + nikaia_std::block::room(__nikaia_f10) + nikaia_std::block::room(__nikaia_f11), "(cl {}) :rule resolution :premises ({} {} {} {} {} {} {} {} {} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8, __nikaia_f9, __nikaia_f10, __nikaia_f11));
     let equal_shown = LgShown { term: both, shaped: LgShaped::And(vec![LgShown { term: first_atom, shaped: LgShaped::Le(first_equal) }, LgShown { term: second_atom, shaped: LgShaped::Le(second_equal) }]) };
     let shown = LgShown { term, shaped: LgShaped::Or(vec![LgShown { term: below_atom, shaped: LgShaped::Le(below) }, LgShown { term: above_atom, shaped: LgShaped::Le(above) }, equal_shown]) };
     Some(LgLemma { shown, step })
@@ -764,56 +764,56 @@ pub(crate) fn lg_quotient_shown(arena: &TermArena, id: i64, ex: &mut LgExporting
     let q = lg_term(arena, id);
     let plus = lg_alethe_number(k);
     let minus = lg_alethe_number(-k);
-    let floor = format!("(div {} {})", e, k);
-    let flipped = format!("(div (- {}) {})", e, k);
-    let sign = format!("(>= {} 0)", e);
-    let floor_low = format!("(<= (* {} {}) {})", k, floor, e);
-    let floor_high = format!("(< {} (* {} (+ {} 1)))", e, k, floor);
-    let flipped_low = format!("(<= (* {} {}) (- {}))", k, flipped, e);
-    let flipped_high = format!("(< (- {}) (* {} (+ {} 1)))", e, k, flipped);
-    let is_floor = format!("(= {} {})", floor, q);
-    let is_flipped = format!("(= (- {}) {})", flipped, q);
-    let first = ex.proof.step(&format!("(cl (and {} {})) :rule div_intro", floor_low, floor_high));
-    let first_low = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (0)", floor_low, first));
-    let first_high = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (1)", floor_high, first));
-    let second = ex.proof.step(&format!("(cl (and {} {})) :rule div_intro", flipped_low, flipped_high));
-    let second_low = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (0)", flipped_low, second));
-    let second_high = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (1)", flipped_high, second));
-    let same = format!("(<= {} {})", q, q);
-    let choice = format!("(ite {} {} {})", sign, is_floor, is_flipped);
-    let both = format!("(and {} {})", same, choice);
-    let intro = ex.proof.step(&format!("(cl (= {} {})) :rule ite_intro", same, both));
-    let forward = ex.proof.step(&format!("(cl (not {}) {}) :rule equiv1 :premises ({})", same, both, intro));
-    let reflexive = ex.proof.step(&format!("(cl {}) :rule la_generic :args (1)", same));
-    let held = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", both, forward, reflexive));
-    let chosen = ex.proof.step(&format!("(cl {}) :rule and :premises ({}) :args (1)", choice, held));
-    let floor_case = ex.proof.step(&format!("(cl (not {}) {}) :rule ite2 :premises ({})", sign, is_floor, chosen));
-    let flipped_case = ex.proof.step(&format!("(cl {} {}) :rule ite1 :premises ({})", sign, is_flipped, chosen));
-    let below_zero = ex.proof.step(&format!("(cl {} {}) :rule la_generic :args (1 1)", sign, negative_atom));
-    let up_low = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_floor, floor_low, up_first_atom, plus));
-    let up_high = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_floor, floor_high, up_second_atom, minus));
-    let at_zero = ex.proof.step(&format!("(cl (not {}) {}) :rule la_generic :args (1 1)", sign, not_negative_atom));
-    let down_low = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_flipped, flipped_low, down_first_atom, minus));
-    let down_high = ex.proof.step(&format!("(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", is_flipped, flipped_high, down_second_atom, plus));
-    let up_and = format!("(and {} {})", up_first_atom, up_second_atom);
-    let up_term = format!("(or {} {})", negative_atom, up_and);
-    let up_joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", up_and, up_first_atom, up_second_atom));
-    let up_left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", up_term, negative_atom));
-    let up_right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", up_term, up_and));
-    let up_floor = ex.proof.step(&format!("(cl (not {}) {}) :rule resolution :premises ({} {} {} {} {} {} {})", sign, up_term, floor_case, up_low, first_low, up_high, first_high, up_joined, up_right));
-    let up_flipped = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {})", sign, up_term, below_zero, up_left));
-    let up_step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", up_term, up_floor, up_flipped));
-    let down_and = format!("(and {} {})", down_first_atom, down_second_atom);
-    let down_term = format!("(or {} {})", not_negative_atom, down_and);
-    let down_joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", down_and, down_first_atom, down_second_atom));
-    let down_left = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (0)", down_term, not_negative_atom));
-    let down_right = ex.proof.step(&format!("(cl {} (not {})) :rule or_neg :args (1)", down_term, down_and));
-    let down_floor = ex.proof.step(&format!("(cl (not {}) {}) :rule resolution :premises ({} {})", sign, down_term, at_zero, down_left));
-    let down_flipped = ex.proof.step(&format!("(cl {} {}) :rule resolution :premises ({} {} {} {} {} {} {})", sign, down_term, flipped_case, down_low, second_low, down_high, second_high, down_joined, down_right));
-    let down_step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", down_term, down_floor, down_flipped));
-    let term = format!("(and {} {})", up_term, down_term);
-    let joined = ex.proof.step(&format!("(cl {} (not {}) (not {})) :rule and_neg", term, up_term, down_term));
-    let step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {} {})", term, up_step, down_step, joined));
+    let floor = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e, __nikaia_f1 = k] 27 + nikaia_std::block::room(__nikaia_f0), "(div {} {})", __nikaia_f0, __nikaia_f1);
+    let flipped = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e, __nikaia_f1 = k] 31 + nikaia_std::block::room(__nikaia_f0), "(div (- {}) {})", __nikaia_f0, __nikaia_f1);
+    let sign = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e] 7 + nikaia_std::block::room(__nikaia_f0), "(>= {} 0)", __nikaia_f0);
+    let floor_low = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = floor, __nikaia_f2 = e] 31 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(<= (* {} {}) {})", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let floor_high = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e, __nikaia_f1 = k, __nikaia_f2 = floor] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "(< {} (* {} (+ {} 1)))", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let flipped_low = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = k, __nikaia_f1 = flipped, __nikaia_f2 = e] 35 + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(<= (* {} {}) (- {}))", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let flipped_high = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = e, __nikaia_f1 = k, __nikaia_f2 = flipped] 40 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2), "(< (- {}) (* {} (+ {} 1)))", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let is_floor = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = floor, __nikaia_f1 = q] 5 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(= {} {})", __nikaia_f0, __nikaia_f1);
+    let is_flipped = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flipped, __nikaia_f1 = q] 9 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(= (- {}) {})", __nikaia_f0, __nikaia_f1);
+    let first = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = floor_low, __nikaia_f1 = floor_high] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (and {} {})) :rule div_intro", __nikaia_f0, __nikaia_f1));
+    let first_low = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = floor_low, __nikaia_f1 = first] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}) :rule and :premises ({}) :args (0)", __nikaia_f0, __nikaia_f1));
+    let first_high = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = floor_high, __nikaia_f1 = first] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}) :rule and :premises ({}) :args (1)", __nikaia_f0, __nikaia_f1));
+    let second = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flipped_low, __nikaia_f1 = flipped_high] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (and {} {})) :rule div_intro", __nikaia_f0, __nikaia_f1));
+    let second_low = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flipped_low, __nikaia_f1 = second] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}) :rule and :premises ({}) :args (0)", __nikaia_f0, __nikaia_f1));
+    let second_high = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = flipped_high, __nikaia_f1 = second] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}) :rule and :premises ({}) :args (1)", __nikaia_f0, __nikaia_f1));
+    let same = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = q, __nikaia_f1 = q] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(<= {} {})", __nikaia_f0, __nikaia_f1);
+    let choice = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = is_floor, __nikaia_f2 = is_flipped] 8 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(ite {} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2);
+    let both = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = same, __nikaia_f1 = choice] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(and {} {})", __nikaia_f0, __nikaia_f1);
+    let intro = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = same, __nikaia_f1 = both] 26 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (= {} {})) :rule ite_intro", __nikaia_f0, __nikaia_f1));
+    let forward = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = same, __nikaia_f1 = both, __nikaia_f2 = intro] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl (not {}) {}) :rule equiv1 :premises ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let reflexive = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = same] 32 + nikaia_std::block::room(__nikaia_f0), "(cl {}) :rule la_generic :args (1)", __nikaia_f0));
+    let held = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = both, __nikaia_f1 = forward, __nikaia_f2 = reflexive] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {}) :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let chosen = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = choice, __nikaia_f1 = held] 38 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {}) :rule and :premises ({}) :args (1)", __nikaia_f0, __nikaia_f1));
+    let floor_case = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = is_floor, __nikaia_f2 = chosen] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl (not {}) {}) :rule ite2 :premises ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let flipped_case = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = is_flipped, __nikaia_f2 = chosen] 30 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} {}) :rule ite1 :premises ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let below_zero = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = negative_atom] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} {}) :rule la_generic :args (1 1)", __nikaia_f0, __nikaia_f1));
+    let up_low = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = is_floor, __nikaia_f1 = floor_low, __nikaia_f2 = up_first_atom, __nikaia_f3 = plus] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    let up_high = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = is_floor, __nikaia_f1 = floor_high, __nikaia_f2 = up_second_atom, __nikaia_f3 = minus] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    let at_zero = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = not_negative_atom] 41 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl (not {}) {}) :rule la_generic :args (1 1)", __nikaia_f0, __nikaia_f1));
+    let down_low = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = is_flipped, __nikaia_f1 = flipped_low, __nikaia_f2 = down_first_atom, __nikaia_f3 = minus] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    let down_high = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = is_flipped, __nikaia_f1 = flipped_high, __nikaia_f2 = down_second_atom, __nikaia_f3 = plus] 49 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl (not {}) (not {}) {}) :rule la_generic :args ({} 1 1)", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    let up_and = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = up_first_atom, __nikaia_f1 = up_second_atom] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(and {} {})", __nikaia_f0, __nikaia_f1);
+    let up_term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = negative_atom, __nikaia_f1 = up_and] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(or {} {})", __nikaia_f0, __nikaia_f1);
+    let up_joined = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = up_and, __nikaia_f1 = up_first_atom, __nikaia_f2 = up_second_atom] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} (not {}) (not {})) :rule and_neg", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let up_left = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = up_term, __nikaia_f1 = negative_atom] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (0)", __nikaia_f0, __nikaia_f1));
+    let up_right = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = up_term, __nikaia_f1 = up_and] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (1)", __nikaia_f0, __nikaia_f1));
+    let up_floor = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = up_term, __nikaia_f2 = floor_case, __nikaia_f3 = up_low, __nikaia_f4 = first_low, __nikaia_f5 = up_high, __nikaia_f6 = first_high, __nikaia_f7 = up_joined, __nikaia_f8 = up_right] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8), "(cl (not {}) {}) :rule resolution :premises ({} {} {} {} {} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8));
+    let up_flipped = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = up_term, __nikaia_f2 = below_zero, __nikaia_f3 = up_left] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl {} {}) :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    let up_step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = up_term, __nikaia_f1 = up_floor, __nikaia_f2 = up_flipped] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {}) :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let down_and = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = down_first_atom, __nikaia_f1 = down_second_atom] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(and {} {})", __nikaia_f0, __nikaia_f1);
+    let down_term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = not_negative_atom, __nikaia_f1 = down_and] 6 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(or {} {})", __nikaia_f0, __nikaia_f1);
+    let down_joined = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = down_and, __nikaia_f1 = down_first_atom, __nikaia_f2 = down_second_atom] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} (not {}) (not {})) :rule and_neg", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let down_left = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = down_term, __nikaia_f1 = not_negative_atom] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (0)", __nikaia_f0, __nikaia_f1));
+    let down_right = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = down_term, __nikaia_f1 = down_and] 35 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(cl {} (not {})) :rule or_neg :args (1)", __nikaia_f0, __nikaia_f1));
+    let down_floor = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = down_term, __nikaia_f2 = at_zero, __nikaia_f3 = down_left] 43 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl (not {}) {}) :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
+    let down_flipped = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = sign, __nikaia_f1 = down_term, __nikaia_f2 = flipped_case, __nikaia_f3 = down_low, __nikaia_f4 = second_low, __nikaia_f5 = down_high, __nikaia_f6 = second_high, __nikaia_f7 = down_joined, __nikaia_f8 = down_right] 42 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4) + nikaia_std::block::room(__nikaia_f5) + nikaia_std::block::room(__nikaia_f6) + nikaia_std::block::room(__nikaia_f7) + nikaia_std::block::room(__nikaia_f8), "(cl {} {}) :rule resolution :premises ({} {} {} {} {} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4, __nikaia_f5, __nikaia_f6, __nikaia_f7, __nikaia_f8));
+    let down_step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = down_term, __nikaia_f1 = down_floor, __nikaia_f2 = down_flipped] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {}) :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let term = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = up_term, __nikaia_f1 = down_term] 7 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "(and {} {})", __nikaia_f0, __nikaia_f1);
+    let joined = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = up_term, __nikaia_f2 = down_term] 33 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {} (not {}) (not {})) :rule and_neg", __nikaia_f0, __nikaia_f1, __nikaia_f2));
+    let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = term, __nikaia_f1 = up_step, __nikaia_f2 = down_step, __nikaia_f3 = joined] 37 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "(cl {}) :rule resolution :premises ({} {} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3));
     let up_shown = LgShown { term: up_term, shaped: LgShaped::Or(vec![LgShown { term: negative_atom, shaped: LgShaped::Le(negative) }, LgShown { term: up_and, shaped: LgShaped::And(vec![LgShown { term: up_first_atom, shaped: LgShaped::Le(up_first) }, LgShown { term: up_second_atom, shaped: LgShaped::Le(up_second) }]) }]) };
     let down_shown = LgShown { term: down_term, shaped: LgShaped::Or(vec![LgShown { term: not_negative_atom, shaped: LgShaped::Le(not_negative) }, LgShown { term: down_and, shaped: LgShaped::And(vec![LgShown { term: down_first_atom, shaped: LgShaped::Le(down_first) }, LgShown { term: down_second_atom, shaped: LgShaped::Le(down_second) }]) }]) };
     Some(LgLemma { shown: LgShown { term, shaped: LgShaped::And(vec![up_shown, down_shown]) }, step })
@@ -838,7 +838,7 @@ pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certific
     assumptions.reserve_in(assumed.iter().size_hint().0, nikaia_std::block::place::Block); for id in assumed.iter() {
         let id = *id;
         let mut standing = lg_term(&arena, id);
-        if ((at) as usize) >= facts.len() { standing = format!("(not {})", standing); }
+        if ((at) as usize) >= facts.len() { standing = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = standing] 6 + nikaia_std::block::room(__nikaia_f0), "(not {})", __nikaia_f0); }
         assumptions.push_in(ex.proof.assume(&standing), nikaia_std::block::place::Block);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -849,7 +849,7 @@ pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certific
         let assumption = unsafe { nikaia_std::proven::read(&assumptions, (at) as usize) };
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         let lemma = match lg_shown(&arena, id, holds, &mut ex) { Some(__nikaia_value) => __nikaia_value, None => return ex };
-        let step = ex.proof.step(&format!("(cl {}) :rule resolution :premises ({} {})", lemma.shown.term, assumption, lemma.step));
+        let step = ex.proof.step(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = lemma.shown.term, __nikaia_f1 = assumption, __nikaia_f2 = lemma.step] 36 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "(cl {}) :rule resolution :premises ({} {})", __nikaia_f0, __nikaia_f1, __nikaia_f2));
         let none: Vec<String> = vec![];
         top.extend_in(lg_walk(&lemma.shown, &LgHolding { step, lits: none }, &mut w, &mut ex), nikaia_std::block::place::Block);
         if ex.refused != "" { return ex; }
@@ -904,11 +904,11 @@ pub(crate) fn lg_exported(source: &TermArena, facts: &[i64], goal: i64, certific
     }
     for id in why.reads.iter() {
         let id = *id;
-        ex.proof.text = nikaia_std::block::Text::from(ex.proof.text.replace(&*format!("|read#{}|", id), &*lg_term(&arena, id)));
+        ex.proof.text = nikaia_std::block::Text::from(ex.proof.text.replace(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 27, "|read#{}|", __nikaia_f0), &*lg_term(&arena, id)));
     }
     for id in why.quotients.iter() {
         let id = *id;
-        ex.proof.text = nikaia_std::block::Text::from(ex.proof.text.replace(&*format!("|quot#{}|", id), &*lg_term(&arena, id)));
+        ex.proof.text = nikaia_std::block::Text::from(ex.proof.text.replace(&*nikaia_std::__nikaia_sized_format!([__nikaia_f0 = id] 27, "|quot#{}|", __nikaia_f0), &*lg_term(&arena, id)));
     }
     ex
 }

@@ -1,0 +1,106 @@
+// `q.of(value)` takes every value of the struct `q` is a field of, however the
+// body reaches it (#5885): declared as `T` or by the struct's name, shared,
+// from a list or a map, and as another parameter's value of the same struct.
+use std::collections
+
+struct In {
+	x: i64,
+}
+
+struct Point {
+	a: i64,
+	b: String,
+}
+
+struct Holder {
+	one: In,
+	two: In?,
+}
+
+fn reached[T: Struct](_value: T, named: Point, shared: Shared[T]) throws {
+	for q in T::fields {
+		println(q.of(named))
+		println(q.of(shared))
+	}
+}
+
+fn listed[T: Struct](all: Vec[T], more: collections::BTreeMap[String, T]) throws {
+	for q in T::fields {
+		println(all.iter().map(fn(v) { f"{q.of(v)}" }).collect().join(","))
+		for (key, v) in more {
+			println(f"{key} {q.of(v)}")
+		}
+	}
+}
+
+fn beside[T: Struct, U: Struct](_first: T, second: U) throws {
+	for q in T::fields {
+		println(q.of(second))
+	}
+	for q in U::fields {
+		println(q.of(second))
+	}
+}
+
+fn narrowed[T: Struct](_value: T, maybe: T?) throws {
+	for q in T::fields {
+		if maybe != null {
+			println(q.of(maybe))
+		}
+	}
+}
+
+fn inner[T: Struct](value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					println(q.of(p.of(value)))
+				}
+			},
+			Maybe(m) => {
+				match m::kind {
+					Struct(s) => {
+						let held = p.of(value) ?? return
+						for q in s::fields {
+							println(q.of(held))
+						}
+					},
+					else => {},
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+// The `s` of an arm is the matched type, in a match inside the arm too.
+fn in_an_arm[T](T, value: T) throws {
+	match T::kind {
+		Struct(s) => {
+			for q in s::fields {
+				println(q.of(value))
+			}
+			match s::kind {
+				Struct(t) => {
+					for r in t::fields {
+						println(r.of(value))
+					}
+				},
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
+fn main() throws {
+	reached(Point { a: 1, b: "x" }, Point { a: 2, b: "y" }, Shared(Point { a: 3, b: "z" }))
+	let mut more: collections::BTreeMap[String, Point] = collections::BTreeMap()
+	more.insert("k", Point { a: 6, b: "w" })
+	listed([Point { a: 4, b: "u" }, Point { a: 5, b: "v" }], more)
+	beside(Point { a: 1, b: "x" }, Point { a: 7, b: "t" })
+	narrowed(Point { a: 1, b: "x" }, Point { a: 8, b: "s" })
+	inner(Holder { one: In { x: 9 }, two: In { x: 10 } })
+	in_an_arm(Point, Point { a: 12, b: "r" })
+}

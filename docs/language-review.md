@@ -340,11 +340,11 @@ Ordered by how early a newcomer meets it. Each was reproduced unless marked
 | construct | today |
 | :--- | :--- |
 | `else if` | **parse error** — `expected '{'; found 'if'`. Every language has it; the examples work around it with nested blocks and sequential `if`s (`packages/http/src/main.nika:status_line`). *Decided since:* [ADR-132](specification/adr/adr-132.md) — an `else` whose block is one `if`, braces left out; not built. |
-| `let (a, b) = pair` | was a parse error at `61849da`; **built since** by [ADR-291](specification/adr/adr-291.md), a flat tuple of names. |
+| `let (a, b) = pair` | was a parse error at `61849da`; **built since** by [ADR-patterns-v1](specification/adr/adr-patterns-v1.md), a flat tuple of names. |
 | `[1, 2, 3]` | parse error. A list literal is the first thing a scripting-language reader types. `Vec::new()` then `push`, four times, is what `n-body.nika` and `jumps.nika` do instead. *Built since:* [ADR-135](specification/adr/adr-135.md) — `[]` takes its element type from the first use and is refused where none says one, and a `[` at the start of a line begins a literal. `n-body.nika` and `jumps.nika` write the literal now. |
 | `1_000_000`, `0xFF`, `0b1010` | `NK1117: nothing declares _000_000`. A language with `u8`, `Bytes`, `wrapping_shl`, an x86 DSL and a benchmark full of physical constants has no hex and no digit groups. *Built since:* [ADR-285](specification/adr/adr-285.md) — the four forms, and the radix is a spelling so `0xFF` is `255`. |
-| tuple, or-, range-, guarded, nested patterns in `match` | parse error on `(1, y) =>`. `calc.nika` matches `step.0` because it cannot match `step`. Six pattern shapes, none composable. *Decided since:* [ADR-291](specification/adr/adr-291.md) — the six, a guard is `if`, and `..` in a pattern is inclusive, so `..<` becomes the exclusive range everywhere and `..=` goes. **Built**: the range spelling first, then the six shapes. `calc.nika` matches `step`. |
-| `..` rest in a struct pattern | parse error *(spec status)*. *Decided since:* [ADR-291](specification/adr/adr-291.md) D10, with the other five. |
+| tuple, or-, range-, guarded, nested patterns in `match` | parse error on `(1, y) =>`. `calc.nika` matches `step.0` because it cannot match `step`. Six pattern shapes, none composable. *Decided since:* [ADR-patterns-v1](specification/adr/adr-patterns-v1.md) — the six, a guard is `if`, and `..` in a pattern is inclusive, so `..<` becomes the exclusive range everywhere and `..=` goes. **Built**: the range spelling first, then the six shapes. `calc.nika` matches `step`. |
+| `..` rest in a struct pattern | parse error *(spec status)*. *Decided since:* [ADR-patterns-v1](specification/adr/adr-patterns-v1.md) D10, with the other five. |
 | a bare `throw` as a match arm | parse error; must be `{ throw error }`. *Built since:* [ADR-276](specification/adr/adr-276.md) — `throw`, `return`, `break` and `continue` are expressions of the never type. |
 | block comments, doc comments | none. Doc comments matter here more than elsewhere: the ledger ships and the prompt bundle is on the roadmap, and neither has anywhere to take a sentence about a function from. *Decided since:* [ADR-307](specification/adr/adr-307.md) — `/* … */`, nesting, not a doc comment; and [ADR-307](specification/adr/adr-307.md) — a doc comment is a language feature and the ledger carries it in a derived `doc` column. **Both are built** for an item; a field's and a variant's wait on `nikaia doc`. |
 | a function that never returns | needed an unreachable `return 0` at `61849da`; **built since** by [ADR-276](specification/adr/adr-276.md). |
@@ -378,7 +378,7 @@ contextual, and the build-time read is `asset("…")`; and
 `quote`, moving their messages to `NK1117`'s help. `with` stays, for the
 copy-with-changes construct the language lacks — its own record.
 Beside the words, `_`: it was a name the parser knew only in a `match` arm.
-[ADR-291](specification/adr/adr-291.md) makes it the ignore pattern — a tuple
+[ADR-patterns-v1](specification/adr/adr-patterns-v1.md) makes it the ignore pattern — a tuple
 position, a parameter, a `match` arm, and nowhere else — and refuses
 `let _ = expr` with `NK1144`.
 

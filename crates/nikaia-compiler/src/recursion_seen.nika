@@ -12,6 +12,11 @@
 // and that a name it did not hold was put in. A list may give back what was
 // pushed onto it, last first, so a path pushed before a call and popped after
 // it is one; anything else that takes something out ends what is known.
+//
+// **Who looks for the name need not be who puts it in** (#5918): what a
+// helper found out is told with what it hands back (`PartsTold`), and what
+// every call of a cycle asked before it is known where the body starts
+// (`PartsEntry`). Both start as "everything" and only lose.
 
 use std::collections
 
@@ -23,12 +28,59 @@ pub struct RecKeys {
 	pub added: bool,
 	pub number: bool,
 	pub keys: Vec[Vec[RecPart]],
+	/// The arguments of the call it is known not to hold.
+	pub missing: Vec[i64],
 }
 
 /// A name known not to be in a parameter: a field path of the name in `slot`.
+/// `given` where that is so only because every call of the cycle asked: the
+/// call the cycle was entered by may not have, so no caller is told.
 struct PartsAbsent {
 	slot: i64,
 	path: String,
+	given: bool,
+}
+
+/// **What a function that came back tells**: its parameter `of` does not hold
+/// the field path `path` of its parameter `name`, `-1` of what it hands back.
+struct PartsFact {
+	of: i64,
+	name: i64,
+	path: String,
+}
+
+/// What it tells when it comes back one way; `comes` whether it ever does.
+struct PartsFacts {
+	comes: bool,
+	facts: Vec[PartsFact],
+}
+
+/// What it tells by what it hands back: `false`, `true`, and any value that is
+/// not `null`.
+struct PartsTold {
+	no: PartsFacts,
+	yes: PartsFacts,
+	value: PartsFacts,
+}
+
+/// The parameter `set` does not hold the parameter `name`.
+struct PartsApart {
+	set: i64,
+	name: i64,
+}
+
+/// **What every call of its cycle asked before it calls a function**: `asked`
+/// once a call was read, before that all there is to ask.
+struct PartsEntry {
+	asked: bool,
+	apart: Vec[PartsApart],
+}
+
+/// The field path `path` of a value is not in the parameter `walk.seen[seen]`.
+struct PartsBound {
+	seen: i64,
+	path: String,
+	given: bool,
 }
 
 /// **What a parameter that keeps names holds** at one place of the body.
@@ -46,6 +98,8 @@ struct PartsSeen {
 	fresh: i64,
 	keys: Vec[Vec[RecPart]],
 	absent: Vec[PartsAbsent],
+	/// This place is not reached, as far as is known: no name is in it.
+	any: bool,
 }
 
 /// What happened to a parameter anywhere in a stretch of the body that may be
@@ -92,8 +146,8 @@ fn seen_keeps_names(name: String) -> bool {
 	}
 }
 
-/// The parameter `param`, a `mut` one of the type `ty`, where it keeps texts
-/// or whole numbers.
+/// The parameter `param` of the type `ty`, where it keeps texts or whole
+/// numbers. One that is not `mut` is only looked into.
 fn seen_parameter(
 	mut walk: PartsWalk,
 	param: i64,
@@ -120,6 +174,7 @@ fn seen_parameter(
 		fresh: -1,
 		keys: [],
 		absent: [],
+		any: false,
 	})
 	walk.regions.push(PartsRegion { low: 0, added: false, lost: false })
 }
@@ -174,11 +229,15 @@ fn seen_path(
 		Expr::Variable(name, _) => {
 			let slot = env.get(words.resolve(name)) ?? return null
 			let held = walk.slots.get(slot) ?? return null
-			if held.grows { null } else { PartsAbsent { slot: slot, path: "" } }
+			if held.grows { null } else { PartsAbsent { slot: slot, path: "", given: false } }
 		},
 		Expr::Field { base, name, .. } => {
 			let on = seen_path(walk, base, env, words, around) ?? return null
-			PartsAbsent { slot: on.slot, path: f"{on.path}.{words.resolve(name)}" }
+			PartsAbsent {
+				slot: on.slot,
+				path: f"{on.path}.{words.resolve(name)}",
+				given: false,
+			}
 		},
 		Expr::MethodCall { receiver, method, args, .. } => {
 			if words.resolve(method) != "clone" || !args.is_empty() || !around.copies {
@@ -194,9 +253,19 @@ fn seen_is_absent(absent: ref Vec[PartsAbsent], name: ref PartsAbsent) -> bool {
 	return absent.iter().any(fn(one) { one.slot == name.slot && one.path == name.path })
 }
 
+/// Whether the parameter `state` stands for is known not to hold `name`.
+fn seen_lacks(state: ref PartsSeen, name: ref PartsAbsent) -> bool {
+	return state.any || seen_is_absent(state.absent, name)
+}
+
 /// The parameter `i` is known not to hold `name`.
 fn seen_missing(mut walk: PartsWalk, i: i64, name: PartsAbsent) {
 	if i < 0 || i >= walk.seen.len() {
+		return
+	}
+	if !name.given {
+		walk.seen[i].absent.retain(fn(one) { one.slot != name.slot || one.path != name.path })
+	} else if seen_is_absent(walk.seen[i].absent, name) {
 		return
 	}
 	walk.seen[i].absent.push(name)
@@ -223,12 +292,13 @@ fn seen_add(mut walk: PartsWalk, i: i64, name: PartsAbsent?, key: ref Vec[RecPar
 		return
 	}
 	if name != null && walk.seen[i].fresh < 0 {
-		if seen_is_absent(walk.seen[i].absent, name ?? return) {
+		if seen_lacks(walk.seen[i], name ?? return) {
 			walk.seen[i].fresh = walk.seen[i].own
 			walk.seen[i].keys = [key.clone()]
 		}
 	}
 	walk.seen[i].absent = []
+	walk.seen[i].any = false
 	walk.seen[i].own = walk.seen[i].own.saturating_add(1)
 	walk.regions[i].added = true
 	walk.additions = walk.additions.saturating_add(1)
@@ -278,7 +348,7 @@ fn seen_leave(
 		let before = outer.get(k) ?? break
 		let mut state = start[k].clone()
 		less = less || inside.lost && !state.lost || inside.low < state.own
-			|| inside.added && !state.absent.is_empty()
+			|| inside.added && (state.any || !state.absent.is_empty())
 		state.lost = state.lost || inside.lost
 		state.own = state.own.min(inside.low)
 		if state.list && state.own <= state.fresh {
@@ -287,6 +357,7 @@ fn seen_leave(
 		}
 		if inside.added {
 			state.absent = []
+			state.any = false
 		}
 		after.push(state)
 		around.push(PartsRegion {
@@ -313,10 +384,28 @@ fn seen_joined(one: ref Vec[PartsSeen], other: ref Vec[PartsSeen]) -> Vec[PartsS
 			state.fresh = -1
 			state.keys = []
 		}
-		state.absent = a.absent.iter().filter(fn(name) {
-			seen_is_absent(b.absent, name)
-		}).cloned().collect()
+		state.any = a.any && b.any
+		state.absent = if a.any { b.absent.clone() } else if b.any { a.absent.clone() } else {
+			seen_both_lack(a.absent, b.absent)
+		}
 		out.push(state)
+	}
+	return out
+}
+
+/// The names in both, `given` where they are in one.
+fn seen_both_lack(one: ref Vec[PartsAbsent], other: ref Vec[PartsAbsent]) -> Vec[PartsAbsent] {
+	let mut out: Vec[PartsAbsent] = []
+	for name in one {
+		for twin in other {
+			if twin.slot == name.slot && twin.path == name.path {
+				out.push(PartsAbsent {
+					slot: name.slot,
+					path: name.path.clone(),
+					given: name.given || twin.given,
+				})
+			}
+		}
 	}
 	return out
 }
@@ -361,16 +450,21 @@ fn seen_ends_in(expr: ref Expr, jumps: bool) -> bool {
 }
 
 /// **What a condition that came out `truth` says of a name**: `insert` hands
-/// back whether it was new, `contains` whether it is in. `quiet` where nothing
-/// was put into any while the condition was asked.
+/// back whether it was new, `contains` whether it is in, a function of the
+/// package tells what it found out, and two names that are equal are both in or
+/// both not. `quiet` where nothing was put into any while the condition was
+/// asked.
 fn seen_when(
 	mut walk: PartsWalk,
 	cond: ref Expr,
 	truth: bool,
 	quiet: bool,
 	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
 	around: ref PartsAround,
 ) {
 	if walk.seen.is_empty() {
@@ -378,7 +472,7 @@ fn seen_when(
 	}
 	match cond {
 		Expr::Unary { op: UnaryOp::Not, expr, .. } => {
-			seen_when(walk, expr, !truth, quiet, env, words, facts, around)
+			seen_when(walk, expr, !truth, quiet, env, program, words, facts, own, library, around)
 		},
 		Expr::Binary { op, lhs, rhs, .. } => {
 			let both = match op {
@@ -387,13 +481,54 @@ fn seen_when(
 				else => false,
 			}
 			if both {
-				seen_when(walk, lhs, truth, quiet, env, words, facts, around)
-				seen_when(walk, rhs, truth, quiet, env, words, facts, around)
+				seen_when(walk, lhs, truth, quiet, env, program, words, facts, own, library, around)
+				seen_when(walk, rhs, truth, quiet, env, program, words, facts, own, library, around)
+				return
+			}
+			let same = match op {
+				BinaryOp::Eq => truth,
+				BinaryOp::Ne => !truth,
+				else => false,
+			}
+			if same {
+				let left = seen_path(walk, lhs, env, words, around) ?? return
+				let right = seen_path(walk, rhs, env, words, around) ?? return
+				seen_equal(walk, left, right)
+				seen_equal(walk, right, left)
 			}
 		},
+		Expr::Call { .. } => seen_answered(
+			walk,
+			cond,
+			truth,
+			quiet,
+			env,
+			program,
+			words,
+			facts,
+			own,
+			library,
+			around,
+		),
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let i = seen_named(walk, receiver, env, words)
 			let key = facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+			if around.index.contains_key(key) {
+				seen_answered(
+					walk,
+					cond,
+					truth,
+					quiet,
+					env,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
+				)
+				return
+			}
 			if i < 0 || i >= walk.seen.len() || !parts_of_std(key, around) {
 				return
 			}
@@ -413,6 +548,538 @@ fn seen_when(
 		},
 		else => {},
 	}
+}
+
+/// What is not in it of the name `from` is not in it of `to`.
+fn seen_equal(mut walk: PartsWalk, from: PartsAbsent, to: PartsAbsent) {
+	for i in 0..<walk.seen.len() {
+		for one in walk.seen[i].absent.clone() {
+			if one.slot == from.slot && one.path == from.path {
+				seen_missing(
+					walk,
+					i,
+					PartsAbsent { slot: to.slot, path: to.path.clone(), given: one.given },
+				)
+			}
+		}
+	}
+}
+
+/// The function of the package a call goes to, by its number.
+fn seen_callee(
+	walk: ref PartsWalk,
+	expr: ref Expr,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) -> i64? {
+	return match expr {
+		Expr::Call { func, .. } => {
+			match func {
+				Expr::Variable(name, _) => if walk.locals.contains(words.resolve(name)) {
+					return null
+				},
+				else => {},
+			}
+			match callee_of(words, expr, own, library, program.items) {
+				null => null,
+				Callee::Own(key) => around.index.get(key),
+				else => null,
+			}
+		},
+		Expr::MethodCall { receiver, .. } => {
+			let key = facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? return null
+			around.index.get(key)
+		},
+		else => null,
+	}
+}
+
+/// The argument `k` of a call, a method's receiver first.
+fn seen_argument(expr: ref Expr, k: i64) -> ref Expr? {
+	if k < 0 {
+		return null
+	}
+	match expr {
+		Expr::Call { args, .. } => {
+			let arg: ref Expr = args.get(k) ?? return null
+			return arg
+		},
+		Expr::MethodCall { receiver, args, .. } => {
+			if k == 0 {
+				return receiver
+			}
+			let arg: ref Expr = args.get(k - 1) ?? return null
+			return arg
+		},
+		else => return null,
+	}
+}
+
+/// A function of the package came back with `truth`.
+fn seen_answered(
+	mut walk: PartsWalk,
+	call: ref Expr,
+	truth: bool,
+	quiet: bool,
+	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) {
+	if !quiet {
+		return
+	}
+	let at = seen_callee(walk, call, program, words, facts, own, library, around) ?? return
+	let told = around.told.get(at) ?? return
+	seen_told(walk, call, if truth { told.yes } else { told.no }, env, words, around)
+}
+
+/// **What a function of the package tells of the arguments of `call`** is
+/// noted; what of the value it hands back, given back.
+fn seen_told(
+	mut walk: PartsWalk,
+	call: ref Expr,
+	told: ref PartsFacts,
+	env: ref collections::BTreeMap[String, i64],
+	words: ref winnow_grammar::InternerContext,
+	around: ref PartsAround,
+) -> Vec[PartsBound] {
+	let mut out: Vec[PartsBound] = []
+	if !told.comes {
+		// Nothing behind the call is reached, as far as is known.
+		for i in 0..<walk.seen.len() {
+			walk.seen[i].any = true
+			walk.seen[i].absent = []
+		}
+		return out
+	}
+	for fact in told.facts {
+		let i = seen_named(walk, seen_argument(call, fact.of) ?? continue, env, words)
+		if i < 0 {
+			continue
+		}
+		if fact.name < 0 {
+			out.push(PartsBound { seen: i, path: fact.path.clone(), given: false })
+			continue
+		}
+		let name = seen_path(walk, seen_argument(call, fact.name) ?? continue, env, words, around)
+			?? continue
+		seen_missing(
+			walk,
+			i,
+			PartsAbsent { slot: name.slot, path: f"{name.path}{fact.path}", given: false },
+		)
+	}
+	return out
+}
+
+/// **What of a value is in none of the parameters that keep names**: of a name
+/// what is known of it, of what a function of the package hands back what that
+/// tells. `there` where the value is known not to be `null`, so that what the
+/// function tells of its arguments then holds too.
+fn seen_value(
+	mut walk: PartsWalk,
+	expr: ref Expr,
+	quiet: bool,
+	there: bool,
+	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) -> Vec[PartsBound] {
+	let mut out: Vec[PartsBound] = []
+	if walk.seen.is_empty() {
+		return out
+	}
+	match expr {
+		Expr::Coalesce { value, fallback, .. } => {
+			if !seen_ends_in(fallback, true) {
+				return out
+			}
+			return seen_value(
+				walk,
+				value,
+				quiet,
+				true,
+				env,
+				program,
+				words,
+				facts,
+				own,
+				library,
+				around,
+			)
+		},
+		Expr::Try(inner, _) => return seen_value(
+			walk,
+			inner,
+			quiet,
+			there,
+			env,
+			program,
+			words,
+			facts,
+			own,
+			library,
+			around,
+		),
+		else => {},
+	}
+	let path = seen_path(walk, expr, env, words, around)
+	if path != null {
+		let on = path ?? return out
+		for i in 0..<walk.seen.len() {
+			for one in walk.seen[i].absent {
+				if one.slot == on.slot {
+					let rest = seen_rest(one.path, on.path) ?? continue
+					out.push(PartsBound { seen: i, path: rest, given: one.given })
+				}
+			}
+		}
+		return out
+	}
+	if !quiet {
+		return out
+	}
+	let at = seen_callee(walk, expr, program, words, facts, own, library, around) ?? return out
+	let told = around.told.get(at) ?? return out
+	if there {
+		return seen_told(walk, expr, told.value, env, words, around)
+	}
+	// Of a value that may be `null` only what is said of the value itself.
+	return seen_told(
+		walk,
+		expr,
+		PartsFacts {
+			comes: true,
+			facts: told.value.facts.iter().filter(fn(fact) { fact.name < 0 }).cloned().collect(),
+		},
+		env,
+		words,
+		around,
+	)
+}
+
+/// The field path behind `on` in `path`, `null` where it is not below it.
+fn seen_rest(path: String, on: String) -> String? {
+	let rest = path.strip_prefix(on) ?? return null
+	return if rest.is_empty() || rest.starts_with(".") { rest.clone() } else { null }
+}
+
+/// **The name in the slot `slot` is bound to a value** that lacks `found`.
+/// One a function made (`made`) is no place in anything it was handed, so
+/// nothing put into those is put into it.
+fn seen_bind(mut walk: PartsWalk, slot: i64, found: ref Vec[PartsBound], made: bool) {
+	if made && slot >= 0 && slot < walk.slots.len() {
+		walk.slots[slot].grows = false
+	}
+	for one in found {
+		seen_missing(
+			walk,
+			one.seen,
+			PartsAbsent { slot: slot, path: one.path.clone(), given: one.given },
+		)
+	}
+}
+
+/// Whether a value is what a function hands back as its own: its type holds no
+/// view and nothing that is not known.
+fn seen_made(
+	expr: ref Expr,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> bool {
+	let key = match expr {
+		Expr::Coalesce { value, fallback, .. } => return seen_ends_in(fallback, true)
+			&& seen_made(value, program, words, facts, own, library),
+		Expr::Try(inner, _) => return seen_made(inner, program, words, facts, own, library),
+		Expr::Call { .. } => match callee_of(words, expr, own, library, program.items) {
+			null => return false,
+			Callee::Own(name) => name.clone(),
+			else => return false,
+		},
+		Expr::MethodCall { receiver, .. } => facts.method_callees
+			.get(id_of(receiver) as i64)
+			?.clone()
+			?? return false,
+		else => return false,
+	}
+	let said = own.functions.get(key)?.signature ?? return false
+	return seen_type_owned(said.result ?? return false, own)
+}
+
+/// Whether a type is made of texts, numbers, lists, sets, maps and types of the
+/// package that are.
+fn seen_type_owned(ty: ref Ty, own: ref Ledger) -> bool {
+	let mut todo: Vec[String] = []
+	if !seen_type_named(ty, todo) {
+		return false
+	}
+	let mut met: collections::BTreeSet[String] = collections::BTreeSet()
+	while !todo.is_empty() {
+		let one = todo.pop() ?? return false
+		if !met.insert(one.clone()) {
+			continue
+		}
+		if is_whole_number(one) || seen_keeps_names(one) {
+			continue
+		}
+		match one {
+			"String" => continue,
+			"str" => continue,
+			"bool" => continue,
+			"f64" => continue,
+			"f32" => continue,
+			"scalar" => continue,
+			else => {},
+		}
+		let contract = own.types.get(one) ?? return false
+		for field in contract.fields {
+			if !seen_type_named(field.ty, todo) {
+				return false
+			}
+		}
+		for variant in contract.variants {
+			for field in variant.holds {
+				if !seen_type_named(field.ty, todo) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+/// The names a type is written with go into `out`; `false` for one not known
+/// and for a view, which may be a place in what grows. **A view of a text is
+/// none**: a text does not change while it is looked at, and a field that is
+/// not `pub` is held as one where the compiler chose so.
+fn seen_type_named(ty: ref Ty, mut out: Vec[String]) -> bool {
+	match ty {
+		Ty::OpenInteger => return true,
+		Ty::Nullable(inner) => return seen_type_named(inner, out),
+		Ty::Tuple(parts) => {
+			for part in parts {
+				if !seen_type_named(part, out) {
+					return false
+				}
+			}
+			return true
+		},
+		Ty::Named { name, args, view } => {
+			if view && name != "str" && name != "String" {
+				return false
+			}
+			out.push(name.clone())
+			for arg in args {
+				if !seen_type_named(arg, out) {
+					return false
+				}
+			}
+			return true
+		},
+		else => return false,
+	}
+}
+
+/// Whether an expression hands back what one of its branches does, each of
+/// which is asked by itself.
+fn seen_branches(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::If { else_branch, .. } => else_branch != null,
+		Expr::Match { .. } => true,
+		Expr::Block(_, _) => true,
+		else => false,
+	}
+}
+
+/// The last expression of a block hands back what the block does.
+fn seen_tail(mut walk: PartsWalk, block: ref Block) {
+	let last = block.stmts.last() ?? return
+	match last.node {
+		Stmt::Expr(end) => {
+			walk.tails.insert(node_key(end))
+		},
+		else => {},
+	}
+}
+
+/// **The function hands back `expr`** from here, which is `given`: what is
+/// known here of its parameters and of the value is what a caller is told.
+fn seen_tells(
+	mut walk: PartsWalk,
+	expr: ref Expr,
+	given: ref Vec[RecPart],
+	quiet: bool,
+	env: ref collections::BTreeMap[String, i64],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	facts: ref CheckFacts,
+	own: ref Ledger,
+	library: ref Ledger,
+	around: ref PartsAround,
+) {
+	if walk.seen.is_empty() || walk.lambdas > 0 || parts_leaves(given) || seen_branches(expr) {
+		return
+	}
+	let here = walk.seen.clone()
+	let literal = match expr {
+		Expr::LitBool(value, _) => if value { "true" } else { "false" },
+		Expr::LitNull(_) => "null",
+		else => "",
+	}
+	if literal != "true" {
+		seen_when(walk, expr, false, quiet, env, program, words, facts, own, library, around)
+		walk.told.no = seen_telling(walk, walk.told.no, [])
+		walk.seen = here.clone()
+	}
+	if literal != "false" {
+		seen_when(walk, expr, true, quiet, env, program, words, facts, own, library, around)
+		walk.told.yes = seen_telling(walk, walk.told.yes, [])
+		walk.seen = here.clone()
+	}
+	if literal != "null" {
+		let of = seen_value(
+			walk,
+			expr,
+			quiet,
+			true,
+			env,
+			program,
+			words,
+			facts,
+			own,
+			library,
+			around,
+		)
+		walk.told.value = seen_telling(walk, walk.told.value, of)
+		walk.seen = here
+	}
+}
+
+/// What was told so far that holds here too, `of` what is known of the value.
+fn seen_telling(
+	walk: ref PartsWalk,
+	before: ref PartsFacts,
+	of: ref Vec[PartsBound],
+) -> PartsFacts {
+	if walk.seen.iter().any(fn(state) { state.any }) {
+		return before.clone()
+	}
+	let mut now: Vec[PartsFact] = []
+	// What runs beside the body, or later, sees another moment of it.
+	if walk.later == 0 {
+		for state in walk.seen {
+			for name in state.absent {
+				if !state.lost && !name.given && name.slot < walk.effects.len() {
+					now.push(PartsFact {
+						of: state.param,
+						name: name.slot,
+						path: name.path.clone(),
+					})
+				}
+			}
+		}
+		for one in of {
+			let state = walk.seen.get(one.seen) ?? continue
+			if !state.lost && !one.given {
+				now.push(PartsFact { of: state.param, name: -1, path: one.path.clone() })
+			}
+		}
+	}
+	return seen_facts_joined(before, PartsFacts { comes: true, facts: now })
+}
+
+/// What both tell.
+fn seen_facts_joined(one: ref PartsFacts, other: ref PartsFacts) -> PartsFacts {
+	if !one.comes {
+		return other.clone()
+	}
+	if !other.comes {
+		return one.clone()
+	}
+	return PartsFacts {
+		comes: true,
+		facts: one.facts.iter().filter(fn(fact) {
+			other.facts.iter().any(fn(o) {
+				o.of == fact.of && o.name == fact.name && o.path == fact.path
+			})
+		}).cloned().collect(),
+	}
+}
+
+fn seen_told_joined(one: ref PartsTold, other: ref PartsTold) -> PartsTold {
+	return PartsTold {
+		no: seen_facts_joined(one.no, other.no),
+		yes: seen_facts_joined(one.yes, other.yes),
+		value: seen_facts_joined(one.value, other.value),
+	}
+}
+
+/// `now` is what is left of `before` after a join: whether that is less.
+fn seen_told_less(before: ref PartsTold, now: ref PartsTold) -> bool {
+	return seen_facts_less(before.no, now.no) || seen_facts_less(before.yes, now.yes)
+		|| seen_facts_less(before.value, now.value)
+}
+
+fn seen_facts_less(before: ref PartsFacts, now: ref PartsFacts) -> bool {
+	return before.comes != now.comes || before.facts.len() != now.facts.len()
+}
+
+/// Of a function that never came back yet, and of one that tells nothing.
+fn seen_told_start(comes: bool) -> PartsTold {
+	return PartsTold {
+		no: PartsFacts { comes: comes, facts: [] },
+		yes: PartsFacts { comes: comes, facts: [] },
+		value: PartsFacts { comes: comes, facts: [] },
+	}
+}
+
+/// **What every call of the cycle asked holds where the body starts**: the
+/// parameters `entry` names are apart.
+fn seen_entered(mut walk: PartsWalk, entry: ref PartsEntry) {
+	for i in 0..<walk.seen.len() {
+		let set = walk.seen[i].param
+		for name in 0..<walk.effects.len() {
+			if name != set && (!entry.asked || entry.apart.iter().any(fn(one) {
+				one.set == set && one.name == name
+			})) {
+				seen_missing(walk, i, PartsAbsent { slot: name, path: "", given: true })
+			}
+		}
+	}
+}
+
+/// What is left of `entry` where a call hands on `handed`, to `count`
+/// parameters.
+fn seen_entry(entry: ref PartsEntry, handed: ref Vec[RecHanded], count: i64) -> PartsEntry {
+	let mut apart: Vec[PartsApart] = []
+	if handed.len() == count {
+		for set in 0..<handed.len() {
+			let keys = handed[set].seen ?? continue
+			for name in keys.missing {
+				if name != set && (!entry.asked || entry.apart.iter().any(fn(one) {
+					one.set == set && one.name == name
+				})) {
+					apart.push(PartsApart { set: set, name: name })
+				}
+			}
+		}
+	}
+	return PartsEntry { asked: true, apart: apart }
 }
 
 /// **A loop that looks for a name and leaves the function where it is in**:
@@ -486,6 +1153,7 @@ fn seen_handed(
 	mut handed: Vec[RecHanded],
 	env: ref collections::BTreeMap[String, i64],
 	words: ref winnow_grammar::InternerContext,
+	around: ref PartsAround,
 ) {
 	if walk.seen.is_empty() || walk.later > 0 {
 		return
@@ -497,11 +1165,19 @@ fn seen_handed(
 		}
 		let state = walk.seen.get(i) ?? continue
 		if k < handed.len() && !state.lost {
+			let mut missing: Vec[i64] = []
+			for m in 0..<args.len() {
+				let name = seen_path(walk, args[m], env, words, around) ?? continue
+				if seen_lacks(state, name) {
+					missing.push(m)
+				}
+			}
 			handed[k].seen = RecKeys {
 				of: state.param,
 				added: state.fresh >= 0,
 				number: state.number,
 				keys: state.keys.clone(),
+				missing: missing,
 			}
 		}
 	}
@@ -715,7 +1391,13 @@ fn recursion_seen(mut graph: RecGraph, own: ref Ledger) {
 						}
 						continue
 					}
-					now[j].seen = RecKeys { of: keys.of, added: false, number: number, keys: [] }
+					now[j].seen = RecKeys {
+						of: keys.of,
+						added: false,
+						number: number,
+						keys: [],
+						missing: [],
+					}
 					changed = true
 				}
 				let site = graph.functions.get(step.from)?.sites?.get(step.site) ?? continue

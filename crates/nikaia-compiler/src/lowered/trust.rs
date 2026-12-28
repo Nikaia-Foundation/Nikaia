@@ -62,7 +62,7 @@ pub fn covered_by(contract: &FnContract, root: Option<&str>) -> Option<String> {
     if contract.trusted_by.is_empty() { return None; }
     if contract.trusted_by != "files" || contract.trusted_below.is_empty() { return Some(nikaia_std::block::Text::from(contract.trusted_by.to_string())); }
     let dir = match root { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for listed in contract.trusted_below.iter() { if at_or_below(dir, listed) { return Some(format!("files: {}", listed)); } }
+    for listed in contract.trusted_below.iter() { if at_or_below(dir, listed) { return Some(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = listed] 7 + nikaia_std::block::room(__nikaia_f0), "files: {}", __nikaia_f0)); } }
     None
 }
 
@@ -127,7 +127,7 @@ pub fn trust_key_of(source: &str) -> String {
 pub fn trusted_help(source: &str) -> String {
     let key = trust_key_of(source);
     if key.is_empty() { return String::from("No call takes `trusted:` (ADR-trust-v1 D4); a claim about what this source hands back is proved with a guard before it."); }
-    format!("Write `{} = true` under `[trust]` in the program's nikaia.toml where the operator chooses this input (ADR-trust-v1 D4).", key)
+    nikaia_std::__nikaia_sized_format!([__nikaia_f0 = key] 117 + nikaia_std::block::room(__nikaia_f0), "Write `{} = true` under `[trust]` in the program's nikaia.toml where the operator chooses this input (ADR-trust-v1 D4).", __nikaia_f0)
 }
 
 pub fn trust_sources(ledger: &mut Ledger, trust: &[String]) {
@@ -160,13 +160,13 @@ pub fn trust_lines(trust: &[String]) -> Vec<String> {
     let mut dirs: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut lines = lines;
     for entry in trust.iter() {
         match entry.strip_prefix("files:") {
-            Some(dir) => { dirs.push_in(format!("\"{}\"", dir), nikaia_std::block::place::Block); },
-            None => { lines.push(format!("{} = true", entry)); },
+            Some(dir) => { dirs.push_in(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 4 + nikaia_std::block::room(__nikaia_f0), "\"{}\"", __nikaia_f0), nikaia_std::block::place::Block); },
+            None => { lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 7 + nikaia_std::block::room(__nikaia_f0), "{} = true", __nikaia_f0)); },
         }
     }
     if !dirs.is_empty() {
         let listed = nikaia_std::block::Text::from(dirs.join(", "));
-        lines.push(format!("files = [{}]", listed));
+        lines.push(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = listed] 10 + nikaia_std::block::room(__nikaia_f0), "files = [{}]", __nikaia_f0));
     }
     lines
 }
@@ -290,10 +290,10 @@ pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text:
         let mut place: i64 = -1000000;
         marks.reserve_in(trust.iter().size_hint().0, nikaia_std::block::place::Block); for entry in trust.iter() {
             let line = match entry.strip_prefix("files:") {
-                Some(dir) => format!("files: {}", dir),
-                None => format!("{} = true", entry),
+                Some(dir) => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = dir] 7 + nikaia_std::block::room(__nikaia_f0), "files: {}", __nikaia_f0),
+                None => nikaia_std::__nikaia_sized_format!([__nikaia_f0 = entry] 7 + nikaia_std::block::room(__nikaia_f0), "{} = true", __nikaia_f0),
             };
-            marks.push_in((String::from("main"), place, format!("[trust] {}", line)), nikaia_std::block::place::Block);
+            marks.push_in((String::from("main"), place, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 8 + nikaia_std::block::room(__nikaia_f0), "[trust] {}", __nikaia_f0)), nikaia_std::block::place::Block);
             place = unsafe { nikaia_std::proven::add::<i64>(place, 1) };
         }
     }
@@ -301,7 +301,7 @@ pub fn mark_trusted(ledger: &mut Ledger, calls: &[SourceCall], file: &str, text:
         let key = match call.covered.as_deref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if ledger.functions.contains_key(nikaia_std::index::as_text(&call.function)) {
             let line = line_of_byte(text, call.at);
-            marks.push_in((nikaia_std::block::Text::from(call.function.to_string()), call.at, format!("{} at {}:{} ({})", call.source, file, line, key)), nikaia_std::block::place::Block);
+            marks.push_in((nikaia_std::block::Text::from(call.function.to_string()), call.at, nikaia_std::__nikaia_sized_format!([__nikaia_f0 = call.source, __nikaia_f1 = file, __nikaia_f2 = line, __nikaia_f3 = key] 28 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f3), "{} at {}:{} ({})", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)), nikaia_std::block::place::Block);
         }
     }
     marks.sort();
@@ -363,14 +363,14 @@ impl nikaia_std::block::DeepSize for Place {
 }
 
 pub fn render(untrusted: bool, reasons: &[Reason], places: &[Place], path: &str) -> String {
-    let mut out = format!("input provenance: {}\n", provenance(untrusted));
+    let mut out = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = provenance(untrusted)] 20 + nikaia_std::block::room(__nikaia_f0), "input provenance: {}\n", __nikaia_f0);
     if reasons.is_empty() { out.push_str("    no source is read, so nothing entered from outside\n"); }
-    for reason in reasons.iter() { if reason.covered_by.is_empty() { out.push_str(&format!("    {} is {}\n", reason.source, provenance(reason.untrusted))); } else { out.push_str(&format!("    {} is {} ({})\n", reason.source, provenance(reason.untrusted), reason.covered_by)); } }
+    for reason in reasons.iter() { if reason.covered_by.is_empty() { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reason.source, __nikaia_f1 = provenance(reason.untrusted)] 10 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "    {} is {}\n", __nikaia_f0, __nikaia_f1)); } else { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = reason.source, __nikaia_f1 = provenance(reason.untrusted), __nikaia_f2 = reason.covered_by] 13 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1) + nikaia_std::block::room(__nikaia_f2), "    {} is {} ({})\n", __nikaia_f0, __nikaia_f1, __nikaia_f2)); } }
     let hash = if untrusted { "keyed, per-process random seed - key choice cannot be aimed at the table" } else { "fast, fixed seed - no adversary chooses these keys" };
-    out.push_str(&format!("hash for a map keyed by the input: {}\n", hash));
+    out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = hash] 37 + nikaia_std::block::room(__nikaia_f0), "hash for a map keyed by the input: {}\n", __nikaia_f0));
     out.push_str("file access with no root to check against:\n");
     if places.is_empty() { out.push_str("    none - every path here names a directory it may not leave\n"); }
-    for place in places.iter() { out.push_str(&format!("    {}:{}:{}  {} writes {}\n", path, place.line, place.column, place.entry, spelled(&place.wrote))); }
+    for place in places.iter() { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = place.line, __nikaia_f2 = place.column, __nikaia_f3 = place.entry, __nikaia_f4 = spelled(&place.wrote)] 58 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f3) + nikaia_std::block::room(__nikaia_f4), "    {}:{}:{}  {} writes {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3, __nikaia_f4)); }
     out
 }
 
@@ -379,7 +379,7 @@ pub fn render_allowed(allow: &[String]) -> String {
     let sinks: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match allow.iter() { __nikaia_cursor => { let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(&__nikaia_item, |&word| { !word.ends_with(":unsafe-pointers") }) { continue; } 
 let __nikaia_item = __nikaia_apply(__nikaia_item, |word| { nikaia_std::block::Text::from(word.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if sinks.is_empty() { out.push_str("    none - every raw sink asks for a proof\n"); }
-    for word in sinks.iter() { out.push_str(&format!("    {}\n", word)); }
+    for word in sinks.iter() { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = word] 6 + nikaia_std::block::room(__nikaia_f0), "    {}\n", __nikaia_f0)); }
     out
 }
 
@@ -387,7 +387,7 @@ pub fn render_trust(trust: &[String]) -> String {
     let mut out: String = String::from("sources the operator chose ([trust] in nikaia.toml):\n");
     let lines = trust_lines(trust);
     if lines.is_empty() { out.push_str("    none - every source counts as data from outside\n"); }
-    for line in lines.iter() { out.push_str(&format!("    {}\n", line)); }
+    for line in lines.iter() { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = line] 6 + nikaia_std::block::room(__nikaia_f0), "    {}\n", __nikaia_f0)); }
     out
 }
 
@@ -562,11 +562,11 @@ pub(crate) fn mc_union(classes: &mut MapClasses, a: &str, b: &str) {
 pub(crate) fn mc_poison(classes: &mut MapClasses, node: &str) { classes.poisoned.insert(nikaia_std::block::Text::from(node.to_string())); }
 
 pub(crate) fn mc_poison_function(classes: &mut MapClasses, name: &str, arity: i64) {
-    let ret = format!("r:{}", name);
+    let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
     mc_poison(classes, &ret);
     let mut at: i64 = 0;
     while at < arity {
-        let param = format!("p:{}:{}", name, at);
+        let param = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = name, __nikaia_f1 = at] 23 + nikaia_std::block::room(__nikaia_f0), "p:{}:{}", __nikaia_f0, __nikaia_f1);
         mc_poison(classes, &param);
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
@@ -611,7 +611,7 @@ pub(crate) fn tm_env(program: &Program, words: &winnow_grammar::InternerContext,
                     for field in fields.iter() {
                         if !field.is_public && field.default.is_none() && tm_a_map_type(&field.ty, words) {
                             let field_name = nikaia_std::block::Text::from(words.resolve(field.name).to_string());
-                            env.map_fields.insert(format!("{}.{}", owner, field_name));
+                            env.map_fields.insert(nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field_name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1));
                             env.field_names.insert(field_name);
                         }
                     }
@@ -631,7 +631,7 @@ pub(crate) fn tm_a_map_type(ty: &Type, words: &winnow_grammar::InternerContext) 
     last == "HashMap" || last == "HashSet"
 }
 
-pub(crate) fn tm_field_node(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext) -> String { format!("f:{}", words.resolve(name)) }
+pub(crate) fn tm_field_node(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext) -> String { nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0) }
 
 pub(crate) fn tm_a_map_field(name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, env: &MapEnv) -> bool { env.field_names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) }
 
@@ -650,8 +650,8 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
     #[allow(unused_mut)] let mut classes = MapClasses { parent: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), lets: vec![], slots: vec![], unread: false, escaped: vec![], returned: vec![] };
     for written in env.map_fields.iter() {
         let parts: Vec<&str> = written.split('.').collect::<Vec<_>>();
-        let slot = format!("f:{}", written);
-        let by_name = format!("f:{}", *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) });
+        let slot = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0);
+        let by_name = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }] 2 + nikaia_std::block::room(__nikaia_f0), "f:{}", __nikaia_f0);
         classes.slots.push(nikaia_std::block::Text::from(slot.to_string()));
         mc_union(&mut classes, &slot, &by_name);
     }
@@ -671,7 +671,7 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
                 }
                 if !alone {
                     counter = counter + 1;
-                    fname = format!("#{}", counter);
+                    fname = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = counter] 21, "#{}", __nikaia_f0);
                 }
                 tm_walk_function(&fname, alone, args, body, words, library, &env, &mut classes);
             },
@@ -680,7 +680,7 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
                     match &method.node {
                         Item::Fn { args, body, .. } => {
                             counter = counter + 1;
-                            let fname = format!("#{}", counter);
+                            let fname = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = counter] 21, "#{}", __nikaia_f0);
                             tm_walk_function(&fname, false, args, body, words, library, &env, &mut classes);
                         },
                         _ => { },
@@ -705,7 +705,7 @@ pub fn trusted_maps(program: &Program, words: &winnow_grammar::InternerContext, 
     plan.returned.extend(classes.returned.iter().cloned());
     for at in classes.lets.iter() {
         let at = *at;
-        let node = format!("l:{}", at);
+        let node = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = at] 22, "l:{}", __nikaia_f0);
         if !bad.contains(nikaia_std::index::as_text(&(mc_find(&classes, &node)))) { plan.lets.insert(at); }
     }
     for slot in classes.slots.iter() { if !bad.contains(nikaia_std::index::as_text(&(mc_find(&classes, slot)))) { plan.slots.insert(nikaia_std::block::Text::from(slot.to_string())); } }
@@ -719,13 +719,13 @@ pub(crate) fn tm_remember(name: Option<winnow_grammar::Symbol>, words: &winnow_g
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tm_walk_function(fname: &str, alone: bool, args: &[FnArg], body: &Block, words: &winnow_grammar::InternerContext, library: &Ledger, env: &MapEnv, classes: &mut MapClasses) {
-    let ret = format!("r:{}", fname);
+    let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
     let mut first: collections::BTreeMap<winnow_grammar::Symbol, i64> = collections::BTreeMap::new();
     #[allow(unused_mut)] let mut walk = MapWalk { nodes: vec![], ret: nikaia_std::block::Text::from(ret.to_string()), scopes: vec![], given: vec![], made: vec![], kept: vec![], escapes: collections::BTreeSet::new(), bound: collections::BTreeMap::new(), unread: false, at: 0, sinks: vec![], field_kept: vec![] };
     if alone { classes.slots.push(nikaia_std::block::Text::from(ret.to_string())); } else { mc_poison(classes, &ret); }
     let mut at = 0;
     for arg in args.iter() {
-        let node = format!("p:{}:{}", fname, at);
+        let node = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = fname, __nikaia_f1 = at] 23 + nikaia_std::block::room(__nikaia_f0), "p:{}:{}", __nikaia_f0, __nikaia_f1);
         if alone { classes.slots.push(nikaia_std::block::Text::from(node.to_string())); } else { mc_poison(classes, &node); }
         let id = walk.given.len() as i64;
         walk.given.push(vec![tm_never()]);
@@ -860,7 +860,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                 let given = tm_deps_of(value, words, library, env, &walk);
                 if names.len() == 1 {
                     let name = (*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).copy_owned();
-                    let node = format!("l:{}", stmt.span.start);
+                    let node = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = stmt.span.start] 22, "l:{}", __nikaia_f0);
                     if is_a_map_made(value, words) { tm_walk_expr(value, words, library, env, classes, walk); } else { tm_flow(&node, value, words, library, env, classes, walk); }
                     let id = tm_bind(name, &given, &node, walk);
                     walk.made.push(MapMade { at: stmt.span.start as i64, name, id });
@@ -912,7 +912,7 @@ pub(crate) fn tm_walk_block(block: &Block, words: &winnow_grammar::InternerConte
                 walk.scopes.push(collections::BTreeMap::new());
                 for one in bindings.iter() {
                     let one = *one;
-                    let node = format!("b:{}", walk.given.len() as i64);
+                    let node = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.given.len() as i64] 22, "b:{}", __nikaia_f0);
                     tm_bind(one, &given, &node, walk);
                 }
                 tm_walk_block(body, words, library, env, classes, walk);
@@ -964,7 +964,7 @@ pub(crate) fn tm_call_args(callee: winnow_grammar::Symbol, args: &[Expr], config
     } else {
         let mut at = 0;
         for a in args.iter() {
-            let param = format!("p:{}:{}", written, at);
+            let param = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = written, __nikaia_f1 = at] 23 + nikaia_std::block::room(__nikaia_f0), "p:{}:{}", __nikaia_f0, __nikaia_f1);
             tm_flow(&param, a, words, library, env, classes, walk);
             at = at + 1;
         }
@@ -990,7 +990,7 @@ pub(crate) fn tm_flow(sink: &str, value: &Expr, words: &winnow_grammar::Interner
             let found = tm_private_callee(func, env, &walk);
             if found.is_some() {
                 let callee = match found { Some(__nikaia_value) => __nikaia_value, None => return };
-                let ret = format!("r:{}", words.resolve(callee));
+                let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(callee)] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
                 mc_union(classes, sink, &ret);
                 tm_call_args(callee, args, config, words, library, env, classes, walk);
             } else {
@@ -1081,7 +1081,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
             let found = tm_private_callee(func, env, &walk);
             if found.is_some() {
                 let callee = match found { Some(__nikaia_value) => __nikaia_value, None => return };
-                let ret = format!("r:{}", words.resolve(callee));
+                let ret = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(callee)] 2 + nikaia_std::block::room(__nikaia_f0), "r:{}", __nikaia_f0);
                 mc_poison(classes, &ret);
                 tm_call_args(callee, args, config, words, library, env, classes, walk);
             } else {
@@ -1153,7 +1153,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
             let followed = env.followed_structs.contains(nikaia_std::index::as_text(&owner));
             for field in fields.iter() {
                 let field_name = words.resolve(field.name);
-                let into = format!("{}.{}", owner, field_name);
+                let into = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = owner, __nikaia_f1 = field_name] 1 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f1), "{}.{}", __nikaia_f0, __nikaia_f1);
                 if followed && env.map_fields.contains(nikaia_std::index::as_text(&into)) {
                     let node = tm_field_node(field.name, words);
                     if field.value.is_some() { tm_into(&node, match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return }, words, library, env, classes, walk); } else {
@@ -1195,7 +1195,7 @@ pub(crate) fn tm_walk_expr(expr: &Expr, words: &winnow_grammar::InternerContext,
                 tm_opaque(p, walk);
             }
             let ret = nikaia_std::block::Text::from(walk.ret.to_string());
-            let returned = format!("c:{}", walk.at);
+            let returned = nikaia_std::__nikaia_sized_format!([__nikaia_f0 = walk.at] 22, "c:{}", __nikaia_f0);
             mc_poison(classes, &returned);
             walk.ret = returned;
             tm_walk_block(body, words, library, env, classes, walk);
@@ -1384,7 +1384,7 @@ pub(crate) fn es_walk_function(args: &[FnArg], body: &Block, words: &winnow_gram
     for arg in args.iter() {
         let id = walk.given.len() as i64;
         let name = arg.name.copy_owned();
-        walk.given.push(vec![tm_from(&format!("the parameter `{}`", words.resolve(name)))]);
+        walk.given.push(vec![tm_from(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = words.resolve(name)] 16 + nikaia_std::block::room(__nikaia_f0), "the parameter `{}`", __nikaia_f0))]);
         walk.nodes.push(String::from("p"));
         first.insert(name, id);
     }
@@ -1518,7 +1518,7 @@ pub fn render_escapes(plan: &EscapePlan, text: &str, path: &str) -> String {
         out.push_str("    none - no log sink writes untrusted text\n");
         return out;
     }
-    for call in plan.calls.iter() { out.push_str(&format!("    {}:{}  {} escapes text from {}\n", path, line_of_byte(text, call.at), call.sink, call.source)); }
+    for call in plan.calls.iter() { out.push_str(&nikaia_std::__nikaia_sized_format!([__nikaia_f0 = path, __nikaia_f1 = line_of_byte(text, call.at), __nikaia_f2 = call.sink, __nikaia_f3 = call.source] 48 + nikaia_std::block::room(__nikaia_f0) + nikaia_std::block::room(__nikaia_f2) + nikaia_std::block::room(__nikaia_f3), "    {}:{}  {} escapes text from {}\n", __nikaia_f0, __nikaia_f1, __nikaia_f2, __nikaia_f3)); }
     out
 }
 

@@ -181,7 +181,10 @@ fn an_f_string_interpolates_and_a_plain_one_does_not() {
         r#"fn main() { let n = 1
 let s = f"n is {n}" }"#,
     );
-    assert!(woven.contains(r#"format!("n is {}", n)"#), "{woven}");
+    assert!(
+        woven.contains(r#"sized_format!([__nikaia_f0 = n] 25, "n is {}", __nikaia_f0)"#),
+        "{woven}"
+    );
 
     let plain = emit(
         r#"fn main() { let n = 1

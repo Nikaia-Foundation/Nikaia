@@ -1,0 +1,69 @@
+// ADR-views-v5 D20, D23: a computed index that nothing shows to differ from
+// the one taken may read the part that is out (#5893): another name, `i + 0`,
+// any other sum, or `i + 1` once `i` has changed.
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn bump(mut q: i64) {
+	q = q + 1
+}
+
+fn another_name(mut w: Vec[String], mut all: Vec[String], i: i64, j: i64) {
+	store(w[i], all)
+	let n = w[j + 1].bytes.len()
+	w[i] = f"x{n}"
+}
+
+fn nothing_added(mut w: Vec[String], mut all: Vec[String], i: i64) {
+	store(w[i], all)
+	let n = w[i + 0].bytes.len()
+	w[i] = f"x{n}"
+}
+
+fn another_sum(mut w: Vec[String], mut all: Vec[String], i: i64) {
+	store(w[i], all)
+	let n = w[i * 2].bytes.len()
+	w[i] = f"x{n}"
+}
+
+fn a_name_changed(mut w: Vec[String], mut all: Vec[String]) {
+	let mut i = 1
+	store(w[i], all)
+	i -= 1
+	let n = w[i + 1].bytes.len()
+	w[1] = f"x{n}"
+	w[i] = f"x{n}"
+}
+
+fn a_name_changed_by_a_call(mut w: Vec[String], mut all: Vec[String]) {
+	let mut i = 0
+	store(w[i], all)
+	bump(i)
+	let n = w[i - 1].bytes.len()
+	w = [f"x{n}"]
+}
+
+fn a_name_a_loop_changes(mut w: Vec[String], mut all: Vec[String]) {
+	let mut i = 1
+	let mut n = 0
+	store(w[i], all)
+	for _ in 0..<2 {
+		n += w[i + 1].bytes.len()
+		i -= 1
+	}
+	w = [f"x{n}"]
+}
+
+fn main() throws {
+	let one = 1
+	let mut w = [f"k{one}", f"l{one}", f"m{one}"]
+	let mut all: Vec[String] = []
+	another_name(w, all, one, 0)
+	nothing_added(w, all, one)
+	another_sum(w, all, 0)
+	a_name_changed(w, all)
+	a_name_changed_by_a_call(w, all)
+	a_name_a_loop_changes(w, all)
+	println(f"{all.join(",")} {w.join(",")}")
+}
