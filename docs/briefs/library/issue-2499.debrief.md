@@ -1,0 +1,1 @@
+Fact: Core | `scripts/probe.nika -- --file` takes only a relative path below the working directory (2026-12-28, e82f1fef24), so run a scratchpad probe with `cd $S && /home/user/Nikaia/target/fast/nikaia run p.nika`
