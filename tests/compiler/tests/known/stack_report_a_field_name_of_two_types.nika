@@ -1,0 +1,117 @@
+// Known defect: yaml's `walk` is E although it only goes into parts (#6011)
+// `--stack` (ADR-termination-v1 D2): `s.value = ""` puts a text into a
+// `Scalar`, though an `Entry` has a `value` that holds a `Node`: which struct a
+// field is read from decides what it holds. Only where two parts of one entry
+// are walked does it show: the first walk may have changed the entry. Beside it
+// stand shapes that put a node in and have no measure.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "
+struct Scalar { value: String, count: i64 }
+struct Entry { key: Node, value: Node, count: Vec[Node] }
+struct Node { below: Below }
+enum Below { Text(Scalar), Many(Vec[Node]), Pairs(Vec[Entry]) }
+
+// The text is taken out of the scalar, which keeps an empty one.
+fn taken(mut s: Scalar) -> String {
+	let value = s.value
+	s.value = \"\"
+	s.count = 0
+	return value
+}
+
+fn leaf(mut n: Node) -> String {
+	return match n.below {
+		Below::Text(s) => taken(s)
+		else => \"\"
+	}
+}
+
+fn walk(mut n: Node, mut out: Vec[String]) {
+	match n.below {
+		Below::Many(items) => {
+			for mut x in items {
+				walk(x, out)
+			}
+		}
+		Below::Pairs(entries) => {
+			for mut e in entries {
+				walk(e.key, out)
+				walk(e.value, out)
+			}
+		}
+		else => out.push(leaf(n))
+	}
+}
+
+fn node() -> Node {
+	return Node { below: Below::Many([]) }
+}
+
+// The field of the same name that holds a node.
+fn put(mut e: Entry) {
+	e.value = Node { below: Below::Many([node()]) }
+}
+
+fn walk_put(mut n: Node) {
+	match n.below {
+		Below::Pairs(entries) => {
+			for mut e in entries {
+				walk_put(e.key)
+				put(e)
+				walk_put(e.value)
+			}
+		}
+		else => {}
+	}
+}
+
+// A name bound to a field that holds nodes is a place in the entry.
+fn walk_pushed(mut n: Node) {
+	match n.below {
+		Below::Pairs(entries) => {
+			for mut e in entries {
+				let mut nodes = e.count
+				nodes.push(node())
+				for mut x in e.count {
+					walk_pushed(x)
+				}
+			}
+		}
+		else => {}
+	}
+}
+
+fn main() throws {
+	let mut out: Vec[String] = []
+	let text = Node { below: Below::Text(Scalar { value: \"a\", count: 1 }) }
+	let mut n = Node { below: Below::Pairs([Entry { key: node(), value: text, count: [] }]) }
+	walk(n, out)
+	walk_put(n)
+	walk_pushed(n)
+	println(out.len())
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::write("main.nika", tmp, PROGRAM)
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	for line in out.stderr.lines() {
+		println(line)
+	}
+}
