@@ -156,6 +156,50 @@ fn popped_new(mut n: Node) -> i64 {
 	return sum
 }
 
+fn removed(n: Node) -> i64 {
+	let mut n = n
+	let mut sum = n.n
+	while !n.kids.is_empty() {
+		sum += removed(n.kids.remove(0))
+	}
+	return sum
+}
+
+// The second turn takes out what the first put in.
+fn removed_new(n: Node) -> i64 {
+	let mut n = n
+	let mut sum = n.n
+	while !n.kids.is_empty() {
+		sum += removed_new(n.kids.remove(0))
+		if sum > 100 {
+			n.kids.push(node(1))
+		}
+	}
+	return sum
+}
+
+fn swapped(n: Node) -> i64 {
+	let mut n = n
+	let mut sum = n.n
+	while !n.kids.is_empty() {
+		sum += swapped(n.kids.swap_remove(0))
+	}
+	return sum
+}
+
+// The second turn takes out what the first put in.
+fn swapped_new(n: Node) -> i64 {
+	let mut n = n
+	let mut sum = n.n
+	while !n.kids.is_empty() {
+		sum += swapped_new(n.kids.swap_remove(0))
+		if sum > 100 {
+			n.kids.push(node(1))
+		}
+	}
+	return sum
+}
+
 // Each changed where it is.
 fn doubled(mut n: Node) {
 	n.n = n.n * 2
@@ -233,6 +277,7 @@ fn main() throws {
 	doubled_grown(n)
 	doubled_beside(n)
 	println(drained(n.clone()) + drained_new(n.clone()) + popped(n) + popped_new(n))
+	println(removed(n.clone()) + removed_new(n.clone()) + swapped(n.clone()) + swapped_new(n))
 	let mut h = Held { value: Shape::Whole(1), below: [] }
 	settle(h)
 	settled(h)
