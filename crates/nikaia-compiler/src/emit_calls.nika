@@ -173,6 +173,11 @@ fn call_joined_throws(
 			continue
 		}
 		let callee = name ?? continue
+		// **A supervisor's children say what it fails with** (ADR-351 D5).
+		if callee == SUPERVISED && !own.functions.contains_key(callee) {
+			set.extend(throws_supervised(own, library))
+			continue
+		}
 		let mut found = call_throws_of(own, callee)
 		if found == null {
 			found = call_throws_of(library, callee)

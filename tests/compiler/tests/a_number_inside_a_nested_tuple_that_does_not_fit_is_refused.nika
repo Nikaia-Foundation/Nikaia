@@ -1,0 +1,7 @@
+//! An open number of a tuple inside a tuple is measured against the type its
+//! use asks for (ADR-285 D21, #5243): `300` is no `u8`.
+fn main() throws {
+	let ps = [((300, 2), 3)]
+	let n: u8 = ps[0].0.0
+	println(n)
+}

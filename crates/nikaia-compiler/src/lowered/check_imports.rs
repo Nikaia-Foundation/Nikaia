@@ -95,6 +95,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_name_the_page_does_not_have(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &Spanned<Pattern>) {
+        let mut pattern = pattern;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Spanned<Pattern> = '__nikaia_again: { return {
         match &pattern.node {
             Pattern::Ref { name, args, .. } => {
                 let name = *name;
@@ -105,10 +109,10 @@ impl CheckState {
             },
             Pattern::Seq(parts) => { for part in parts.iter() { self.a_name_the_page_does_not_have(world, part); } },
             Pattern::Choice(parts) => { for part in parts.iter() { self.a_name_the_page_does_not_have(world, part); } },
-            Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); self.a_name_the_page_does_not_have(world, pat); },
-            Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); self.a_name_the_page_does_not_have(world, pat); },
-            Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); self.a_name_the_page_does_not_have(world, pat); },
-            Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); self.a_name_the_page_does_not_have(world, inner); },
+            Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat; },
+            Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat; },
+            Pattern::Counted { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again pat; },
+            Pattern::Group(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
             Pattern::Literal(_) => { },
             Pattern::Cut => { },
             Pattern::Fold(_) => { },
@@ -116,6 +120,12 @@ impl CheckState {
             Pattern::Choose { .. } => { },
             Pattern::Members { .. } => { },
             Pattern::Guard { .. } => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                pattern = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

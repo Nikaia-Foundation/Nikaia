@@ -1012,6 +1012,24 @@ impl Full for crate::process::Exit {
     }
 }
 
+impl Full for crate::supervisor::Escalated {
+    fn full(&self) -> crate::block::Text {
+        long_head(&self.to_string(), BELOW_SITE)
+    }
+}
+
+impl Full for crate::cleanup::Failure {
+    fn full(&self) -> crate::block::Text {
+        long_head(&self.to_string(), BELOW_SITE)
+    }
+}
+
+impl Full for crate::io::LineTooLong {
+    fn full(&self) -> crate::block::Text {
+        long_head(&self.to_string(), BELOW_SITE)
+    }
+}
+
 impl Full for crate::regex::Error {
     fn full(&self) -> crate::block::Text {
         long_head(&self.to_string(), BELOW_SITE)
@@ -1149,15 +1167,6 @@ pub fn holds<E: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
             .and_then(crate::task::Crashed::abandoned_by)
             .is_some_and(|why| (why as &dyn Error).is::<E>())
         || read_failed_holds::<E>(error)
-        || match error.downcast_ref::<crate::supervisor::Stopped>() {
-            Some(crate::supervisor::Stopped::Escalated(e)) => holds::<E>(e),
-            Some(crate::supervisor::Stopped::Handed(e)) => holds::<E>(e),
-            None => false,
-        }
-        || error
-            .downcast_ref::<crate::supervisor::Handed>()
-            .and_then(crate::supervisor::Handed::itself)
-            .is_some_and(holds::<E>)
         || member_of(error).is_some_and(holds::<E>)
 }
 
@@ -1222,7 +1231,7 @@ fn read_failed_opened(error: Box<dyn Error>) -> Result<Box<dyn Error>, Box<dyn E
 
 /// **The `E` out of that box**; the emitter asks [`holds`] first. Each layer
 /// [`holds`] looks through is opened in turn: the envelope, a late task's
-/// error, a socket read's failure, a supervisor's hand-over and a sum (#1372).
+/// error, a socket read's failure and a sum (#1372).
 pub fn opened<E: Error + 'static>(error: Box<dyn Error>) -> E {
     let mut error = error;
     loop {
@@ -1252,26 +1261,6 @@ pub fn opened<E: Error + 'static>(error: Box<dyn Error>) -> E {
                 error = inner;
                 continue;
             }
-            Err(error) => error,
-        };
-        error = match error.downcast::<crate::supervisor::Stopped>() {
-            Ok(stopped) => {
-                error = match *stopped {
-                    crate::supervisor::Stopped::Escalated(e) => Box::new(e),
-                    crate::supervisor::Stopped::Handed(e) => Box::new(e),
-                };
-                continue;
-            }
-            Err(error) => error,
-        };
-        error = match error.downcast::<crate::supervisor::Handed>() {
-            Ok(handed) => match handed.into_itself() {
-                Some(itself) => {
-                    error = itself;
-                    continue;
-                }
-                None => unreachable!("the emitter asked `holds` first"),
-            },
             Err(error) => error,
         };
         error = match member_into(error) {

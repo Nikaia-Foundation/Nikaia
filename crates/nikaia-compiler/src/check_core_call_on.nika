@@ -1282,6 +1282,13 @@ fn check_core_call_on_an_extend(key: String) -> bool {
 		|| key == "collections::BTreeSet::extend"
 }
 
+/// The calls that put every item of a walk into a list, a set or a map.
+fn check_core_call_on_puts_items(key: String) -> bool {
+	return check_core_call_on_an_extend(key)
+		|| key == "collections::HashMap::extend"
+		|| key == "collections::BTreeMap::extend"
+}
+
 /// Whether an argument is a place, read whole: a name, a field or an element,
 /// not a cut.
 fn check_core_call_on_a_whole_place(arg: ref Expr) -> bool sync {
@@ -1395,7 +1402,7 @@ fn check_core_call_on_failed_through(
 		for error in seen.thrown {
 			thrown.push(error.clone())
 		}
-		if seen.unanswered || thrown.len() == 0 {
+		if seen.unanswered || seen.unnamed_fatal || thrown.len() == 0 {
 			thrown = ["?"]
 		}
 		// **A step that fails over a walk whose elements already fail**
@@ -1419,6 +1426,9 @@ fn check_core_call_on_failed_through(
 		}
 		state.facts.failing_lambdas.insert(id_of(arg) as i64)
 		state.facts.failing_through_lambdas.insert(id_of(arg) as i64, thrown)
+		if shape_parallel(on) {
+			state.facts.parallel_lambdas.insert(id_of(arg) as i64)
+		}
 	}
 	if !failed {
 		return false
@@ -1444,6 +1454,7 @@ fn check_core_call_on_failed_through(
 			let mut guarded = held ?? CheckGuarded::nothing()
 			guarded.fallible = true
 			guarded.unanswered = guarded.unanswered || seen.unanswered
+			guarded.unnamed_fatal = guarded.unnamed_fatal || seen.unnamed_fatal
 			guarded.thrown.extend(seen.thrown.clone())
 			state.flow.guarded = guarded
 		}
@@ -3037,7 +3048,9 @@ fn check_core_call_on_described[H: CheckHost](
 	state.open_literal_receiver(world, receiver, span)
 	let items: i64? = state.open_items_of(world, receiver)
 	let outer_params = state.flow.open_params.clone()
-	state.flow.open_params = state.open_walk_params(world, contract, args, items)
+	// **So are the `T?`s of a walk of them**, inside (#5391).
+	let number_items: i64? = items ?? state.open_options_of(world, receiver)
+	state.flow.open_params = state.open_walk_params(world, contract, args, number_items)
 	let outer_list_params = state.flow.open_list_params.clone()
 	state.flow.open_list_params = state.open_list_walk_params(world, contract, receiver, args)
 	state.open_walk_copied_params(contract, args, items)
@@ -3347,7 +3360,7 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.open_list_params = outer_list_params
 	state.flow.open_pair_params = outer_pair_params
 	state.flow.lent_params = outer_lent
-	state.open_walk_result(world, contract, args, items, pairs)
+	state.open_walk_result(world, contract, on, args, found, number_items, pairs, span)
 	state.flow.walk_lent = state.a_walk_that_lends(world, contract, receiver)
 	state.in_parallel = outer_parallel
 	state.pausing_walk = outer_pausing
@@ -3362,6 +3375,14 @@ fn check_core_call_on_described[H: CheckHost](
 	// D2), as a `push` of one item does.
 	if key == "Vec::extend" && found.len() == 1 {
 		state.number_asked(world, receiver, found[0], span, true)
+	}
+	if args.len() == 1 && found.len() == 1 && check_core_call_on_puts_items(key) {
+		let held: Vec[i64] = if key.ends_with("Map::extend") {
+			check_core_call_on_open_map_parts(state, world, receiver)
+		} else {
+			state.open_item_parts(world, receiver, span)
+		}
+		state.open_items_put(world, held, on, args[0], found[0], span)
 	}
 	check_core_call_on_listed_texts(state, world, receiver, entry, found)
 	check_core_call_on_sent(state, world, receiver, key, args, found)
@@ -3987,6 +4008,23 @@ fn check_core_call_on_open_answer(
 	return result.clone()
 }
 
+/// Whether `name` is an error of `std`'s, one its functions throw or a fatal
+/// one, whose ledger has no method `entry` of its own.
+fn check_core_call_on_a_library_error(
+	world: ref CheckWorld,
+	name: String,
+	entry: String,
+) -> bool sync {
+	if !world.library.types.contains_key(name)
+		|| world.library.functions.contains_key(f"{name}::{entry}") {
+		return false
+	}
+	return check_is_fatal(world.library, name)
+		|| world.library.functions.iter().any(fn((_, contract)) {
+			contract.fails_with.contains(name)
+		})
+}
+
 fn check_core_call_on[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -4008,6 +4046,20 @@ fn check_core_call_on[H: CheckHost](
 			else => {},
 		}
 		if an_error {
+			check_core_call_on_reached(state, null)
+			check_core_call_on_quiet(state, receiver)
+			return check_core_call_on_named("String")
+		}
+	}
+	// **So do `std`'s own errors** (Part I 7.1, #5517), those with no entry of
+	// that name in its ledger too.
+	if (entry == "message" || entry == "full") && args.len() == 0 {
+		let own_word = match on {
+			Ty::Named { name, .. } => check_core_call_on_a_library_error(world, name, entry),
+			else => false,
+		}
+		if own_word {
+			state.facts.library_error_words.insert(node_key(receiver))
 			check_core_call_on_reached(state, null)
 			check_core_call_on_quiet(state, receiver)
 			return check_core_call_on_named("String")

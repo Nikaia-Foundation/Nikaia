@@ -1,0 +1,104 @@
+// `q.ty::fields` in a walk over the fields of a field's own type (Part II 10.3,
+// ADR-type-kinds-v1 D5, #5825): `q` stands at the inner struct's fields, so a
+// field of the outer struct that is no struct never refuses it.
+struct Deep {
+	z: i64,
+	end: End,
+}
+
+struct End {
+	last: bool,
+}
+
+struct In {
+	b: Deep,
+}
+
+struct Mixed {
+	k: i64,
+	d: Deep,
+}
+
+struct Out {
+	one: In,
+	x: i64,
+	two: In,
+	word: String,
+}
+
+struct Wide {
+	m: Mixed,
+	x: i64,
+}
+
+fn named[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					for r in q.ty::fields {
+						println(f"{p.name}.{q.name}.{r.name}: {r.ty::name}")
+					}
+				}
+			},
+			else => println("none"),
+		}
+	}
+}
+
+fn unnamed[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(_) => {
+				for q in p.ty::fields {
+					for r in q.ty::fields {
+						println(f"{p.name}.{q.name}.{r.name}")
+					}
+				}
+			},
+			else => println("none"),
+		}
+	}
+}
+
+/// An inner field that is no struct is kept out by an arm of its own.
+fn asked[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(s) => {
+				for q in s::fields {
+					match q.ty::kind {
+						Struct(t) => {
+							for r in t::fields {
+								println(f"{p.name}.{q.name}.{r.name}")
+							}
+							for r in q.ty::fields {
+								match r.ty::kind {
+									Struct(_) => {
+										for e in r.ty::fields {
+											println(f"{r.name}.{e.name}")
+										}
+									},
+									else => println(r.name),
+								}
+							}
+						},
+						else => println(f"{q.name} is no struct"),
+					}
+				}
+			},
+			else => println("none"),
+		}
+	}
+}
+
+fn deep() -> Deep {
+	return Deep { z: 1, end: End { last: true } }
+}
+
+fn main() throws {
+	let out = Out { one: In { b: deep() }, x: 3, two: In { b: deep() }, word: "w" }
+	named(out)
+	unnamed(out)
+	asked(Wide { m: Mixed { k: 1, d: deep() }, x: 2 })
+}

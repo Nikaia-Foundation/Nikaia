@@ -91,9 +91,9 @@ function pebble() {
   return { lists: [["position", position, 3]], index };
 }
 
-export function meadow(THREE, shared, lit, grain, rockMap, small) {
+export function meadow(THREE, shared, lit, grain, rockMap, small, snow = 10.5) {
   const middle = { value: new THREE.Vector2() }, group = new THREE.Group(), ahead = new THREE.Vector3();
-  const uniforms = { ...shared, middle, grain, rockMap, snowLine: { value: 10.5 } };
+  const uniforms = { ...shared, middle, grain, rockMap, snowLine: { value: snow } };
   const add = (geometry, vertexShader, fragment, side) => {
     const mesh = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
       uniforms, side, vertexShader: STAND + vertexShader,
@@ -110,7 +110,7 @@ export function meadow(THREE, shared, lit, grain, rockMap, small) {
   add(patch(THREE, small ? 11000 : 12000, tuft(12, 3), 77), `attribute vec4 lean;
     void main(){vec2 p=place(); vec4 g=land(p); vec2 s=slope(p); vec3 N=normalize(vec3(s.x,1.,s.y)); float steep=1.-N.y,big=fbm(p*.16);
       float mid=textureLod(grain,vec3(p.x,g.r,p.y)*.071,0.).r,fine=textureLod(grain,vec3(p.x,g.r,p.y)*.31+.3,0.).r;
-      float hold=steep+(mid-.5)*.2+max(0.,g.r-snowLine*.62)*.028,cold=white(p,g.r,steep,big);
+      float hold=steep+(mid-.5)*.2+max(0.,g.r-(snowLine-4.))*.028,cold=white(p,g.r,steep,big);
       // Reeds stand with their feet in the water, grass keeps off the shore.
       float reed=smoothstep(-.12,.0,g.b)*smoothstep(.34,.2,g.b)*step(.52,vnoise(p*.55+7.));
       float dense=smoothstep(.30,.62,vnoise(p*.75)*.6+vnoise(p*2.3+4.)*.4);

@@ -121,6 +121,10 @@ pub(crate) fn call_joined_throws(words: &winnow_grammar::InternerContext, aliase
             continue;
         }
         let callee = match name { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if callee == SUPERVISED && !own.functions.contains_key(nikaia_std::index::as_text(&callee)) {
+            set.extend(throws_supervised(own, library));
+            continue;
+        }
         let mut found = call_throws_of(own, &callee);
         if found.is_none() { found = call_throws_of(library, &callee); }
         if found.is_none() {

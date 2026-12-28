@@ -982,12 +982,16 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn code_is_kept_as(&mut self, want: &Ty, value: &Expr) {
+        let mut want = want;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         if check_core_code_a_choice(value) {
             for tail in check_core_code_arms(value) { self.code_is_kept_as(want, tail); }
             return;
         }
         match want {
-            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); self.code_is_kept_as(held, value); },
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); break '__nikaia_again held; },
             Ty::Named { args, .. } => {
                 match value {
                     Expr::ListLit { items, .. } => { if !args.is_empty() { for item in items.iter() { self.code_is_kept_as(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, item); } } },
@@ -1011,6 +1015,12 @@ impl CheckState {
                 if self.facts.kept_lambdas.contains_key(&id) || self.facts.kept_functions.contains_key(&id) || self.facts.fitted_code.contains_key(&id) { self.facts.kept_code_types.insert(id, want.clone()); }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                want = __nikaia_next;
+            }
         }
     }
 }
@@ -1407,6 +1417,7 @@ pub(crate) fn check_core_lambda<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.a_map_read_handed_back(world, &walked, body);
     check_core_lambda_parts_handed_back(state, world, host, body, span);
     let tail = check_core_lambda_leave(state, (outer).as_ref(), &walked, body);
+    if !state.flow.last_lambda_returns.is_empty() { state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.copy_owned()); }
     let seen: Option<CheckHanded> = match state.handed_over.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1567,7 +1578,7 @@ pub(crate) fn check_core_lambda_leave(state: &mut CheckState, outer: Option<&Ty>
         }
         seen.push_in(one.ty.clone(), nikaia_std::block::place::Block);
     } ::core::mem::drop(seen);
-    if ends_in_a_return && first.is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); } else if ends_in_a_return && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match returns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.ty.is_open_integer() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { result = Ty::OpenInteger; }
+    if ends_in_a_return && first.is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); } else if ends_in_a_return && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match returns.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.ty.is_open_integer() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { result = Ty::OpenInteger; } else if tail.is_open_integer() && first.is_some() && integer_named(nikaia_std::index::or(first.as_ref(), || &tail)).is_some() { result = nikaia_std::index::or(first, || Ty::Unknown); }
     check_core_lambda_some_at_plain_ends(state, &returns, ends_in_a_return, &tail, body, result)
 }
 
@@ -1586,7 +1597,7 @@ pub(crate) fn check_core_lambda_some_at_plain_ends(state: &mut CheckState, retur
     Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(held))
 }
 
-pub(crate) fn check_core_lambda_plain(ty: &Ty) -> bool { wholly_known(ty) && !check_core_lambda_a_unit(ty) && !check_function_is_nullable(ty) }
+pub(crate) fn check_core_lambda_plain(ty: &Ty) -> bool { ty.is_open_integer() || wholly_known(ty) && !check_core_lambda_a_unit(ty) && !check_function_is_nullable(ty) }
 
 pub(crate) fn check_core_lambda_results_agree(a: &Ty, b: &Ty) -> bool {
     let x = a.unseen();
@@ -1777,6 +1788,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         }, || Ty::Unknown)) { state.facts.run_option_results.insert(node_key(given)); }
     }
     state.flow.lambda_expected = None;
+    if value.is_some() && !state.flow.lambda_returns.is_empty() { state.a_block_comes_to(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
     let inside = state.flow.lambda_returns.len() as i64;
     if inside > 0 {
         let mut written: Vec<Expr> = vec![];

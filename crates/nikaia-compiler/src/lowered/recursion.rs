@@ -743,6 +743,11 @@ pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receive
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
+    let mut expr = expr;
+    let mut tail = tail;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -787,7 +792,7 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Pr
             if value.is_some() {
                 let given: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return };
                 let ends = walk.lambdas == 0 && walk.pending == 0;
-                rec_expr(walk, given, ends, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                break '__nikaia_again (given, ends);
             }
             return;
         },
@@ -801,6 +806,13 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Pr
     if check_visit_has_holes(expr) { for hole in holes_of(expr) { rec_expr(walk, &hole, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); } }
     for child in check_visit_children(expr) { rec_expr(walk, child, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); }
     for block in panics_blocks(expr) { rec_block(walk, block, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            tail = __nikaia_next.1;
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

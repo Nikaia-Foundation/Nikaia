@@ -26,6 +26,21 @@ comptime UNNAMED: ref String = "?"
 /// (ADR-351 D4): not a place, the list of whose callers are not all seen.
 pub comptime AS_VALUE: ref String = "<as a value>"
 
+/// **`supervisor::run`, a place of the graph** (ADR-351 D5): what it throws is
+/// `std`'s `supervisor::Escalated` and the fatal members of its children's
+/// sets, which this package's children decide.
+pub comptime SUPERVISED: ref String = "supervisor::run"
+
+/// The place every child's body goes into: the parameter `supervisor::child`
+/// keeps.
+comptime CHILD_BODY: ref String = "supervisor::child::body"
+
+/// What `supervisor::run` fails with in this package: the set its place
+/// settled to, and `std`'s own entry before one is.
+pub fn throws_supervised(own: ref Ledger, library: ref Ledger) -> Vec[String] {
+	return own.code_throws.get(SUPERVISED)?.clone() ?? fails_with_of(library, SUPERVISED)
+}
+
 /// The method calls of one body as the type checker resolved them
 /// (ADR-288): the entries reached, and whether something could not be seen
 /// - a call that did not resolve, or code handed in that may fail.
@@ -149,7 +164,80 @@ pub fn throws_places(
 		set.insert(f"from({key})")
 		graph.direct.insert(key.clone(), set)
 	}
+	supervised_place(own, library, places, graph)
 	return places
+}
+
+/// **`supervisor::run` throws its children's fatal errors themselves**
+/// (ADR-351 D5, Part II 12.8): its place reaches the children's as a `catch`
+/// that names nothing would, so only what is fatal arrives. A child another
+/// package makes has a set this one does not see: `?`.
+fn supervised_place(
+	own: ref Ledger,
+	library: ref Ledger,
+	mut places: collections::BTreeSet[String],
+	mut graph: ThrowsGraph,
+) {
+	let unseen = own.functions.iter().any(fn((name, contract)) {
+		takes_an_unseen_child(own, name, contract)
+	})
+	if !unseen && !places.contains(CHILD_BODY) {
+		return
+	}
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	named.extend(fails_with_of(library, SUPERVISED))
+	if unseen {
+		named.insert(UNNAMED.clone())
+	}
+	let mut children: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	children.insert(CHILD_BODY.clone(), collections::BTreeSet())
+	places.insert(SUPERVISED.clone())
+	graph.direct.insert(SUPERVISED.clone(), named)
+	graph.calls.insert(SUPERVISED.clone(), collections::BTreeSet())
+	graph.fatal_calls.insert(SUPERVISED.clone(), children)
+}
+
+/// Whether `contract` brings in a supervisor's child this package does not
+/// make: a `pub` function takes one, or a function of another package hands
+/// one back.
+fn takes_an_unseen_child(own: ref Ledger, name: String, contract: ref FnContract) -> bool {
+	if !contract.public {
+		return false
+	}
+	let signature: ref Signature = contract.signature ?? return false
+	if signature.params.iter().any(fn(one) { names_a_child(one.1) }) {
+		return true
+	}
+	let result: ref Ty = signature.result ?? return false
+	if !names_a_child(result) {
+		return false
+	}
+	let (owner, _) = name.split_once("::") ?? return false
+	return !own.types.contains_key(owner) && !own.traits.contains_key(owner)
+}
+
+/// Whether a type is a supervisor's child or holds one in its arguments.
+fn names_a_child(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => name == "supervisor::Child"
+			|| args.iter().any(fn(arg) { names_a_child(arg) }),
+		Ty::Nullable(inner) => names_a_child(inner),
+		else => false,
+	}
+}
+
+/// **What passes a `catch` that names `named`** (ADR-345 D2): a fatal error it
+/// does not name. Of a supervisor's children an error nobody can name passes
+/// too, since it may be a fatal one.
+fn passes_what_catches(
+	name: String,
+	callee: String,
+	error: String,
+	named: ref collections::BTreeSet[String],
+	fatal: ref collections::BTreeSet[String],
+) -> bool {
+	return fatal.contains(error) && !named.contains(error)
+		|| (name == SUPERVISED || callee == SUPERVISED) && error == UNNAMED
 }
 
 /// **The answer written into the ledger**: a place's union into
@@ -347,6 +435,9 @@ fn stored_throws(
 			called.insert(callee.clone())
 		} else if library.functions.contains_key(callee) {
 			named.extend(fails_with_of(library, callee))
+			if callee == SUPERVISED {
+				called.insert(callee.clone())
+			}
 		}
 	}
 	let known: MethodsCalled? = MethodsCalled {
@@ -625,7 +716,7 @@ fn throws_grow_unit(
 			let caught = fatal_calls[name]?.clone() ?? collections::BTreeMap()
 			for (callee, named) in caught {
 				for error in theirs_stored(sets, stored, own, callee) {
-					if fatal.contains(error) && !named.contains(error) {
+					if passes_what_catches(name, callee, error, named, fatal) {
 						grown.insert(error)
 					}
 				}
@@ -835,7 +926,7 @@ fn throws_grow(
 			let caught = fatal_calls[name]?.clone() ?? collections::BTreeMap()
 			for (callee, named) in caught {
 				for error in theirs(sets, own, callee) {
-					if fatal.contains(error) && !named.contains(error) {
+					if passes_what_catches(name, callee, error, named, fatal) {
 						grown.insert(error)
 					}
 				}
@@ -2036,23 +2127,43 @@ fn named_in_match(
 				return
 			}
 			for arm in arms {
-				let path = pattern_path(arm.pattern) ?? continue
-				let mut parts: Vec[String] = []
-				for at in 0..<path.len() - 1 {
-					parts.push(names.resolve(path[at]).clone())
-				}
-				if !parts.is_empty() {
-					out.insert(parts.join("::"))
-				}
-				// **A struct error is named whole** (ADR-357 D1, #5160):
-				// `Boom { n }`, or `Boom` alone. A variant's whole path is no
-				// type, so it takes nothing by it.
-				parts.push(names.resolve(path[path.len() - 1]).clone())
-				out.insert(parts.join("::"))
+				named_in_pattern(arm.pattern, names, out)
 			}
 		}
 		else => {}
 	}
+}
+
+// The types a pattern over `error` names; one with `|` names those of each
+// alternative (#5516).
+fn named_in_pattern(
+	pattern: ref MatchPattern,
+	names: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				named_in_pattern(alternative, names, out)
+			}
+			return
+		},
+		else => {},
+	}
+	let path = pattern_path(pattern) ?? return
+	let last = path.last() ?? return
+	let mut parts: Vec[String] = []
+	for at in 0..<path.len() - 1 {
+		parts.push(names.resolve(path[at]).clone())
+	}
+	if !parts.is_empty() {
+		out.insert(parts.join("::"))
+	}
+	// **A struct error is named whole** (ADR-357 D1, #5160): `Boom { n }`, or
+	// `Boom` alone. A variant's whole path is no type, so it takes nothing by
+	// it.
+	parts.push(names.resolve(last).clone())
+	out.insert(parts.join("::"))
 }
 
 fn the_error(expr: ref Expr, names: ref winnow_grammar::InternerContext) -> bool {

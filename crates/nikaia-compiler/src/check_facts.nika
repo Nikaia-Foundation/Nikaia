@@ -242,10 +242,14 @@ pub struct CheckFacts {
 	pub walk: CheckSteps,
 	pub comptime_values: collections::BTreeMap[i64, (String, String)],
 	/// A `comptime` that reads the turn's field (#1087), once per turn: by
-	/// `"<start>:<type>:<field>"`, as `comptime_values` has it; and one inside
-	/// a copy of a function with a `comptime` parameter (#4105), once per copy:
+	/// `"<start>:<type>:<field>"`, with `:<type>:<field>` once more for each
+	/// further binding it reads (`turn_comptime_reads`), as `comptime_values`
+	/// has it; and one inside a copy of a function with a `comptime` parameter (#4105), once per copy:
 	/// by `"<start>:<suffix>"`.
 	pub turn_comptime_values: collections::BTreeMap[String, (String, String)],
+	/// The bindings whose field such a `comptime` reads, by its start: its key
+	/// names the type and the field of each, in this order.
+	pub turn_comptime_reads: collections::BTreeMap[i64, Vec[String]],
 	/// The wire name of each field a `members[S](..; name: f)` reads, `null`
 	/// for one it leaves unread (ADR-grammar-typed-read-v2 D4): by
 	/// `"<start>:<S>"`, the call's place.
@@ -1892,6 +1896,13 @@ pub struct CheckFacts {
 	/// (ADR-345 D2), by the guarded expression: the emitter hands them on
 	/// where they arrive in the box (a guarded block, a group, #990).
 	pub fatal_passing: collections::BTreeMap[i64, Vec[String]],
+	/// **The failing lambdas of a `par_iter` walk** (#5438), by their node:
+	/// what they fail with crosses from a worker, which the box does not.
+	pub parallel_lambdas: collections::BTreeSet[i64],
+	/// **The receivers of a `message()` or a `full()` of `std`'s own errors**
+	/// that `std` has no method of that name for (Part I 7.1, #5517): what the
+	/// error displays, and its long form.
+	pub library_error_words: collections::BTreeSet[i64],
 	/// `s.bytes` on text: the text's own bytes, borrowed (ADR-320 D11).
 	pub text_bytes: collections::BTreeSet[i64],
 	/// **A cut a `let mut` changes, given its source's text**
@@ -2199,6 +2210,7 @@ impl CheckFacts {
 			walk: CheckSteps::off(),
 			comptime_values: collections::BTreeMap(),
 			turn_comptime_values: collections::BTreeMap(),
+			turn_comptime_reads: collections::BTreeMap(),
 			member_names: collections::BTreeMap(),
 			dsl_values: collections::BTreeMap(),
 			dsl_refused: collections::BTreeMap(),
@@ -2686,6 +2698,8 @@ impl CheckFacts {
 			nullable_catches: collections::BTreeSet(),
 			dropped_catches: collections::BTreeSet(),
 			fatal_passing: collections::BTreeMap(),
+			parallel_lambdas: collections::BTreeSet(),
+			library_error_words: collections::BTreeSet(),
 			text_bytes: collections::BTreeSet(),
 			given_cuts: collections::BTreeSet(),
 			grown_views: collections::BTreeSet(),

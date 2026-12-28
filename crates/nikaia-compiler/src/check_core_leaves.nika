@@ -2243,6 +2243,9 @@ fn check_core_lambda[H: CheckHost](
 	state.a_map_read_handed_back(world, walked, body)
 	check_core_lambda_parts_handed_back(state, world, host, body, span)
 	let tail = check_core_lambda_leave(state, outer, walked, body)
+	if state.flow.last_lambda_returns.len() > 0 {
+		state.flow.lambda_gives.insert(id, state.flow.last_lambda_returns.clone())
+	}
 	let seen: CheckHanded? = state.handed_over?.clone()
 	state.handed_over = outer_handed
 	state.leave_boundary(saved)
@@ -2503,6 +2506,9 @@ fn check_core_lambda_leave(
 		// **A `return` of an open number** hands back that open number
 		// (Part I 2.2): `map(fn(x) { return x * 2 })` over open numbers.
 		result = Ty::OpenInteger
+	} else if tail.is_open_integer() && first != null && integer_named(first ?? tail) != null {
+		// **A number beside a `return` of a known type** is of that type.
+		result = first ?? Ty::Unknown
 	}
 	return check_core_lambda_some_at_plain_ends(
 		state,
@@ -2564,7 +2570,9 @@ fn check_core_lambda_some_at_plain_ends(
 /// A value an end hands back that `Some` can hold: known, and neither a unit
 /// nor nullable already.
 fn check_core_lambda_plain(ty: ref Ty) -> bool {
-	return wholly_known(ty) && !check_core_lambda_a_unit(ty) && !check_function_is_nullable(ty)
+	// **An open number is a plain value too** (#5116): some integer.
+	return ty.is_open_integer()
+		|| (wholly_known(ty) && !check_core_lambda_a_unit(ty) && !check_function_is_nullable(ty))
 }
 
 /// Whether two results of one lambda are of one type: an unknown, a unit, a
@@ -2871,6 +2879,11 @@ fn check_core_returns[H: CheckHost](
 		}
 	}
 	state.flow.lambda_expected = null
+	// What a lambda's `return` hands back is read while the names of its
+	// block stand, as a block's last value is (#5116).
+	if value != null && state.flow.lambda_returns.len() > 0 {
+		state.a_block_comes_to(world, value ?? return)
+	}
 	// **A lambda's `return` is the lambda's** (#758): recorded, and checked
 	// against its other results when the body is done.
 	let inside = state.flow.lambda_returns.len() as i64

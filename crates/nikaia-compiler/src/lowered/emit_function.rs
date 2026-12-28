@@ -212,7 +212,7 @@ impl EmitState {
             let narrowing = self.group_narrowing(world, key, &widened, channel);
             let held_ret = format!(" -> {}<{}, {}>", self.rust_result(), returned, held_channel);
             let mut inner = EmitOut::empty();
-            self.emit_function_body(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, &held_channel, host.counts_steps(), host.skip_free_at_exit())?;
+            self.emit_function_looped(world, walk, &mut inner, host, body, depth, throws_, returns_value, key, &held_channel)?;
             if pausing != "" {
                 out.push(&format!("{{ {}({}", narrowing.0, self.emit_async_head(&held_ret)));
                 out.append(&inner);
@@ -471,6 +471,10 @@ impl EmitState {
         Some(true)
     }
     pub(crate) fn emit_ty_parts(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Ty, out: &mut EmitTyParts) {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
             Ty::Named { name, args, view } => {
                 let view = *view;
@@ -497,7 +501,7 @@ impl EmitState {
                     None => { if !emit_a_known_part(name) { out.known = false; } },
                 }
             },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.emit_ty_parts(world, inner, out); },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
             Ty::Tuple(parts) => { for part in parts.iter() { self.emit_ty_parts(world, part, out); } },
             Ty::Count(_) => { },
             Ty::Pointed { slice, .. } => {
@@ -508,6 +512,12 @@ impl EmitState {
                 } else { out.known = false; }
             },
             _ => { out.known = false; },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
         }
     }
     pub(crate) fn emit_result_reads_through(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &Type, ret_type: Option<&Type>) -> bool {
@@ -1371,7 +1381,7 @@ impl EmitState {
                 }
                 if !checks.is_empty() && copy || value_lets != "" {
                     out.push("{ ");
-                    if copy { out.push(&check_lines); }
+                    if copy && !walk.tail.calls.is_empty() { walk.tail.checks = check_lines; } else if copy { out.push(&check_lines); }
                     out.push(&value_lets);
                     pending = Some("}");
                 }

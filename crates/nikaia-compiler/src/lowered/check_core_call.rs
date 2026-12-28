@@ -194,7 +194,10 @@ pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: 
     check_core_call_lent(state, world, args, params, &found, name, span); ::core::mem::drop(found);
     state.facts.kept_calls.insert(id_of(func) as i64, (!is_sync, fails));
     state.a_call_that_may_pause(name, !is_sync, false, span);
-    if fails { state.a_failure_leaves(); }
+    if fails {
+        state.a_failure_leaves();
+        state.the_lambda_fails();
+    }
     if state.current.is_some() {
         let current: String = nikaia_std::index::or(match state.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -472,6 +475,10 @@ pub(crate) fn check_core_call_set_into(world: &CheckWorld<'_, '_, '_, '_, '_, '_
         set.extend(settled.iter().cloned());
         return;
     }
+    if name == SUPERVISED && !world.own.functions.contains_key(nikaia_std::index::as_text(&name)) {
+        set.extend(throws_supervised(world.own, world.library));
+        return;
+    }
     if world.own.functions.contains_key(nikaia_std::index::as_text(&name)) {
         let own = match *nikaia_std::index::get(&world.own.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return };
         set.extend(own.fails_with.iter().cloned());
@@ -665,6 +672,7 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                     contract.fails_with = set.copy_owned();
                     state.may_fail_here(world, host, &key, &contract, span);
                 }
+                if can_throw { state.the_lambda_fails(); }
                 return nikaia_std::index::or(match result.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
@@ -778,7 +786,19 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     state.reachable(world, name, !world.own.functions.contains_key(nikaia_std::index::as_text(&key)), contract, span);
     check_core_call_rust_owner(state, world, name, contract, args, span);
     if contract.threads.may() { state.crosses_into_an_unseen_call(world, name, args, found, config, passed, span, &format!("`{}` is described as starting a thread of its own (`threads = true`), so what it is given may be looked at from one", name)); }
-    let given = check_core_call_from_given(&state, world, host, contract, args);
+    let mut given = check_core_call_from_given(&state, world, host, contract, args);
+    if key == SUPERVISED && !world.own.functions.contains_key(nikaia_std::index::as_text(&key)) {
+        given.fails_with = throws_supervised(world.own, world.library);
+        if state.flow.guarded.is_some() && nikaia_std::list::contains(&given.fails_with, &"?") {
+            given.fails_with.retain(|error| { ::core::convert::AsRef::<str>::as_ref(&(error)) != ::core::convert::AsRef::<str>::as_ref(&("?")) });
+            let mut guarded = nikaia_std::index::or(match state.flow.guarded.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || CheckGuarded::nothing());
+            guarded.unnamed_fatal = true;
+            state.flow.guarded = Some(guarded);
+        }
+    }
     state.may_fail_here(world, host, key, &given, span);
     check_core_call_from_newly(state, world, host, contract, args, span);
     state.a_call_that_may_pause_on(name, !contract.sync_claim.is_sync(), contract.sync_claim.is_unpromised(), &contract.pauses_here, &nikaia_std::index::or(ledger_level_without_pause(contract), || "".into()), span);
@@ -1208,8 +1228,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_67562 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_67562).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_68497 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_68497).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
@@ -1377,7 +1397,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
         None => None,
     }, || 0) > 0 { check_core_known_arguments(state, world, host, &key, (callee).as_ref(), func, args, span); }
-    let feeds = declared_here && check_core_call_takes_code((callee).as_ref());
+    let feeds = declared_here && check_core_call_takes_code((callee).as_ref()) || key == "supervisor::child" && have && !declared_here;
     if feeds { state.stored_frames.push(CheckStoredCode::empty()); }
     let mut typed: Vec<(i64, Ty)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for slot in check_core_slots(world, name) {
