@@ -1,0 +1,2 @@
+Fact: Tests and the gate | A diagnostic's source line keeps the source's tab, so a `.stderr` that a nested test program pins is copied from a `nikaia test --bless-stderr` run in a scratch project, not typed by hand (2026-12-28, 730fbb22).
+Fact: Tests and the gate | `nikaia test` prints a library file's rustc warnings only when the library has a `test` block of its own; without one only `nikaia build` shows them (2026-12-28, ed318295ca).
