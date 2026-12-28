@@ -1,0 +1,30 @@
+// An index assigned through a tuple is seen by the bounds prover (#5642):
+// `(i, b) = pick(2)` gives `i` the 100 `pick` returned, so the proof that
+// `v[i]` lies inside, made while `i` was 0, no longer holds and the read is
+// checked (ADR-tuple-assignment-v1 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write(
+		"past.nika",
+		tmp,
+		"fn pick(n: i64) -> (i64, i64) {\n\treturn (n * 50, 2)\n}\n\nfn main() throws {\n\tlet v = [1, 2, 3]\n\tlet mut i = 0\n\tlet mut b = 0\n\t(i, b) = pick(2)\n\tprintln(f\"{v[i]} {b}\")\n}\n",
+	)
+	let stopped = process::command(toolchain(), ["run", f"{tmp.path().to_text()}/past.nika"]).run()
+	println(f"exit {stopped.code}")
+	print(stopped.stdout)
+	for line in stopped.stderr.lines() {
+		if line.contains("the program stopped") {
+			println(line.replace(tmp.path().to_text(), "TMP"))
+		}
+	}
+}

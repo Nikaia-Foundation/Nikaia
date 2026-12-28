@@ -1,0 +1,42 @@
+// A text a method lends out of a temporary struct of an inner block (#5604):
+// `made("b").label()` views the struct the call made, so the struct lives in
+// the keep of the name the text is assigned to (ADR-tether-v1 D4, D24). Fixed
+// with the receivers of #3829; this pins the shapes of an inner block.
+struct Tree {
+	name: String,
+	n: i64,
+}
+
+impl Tree {
+	fn label(self) -> String {
+		return self.name
+	}
+}
+
+fn made(name: String) -> Tree {
+	return Tree { name: name.clone(), n: 1 }
+}
+
+fn main() throws {
+	let mut kept = "x"
+	if kept == "x" {
+		kept = made("b").label()
+	}
+	println(kept)
+	if kept != "x" {
+		let bound = made("bound").label()
+		kept = bound
+	}
+	println(kept)
+	if kept != "x" {
+		kept = Tree { name: "literal", n: 2 }.label()
+	}
+	println(kept)
+	let mut last = "x"
+	for i in 0..<3 {
+		if i > 0 {
+			last = made(f"loop {i}").label()
+		}
+	}
+	println(last)
+}

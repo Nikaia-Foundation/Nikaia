@@ -298,7 +298,7 @@ fn commit_staged_digest(private: String, dir: String, index: String) -> String t
 // staged digest is rewritten in the index and said on stdout (#1709).
 fn commit_lowered(private: String, listed: Vec[String]) -> String throws {
     let marker = "\n/// **The digest of this lowered set**"
-    for dir in ["crates/nikaia-compiler/src", "crates/nikaia-std/src/runtime"] {
+    for dir in ["crates/nikaia-compiler/src", "crates/nikaia-std/src/runtime", "packages/parser-generator/runtime"] {
         let index_path = f"{dir}/lowered.rs"
         if commit_git_in(private, ["diff", "--cached", "--name-only", "--", index_path.clone(), f"{dir}/lowered/"]) == "" { continue }
         if !listed.contains(index_path.clone()) { return f"REFUSED: the staged change touches {dir}/lowered/ but {index_path} is not listed (its LOWERED_DIGEST names the set)" }

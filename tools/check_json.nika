@@ -1,6 +1,7 @@
 // The JSON of what the compiler says about a program in binary files (#5524).
 //
 //     nikaia run tools/check_json.nika -- FOLDER [--file PATH] [--source FOLDER]
+//     nikaia run tools/check_json.nika -- FOLDER --outline COMMIT
 //
 // FOLDER holds what `nikaia check --walk FOLDER FILE` or `nikaia lower-std
 // --walk FOLDER` wrote, the way of the checker (`walk.index`, `N.walk`,
@@ -13,6 +14,21 @@
 // `--file` takes one source file out, by its path as the index has it.
 // `--source` names the folder these paths start from; only with it a step has
 // its `code`, the text it is about.
+//
+// `--outline` says of the whole program only how it is built, from the tree
+// alone, for a picture of all of it: one entry for each source file with its
+// lines and `functions`, and each function a list of its name, its first line,
+// how many lines it has, its `storeys` and the functions of other files it
+// calls, each once, as the number of the file here and the number in it. COMMIT
+// is what the document names as the source the tree was made from. `storeys` is
+// two letters for each depth of nesting, the outermost first: what most of the
+// expressions there are (`a` a calculation, `b` a choice, `c` a call, `d` a
+// part taken out, `e` a value put together, `f` a loop, `g` a way out, `h`
+// anything else) and how many there are (`a` one, and two letters further for
+// twice as many). What lies deeper than twelve counts to the twelfth. A call
+// counts where the tree alone tells whom it calls: by a name that functions of
+// one file only have, by the type before the name (`NodeId::fresh`), and for a
+// method where it is one of `self`.
 //
 // A file of another version, one with a field this tool does not know and one
 // that is cut off are refused, never half read.
@@ -252,10 +268,28 @@ struct Parent {
 	children: i64,
 }
 
+/// A node of the tree, `shape` its place in the file's shapes.
+struct Node {
+	up: i64,
+	nth: i64,
+	shape: i64,
+	name: String?,
+	value: String?,
+	more: String,
+	node: i64,
+	func: i64,
+	line: i64,
+	start: i64,
+	end: i64,
+	last: i64,
+}
+
 struct Tree {
 	checksum: String,
+	lines: i64,
 	functions: Vec[(String, String?)],
-	nodes: Vec[String],
+	shapes: Vec[Shape],
+	nodes: Vec[Node],
 }
 
 /// `more` of a node, a table entry: its fields as they stand in the document.
@@ -321,7 +355,7 @@ fn tree_read(folder: String, number: i64, path: String) -> Tree throws {
 	for _ in 0..<reader.number() {
 		mores.push(more_read(reader, texts))
 	}
-	let mut nodes: Vec[String] = []
+	let mut nodes: Vec[Node] = []
 	let mut parents = [Parent { at: -1, line: 1, children: 0 }]
 	let mut last_node = 0
 	let mut last_start = 0
@@ -371,14 +405,31 @@ fn tree_read(folder: String, number: i64, path: String) -> Tree throws {
 		if (shape.bits & 64) != 0 {
 			line = reader.number()
 		}
-		nodes.push(
-			f"{{\"at\": {at}, \"up\": {counted(up.at)}, \"nth\": {up.children}, \"role\": {quoted_or_null(shape.role)}, \"part\": {quoted(shape.part)}, \"kind\": {quoted(shape.kind)}, \"name\": {quoted_or_null(name)}, \"value\": {quoted_or_null(value)}, \"more\": {more}, \"node\": {counted(node)}, \"fn\": {counted(func)}, \"line\": {line}, \"start\": {counted(start)}, \"end\": {counted(end)}}}",
-		)
+		nodes.push(Node {
+			up: up.at,
+			nth: up.children,
+			shape: which,
+			name: name,
+			value: value,
+			more: more,
+			node: node,
+			func: func,
+			line: line,
+			start: start,
+			end: end,
+			last: if end > start { line_at(starts, end - 1) } else { line },
+		})
 		parents.push(up with { children: up.children + 1 })
 		parents.push(Parent { at: at, line: line, children: 0 })
 	}
 	reader.ended()
-	return Tree { checksum: checksum, functions: functions, nodes: nodes }
+	return Tree {
+		checksum: checksum,
+		lines: starts.len() as i64,
+		functions: functions,
+		shapes: shapes,
+		nodes: nodes,
+	}
 }
 
 // --- the way ---------------------------------------------------------------
@@ -731,7 +782,7 @@ fn file_print(folder: String, path: String, tree_at: i64, walk_at: i64, source: 
 	let tree = if tree_at >= 0 {
 		tree_read(folder, tree_at, path)
 	} else {
-		Tree { checksum: "", functions: [], nodes: [] }
+		Tree { checksum: "", lines: 0, functions: [], shapes: [], nodes: [] }
 	}
 	let mut functions = tree.functions.clone()
 	if walk_at < 0 {
@@ -780,7 +831,215 @@ fn file_print(folder: String, path: String, tree_at: i64, walk_at: i64, source: 
 
 fn nodes_json(tree: ref Tree) -> String {
 	return "\"nodes\": []" if tree.nodes.is_empty()
-	return f"\"nodes\": [\n{tree.nodes.join(",\n")}\n]"
+	let mut said: Vec[String] = []
+	for (at, node) in tree.nodes.iter().enumerate() {
+		let shape = tree.shapes.get(node.shape) ?? continue
+		said.push(
+			f"{{\"at\": {at}, \"up\": {counted(node.up)}, \"nth\": {node.nth}, \"role\": {quoted_or_null(shape.role)}, \"part\": {quoted(shape.part)}, \"kind\": {quoted(shape.kind)}, \"name\": {quoted_or_null(node.name)}, \"value\": {quoted_or_null(node.value)}, \"more\": {node.more}, \"node\": {counted(node.node)}, \"fn\": {counted(node.func)}, \"line\": {node.line}, \"start\": {counted(node.start)}, \"end\": {counted(node.end)}}}",
+		)
+	}
+	return f"\"nodes\": [\n{said.join(",\n")}\n]"
+}
+
+// --- the outline -----------------------------------------------------------
+
+comptime DEEPEST: i64 = 12
+
+/// A function as the outline has it, `calls` still by name, `owned` with the
+/// type it belongs to.
+struct Outlined {
+	name: String,
+	owned: String,
+	line: i64,
+	lines: i64,
+	storeys: String,
+	calls: Vec[String],
+}
+
+/// Which group of `storeys` an expression or a loop is in, or -1 for what is
+/// no storey of its own: a leaf, a type, a statement around an expression.
+fn group_of(shape: ref Shape) -> i64 {
+	return match shape.kind {
+		"While" | "For" | "Loop" => 5,
+		"Return" | "Break" | "Continue" | "Throw" => 6,
+		kind => if shape.part != "expr" {
+			-1
+		} else {
+			match kind {
+				"Binary" | "Unary" | "Range" | "Cast" | "LitInterpolated" => 0,
+				"If" | "Match" | "Coalesce" | "Catch" => 1,
+				"Call" | "MethodCall" => 2,
+				"Index" | "Field" | "Path" => 3,
+				"StructLit" | "ListLit" | "TupleLit" | "MapLit" | "With" => 4,
+				"Variable" | "LitInt" | "LitFloat" | "LitChar" | "LitStr" | "LitNull" | "LitBool" => -1,
+				else => 7,
+			}
+		},
+	}
+}
+
+fn letter(n: i64) -> String {
+	return "abcdefghijklmnopqrstuvwxyz".scalars.nth(n)?.to_string() ?? "z"
+}
+
+/// `a` for one, and two letters further for each doubling.
+fn size_letter(n: i64) -> String {
+	let mut steps = 0
+	let mut square = n * n
+	while square > 1 && steps < 25 {
+		square = square / 2
+		steps += 1
+	}
+	return letter(steps)
+}
+
+/// The storeys of function `at` out of how many of each group each depth has.
+fn storeys_said(counts: ref collections::BTreeMap[(i64, i64, i64), i64], at: i64) -> String {
+	let mut said = ""
+	for depth in 0..<DEEPEST {
+		let mut most = 0
+		let mut highest = 0
+		let mut all = 0
+		for group in 0..<8 {
+			let here = counts.get((at, depth, group))?.clone() ?? 0
+			all += here
+			if here > highest {
+				most = group
+				highest = here
+			}
+		}
+		if all > 0 {
+			said += f"{letter(most)}{size_letter(all)}"
+		}
+	}
+	return said
+}
+
+/// The last `many` parts of a path `a::b::c`.
+fn last_parts(path: String, many: i64) -> String {
+	let parts: Vec[String] = path.split("::").map(fn(part) { part.clone() }).collect()
+	let mut said: String = ""
+	for (at, part) in parts.iter().enumerate() {
+		if at as i64 + many >= parts.len() as i64 {
+			said = if said.is_empty() { part.clone() } else { f"{said}::{part}" }
+		}
+	}
+	return said
+}
+
+/// The functions of a file with a body, in their order.
+fn outlined(tree: ref Tree) -> Vec[Outlined] {
+	// How deep each node is, and the function around it by its place, or -1.
+	let mut inside: Vec[(i64, i64)] = []
+	let mut heads: Vec[(String, String, i64, i64)] = []
+	// What comes from the standard library is no file here, whatever its name.
+	let mut foreign: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	let mut counts: collections::BTreeMap[(i64, i64, i64), i64] = collections::BTreeMap()
+	let mut calls: collections::BTreeMap[(i64, String), bool] = collections::BTreeMap()
+	for node in tree.nodes {
+		let (depth, outer) = if node.up < 0 { (0, -1) } else {
+			inside.get(node.up)?.clone() ?? (0, -1)
+		}
+		let shape = tree.shapes.get(node.shape) ?? continue
+		if shape.kind == "Fn" && outer < 0 {
+			inside.push((0, heads.len() as i64))
+			let (owned, _) = tree.functions.get(node.func)?.clone() ?? ("", null)
+			heads.push((node.name?.clone() ?? "", owned, node.line, node.last - node.line + 1))
+			continue
+		}
+		let name = node.name?.clone() ?? ""
+		if shape.kind == "Import" && name.starts_with("std::") {
+			foreign.insert(last_parts(name, 1), true)
+		}
+		// A call names what it calls in the variable or the path under it, and
+		// a method what it is one of.
+		let role = shape.role ?? ""
+		if role == "func" && shape.kind == "Variable" {
+			calls.insert((outer, name.clone()), true)
+		}
+		if role == "func"
+			&& shape.kind == "Path"
+			&& foreign.get(name.split("::").next() ?? "") == null {
+			calls.insert((outer, last_parts(name, 2)), true)
+		}
+		if role == "receiver" && shape.kind == "Variable" && name == "self" {
+			calls.insert((outer, tree.nodes.get(node.up)?.name?.clone() ?? ""), true)
+		}
+		let group = group_of(shape)
+		if outer < 0 || group < 0 {
+			inside.push((depth, outer))
+			continue
+		}
+		inside.push((depth + 1, outer))
+		let shelf = if depth < DEEPEST { depth } else { DEEPEST - 1 }
+		let before = counts.get((outer, shelf, group))?.clone() ?? 0
+		counts.insert((outer, shelf, group), before + 1)
+	}
+	let mut all: Vec[Outlined] = []
+	for (at, (name, owned, line, lines)) in heads.iter().enumerate() {
+		let mut called: Vec[String] = []
+		for (one, _) in calls {
+			if one.0 == at {
+				called.push(one.1.clone())
+			}
+		}
+		all.push(Outlined {
+			name: name.clone(),
+			owned: owned.clone(),
+			line: line,
+			lines: lines,
+			storeys: storeys_said(counts, at),
+			calls: called,
+		})
+	}
+	return all
+}
+
+fn outline(folder: String, commit: String) throws {
+	let trees = index_read(folder, "tree.index", "NTIX")
+		?? throw Unread::Said(f"{folder} has no tree.index")
+	let mut files: Vec[(String, i64, Vec[Outlined])] = []
+	let mut places: collections::BTreeMap[String, (i64, i64)] = collections::BTreeMap()
+	for (number, (path, before)) in told_apart(trees).iter().enumerate() {
+		if before > 0 {
+			continue
+		}
+		let tree = tree_read(folder, number as i64, path)
+		let functions = outlined(tree)
+		for (at, function) in functions.iter().enumerate() {
+			// A name two files have tells nothing; one that a file has twice
+			// still tells the file.
+			let here = files.len() as i64
+			let mut names = [function.name.clone()]
+			if function.owned != function.name {
+				names.push(function.owned.clone())
+			}
+			for name in names {
+				let before = places.get(name)?.clone() ?? (here, at as i64)
+				places.insert(name, if before.0 == here { before } else { (-1, -1) })
+			}
+		}
+		files.push((path.clone(), tree.lines, functions))
+	}
+	print(f"{{\"format\": 1, \"commit\": {quoted(commit)}, \"files\": [\n")
+	for (number, (path, lines, functions)) in files.iter().enumerate() {
+		let mut said: Vec[String] = []
+		for function in functions {
+			let mut calls: Vec[String] = []
+			let mut taken: collections::BTreeMap[(i64, i64), bool] = collections::BTreeMap()
+			for name in function.calls {
+				let place = places.get(name)?.clone() ?? (-1, -1)
+				if place.0 >= 0 && place.0 != number && taken.get(place) == null {
+					taken.insert(place, true)
+					calls.push(f"{place.0},{place.1}")
+				}
+			}
+			said.push(f"[{quoted(function.name)},{function.line},{function.lines},\"{function.storeys}\",[{calls.join(",")}]]")
+		}
+		let comma = if number > 0 { ",\n" } else { "" }
+		print(f"{comma}{{\"file\": {quoted(path)}, \"lines\": {lines}, \"functions\": [{said.join(",")}]}}")
+	}
+	print("\n]}\n")
 }
 
 /// Each path with how often it stood in `paths` before: a package's file with a
@@ -851,6 +1110,7 @@ fn main() throws {
 	let mut folder: String? = null
 	let mut only: String? = null
 	let mut source: String? = null
+	let mut commit: String? = null
 	// The first word is the program's own name.
 	let mut at = 1
 	while at < words.len() {
@@ -860,6 +1120,9 @@ fn main() throws {
 			at += 1
 		} else if word == "--source" && at + 1 < words.len() {
 			source = words[at + 1].clone()
+			at += 1
+		} else if word == "--outline" && at + 1 < words.len() {
+			commit = words[at + 1].clone()
 			at += 1
 		} else if folder == null && !word.starts_with("--") {
 			folder = word
@@ -873,8 +1136,14 @@ fn main() throws {
 		eprintln("check-json: nikaia run tools/check_json.nika -- FOLDER [--file PATH] [--source FOLDER]")
 		process::exit(2)
 	}
-	document(from, only, source) catch {
-		eprintln(f"check-json: {error}")
-		process::exit(1)
+	match commit {
+		null => document(from, only, source) catch {
+			eprintln(f"check-json: {error}")
+			process::exit(1)
+		},
+		one => outline(from, one) catch {
+			eprintln(f"check-json: {error}")
+			process::exit(1)
+		},
 	}
 }

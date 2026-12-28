@@ -54,7 +54,7 @@ runs, after `Build the workspace`:
 
 1. `NIKAIA_CACHE_DIR=$(mktemp -d) target/release/nikaia lower-std` (cold: no
    cached file may stand in for a lowering), then
-   `git diff --exit-code -- crates/nikaia-compiler/src/lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-std/src/runtime`.
+   `git diff --exit-code -- crates/nikaia-compiler/src/lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-std/src/runtime packages/parser-generator/runtime`.
    The binary was built from the committed lowered Rust plus the adapters, so
    an empty diff is the fixpoint ADR-294 D5 names: the lowered compiler lowers
    its own sources to byte-identical Rust. (A second generation needs no run:

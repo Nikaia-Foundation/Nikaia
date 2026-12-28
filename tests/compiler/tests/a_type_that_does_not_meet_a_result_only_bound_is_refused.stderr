@@ -1,0 +1,58 @@
+error[NK1164]: `make` needs a `Made` here, but `D` isn't declared to be one.
+   --> tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika:34:2
+    |
+ 34 | 	return make()
+    |  ^^^^^^^^^^^^^
+    |
+    = note: `D` is a type this function's caller picks, so it can only do what its bounds say, and `Made` isn't one of them.
+    = help: Add it to the bound: `[D: … + Made]`.
+error[NK1126]: `C` can be any type the caller picks, so you can't use a function `nothing` on it.
+   --> tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika:38:2
+    |
+ 38 | 	return C::nothing()
+    |  ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A type parameter with no bound can only be moved and passed on, because the body has to work for every type the caller might pick.
+    = help: Bound `C` by a trait that declares `nothing` (`[C: Named]` with `trait Named { fn nothing(…) }`), or use the concrete type the value has instead of `C`.
+error[NK1126]: `C` can be any type the caller picks, so you can't use a function `empty` on it.
+   --> tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika:42:2
+    |
+ 42 | 	return C::empty()
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: A type parameter with no bound can only be moved and passed on, because the body has to work for every type the caller might pick.
+    = help: Bound `C` by a trait that declares `empty` (`[C: Named]` with `trait Named { fn empty(…) }`), or use the concrete type the value has instead of `C`.
+error[NK1101]: `C::get` is a method: it's called on a value, not by its path.
+   --> tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika:46:2
+    |
+ 46 | 	return C::get(c)
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: It's declared as `C::get(self) -> i64`.
+    = help: Write `c.get()`.
+error[NK2202]: `never` is `sync`, but it calls `Made::empty`, which can pause.
+   --> tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika:50:2
+    |
+ 50 | 	return C::empty()
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `Made::empty` isn't `sync`.
+    = help: Remove `sync` from `never`, or move the call out of it.
+error[NK1164]: `make` needs a `Made` here, but `B` isn't one.
+   --> tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika:54:2
+    |
+ 54 | 	let a: B = make()
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: `make` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+error[NK1164]: `make` needs a `Made` here, but `B` isn't one.
+   --> tests/a_type_that_does_not_meet_a_result_only_bound_is_refused.nika:56:2
+    |
+ 56 | 	let b = make[B]()
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: `make` declares `[C: Made]`, so the type passed has to have `Made`'s methods, and `B` doesn't implement it.
+    = help: Write `impl Made for B { … }`, or pass a type that already has one.
+6 type errors, 1 call a `sync` function may not make

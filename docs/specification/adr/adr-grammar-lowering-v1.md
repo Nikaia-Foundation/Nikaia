@@ -39,8 +39,8 @@ that drift, and leave a measured hot path to the backend's heuristics.
 | The fast reference implementations of the one-billion-rows workload | hand-inlined hot paths; a map keyed by a name compared a word at a time | the speed lives in hand-written code nobody checks | D4, D5 |
 | Rust's `HashMap<&str, V>` | `&str ==` always calls `memcmp` | 31.5 instructions a row for 1BRC's name (#695) | D5 |
 
-What transfers: the backend's macro and its frame check are used as they are
-(D1, D3). What does not: hand-written speed in user code; the compiler writes
+What transfers: the backend's notation, its generator and its frame check are
+used as they are (D1, D3). What does not: hand-written speed in user code; the compiler writes
 the hint and the map where it measured a gain (D4, D5).
 
 ## 3. Options, weighed
@@ -56,10 +56,19 @@ the hint and the map where it measured a gain (D4, D5).
 
 ## 4. Decision
 
-### D1 — A grammar reaches the parser backend as a macro invocation.
+### D1 — A grammar is written in the parser backend's notation, name for name, and the compiler expands it. *(Amended 2026-12-27, [#3925](https://github.com/Nikaia-Foundation/Nikaia/issues/3925): it was emitted as a `grammar! { … }` macro invocation, which rustc expanded.)*
 
-The lowering emits `grammar! { … }`, name for name with the `.nika` file. A
-`grammar` item is never dropped silently.
+The lowering writes a grammar in the backend's notation, name for name with
+the `.nika` file, and hands it to the backend's generator, the Nikaia package
+`parser_generator`, which the compiler links. The emitted Rust holds the
+expansion: rustc expands no macro for a grammar, and a program links the
+backend for its runtime alone. What the generator refuses is an error of the
+compiler, and what it warns of a warning, at the rule or pattern its words name
+and else at the grammar's block. The expansion keeps the place of each statement of an action and of each label's
+binding; everything else of a rule is placed at the rule
+([ADR-300](adr-300.md)). The generator's own locals are written `__wgl_…`, a
+name no program writes, since a text has no hygiene to keep a label `i` apart
+from them. A `grammar` item is never dropped silently.
 
 ### D2 — The lowering is syntactic, and never guesses a meaning.
 
@@ -77,7 +86,8 @@ is left as written.
 
 `@frame(boundary: "\n")` becomes `#[frame(boundary = "\n")]`, `unchecked`
 passes through, and the boundary keeps its escape text. The check that a
-boundary cannot occur inside a frame lives once, in the backend: two
+boundary cannot occur inside a frame lives once, in the backend's generator
+(D1), and the emitter does not repeat it: two
 implementations would drift, and the harmful drift is Nikaia accepting what
 the backend rejects.
 

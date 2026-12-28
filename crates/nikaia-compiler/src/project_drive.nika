@@ -827,12 +827,14 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// (ADR-raw-sinks-1 D17 item 7): the project's root and the root of each
 	// package of the build (a test program's place depends on the package it
 	// tests by path, and Cargo's dependency file names that package's
-	// sources), the sysroot of `std`'s sources and the target directory; for
-	// a batch of test programs, the batch's directory, which holds its list,
-	// its carrier and its programs (`project_tests_batches`).
+	// sources), the sysroot of `std`'s sources, the parser runtime `std`
+	// includes from beside it (#3931) and the target directory; for a batch
+	// of test programs, the batch's directory, which holds its list, its
+	// carrier and its programs (`project_tests_batches`).
 	let mut roots: Vec[fs::Path] = [
 		host.project_root(),
 		host.std_sources(),
+		sysroot_parser_runtime_included(host.std_sources()),
 		project_drive_target_dir(host, manifest, shared),
 	]
 	for member in members {
@@ -1211,8 +1213,9 @@ fn project_drive_rooted(path: ref fs::Path, roots: ref Vec[fs::Path]) -> Project
 /// digest did: a test program copied in again is the same program. Null
 /// where anything differs or is gone, or where the record, the program or a
 /// file it names lies below none of `roots`, the project's root, the
-/// sysroot of `std`'s sources and the target directory, each read through a
-/// root on the one it lies below (ADR-raw-sinks-1 D17 item 7).
+/// sysroot of `std`'s sources, the parser runtime and the target directory,
+/// each read through a root on the one it lies below (ADR-raw-sinks-1 D17
+/// item 7).
 fn project_drive_fresh(
 	record: ref fs::Path,
 	handed: String,

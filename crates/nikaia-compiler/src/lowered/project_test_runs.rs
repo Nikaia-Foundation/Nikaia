@@ -257,7 +257,8 @@ pub(crate) async fn project_test_runs_tree(dir: &std::path::Path) -> Option<Stri
 pub(crate) async fn project_test_runs_std(sources: &std::path::Path) -> Option<String> {
     let own = match project_test_runs_tree(&nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("nikaia-std")))).await { Some(__nikaia_value) => __nikaia_value, None => return None };
     let under = match project_test_runs_tree(&nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("unsafe")))).await { Some(__nikaia_value) => __nikaia_value, None => return None };
-    Some(hash::sha256_hex(format!("{}\n{}", own, under).as_bytes()))
+    let parser = nikaia_std::index::or(project_test_runs_tree(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(sources), std::path::Path::new(&("..")))), std::path::Path::new(&(SYSROOT_PARSER_RUNTIME)))).await, || "".into());
+    Some(hash::sha256_hex(format!("{}\n{}\n{}", own, under, parser).as_bytes()))
 }
 
 pub fn project_test_runs_packages(crates: &[(String, String)]) -> collections::BTreeMap<String, bool> {

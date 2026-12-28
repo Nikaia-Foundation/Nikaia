@@ -1,0 +1,48 @@
+// A parameter a `for` starts at asks `0 <= from` of every caller, so the index
+// its binding reads is proved (ADR-prover-found-facts-v1 D11, #5220).
+
+fn find(items: ref Vec[i64], from: i64, wanted: i64) -> i64 {
+	for k in from..<items.len() {
+		if items[k] == wanted {
+			return k
+		}
+	}
+	return -1
+}
+
+fn all(items: ref Vec[i64], wanted: i64) -> i64 {
+	let mut count = 0
+	let mut at = find(items, 0, wanted)
+	while at >= 0 {
+		count += items[at]
+		at = find(items, at + 1, wanted)
+	}
+	return count
+}
+
+// `from` plus a number, on either side: the binding is at or above zero too.
+fn past(items: ref Vec[i64], from: i64) -> i64 {
+	let mut seen = 0
+	for k in 1 + from..<items.len() {
+		seen = seen ^ items[k]
+	}
+	return seen
+}
+
+// A loop in a loop, inside a branch.
+fn twice(items: ref Vec[i64], from: i64) -> i64 {
+	let mut last = 0
+	if items.len() > 2 {
+		for _ in 0..<2 {
+			for k in from..<items.len() {
+				last = items[k]
+			}
+		}
+	}
+	return last
+}
+
+fn main() throws {
+	let items = [1, 2, 4]
+	println(f"{all([1, 2, 1], 1)} {past(items, 0)} {twice(items, 1)}")
+}

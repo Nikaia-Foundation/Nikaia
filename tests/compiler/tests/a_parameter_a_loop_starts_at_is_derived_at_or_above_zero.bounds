@@ -1,0 +1,11 @@
+bounds in tests/a_parameter_a_loop_starts_at_is_derived_at_or_above_zero.nika: 4 indexes, 4 proved; 3 operations, 2 proved
+     6  items[k]            proved
+    17  count += items[at]  checked: a counter the loop on line 16 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    17  items[at]           proved
+    18  at + 1              proved
+    26  1 + from            proved
+    27  items[k]            proved
+    38  items[k]            proved
+  derived  find: 0 <= from, proved at the calls on lines 15, 18
+  derived  past: 0 <= from, from < items.len(), from < 1152921504606846976, proved at the calls on lines 47
+  derived  twice: 0 <= from, proved at the calls on lines 47

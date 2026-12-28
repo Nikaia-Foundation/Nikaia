@@ -1,0 +1,42 @@
+// Known defect: `for k in from - 1..<xs.len()` keeps its index check though its only caller hands 1 (#5956)
+// A position a number is taken from a parameter for, `from - k`, asks `k <=
+// from` of every caller: at a loop's start, in an index, at a cut's start and
+// at a counter's start (ADR-prover-found-facts-v1 D11).
+
+fn past(items: ref Vec[i64], from: i64) -> i64 {
+	let mut seen = 0
+	for k in from - 1..<items.len() {
+		seen = seen ^ items[k]
+	}
+	return seen
+}
+
+fn before(items: ref Vec[i64], at: i64) -> i64 {
+	return items[at - 2]
+}
+
+fn cut(items: ref Vec[i64], from: i64) -> i64 {
+	return items[from - 1..<items.len()].len()
+}
+
+fn counted(items: ref Vec[i64], from: i64) -> i64 {
+	let mut seen = 0
+	let mut at = from - 1
+	while at < items.len() {
+		seen = seen ^ items[at]
+		at += 1
+	}
+	return seen
+}
+
+fn unsigned(items: ref Vec[i64], at: u32) -> i64 {
+	return items[at - 1]
+}
+
+fn main() throws {
+	let items = [1, 2, 4]
+	println(f"{past(items, 1)} {unsigned(items, 1)}")
+	for i in 2..<items.len() {
+		println(f"{before(items, i)} {cut(items, i)} {counted(items, i)}")
+	}
+}

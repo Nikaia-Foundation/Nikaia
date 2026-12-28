@@ -566,6 +566,11 @@ fn check_core_value_of[H: CheckHost](
 			if lent {
 				state.flow.lent_name_reads.insert(node_key(expr))
 			}
+			if lent
+				|| read.is_a_view()
+				|| (!state.lent_lets.is_empty() && state.lent_here(world.words.resolve(name))) {
+				state.flow.lent_root_reads.insert(node_key(expr))
+			}
 			if !state.flow.slot_bindings.is_empty() {
 				let bound = state.binding_view(world.words.resolve(name))?.id ?? -1
 				if state.flow.slot_bindings.contains(bound) {

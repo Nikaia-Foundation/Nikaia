@@ -1,0 +1,49 @@
+// **A list an arm bound and the body drains is moved out of the parameter**
+// (ADR-views-v5 D1): the function takes the whole value, as it does where it
+// drains a field. The items were handed on out of a value it had only lent.
+enum Tree {
+	List(Vec[Tree], i64),
+	Leaf(String),
+	Empty,
+}
+
+struct Shelf {
+	trees: Vec[Tree],
+}
+
+fn collect(target: Tree, mut into: Vec[Tree]) {
+	match target {
+		Tree::List(items, _) => {
+			for item in items.drain() {
+				into.push(item)
+			}
+		}
+		else => into.push(target),
+	}
+}
+
+fn leaves(target: Tree, mut names: Vec[String]) {
+	match target {
+		Tree::List(items, _) => {
+			for item in items.drain() {
+				leaves(item, names)
+			}
+		}
+		Tree::Leaf(name) => names.push(name),
+		Tree::Empty => {}
+	}
+}
+
+fn first_level(shelf: Shelf) -> i64 {
+	return shelf.trees.len()
+}
+
+fn main() throws {
+	let mut into: Vec[Tree] = []
+	collect(Tree::List([Tree::Empty, Tree::Leaf("a")], 7), into)
+	println(f"{into.len()}")
+	let mut names: Vec[String] = []
+	leaves(Tree::List([Tree::Leaf("b"), Tree::List([Tree::Leaf("c")], 1)], 2), names)
+	println(f"{names.join(" ")}")
+	println(f"{first_level(Shelf { trees: into })}")
+}

@@ -1328,7 +1328,8 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
         }
         state.scope.push(frame);
         let printed_element = check_core_holes_an_empty_element(&state, world, hole);
-        let held = check_core_expr(state, world, host, hole, span);
+        let mut held = check_core_expr(state, world, host, hole, span);
+        if is_a_choice(hole) { held = nikaia_std::index::or(state.lent_choice_read(world, hole, true), || held.into()); }
         if printed_element.0 >= 0 { state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone()); }
         match hole {
             Expr::Variable(name, _) => {
@@ -1347,10 +1348,22 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
         if interpolated && state.facts.walk.on { parts_seen.push(held.shown()); }
         if !is_text_type(&held.unseen()) { all_text = false; }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
-    } ::core::mem::drop(walked); ::core::mem::drop(seen);
-    if all_text { state.facts.text_formats.insert(id_of(literal) as i64); }
+    } ::core::mem::drop(seen);
+    let at = id_of(literal) as i64;
+    if interpolated {
+        match check_core_turn_key(&state, at) {
+            Some(key) => {
+                state.facts.path_holes.remove(&at);
+                state.facts.text_formats.remove(&at);
+                state.facts.turn_path_holes.insert(nikaia_std::block::Text::from(key.to_string()), names.copy_owned());
+                if all_text { state.facts.turn_text_formats.insert(key); }
+            },
+            None => { },
+        }
+    }
+    if all_text { state.facts.text_formats.insert(at); }
     if interpolated && state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Text(parts_seen)); }
-    if interpolated && names.contains(&true) { state.facts.path_holes.insert(id_of(literal) as i64, names); }
+    if interpolated && names.contains(&true) { state.facts.path_holes.insert(at, names); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1725,7 +1738,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             Expr::Closure { .. } => { closure = true; },
             _ => { },
         }
-        if check_simd_wanted(world, given, (state.expected).as_ref()).is_some() { closure = true; }
+        if check_core_call_wanted(world, given, (state.expected).as_ref()).is_some() { closure = true; }
         if !lending && !refused && !state.flow.lambda_returns.is_empty() { lambda_view = check_core_lambda_lends_a_view(state, world, host, given, span); }
         if !lending && !refused && !lambda_view {
             check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back");
@@ -1941,10 +1954,10 @@ pub(crate) fn check_core_a_lent_value_handed_back(state: &mut CheckState, world:
     state.findings.push(check_refusal("NK1104", &check_span_at(world, given, span), format!("You're returning a view of {} `{}`, but the function is declared to return {}.", article_of(&shown), shown, said), vec![], Some(help)));
 }
 
-pub(crate) fn check_core_clone_word(ty: &Ty) -> &'static str {
+pub(crate) fn check_core_clone_word(ty: &Ty) -> String {
     match ty {
-        Ty::Nullable(_) => "?.clone()",
-        _ => ".clone()",
+        Ty::Nullable(_) => String::from("?.clone()"),
+        _ => String::from(".clone()"),
     }
 }
 

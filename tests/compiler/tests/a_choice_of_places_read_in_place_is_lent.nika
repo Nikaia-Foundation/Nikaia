@@ -1,0 +1,104 @@
+// **An `if` or a `match` whose arms are places is lent where it is only read**
+// (ADR-views-v5 D5, #5513): the receiver of a method, what a field or an index
+// is read off, the head of a `for`, the left of a `??`, what a `match` is over,
+// a side of an operator and a hole.
+use std::collections
+
+struct Two {
+	a: collections::HashMap[String, i64],
+	b: collections::HashMap[String, i64],
+	c: collections::HashMap[String, i64]?,
+	d: collections::HashMap[String, i64]?,
+}
+
+struct Named { name: String, other: String, maybe: String?, none: String? }
+
+struct Lists { n: Vec[i64], m: Vec[i64], s: Vec[Named] }
+
+fn text(of: String) -> String {
+	let mut s = String()
+	s.push_str(of)
+	return s
+}
+
+fn named(a: String, b: String) -> Named {
+	return Named { name: text(a), other: text(b), maybe: text(a), none: null }
+}
+
+impl Two {
+	fn known(ref self, name: String, first: bool) -> i64 {
+		return (if first { self.a } else { self.b }).get(name) ?? 0
+	}
+
+	fn total(ref self, first: bool) -> i64 {
+		let mut sum = 0
+		for k in (if first { self.a } else { self.b }).values() {
+			sum += k
+		}
+		return sum
+	}
+}
+
+fn opened(t: ref Two, first: bool) -> i64 {
+	let m = (if first { t.c } else { t.d }) ?? return 7
+	return m["x"] ?? 0
+}
+
+fn opened_text(t: ref Named, first: bool) -> i64 {
+	let m = (if first { t.maybe } else { t.none }) ?? "none"
+	return m.bytes.len()
+}
+
+fn walked(t: ref Lists, first: bool) -> i64 {
+	let mut sum = 0
+	for n in (if first { t.n } else { t.m }) {
+		sum += n
+	}
+	for one in (if first { t.s } else { [] }) {
+		sum += one.name.bytes.len()
+	}
+	return sum
+}
+
+fn beside_a_value(t: ref Lists, first: bool) -> i64 {
+	let made = (if first { t.s[0] } else { named("made", "") }).name.bytes.len()
+	return made + (if first { t.s[0].name } else { text("own") }).trim().bytes.len()
+}
+
+fn main() throws {
+	let mut t = Two { a: collections::HashMap(), b: collections::HashMap(), c: null, d: null }
+	t.a.insert("x", 1)
+	t.b.insert("x", 2)
+	println(f"{t.known("x", true)} {t.known("x", false)}")
+	println(f"{t.total(true)} {t.total(false)}")
+	let mut one: collections::HashMap[String, i64] = collections::HashMap()
+	one.insert("x", 5)
+	t.c = one
+	println(f"{opened(t, true)} {opened(t, false)}")
+	let n = named("ab", "c")
+	println(f"{opened_text(n, true)} {opened_text(n, false)}")
+	let l = Lists { n: [1, 2], m: [10], s: [named("abc", "d"), named("e", "f")] }
+	println(f"{walked(l, true)} {walked(l, false)}")
+	println(f"{beside_a_value(l, true)} {beside_a_value(l, false)}")
+	for i in 0..<2 {
+		let at = i == 0
+		println((if at { l.s[0] } else { l.s[1] }).name)
+		println((if at { l.n } else { l.m })[0])
+		println((if at { l.s[0].name } else { l.s[1].name }) == "abc")
+		println("x" + (if at { l.s[0].name } else { l.s[1].name }))
+		println(f"{if at { l.s[0].name } else { l.s[1].name }}")
+		match (if at { l.s[0] } else { l.s[1] }) {
+			Named { name, .. } => println(name),
+		}
+	}
+	// A list only read is still there, whichever arm was taken.
+	let p = [1, 2]
+	let r = [3]
+	println((if n.none == null { p } else { r }).len() + p.len())
+	// A method that changes it changes the place.
+	let mut grid = [[1, 2], [3]]
+	for i in 0..<3 {
+		(if i == 0 { grid[0] } else { grid[1] }).push(i)
+	}
+	println(f"{grid[0].len()} {grid[1].len()}")
+}

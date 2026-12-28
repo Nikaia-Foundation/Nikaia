@@ -1,0 +1,64 @@
+// Known defect: a print in a walk over the fields writes every field as text (#5884)
+//
+// The body of `for q in T::fields` stands once per field (Part II 10.3), so
+// `q.of(value)` is a number in one turn, text in the next and a file's name in
+// a third, and each is written the way a print of that type is (ADR-019 D7,
+// ADR-319 D4). The same holds of a hole in an `f"…"` and of a comparison with one.
+use std::fs
+
+struct Mixed {
+	n: i64,
+	name: String,
+	raw: Bytes,
+	at: fs::Path,
+	flag: bool,
+}
+
+struct Turned {
+	flag: bool,
+	at: fs::Path,
+	name: String,
+	n: i64,
+}
+
+fn bound[T: Struct](value: T) throws {
+	for q in T::fields {
+		let v = q.of(value)
+		println(v)
+	}
+}
+
+fn direct[T: Struct](value: T) throws {
+	for q in T::fields {
+		println(q.of(value))
+		eprint(q.of(value))
+	}
+}
+
+fn joined[T: Struct](value: T) throws {
+	for q in T::fields {
+		println(f"{q.name}=<{q.of(value)}>")
+		let line = f"[{q.of(value)}]"
+		println(line)
+	}
+}
+
+struct Plain {
+	n: i64,
+	name: String,
+	flag: bool,
+}
+
+fn compared[T: Struct](value: T, text: String) throws {
+	for q in T::fields {
+		println(text == f"<{q.of(value)}>")
+	}
+}
+
+fn main() throws {
+	bound(Plain { n: 1, name: "x", flag: true })
+	direct(Mixed { n: 1, name: "x", raw: "ab".bytes, at: "a/b", flag: true })
+	joined(Turned { flag: false, at: "a/b", name: "x", n: 7 })
+	compared(Plain { n: 1, name: "x", flag: true }, "<1>")
+	compared(Plain { n: 1, name: "x", flag: true }, "<x>")
+}

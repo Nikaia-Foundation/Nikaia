@@ -291,6 +291,19 @@ fn check_arguments_text(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// How a print writes a value of this type in a turn of an unrolled `for`
+/// (`turn_prints`): a file's name as its bytes (ADR-319 D4), `Bytes` as they
+/// are (ADR-019 D7), text as its bytes (#3018), and `""` for `{}`.
+fn check_arguments_printed_as(ty: ref Ty) -> String sync {
+	if check_arguments_a_path(ty) {
+		return "path"
+	}
+	if check_arguments_bytes(ty) {
+		return "bytes"
+	}
+	return if check_arguments_text(ty) { "text" } else { "" }
+}
+
 /// **A received item printed before the `send` that types it** (#3051):
 /// a task that prints what it receives stands above the loop that sends,
 /// so the print is asked about once the body is walked
@@ -1447,6 +1460,17 @@ fn check_arguments[H: CheckHost](
 			}
 			state.a_maybe_printed(found_here, span)
 			state.a_value_with_no_text_printed(world, value, found_here, span)
+			// **In a walk over the fields each turn has its own answer**
+			// (#5884): the next field may be of another type.
+			if !found_here.is_open() {
+				match check_core_turn_key(state, id_of(value) as i64) {
+					key => {
+						state.facts.turn_prints.insert(key, check_arguments_printed_as(found_here))
+						continue
+					},
+					null => {},
+				}
+			}
 			// **A file's name is printed as its bytes** (ADR-319 D4).
 			if check_arguments_a_path(found_here) {
 				// An `f"…"` recorded which of its holes are names already.
