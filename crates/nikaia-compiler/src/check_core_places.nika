@@ -1311,6 +1311,7 @@ fn check_core_places_a_field_given[H: CheckHost](
 	if init.value != null {
 		let v: ref Expr = init.value ?? return Ty::Unknown
 		state.parts_a_view_keeps(world, field_ty, v)
+		state.collects_in_arms_wanted(world, v, field_ty)
 	}
 	let mut given = check_core_places_given(state, world, host, init.value, key, field, span)
 	state.flow.lambda_expected = null

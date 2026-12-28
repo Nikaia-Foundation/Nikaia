@@ -761,6 +761,7 @@ pub(crate) fn check_core_places_a_field_given<H: CheckHost>(state: &mut CheckSta
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
         state.parts_a_view_keeps(world, &field_ty, v);
+        state.collects_in_arms_wanted(world, v, &field_ty);
     }
     let mut given = check_core_places_given(state, world, host, (init.value).as_ref(), key, &field, span);
     state.flow.lambda_expected = None;

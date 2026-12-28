@@ -2545,6 +2545,7 @@ fn check_core_stmt_let[H: CheckHost](
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		let declared = written_ty(world.words, world.here.aliases, t)
 		check_core_code_wanted(state, world, value, declared)
+		state.collects_in_arms_wanted(world, value, declared)
 		state.parts_a_view_keeps(world, declared, value)
 	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
@@ -3339,7 +3340,7 @@ fn check_core_stmt_let[H: CheckHost](
 			// **A name of a `T?` that holds an open number holds that number**
 			// (#4986): `let c = s.checked_add(4)`.
 			open = state.open_numbers_in(world, value).first()?.clone()
-	}
+		}
 	// **A name a call or a choice of an open number binds** is a whole number
 	// of the prover, as a typed number's is (#781, #1571), once the uses
 	// decide the type (#5396).
@@ -5185,6 +5186,7 @@ fn check_core_stmt_assign[H: CheckHost](
 	}
 	if op == null {
 		check_core_code_wanted(state, world, value, into)
+		state.collects_in_arms_wanted(world, value, into)
 	}
 	let mut found = check_core_expr(state, world, host, value, span)
 	if op == null && check_core_stmt_a_name(target) && !is_text_type(found) {
@@ -5275,8 +5277,8 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.number_asked(world, target, found, span, true)
 			} else if state.number_shaped(world, value)
 				|| state.open_numbers_in(world, value).len() > 0 {
-				state.open_number_given(world, open ?? 0, value, span)
-			}
+					state.open_number_given(world, open ?? 0, value, span)
+				}
 		} else if op == null {
 			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}
@@ -5554,16 +5556,31 @@ fn check_core_stmt_assign[H: CheckHost](
 		if !cut_write
 			&& !state.a_view_copied_out(world, assigned, into, value)
 			&& !check_core_stmt_a_stream_line_kept(state, world, target, value, into) {
-			state.expect_type(
-				world,
-				assigned,
-				into,
-				span,
-				"assign",
-				fn(was, wanted) {
-					f"You're assigning `{was}` to something that holds `{wanted}`."
-				},
-			)
+			// **An arm whose `collect()` does not fit is refused there**
+			// (ADR-collections-v4 D35, #4830), as a `let`'s is.
+			let mut asked: Vec[CheckArm] = []
+			if state.an_arm_collects_a_misfit(world, value) {
+				asked = state.arms_to_ask(world, value)
+			}
+			if asked.len() == 0 {
+				asked.push(CheckArm { tail: null, ty: assigned })
+			}
+			for arm in asked {
+				let from = state.findings.len() as i64
+				let held = state.slots_waiting(span)
+				state.expect_type(
+					world,
+					arm.ty,
+					into,
+					span,
+					"assign",
+					fn(was, wanted) {
+						f"You're assigning `{was}` to something that holds `{wanted}`."
+					},
+				)
+				let here = check_span_at(world, arm.tail ?? value, span)
+				state.findings_moved(span, here, from, held)
+			}
 		}
 		state.findings_moved(span, at, pushed, waiting)
 	}
@@ -7657,6 +7674,7 @@ fn check_core_stmt[H: CheckHost](
 					code = wanted.clone()
 				}
 				check_core_code_wanted(state, world, expr, code ?? Ty::Never)
+				state.collects_in_arms_wanted(world, expr, wanted)
 			}
 			let found = check_core_expr(state, world, host, expr, span)
 			if code != null {

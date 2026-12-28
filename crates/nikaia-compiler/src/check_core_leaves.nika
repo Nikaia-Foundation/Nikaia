@@ -2807,7 +2807,9 @@ fn check_core_returns[H: CheckHost](
 		state.flow.lambda_expected = state.expected?.clone()
 	} else if value != null && state.expected != null {
 		let given = value ?? return
-		check_core_code_wanted(state, world, given, state.expected?.clone() ?? Ty::Tuple([]))
+		let declared: Ty = state.expected?.clone() ?? Ty::Tuple([])
+		check_core_code_wanted(state, world, given, declared)
+		state.collects_in_arms_wanted(world, given, declared)
 	}
 	// **A part of a place handed back is taken out of it** (#4969): the
 	// function's result owns what it hands back, unless it is a view.
