@@ -790,12 +790,14 @@ impl FmtPrinter {
 				// read here, after the brackets this line closed: in `|| b) {` the
 				// line stands in the head's bracket, the block does not.
 				let mut inner = indent + 1
+				let under = self.inner()
 				if t.text == "{"
 					&& continues
 					&& self.head
 					&& shape.depth[k] == 0
-					&& !self.in_grammar() {
-					inner = self.inner() + 1
+					&& !self.in_grammar()
+					&& under < indent {
+					inner = under + 1
 				}
 				self.frames.push(FmtFrame { open: t.text.clone(), inner, commas: 0, rules })
 			} else if t.kind == FmtKind::Close {
