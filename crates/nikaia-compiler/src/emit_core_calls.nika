@@ -1319,8 +1319,8 @@ impl EmitState {
 				let outer_name = walk.field_names.get(first)?.clone()
 				let outer_type = walk.field_types.get(first)?.clone()
 				let outer_owner = walk.field_owners.get(first)?.clone()
-				let outer_at = walk.at_field?.clone()
-				walk.field_owners.insert(first.clone(), check_functions_params(on, called))
+				let owner = check_functions_params(on, called)
+				walk.field_owners.insert(first.clone(), owner.clone())
 				let inside = if returns { flow with { value_to: at } } else { flow }
 				let mut i = 0
 				for field in list {
@@ -1342,7 +1342,7 @@ impl EmitState {
 					if returns {
 						out.push(f"'__nikaia_value_{at}: ")
 					}
-					walk.at_field = EmitPair { first: first.clone(), second: field.name.clone() }
+					walk.turns.push(f"{owner} {field.name}")
 					walk.field_names.insert(first.clone(), field.name.clone())
 					walk.field_types.insert(first.clone(), check_reflect_written(field.ty))
 					self.emit_core_block(
@@ -1356,6 +1356,7 @@ impl EmitState {
 						scope,
 						EmitTail::Value,
 					)
+					walk.turns.pop()
 					if wrapped {
 						out.push(")")
 					} else if is_text {
@@ -1387,7 +1388,6 @@ impl EmitState {
 					}
 					i += 1
 				}
-				walk.at_field = outer_at
 				walk.field_names.remove(first)
 				walk.field_types.remove(first)
 				walk.field_owners.remove(first)

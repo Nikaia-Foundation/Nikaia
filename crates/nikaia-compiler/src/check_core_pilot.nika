@@ -1071,12 +1071,11 @@ fn check_core_keep_copy(
 		return
 	}
 	if call >= 0 {
-		let turn: CheckUnrolling? = check_core_turn_here(state)
-		if turn != null {
-			state.facts.turn_calls.insert(
-				f"{call} {check_turn_named(turn)}",
-				check_specialised(name, on),
-			)
+		match check_core_turn_key(state, call) {
+			key => {
+				state.facts.turn_calls.insert(key, check_specialised(name, on))
+			},
+			null => {},
 		}
 		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
 		state.facts.open_copies.remove(call)
@@ -1193,22 +1192,36 @@ fn check_core_turn_of(state: ref CheckState, named: String) -> CheckUnrolling? {
 	return turn
 }
 
-/// **The turn of the innermost loop around the walk**, which the emitter names
-/// a node's turn by (`EmitState::turn_named`); `null` in an inner loop this
-/// walk stands at no field of.
-fn check_core_turn_here(state: ref CheckState) -> CheckUnrolling? {
-	let place = state.flow.inner_loop ?? return state.flow.unrolling?.clone()
-	if place.left {
-		return state.flow.unrolling?.clone()
+/// **The turns of the loops around the walk** (#5886), which the emitter names
+/// a node's turn by (`EmitState::turn_key`): from the outermost one this walk
+/// stands at a field of without a loop it stands at none of inside it. `null`
+/// outside of a turn, and in an inner loop that waits for a walk of its own;
+/// `-`, which no turn is named, where the emitter writes the node in no turn
+/// this walk stands at.
+fn check_core_turns_here(state: ref CheckState) -> String? {
+	if state.flow.unrolling == null {
+		return null
 	}
-	return place.turn?.clone()
+	let last = state.flow.loop_turns.last() ?? return "-"
+	if last.named == "" {
+		return if last.at >= 0 { null } else { "-" }
+	}
+	let mut known: Vec[String] = []
+	for place in state.flow.loop_turns {
+		if place.named == "" {
+			known = []
+		} else {
+			known.push(place.named.clone())
+		}
+	}
+	return check_turns_named(known)
 }
 
 /// **What the emitter finds a node of the turn under way by** (#5884): the
 /// node and the turn's name, `null` outside of a turn.
 fn check_core_turn_key(state: ref CheckState, node: i64) -> String? {
-	return match check_core_turn_here(state) {
-		turn => f"{node} {check_turn_named(turn)}",
+	return match check_core_turns_here(state) {
+		turns => f"{node} {turns}",
 		null => null,
 	}
 }
@@ -1223,42 +1236,67 @@ fn check_core_let_is_lent(state: ref CheckState, start: i64) -> bool {
 	}
 }
 
-/// **The type whose fields an inner loop walks**, as written: that of a field
-/// (`check_core_inner_type`), and in a loop inside another one over the same
-/// `T::fields` or `f.params` the one both walk, for each has turns of its own;
-/// `""` where no turn says it, `null` for any other loop.
+/// **What an inner loop goes through and the type**, as `CheckUnrolling` has
+/// them: the fields of a field's type (`check_core_inner_type`), and in a turn
+/// of an outer loop whatever the loop lists, of the same type parameter or of
+/// another one, for each has turns of its own; the type is `""` where no turn
+/// says it, and it is `null` for any other loop.
 fn check_core_inner_walk(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	iter: ref Expr,
 	walked: String,
-) -> String? {
+) -> (String, String)? {
 	let on = check_core_inner_type(state, world, iter)
 	if on != null {
-		return on
-	}
-	if !state.flow.turns_open.contains(walked) {
-		return null
+		return ("$inner", on ?? "")
 	}
 	if walked == "$params" {
-		let function = check_core_turn_of(state, check_core_base_named(world, iter))
-			?? return null
-		return check_functions_params(function.on, function.field.name)
+		let named = check_core_base_named(world, iter)
+		let inner = (state.flow.turn_bindings.get(named)?.clone() ?? "") == "$inner"
+		if !inner && !state.flow.turns_open.contains(walked) {
+			return null
+		}
+		return match check_core_turn_of(state, named) {
+			function => (walked, check_functions_params(function.on, function.field.name)),
+			null => if inner { (walked, "") } else { null },
+		}
 	}
 	let turn = state.flow.unrolling ?? return null
-	return if turn.walks == walked { turn.on.clone() } else { null }
+	if walked == "" || !state.flow.turns_open.contains(turn.walks) {
+		return null
+	}
+	if turn.walks == walked {
+		return (walked, turn.on.clone())
+	}
+	let owner = check_core_type_walked(state, walked) ?? return null
+	return (walked, owner)
+}
+
+/// The type whose list `walked` goes through in the copy under way, as
+/// `CheckUnrolling.walks` names it: what `T` stands for in `T` and in
+/// `T::functions`, and the struct `F` hands back in `F::result`.
+fn check_core_type_walked(state: ref CheckState, walked: String) -> String? {
+	let handing = walked.strip_suffix("::result")
+	if handing != null {
+		let function = state.flow.walked_types.get(handing ?? "") ?? return null
+		let result = check_fn_result_of(state, function)
+		let kind = state.facts.type_kinds.get(result)?.clone() ?? ""
+		return if kind == "Struct" { result } else { null }
+	}
+	return state.flow.walked_types.get(walked.strip_suffix("::functions") ?? walked)?.clone()
 }
 
 /// What a loop goes through the turns of, as `CheckUnrolling.walks` names it:
 /// `headed` (`check_core_walk_headed`), or the one type parameter the function
-/// walks; `""` for any other loop, and for a list of functions.
+/// walks; `""` for any other loop.
 fn check_core_walked_turns(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	iter: ref Expr,
 	headed: String,
 ) -> String {
-	if !check_core_outer_walk(world, iter) || headed.ends_with("::functions") {
+	if !check_core_outer_walk(world, iter) {
 		return ""
 	}
 	if headed != "" {
@@ -1326,24 +1364,33 @@ fn check_core_outer_walk(world: ref CheckWorld, iter: ref Expr) -> bool {
 
 /// **An inner loop is entered** (ADR-304 D8): its `names` stand at the field
 /// this walk of the body has for it, or at none, and then the loop is kept for
-/// the walks that do (`check_program_turns`).
+/// the walks that do (`check_program_turns`). `at` is the node of what it walks,
+/// `walks` and `on` are what `check_core_inner_walk` says.
 fn check_core_inner_enter(
 	mut state: CheckState,
 	names: ref Vec[String],
-	iter: ref Expr,
+	at: i64,
+	walks: String,
 	on: String,
 ) sync {
-	let at = id_of(iter) as i64
 	let mut turn: CheckUnrolling? = null
 	if state.flow.unrolling != null && on != "" {
 		turn = state.flow.inner_at.get(at)?.clone()
 		if turn == null {
-			let within = state.flow.inner_loop?.at ?? -1
+			let list = if walks.ends_with("::functions") { f"{on}::functions" } else { on.clone() }
+			let fields = state.facts.type_fields.get(list)?.clone() ?? []
+			let within = state.flow.loop_turns
+				.iter()
+				.rev()
+				.find(fn(place) { place.at >= 0 })
+				?.at
+				?? -1
 			state.flow.inner_found.push(CheckInnerLoop {
 				at: at,
 				within: within,
-				on: on.clone(),
-				fields: state.facts.type_fields.get(on)?.clone() ?? [],
+				walks: walks,
+				on: on,
+				fields: fields,
 			})
 		}
 	}
@@ -1358,7 +1405,21 @@ fn check_core_inner_enter(
 			},
 		}
 	}
-	state.flow.inner_loop = CheckInnerPlace { at: at, left: false, turn: turn }
+	let named = match turn {
+		here => check_turn_named(here),
+		null => "",
+	}
+	state.flow.loop_turns.push(CheckLoopPlace { at: at, named: named })
+}
+
+/// **A loop with turns that is no inner one is entered**: it stands at the turn
+/// its binding `named` does, or at none.
+fn check_core_loop_enter(mut state: CheckState, named: String) sync {
+	let turn = match check_core_turn_of(state, named) {
+		here => check_turn_named(here),
+		null => "",
+	}
+	state.flow.loop_turns.push(CheckLoopPlace { at: -1, named: turn })
 }
 
 /// The name `expr` is, `""` where it is none.

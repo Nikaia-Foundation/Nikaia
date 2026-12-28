@@ -1,0 +1,48 @@
+// A `??` between what a map holds and a name of text of its own, compared
+// with a text (#5009): the answer is a view, and the other side is not.
+
+use std::collections
+
+struct Notes {
+	said: collections::BTreeMap[String, String],
+	errors: collections::HashMap[String, String],
+}
+
+fn differs(notes: ref Notes, key: String) -> bool {
+	let mut single: String = ""
+	if key == "a" {
+		single = key.clone()
+	}
+	return (notes.said.get(key) ?? single) != single
+}
+
+fn other_way(notes: ref Notes, key: String) -> bool {
+	let single = f"{key}!"
+	return single == (notes.said.get(key) ?? single)
+}
+
+impl Notes {
+	fn note(ref mut self, names: ref Vec[String]) {
+		let mut single: String = ""
+		for name in names {
+			if name != "?" {
+				single = name.clone()
+			}
+		}
+		let agreed = (self.errors.get("e") ?? single) == single
+		self.errors.insert("e", if agreed { single } else { "none" })
+	}
+}
+
+fn main() throws {
+	let mut said: collections::BTreeMap[String, String] = collections::BTreeMap()
+	said.insert("a", f"b{1}")
+	let mut notes = Notes { said: said, errors: collections::HashMap() }
+	println(f"{differs(notes, "a")} {differs(notes, "z")}")
+	println(f"{other_way(notes, "a")} {other_way(notes, "z")}")
+	notes.note([f"{1}"])
+	notes.note([f"{1}"])
+	println(notes.errors.get("e") ?? "absent")
+	notes.note([f"{2}"])
+	println(notes.errors.get("e") ?? "absent")
+}

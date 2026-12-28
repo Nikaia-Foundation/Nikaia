@@ -2047,17 +2047,13 @@ impl EmitState {
                     None => None,
                 };
                 let owner = self.unrolled_owner(world, &walk, &on, iter);
-                walk.field_owners.insert(nikaia_std::block::Text::from(first.to_string()), owner);
+                walk.field_owners.insert(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(owner.to_string()));
                 for field in list.iter() {
-                    let outer = match walk.at_field.as_ref() {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                        None => None,
-                    };
-                    walk.at_field = Some(EmitPair { first: nikaia_std::block::Text::from(first.to_string()), second: nikaia_std::block::Text::from(field.name.to_string()) });
+                    walk.turns.push(format!("{} {}", owner, field.name));
                     walk.field_names.insert(nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(field.name.to_string()));
                     walk.field_types.insert(nikaia_std::block::Text::from(first.to_string()), check_reflect_written(&field.ty));
                     self.emit_core_block(world, walk, out, host, body, depth, flow, scope, &EmitTail::Statement)?;
-                    walk.at_field = outer;
+                    walk.turns.pop();
                 }
                 walk.field_names.remove(nikaia_std::index::as_text(&first));
                 walk.field_types.remove(nikaia_std::index::as_text(&first));

@@ -1,0 +1,42 @@
+x.x 1 1
+x.y 1 2
+y.x 2 1
+y.y 2 2
+x.n 1 another
+1
+x.s 1 a text
+word
+y.n 2 another
+1
+y.s 2 a text
+word
+x.n.c 1
+1
+x.s.c 1
+word
+y.n.c 2
+1
+y.n.d 2
+1
+y.s.c 2
+word
+y.s.d 2
+word
+x.go 1
+x.stay 1
+y.go 2
+y.stay 2
+go.x 1 i64
+go.x.a 1
+go.y 2 i64
+go.y.a 2
+stay.x 1 bool
+stay.x.a 1
+stay.x.b 1
+stay.y 2 bool
+stay.y.a 2
+stay.y.b 2
+x.failing: low 3
+x.plain: a 1
+y.failing: low 3
+y.plain: a 2

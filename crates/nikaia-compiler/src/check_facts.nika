@@ -269,7 +269,7 @@ pub struct CheckFacts {
 	pub walks_fields: collections::BTreeMap[String, String],
 	pub unrolled_calls: collections::BTreeMap[i64, String],
 	/// **The same in one turn of an unrolled `for`**, by the node and the
-	/// turn (`check_turn_named`): `show(out)` goes to the copy for the type
+	/// turn (`check_turns_named`): `show(out)` goes to the copy for the type
 	/// `out` has in that turn.
 	pub turn_calls: collections::BTreeMap[String, String],
 	/// **The calls of a shape walk with the caller's own type parameter**
@@ -844,12 +844,12 @@ pub struct CheckFacts {
 	/// that type and reads its fields.
 	pub caught_errors: collections::BTreeMap[i64, String],
 	/// **The same in one turn of an unrolled `for`**, by the guarded node and
-	/// the turn (`check_turn_named`): each turn may call another function
+	/// the turn (`check_turns_named`): each turn may call another function
 	/// (`f.call(…)`, ADR-function-reflection-v1 D3), so each has its own
 	/// error, `""` where the turn throws none or several.
 	pub turn_errors: collections::BTreeMap[String, String],
 	/// **How a print writes its argument in one turn of an unrolled `for`**
-	/// (#5884), by the argument's node and the turn (`check_turn_named`):
+	/// (#5884), by the argument's node and the turn (`check_turns_named`):
 	/// `"path"`, `"bytes"` or `"text"` for what `path_holes`, `printed_bytes`
 	/// and `printed_text` say outside of one, `""` for any other value. One
 	/// print of `q.of(value)` is of a number in one turn and of text in the next.

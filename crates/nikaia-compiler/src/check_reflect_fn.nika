@@ -96,15 +96,19 @@ fn check_functions_member(member: String) -> String {
 	return f"result::{member.strip_prefix("ty::") ?? member}"
 }
 
-/// **The name of a turn**, by what it goes through and where it stands: what
-/// a node comes to in one turn is kept under it, and the emitter finds it by
-/// the same name (`EmitState::turn_named`).
+/// **The name of one loop's turn**, by what it goes through and where it
+/// stands. What a node comes to in a turn is kept under the names of all the
+/// loops around it (`check_turns_named`).
 fn check_turn_named(turn: ref CheckUnrolling) -> String {
-	if turn.inner != null {
-		return f"{check_functions_params(turn.on, turn.field.name)} {turn.inner?.name ?? ""}"
-	}
 	let listed = if turn.walks.ends_with("::functions") { "::functions" } else { "" }
 	return f"{turn.on}{listed} {turn.field.name}"
+}
+
+/// **The names of the turns around a node, outermost first, as one** (#5886):
+/// two turns of an outer loop may reach the same field of one struct, so the
+/// innermost turn alone does not say which it is.
+fn check_turns_named(turns: ref Vec[String]) -> String {
+	return turns.join(" > ")
 }
 
 /// The type parameters whose functions the body of `name` lists.
