@@ -390,7 +390,10 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         if nikaia_std::list::contains(&listing, &walker) { turns.extend_in(check_functions_turns(&state, walker, one_type), nikaia_std::block::place::Block); }
         if nikaia_std::list::contains(&handed, &walker) { turns.extend_in(check_fn_result_turns(&state, world.words, &item, walker, one_type), nikaia_std::block::place::Block); }
     } ::core::mem::drop(listing); ::core::mem::drop(beside);
-    for turn in turns.iter() {
+    let mut waiting: Vec<(CheckUnrolling, Vec<(i64, CheckUnrolling)>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    waiting.reserve_in(turns.iter().size_hint().0, nikaia_std::block::place::Block); for turn in turns.iter() { waiting.push_in((turn.clone(), vec![]), nikaia_std::block::place::Block); }
+    waiting.reverse();
+    while !waiting.is_empty() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let (turn, places) = match waiting.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         let (walker, one_type) = (nikaia_std::block::Text::from(turn.walks.to_string()), nikaia_std::block::Text::from(turn.on.to_string()));
@@ -448,7 +451,7 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
         if walker.ends_with("::functions") {
             said = format!("This happened while going through `{}` for `{}`, at the function `{}`.", walker, one_type, field.name);
             if inner != "" { said = format!("This happened while going through `{}` for `{}`, at the function `{}` and its parameter `{}`.", walker, one_type, field.name, inner); }
-        }
+        } ::core::mem::drop(field);
         let mut fresh: Vec<CheckFinding> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         let mut next = before;
         while next < state.findings.len() as i64 {
@@ -459,10 +462,10 @@ pub(crate) fn check_program_turns<H: CheckHost>(state: &mut CheckState, world: &
                 fresh.push_in(found, nikaia_std::block::place::Block);
             }
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
-        }
+        } ::core::mem::drop(places);
         state.findings.truncate(nikaia_std::count::of(before));
         for found in fresh.iter() { state.findings.push(found.clone()); }
-    } ::core::mem::drop(handed); ::core::mem::drop(turns);
+    } ::core::mem::drop(handed); ::core::mem::drop(turns); ::core::mem::drop(waiting);
     state.flow.fn_copy = outer_copy;
 }
 

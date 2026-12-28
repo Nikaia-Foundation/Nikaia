@@ -625,10 +625,7 @@ pub(crate) fn check_core_keep_copy(state: &mut CheckState, name: String, call: i
         return;
     }
     if call >= 0 {
-        let turn: Option<CheckUnrolling> = match state.flow.unrolling.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        };
+        let turn: Option<CheckUnrolling> = check_core_turn_here(&state);
         if turn.is_some() { state.facts.turn_calls.insert(format!("{} {}", call, check_turn_named(turn.as_ref().unwrap())), check_specialised(&name, &on)); ::core::mem::drop(turn); } else { ::core::mem::drop(turn); }
         state.facts.unrolled_calls.insert(call, check_specialised(&name, &on));
         state.facts.open_copies.remove(&call);
@@ -1577,7 +1574,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         };
         let narrowed: Option<Ty> = check_reflect_narrowed(&case, &names);
         let narrows = narrowed.is_some();
-        if narrowed.is_some() && state.type_parameters.contains_key(nikaia_std::index::as_text(&subject)) { state.narrowing.kinds.insert(nikaia_std::block::Text::from(subject.to_string()), nikaia_std::index::or(narrowed, || Ty::Unknown)); } else { state.narrowing.kinds.remove(nikaia_std::index::as_text(&subject)); } ::core::mem::drop(names);
+        if narrowed.is_some() && state.type_parameters.contains_key(nikaia_std::index::as_text(&subject)) { state.narrowing.kinds.insert(nikaia_std::block::Text::from(subject.to_string()), nikaia_std::index::or(narrowed, || Ty::Unknown)); } else { state.narrowing.kinds.remove(nikaia_std::index::as_text(&subject)); }
         if testing && narrows { state.narrowing.tests.insert(nikaia_std::block::Text::from(subject.to_string()), nikaia_std::block::Text::from(case.to_string())); } else { state.narrowing.tests.remove(nikaia_std::index::as_text(&subject)); }
         match &arm.guard {
             None => { },

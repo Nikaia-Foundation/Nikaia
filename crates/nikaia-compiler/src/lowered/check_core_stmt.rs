@@ -4541,7 +4541,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
                     if place_before.is_some() && check_core_outer_walk(world, iter) { state.flow.inner_loop = Some(CheckInnerPlace { left: true, ..place_before.as_ref().unwrap().clone() }); }
                 },
                 Some(ref on) => { check_core_inner_enter(state, &names, iter, &nikaia_std::block::Text::from(on.to_string())); },
-            }
+            } ::core::mem::drop(names);
             let walked = check_core_stmt_for(state, world, host, bindings, shape, mutable, mut_names, iter, body, (handler).as_ref(), (caught).as_ref(), armed, span);
             state.flow.turn_bindings = before;
             state.flow.inner_turns = turns_before;

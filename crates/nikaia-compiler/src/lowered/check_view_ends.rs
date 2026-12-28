@@ -198,7 +198,7 @@ pub(crate) fn view_ends_readers(state: &CheckState, world: &CheckWorld<'_, '_, '
                     _ => continue,
                 };
                 let found = match state.binding(&holder) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if check_core_ty_holds_a_seq(&found.ty) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { view_ends_expr_reads(state, world, arg, &readers) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { ::core::mem::drop(found); readers.insert(holder); }
+                if (check_core_ty_holds_a_seq(&found.ty) || holds_a_view(&found.ty)) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { view_ends_expr_reads(state, world, arg, &readers) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { ::core::mem::drop(found); readers.insert(holder); }
             },
             _ => { },
         }

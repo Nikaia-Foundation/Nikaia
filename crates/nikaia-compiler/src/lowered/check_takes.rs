@@ -80,12 +80,12 @@ impl CheckState {
         let depth = self.scope.len() as i64;
         let pending = self.cleanups_pending.copy_owned();
         let mut kept: Vec<CheckPendingCleanup> = vec![];
-        for held in pending.iter() { if held.depth != depth { kept.push(held.clone()); } else if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } } ::core::mem::drop(pending);
+        for held in pending.iter() { if held.depth != depth { kept.push(held.clone()); } else if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
         self.cleanups_pending = kept;
     }
     pub(crate) fn failing_cleanups_said(&mut self) {
         let pending = self.cleanups_pending.copy_owned();
-        for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } } ::core::mem::drop(pending);
+        for held in pending.iter() { if !self.closed_by_hand(held) { self.findings.push(held.finding.clone()); } }
         self.cleanups_pending = vec![];
     }
     #[inline(always)]
@@ -1028,7 +1028,7 @@ impl CheckState {
             }
             found.push_in(finding, nikaia_std::block::place::Block);
         }
-        for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); } ::core::mem::drop(unread);
+        for taken in unread.iter() { self.a_value_a_lambda_reads_handed_over(taken); }
         self.handed = vec![];
         self.gives = vec![];
         for one in found.iter() { self.findings.push(one.clone()); }
@@ -1109,7 +1109,7 @@ impl CheckState {
                 help = format!("Use `{}` before {} takes it, or only inside.", name, who);
             }
             found.push_in(check_refusal("NK2101", &Span { start: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(used).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) }, format!("You're using `{}` after {} took it.", name, who), notes, Some(help)), nikaia_std::block::place::Block);
-        } ::core::mem::drop(moved); ::core::mem::drop(read); ::core::mem::drop(written);
+        } ::core::mem::drop(read); ::core::mem::drop(written);
         for one in found.iter() { self.findings.push(one.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1455,7 +1455,7 @@ impl CheckState {
                 continue;
             }
             self.a_pending_coalesce_is_taken(world, one);
-        } ::core::mem::drop(pending);
+        }
         self.flow.pending_coalesces = waiting;
     }
 }

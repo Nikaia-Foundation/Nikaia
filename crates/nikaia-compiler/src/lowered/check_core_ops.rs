@@ -1159,7 +1159,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             state.number_asked(world, value, &other, span, true);
             if other.is_open() && state.number_shaped(world, fallback) { state.open_number_given(world, number, fallback, span); } else if check_core_ops_nullable(&other) {
                 let mut both: Vec<i64> = vec![number];
-                both.extend(state.open_numbers_in(world, fallback));
+                both.extend_from_slice(&state.open_numbers_in(world, fallback));
                 state.open_numbers_joined(&both);
             }
         }

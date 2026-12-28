@@ -239,7 +239,7 @@ impl CheckState {
             };
             if here < place && !self.tail_ends_unseen(world, value) { return None; }
             if here > place && !self.tail_hole_read_after(judge, value, call, names) { return None; }
-        }
+        } ::core::mem::drop(holds);
         Some(TailHole { cell: node_key(cell), call: TailCall { leaves: false, ..answer.clone() }, owner, option: hole.1, plain: hole.1 && !handed.1, field, place, count })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
