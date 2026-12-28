@@ -5424,17 +5424,25 @@ pub(crate) fn method_sources(ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_,
     let mut any = false;
     for key in method_keys(ask.own_methods, method) {
         let contract = match *nikaia_std::index::get(&ask.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !takes_self(contract) { continue; }
         any = true;
         if !sources_of_a_method(contract, &mut out) { return None; }
     }
     for key in method_keys(ask.library_methods, method) {
         let contract = match *nikaia_std::index::get(&ask.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        if !takes_self(contract) { continue; }
         any = true;
+        if takes_out_of_itself(contract, method) {
+            out.insert(-1);
+            continue;
+        }
         if !sources_of_a_method(contract, &mut out) { return None; }
     }
     if !any { return None; }
     Some(out)
 }
+
+pub(crate) fn takes_out_of_itself(contract: &FnContract, method: &str) -> bool { hands_back_what_it_removes(method) && contract.mutates && contract.borrows.is_empty() }
 
 pub(crate) fn sources_of_a_method(contract: &FnContract, into: &mut collections::BTreeSet<i64>) -> bool {
     if contract.borrows.is_empty() { return false; }

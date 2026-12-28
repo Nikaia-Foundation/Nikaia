@@ -8147,12 +8147,15 @@ fn made_method_arguments(
 
 /// The arguments the result of a method named `method` is from, by position
 /// (`-1` the receiver), over every method of both ledgers by that name; null
-/// where there is none, or one names no sources.
+/// where there is none, or one names no sources and is no removal.
 fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i64]? {
 	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut any = false
 	for key in method_keys(ask.own_methods, method) {
 		let contract = ask.own.functions[key] ?? return null
+		if !takes_self(contract) {
+			continue
+		}
 		any = true
 		if !sources_of_a_method(contract, out) {
 			return null
@@ -8160,7 +8163,17 @@ fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i
 	}
 	for key in method_keys(ask.library_methods, method) {
 		let contract = ask.library.functions[key] ?? return null
+		// `m.remove(key)` never reaches `fs::remove(path)`.
+		if !takes_self(contract) {
+			continue
+		}
 		any = true
+		// **What is taken out of the receiver is from it alone** (#5919): the
+		// key `m.remove(key)` looks up is no source of the value it hands back.
+		if takes_out_of_itself(contract, method) {
+			out.insert(-1)
+			continue
+		}
 		if !sources_of_a_method(contract, out) {
 			return null
 		}
@@ -8169,6 +8182,11 @@ fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i
 		return null
 	}
 	return out
+}
+
+/// Whether the method takes an element out of its receiver and hands it back.
+fn takes_out_of_itself(contract: ref FnContract, method: String) -> bool {
+	return hands_back_what_it_removes(method) && contract.mutates && contract.borrows.is_empty()
 }
 
 // Adds the positions a method's result is from to `into` (`-1` the
