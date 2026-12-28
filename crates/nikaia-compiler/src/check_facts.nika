@@ -539,6 +539,10 @@ pub struct CheckFacts {
 	pub stored_handles: collections::BTreeSet[i64],
 	/// `P { a }` over such a name, by the struct literal and the field.
 	pub stored_handle_fields: collections::BTreeSet[(i64, String)],
+	/// **The fields a `with` does not name that hold a handle or a function
+	/// value** (ADR-118 D3, ADR-312 D1), by the `with`: the lowering
+	/// duplicates those still in `stored_handle_fields`, and moves the rest.
+	pub with_handles: collections::BTreeMap[i64, Vec[String]],
 	/// **A text name assigned whole to another and read again afterwards**
 	/// (Part I: the assigned value is its own, #3983): `before = prev`, by
 	/// the read's id. Where both names hold their text with a handle the
@@ -2253,6 +2257,7 @@ impl CheckFacts {
 			kept_fn_fields: collections::BTreeSet(),
 			stored_handles: collections::BTreeSet(),
 			stored_handle_fields: collections::BTreeSet(),
+			with_handles: collections::BTreeMap(),
 			texts_read_again: collections::BTreeSet(),
 			moved_handles: collections::BTreeSet(),
 			copied_tuple_parts: collections::BTreeSet(),

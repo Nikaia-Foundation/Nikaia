@@ -1775,6 +1775,17 @@ impl EmitState {
 			out.push("} }")
 			return
 		}
+		// **A handle or a function value of the operand that is read again is
+		// duplicated** (ADR-118 D3, ADR-312 D1), as `field: operand.field` is.
+		for held in self.facts.with_handles.get(node_key(node))?.clone() ?? [] {
+			if !self.facts.stored_handle_fields.contains((node_key(node), held.clone())) {
+				continue
+			}
+			let mut operand = EmitOut::empty()
+			self.emit_expr(world, walk, operand, host, base, depth, flow, scope)
+			let read = if operand.buf.starts_with("*") { f"({operand.buf})" } else { operand.buf }
+			out.push(f"{escaped_name(held)}: {read}.{escaped_name(held)}.clone(), ")
+		}
 		out.push("..")
 		self.emit_expr(world, walk, out, host, base, depth, flow, scope)
 		out.push(" }")

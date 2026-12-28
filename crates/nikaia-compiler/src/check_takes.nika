@@ -472,6 +472,20 @@ impl CheckState {
 		to: String,
 		span: ref Span,
 	) -> CheckFinding? sync {
+		return self.an_elements_part_refused(world, value, "", ty, to, span)
+	}
+
+	/// The same of the part `part` of `value`, as it is written after it
+	/// (`.text`, or nothing for the whole), of the type `ty`.
+	fn an_elements_part_refused(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		part: String,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) -> CheckFinding? sync {
 		if to.starts_with("bound to") || to.starts_with("lent to a name") {
 			return null
 		}
@@ -485,7 +499,7 @@ impl CheckState {
 		// ns[0].raw }` where `E.v` must own its text gives away a part of
 		// what `ns` keeps, as `E { v: ns[0] }` gives away the whole.
 		let mut element = value
-		let mut fields: String = ""
+		let mut fields: String = part.clone()
 		// So is one put into a tuple (#3516), unless a view slot lends it:
 		// that is known only once the tuple's own slot is, so its `NK1131`
 		// waits for the body's end (`element_parts_in_tuples_said`).
@@ -1198,6 +1212,102 @@ impl CheckState {
 	) sync {
 		let ty = self.lookup(name) ?? return
 		self.hands_over_path(world, name.clone(), ty, self.read_seq, to, span)
+	}
+
+	/// **The fields a `with` does not name are moved out of its operand**
+	/// (ADR-118 D3): each that does not copy is handed over as `field:
+	/// operand.field` would, after the written ones, which are made first.
+	/// It is read there too, so one a written field took is found gone.
+	/// `seen` are the fields `expr` names, `found` is the operand's type.
+	fn a_with_hands_over_the_rest(
+		ref mut self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		base: ref Expr,
+		found: ref Ty,
+		declared: ref Vec[FieldContract],
+		seen: ref collections::BTreeSet[String],
+		span: ref Span,
+	) sync {
+		let owner = match found {
+			Ty::Named { name, .. } => world.here.unaliased(name),
+			else => return,
+		}
+		let bound = self.arguments_of(world, found)
+		// None where the operand is no name nor part of one: nothing reads it again.
+		let operand = dotted_path(world, base) ?? ""
+		let mut handles: Vec[String] = []
+		let mut at = seen.len() as i64
+		for held in declared {
+			at += 1
+			let ty = substitute(held.ty, bound)
+			if seen.contains(held.name) || held.ty.is_a_view() {
+				continue
+			}
+			let duplicated = check_core_places_a_handle(ty) || match ty {
+				Ty::Fn { .. } => true,
+				else => false,
+			}
+			if duplicated {
+				if operand == "" {
+					continue
+				}
+				let path = f"{operand}.{held.name}"
+				handles.push(held.name.clone())
+				self.a_handle_a_with_gives(
+					expr,
+					path,
+					field_place_key(expr, at),
+					held.name,
+					ty,
+					span,
+				)
+				continue
+			}
+			if !self.takes_away(world, ty.unseen()) {
+				continue
+			}
+			let to = f"stored in `{owner}.{held.name}`"
+			let element = self.an_elements_part_refused(world, base, f".{held.name}", ty, to, span)
+			if element != null {
+				self.findings.push(element ?? continue)
+				continue
+			}
+			if operand == "" {
+				continue
+			}
+			let path = f"{operand}.{held.name}"
+			let key = field_place_key(expr, at)
+			self.a_read_at(key, path, span)
+			let read = self.flow.read_index.get((key, span.start as i64)) ?? continue
+			let seq = self.reads_on_paths.get(read)?.seq ?? continue
+			self.hands_over_path(world, path, ty, seq, to, span)
+		}
+		if handles.len() > 0 {
+			self.facts.with_handles.insert(node_key(expr), handles)
+		}
+	}
+
+	/// **A handle or a function value a `with` gives on from its operand**:
+	/// the field `field`, read at `path` under `key`, duplicated as `field:
+	/// operand.field` is (ADR-312 D1, #1031), and moved where nothing reads
+	/// it again (D2).
+	fn a_handle_a_with_gives(
+		ref mut self,
+		expr: ref Expr,
+		path: String,
+		key: i64,
+		field: String,
+		ty: ref Ty,
+		span: ref Span,
+	) sync {
+		self.facts.stored_handle_fields.insert((node_key(expr), field.clone()))
+		self.a_read_at(key, path, span)
+		let read = self.flow.read_index.get((key, span.start as i64)) ?? return
+		let seq = self.reads_on_paths.get(read)?.seq ?? return
+		let root = a_root_segment(path)
+		let taken = self.taken(path, ty.clone(), seq, "", span)
+		self.a_handle_pending(root, node_key(expr), field, false, false, taken)
 	}
 
 	/// `NK2105`, `NK2106`: a value handed over, and what is written about it

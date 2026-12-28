@@ -215,14 +215,18 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_element_refused(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> Option<CheckFinding> {
+    pub(crate) fn an_element_refused(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> Option<CheckFinding> { self.an_elements_part_refused(world, value, "", ty, to, span) }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn an_elements_part_refused(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, part: &str, ty: &Ty, to: &str, span: &Span) -> Option<CheckFinding> {
         if to.starts_with("bound to") || to.starts_with("lent to a name") { return None; }
         if !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) { return None; }
         let mut list: String = String::from("");
         let mut at: String = String::from("");
         let mut inside = false;
         let mut element = value;
-        let mut fields: String = String::from("");
+        let mut fields: String = nikaia_std::block::Text::from(part.to_string());
         let to_a_fallback = to == "moved by `??`";
         let mut peeling = !to.starts_with("given to `??`");
         while peeling {
@@ -607,6 +611,58 @@ impl CheckState {
     pub(crate) fn hands_over_name(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, to: &str, span: &Span) {
         let ty = match self.lookup(name) { Some(__nikaia_value) => __nikaia_value, None => return };
         self.hands_over_path(world, &nikaia_std::block::Text::from(name.to_string()), &ty, self.read_seq, to, span);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn a_with_hands_over_the_rest(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, base: &Expr, found: &Ty, declared: &[FieldContract], seen: &collections::BTreeSet<String>, span: &Span) {
+        let owner = match found {
+            Ty::Named { name, .. } => world.here.unaliased(name),
+            _ => return,
+        };
+        let bound = self.arguments_of(world, found);
+        let operand = nikaia_std::index::or(dotted_path(world, base), || "".into());
+        let mut handles: Vec<String> = vec![];
+        let mut at = seen.len() as i64;
+        for held in declared.iter() {
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            let ty = substitute(&held.ty, &bound);
+            if seen.contains(nikaia_std::index::as_text(&held.name)) || held.ty.is_a_view() { continue; }
+            let duplicated = check_core_places_a_handle(&ty) || matches!(ty, Ty::Fn { .. });
+            if duplicated {
+                if operand == "" { continue; }
+                let path = format!("{}.{}", operand, held.name);
+                handles.push(nikaia_std::block::Text::from(held.name.to_string()));
+                self.a_handle_a_with_gives(expr, path, field_place_key(expr, at), &held.name, &ty, span);
+                continue;
+            }
+            if !self.takes_away(world, &ty.unseen()) { continue; }
+            let to = format!("stored in `{}.{}`", owner, held.name);
+            let element = self.an_elements_part_refused(world, base, &format!(".{}", held.name), &ty, &to, span);
+            if element.is_some() {
+                self.findings.push(match element { Some(__nikaia_value) => __nikaia_value, None => continue });
+                continue;
+            }
+            if operand == "" { continue; }
+            let path = format!("{}.{}", operand, held.name);
+            let key = field_place_key(expr, at);
+            self.a_read_at(key, &path, span);
+            let read = match self.flow.read_index.get(&(key, span.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+            let seq = match self.reads_on_paths.get::<usize>(nikaia_std::count::of(read)).map(|__nikaia_it| __nikaia_it.seq) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            self.hands_over_path(world, &path, &ty, seq, &to, span);
+        } ::core::mem::drop(bound);
+        if !handles.is_empty() { self.facts.with_handles.insert(node_key(expr), handles); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_handle_a_with_gives(&mut self, expr: &Expr, path: String, key: i64, field: &str, ty: &Ty, span: &Span) {
+        self.facts.stored_handle_fields.insert((node_key(expr), nikaia_std::block::Text::from(field.to_string())));
+        self.a_read_at(key, &path, span);
+        let read = match self.flow.read_index.get(&(key, span.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+        let seq = match self.reads_on_paths.get::<usize>(nikaia_std::count::of(read)).map(|__nikaia_it| __nikaia_it.seq) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let root = a_root_segment(&path);
+        let taken = self.taken(path, ty.clone(), seq, "", span);
+        self.a_handle_pending(&root, node_key(expr), field, false, false, taken);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

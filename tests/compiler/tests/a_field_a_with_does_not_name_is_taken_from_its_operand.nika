@@ -1,0 +1,76 @@
+// A `with` moves each field it does not name out of its operand (ADR-118 D3,
+// #5142): one that does not copy is handed over as `field: operand.field`
+// would, and a use after it is refused with the copy to write.
+
+struct Row {
+	text: String,
+	n: i64,
+}
+
+struct Pair {
+	text: String,
+	b: String,
+}
+
+struct Outer {
+	row: Row,
+	k: i64,
+}
+
+fn row(n: i64) -> Row {
+	return Row { text: f"r{n}", n: n }
+}
+
+fn eat(keep r: Row) -> Vec[Row] {
+	return [r]
+}
+
+fn one_field_for_two() throws {
+	let v = Pair { text: f"a{1}", b: f"b{1}" }
+	let w = v with { text: v.b }
+	println(f"{w.text} {w.b}")
+}
+
+fn the_whole_operand() throws {
+	let b = row(1)
+	let w = b with { n: 1 }
+	println(w.text)
+	println(eat(b).len())
+}
+
+fn a_field_of_a_struct_type() throws {
+	let o = Outer { row: row(1), k: 1 }
+	let w = o with { k: 2 }
+	println(w.row.text)
+	println(o.row.text)
+}
+
+fn a_part_as_the_operand() throws {
+	let o = Outer { row: row(1), k: 1 }
+	let w = o.row with { n: 2 }
+	println(w.text)
+	println(o.row.text)
+}
+
+fn in_a_loop() throws {
+	let b = row(1)
+	for i in 0..3 {
+		let w = b with { n: i }
+		println(w.text)
+	}
+}
+
+fn an_element() throws {
+	let rows = [row(1), row(2)]
+	let w = rows[0] with { n: 9 }
+	println(w.text)
+}
+
+fn main() throws {
+	one_field_for_two()
+	the_whole_operand()
+	a_field_of_a_struct_type()
+	a_part_as_the_operand()
+	in_a_loop()
+	an_element()
+}
