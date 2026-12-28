@@ -3631,6 +3631,89 @@ sync = true
 touches = []
 signature = "(self, u8, u8) -> (u8, u8)?"
 
+# The larger of two `u8`s.
+[fn."u8::max"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The smaller of two `u8`s.
+[fn."u8::min"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The number held between two bounds: `lo` below them, `hi` above them, itself
+# between. A `lo` above `hi` aborts.
+[fn."u8::clamp"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, lo: u8, hi: u8) -> u8"
+
+# The number to the power `exp`; a result that does not fit aborts, as `*` does.
+[fn."u8::pow"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, exp: u32) -> u8"
+
+# How many bits are set.
+[fn."u8::count_ones"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> u32"
+
+# How many bits are clear above the highest one set.
+[fn."u8::leading_zeros"]
+pub = true
+panics = false
+sync = true
+touches = []
+ensures = ["0 <= result", "result <= 8"]
+signature = "(self) -> u32"
+
+# How many bits are clear below the lowest one set.
+[fn."u8::trailing_zeros"]
+pub = true
+panics = false
+sync = true
+touches = []
+ensures = ["0 <= result", "result <= 8"]
+signature = "(self) -> u32"
+
+# Division rounded so that the remainder is never negative; a divisor of zero aborts, as `/` does.
+[fn."u8::div_euclid"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The remainder that is never negative; a divisor of zero aborts, as `%` does.
+[fn."u8::rem_euclid"]
+pub = true
+panics = true
+sync = true
+touches = []
+signature = "(self, u8) -> u8"
+
+# The number written in decimal, as text.
+[fn."u8::to_string"]
+pub = true
+panics = false
+sync = true
+touches = []
+signature = "(self) -> String"
+
 # Addition of a `u64`, wrapped, and whether it wrapped.
 [fn."u64::overflowing_add"]
 pub = true
