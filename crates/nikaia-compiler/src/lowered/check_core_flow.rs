@@ -1612,7 +1612,7 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
             Ty::Nullable(_) => on.clone(),
             _ => typed.clone(),
         };
-        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, &state.boxes_bound_whole(world, &arm.pattern), handed_from, gives_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
+        state.parts_taken_out_of_a_mut_parameter(world, &nikaia_std::index::or(whole, || "".into()), &arm.body, &held, &parts, handed_from, gives_from, span.start as i64, if leaves { Some(span.end as i64) } else { None });
     }
     if outer >= 0 && !state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { state.parts_taken_through_the_outer_arm(&nikaia_std::index::or(dotted_path(world, value), || "".into()), outer, handed_from); }
     if mut_subject.is_some() || state.facts.taking_arms.contains_key(&(id_of(&arm.body) as i64)) { check_core_flow_parts_handed_on_in_place(state, world, &arm.body, &in_place); }

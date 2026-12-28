@@ -1,0 +1,21 @@
+// A proved read inside the program's own `unsafe` block stands in that block
+// and opens none of its own, which rustc would call unnecessary (ADR-prover-checks-v2 D11,
+// #1552).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("p.nika", tmp, "fn main() throws {\n\tlet t: Vec[i64] = [1, 2, 3, 4]\n\tlet i: i64 = 1\n\tlet x = unsafe { t[i] }\n\tprintln(x)\n}\n")
+	let at = tmp.path().to_text()
+	process::command(toolchain(), ["lower", "--no-cache", "-o", f"{at}/p.rs", "p.nika"]).dir(at).run()
+	let rust = fs::read_to_string("p.rs", tmp)
+	println(f"unsafe {rust.split("unsafe {").count() - 1}, proven {rust.contains("proven::")}")
+}

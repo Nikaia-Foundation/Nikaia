@@ -635,6 +635,7 @@ pub(crate) fn check_core_ops_from_a_map(state: &CheckState, world: &CheckWorld<'
     match value {
         Expr::Index { .. } => read_now,
         Expr::MethodCall { .. } => read_now,
+        Expr::SafeMethod { .. } => state.flow.map_read_sites.contains(&(id_of(value) as i64)),
         Expr::Variable(name, _) => { let name = *name; check_core_ops_a_map_view(state, world.words.resolve(name)) },
         _ => false,
     }
@@ -1108,7 +1109,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     let a_word_held = state.a_word_by_its_kind(world, &unviewed_type(&inner));
     if from_a_map && nullable && moves(&inner) && !a_word_held && state.jumps(world, fallback) { state.facts.map_read_views.insert(id_of(expr) as i64); }
     if from_a_map && nullable && a_word_held && !a_copy_by_value(&unviewed_type(&inner)) && check_core_stmt_an_index(value) { state.facts.copied_reads.insert(id_of(value) as i64); }
-    if nullable && leaves && check_core_ops_a_word(&inner) && (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
+    if nullable && (leaves || check_core_stmt_a_read_that_leaves(&state, world, fallback)) && check_core_ops_a_word(&inner) && (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) { state.facts.copied_jump_reads.insert(id_of(expr) as i64); }
     if lending && !from_a_map && check_core_ops_index(value) && (state.jumps(world, fallback) || jumps_at_the_end(fallback) || state.facts.lent_coalesces.contains_key(&(id_of(fallback) as i64))) && nullable && state.takes_away(world, &inner.unseen()) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
@@ -1268,7 +1269,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable {
         if from_a_map {
             let held = check_core_ops_held(&inner);
-            if !check_core_ops_a_map_read_past_a_jump(&state, world, fallback) { state.a_fallback_beside_what_a_map_holds(world, value, &held, &other, span); }
+            if !check_core_ops_null(fallback) && !check_core_ops_a_map_read_past_a_jump(&state, world, fallback) { state.a_fallback_beside_what_a_map_holds(world, value, &held, &other, span); }
             if held == check_core_ops_named(TEXT) { state.a_fallback_that_owns_what_the_left_side_views(world, &inner, &other, fallback, span); }
         } else { state.a_fallback_that_owns_what_the_left_side_views(world, &inner, &other, fallback, span); }
     }
@@ -1315,7 +1316,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let refused = state.findings.len() as i64;
         state.a_map_read_kept(world, &other, &left, fallback, span);
         if (state.findings.len() as i64) == refused && !check_core_ops_inside(&other).is_unknown() { state.a_map_read_kept(world, &left, &other, value, span); }
-        if !from_a_map && check_core_ops_inside(&other).is_unknown() { return left; }
+        if check_core_ops_inside(&other).is_unknown() { return left; }
         return other;
     }
     if !nullable { return Ty::Unknown; }

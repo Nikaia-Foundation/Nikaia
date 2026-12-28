@@ -1060,7 +1060,7 @@ pub(crate) fn has_an_entry(ledger: &Ledger, callee: &str, suffix: &str) -> bool 
 
 pub(crate) fn plain_in(ledger: &Ledger, callee: &str, suffix: &str) -> bool {
     let exact = *nikaia_std::index::get(&ledger.functions, callee);
-    if exact.is_some() { return a_plain_result(exact); }
+    if exact.is_some() { return a_plain_result(std::convert::identity(exact)); }
     for (key, contract) in ledger.functions.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(&suffix)) { return a_plain_result(Some(contract)); } }
     false
 }

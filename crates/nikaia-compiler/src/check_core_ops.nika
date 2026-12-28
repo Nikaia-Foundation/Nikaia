@@ -1169,6 +1169,9 @@ fn check_core_ops_from_a_map(
 	return match value {
 		Expr::Index { .. } => read_now,
 		Expr::MethodCall { .. } => read_now,
+		// **A read reached through `?.`** (#4604): `x?.get(0) ?? "-"` is a view
+		// as `x.get(0) ?? "-"` is.
+		Expr::SafeMethod { .. } => state.flow.map_read_sites.contains(id_of(value) as i64),
 		Expr::Variable(name, _) => check_core_ops_a_map_view(state, world.words.resolve(name)),
 		else => false,
 	}
@@ -1858,8 +1861,10 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// the number and not a view of it, as under a `let`, also as an index or
 	// an argument. **So is one read off a name a `let` bound to a map's read**
 	// (`let kind = m[k]`, then `kind ?? continue`), which holds a view of it.
+	// **So is each read of a chain that ends in a jump** (#4630), `a[k] ??
+	// b[k] ?? return`, as a `let` of it reads them (#694).
 	if nullable
-		&& leaves
+		&& (leaves || check_core_stmt_a_read_that_leaves(state, world, fallback))
 		&& check_core_ops_a_word(inner)
 		&& (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
 		state.facts.copied_jump_reads.insert(id_of(expr) as i64)
@@ -2326,7 +2331,9 @@ fn check_core_ops_coalesce[H: CheckHost](
 			let held = check_core_ops_held(inner)
 			// **A fallback that reads a map past a jump is a view too** (#694):
 			// `a[k] ?? b[k] ?? return …` gives a view of what one of them keeps.
-			if !check_core_ops_a_map_read_past_a_jump(state, world, fallback) {
+			// **`null` is no value beside it** (Part I 3.5, #4604).
+			if !check_core_ops_null(fallback)
+				&& !check_core_ops_a_map_read_past_a_jump(state, world, fallback) {
 				state.a_fallback_beside_what_a_map_holds(world, value, held, other, span)
 			}
 			if held == check_core_ops_named(TEXT) {
@@ -2485,8 +2492,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 		}
 		// **Beside `null` it is the left side's type** (#1340): a `ref T?`
 		// stays a view, so a `??` over the name lent as an argument
-		// borrows nothing more.
-		if !from_a_map && check_core_ops_inside(other).is_unknown() {
+		// borrows nothing more. So is a map's or a list's read (#4604).
+		if check_core_ops_inside(other).is_unknown() {
 			return left
 		}
 		return other

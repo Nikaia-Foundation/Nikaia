@@ -1,0 +1,18 @@
+// A text field read off what a method of a made value lends is used past the
+// call; the struct has an optional text beside it (#5426).
+struct N { name: String, id: i64, t: String? }
+
+struct List { all: Vec[N] }
+
+impl List {
+	fn one(ref self) -> ref N sync { return self.all[0] }
+}
+
+fn names(d: String) -> Vec[N] sync { return [N { name: d.clone(), id: 1, t: d.clone() }] }
+
+fn mk() -> List { return List { all: names("w") } }
+
+fn main() throws {
+	let n = mk().one().name
+	println(n)
+}

@@ -1,0 +1,49 @@
+error[NK1131]: You can't give away `b[0]` here: it is an element of `b`, which keeps it.
+   --> tests/an_element_that_would_leave_its_list_is_refused.nika:12:2
+    |
+ 12 | 	s = b[0]
+    |  ^^^^^^^^
+    |
+    = note: `b[0]` reads an element `b` keeps, and what `b` keeps is lent, whether `b` is owned here or borrowed. Giving it away by value would take it out of `b`, and Nikaia never copies behind your back.
+    = help: Write `b[0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0]` here: it is an element of `b`, which keeps it.
+   --> tests/an_element_that_would_leave_its_list_is_refused.nika:19:2
+    |
+ 19 | 	a[0] = b[0]
+    |  ^^^^^^^^^^^
+    |
+    = note: `b[0]` reads an element `b` keeps, and what `b` keeps is lent, whether `b` is owned here or borrowed. Giving it away by value would take it out of `b`, and Nikaia never copies behind your back.
+    = help: Write `b[0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_that_would_leave_its_list_is_refused.nika:27:2
+    |
+ 27 | 	s = b[0][0]
+    |  ^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `b[0][0]` here: it is an element of `b[0]`, which keeps it.
+   --> tests/an_element_that_would_leave_its_list_is_refused.nika:29:2
+    |
+ 29 | 	a[0] = b[0][0]
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: `b[0][0]` reads an element `b[0]` keeps, and what `b[0]` keeps is lent, whether `b[0]` is owned here or borrowed. Giving it away by value would take it out of `b[0]`, and Nikaia never copies behind your back.
+    = help: Write `b[0][0].clone()` for a copy.
+error[NK1131]: You can't give away `mk()[0]` here: it is an element of `mk()`, which keeps it.
+   --> tests/an_element_that_would_leave_its_list_is_refused.nika:38:2
+    |
+ 38 | 	let v = mk()[0] ?? []
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mk()[0]` reads an element `mk()` keeps, and what `mk()` keeps is lent, whether `mk()` is owned here or borrowed. Giving it away by value would take it out of `mk()`, and Nikaia never copies behind your back.
+    = help: Write `mk()[0]?.clone()` for a copy.
+error[NK1131]: You can't give away `items[i].node` here: it is part of an element of `items`, which keeps it.
+   --> tests/an_element_that_would_leave_its_list_is_refused.nika:43:9
+    |
+ 43 | 	return items[i].node
+    |         ^^^^^^^^^^^^^
+    |
+    = note: `items[i]` reads an element `items` keeps, and what `items` keeps is lent, whether `items` is owned here or borrowed. Giving it away by value would take it out of `items`, and Nikaia never copies behind your back.
+    = help: Write `items[i].node.clone()` for a copy.
+6 type errors

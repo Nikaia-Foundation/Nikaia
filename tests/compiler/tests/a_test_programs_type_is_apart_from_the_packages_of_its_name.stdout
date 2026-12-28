@@ -1,0 +1,2 @@
+exit 0
+program "x" (tests/x.nika) ... ok

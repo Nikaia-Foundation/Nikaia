@@ -1,0 +1,8 @@
+// A `ref Vec[T]` parameter is handed on to a `ref Vec[T]?` one (#1016).
+fn size(a: ref Vec[i64]?) -> i64 { return a?.len() ?? 0 }
+
+fn via(a: ref Vec[i64]) -> i64 { return size(a) }
+
+fn main() throws {
+	println(f"{via([1, 2])} {size(null)}")
+}

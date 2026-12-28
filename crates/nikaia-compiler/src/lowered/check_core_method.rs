@@ -252,6 +252,13 @@ pub(crate) fn check_core_method_a_map(on: &Ty) -> bool {
     }
 }
 
+pub(crate) fn check_core_method_a_sorted_set(on: &Ty) -> bool {
+    match on {
+        Ty::Named { name, args, .. } => { check_core_method_base(name) == "BTreeSet" && args.len() == 1 },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_method_a_list(on: &Ty) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
@@ -671,7 +678,7 @@ pub(crate) fn check_core_method_views_of_text(on: &Ty) -> bool {
     match on {
         Ty::Named { name, args, .. } => {
             let base = type_last_segment(name);
-            (base == "Vec" || base == "List") && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_a_view() && is_text_type(unsafe { nikaia_std::proven::read(&args, (0) as usize) })
+            (base == "Vec" || base == "List" || base == "BTreeSet") && args.len() == 1 && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_a_view() && is_text_type(unsafe { nikaia_std::proven::read(&args, (0) as usize) })
         },
         _ => false,
     }
@@ -1105,7 +1112,8 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     }
     let key: String = nikaia_std::index::or(resolved, || "".into());
     if key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get" { let gets = state.flow.std_gets.insert(id_of(expr) as i64); }
-    if key == "Vec::first" || key == "Vec::last" || key == "BTreeSet::first" || key == "BTreeSet::last" || key == "collections::BTreeSet::first" || key == "collections::BTreeSet::last" { let ended = state.flow.lent_ends.insert(id_of(expr) as i64); }
+    let a_sets_end = key == "BTreeSet::first" || key == "BTreeSet::last" || key == "collections::BTreeSet::first" || key == "collections::BTreeSet::last";
+    if key == "Vec::first" || key == "Vec::last" || a_sets_end { let ended = state.flow.lent_ends.insert(id_of(expr) as i64); }
     if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
         let viewed: Option<Ty> = check_core_method_entry_of_views(&on);
         let held = nikaia_std::index::or(match viewed.as_ref() {
@@ -1134,11 +1142,11 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             let ended = state.flow.list_ends.insert(id_of(expr) as i64);
             let lent = state.facts.map_gets.insert(id_of(expr) as i64);
         }
-    } else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" {
+    } else if key == "Vec::get" || key == "Vec::first" || key == "Vec::last" || a_sets_end {
         match value {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if a_copy_by_value(inner) || inner.is_unknown() && state.open_items_of(world, receiver).is_some() || state.a_word_by_its_kind(world, inner) || state.a_tuple_of_copies(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" {
+                if a_copy_by_value(inner) || inner.is_unknown() && state.open_items_of(world, receiver).is_some() || state.a_word_by_its_kind(world, inner) || state.a_tuple_of_copies(world, inner) || check_core_method_views_of_text(&on) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); } else if check_core_method_a_tuple(inner) { let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64); } else if key != "Vec::get" && !a_sets_end {
                     let ended = state.flow.list_ends.insert(id_of(expr) as i64);
                     state.facts.map_gets.insert(id_of(expr) as i64);
                 }
@@ -1150,7 +1158,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         match value {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                if !a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); }
+                if inner.is_open_integer() || !a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner) { let added = state.facts.copied_walks.insert(id_of(expr) as i64); }
             },
             _ => { },
         }
@@ -1720,7 +1728,9 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
         match on {
             Ty::Nullable(ref inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                ::core::mem::drop(before); if name == "get" && (check_core_method_a_map(inner) || check_core_method_a_list(inner)) {
+                ::core::mem::drop(before); let an_end = args.is_empty() && (name == "first" || name == "last") && (check_core_method_a_list(inner) || check_core_method_a_sorted_set(inner));
+                let a_get = name == "get" && (check_core_method_a_map(inner) || check_core_method_a_list(inner));
+                if a_get || an_end {
                     state.flow.read_a_map = true;
                     state.facts.map_gets.insert(id_of(expr) as i64);
                     if check_core_method_a_list(inner) { state.flow.list_gets.insert(id_of(expr) as i64); }

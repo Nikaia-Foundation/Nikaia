@@ -602,7 +602,7 @@ pub(crate) fn view_ends_holds_a_list(state: &CheckState, world: &CheckWorld<'_, 
                 if of_views { return !seen.is_empty(); }
                 if check_core_ty_may_lend(state, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 2) { return true; }
             }
-            if !seen.insert(nikaia_std::block::Text::from(check_base(name).to_string())) && args.is_empty() { return false; }
+            if !seen.insert(ty.text()) { return false; }
             ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view_ends_parts_of(state, world, ty).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { view_ends_holds_a_list(state, world, part, seen) }) { __nikaia_found = true; break; } } __nikaia_found } } })
         },
         Ty::Tuple(parts) => {
@@ -655,7 +655,7 @@ pub(crate) fn view_ends_ends_itself(state: &CheckState, world: &CheckWorld<'_, '
     let mut asked: collections::BTreeSet<String> = collections::BTreeSet::new();
     if state.has_an_end_within(world, ty, &mut asked) { return true; }
     match ty {
-        Ty::Named { name, args, .. } => { if !seen.insert(nikaia_std::block::Text::from(check_base(name).to_string())) && args.is_empty() { return false; } },
+        Ty::Named { .. } => { if !seen.insert(ty.text()) { return false; } },
         _ => { },
     }
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view_ends_parts_of(state, world, ty).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { view_ends_ends_itself(state, world, part, seen) }) { __nikaia_found = true; break; } } __nikaia_found } } })

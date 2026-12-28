@@ -977,7 +977,9 @@ fn view_ends_holds_a_list(
 					return true
 				}
 			}
-			if !seen.insert(check_base(name).clone()) && args.is_empty() {
+			// The whole type, its arguments with it: `Held[i64]` holds a
+			// `Held[T]`, which holds itself.
+			if !seen.insert(ty.text()) {
 				return false
 			}
 			view_ends_parts_of(state, world, ty).iter().any(fn(part) {
@@ -1029,8 +1031,8 @@ fn view_ends_ends_itself(
 		return true
 	}
 	match ty {
-		Ty::Named { name, args, .. } => {
-			if !seen.insert(check_base(name).clone()) && args.is_empty() {
+		Ty::Named { .. } => {
+			if !seen.insert(ty.text()) {
 				return false
 			}
 		},

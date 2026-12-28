@@ -3502,6 +3502,15 @@ fn check_core_index_of(
 				},
 				else => {},
 			}
+			// **A map's open values read are that number** (ADR-285 D43, #4630):
+			// copied out, as a list's `get` copies it, since a view of a
+			// number nothing types has no type a `let` could hold.
+			if value.is_unknown()
+				&& state.open_element_of(world, expr) != null
+				&& state.open_number_typed(world, expr) {
+				state.facts.copied_reads.insert(id_of(expr) as i64)
+				return Ty::Nullable(Ty::OpenInteger)
+			}
 		}
 		return Ty::Nullable(value)
 	}
