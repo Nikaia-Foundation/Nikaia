@@ -1708,7 +1708,83 @@ fn derived_claims(
 		})
 		asked += 1
 	}
+	// **A list read at a fixed place** (#5878), last and on a budget of its own.
+	for claim in derived_fixed_claims(args, body, words) {
+		claims.push(claim)
+	}
 	return claims
+}
+
+/// The most claims on a list read at a fixed place one function is asked
+/// about (#5878).
+fn most_fixed() -> i64 {
+	return 4
+}
+
+/// **A list read at a fixed place** (ADR-prover-found-facts-v1 D11, #5878):
+/// `marks[1]` asks `1 < marks.len()` of every caller, where `marks` is a
+/// list parameter, or a path of fields from one that is not `mut`, the body
+/// never binds again. Of each list only the largest place is asked, which
+/// the smaller ones follow from; `marks[0]` asks `0 < marks.len()` already
+/// (`derived_widened`), and keeps it where a caller proves no more. An
+/// `Array`'s length is in its type.
+fn derived_fixed_claims(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[DerivedClaim] {
+	let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut fixed: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		let name = words.resolve(arg.name).clone()
+		if rebinds(body, name, words) {
+			continue
+		}
+		let ty = words.resolve(arg.ty.name)
+		if ty == "Vec" || ty == "List" || ty == "Bytes" {
+			lists.insert(name.clone())
+		}
+		if !arg.mutable {
+			fixed.insert(name)
+		}
+	}
+	let mut largest: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Index { base, index, .. } => {
+				let k = derived_number(index) ?? continue
+				let list = path_of(base, words) ?? continue
+				let root = path_root(list)
+				let a_path = list != root && fixed.contains(root)
+				if k > (largest[list] ?? 0) && (a_path || lists.contains(list)) {
+					largest.insert(list, k)
+				}
+			},
+			else => {},
+		}
+	}
+	let mut out: Vec[DerivedClaim] = []
+	for (list, k) in largest {
+		if out.len() >= most_fixed() {
+			break
+		}
+		out.push(DerivedClaim {
+			left: list.clone(),
+			strict: true,
+			right: "",
+			length: false,
+			each: false,
+			fixed: k,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+			at: "",
+			flipped: true,
+			measured: true,
+		})
+	}
+	return out
 }
 
 /// The most claims `k <= p` one function is asked about (#5956).
