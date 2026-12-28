@@ -1864,8 +1864,10 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// the number and not a view of it, as under a `let`, also as an index or
 	// an argument. **So is one read off a name a `let` bound to a map's read**
 	// (`let kind = m[k]`, then `kind ?? continue`), which holds a view of it.
+	// **A fallback that is another `??` ending in a jump** is such a `match` too:
+	// `m[k] ?? f(k) ?? return`.
 	if nullable
-		&& leaves
+		&& (leaves || jumps_at_the_end(fallback))
 		&& check_core_ops_a_word(inner)
 		&& (from_a_map || check_core_stmt_an_index(value) || check_core_stmt_a_get(world, value)) {
 		state.facts.copied_jump_reads.insert(id_of(expr) as i64)
