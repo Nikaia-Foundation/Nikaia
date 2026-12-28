@@ -743,7 +743,7 @@ impl CheckState {
             let read = match self.flow.read_index.get(&(key, span.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
             let seq = match self.reads_on_paths.get::<usize>(nikaia_std::count::of(read)).map(|__nikaia_it| __nikaia_it.seq) { Some(__nikaia_value) => __nikaia_value, None => continue };
             self.hands_over_path(world, &path, &ty, seq, &to, span);
-        } ::core::mem::drop(bound);
+        }
         if !handles.is_empty() { self.facts.with_handles.insert(node_key(expr), handles); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

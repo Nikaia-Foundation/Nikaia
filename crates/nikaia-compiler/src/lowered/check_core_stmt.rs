@@ -3257,7 +3257,10 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(&into) { state.flow.lambda_expected = Some(into.clone()); }
     if op.is_none() && check_core_places_a_view_kept_here(&state, world, target, &into) { state.parts_a_view_keeps(world, &into, value); }
     if op.is_none() && check_core_call_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
-    if op.is_none() { check_core_code_wanted(state, world, value, &into); }
+    if op.is_none() {
+        check_core_code_wanted(state, world, value, &into);
+        state.collects_in_arms_wanted(world, value, &into);
+    }
     let mut found = check_core_expr(state, world, host, value, span);
     if op.is_none() && check_core_stmt_a_name(target) && !is_text_type(&found) { state.holds_views_itself(value, &found); }
     state.flow.lambda_expected = None;
